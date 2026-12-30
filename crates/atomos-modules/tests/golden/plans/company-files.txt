@@ -13,10 +13,14 @@ updates	Count a new version's boots
 zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
 keyboard	Set keyboard layout: de
 networks	Install NetworkManager to manage the interfaces
+account	Realise the 1 resource(s) account declares
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: on the pool data, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+time	Realise the 2 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 networks	Observe berlin-office for a device that reaches this machine directly

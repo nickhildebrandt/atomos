@@ -723,7 +723,7 @@ fn validating_plans_a_generated_account_without_making_a_key() {
     assert!(
         plan.steps
             .iter()
-            .any(|planned| planned.step.summary == "Create user account: nick")
+            .any(|planned| planned.step.summary == "Realise the 1 resource(s) users declares")
     );
 }
 

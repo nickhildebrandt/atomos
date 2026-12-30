@@ -188,6 +188,7 @@
 //! from `/etc/default/keyboard`; the language is the machine's locale, which
 //! every app reads; the person is a person `users` declares, with a home.
 
+mod accounts;
 mod scans;
 
 use std::num::NonZeroU8;
@@ -203,10 +204,12 @@ use atomos_config::seat::SeatSession;
 use atomos_desktop_entry::entry;
 use atomos_desktop_entry::keyfile::{KeyFile, Unwritable, Value};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_objects::Name;
 use atomos_program_manifest::{
     Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
     PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
@@ -214,13 +217,14 @@ use atomos_program_manifest::{
     Session, SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
 };
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
+use accounts::{seated, taken};
 use scans::{scans_laid, scans_step};
 
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
@@ -547,8 +551,8 @@ const ALARMS_PART: &str = "alarms";
 
 /// The step of the session's unit: one of its own, which reads the
 /// person's account for the id whose bus it binds, and so runs once the
-/// account is made -- after the packages, whose installing could write
-/// any file, the account database among them.
+/// accounts' composer has made the account -- after the packages, whose
+/// installing could write any file, the account database among them.
 const SESSION_PART: &str = "session";
 
 /// The step of the Secret Service.
@@ -557,17 +561,16 @@ const SECRETS_PART: &str = "secrets";
 /// The step of the grant of realtime scheduling.
 const REALTIME_PART: &str = "realtime";
 
-/// The step of the scan service: one of its own, which makes its account,
-/// and so reads and writes the account database.
+/// The step of the scan service: one of its own, which installs its
+/// package and lays its unit and its socket.
 const SCANS_PART: &str = "scans";
 /// The step of the search service and its feed.
 const SEARCH_PART: &str = "search";
 
-/// The step of the drawing unit and its account.
+/// The step of the drawing unit.
 const DRAWING_PART: &str = "drawing";
 
-/// The step of the login screen: its account, its PAM service and its two
-/// units.
+/// The step of the login screen: its PAM service and its two units.
 const GREETER_PART: &str = "greeter";
 
 /// The module.
@@ -581,11 +584,12 @@ impl Module for Desktop {
 
     fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through, and the account module, whose
-        // databases the grant's account joins. The session's unit, which
-        // binds the person's bus by the account's id, is a step that reads
-        // the account database: the plan puts it after the account is made.
-        // And the scan service's account is made as every account is.
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        // constructors declare its services' accounts. The session's unit,
+        // which binds the person's bus by the account's id, and the login
+        // screen's, in the session slice of its account's id, are steps
+        // that read the account: the plan puts them after the accounts'
+        // composer that makes it.
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn same_machine(&self) -> &'static [ModuleId] {
@@ -604,38 +608,35 @@ impl Legacy for Desktop {
         let Some(desktop) = &config.desktop else {
             return Ok(Vec::new());
         };
-        let programs = atomos_config::schema::desktop::carried(config)
-            .map_or_default(|carried| carried.programs());
-        // The one person the session opens for: the check step refused a
-        // desktop for more than one until the login screen exists.
         let shares = Shares::of(config);
         // The system bus's policy the grant's step writes, compiled here by
         // the bus's own compiler wherever a desktop is planned -- its text is
         // the module's own, of no input -- so that no plan passes that a
         // build would refuse (`bus::compiled_policy`).
         crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;
-        Ok(desktop
-            .value
-            .users
-            .iter()
-            .take(1)
-            .flat_map(|person| {
-                let declared = at(desktop);
-                // The session's unit and the account's bound last: they wait
-                // for the account, which waits for both installs. A person
-                // the file declares no account for is the check's to refuse.
-                persons_steps(&person.value, declared, &programs).chain(
-                    atomos_config::accounts::id_of(&config.users, &person.value).map(|uid| {
-                        crate::memory::held_step(
-                            ID,
-                            (&person.value, uid),
-                            SeatSession::Desktop(desktop),
-                            shares,
-                        )
-                    }),
-                )
-            })
-            .collect())
+        let Some((person, programs)) = seated(config) else {
+            return Ok(Vec::new());
+        };
+        // The session's unit and the account's bound last: they wait for the
+        // account, which the accounts' composer makes once the installs are
+        // done. A person the file declares no account for is the check's to
+        // refuse.
+        let mut steps = persons_steps(&person.value, at(desktop), &programs)?;
+        if let Some(uid) = atomos_config::accounts::id_of(&config.users, &person.value) {
+            steps.push(crate::memory::held_step(
+                ID,
+                (&person.value, uid),
+                SeatSession::Desktop(desktop),
+                shares,
+            )?);
+        }
+        Ok(steps)
+    }
+
+    /// The accounts the services of the person's session run as
+    /// ([`accounts::declared`]).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        accounts::declared(config, out)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -718,22 +719,29 @@ fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error>
 /// The alarm service and the broker that wakes the machine are the Clocks'
 /// needs (decision 0138), the realtime grant the sound server's, the scan
 /// service its own program's, and the login screen and the search their
-/// own: each laid where the root takes its program, and nowhere else.
+/// own: each laid where the root takes its program ([`taken`]), and
+/// nowhere else.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the vocabulary refuses the name of an
+/// account a step reads: the person's, or the login screen's.
 fn persons_steps(
     person: &str,
     declared: Location,
     programs: &[&'static atomos_programs::Program],
-) -> impl Iterator<Item = Step> {
-    let taken = |program: &'static atomos_programs::Program| programs.contains(&program);
-    [
+) -> Result<Vec<Step>, Error> {
+    Ok([
         Some(session_step(person, declared, programs)),
-        taken(&atomos_programs::CLOCKS_ALARMS).then(|| alarms_step(person, declared)),
+        taken(programs, &atomos_programs::CLOCKS_ALARMS).then(|| alarms_step(person, declared)),
         Some(secrets_step(person, declared)),
-        taken(&atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
-        taken(&atomos_programs::SCAND).then(|| scans_step(person, declared)),
+        taken(programs, &atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
+        taken(programs, &atomos_programs::SCAND).then(|| scans_step(person, declared)),
         Some(drawing_step(person, declared)),
-        taken(&atomos_programs::GREETER).then(|| greeter_step(person, declared)),
-        taken(&atomos_programs::SEARCH).then(|| search_step(person, declared)),
+        taken(programs, &atomos_programs::GREETER)
+            .then(|| greeter_step(person, declared))
+            .transpose()?,
+        taken(programs, &atomos_programs::SEARCH).then(|| search_step(person, declared)),
         // The faces of every script and colour emoji the session draws (the
         // fonts library), after the step that installs and before the steps
         // that wait for the account.
@@ -743,10 +751,11 @@ fn persons_steps(
             declared,
             crate::fonts::Shown::ScreenAndDocuments,
         )),
-        Some(opened_step(person, declared)),
+        Some(opened_step(person, declared)?),
     ]
     .into_iter()
     .flatten()
+    .collect())
 }
 
 /// The step that installs the atomos Desktop of `programs` and opens
@@ -785,9 +794,11 @@ fn session_step(
 }
 
 /// The step that opens `person`'s session at boot, declared by the block at
-/// `declared`: the session's unit, with the bus of the person's account.
-fn opened_step(person: &str, declared: Location) -> Step {
-    systemd::written_by(&unit(person, None))
+/// `declared`: the session's unit, with the bus of the person's account,
+/// whose id it reads.
+fn opened_step(person: &str, declared: Location) -> Result<Step, Error> {
+    let account = Name::read(person).map_err(Error::vocabulary(ID, "the person's name"))?;
+    Ok(systemd::written_by(&unit(person, None))
         .into_iter()
         .chain(
             session_services(person, None)
@@ -801,22 +812,22 @@ fn opened_step(person: &str, declared: Location) -> Step {
                 format!("Open {person}'s session of the atomos Desktop at boot"),
                 crate::limits::WRITES,
             ))
-            .reads(Place::path(crate::account::PASSWD)),
+            .reading_account(&account),
             Step::writes,
         )
         .declared("desktop", declared)
         .with("person", person.to_owned())
-        .with(PART, SESSION_PART)
+        .with(PART, SESSION_PART))
 }
 
 /// The session's unit for `person`, whose account's id it reads in the
 /// image.
 fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    let uid = crate::account::uid(build.image, person).ok_or_else(|| Error::Unsupported {
+    let uid = account::uid(build.image, person)?.ok_or_else(|| Error::Unsupported {
         module: ID,
         problem: format!(
-            "a session for {person:?}, and the image has no such account: the account is made \
-             before its session"
+            "a session for {person:?}, and the image has no such account: the accounts' \
+             composer makes it before its session"
         ),
     })?;
     systemd::install(build.image, ID, &session_manager(person, Some(uid)))?;
@@ -878,18 +889,16 @@ fn secrets_step(person: &str, declared: Location) -> Step {
 }
 
 /// The step that installs the grant of realtime scheduling, declared by
-/// the block at `declared`: its account, its unit, and the system bus's
-/// policy and activation file of its name. `person` names the step as the
-/// session's does; the grant is the machine's, whoever is at its screen.
+/// the block at `declared`: its unit, and the system bus's policy and
+/// activation file of its name -- its account the module declares
+/// ([`Desktop`]'s `declare`). `person` names the step as the session's
+/// does; the grant is the machine's, whoever is at its screen.
 fn realtime_step(person: &str, declared: Location) -> Step {
     let step = Step::new(
         ID,
         "Install the grant of realtime scheduling to the compositor and the sound server",
         crate::limits::INSTALLS,
     );
-    let step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
     systemd::written_by(&realtime())
         .into_iter()
         .fold(step, Step::writes)
@@ -900,18 +909,15 @@ fn realtime_step(person: &str, declared: Location) -> Step {
         .with(PART, REALTIME_PART)
 }
 
-/// The step that lays the drawing unit and makes its account, declared by
-/// the block at `declared`: the four account files read to choose its ids,
-/// and written with its lines.
+/// The step that lays the drawing unit, declared by the block at
+/// `declared`: the account it runs as the module declares ([`Desktop`]'s
+/// `declare`).
 fn drawing_step(person: &str, declared: Location) -> Step {
     let step = Step::new(
         ID,
         "Install the unit that finds what the machine draws with",
         crate::limits::WRITES,
     );
-    let step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
     systemd::written_by(&drawing_unit())
         .into_iter()
         .fold(step, Step::writes)
@@ -920,12 +926,8 @@ fn drawing_step(person: &str, declared: Location) -> Step {
         .with(PART, DRAWING_PART)
 }
 
-/// The drawing unit, and the account it runs as.
+/// The drawing unit, which runs as the account the module declares.
 fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::DRAWING),
-    )?;
     systemd::install(build.image, ID, &drawing_unit())
 }
 
@@ -943,10 +945,6 @@ fn search_step(person: &str, declared: Location) -> Step {
         ),
         crate::limits::WRITES,
     ));
-    // The feed's account, written beside the others.
-    let step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
     systemd::written_by(&search_feed())
         .into_iter()
         .chain(person::written_by(&search_unit()))
@@ -958,37 +956,47 @@ fn search_step(person: &str, declared: Location) -> Step {
 }
 
 /// The step that lays the login screen, declared by the block at
-/// `declared`: its account -- the four account files read to choose its
-/// ids, and written with its lines --, its PAM service, and the units of
-/// its compositor and of itself. `person` names the step as the session's
-/// does; the login screen is the machine's, whoever logs in.
-fn greeter_step(person: &str, declared: Location) -> Step {
+/// `declared`: its PAM service, and the units of its compositor and of
+/// itself -- the login screen's in the session slice of its account's id,
+/// which it reads: the account the module declares ([`Desktop`]'s
+/// `declare`), which the accounts' composer makes before this step.
+/// `person` names the step as the session's does; the login screen is the
+/// machine's, whoever logs in.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the vocabulary refuses the account's name.
+fn greeter_step(person: &str, declared: Location) -> Result<Step, Error> {
+    let account = Name::read(atomos_config::accounts::GREETER.name)
+        .map_err(Error::vocabulary(ID, "the login screen's account's name"))?;
     let step = Step::new(
         ID,
-        "Install the login screen: its account, its PAM service, its compositor's unit and its own",
+        "Install the login screen: its PAM service, its compositor's unit and its own",
         crate::limits::WRITES,
-    );
-    let step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
-    systemd::written_by(&greeter_session())
+    )
+    .reading_account(&account);
+    Ok(systemd::written_by(&greeter_session())
         .into_iter()
         .chain(systemd::written_by(&login_screen(None)))
         .chain([Place::path(GREETER_PAM_FILE)])
         .fold(step, Step::writes)
         .declared("desktop", declared)
         .with("person", person.to_owned())
-        .with(PART, GREETER_PART)
+        .with(PART, GREETER_PART))
 }
 
-/// The login screen laid into the image: its account, then its PAM
-/// service, and the units -- the login screen's in the session slice of
-/// the id its account was made with.
+/// The login screen laid into the image: its PAM service, and the units --
+/// the login screen's in the session slice of its account's id, as the
+/// image has it.
 fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    let made = account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::GREETER),
-    )?;
+    let greeter = atomos_config::accounts::GREETER.name;
+    let uid = account::uid(build.image, greeter)?.ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the login screen as {greeter:?}, and the image has no such account: the accounts' \
+             composer makes it before this step"
+        ),
+    })?;
     systemfile::install(
         build.image,
         &SystemFile {
@@ -999,7 +1007,7 @@ fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
         },
     )?;
     systemd::install(build.image, ID, &greeter_session())?;
-    systemd::install(build.image, ID, &login_screen(Some(made.uid)))
+    systemd::install(build.image, ID, &login_screen(Some(uid)))
 }
 
 /// What the desktop of `programs` installs: the browser, the compositor's
@@ -1287,13 +1295,9 @@ pub fn realtime_bus_file() -> String {
     )
 }
 
-/// The grant laid into the image: its account, its unit, and the bus's
-/// policy and activation file of its name.
+/// The grant laid into the image: its unit, and the bus's policy and
+/// activation file of its name.
 fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::REALTIME),
-    )?;
     systemd::install(build.image, ID, &realtime())?;
     // XML, which a line of `#` would make no configuration at all: the
     // policy says its origin in a comment of its own.
@@ -1644,10 +1648,6 @@ pub fn search_entry() -> String {
 /// the system's, and the search service's, a unit of `person`'s service
 /// manager.
 fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SEARCH_FEED),
-    )?;
     systemd::install(build.image, ID, &search_feed())?;
     person::install(build.image, person, &search_unit(), &session_environment())?;
     for (path, contents, because) in [

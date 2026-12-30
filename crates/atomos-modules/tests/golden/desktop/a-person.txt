@@ -654,38 +654,6 @@ GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NON
     <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
   </match>
 </fontconfig>
-== /etc/group  file, 0644, 0:0
-root:x:0:
-adm:x:4:
-sudo:x:27:
-audio:x:29:
-shadow:x:42:
-video:x:44:
-kvm:x:993:
-nogroup:x:65534:
-atomos-time:x:823:
-atomos-time-steer:x:469:
-atomos-realtime:x:513:
-atomos-drawing:x:702:
-atomos-greeter:x:566:
-atomos-search-feed:x:146:
-ada:x:36398:
-== /etc/gshadow  file, 0640, 0:42
-root:*::
-adm:*::
-sudo:*::
-audio:*::
-shadow:*::
-video:*::
-kvm:*::
-nogroup:*::
-atomos-time:!::
-atomos-time-steer:!::
-atomos-realtime:!::
-atomos-drawing:!::
-atomos-greeter:!::
-atomos-search-feed:!::
-ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -698,30 +666,6 @@ session  required  pam_systemd.so
 account  required  pam_unix.so
 session  required  pam_unix.so
 session  required  pam_systemd.so
-== /etc/passwd  file, 0644, 0:0
-root:x:0:0:root:/root:/bin/bash
-daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
-_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
-nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
-atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
-atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
-atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
-atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
-atomos-greeter:x:566:566:atomos-greeter:/nonexistent:/usr/sbin/nologin
-atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
-ada:x:36398:36398:ada:/home/ada:/bin/bash
-== /etc/shadow  file, 0640, 0:42
-root:*:20714:0:99999:7:::
-daemon:*:20714:0:99999:7:::
-_apt:*:20714:0:99999:7:::
-nobody:*:20714:0:99999:7:::
-atomos-time:!:::::::
-atomos-time-steer:!:::::::
-atomos-realtime:!:::::::
-atomos-drawing:!:::::::
-atomos-greeter:!:::::::
-atomos-search-feed:!:::::::
-ada:!:::::::
 == /etc/systemd/system/atomos-clipboard-history.service  file, 0644, 0:0
 # Written by atomos: the atomos-clipboard-history service.
 # Changes here are replaced on the next build; change the configuration instead.

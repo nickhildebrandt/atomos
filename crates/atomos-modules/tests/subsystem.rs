@@ -167,6 +167,15 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
         profiles.sort();
         named.insert("loader", profiles.join(" "));
     }
+    // The atomos Network Manager's account, which the networks module
+    // declares where its service runs, and the accounts' owner makes
+    // (roadmap M3.207): the step that realises it, by its summary.
+    let (declared, mut rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|(summary, _, _)| summary.starts_with("networks: Realise "));
+    for (summary, _, _) in declared {
+        named.insert("account", summary);
+    }
     for (summary, inputs, installs) in &mut rest {
         if summary.starts_with("hardening: ") {
             let mut packages = std::mem::take(installs);
@@ -187,6 +196,10 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
 /// The summary of the hardening module's step that lays the one loader of
 /// the enforced profiles.
 const LOADING: &str = "hardening: Load the enforced AppArmor profiles";
+
+/// The summary of the step that realises the atomos Network Manager's
+/// account, declared by the networks module.
+const DECLARED: &str = "networks: Realise the 1 resource(s) networks declares";
 
 /// What the steps that name the service owning the links say, by module.
 type Named = BTreeMap<&'static str, String>;
@@ -236,7 +249,8 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // back until its ruleset is loaded (O3) and the memory module keeps
     // (the review's finding 1), and AppArmor's parser the hardening module
     // installs for the atomos Network Manager's profile, enforced (roadmap
-    // M4.9). Oracle: the relation itself, and the decision's words for what
+    // M4.9), and its account, which the networks module declares under
+    // the preview alone (roadmap M3.207). Oracle: the relation itself, and the decision's words for what
     // differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
@@ -261,6 +275,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
                 ("hardening", "procps".to_owned()),
             ]),
             BTreeMap::from([
+                ("account", DECLARED.to_owned()),
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", format!("{APPARMOR} procps")),
                 ("loader", "atomos-network-manager".to_owned()),
@@ -389,6 +404,9 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
         }
         if !loading.is_empty() {
             wanted.1.insert("loader", loading.join(" "));
+        }
+        if !config.networks.is_empty() {
+            wanted.1.insert("account", DECLARED.to_owned());
         }
         assert_eq!((named, previewed_named), wanted, "{name}");
     }

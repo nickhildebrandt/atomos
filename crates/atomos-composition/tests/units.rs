@@ -97,6 +97,10 @@ impl View for Composed {
         None
     }
 
+    fn entry(&mut self, _: &NormalPath) -> Option<atomos_composition::realise::Entry> {
+        None
+    }
+
     fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
         None
     }

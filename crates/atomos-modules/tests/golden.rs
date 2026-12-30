@@ -1012,7 +1012,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "systemd-unit",
         "a base module: what it writes is its caller's",
     ),
-    ("account", "a base module: what it writes is its caller's"),
     (
         "signer",
         "a base module: what it writes is its caller's, the admissions a module asking the signer names",

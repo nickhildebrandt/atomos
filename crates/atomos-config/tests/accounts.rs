@@ -171,53 +171,6 @@ fn proposed(said: &str) -> Option<u32> {
     rest[..rest.find('`')?].parse().ok()
 }
 
-/// Verifies: REQ-PERM-185. Technique: partition, scenario. Oracle: specification.
-#[test]
-fn an_id_the_lock_list_kept_is_the_account_s_and_one_that_would_move_is_refused() {
-    use atomos_config::accounts::kept;
-
-    let config = atomos_config::recommended::alone(
-        "gw.atomos.yaml",
-        "gw",
-        "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n",
-    )
-    .expect("it reads");
-    let ids = |pairs: &[(&str, u32)]| -> BTreeMap<String, u32> {
-        pairs
-            .iter()
-            .map(|(name, id)| ((*name).to_owned(), *id))
-            .collect()
-    };
-    let given = ids(&[("ada", 36_399), ("grace", 47_091), ("root", 0)]);
-    // As kept, or kept for nobody yet: the ids stand.
-    assert!(
-        kept(
-            "gw.atomos.yaml",
-            &config.users,
-            (&given, &ids(&[("grace", 47_091)]))
-        )
-        .is_ok()
-    );
-    assert!(kept("gw.atomos.yaml", &config.users, (&given, &BTreeMap::new())).is_ok());
-    // ada was given 36398 by an earlier version and would have 36399 now:
-    // refused at her line, naming both and the `uid` that keeps the first.
-    let why = kept(
-        "gw.atomos.yaml",
-        &config.users,
-        (&given, &ids(&[("ada", 36_398)])),
-    )
-    .map_err(|error| atomos_error::said(&error))
-    .expect_err("a moved id");
-    assert!(
-        why.starts_with("gw.atomos.yaml:2:")
-            && why.contains(
-                "\"ada\" would have the id 36399, and the project's lock list keeps 36398"
-            )
-            && why.contains("write `uid: 36398` on \"ada\""),
-        "{why}"
-    );
-}
-
 /// Verifies: REQ-PERM-184. Technique: partition, boundary. Oracle: specification.
 #[test]
 fn an_id_an_account_of_the_image_holds_is_refused_at_its_uid_and_proposes_one_nobody_has() {

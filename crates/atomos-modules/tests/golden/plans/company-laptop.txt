@@ -16,9 +16,13 @@ locale	Set system locale: de_DE.UTF-8
 media	Install the sound stack, and run the sound services for each person
 networks	Install NetworkManager to manage the interfaces
 packages	Install packages: firefox-esr
+account	Realise the 1 resource(s) account declares
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: in memory, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+time	Realise the 2 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
 hostname	Set hostname: laptop-????????
 identity	Write OS identification: laptop
 networks	Observe berlin-office for a device that reaches this machine directly

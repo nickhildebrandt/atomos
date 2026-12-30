@@ -725,7 +725,7 @@ impl Resource {
                     derived.need(Interface::Group(group.clone()));
                 }
                 derived.need(Interface::Path(account.shell.clone()));
-                if let Some(home) = &account.home {
+                if let Some(home) = account.home.as_ref().filter(|_| !account.home_held) {
                     derived.exclusive(Object::Path(home.clone()));
                     derived.read(Read::Object(Object::Account(account.name.clone())));
                 }
@@ -785,13 +785,12 @@ impl Resource {
                 }
                 derived.read(Read::Contributions(owns.aggregate.clone()));
                 if owns.aggregate == Aggregate::Accounts {
-                    // The base's fixed table is a claimant of its own (the
-                    // primitivesplan study §2.10), and the shadow files'
-                    // dates are the build's day.
-                    for object in crate::accounts_owner::claimed(owns) {
-                        derived.contributes(Aggregate::Accounts, object);
+                    // The accounts' composer adds to what the databases
+                    // hold before it: the base's, and every account a
+                    // package's maintainer script made.
+                    for path in &owns.paths {
+                        derived.read(Read::Path(path.clone()));
                     }
-                    derived.read(Read::SourceDate);
                 }
             }
             Self::Edit(edit) => {

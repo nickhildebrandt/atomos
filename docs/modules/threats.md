@@ -579,7 +579,9 @@ full reference is
 ## Prerequisites
 
 [`unbound`](unbound.md), whose configuration the zones are held to;
-[`account`](account.md), for the fetcher's account; [`apt`](apt.md);
+[`account`](account.md), through whose constructors the module declares
+the fetcher's account and the sets' loader's, which the accounts' composer
+makes; [`apt`](apt.md);
 [`systemd-unit`](systemd-unit.md); the keyring, where a feed needs a key.
 
 ## Declared ports

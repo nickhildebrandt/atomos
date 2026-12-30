@@ -500,10 +500,7 @@ fn the_steerer_s_records_are_read_by_the_unit_the_account_and_the_number_the_tim
     // gives the account: its name's, kept whatever is declared beside it.
     assert_eq!(
         atomos_time::retention::STEERER_NUMBER,
-        atomos_config::accounts::derived(
-            atomos_config::schema::time::STEERER_ACCOUNT,
-            atomos_config::accounts::SERVICES
-        )
+        atomos_config::accounts::service_id(atomos_config::schema::time::STEERER_ACCOUNT)
     );
     assert_eq!(
         atomos_config::accounts::kept_numbers()
