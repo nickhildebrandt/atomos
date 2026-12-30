@@ -25,7 +25,7 @@
 
 pub mod controller;
 
-use crate::attributes::{Malformed, Overlong, Writer};
+use crate::attributes::{Keyed, Malformed, Overlong, Writer};
 use crate::{Buffer, Payload, Readable};
 
 /// The size of `struct genlmsghdr`: the command, the version, two bytes
@@ -101,6 +101,27 @@ impl Command {
         })
     }
 
+    /// `command` of the family `F`, with the attributes `written` writes by
+    /// a writer that may write a key ([`Keyed`]): the one way a command
+    /// carries a key, whose attributes are wiped from the key on and lent
+    /// to a caller, never handed on as a vector.
+    ///
+    /// # Errors
+    ///
+    /// [`Overlong`] where an attribute was longer than its length can say.
+    pub fn keyed<F: Family>(
+        command: u8,
+        written: impl FnOnce(&mut Writer<Keyed>),
+    ) -> Result<Self, Overlong> {
+        let mut writer = Writer::keyed();
+        written(&mut writer);
+        Ok(Self {
+            code: command,
+            version: F::VERSION,
+            attributes: writer.bytes()?,
+        })
+    }
+
     /// Its command.
     #[must_use]
     pub fn command(&self) -> u8 {
@@ -140,7 +161,7 @@ impl Payload for Generic<Command> {
 
     fn write(&self, bytes: &mut Buffer) {
         bytes.extend_from_slice(&[self.message.code, self.message.version, 0, 0]);
-        bytes.extend_from_slice(&self.message.attributes);
+        bytes.extend_from_buffer(&self.message.attributes);
     }
 }
 
