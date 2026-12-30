@@ -219,10 +219,12 @@ fn an_atom_outside_its_dimension_is_refused_where_it_is_added() {
 }
 
 /// Two sets are combined only within one dimension: sets of different
-/// sizes are refused by every combination, as zipping them would drop the
-/// longer's atoms. Technique: equivalence classes, one word against two.
-/// Oracle: specification (set algebra is over one universe).
+/// sizes are refused by every combination in a debug build, every test's,
+/// as zipping them would drop the longer's atoms. Technique: equivalence
+/// classes, one word against two. Oracle: specification (set algebra is
+/// over one universe).
 #[test]
+#[cfg(debug_assertions)]
 fn sets_of_different_dimensions_are_never_combined() {
     let (short, long) = (Atoms::all(3), Atoms::all(70));
     let combined: [fn(&Atoms, &Atoms); 4] = [
