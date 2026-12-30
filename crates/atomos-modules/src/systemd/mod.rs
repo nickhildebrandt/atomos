@@ -78,7 +78,9 @@ use atomos_program_manifest::{
     facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
-use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
+use atomos_unit_file::written::{
+    Line, Part, Unit, Unsayable, command_line, listed, literal, quoted,
+};
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
@@ -509,17 +511,12 @@ pub fn in_utc() -> (atomos_program_manifest::Variable, String) {
 /// Everything is in a fixed order, so that the same description produces the
 /// same bytes and a unit can be compared between builds (§13).
 fn render(service: &Service) -> Unit {
-    let is = what_it_is(service);
-    let mut does = what_it_does(service);
-    what_was_decided(&mut does, service);
+    let (is, mut does) = walls(service);
     // Its ceiling, derived from everything above: what the walls it says
     // score, which the running machine holds it to. A text that cannot be
     // said is refused where it is written, and says no ceiling.
-    if let Ok(walls) = unit_of([is.clone(), does.clone()]).text() {
-        does.directive(
-            atomos_config::expectations::CEILING,
-            exposure::exposure(&[&walls]).to_string(),
-        );
+    if let Ok(ceiling) = derived(&is, &does) {
+        does.directive(atomos_config::expectations::CEILING, ceiling.to_string());
     }
     let mut unit = Unit::new();
     unit.push(is);
@@ -546,6 +543,23 @@ fn on_failure(service: &Service) -> Vec<String> {
                 .map(|unit| (*unit).to_owned()),
         )
         .collect()
+}
+
+/// The two halves of `service`'s unit before its ceiling: what it is and
+/// what it does, the decisions of its case among it.
+fn walls(service: &Service) -> (Part, Part) {
+    let is = what_it_is(service);
+    let mut does = what_it_does(service);
+    what_was_decided(&mut does, service);
+    (is, does)
+}
+
+/// The exposure the walls `is` and `does` say derive
+/// ([`exposure::exposure`]): the one derivation of a unit's ceiling, which
+/// [`render`] writes into the unit and [`ceiling`] shows.
+fn derived(is: &Part, does: &Part) -> Result<exposure::Exposure, Unsayable> {
+    let walls = unit_of([is.clone(), does.clone()]).text()?;
+    Ok(exposure::exposure(&[&walls]))
 }
 
 /// The `[Unit]`'s limits of how often the service starts
@@ -1949,16 +1963,11 @@ fn held_together(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
 /// of the owner's (CONTRIBUTING §3 and §11e); and [`Error::Tree`], naming
 /// the unit.
 pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Result<(), Error> {
-    if let Some(problem) = unsayable(service)
-        .or_else(|| serving::unsayable_serving(service))
-        .or_else(|| online::holds_the_boot_on_the_network(service))
+    if let Some(problem) = refused(service)
         .or_else(|| left_behind(rootfs, service))
         .or_else(|| unacted(service))
     {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the {} service: {problem}", service.program.name),
-        });
+        return Err(refusal(service, &problem));
     }
     let profile = profile::compiled(service)?;
     let file = file_of(service);
@@ -2049,6 +2058,41 @@ pub(crate) fn root_with_a_local_socket(service: &Service) -> Option<Root> {
     match service.program.user {
         User::Root(case) if case.local_sockets() || service.program.kind == Kind::Act => Some(case),
         User::Root(_) | User::Dynamic | User::Fixed(_) => None,
+    }
+}
+
+/// The ceiling [`install`] writes into `service`'s unit
+/// ([`atomos_config::expectations::CEILING`]): the exposure the walls its
+/// unit says derive, by the one derivation [`install`] writes it by, so
+/// that what a reader is shown of a unit is what the machine holds it to.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`], naming the service, for what [`install`]
+/// refuses of it before it looks at the image -- what its unit cannot say
+/// as it was given among it.
+pub fn ceiling(service: &Service) -> Result<exposure::Exposure, Error> {
+    if let Some(problem) = refused(service) {
+        return Err(refusal(service, &problem));
+    }
+    let (is, does) = walls(service);
+    derived(&is, &does).map_err(|unsaid| refusal(service, &atomos_error::said(&unsaid)))
+}
+
+/// What in `service` [`install`] refuses before it looks at the image, if
+/// anything: what a unit cannot say as it was given, what serving or
+/// waiting for the network would make of it.
+fn refused(service: &Service) -> Option<String> {
+    unsayable(service)
+        .or_else(|| serving::unsayable_serving(service))
+        .or_else(|| online::holds_the_boot_on_the_network(service))
+}
+
+/// This module's refusal of `service` for `problem`, naming the service.
+fn refusal(service: &Service, problem: &str) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!("the {} service: {problem}", service.program.name),
     }
 }
 
