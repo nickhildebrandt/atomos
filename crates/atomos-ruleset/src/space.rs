@@ -614,6 +614,7 @@ impl Class {
     /// statement that sets a field does.
     #[must_use]
     pub fn set(mut self, dimension: Dimension, atoms: Atoms) -> Self {
+        assert_eq!(self.dimensions[dimension.index()].size, atoms.size, "set {dimension:?}");
         self.dimensions[dimension.index()] = atoms;
         self
     }
