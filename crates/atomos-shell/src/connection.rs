@@ -160,8 +160,9 @@ pub enum Request {
     SwitchWorkspace(u32),
     /// Move the window to the workspace of the index.
     MoveWindowToWorkspace(u32, u32),
-    /// The overview's free areas: the windows' and the workspace strip's.
-    OverviewAreas(Area, Area),
+    /// The overview's free areas, the windows' and the workspace strip's,
+    /// and its dock's, which the compositor moves.
+    OverviewAreas(Area, Area, Area),
     /// The person waits for the window the close dialog is shown over.
     WaitForWindow(u32),
     /// The person ends the program of the window the close dialog is shown
@@ -340,7 +341,7 @@ impl Shell {
             Request::MoveWindowToWorkspace(window, index) => {
                 shell.move_window_to_workspace(*window, *index);
             }
-            Request::OverviewAreas(windows, strip) => shell.set_overview_areas(
+            Request::OverviewAreas(windows, strip, dock) => shell.set_overview_areas(
                 windows.x,
                 windows.y,
                 windows.width,
@@ -349,6 +350,10 @@ impl Shell {
                 strip.y,
                 strip.width,
                 strip.height,
+                dock.x,
+                dock.y,
+                dock.width,
+                dock.height,
             ),
             Request::WaitForWindow(window) => shell.wait_for_window(*window),
             Request::ForceQuitWindow(window) => shell.force_quit_window(*window),
