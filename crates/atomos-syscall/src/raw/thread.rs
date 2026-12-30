@@ -67,9 +67,6 @@ pub(crate) enum IntegerOption {
     Dumpable,
     /// `PR_SET_DUMPABLE`, to this value.
     SetDumpable(bool),
-    /// `PR_SET_THP_DISABLE`, to this value: whether the process's memory
-    /// takes no transparent huge page.
-    SetHugePagesDisabled(bool),
 }
 
 impl IntegerOption {
@@ -83,9 +80,6 @@ impl IntegerOption {
             Self::SetNoNewPrivileges(set) => (libc::PR_SET_NO_NEW_PRIVS, set as libc::c_ulong),
             Self::Dumpable => (libc::PR_GET_DUMPABLE, 0),
             Self::SetDumpable(dumpable) => (libc::PR_SET_DUMPABLE, dumpable as libc::c_ulong),
-            Self::SetHugePagesDisabled(disabled) => {
-                (libc::PR_SET_THP_DISABLE, disabled as libc::c_ulong)
-            }
         }
     }
 }

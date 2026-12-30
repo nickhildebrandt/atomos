@@ -291,20 +291,6 @@ pub fn set_dumpable(dumpable: bool) -> Result<(), Errno> {
     raw::thread::prctl(IntegerOption::SetDumpable(dumpable)).map(drop)
 }
 
-/// `prctl(PR_SET_THP_DISABLE)`: no transparent huge page for the process's
-/// memory from now on -- none faulted in, and none `khugepaged` collapses
-/// it into, which with the kernel's `max_ptes_none` of 511 makes a 2 MiB
-/// range resident where a single page of it was touched. A child forked
-/// inherits it, and it is kept across `execve(2)`.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] from a kernel older than
-/// 3.15, which has no such option.
-pub fn disable_transparent_huge_pages() -> Result<(), Errno> {
-    raw::thread::prctl(IntegerOption::SetHugePagesDisabled(true)).map(drop)
-}
-
 /// `umask(2)`: the mask of the permissions new files are made without set;
 /// the one before.
 #[must_use = "the mask before is what a caller puts back"]
