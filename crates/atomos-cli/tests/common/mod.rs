@@ -444,7 +444,7 @@ pub(crate) fn stand_ins(at: &Path, names: &[&str]) -> String {
 pub(crate) fn stand_ins_named(names: &[&str]) -> String {
     let lines = names.join("\n");
     let digest = atomos_cryptography::digest::content(lines.as_bytes());
-    format!("programs-{}", hex::encode(&digest[..8]))
+    format!("programs-{}", atomos_hexadecimal::encode(&digest[..8]))
 }
 
 /// [`stand_ins`] of every program of atomos's own an image takes -- the

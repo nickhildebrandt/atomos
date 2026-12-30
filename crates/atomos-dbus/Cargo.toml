@@ -20,6 +20,8 @@ kind = "own"
 # (`waiting::Source`): linked only by the programs that run the loop
 # (the `event-loop` feature).
 atomos-event-loop = { optional = true, workspace = true }
+# A GUID and SASL's data, written and read as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A name a program asks the bus for is atomos's own, built from its
 # namespace, or a standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }
@@ -32,8 +34,6 @@ atomos-syscall-process = { workspace = true }
 atomos-uri = { workspace = true }
 # A message's flags, as atomos-syscall's calls take theirs.
 bitflags = { workspace = true }
-# A GUID and SASL's data, written and read as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

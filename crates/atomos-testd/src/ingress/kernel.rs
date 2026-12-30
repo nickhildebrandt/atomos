@@ -164,7 +164,11 @@ impl Runner {
     /// thread of their own as it says them.
     fn started(frame: &[u8]) -> Result<(Self, Receiver<Result<String, String>>), String> {
         let myself = itself()?;
-        let mut running = talk_to(&[&myself, stopped::COMMAND, &hex::encode(frame)])?;
+        let mut running = talk_to(&[
+            &myself,
+            stopped::COMMAND,
+            &atomos_hexadecimal::encode(frame),
+        ])?;
         let pid = i32::try_from(running.id())
             .ok()
             .and_then(atomos_syscall_process::process::Pid::from_raw)
@@ -230,7 +234,7 @@ impl Kernel for Machine {
             std::fs::read(OBJECT).map_err(|error| format!("{OBJECT}: {}", said(&error)))?;
         let mut hasher = atomos_cryptography::digest::Hashing::content();
         hasher.update(&object);
-        Ok(hex::encode(hasher.finish()))
+        Ok(atomos_hexadecimal::encode(hasher.finish()))
     }
 
     fn port(&mut self, interface: &str) -> Result<String, String> {

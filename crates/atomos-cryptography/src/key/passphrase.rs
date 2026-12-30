@@ -190,7 +190,7 @@ Kn2u5pFSV5LdgA5hqWQ=
     }
 
     fn sixteen(text: &str) -> [u8; 16] {
-        <[u8; 16]>::try_from(hex::decode(text).expect("hex")).expect("16 bytes")
+        atomos_hexadecimal::decode(text).expect("16 bytes in hexadecimal")
     }
 
     #[test]
@@ -198,7 +198,9 @@ Kn2u5pFSV5LdgA5hqWQ=
         let key =
             PrivateKey::read_encrypted_pem(PINNED, &phrase(PINNED_PASSPHRASE)).expect("it opens");
         assert_eq!(
-            hex::encode(key.key.raw_private_key().expect("the seed").expose_secret()),
+            atomos_hexadecimal::encode(
+                key.key.raw_private_key().expect("the seed").expose_secret()
+            ),
             PINNED_SEED
         );
         let written = key

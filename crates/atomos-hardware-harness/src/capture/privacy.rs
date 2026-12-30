@@ -250,7 +250,7 @@ impl Identifier {
         match &self.value {
             Value::Text(written) => text(Form::Text, written.trim().to_owned()),
             Value::Bytes(bytes) => {
-                text(Form::Hex, hex::encode(bytes));
+                text(Form::Hex, atomos_hexadecimal::encode(bytes));
                 text(Form::HexColons, separated(bytes, ":"));
                 text(Form::HexDashes, separated(bytes, "-"));
                 for at in 1..bytes.len() {
@@ -258,8 +258,8 @@ impl Identifier {
                         Form::HexParted,
                         format!(
                             "{}-{}",
-                            hex::encode(&bytes[..at]),
-                            hex::encode(&bytes[at..])
+                            atomos_hexadecimal::encode(&bytes[..at]),
+                            atomos_hexadecimal::encode(&bytes[at..])
                         ),
                     );
                 }
@@ -268,7 +268,7 @@ impl Identifier {
             }
             Value::Uuid(bytes) => {
                 text(Form::Uuid, uuid_text(bytes));
-                text(Form::Hex, hex::encode(bytes));
+                text(Form::Hex, atomos_hexadecimal::encode(bytes));
                 raw.push((Form::Raw, bytes.to_vec()));
                 raw.push((Form::Guid, guid(bytes).to_vec()));
             }
@@ -294,7 +294,7 @@ impl Identifier {
             }
             Value::Key(bytes) => {
                 for piece in pieces(bytes) {
-                    text(Form::Hex, hex::encode(piece));
+                    text(Form::Hex, atomos_hexadecimal::encode(piece));
                     raw.push((Form::Piece, piece.to_vec()));
                 }
             }
@@ -327,14 +327,14 @@ fn varied(bytes: &[u8]) -> bool {
 fn separated(bytes: &[u8], separator: &str) -> String {
     bytes
         .iter()
-        .map(|byte| hex::encode([*byte]))
+        .map(|byte| atomos_hexadecimal::encode([*byte]))
         .collect::<Vec<_>>()
         .join(separator)
 }
 
 /// A UUID's hyphenated text, in small letters.
 fn uuid_text(bytes: &[u8; 16]) -> String {
-    let digits = hex::encode(bytes);
+    let digits = atomos_hexadecimal::encode(bytes);
     [
         &digits[..8],
         &digits[8..12],
@@ -958,7 +958,7 @@ mod tests {
                 "{start}"
             );
             assert_eq!(
-                found(&key, hex::encode_upper(piece).as_bytes())
+                found(&key, atomos_hexadecimal::encode_upper(piece).as_bytes())
                     .expect("found")
                     .form,
                 Form::Hex,

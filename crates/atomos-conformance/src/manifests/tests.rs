@@ -718,7 +718,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("C-DEPS-4", "a test file alone", "named by the tests alone"),
     ("C-DEPS-4", "a test module alone", "proptest is named by"),
     ("C-DEPS-4", "a build script alone", "the build script alone"),
-    ("C-DEPS-4", "comments and strings", "hex is named by no"),
+    ("C-DEPS-4", "comments and strings", "itoa is named by no"),
     ("C-DEPS-4", "nothing names it", "libc is named by no code"),
     ("C-DEPS-4", "no test names it", "tempfile is named by none"),
     ("C-DEPS-4", "no build script names it", "by no build script"),

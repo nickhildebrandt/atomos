@@ -303,9 +303,7 @@ fn told(watch: &OwnedFd, left: Duration) -> Result<bool, Error> {
 #[must_use]
 pub fn identity(text: &str) -> Option<[u8; 16]> {
     let digits: Vec<u8> = text.trim().bytes().filter(|byte| *byte != b'-').collect();
-    let mut bytes = [0u8; 16];
-    hex::decode_to_slice(digits, &mut bytes).ok()?;
-    Some(bytes)
+    atomos_hexadecimal::decode_either_case(digits).ok()
 }
 
 #[cfg(test)]
@@ -329,7 +327,7 @@ mod tests {
     fn first_of(bytes: &[u8]) -> (String, u64) {
         let mut file = File::open(bytes).expect("a journal file");
         let entry = file.entry(0).expect("an entry");
-        let hex = hex::encode(entry.boot_id);
+        let hex = atomos_hexadecimal::encode(entry.boot_id);
         (
             format!(
                 "{}-{}-{}-{}-{}",

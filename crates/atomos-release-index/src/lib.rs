@@ -101,21 +101,11 @@ pub fn seconds(moment: SystemTime) -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The `N` bytes `text` writes in lower-case hexadecimal, in that form and
-/// no other.
-fn digest<const N: usize>(text: &str) -> Option<[u8; N]> {
-    let lower = text
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    let mut bytes = [0; N];
-    (lower && hex::decode_to_slice(text, &mut bytes).is_ok()).then_some(bytes)
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::{WORD, Word, digest, seconds};
+    use super::{WORD, Word, seconds};
 
     /// Requirement: a word parts a line at its spaces alone. Technique:
     /// boundary value analysis at its length and its bytes. Oracle: the
@@ -145,16 +135,6 @@ mod tests {
             assert_eq!(Word::new(text), None, "{text:?}");
         }
         assert_eq!(Word::new("base").expect("a word").to_string(), "base");
-    }
-
-    /// Requirement: a digest has one written form. Technique: error
-    /// guessing. Oracle: lower-case hexadecimal of its length.
-    #[test]
-    fn a_digest_is_read_in_lower_case_hexadecimal_of_its_length_alone() {
-        assert_eq!(digest::<2>("0aff"), Some([0x0a, 0xff]));
-        for text in ["0AFF", "0af", "0aff00", "0ag0", " 0af"] {
-            assert_eq!(digest::<2>(text), None, "{text:?}");
-        }
     }
 
     /// Requirement: a moment is written in seconds since 1970. Technique:

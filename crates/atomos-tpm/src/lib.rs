@@ -156,7 +156,7 @@ pub enum Error {
         "the NV index at the handle of {index} is named {}, which no index atomos defines there \
          is: another program defined it, or it was taken away and defined anew of other \
          attributes or under another policy, and atomos neither reads, writes nor takes it away",
-        hex::encode(found)
+        atomos_hexadecimal::encode(found)
     )]
     Foreign {
         /// The index of atomos's whose handle it holds.

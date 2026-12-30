@@ -258,7 +258,7 @@ mod tests {
     }
 
     fn bytes(text: &str) -> Vec<u8> {
-        hex::decode(text).expect("hexadecimal")
+        atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hexadecimal")
     }
 
     #[test]
@@ -269,10 +269,13 @@ mod tests {
     #[test]
     fn the_known_answer_comes_out_as_python_computed_it() {
         let provider = exchange_of(&bytes(PRIVATE));
-        assert_eq!(hex::encode(provider.public().expect("public")), PUBLIC);
+        assert_eq!(
+            atomos_hexadecimal::encode(provider.public().expect("public")),
+            PUBLIC
+        );
         let key = provider.agree(&bytes(CLIENT)).expect("agreed");
         assert_eq!(
-            hex::encode(key.key.expose_secret()),
+            atomos_hexadecimal::encode(key.key.expose_secret()),
             "842d85c514fe5802b90b58a2ce477f61"
         );
         let iv: [u8; IV] = std::array::from_fn(|at| u8::try_from(at).expect("small"));
@@ -280,7 +283,7 @@ mod tests {
             .encrypted(&iv, b"correct horse battery staple")
             .expect("encrypted");
         assert_eq!(
-            hex::encode(&sealed),
+            atomos_hexadecimal::encode(&sealed),
             "c87febc949ae3d3c36911673115b22c6d93c1962b6a7fe0d725197dedae615fd"
         );
         let plain = key.decrypt(&iv, &sealed).expect("decrypted");
@@ -292,7 +295,7 @@ mod tests {
         let provider = exchange_of(&bytes(PRIVATE));
         let key = provider.agree(&bytes(CLIENT_LEADING_ZERO)).expect("agreed");
         assert_eq!(
-            hex::encode(key.key.expose_secret()),
+            atomos_hexadecimal::encode(key.key.expose_secret()),
             "adfdf33621bd244cc5de32f975ff4aba"
         );
     }

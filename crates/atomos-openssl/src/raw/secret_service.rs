@@ -288,14 +288,17 @@ mod tests {
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_group_is_rfc_2409_s_second_oakley_group() {
-        assert_eq!(hex::encode(prime().expect("the prime").to_vec()), PRIME);
+        assert_eq!(
+            atomos_hexadecimal::encode(prime().expect("the prime").to_vec()),
+            PRIME
+        );
     }
 
     /// Verifies: REQ-CRYPTO-268. Technique: boundary. Oracle: specification.
     #[test]
     fn a_value_outside_two_to_p_minus_two_or_longer_than_the_prime_is_no_key() {
         let one = Exchange::new().expect("a pair");
-        let prime = hex::decode(PRIME).expect("hexadecimal");
+        let prime = atomos_hexadecimal::decode::<Vec<u8>>(PRIME).expect("hexadecimal");
         let mut minus_one = prime.clone();
         minus_one[GROUP - 1] -= 1;
         let mut minus_two = prime.clone();
@@ -324,14 +327,12 @@ mod tests {
         // OpenSSL's `enc` as the oracle: `printf 'correct horse battery
         // staple' | openssl enc -aes-128-cbc -K 842d85c514fe5802b90b58a2ce477f61
         // -iv 000102030405060708090a0b0c0d0e0f | od -An -tx1`.
-        let key: [u8; KEY] = hex::decode("842d85c514fe5802b90b58a2ce477f61")
-            .expect("hexadecimal")
-            .try_into()
-            .expect("16 bytes");
+        let key: [u8; KEY] = atomos_hexadecimal::decode("842d85c514fe5802b90b58a2ce477f61")
+            .expect("16 bytes in hexadecimal");
         let iv: [u8; IV] = std::array::from_fn(|at| u8::try_from(at).expect("small"));
         let sealed = encrypt(&key, &iv, b"correct horse battery staple").expect("encrypted");
         assert_eq!(
-            hex::encode(&sealed),
+            atomos_hexadecimal::encode(&sealed),
             "c87febc949ae3d3c36911673115b22c6d93c1962b6a7fe0d725197dedae615fd"
         );
         let mut plain = vec![0; sealed.len() + IV];

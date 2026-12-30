@@ -63,12 +63,9 @@ impl std::str::FromStr for Digest {
     type Err = Unwritten;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let mut bytes = [0; atomos_cryptography::digest::SHA256];
-        if text.len() != 2 * bytes.len() {
-            return Err(Unwritten(text.to_owned()));
-        }
-        hex::decode_to_slice(text, &mut bytes).map_err(|_| Unwritten(text.to_owned()))?;
-        Ok(Self(bytes))
+        atomos_hexadecimal::decode_either_case::<[u8; atomos_cryptography::digest::SHA256]>(text)
+            .map(Self)
+            .map_err(|_| Unwritten(text.to_owned()))
     }
 }
 
@@ -80,7 +77,7 @@ pub struct Unwritten(pub String);
 /// Lowercase hexadecimal, as atomos writes every digest (decision 0053).
 impl fmt::Display for Digest {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 

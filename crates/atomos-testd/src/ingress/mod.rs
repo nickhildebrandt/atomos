@@ -840,7 +840,10 @@ fn judged(
 
 /// A hardware address as people write one.
 pub(crate) fn hex(hardware: [u8; 6]) -> String {
-    let bytes: Vec<String> = hardware.iter().map(|byte| hex::encode([*byte])).collect();
+    let bytes: Vec<String> = hardware
+        .iter()
+        .map(|byte| atomos_hexadecimal::encode([*byte]))
+        .collect();
     bytes.join(":")
 }
 

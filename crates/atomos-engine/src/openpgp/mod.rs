@@ -161,7 +161,7 @@ fn judged(
         if !signature.made_by(&key.public, &[signed]) {
             return Err(Error::Forged(issuer(signature)));
         }
-        good.push(hex::encode_upper(key.fingerprint));
+        good.push(atomos_hexadecimal::encode_upper(key.fingerprint));
         moments.push(u64::from(signature.created));
         let ending = current
             .iter()
@@ -182,8 +182,8 @@ fn judged(
 /// Who a signature says made it, in hex.
 fn issuer(signature: &Signature) -> String {
     match (signature.issuer_fingerprint, signature.issuer_id) {
-        (Some(fingerprint), _) => hex::encode_upper(fingerprint),
-        (None, Some(id)) => hex::encode_upper(id),
+        (Some(fingerprint), _) => atomos_hexadecimal::encode_upper(fingerprint),
+        (None, Some(id)) => atomos_hexadecimal::encode_upper(id),
         (None, None) => "a signature that does not say who made it".to_owned(),
     }
 }

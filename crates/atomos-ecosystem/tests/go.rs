@@ -386,8 +386,8 @@ fn renamed(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
 fn a_zip_s_h1_is_over_every_file_by_name_and_a_zip_go_would_not_read_has_none() {
     let lines = format!(
         "{}  m@v1/a\n{}  m@v1/b\n",
-        hex::encode(atomos_cryptography::digest::content(b"")),
-        hex::encode(atomos_cryptography::digest::content(b"bee")),
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"")),
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"bee")),
     );
     let expected = atomos_cryptography::digest::standard(
         atomos_cryptography::digest::Standard::GoModuleHash,

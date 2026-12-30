@@ -1519,13 +1519,13 @@ mod tests {
         let ipv4 = ["300a", "8708", &"00".repeat(8)].concat();
         let ipv6 = ["3022", "8720", &"00".repeat(32)].concat();
         assert_eq!(
-            hex::encode(constraints("a.test")),
+            atomos_hexadecimal::encode(constraints("a.test")),
             [
                 "303e",
                 "a00a",
                 "3008",
                 "8206",
-                &hex::encode("a.test"),
+                &atomos_hexadecimal::encode("a.test"),
                 "a130",
                 &ipv4,
                 &ipv6,

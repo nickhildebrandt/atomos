@@ -86,10 +86,9 @@ impl Digest {
             return refuse("a sha256 digest is sixty-four hexadecimal characters");
         }
 
-        let mut bytes = [0u8; 32];
-        if hex::decode_to_slice(hex, &mut bytes).is_err() {
+        let Ok(bytes) = atomos_hexadecimal::decode_either_case(hex) else {
             return refuse("something that is not hexadecimal");
-        }
+        };
         // Lowercase, so that two spellings of one digest are one string and a
         // blob store cannot end up holding the same blob twice.
         Ok(Self {
@@ -104,7 +103,7 @@ impl From<[u8; 32]> for Digest {
     /// 32 bytes names, which no reading can refuse.
     fn from(bytes: [u8; 32]) -> Self {
         Self {
-            rendered: format!("sha256:{}", hex::encode(bytes)),
+            rendered: format!("sha256:{}", atomos_hexadecimal::encode(bytes)),
             bytes,
         }
     }

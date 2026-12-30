@@ -1452,7 +1452,7 @@ fn the_system_s_openssl_cnf_activates_no_provider() {
     );
     assert_eq!(path, "apps/openssl.cnf");
     assert_eq!(
-        hex::encode(atomos_recipe::value::Sha256::of(text.as_bytes()).bytes()),
+        atomos_hexadecimal::encode(atomos_recipe::value::Sha256::of(text.as_bytes()).bytes()),
         digest,
         "the release's file, unchanged"
     );

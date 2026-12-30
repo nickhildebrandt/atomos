@@ -24,6 +24,8 @@ atomos-cryptography = { workspace = true }
 # An error made text with every cause under it (§5d rule 39): a file that
 # is no JSON is refused with what atomos-json said, whole.
 atomos-error = { workspace = true }
+# A uid's digits, the workspace's one writer of hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-json = { workspace = true }
 # A refused node named by its Normalized Path (RFC 9535), as atomos names
 # a node of a JSON document everywhere (decision 0288).
@@ -32,8 +34,6 @@ atomos-jsonpath = { workspace = true }
 # URI references and of an authority (RFC 3986), the project's hosts judged
 # on top.
 atomos-uri = { workspace = true }
-# A uid's digits, the workspace's one writer of hexadecimal (decision 0053).
-hex = { workspace = true }
 # The typed files written by derive, and a dashboard file read into a tree
 # of atomos's own by atomos-json's reader, the workspace's one of JSON.
 serde = { features = ["derive"], workspace = true }

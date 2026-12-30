@@ -195,12 +195,12 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nhex = \"0.4\"\n",
+                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nitoa = \"1\"\n",
                 ),
                 (
                     "crates/atomos-a/src/lib.rs",
-                    "//! A library, unlike hex.\n\n// hex::encode was here.\n\
-                     /// The crate.\npub const NAME: &str = \"hex\";\n",
+                    "//! A library, unlike itoa.\n\n// itoa::Buffer was here.\n\
+                     /// The crate.\npub const NAME: &str = \"itoa\";\n",
                 ),
             ],
             links: &[],
@@ -334,7 +334,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-a/Cargo.toml",
                     "[package]\nname = \"atomos-a\"\n\n[dependencies]\n\
-                     atomos-alpha = { workspace = true }\nhex = \"0.4\"\n",
+                     atomos-alpha = { workspace = true }\nitoa = \"1\"\n",
                 ),
                 (
                     "crates/atomos-a/src/lib.rs",
@@ -343,7 +343,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     "crates/atomos-a/src/encode.rs",
-                    "//! Encoding.\n\nuse hex::encode;\n",
+                    "//! Encoding.\n\nuse itoa::Buffer;\n",
                 ),
             ],
             links: &[],
@@ -893,7 +893,7 @@ mod tests {
                      alone: move it to [build-dependencies]"
                 )],
                 vec![format!(
-                    "{manifest}:5 [dependencies] hex is named by no code of atomos-a: take it out"
+                    "{manifest}:5 [dependencies] itoa is named by no code of atomos-a: take it out"
                 )],
                 vec![format!(
                     "{manifest}:5 [dependencies] libc is named by no code of atomos-a: take it out"

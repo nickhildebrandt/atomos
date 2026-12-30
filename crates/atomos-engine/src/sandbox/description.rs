@@ -194,7 +194,11 @@ pub(super) fn describe(
         let path = Path::new("/proc/sys").join(setting);
         line("setting", setting, read_or_said(&path).trim_ascii_end());
     }
-    line("filter", "sha256", hex::encode(filtered(filter)).as_bytes());
+    line(
+        "filter",
+        "sha256",
+        atomos_hexadecimal::encode(filtered(filter)).as_bytes(),
+    );
     for map in ["uid_map", "gid_map", "setgroups"] {
         let read = std::fs::read_to_string(format!("/proc/self/{map}"));
         line("ids", map, ids(map, &read).as_bytes());
@@ -576,7 +580,7 @@ mod tests {
     #[test]
     fn a_description_s_digest_is_the_sha_256_of_its_record() {
         assert_eq!(
-            hex::encode(Description::of(Vec::new()).digest),
+            atomos_hexadecimal::encode(Description::of(Vec::new()).digest),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
     }

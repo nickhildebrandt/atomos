@@ -215,7 +215,7 @@ pub fn is_development(path: &str) -> bool {
 /// file, wherever else it searches and in whatever order.
 #[must_use]
 pub fn linked_name(library: &str, sha256: &[u8; 32]) -> String {
-    format!("lib{library}-{}.so", hex::encode(sha256))
+    format!("lib{library}-{}.so", atomos_hexadecimal::encode(sha256))
 }
 
 /// What a build script says to cargo to link `libraries` -- `zfs` for
@@ -335,7 +335,7 @@ pub fn identified(sysroot: &Path, pins: &[Pin]) -> String {
             "component {} {} {}",
             pin.component,
             pin.version,
-            hex::encode(atomos_cryptography::digest::content(pin.text().as_bytes()))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(pin.text().as_bytes()))
         )
     }));
     lines.join("\n") + "\n"
@@ -416,7 +416,9 @@ mod tests {
                 Some(format!(
                     "component {component} {} {}",
                     pin.version,
-                    hex::encode(atomos_cryptography::digest::content(text.as_bytes()))
+                    atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                        text.as_bytes()
+                    ))
                 ))
             );
         }

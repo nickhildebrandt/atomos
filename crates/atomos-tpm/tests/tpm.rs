@@ -273,8 +273,8 @@ fn the_moment_ends_at_sysinit_and_holds_under_no_other_secure_boot_configuration
     let forged = String::from_utf8(forged)
         .expect("text")
         .replace(
-            &hex::encode(other.key().fingerprint()),
-            &hex::encode(machine.image.key().fingerprint()),
+            &atomos_hexadecimal::encode(other.key().fingerprint()),
+            &atomos_hexadecimal::encode(machine.image.key().fingerprint()),
         )
         .into_bytes();
     let forged = Machine {

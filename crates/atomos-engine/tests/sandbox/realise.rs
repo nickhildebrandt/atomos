@@ -68,7 +68,7 @@ fn itoa() -> Vec<u8> {
 
 /// The SHA-256 of `bytes`, as a lock writes a checksum.
 fn checksum_of(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// `plan` realised in a sandbox in `work` on the shell's root, its release

@@ -38,7 +38,7 @@ pub(crate) const MONTH_URL: &str =
 pub(crate) fn month_pinned() -> Pin {
     Pin {
         url: MONTH_URL.to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::content(MONTH)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(MONTH)),
         size: u64::try_from(MONTH.len()).expect("small"),
     }
 }
@@ -94,7 +94,7 @@ fn named(family: &str) -> Vec<u8> {
 pub(crate) fn k3s_pinned() -> Pin {
     Pin {
         url: atomos_modules::k3s::BINARY_URL.to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::content(K3S)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(K3S)),
         size: u64::try_from(K3S.len()).expect("small"),
     }
 }
@@ -113,7 +113,9 @@ pub(crate) fn faces_pinned() -> Vec<(&'static str, Pin)> {
                 download.name,
                 Pin {
                     url: download.template.to_owned(),
-                    sha256: hex::encode(atomos_cryptography::digest::content(&bytes)),
+                    sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                        &bytes,
+                    )),
                     size: u64::try_from(bytes.len()).expect("small"),
                 },
             )

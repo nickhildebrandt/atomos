@@ -320,7 +320,7 @@ mod tests {
     /// registration and RFC 10073 give them, written in DER by hand.
     #[test]
     fn each_algorithm_is_named_by_the_identifier_its_standard_gives_it() {
-        let written = |arcs| hex::encode(der::oid(arcs));
+        let written = |arcs| atomos_hexadecimal::encode(der::oid(arcs));
         for (digest, identifier) in [
             (Digest::Sha256, "0609608648016503040201"),
             (Digest::Sha384, "0609608648016503040202"),
@@ -403,7 +403,7 @@ mod tests {
         ] {
             let made = digest_of(digest, b"abc");
             assert_eq!(
-                (made.len(), &hex::encode(&made)[..8]),
+                (made.len(), &atomos_hexadecimal::encode(&made)[..8]),
                 (digest.length(), starts)
             );
         }
@@ -419,7 +419,7 @@ mod tests {
         // SpcPeImageData of no flags and the file "<<<Obsolete>>>" as a
         // BMPString; then DigestInfo: SHA-256 with NULL, and the hash.
         assert_eq!(
-            hex::encode(indirect_data(&hash)),
+            atomos_hexadecimal::encode(indirect_data(&hash)),
             [
                 "3033060a2b06010401823702010f",
                 "3025030100a020a21e801c",

@@ -129,18 +129,12 @@ const IDENTIFIED: usize = 3 + 32;
 
 /// The identifier of `line`, of an entry's first line's shape -- `-- `, 32
 /// bytes, and nothing or a blank after them -- and the language it names
-/// after the blank; `None` where the identifier is not hexadecimal.
+/// after the blank; `None` where the identifier is not hexadecimal, of
+/// either case, as systemd's `sd_id128_from_string` reads it.
 fn opening(line: &[u8]) -> Option<([u8; 16], Option<&[u8]>)> {
     let digits = line.strip_prefix(b"-- ")?.get(..32)?;
     let language = line.get(IDENTIFIED + 1..);
-    if !digits.iter().all(u8::is_ascii_hexdigit) {
-        return None;
-    }
-    let mut id = [0_u8; 16];
-    for (byte, pair) in id.iter_mut().zip(digits.as_chunks::<2>().0) {
-        let text = std::str::from_utf8(pair.as_slice()).ok()?;
-        *byte = u8::from_str_radix(text, 16).ok()?;
-    }
+    let id = atomos_hexadecimal::decode_either_case(digits).ok()?;
     Some((id, language))
 }
 

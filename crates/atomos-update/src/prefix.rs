@@ -71,9 +71,9 @@ impl Prefix {
             self.slot.word(),
             Part::System.word(),
             self.system.bytes,
-            hex::encode(self.system.sha256),
+            atomos_hexadecimal::encode(self.system.sha256),
             self.written.bytes,
-            hex::encode(self.written.sha256)
+            atomos_hexadecimal::encode(self.written.sha256)
         )
     }
 

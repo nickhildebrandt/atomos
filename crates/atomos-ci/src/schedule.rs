@@ -2321,6 +2321,10 @@ mod tests {
             "crates/atomos-directories/",
             "crates/atomos-elf/",
             "crates/atomos-error/",
+            // The one codec of hexadecimal (decision 0053), which the
+            // rule's reader of a record's digests reaches: a leaf beneath
+            // the driver.
+            "crates/atomos-hexadecimal/",
             "crates/atomos-json/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",

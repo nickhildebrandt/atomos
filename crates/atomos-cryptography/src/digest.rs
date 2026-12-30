@@ -885,7 +885,10 @@ mod tests {
                 "bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=",
             ),
         ] {
-            let line = format!("{}  go.mod\n", hex::encode(content(go_mod.as_bytes())));
+            let line = format!(
+                "{}  go.mod\n",
+                atomos_hexadecimal::encode(content(go_mod.as_bytes()))
+            );
             assert_eq!(
                 crate::base64::encode(&standard(Standard::GoModuleHash, line.as_bytes())),
                 published,
@@ -994,12 +997,12 @@ mod tests {
     fn each_class_gives_fips_180_2_s_known_answers_at_once_and_piece_by_piece() {
         for (at_once, fed) in classes() {
             for (input, expected) in KNOWN {
-                assert_eq!(hex::encode(at_once(input)), expected);
+                assert_eq!(atomos_hexadecimal::encode(at_once(input)), expected);
                 let mut digest = fed();
                 for piece in input.chunks(5) {
                     digest.update(piece);
                 }
-                assert_eq!(hex::encode(digest.finish()), expected);
+                assert_eq!(atomos_hexadecimal::encode(digest.finish()), expected);
             }
         }
     }
@@ -1038,7 +1041,12 @@ mod tests {
         for (suite, messages, expected) in known {
             let hashed = transcript(suite, messages);
             assert_eq!(hashed.len(), suite.length(), "{}", suite.word());
-            assert_eq!(hex::encode(hashed), expected, "{}", suite.word());
+            assert_eq!(
+                atomos_hexadecimal::encode(hashed),
+                expected,
+                "{}",
+                suite.word()
+            );
         }
     }
 
@@ -1064,7 +1072,7 @@ mod tests {
         assert_eq!(fed.update_from(&mut &b"ab"[..]).expect("read"), 2);
         let copy = fed.clone();
         assert_eq!(fed.update_from(&mut &b"c"[..]).expect("read"), 1);
-        assert_eq!(hex::encode(fed.finish()), KNOWN[1].1);
+        assert_eq!(atomos_hexadecimal::encode(fed.finish()), KNOWN[1].1);
         assert_eq!(copy.finish(), content(b"ab"));
         assert_eq!(format!("{:?}", Hashing::content()), "Hashing(Content)");
     }
@@ -1287,7 +1295,7 @@ mod tests {
         let mut kept = Hashing::standard(Standard::DmVerity);
         for (input, expected) in KNOWN.iter().chain(KNOWN.iter().rev()) {
             kept.update(input);
-            assert_eq!(hex::encode(kept.finish_reset()), *expected);
+            assert_eq!(atomos_hexadecimal::encode(kept.finish_reset()), *expected);
         }
         assert_eq!(
             format!("{kept:?}"),
@@ -1315,7 +1323,7 @@ mod tests {
         fed.field(b"ab").field(b"").field(b"c");
         assert_eq!(fed.clone().finish(), content(&written));
         assert_eq!(
-            hex::encode(framed("", &[])),
+            atomos_hexadecimal::encode(framed("", &[])),
             "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
         );
     }
@@ -1336,7 +1344,7 @@ mod tests {
             content_sha512(&written)
         );
         assert_eq!(
-            hex::encode(content_sha512(b"abc")),
+            atomos_hexadecimal::encode(content_sha512(b"abc")),
             "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
              2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
         );
@@ -1442,7 +1450,11 @@ mod tests {
             ),
         ] {
             let computed = digest.of(SignatureFormat::OpenPgp, b"abc");
-            assert_eq!(hex::encode(&computed), expected, "{digest:?}");
+            assert_eq!(
+                atomos_hexadecimal::encode(&computed),
+                expected,
+                "{digest:?}"
+            );
             assert_eq!(computed.len(), digest.length(), "{digest:?}");
             assert_eq!(
                 digest.of(SignatureFormat::SshSig, b"abc"),
@@ -1456,24 +1468,31 @@ mod tests {
                 "{digest:?}"
             );
         }
+
         let fingerprint = "a9993e364706816aba3e25717850c26c9cd0d89d";
-        assert_eq!(hex::encode(sha1_fingerprint(b"abc")), fingerprint);
-        assert_eq!(hex::encode(Revoking::Sha1.of(b"abc")), fingerprint);
+        assert_eq!(
+            atomos_hexadecimal::encode(sha1_fingerprint(b"abc")),
+            fingerprint
+        );
+        assert_eq!(
+            atomos_hexadecimal::encode(Revoking::Sha1.of(b"abc")),
+            fingerprint
+        );
         // Git's empty blob and empty tree, as `git hash-object` names them.
         assert_eq!(
-            hex::encode(git_object_name(b"blob 0\0")),
+            atomos_hexadecimal::encode(git_object_name(b"blob 0\0")),
             "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
         );
         assert_eq!(
-            hex::encode(git_object_name(b"tree 0\0")),
+            atomos_hexadecimal::encode(git_object_name(b"tree 0\0")),
             "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
         );
         assert_eq!(
-            hex::encode(Revoking::Sha224.of(b"abc")),
+            atomos_hexadecimal::encode(Revoking::Sha224.of(b"abc")),
             "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"
         );
         assert_eq!(
-            hex::encode(md5_listed(b"abc").expect("MD5")),
+            atomos_hexadecimal::encode(md5_listed(b"abc").expect("MD5")),
             "900150983cd24fb0d6963f7d28e17f72"
         );
     }
@@ -1487,9 +1506,9 @@ mod tests {
         let expected = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
                         2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f";
         let digest = content_sha512(b"abc");
-        assert_eq!(hex::encode(digest), expected);
+        assert_eq!(atomos_hexadecimal::encode(digest), expected);
         let pin = Pinned::read(digest);
-        assert_eq!(hex::encode(pin.bytes()), expected);
+        assert_eq!(atomos_hexadecimal::encode(pin.bytes()), expected);
         assert!(pin.pins(b"abc"));
         assert!(!pin.pins(b"abd"));
         assert!(!pin.pins(b""));
@@ -1553,7 +1572,11 @@ mod tests {
         // Technique: known answer; oracle: RFC 1321 and FIPS 180-2.
         for (checksum, input, expected) in CHECKSUMS {
             let computed = checksum.of(input).expect("computed");
-            assert_eq!(hex::encode(&computed), expected, "{checksum:?}");
+            assert_eq!(
+                atomos_hexadecimal::encode(&computed),
+                expected,
+                "{checksum:?}"
+            );
             assert_eq!(computed.len(), checksum.length(), "{checksum:?}");
             let mut fed = Checksummer::new(checksum).expect("a checksummer");
             assert_eq!(fed.checksum(), checksum);
@@ -1561,7 +1584,7 @@ mod tests {
                 fed.update(piece).expect("fed");
             }
             assert_eq!(
-                hex::encode(fed.finish().expect("finished")),
+                atomos_hexadecimal::encode(fed.finish().expect("finished")),
                 expected,
                 "{checksum:?}"
             );
@@ -1588,8 +1611,8 @@ mod tests {
         let words: Vec<&str> = Checksum::ALL.into_iter().map(Checksum::word).collect();
         assert_eq!(words, ["MD5", "SHA-1", "SHA-256", "SHA-512"]);
         assert_eq!(
-            hex::encode(Checksum::Md5.of(b"abc").expect("MD5")),
-            hex::encode(md5_listed(b"abc").expect("MD5"))
+            atomos_hexadecimal::encode(Checksum::Md5.of(b"abc").expect("MD5")),
+            atomos_hexadecimal::encode(md5_listed(b"abc").expect("MD5"))
         );
     }
 

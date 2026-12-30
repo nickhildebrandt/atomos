@@ -28,4 +28,3 @@
 crate	bzip2	until: 2027-03-26	row: M3.308	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)
 crate	ciborium	until: 2027-03-26	row: M0.554	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)
 crate	glib-unix	until: 2027-03-26	row: M22.577	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)
-crate	hex	until: 2027-03-26	row: M3.236	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)

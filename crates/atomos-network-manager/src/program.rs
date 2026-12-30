@@ -1477,7 +1477,7 @@ fn plan_at(
     match atomos_network_plan::read(&written).and_then(Plan::ordered) {
         Ok(plan) => Some((
             plan,
-            hex::encode(atomos_cryptography::digest::content(&written)),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(&written)),
         )),
         Err(error) => {
             say(

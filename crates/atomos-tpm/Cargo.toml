@@ -25,6 +25,8 @@ atomos-attestation = { workspace = true }
 atomos-cryptography = { features = ["tpm"], workspace = true }
 # What the file system said where a seal could not be read or written.
 atomos-error = { workspace = true }
+# A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The PCRs the moment binds, by value and by the signed policy: the one
 # definition, PID 1's check of a sealed secret's headers (decision 0065).
 atomos-init = { workspace = true }
@@ -45,8 +47,6 @@ atomos-tpm-model = { workspace = true }
 # A device's own unlock key, the vault's master key wrapped under it and
 # its escrow, which the device's installation makes (D-20261224-0120).
 atomos-vault = { workspace = true }
-# A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
-hex = { workspace = true }
 # `.pcrsig`, systemd-measure's JSON (decision 0007).
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }

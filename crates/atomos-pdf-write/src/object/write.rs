@@ -101,7 +101,7 @@ fn write_string(string: &String, out: &mut Vec<u8>) {
         out.push(b')');
     } else {
         out.push(b'<');
-        out.extend_from_slice(hex::encode_upper(bytes).as_bytes());
+        out.extend_from_slice(atomos_hexadecimal::encode_upper(bytes).as_bytes());
         out.push(b'>');
     }
 }

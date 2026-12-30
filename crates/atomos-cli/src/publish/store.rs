@@ -441,8 +441,7 @@ impl Store {
             .map(String::from_utf8_lossy)
             .with_context(|| format!("{} carries no command line", uki.display()))?;
         let root_hash = atomos_image::verity::named(&cmdline, &verity)
-            .and_then(|held| hex::decode(held.root_hash()).ok())
-            .and_then(|root| <[u8; 32]>::try_from(root).ok())
+            .and_then(|held| atomos_hexadecimal::decode::<[u8; 32]>(held.root_hash()).ok())
             .with_context(|| {
                 format!(
                     "the command line of {} names no system {} holds",
@@ -592,8 +591,8 @@ fn stated(
         "{} carries the declaration {} and its record declares {} -- the record kept beside it \
          is not this image's: take {} away and publish a build of the version again",
         path.display(),
-        declaration.map_or_else(|| "none".to_owned(), hex::encode),
-        hex::encode(wanted),
+        declaration.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode),
+        atomos_hexadecimal::encode(wanted),
         kept.display()
     );
     Ok(())
@@ -698,9 +697,8 @@ fn held(path: &Path) -> Result<Held, Error> {
     let digest = std::fs::File::open(path)
         .and_then(|mut file| atomos_engine::manifest::digest_of(&mut file))
         .with_context(reading)?;
-    let sha256 = hex::decode(digest)
+    let sha256 = atomos_hexadecimal::decode::<[u8; 32]>(digest)
         .ok()
-        .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
         .with_context(reading)?;
     Ok(Held { bytes, sha256 })
 }
@@ -963,7 +961,7 @@ mod tests {
         let declared = declaring(today);
         let uki = store.part(&first.version, atomos_update::manifest::Part::Uki);
         let kept = at.join(&first.version);
-        let wanted = hex::encode(declared.declaration().digest());
+        let wanted = atomos_hexadecimal::encode(declared.declaration().digest());
         let described = |release: &str, recorded| {
             kept_releasing((&store, &at), &first.version, (release, recorded));
             store
@@ -984,7 +982,7 @@ mod tests {
                  kept beside it is not this image's: take {} away and publish a build of the \
                  version again",
                 uki.display(),
-                hex::encode(changed.declaration().digest()),
+                atomos_hexadecimal::encode(changed.declaration().digest()),
                 kept.display()
             )
         );
@@ -1046,7 +1044,7 @@ mod tests {
         );
         // One built with no declaration, or another than its record's: both
         // digests said, and what to do.
-        let wanted = hex::encode(declared.declaration().digest());
+        let wanted = atomos_hexadecimal::encode(declared.declaration().digest());
         let why = described(&first, &released(Some(&first.version), None), &declared)
             .expect_err("no declaration");
         assert_eq!(
@@ -1073,7 +1071,7 @@ mod tests {
                  kept beside it is not this image's: take {} away and publish a build of the \
                  version again",
                 uki.display(),
-                hex::encode(another.declaration().digest()),
+                atomos_hexadecimal::encode(another.declaration().digest()),
                 kept.display()
             )
         );

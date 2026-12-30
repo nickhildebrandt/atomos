@@ -103,7 +103,7 @@ pub enum Error {
         "the act was made against the register's checkpoint of {} entries, root {}, which this \
          register never certified: {why}",
         head.size,
-        hex::encode(head.root)
+        atomos_hexadecimal::encode(head.root)
     )]
     Uncertified {
         /// The checkpoint the act names.

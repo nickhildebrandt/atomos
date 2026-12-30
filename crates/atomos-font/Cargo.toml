@@ -28,11 +28,11 @@ thiserror = { workspace = true }
 # Each face's file held to the digest the release publishes, through the
 # one cryptography crate (decision 0074).
 atomos-cryptography = { workspace = true }
+# The digest written as hexadecimal by the one place (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (section 5d rule 51).
 atomos-testkit = { workspace = true }
-# The digest written as hexadecimal by the one place (decision 0053).
-hex = { workspace = true }
 # Any bytes read without a panic, and widths summed (section 7).
 proptest = { workspace = true }
 

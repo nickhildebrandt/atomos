@@ -99,7 +99,8 @@ fn content_path(into: &Path, url: &str) -> PathBuf {
     .expect("base64")
     .try_into()
     .expect("a SHA-512");
-    let encoded = hex::encode(atomos_cryptography::digest::Pinned::read(pin).bytes());
+    let encoded =
+        atomos_hexadecimal::encode(atomos_cryptography::digest::Pinned::read(pin).bytes());
     into.join("_cacache/content-v2/sha512")
         .join(&encoded[..2])
         .join(&encoded[2..4])
@@ -331,7 +332,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         &into,
     )
     .expect("supplied");
-    let encoded = hex::encode(sha256);
+    let encoded = atomos_hexadecimal::encode(sha256);
     let laid = into
         .join("_cacache/content-v2/sha256")
         .join(&encoded[..2])
@@ -1025,7 +1026,7 @@ fn a_refused_lock_fetches_nothing_and_a_crate_that_does_not_unpack_lays_nothing(
     let bogus = b"not a crate".to_vec();
     let lock = PARITY_LOCK.replace(
         "03351d0f1c066c114015408dc6a3e101f080fc03ef9d8d799aa58ec760cac5a6",
-        &hex::encode(atomos_cryptography::digest::content(&bogus)),
+        &atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bogus)),
     );
     let mut files = crates_io();
     files.insert(format!("{CRATES}/path-dedot/path-dedot-4.0.1.crate"), bogus);

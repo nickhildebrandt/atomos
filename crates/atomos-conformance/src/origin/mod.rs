@@ -691,7 +691,7 @@ fn held_identical(
         ));
         return below;
     }
-    let held = hex::encode(digested.digest());
+    let held = atomos_hexadecimal::encode(digested.digest());
     if held != digest {
         found.push(finding(
             path,

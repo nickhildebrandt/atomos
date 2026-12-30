@@ -41,15 +41,15 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# That SHA-256 written as hexadecimal, as the fixture keeps it (decision
+# 0053).
+atomos-hexadecimal = { workspace = true }
 # Any YAML read into one type, the differential's common ground with the
 # readings recorded of the former parser (tests/corpus.rs).
 atomos-json = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# That SHA-256 written as hexadecimal, as the fixture keeps it (decision
-# 0053).
-hex = { workspace = true }
 proptest = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 

@@ -442,7 +442,7 @@ impl Lock {
             text.push('\n');
         };
         if let Some(state) = self.state() {
-            line(&["archive", &hex::encode(state)]);
+            line(&["archive", &atomos_hexadecimal::encode(state)]);
         }
         for release in &self.releases {
             line(&["release", &release.path, &release.date.to_string()]);
@@ -713,10 +713,10 @@ pub fn read(text: &str) -> Result<Lock, Error> {
         }
     }
     match (named, lock.state()) {
-        (Some(named), Some(made)) if named != hex::encode(made) => {
+        (Some(named), Some(made)) if named != atomos_hexadecimal::encode(made) => {
             return Err(Error::State {
                 named,
-                made: hex::encode(made),
+                made: atomos_hexadecimal::encode(made),
             });
         }
         (Some(_), Some(_)) | (None, None) => {}

@@ -22,6 +22,8 @@ atomos-brake = { workspace = true }
 # An identity id's SHA-256, an identity's base64 and an act id's
 # randomness: the policy's (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# An id written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The register's log: its entries, its tiles, its checkpoint (decision
 # 0307).
 atomos-ledger = { workspace = true }
@@ -29,8 +31,6 @@ atomos-ledger = { workspace = true }
 # catalogue of rights, as every signature of an administrator is read
 # (decisions 0060 and 0096).
 atomos-vault = { workspace = true }
-# An id written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

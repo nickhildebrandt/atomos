@@ -587,7 +587,7 @@ proptest! {
 fn the_header_mask_is_aes_of_the_sample() {
     // RFC 9001 appendix A.2 and A.3: the client's and the server's Initial
     // header protection keys, the samples and the masks' first five bytes.
-    let hex = |text: &str| hex::decode(text).expect("hex");
+    let hex = |text: &str| atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hex");
     let aes = HeaderProtection::aes_128().expect("AES-128");
     assert_eq!(aes.key_length(), 16);
     for (key, sample, mask) in [

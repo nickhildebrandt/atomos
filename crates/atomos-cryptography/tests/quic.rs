@@ -21,11 +21,11 @@ fn fixture(name: &str) -> Vec<u8> {
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).expect("the fixture");
-    hex::decode(text.split_whitespace().collect::<String>()).expect("hex")
+    atomos_hexadecimal::decode::<Vec<u8>>(text.split_whitespace().collect::<String>()).expect("hex")
 }
 
 fn hex(text: &str) -> Vec<u8> {
-    hex::decode(text).expect("hex")
+    atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hex")
 }
 
 /// The client's Destination Connection ID of appendix A.

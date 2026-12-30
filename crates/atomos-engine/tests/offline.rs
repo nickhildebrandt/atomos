@@ -850,7 +850,8 @@ fn recorded_as_read_and_by_whom(built: &Built) {
 /// bytes, never an empty one: the record is what holds a written file to
 /// the build (Q-085).
 fn each_by_its_sha256(built: &Built, uki: &[u8]) {
-    let sha256 = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::content(bytes));
+    let sha256 =
+        |bytes: &[u8]| atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes));
     let held = [
         uki,
         built.system.image.as_slice(),

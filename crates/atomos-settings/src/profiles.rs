@@ -1263,7 +1263,7 @@ fn uuid(what: &[&str]) -> String {
     bytes.copy_from_slice(&digest[..16]);
     bytes[6] = (bytes[6] & 0x0f) | 0x80;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = hex::encode(bytes);
+    let hex = atomos_hexadecimal::encode(bytes);
     format!(
         "{}-{}-{}-{}-{}",
         &hex[..8],

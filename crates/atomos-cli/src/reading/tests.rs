@@ -82,11 +82,13 @@ fn journal_of(
     let project = directory.join("atomos.project.yaml");
     let staged = format!(".atomos-edit.{id}.joined.atomos.project.yaml");
     std::fs::write(directory.join(&staged), after).expect("written");
-    let digest = |text: &str| hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
+    let digest = |text: &str| {
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(text.as_bytes()))
+    };
     let text = format!(
         "atomos-edit-journal\n{} {} {} {}\n",
-        hex::encode(project.as_os_str().as_encoded_bytes()),
-        hex::encode(&staged),
+        atomos_hexadecimal::encode(project.as_os_str().as_encoded_bytes()),
+        atomos_hexadecimal::encode(&staged),
         digest(before),
         digest(after),
     );
@@ -375,9 +377,9 @@ fn the_record_names_every_file_s_variables_once() {
                 "the file VERSION",
                 (
                     atomos_json::Value::Null,
-                    Some(hex::encode(atomos_cryptography::digest::content(
-                        b"b's own"
-                    )))
+                    Some(atomos_hexadecimal::encode(
+                        atomos_cryptography::digest::content(b"b's own")
+                    ))
                 )
             ),
             recorded_as(
@@ -639,7 +641,9 @@ fn the_record_names_a_lone_file_s_variables_by_its_own_name() {
                 "the file SEAT",
                 (
                     atomos_json::Value::Null,
-                    Some(hex::encode(atomos_cryptography::digest::content(b"front")))
+                    Some(atomos_hexadecimal::encode(
+                        atomos_cryptography::digest::content(b"front")
+                    ))
                 )
             ),
         ]

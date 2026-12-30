@@ -285,7 +285,7 @@ mod tests {
     }
 
     fn bytes(text: &str) -> Vec<u8> {
-        hex::decode(text).expect("hexadecimal")
+        atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hexadecimal")
     }
 
     /// RFC 8439's 2.8.2: the key, the nonce, the additional data, the
@@ -434,7 +434,10 @@ mod tests {
             b"I love turtles.",
         )
         .expect("encrypted");
-        assert_eq!(hex::encode(sealed), "4a2ee506bfcff2d7ea2db1856c93656f");
+        assert_eq!(
+            atomos_hexadecimal::encode(sealed),
+            "4a2ee506bfcff2d7ea2db1856c93656f"
+        );
     }
 
     /// Verifies: REQ-CRYPTO-271. Technique: partition. Oracle: specification.

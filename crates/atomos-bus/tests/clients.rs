@@ -81,8 +81,8 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         bus: written,
     };
     assert_eq!(
-        hex::encode(transcript.replayed()),
-        hex::encode(&transcript.bus),
+        atomos_hexadecimal::encode(transcript.replayed()),
+        atomos_hexadecimal::encode(&transcript.bus),
         "{name}: replayed, the bus writes back what it wrote"
     );
     let path = golden(name);
@@ -99,7 +99,10 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
 /// of its decimal digits (the D-Bus specification's EXTERNAL mechanism),
 /// which libdbus sends and sd-bus and GDBus leave empty.
 fn of_any_user(client: &[u8], uid: u32) -> Vec<u8> {
-    let named = format!("AUTH EXTERNAL {}", hex::encode(uid.to_string()));
+    let named = format!(
+        "AUTH EXTERNAL {}",
+        atomos_hexadecimal::encode(uid.to_string())
+    );
     let named = named.as_bytes();
     client
         .windows(named.len())
@@ -175,7 +178,12 @@ fn a_transcript_is_held_as_the_same_conversation() {
     let alike = judged(&kept, &elsewhere);
     assert!(matches!(alike, Judged::Alike(_)), "{alike:?}");
     // Another user, as libdbus names it: its number's digits in hexadecimal.
-    let named = |uid: u32| format!("AUTH EXTERNAL {}", hex::encode(uid.to_string()));
+    let named = |uid: u32| {
+        format!(
+            "AUTH EXTERNAL {}",
+            atomos_hexadecimal::encode(uid.to_string())
+        )
+    };
     let ours = named(read.uid);
     let client = String::from_utf8_lossy(&read.client).into_owned();
     assert!(client.contains(&ours), "{client:?}");
@@ -219,7 +227,7 @@ fn a_transcript_is_held_as_the_same_conversation() {
         read.shows,
         read.uid,
         read.pid,
-        hex::encode(&read.client)
+        atomos_hexadecimal::encode(&read.client)
     );
     assert!(read.client.len() > 32, "its bytes on more than one line");
     assert!(matches!(

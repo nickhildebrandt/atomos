@@ -288,7 +288,7 @@ pub fn entry_of(
     archive.seek(SeekFrom::Start(0)).map_err(unread)?;
     let mut hashing = atomos_cryptography::digest::Hashing::content();
     let length = hashing.update_from(archive).map_err(unread)?;
-    let sha256 = hex::encode(hashing.finish());
+    let sha256 = atomos_hexadecimal::encode(hashing.finish());
     if length != pin.size || sha256 != pin.sha256 {
         return Err(refused(format!(
             "the archive is {length} bytes with the SHA-256 {sha256}, and it is pinned as {} bytes \
@@ -314,7 +314,7 @@ pub fn entry_of(
         .take(entry.size.saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(unread)?;
-    let sha256 = hex::encode(atomos_cryptography::digest::content(&bytes));
+    let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
     if u64::try_from(bytes.len()).ok() != Some(entry.size) || sha256 != entry.sha256 {
         return Err(refused(format!(
             "it is {} bytes with the SHA-256 {sha256}, and its module pins {} bytes with {}",
@@ -558,7 +558,7 @@ fn kept(
     }
     let pin = Pin {
         url,
-        sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes)),
         size,
     };
     if let Some(pinned) = wanted.sha256.filter(|pinned| *pinned != pin.sha256) {
@@ -600,7 +600,7 @@ mod tests {
     fn what_a_test_s_sandbox_gives_is_held_to_the_pin() {
         let pin = Pin {
             url: "https://example.org/month.csv.gz".to_owned(),
-            sha256: hex::encode(atomos_cryptography::digest::content(b"the month")),
+            sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"the month")),
             size: 9,
         };
         assert_eq!(

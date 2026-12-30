@@ -29,6 +29,7 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The workspace's one seeded stream, which the generated expressions are
 # drawn from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
@@ -37,7 +38,6 @@ atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-hex = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

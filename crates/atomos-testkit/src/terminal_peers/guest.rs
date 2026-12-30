@@ -604,7 +604,7 @@ fn written(reads: &[Read]) -> String {
     if bytes.is_empty() {
         "nothing".to_owned()
     } else {
-        hex::encode(bytes)
+        atomos_hexadecimal::encode(bytes)
     }
 }
 
@@ -1098,15 +1098,15 @@ impl Session {
                 Err(RecvTimeoutError::Disconnected) => {
                     self.gone = true;
                     return Err(Error::Gone {
-                        awaited: hex::encode(end),
-                        came: hex::encode(whole),
+                        awaited: atomos_hexadecimal::encode(end),
+                        came: atomos_hexadecimal::encode(whole),
                     });
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     return Err(Error::Unanswered {
-                        awaited: hex::encode(end),
+                        awaited: atomos_hexadecimal::encode(end),
                         within: Timeout::Answer.duration(),
-                        came: hex::encode(whole),
+                        came: atomos_hexadecimal::encode(whole),
                     });
                 }
             }

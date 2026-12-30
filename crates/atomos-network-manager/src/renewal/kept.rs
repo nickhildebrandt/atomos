@@ -85,7 +85,7 @@ pub enum Error {
 /// The account's name as a file names it: the SHA-256 of its bytes.
 #[must_use]
 pub fn account(username: &str) -> String {
-    hex::encode(atomos_cryptography::digest::content(username.as_bytes()))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(username.as_bytes()))
 }
 
 impl Kept {
@@ -275,7 +275,7 @@ mod tests {
         assert_eq!(back.learner.deadline(), Some(Duration::from_secs(86_000)));
         assert_eq!(
             account("ada@provider.example"),
-            hex::encode(atomos_cryptography::digest::content(
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(
                 b"ada@provider.example"
             ))
         );

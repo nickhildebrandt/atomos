@@ -270,7 +270,7 @@ fn made_up_address() -> String {
 fn pinning_the_made_up_month(at: &Path, month: &[u8]) -> Pin {
     let pin = Pin {
         url: made_up_address(),
-        sha256: hex::encode(atomos_cryptography::digest::content(month)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(month)),
         size: u64::try_from(month.len()).expect("small"),
     };
     pinned_in_its_project(

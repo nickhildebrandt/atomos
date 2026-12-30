@@ -108,6 +108,9 @@ atomos-frametrace = { workspace = true }
 # (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-gettext = { workspace = true }
+# A SHA-256 written as the sums lists and crates.io's index write it, in
+# lowercase hexadecimal digits: the workspace's one codec (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Which image a bench's machine runs, by the root hash its command line
 # names as PID 1 reads it: a leaf that depends on nothing, so that the
 # driver still builds while the product does not (§5d rule 28).
@@ -170,10 +173,6 @@ atomos-tsv = { workspace = true }
 # URI references (RFC 3986): a pure leaf of thiserror, so that the driver
 # still builds while the product does not.
 atomos-uri = { workspace = true }
-# A SHA-256 written as the sums lists and crates.io's index write it, in
-# lowercase hexadecimal digits: the workspace's one codec of them until
-# atomos-hexadecimal replaces it (roadmap M0.353's carrier, smallcrates3).
-hex = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).

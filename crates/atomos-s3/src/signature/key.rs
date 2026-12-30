@@ -127,15 +127,7 @@ impl Signature {
     ///
     /// [`Unwritten`], for anything else.
     pub fn read(text: &[u8]) -> Result<Self, Unwritten> {
-        if text.len() != 2 * SIGNATURE
-            || !text
-                .iter()
-                .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return Err(Unwritten);
-        }
-        let mut bytes = [0; SIGNATURE];
-        hex::decode_to_slice(text, &mut bytes).map_err(|_| Unwritten)?;
+        let bytes = atomos_hexadecimal::decode(text).map_err(|_| Unwritten)?;
         Ok(Self { bytes })
     }
 }
@@ -152,7 +144,7 @@ impl Eq for Signature {}
 impl fmt::Display for Signature {
     /// 64 lower-case hexadecimal digits, as [`Signature::read`] reads them.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.bytes))
+        formatter.write_str(&atomos_hexadecimal::encode(self.bytes))
     }
 }
 
@@ -231,7 +223,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_signature_written_reads_back_to_itself(bytes in any::<[u8; 32]>()) {
-            let text = hex::encode(bytes);
+            let text = atomos_hexadecimal::encode(bytes);
             let signature = Signature::read(text.as_bytes()).expect("read");
             prop_assert_eq!(signature.to_string(), text);
         }

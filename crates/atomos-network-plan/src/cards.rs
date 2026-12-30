@@ -123,7 +123,11 @@ impl From<HardwareAddress> for String {
 
 impl fmt::Display for HardwareAddress {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let octets: Vec<String> = self.0.iter().map(|octet| hex::encode([*octet])).collect();
+        let octets: Vec<String> = self
+            .0
+            .iter()
+            .map(|octet| atomos_hexadecimal::encode([*octet]))
+            .collect();
         formatter.write_str(&octets.join(":"))
     }
 }

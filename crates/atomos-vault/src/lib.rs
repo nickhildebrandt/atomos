@@ -97,7 +97,7 @@ pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
     let mut bytes = SecretBox::new(Box::new([0u8; 32]));
     random::private(bytes.expose_secret_mut())?;
     Ok(SecretBox::new(
-        hex::encode(bytes.expose_secret()).into_boxed_str(),
+        atomos_hexadecimal::encode(bytes.expose_secret()).into_boxed_str(),
     ))
 }
 
@@ -597,7 +597,7 @@ pub struct Identity([u8; atomos_cryptography::digest::SHA256]);
 
 impl std::fmt::Display for Identity {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
