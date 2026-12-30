@@ -6277,6 +6277,14 @@ A program asked the time service for the trusted time -- the backup before it th
 
 What to do: Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
 
+-- 41d6a1657874465997c7a9dea3574699
+Subject: Time servers too far from their references were left out
+Defined-By: atomos
+
+Until the clock is first set, each server counts for the stretch of time its answers allow: its offset give or take half its round trip and its root distance, how far it says it is from its own reference. A server whose stretch is over 250 ms either way takes no part, as a stretch that wide agrees with any wrong time, and without the servers left out no operators agreed: the clock is not set. The entry names each server left out with its root distance, said once while the same are left out.
+
+What to do: Nothing, where a server's reference comes back and its root distance falls. Where it lasts, that server has lost its reference: write servers of another operator beside it, or see why it is unsynchronised.
+
 -- 1b41815acf0d493fb0c84d675022ba7b
 Subject: The updater was started in no mode it has
 Defined-By: atomos
