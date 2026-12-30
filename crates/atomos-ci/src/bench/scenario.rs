@@ -27,7 +27,7 @@
 //!
 //! [docs/build/cache.md]: ../../../../docs/build/cache.md
 
-use atomos_example_operation::{OFFICE, Operation, STUDIO};
+use atomos_example_operation::{OFFICE, OFFICE_SETTINGS, Operation, STUDIO, Settings};
 
 /// The places of the build cache a seed holds, every one of which a start
 /// keeps or leaves out ([docs/build/cache.md] "Where it is").
@@ -81,26 +81,66 @@ impl Start {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Measured {
     /// `atomos build`, in the project's directory: of every machine of the
-    /// project, or of the one machine's file named, with the settings file
-    /// named where the machine is stateless and names no socket.
+    /// project, or of the one machine's file named, with a settings file for
+    /// each machine the bench binds -- a stateless one that names no socket
+    /// -- each given to the machine its `hostname` names (roadmap M3.198).
     Build {
         /// The machine's file, where one machine is built.
         machine: Option<&'static str>,
-        /// The settings file the bench writes beside it, by its name and
-        /// text.
-        settings: Option<(&'static str, &'static str)>,
+        /// The settings files the bench writes beside it.
+        settings: &'static [Settings],
     },
-    /// `atomos test` of the image the project's seed built, under Secure
-    /// Boot on firmware that trusts the machine's keys, what it leaves out
-    /// left out.
+    /// `atomos test`, under Secure Boot on firmware that trusts the
+    /// machine's keys, what it leaves out left out.
     Test {
+        /// What is tested.
+        tested: Tested,
+        /// What `--leave-out` names.
+        leaving_out: &'static [&'static str],
+    },
+}
+
+/// What a test scenario tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tested {
+    /// The image the project's seed built, booted as it is and alone: a
+    /// finished image takes no settings file, its build's having bound it
+    /// (docs/settings.md, "The name").
+    Image {
         /// The image, beside the project's file.
         image: &'static str,
         /// The machine's keys directory, which the firmware is to trust.
         keys: &'static str,
-        /// What `--leave-out` names.
-        leaving_out: &'static [&'static str],
     },
+    /// A machine of the project, by its name: built by the test with the
+    /// project's other machines, which it boots beside it, each bound by the
+    /// settings file whose `hostname` names it and each trusted by its own
+    /// keys (the manual's "Each machine its own settings").
+    Machine {
+        /// The machine's name in the project.
+        name: &'static str,
+        /// A settings file for each machine of the project.
+        settings: &'static [Settings],
+    },
+}
+
+impl Measured {
+    /// The settings files its command is given, each written beside the
+    /// project first: none for an image built already.
+    #[must_use]
+    pub fn settings(&self) -> &'static [Settings] {
+        match self {
+            Self::Build { settings, .. }
+            | Self::Test {
+                tested: Tested::Machine { settings, .. },
+                ..
+            } => settings,
+            Self::Test {
+                tested: Tested::Image { .. },
+                ..
+            } => &[],
+        }
+    }
 }
 
 /// How many runs a version a scenario takes: the gate's rounds, or the
@@ -126,10 +166,6 @@ pub struct Scenario {
     pub start: Start,
     /// How many runs a version.
     pub rounds: Rounds,
-    /// What it is not measured for until a row of the roadmap lands, where
-    /// it is not: said as not measured in every result, never as passed or
-    /// left out (Q-322).
-    pub outstanding: Option<Outstanding>,
     /// How the bench operates its project, where the project builds only
     /// with an operator.
     pub operated: Option<&'static Operation>,
@@ -149,14 +185,14 @@ pub struct Scenario {
 /// at x3).
 pub const MACHINE_LEAST: f64 = 0.10;
 
-/// What a scenario waits for: a row of the roadmap that makes it possible,
-/// and why. A test of the row's own turns red once the row lands, so that
-/// the entry cannot outlive its reason.
+/// What an awaited quantity waits for: a row of the roadmap that makes it
+/// measurable, and why. A test of the row's own turns red once the row
+/// lands, so that the entry cannot outlive its reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outstanding {
-    /// The roadmap's row: `M15.145`.
+    /// The roadmap's row: `M5.9`.
     pub carrier: &'static str,
-    /// Why the scenario cannot run before it.
+    /// Why the quantity cannot be measured before it.
     pub why: &'static str,
 }
 
@@ -164,36 +200,49 @@ pub struct Outstanding {
 /// (docs/settings.md): its name alone, as the example binds its one network
 /// to a socket itself -- QEMU's first network card's slot -- as an image
 /// that keeps nothing must, and a network bound in both is refused.
-pub const KIOSK_SETTINGS: &str = "hostname: kiosk01\n";
+pub const KIOSK_SETTINGS: Settings = Settings {
+    file: "kiosk01.settings.yaml",
+    text: "hostname: kiosk01\n",
+};
 
 /// A build of every machine of a project.
 const PROJECT: Measured = Measured::Build {
     machine: None,
-    settings: None,
+    settings: &[],
 };
 
 /// The lobby's kiosk, with its settings.
 const KIOSK: Measured = Measured::Build {
     machine: Some("kiosk01.atomos.yaml"),
-    settings: Some(("kiosk01.settings.yaml", KIOSK_SETTINGS)),
+    settings: &[KIOSK_SETTINGS],
 };
 
-/// The lobby's kiosk tested, its breaking and its disturbances left out:
-/// the prober built and booted, the image booted beside it and every claim
+/// What a test leaves out: its breaking and its disturbances, so that the
+/// prober is built and booted, the machine booted beside it and every claim
 /// asked once (the manual's "How a machine is tested").
+const ASKED_ONCE: &[&str] = &["breaking", "disturbing"];
+
+/// The lobby's kiosk tested: its image, as the lobby's seed built it.
 const KIOSK_TESTED: Measured = Measured::Test {
-    image: "kiosk01.efi",
-    keys: "atomos.project.keys/kiosk01",
-    leaving_out: &["breaking", "disturbing"],
+    tested: Tested::Image {
+        image: "kiosk01.efi",
+        keys: "atomos.project.keys/kiosk01",
+    },
+    leaving_out: ASKED_ONCE,
 };
 
-/// Why the office's gateway is not tested yet.
-const GATEWAY_OUTSTANDING: Outstanding = Outstanding {
-    carrier: "M15.145",
-    why: "the office's machines name no socket, and the bench builds and tests them without \
-          the settings files that bind each: `atomos build` and `atomos test` take one for each \
-          machine of a project since M3.198, and the bench's measures take one for each machine \
-          once M15.145 is done",
+/// The office's gateway tested as its operator tests it: built by the test
+/// and booted with the file server beside it, each bound by its own
+/// settings file, the operator's [`OFFICE_SETTINGS`] (roadmap M15.145). Its
+/// machine's start and memory are the gateway's, the machine under test's;
+/// the programs' processor time is the whole command's, the two machines'
+/// builds from the cache among it.
+const GATEWAY_TESTED: Measured = Measured::Test {
+    tested: Tested::Machine {
+        name: "gw01",
+        settings: &OFFICE_SETTINGS,
+    },
+    leaving_out: ASKED_ONCE,
 };
 
 /// Every scenario, in the order the bench runs them: the minutes-long
@@ -205,7 +254,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: Some(&OFFICE),
     },
     Scenario {
@@ -214,7 +262,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::KernelUpdated,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: Some(&OFFICE),
     },
     Scenario {
@@ -223,7 +270,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::ArchiveMoved,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: Some(&OFFICE),
     },
     Scenario {
@@ -232,20 +278,14 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        outstanding: None,
         operated: Some(&OFFICE),
     },
     Scenario {
         name: "office-test",
         project: "office",
-        measured: Measured::Test {
-            image: "gw01.efi",
-            keys: "atomos.project.keys/gw01",
-            leaving_out: &["breaking", "disturbing"],
-        },
+        measured: GATEWAY_TESTED,
         start: Start::Full,
         rounds: Rounds::Asked,
-        outstanding: Some(GATEWAY_OUTSTANDING),
         operated: Some(&OFFICE),
     },
     Scenario {
@@ -254,7 +294,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: None,
     },
     Scenario {
@@ -263,7 +302,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        outstanding: None,
         operated: None,
     },
     Scenario {
@@ -272,7 +310,6 @@ pub const ALL: [Scenario; 12] = [
         measured: KIOSK,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: None,
     },
     Scenario {
@@ -281,7 +318,6 @@ pub const ALL: [Scenario; 12] = [
         measured: KIOSK,
         start: Start::Full,
         rounds: Rounds::Warm,
-        outstanding: None,
         operated: None,
     },
     Scenario {
@@ -290,7 +326,6 @@ pub const ALL: [Scenario; 12] = [
         measured: KIOSK_TESTED,
         start: Start::Full,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: None,
     },
     Scenario {
@@ -299,7 +334,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        outstanding: None,
         operated: Some(&STUDIO),
     },
     Scenario {
@@ -308,14 +342,13 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        outstanding: None,
         operated: Some(&STUDIO),
     },
 ];
 
 /// A quantity of the images decision 0059 names that no scenario can
 /// measure before a row of the roadmap lands: said in every result as not
-/// measured, with its row, as a scenario that waits is (Q-322), and its
+/// measured, with its row, never as passed or left out (Q-322), and its
 /// carrier's own test turning red once the row is done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Awaited {
@@ -354,10 +387,11 @@ pub const AWAITED: [Awaited; 4] = [
         quantity: "sequential and random reads and writes on a machine's pool: the processor \
                    time a mebibyte gated, the throughput said",
         outstanding: Outstanding {
-            carrier: "M15.145",
-            why: "no machine the bench can test has a pool: the lobby's kiosk keeps nothing, and \
-                  the projects' installed machines, which have pools, are bound by a settings \
-                  file each, which the bench's measures take once M15.145 is done",
+            carrier: "M0.682",
+            why: "a machine with a pool is tested now -- the office's gateway in office-test, \
+                  each of the office's machines bound by its own settings file (M15.145) -- but \
+                  nothing on it reads or writes a fixed workload and says what that took: a verb \
+                  of the test daemon's own is that row's",
         },
     },
     Awaited {
@@ -390,7 +424,9 @@ pub fn seeding(project: &str) -> Option<&'static Scenario> {
 
 impl Scenario {
     /// Whether its runs start from the seed a test was run on: a test's
-    /// prober is built into the cache, and kept there for the next.
+    /// prober -- and a machine's test's builds of its project's machines,
+    /// bound by their files -- are built into the cache, and kept there for
+    /// the next.
     #[must_use]
     pub fn tests(&self) -> bool {
         matches!(self.measured, Measured::Test { .. })
@@ -422,23 +458,31 @@ impl Scenario {
     #[must_use]
     pub fn arguments(&self, cache: &std::path::Path, lock: Lock) -> Vec<std::ffi::OsString> {
         let mut arguments: Vec<std::ffi::OsString> = Vec::new();
+        let settings =
+            self.measured.settings().iter().flat_map(|settings| {
+                [std::ffi::OsString::from("--settings"), settings.file.into()]
+            });
         match self.measured {
-            Measured::Build { machine, settings } => {
+            Measured::Build { machine, .. } => {
                 arguments.push("build".into());
                 arguments.extend(machine.map(Into::into));
-                if let Some((file, _)) = settings {
-                    arguments.extend(["--settings".into(), file.into()]);
-                }
+                arguments.extend(settings);
                 if lock == Lock::Taken {
                     arguments.push("--locked".into());
                 }
             }
             Measured::Test {
-                image,
-                keys,
+                tested,
                 leaving_out,
             } => {
-                arguments.extend(["test".into(), image.into(), "--keys".into(), keys.into()]);
+                arguments.push("test".into());
+                match tested {
+                    Tested::Image { image, keys } => {
+                        arguments.extend([image.into(), "--keys".into(), keys.into()]);
+                    }
+                    Tested::Machine { name, .. } => arguments.push(name.into()),
+                }
+                arguments.extend(settings);
                 for left in leaving_out {
                     arguments.extend(["--leave-out".into(), (*left).into()]);
                 }
@@ -459,7 +503,10 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{ALL, AWAITED, Lock, MACHINE_LEAST, Measured, PLACES, Start, named, seeding};
+    use super::{
+        ALL, AWAITED, KIOSK_SETTINGS, Lock, MACHINE_LEAST, Measured, OFFICE_SETTINGS, PLACES,
+        Scenario, Settings, Start, Tested, named, seeding,
+    };
 
     #[test]
     fn every_scenario_the_row_names_is_there_once() {
@@ -486,15 +533,6 @@ mod tests {
             assert!(named(name).is_some());
         }
         assert!(named("nowhere").is_none());
-        let outstanding: Vec<(&str, &str)> = ALL
-            .iter()
-            .filter_map(|scenario| Some((scenario.name, scenario.outstanding?.carrier)))
-            .collect();
-        assert_eq!(
-            outstanding,
-            [("office-test", "M15.145")],
-            "only the gateway's test waits, for each machine's own settings in a project's test"
-        );
         assert!(
             ALL.iter().all(
                 |scenario| scenario.operated == atomos_example_operation::of(scenario.project)
@@ -506,7 +544,7 @@ mod tests {
 
     /// Verifies: REQ-CI-804. Technique: exhaustive. Oracle: specification.
     #[test]
-    fn every_outstanding_scenario_waits_for_a_row_not_yet_done() {
+    fn every_awaited_quantity_waits_for_a_row_not_yet_done() {
         // Technique: example against the repository. Oracle: the roadmap's
         // table, whose "Done" column is a row's per cent, read by its one
         // reader (REQ-CI-6096): an entry names a milestone's row there, and
@@ -518,15 +556,9 @@ mod tests {
             )
             .expect("the roadmap"),
         );
-        let mut waiting = 0;
-        for (name, outstanding) in ALL
+        for (name, outstanding) in AWAITED
             .iter()
-            .filter_map(|scenario| Some((scenario.name, scenario.outstanding?)))
-            .chain(
-                AWAITED
-                    .iter()
-                    .map(|awaited| (awaited.name, awaited.outstanding)),
-            )
+            .map(|awaited| (awaited.name, awaited.outstanding))
         {
             let done: u8 = roadmap
                 .get(outstanding.carrier)
@@ -539,9 +571,7 @@ mod tests {
                 "{} is done: measure {name} and take its outstanding entry out",
                 outstanding.carrier
             );
-            waiting += 1;
         }
-        assert_eq!(waiting, 1 + AWAITED.len());
     }
 
     /// Verifies: REQ-CI-804. Technique: exhaustive. Oracle: specification.
@@ -556,10 +586,10 @@ mod tests {
         // by a name no scenario has.
         let machine: Vec<&str> = ALL
             .iter()
-            .filter(|scenario| scenario.tests() && scenario.outstanding.is_none())
+            .filter(|scenario| scenario.tests())
             .map(|scenario| scenario.name)
             .collect();
-        assert_eq!(machine, ["lobby-test"]);
+        assert_eq!(machine, ["office-test", "lobby-test"]);
         assert!(
             (MACHINE_LEAST - 0.10).abs() < f64::EPSILON,
             "0403: no split of an A/A run slower at a tenth"
@@ -622,50 +652,132 @@ mod tests {
         }
     }
 
+    /// `scenario`'s arguments, its cache at `/c`, its lock list as `lock`
+    /// says, each as a string.
+    fn said(scenario: &Scenario, lock: Lock) -> Vec<String> {
+        scenario
+            .arguments(Path::new("/c"), lock)
+            .iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Verifies: REQ-CI-6207. Technique: partition. Oracle: specification.
     #[test]
     fn a_scenario_s_command_is_the_build_or_test_it_measures() {
-        // Technique: example. Oracle: the grammar of `atomos
-        // build` and `atomos test`, and `--locked` ("Taken from the lock
-        // list"), which a build alone takes.
-        let said = |name: &str| {
-            named(name)
-                .expect("named")
-                .arguments(Path::new("/c"), Lock::Written)
-                .iter()
-                .map(|argument| argument.to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        assert_eq!(said("office-cold"), "build --yes --cache /c");
+        // Technique: partition, each kind of command and a build given a
+        // file for each of two machines. Oracle: the grammar of `atomos
+        // build` and `atomos test` -- `--settings` once for each machine
+        // (the manual's "Each machine its own settings"), `--keys` for an
+        // image built already, which takes no settings -- and `--locked`
+        // ("Taken from the lock list"), which a build alone takes.
+        let named_said = |name: &str, lock: Lock| said(named(name).expect("named"), lock).join(" ");
         assert_eq!(
-            said("lobby-cold"),
-            "build kiosk01.atomos.yaml --settings kiosk01.settings.yaml --yes --cache /c"
+            named_said("office-cold", Lock::Written),
+            "build --yes --cache /c"
         );
         assert_eq!(
-            said("lobby-test"),
-            "test kiosk01.efi --keys atomos.project.keys/kiosk01 --leave-out breaking \
-             --leave-out disturbing --yes --cache /c"
+            said(named("lobby-cold").expect("named"), Lock::Taken),
+            [
+                "build",
+                "kiosk01.atomos.yaml",
+                "--settings",
+                "kiosk01.settings.yaml",
+                "--locked",
+                "--yes",
+                "--cache",
+                "/c"
+            ]
         );
-        let locked = |name: &str| {
-            named(name)
-                .expect("named")
-                .arguments(Path::new("/c"), Lock::Taken)
-                .iter()
-                .any(|argument| argument == "--locked")
+        assert_eq!(
+            said(named("lobby-test").expect("named"), Lock::Taken),
+            [
+                "test",
+                "kiosk01.efi",
+                "--keys",
+                "atomos.project.keys/kiosk01",
+                "--leave-out",
+                "breaking",
+                "--leave-out",
+                "disturbing",
+                "--yes",
+                "--cache",
+                "/c"
+            ]
+        );
+        // The gateway, built by its test with the file server beside it,
+        // each by its own file; no keys named, as each machine's are its
+        // own, beside the project.
+        for lock in [Lock::Written, Lock::Taken] {
+            assert_eq!(
+                said(named("office-test").expect("named"), lock),
+                [
+                    "test",
+                    "gw01",
+                    "--settings",
+                    "gw01.settings.yaml",
+                    "--settings",
+                    "files.settings.yaml",
+                    "--leave-out",
+                    "breaking",
+                    "--leave-out",
+                    "disturbing",
+                    "--yes",
+                    "--cache",
+                    "/c"
+                ]
+            );
+        }
+        // The office's warm build, as it would be given each machine's file.
+        let both = Scenario {
+            measured: Measured::Build {
+                machine: None,
+                settings: &OFFICE_SETTINGS,
+            },
+            ..*named("office-warm").expect("named")
         };
-        assert!(locked("office-warm") && locked("lobby-cold") && !locked("lobby-test"));
+        assert_eq!(
+            said(&both, Lock::Taken),
+            [
+                "build",
+                "--settings",
+                "gw01.settings.yaml",
+                "--settings",
+                "files.settings.yaml",
+                "--locked",
+                "--yes",
+                "--cache",
+                "/c"
+            ]
+        );
         let test = named("lobby-test").expect("named");
         assert!(test.tests() && test.seed() == "lobby-tested");
+        assert_eq!(named("office-test").expect("named").seed(), "office-tested");
         for scenario in &ALL {
             let seed = seeding(scenario.project).expect("every project's cold build");
             assert_eq!((seed.start, seed.tests()), (Start::Pool, false));
         }
         assert!(seeding("nowhere").is_none());
         assert_eq!(named("office-warm").expect("named").seed(), "office");
+    }
+
+    /// Verifies: REQ-CI-6207. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_build_and_a_machine_s_test_are_given_their_files_and_an_image_none() {
+        // Technique: partition over what is measured -- a build of every
+        // machine, of one, an image's test and a machine's.
+        // Oracle: the manual's "Each machine its own settings": a build or
+        // a machine's test is given the files of the machines it binds, an
+        // image built already none, as its build's bound it.
+        let settings = |name: &str| named(name).expect("named").measured.settings();
+        assert_eq!(settings("office-cold"), &[] as &[Settings]);
+        assert_eq!(settings("lobby-warm"), [KIOSK_SETTINGS]);
+        assert_eq!(settings("lobby-test"), &[] as &[Settings]);
+        assert_eq!(settings("office-test"), OFFICE_SETTINGS);
         assert!(matches!(
-            named("lobby-warm").expect("named").measured,
-            Measured::Build {
-                settings: Some(_),
+            named("office-test").expect("named").measured,
+            Measured::Test {
+                tested: Tested::Machine { name: "gw01", .. },
                 ..
             }
         ));
