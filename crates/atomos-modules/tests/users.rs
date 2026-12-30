@@ -9,8 +9,14 @@
 
 mod common;
 
+use atomos_composition::Resource;
+use atomos_composition::identifiers::Kept;
+use atomos_composition::resource::{Account, Class};
 use atomos_engine::plan::{self, Auxiliary};
+use atomos_modulekit::module::Legacy;
 use atomos_modulekit::sources::Sources;
+use atomos_modules::users::Users;
+use atomos_objects::NormalPath;
 
 use common::files::line;
 use common::sandboxes::Nothing;
@@ -83,95 +89,125 @@ fn a_person_beside_it_is_still_a_person() {
     let image = common::build_on(PROJECT, A_SERVICE_AND_ITS_USER, &Nothing);
 
     let passwd = line(&image, "/etc/passwd", "ada");
-    assert_eq!(passwd[6], "/bin/bash");
+    // As the vocabulary writes a path: merged `/usr`'s, the same file.
+    assert_eq!(passwd[6], "/usr/bin/bash");
     assert!(passwd[5].starts_with("/home/ada"));
     assert!(image.exists("/etc/atomos/ssh/ada"));
 }
 
-#[test]
-fn the_step_says_which_kind_it_is_making() {
-    // And two accounts that differ only in the marker are two different steps:
-    // six decisions hang off it, so a cache that answered one with the other
-    // would produce an account somebody can log into (§13).
-    let key = |source: &str| {
-        let config = common::alone(source);
-        let registry = atomos_modules::registry().expect("it registers");
-        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        let step = plan::steps_of(&plan, atomos_modules::users::ID)
-            .first()
-            .copied()
-            .expect("one step")
-            .clone();
-        (step.step.summary.clone(), step.key)
-    };
+/// The accounts the `users` block of `source`, a machine's file read alone,
+/// declares, as the composer finishes them.
+fn declared(source: &str) -> Vec<Account> {
+    let config = common::alone(source);
+    common::accounts::declared(&Kept::default(), move |out| {
+        Legacy::declare(&Users, &config, out)
+    })
+    .unwrap_or_else(|why| panic!("{why}"))
+    .into_iter()
+    .filter_map(|resource| match resource {
+        Resource::Account(account) => Some(account),
+        _ => None,
+    })
+    .collect()
+}
 
-    let (person, person_key) = key("users:\n  - name: backups\n    service: false\n");
-    let (service, service_key) = key("users:\n  - name: backups\n    service: true\n");
-
-    assert_eq!(person, "Create user account: backups");
-    assert_eq!(service, "Create service account: backups");
-    assert_ne!(person_key, service_key);
+/// The one account of `accounts`.
+fn only(accounts: Vec<Account>) -> Account {
+    let [account] = <[Account; 1]>::try_from(accounts)
+        .unwrap_or_else(|accounts| panic!("one account, not {accounts:?}"));
+    account
 }
 
 #[test]
-fn an_account_keeps_its_id_when_another_goes() {
-    // Q-125: the id is in the step, and removing one account does not change
-    // the other's -- so its files on a pool stay its own.
-    let step_of = |source: &str| {
+fn the_declaration_says_which_kind_it_is() {
+    // Two accounts that differ only in the marker are two different
+    // declarations, and two different keys of the action that realises
+    // them: six decisions hang off it, so a cache that answered one with
+    // the other would produce an account somebody can log into (§13).
+    const PERSON: &str = "users:\n  - name: backups\n    service: false\n";
+    const SERVICE: &str = "users:\n  - name: backups\n    service: true\n";
+    let person = only(declared(PERSON));
+    assert_eq!(person.class, Class::Person);
+    assert_eq!(
+        person.home.as_ref().map(NormalPath::text),
+        Some("/home/backups")
+    );
+    let service = only(declared(SERVICE));
+    assert_eq!(service.class, Class::System);
+    assert_eq!(service.shell.text(), "/usr/sbin/nologin");
+    assert_eq!(service.home, None);
+    assert_ne!(person, service);
+
+    let key = |source: &str| {
         let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, atomos_modules::users::ID)
             .into_iter()
-            .find(|step| step.step.summary == "Create user account: grace")
-            .expect("grace's step")
-            .clone()
+            .find(|planned| planned.step.is_declared())
+            .expect("the declared action")
+            .key
     };
-    let both =
-        step_of("users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n");
-    let alone = step_of("users:\n  - name: grace\n    service: false\n");
-    assert_eq!(
-        both.step.inputs.get("id").map(String::as_str),
-        Some("47091")
-    );
-    assert_eq!(both.step.inputs.get("id"), alone.step.inputs.get("id"));
+    assert_ne!(key(PERSON), key(SERVICE));
 }
 
 #[test]
-fn a_step_for_a_kind_that_does_not_exist_is_refused() {
-    // An account is a person's or a service's, and a step saying something else
-    // did not come from the planner. Refused rather than treated as a person,
-    // which would be six decisions taken by a fallback.
+fn an_account_keeps_its_id_when_another_goes() {
+    // Q-125: the id is of its entry alone, and removing one account does
+    // not change the other's -- so its files on a pool stay its own.
+    let uid_of_grace = |source: &str| {
+        let config = common::alone(source);
+        let mut image = common::image();
+        common::accounts::made(&mut image, move |out| Legacy::declare(&Users, &config, out))
+            .unwrap_or_else(|why| panic!("{why}"));
+        line(&image, "/etc/passwd", "grace")[2].clone()
+    };
+    let both = uid_of_grace(
+        "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n",
+    );
+    let alone = uid_of_grace("users:\n  - name: grace\n    service: false\n");
+    assert_eq!(both, "47091");
+    assert_eq!(both, alone);
+}
+
+#[test]
+fn a_step_without_its_keys_or_for_an_account_the_image_lacks_is_refused() {
+    // A step of keys is the one step the module plans, and one without its
+    // keys did not come from the planner; keys for an account the image has
+    // not got come before the accounts' composer that makes it.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
-    let mut image = common::image();
-    let Err(error) = atomos_modules::users::Users.run(
-        &Step::new(
-            atomos_modules::users::ID,
-            "create something",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-        .with("name", "nobody")
-        .with("kind", "cat")
-        .with("shell", "/bin/bash")
-        .with("id", "1000")
-        .with("groups", "")
-        .with("keys", ""),
-        &mut Build {
-            image: &mut image,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("an account is a person's or a service's");
-    };
-    assert!(
-        error.to_string().contains("\"cat\""),
-        "{}",
+    let refused = |step: &Step| {
+        let mut image = common::image();
+        let Err(error) = Users.run(
+            step,
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new("/nonexistent"),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        ) else {
+            panic!("refused");
+        };
         atomos_error::said(&error)
+    };
+    let step = Step::new(
+        atomos_modules::users::ID,
+        "Authorize SSH keys for ada: 1 key",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("name", "ada");
+    let said = refused(&step);
+    assert!(said.contains("a step with no keys in it"), "{said}");
+    let said = refused(&step.with(
+        "keys",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs one",
+    ));
+    assert!(
+        said.contains("an account is created before the keys that log in as it"),
+        "{said}"
     );
 }
 
@@ -207,18 +243,13 @@ ssh:
     );
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    // The accounts are the declared action's; the keys a step of their own.
     let summaries: Vec<&str> = plan::steps_of(&plan, atomos_modules::users::ID)
         .into_iter()
+        .filter(|planned| !planned.step.is_declared())
         .map(|planned| planned.step.summary.as_str())
         .collect();
-    assert_eq!(
-        summaries,
-        [
-            "Create user account: ada",
-            "Create user account: grace",
-            "Authorize SSH keys for ada: 2 keys"
-        ]
-    );
+    assert_eq!(summaries, ["Authorize SSH keys for ada: 2 keys"]);
 }
 
 #[test]

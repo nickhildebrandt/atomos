@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The unit that finds what the machine draws with before the session's
-//! drawing units start (`atomos-drawing`), and its account, laid by a step
-//! of their own.
+//! drawing units start (`atomos-drawing`), laid by a step of its own; its
+//! account the module declares.
 
 use atomos_config::error::Location;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
@@ -14,21 +13,17 @@ use atomos_program_manifest::{
 };
 
 use super::{DRAWING, DRAWING_FILE, DRAWING_PART, ID, PART, SESSION};
-use crate::account::{self, Account};
 use crate::systemd::{self, Service, Starts};
 
-/// The step that lays the drawing unit and makes its account, declared by
-/// the block at `declared`: the four account files read to choose its ids,
-/// and written with its lines.
+/// The step that lays the drawing unit, declared by the block at
+/// `declared`: the account it runs as the module declares ([`super::Desktop`]'s
+/// `declare`).
 pub(super) fn drawing_step(person: &str, declared: Location) -> Step {
     let step = Step::new(
         ID,
         "Install the unit that finds what the machine draws with",
         crate::limits::WRITES,
     );
-    let step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
     systemd::written_by(&drawing_unit())
         .into_iter()
         .fold(step, Step::writes)
@@ -37,12 +32,8 @@ pub(super) fn drawing_step(person: &str, declared: Location) -> Step {
         .with(PART, DRAWING_PART)
 }
 
-/// The drawing unit, and the account it runs as.
+/// The drawing unit, which runs as the account the module declares.
 pub(super) fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::DRAWING),
-    )?;
     systemd::install(build.image, ID, &drawing_unit())
 }
 

@@ -48,6 +48,12 @@ pub const PEOPLE: Range<u32> = person::Rule::Debian.first()..person::Rule::Debia
 /// Ids for accounts that run something rather than log in.
 pub const SERVICES: Range<u32> = 100..1000;
 
+/// The ids of [`SERVICES`] atomos hands out itself, from
+/// [`atomos_composition::identifiers::HANDED_FROM`], 200, on: the ones
+/// below are the packages' accounts', which their maintainer scripts take
+/// from 100 (the coordinator's ruling of 2026-12-30).
+pub const HANDED: Range<u32> = atomos_composition::identifiers::HANDED_FROM..SERVICES.end;
+
 /// The ids systemd hands its users of the moment (`DynamicUser=yes`), each
 /// to the next service that starts once the last one to hold it stopped:
 /// what it left behind is that one's (systemd's own range, `UIDS-GIDS.md`).
@@ -279,9 +285,9 @@ pub const NETWORK_MANAGER: Own = Own {
 };
 
 /// Every service account atomos's own modules make under a fixed name, and
-/// nothing else: the account module makes one of atomos's own from an
-/// entry of this list alone (`atomos_modules::account::Account::service`),
-/// so that a module cannot make one the list does not name: an account by
+/// nothing else: the account module declares one of atomos's own from an
+/// entry of this list alone (`atomos_modules::account::service`), so that a
+/// module cannot make one the list does not name: an account by
 /// a bare name is the users module's alone, which the modules' contract
 /// test holds. No configuration declares one, nor puts an account in the
 /// group of one (§12b): a declared account of the same name would be the
@@ -317,7 +323,7 @@ pub const ATOMOS: &[Own] = &[
 ];
 
 /// The accounts of [`ATOMOS`] that always have the number their name leads
-/// to ([`derived`], in [`SERVICES`]), which no other account is given: what
+/// to ([`service_id`]), which no other account is given: what
 /// a reader judges by an account's number across updates -- the steerer's
 /// records of the clock in older boots' journals, by `_UID` (decision
 /// 0295) -- would count for nobody, or for another, once the number moved.
@@ -339,7 +345,7 @@ pub fn numbered_by_name(name: &str) -> bool {
 pub fn kept_numbers() -> BTreeMap<u32, &'static str> {
     NUMBERED_BY_NAME
         .iter()
-        .map(|own| (derived(own.name, SERVICES), own.name))
+        .map(|own| (service_id(own.name), own.name))
         .collect()
 }
 
@@ -560,6 +566,23 @@ pub fn range_of(user: &User) -> Range<u32> {
     }
 }
 
+/// The range of [`range_of`] atomos hands a declared account's id out
+/// in: [`HANDED`] for a service's, [`PEOPLE`] for a person's.
+#[must_use]
+pub fn handed_of(user: &User) -> Range<u32> {
+    if user.is_a_service() { HANDED } else { PEOPLE }
+}
+
+/// The id a service's account called `name` leads to: the one its name
+/// is derived ([`derived`]) in [`SERVICES`] where that is one of [`HANDED`],
+/// else the one it is derived in [`HANDED`]
+/// ([`atomos_composition::identifiers::own`]) -- the number the accounts'
+/// composer gives it where nothing else has it.
+#[must_use]
+pub fn service_id(name: &str) -> u32 {
+    atomos_composition::identifiers::own(name, atomos_composition::resource::Class::System)
+}
+
 /// The number a name leads to in a range (Q-125), the one derivation
 /// ([`atomos_composition::identifiers::derived`]) over a range written
 /// without its end. atomos's one numbering by name: an account's id, a
@@ -590,7 +613,13 @@ pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option
 #[must_use]
 pub fn id(user: &User) -> u32 {
     user.uid.as_ref().map_or_else(
-        || derived(&user.name.value, range_of(user)),
+        || {
+            if user.is_a_service() {
+                service_id(&user.name.value)
+            } else {
+                derived(&user.name.value, PEOPLE)
+            }
+        },
         |uid| uid.value,
     )
 }
@@ -644,7 +673,12 @@ pub fn unheld(users: &[User], user: &User, held: &BTreeSet<u32>) -> Option<u32> 
         .map(id)
         .collect();
     ids.extend(held);
-    let (range, from) = (range_of(user), id(user));
+    let (range, from) = (handed_of(user), id(user));
+    let from = if range.contains(&from) {
+        from
+    } else {
+        range.start
+    };
     (from..range.end)
         .chain(range.start..from)
         .find(|candidate| !ids.contains(candidate))
@@ -723,53 +757,6 @@ pub fn not_held(
         remedy: format!("write a `uid` of its own on {name:?} -- {proposed}"),
     }
     .at())
-}
-
-/// The ids a built image gives the accounts of the file at `path`
-/// (`given`), held to the ones the project's lock list keeps for the image
-/// (`kept`): an account's id, once a build gave it, is its own, and a later
-/// version that would give it another is refused, naming both and the
-/// `uid` that keeps the first (REQ-PERM-185). An account the lock list does
-/// not keep yet is given what its entry gives.
-///
-/// # Errors
-///
-/// [`crate::error::Error::Invalid`] at the first account that would move,
-/// its `uid` where written, else its name.
-pub fn kept(
-    path: &str,
-    users: &[User],
-    (given, kept): (&BTreeMap<String, u32>, &BTreeMap<String, u32>),
-) -> Result<(), crate::error::Error> {
-    for user in users {
-        let name = &user.name.value;
-        let (Some(has), Some(was)) = (given.get(name), kept.get(name)) else {
-            continue;
-        };
-        if has == was {
-            continue;
-        }
-        let (location, field) = anchored(user);
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location,
-            field: field.to_owned(),
-            problem: format!(
-                "{name:?} would have the id {has}, and the project's lock list keeps {was} for it"
-            ),
-            expected: format!(
-                "the id it was given, {was}: the files it owns on a pool or a mounted filesystem \
-                 carry it"
-            ),
-            found: has.to_string(),
-            remedy: format!(
-                "write `uid: {was}` on {name:?}, which keeps the id its files carry; an account \
-                 that is to have another id is a new one, and its files are given over by hand"
-            ),
-        }
-        .at());
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -863,6 +850,38 @@ mod tests {
         assert_eq!(derived("alice", 7..8), 7);
     }
 
+    /// Verifies: REQ-PERM-181. Technique: boundary. Oracle: specification
+    /// (the coordinator's ruling of 2026-12-30).
+    ///
+    /// A service's own id is never below 200, the packages' numbers: a name
+    /// that leads below it among the services is led to the one it derives
+    /// in [`super::HANDED`]; one that leads to 200 or more keeps it; a
+    /// person's is its own as before.
+    #[test]
+    fn a_service_s_own_id_is_200_or_more_and_a_person_s_is_unchanged() {
+        assert_eq!(super::HANDED, 200..1000);
+        assert_eq!(
+            super::service_id("metrics"),
+            derived("metrics", super::HANDED)
+        );
+        assert!(super::service_id("metrics") >= 200);
+        assert_eq!(super::service_id("postgres"), 669);
+        let declared =
+            users("  - name: metrics\n    service: true\n  - name: alice\n    service: false\n");
+        assert_eq!(id(&declared[0]), super::service_id("metrics"));
+        assert_eq!(id(&declared[1]), 43_207);
+        assert_eq!(super::handed_of(&declared[0]), super::HANDED);
+        assert_eq!(super::handed_of(&declared[1]), PEOPLE);
+        // A written uid below 200 is the file's own, and the proposal for
+        // it starts at 200.
+        let low = apart(&[
+            "  - name: low\n    service: true\n    uid: 150\n",
+            "  - name: other\n    service: true\n    uid: 150\n",
+        ]);
+        assert_eq!(id(&low[0]), 150);
+        assert_eq!(unshared(&low, &low[1]), Some(200));
+    }
+
     /// Each account read on its own, so that two that would share a number
     /// stand side by side, as the check that refuses them sees them.
     fn apart(sources: &[&str]) -> Vec<crate::schema::User> {
@@ -921,7 +940,9 @@ mod tests {
         let alone = users("  - name: bob\n    service: false\n");
         assert_eq!((id(&both[0]), id(&both[1])), (43_207, 17_650));
         assert_eq!(id(&alone[0]), id(&both[1]), "alice removed");
-        assert_eq!(id(&users("  - name: metrics\n    service: true\n")[0]), 109);
+        // metrics leads to 109 among the services, below the 200 atomos's
+        // own start at: its own is the one it leads to from 200 on.
+        assert_eq!(id(&users("  - name: metrics\n    service: true\n")[0]), 409);
         let written = users(
             "  - name: alice\n    service: false\n    uid: 43208\n  - name: metrics\n    \
              service: true\n    uid: 999\n",
@@ -970,7 +991,7 @@ mod tests {
             "  - name: first\n    service: true\n    uid: 999\n",
             "  - name: second\n    service: true\n    uid: 999\n",
         ]);
-        assert_eq!(unshared(&held, &held[1]), Some(100));
+        assert_eq!(unshared(&held, &held[1]), Some(200));
         let alone = users("  - name: svcaai\n    service: true\n");
         assert_eq!(unshared(&alone, &alone[0]), Some(505));
         let mut all: Vec<_> = SERVICES

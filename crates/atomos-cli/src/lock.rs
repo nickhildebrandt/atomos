@@ -408,8 +408,8 @@ fn met(before: &Lock, image: &str, left: &Lock, now: &Lock) -> Result<Lock, Twic
     if now.ids_of(image) != before.ids_of(image) && now.ids_of(image) != left.ids_of(image) {
         return Err(Twice::Pinned(format!(
             "the ids of {image}'s accounts as {:?} where this build kept {:?}",
-            now.ids_of(image),
-            left.ids_of(image)
+            now.ids_of(image).lines(),
+            left.ids_of(image).lines()
         )));
     }
     // One name is one file for the whole project: another's pin of it at
@@ -850,7 +850,7 @@ fn raised(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
     use std::path::Path;
     use std::process::ExitCode;
 
@@ -1354,14 +1354,21 @@ mod tests {
             ))
         );
         // The ids its accounts were given, given otherwise by the other.
+        let nick = |id: u32| {
+            pinned_vim()
+                .ids_of("gw")
+                .with_line(&format!("account nick {id} {id}"))
+                .expect("a line kept")
+        };
         let mut now = pinned_vim();
-        now.keep_ids("gw", BTreeMap::from([("nick".to_owned(), 1000)]));
+        now.keep_ids("gw", nick(1000));
         let mut left = pinned_vim();
-        left.keep_ids("gw", BTreeMap::from([("nick".to_owned(), 1001)]));
+        left.keep_ids("gw", nick(1001));
         assert_eq!(
             met(&before, "gw", &left, &now).expect_err("given twice"),
             Twice::Pinned(
-                "the ids of gw's accounts as {\"nick\": 1000} where this build kept {\"nick\": 1001}"
+                "the ids of gw's accounts as [\"account nick 1000 1000\"] where this build kept \
+                 [\"account nick 1001 1001\"]"
                     .to_owned()
             )
         );
