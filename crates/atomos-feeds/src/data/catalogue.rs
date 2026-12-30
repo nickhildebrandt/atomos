@@ -214,11 +214,14 @@ impl Row {
         self.in_default_set()
     }
 
-    /// The host it is fetched from.
+    /// The host it is fetched from, as the one reader of web addresses
+    /// reads its source (`atomos_uri::Reference`, decision 0366); none where
+    /// the source is no address with a host, which no row is
+    /// (`every_row_names_its_host_by_the_one_reader_of_web_addresses`).
     #[must_use]
-    pub fn host(&self) -> &'static str {
-        let rest = self.source.strip_prefix("https://").unwrap_or(self.source);
-        rest.split_once('/').map_or(rest, |(host, _)| host)
+    pub fn host(&self) -> Option<String> {
+        let source = atomos_uri::Reference::read(self.source).ok()?;
+        source.authority()?.host().map(ToString::to_string)
     }
 
     /// What a version of it is held to: its usual count, and [`FIRST`]
@@ -672,10 +675,11 @@ mod tests {
     /// `atomos_http_agent::policy::PROGRAM_DATA`'s hosts.
     #[test]
     fn every_list_taken_is_asked_of_a_host_its_policy_names() {
-        let mut hosts: Vec<&'static str> = Vec::new();
+        let mut hosts: Vec<String> = Vec::new();
         for row in taken(Program::Web, None) {
-            if !hosts.contains(&row.host()) {
-                hosts.push(row.host());
+            let host = row.host().expect("a host");
+            if !hosts.contains(&host) {
+                hosts.push(host);
             }
         }
         assert_eq!(
@@ -798,6 +802,47 @@ mod tests {
         assert!(super::ABUSE_CH.clause.contains("7.3"));
     }
 
+    /// Every row's host is read from its source by the one reader of web
+    /// addresses, and the source is an HTTPS address on that host; the
+    /// table's hosts are the publishers'. Inputs: the whole of the table.
+    /// Judged by: each publisher's address, as the row names it.
+    #[test]
+    fn every_row_names_its_host_by_the_one_reader_of_web_addresses() {
+        let hosts: BTreeSet<String> = ROWS
+            .iter()
+            .map(|row| {
+                let host = row
+                    .host()
+                    .unwrap_or_else(|| panic!("{}: no host in {}", row.word, row.source));
+                assert!(
+                    row.source.starts_with(&format!("https://{host}/")),
+                    "{}: {}",
+                    row.word,
+                    row.source
+                );
+                host
+            })
+            .collect();
+        assert_eq!(
+            hosts,
+            BTreeSet::from(
+                [
+                    "easylist.to",
+                    "filters.adtidy.org",
+                    "github.com",
+                    "malware-filter.gitlab.io",
+                    "pgl.yoyo.org",
+                    "phish.co.za",
+                    "phishing.army",
+                    "raw.githubusercontent.com",
+                    "secure.fanboy.co.nz",
+                    "ublockorigin.github.io",
+                ]
+                .map(str::to_owned)
+            )
+        );
+    }
+
     /// Verifies: REQ-PROGDATA-1, REQ-PROGDATA-6. Technique: exhaustive. Oracle: specification.
     /// Each program's words are unique, each row's host is its source's, and
     /// the lists the browser takes are the design's filter lists -- no list
@@ -809,7 +854,8 @@ mod tests {
         let words: BTreeSet<&str> = ROWS.iter().map(|row| row.word).collect();
         assert_eq!(words.len(), ROWS.len());
         for row in ROWS {
-            assert!(row.source.contains(&format!("https://{}/", row.host())));
+            let host = row.host().expect("a host");
+            assert!(row.source.starts_with(&format!("https://{host}/")));
             assert!(row.usual > 0 && row.bounds().most == 5 * row.usual);
             assert!(row.every >= 3600);
         }
