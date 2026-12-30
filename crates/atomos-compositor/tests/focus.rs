@@ -9,17 +9,23 @@
 //! beneath the focused one and wants the person's attention; going full
 //! screen gains it nothing; behind the lock nothing is focused. A property
 //! over random acts of several clients and of the person holds every
-//! change of the focus to the one ground of its step.
+//! change of the focus to the one ground of its step. The shell's request
+//! for an app by its name raises a window of that app alone -- of a client
+//! whose process ran in the app's unit as it connected --, and the shell is
+//! told each window's app so: a window that sets another app's ID gains
+//! nothing by it.
 
 mod common;
 
 use atomos_compositor::desktop::Ground;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1;
 use atomos_wayland_server::Resource as _;
 use proptest::prelude::*;
 
 use common::lock::{lock_client, lock_screen, unlock};
-use common::world::{Guest, Window, World, keys};
+use common::world::{Guest, Held, Window, World, keys, told_shell};
 
 /// The keys and the button the tests press.
 const KEY_A: u32 = 30;
@@ -282,6 +288,238 @@ fn behind_the_lock_no_window_is_focused_and_the_unlock_gives_back_the_person_s()
     unlock(&mut world, &mut locker);
     assert_eq!(focused(&world).as_deref(), Some("typed into"));
     assert!(window_titled(&world, "behind").attention);
+}
+
+/// The app the person asks for by its name in the breakers of a window's
+/// app: Files.
+const FILES: &str = "de.ts13.atomos.Files";
+
+/// A window titled `title`, `width` x `height`, of `guest`'s client, which
+/// sets Files' app ID and shows it with no token, as a program in the
+/// background opens one: beneath the focused window, wanting the person's
+/// attention. Each such window the tests show is larger than those shown
+/// before, so that none lies wholly beneath another and its frame is drawn.
+fn claiming_files(world: &mut World, guest: &mut Guest, title: &str, (width, height): (i32, i32)) {
+    world.as_guest(guest, |world| {
+        let window = world.window();
+        window.toplevel.set_app_id(common::wire(FILES));
+        window.toplevel.set_title(common::wire(title));
+        world.show(&window.surface, width, height, RED);
+    });
+}
+
+/// A component of the shell -- the overview's, whose dock and search ask
+/// for an app by its name -- bound to `atomos_desktop_shell_v1`, and what
+/// it was told on binding.
+fn the_dock(
+    world: &mut World,
+) -> (
+    Guest,
+    atomos_desktop_shell_v1::AtomosDesktopShellV1,
+    Vec<String>,
+) {
+    let mut overview = world.shell(ShellRole::Overview);
+    let shell = world.as_guest(&mut overview, |world| {
+        world.bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1)
+    });
+    let told = told_shell(world, &mut overview);
+    (overview, shell, told)
+}
+
+/// The component of `dock` asks for Files by its name, as its dock and its
+/// search ask for an app that runs, and is told what changed.
+fn files_asked_for(
+    world: &mut World,
+    (dock, shell): (&mut Guest, &atomos_desktop_shell_v1::AtomosDesktopShellV1),
+) -> Vec<String> {
+    world.as_guest(dock, |_| {
+        shell.activate_application(common::wire(FILES));
+    });
+    told_shell(world, dock)
+}
+
+/// The app the window titled `title` was last told to be of, in `told`,
+/// the lines a component heard: what the dock and the search take as the
+/// app running.
+fn told_app(told: &[String], title: &str) -> String {
+    let titled = format!(" {title:?} ");
+    let line = told
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("window ") && line.contains(&titled))
+        .unwrap_or_else(|| panic!("no window titled {title} told: {told:?}"));
+    // `window <number> "<app>" "<title>" <workspace>`.
+    let app = line
+        .splitn(3, ' ')
+        .nth(2)
+        .and_then(|after_number| after_number.split_once(&titled))
+        .map_or_else(|| panic!("no app in {line}"), |(app, _)| app);
+    app.trim_matches('"').to_owned()
+}
+
+/// The programs in the background that set Files' app ID, a window each,
+/// one of each kind of unit that is not Files': another app's, a terminal's
+/// shell -- a program started from a terminal --, a unit in the apps' slice
+/// that is no app's own, and none of the person's manager at all; their
+/// windows' titles, and their clients and processes, held while the test
+/// runs.
+fn foreign_programs(world: &mut World) -> (Vec<&'static str>, Vec<Guest>, Vec<Held>) {
+    let terminal = format!("app-atomos-console-shell-{}.service", "0f".repeat(16));
+    let units = [
+        ("of another app", Some("app-org.example.Background.service")),
+        ("of a terminal", Some(terminal.as_str())),
+        ("of no app", Some("background.service")),
+        ("of nowhere", None),
+    ];
+    let (mut titles, mut guests, mut held) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, (title, unit)) in (1..).zip(units) {
+        let mut guest = match unit {
+            Some(unit) => {
+                let (guest, process) = world.placed_guest(unit);
+                held.push(process);
+                guest
+            }
+            None => world.guest(),
+        };
+        claiming_files(world, &mut guest, title, (60 + 40 * at, 40 + 30 * at));
+        titles.push(title);
+        guests.push(guest);
+    }
+    (titles, guests, held)
+}
+
+/// Verifies: R22.88. Technique: partition (the unit of a window's program:
+/// another app's, a terminal's shell, no app's, none of the person's
+/// manager). Oracle: specification.
+///
+/// A window that sets Files' app ID, of a program in any unit but Files',
+/// is not raised when the dock asks for Files: the window the person typed
+/// into keeps the focus, and each such window still wants the person's
+/// attention, where it was.
+#[test]
+fn a_window_that_sets_an_app_s_id_is_not_raised_from_the_dock() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (titles, _guests, _held) = foreign_programs(&mut world);
+    let stack: Vec<usize> = titles.iter().map(|title| stacked(&world, title)).collect();
+    let (mut dock, shell, _told) = the_dock(&mut world);
+    let _told = files_asked_for(&mut world, (&mut dock, &shell));
+    assert_eq!(focused(&world).as_deref(), Some("typed into"));
+    for (title, place) in titles.iter().zip(stack) {
+        assert!(window_titled(&world, title).attention, "{title}");
+        assert_eq!(stacked(&world, title), place, "{title}");
+    }
+}
+
+/// Verifies: R22.88. Technique: partition (as the dock's breaker). Oracle:
+/// specification.
+///
+/// The shell is told a window's app as the unit its client's process ran
+/// in as it connected names it: a window that sets Files' app ID is told as
+/// its own unit's app, or as of no app, never as Files' -- so the dock and
+/// the search, which take an app as running by the windows told, find
+/// Files not running.
+#[test]
+fn a_window_that_sets_an_app_s_id_does_not_count_as_that_app_running() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (titles, _guests, _held) = foreign_programs(&mut world);
+    let (_dock, _shell, told) = the_dock(&mut world);
+    let apps: Vec<String> = titles.iter().map(|title| told_app(&told, title)).collect();
+    assert_eq!(apps, ["org.example.Background", "", "", ""], "{told:?}");
+    assert!(
+        !told
+            .iter()
+            .any(|line| line.starts_with("window ") && line.contains(&format!("{FILES:?}"))),
+        "{told:?}"
+    );
+}
+
+/// Verifies: R22.88. Technique: scenario. Oracle: specification.
+///
+/// The search finds Files not running beside a window that sets its app
+/// ID, so the shell starts it: Files' own window shows, focused by the
+/// launcher's token, and is told as Files'. Asked for by its name after the
+/// person used the other window last, Files' own window is raised, never
+/// the other.
+#[test]
+fn a_window_that_sets_an_app_s_id_is_not_raised_from_the_search_and_the_app_starts() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let mut background = world.guest();
+    claiming_files(&mut world, &mut background, "background", (100, 70));
+    let (mut dock, shell, told) = the_dock(&mut world);
+    assert_eq!(told_app(&told, "background"), "");
+    // Files is not running, so the shell starts it, in its own unit.
+    let (mut files, _files_process) = world.app_guest(FILES);
+    world.as_guest(&mut files, |world| {
+        let window = world.window();
+        window.toplevel.set_title(common::wire("Files"));
+        world.launch(&window.surface);
+        world.show(&window.surface, 140, 100, RED);
+    });
+    assert_eq!(focused(&world).as_deref(), Some("Files"));
+    let told = told_shell(&mut world, &mut dock);
+    assert_eq!(told_app(&told, "Files"), FILES, "{told:?}");
+    // The person used the other window, then the one typed into.
+    for title in ["background", "typed into"] {
+        let id = window_titled(&world, title).toplevel.wl_surface().id();
+        world.session.desktop_mut().focus(&id, Ground::Input);
+        assert_eq!(focused(&world).as_deref(), Some(title));
+    }
+    let _told = files_asked_for(&mut world, (&mut dock, &shell));
+    assert_eq!(focused(&world).as_deref(), Some("Files"));
+}
+
+/// Verifies: R22.88. Technique: scenario. Oracle: specification.
+///
+/// Files' own client shows a window and goes, its process ended, and a
+/// client connects whose process the kernel names by a pidfd of that same
+/// process -- ended before its unit was read, its number now read in Files'
+/// unit, as a process that took the number there would be. Its window,
+/// which sets Files' app ID, is of no app: told so, and not raised for
+/// Files' name.
+#[test]
+fn a_client_gone_lends_its_app_to_none_that_takes_its_process_s_number() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (process, pidfd) = world.placed_process(&atomos_peer::unit::app_unit(FILES));
+    let taken = pidfd.try_clone().expect("a second pidfd of the process");
+    let mut files = world.guest_by(pidfd);
+    world.as_guest(&mut files, |world| {
+        let window = world.window();
+        window.toplevel.set_title(common::wire("Files"));
+        world.show(&window.surface, 100, 70, RED);
+    });
+    let (mut dock, shell, told) = the_dock(&mut world);
+    assert_eq!(told_app(&told, "Files"), FILES, "{told:?}");
+    let _told = files_asked_for(&mut world, (&mut dock, &shell));
+    assert_eq!(focused(&world).as_deref(), Some("Files"));
+    // Files goes, its process ended: its number is free for any process.
+    drop(files);
+    process.end();
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .all(|window| window.toplevel.title().is_none_or(|title| title != "Files"))
+        },
+        "Files' window gone",
+    );
+    assert_eq!(focused(&world).as_deref(), Some("typed into"));
+    let mut stranger = world.guest_by(taken);
+    claiming_files(&mut world, &mut stranger, "stranger", (140, 100));
+    let told = told_shell(&mut world, &mut dock);
+    assert_eq!(told_app(&told, "stranger"), "", "{told:?}");
+    let _told = files_asked_for(&mut world, (&mut dock, &shell));
+    assert_eq!(focused(&world).as_deref(), Some("typed into"));
+    assert!(window_titled(&world, "stranger").attention);
 }
 
 /// What a step of the property does.
