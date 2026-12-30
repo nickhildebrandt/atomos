@@ -2311,7 +2311,7 @@ const ITS_CARD: (&str, u8) = ("52:54:00:00:3a:01", 0x10);
 const THE_PROBER_S_CARD: &str = "52:54:00:00:3b:01";
 
 /// How far ahead the machine's clock starts: past the end of the world's
-/// clock's certificate, which `atomos_engine::world` makes for thirty days
+/// clock's certificate, which `atomos_test_image::world` makes for thirty days
 /// from the run, so that the machine reads it as ended -- after the image's
 /// date, as the run is.
 const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
@@ -2415,7 +2415,7 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
         ));
     }
     let signed =
-        atomos_engine::world::signed_naming(SystemTime::now() + ahead, &read.clocks, &[], &[])
+        atomos_test_image::world::signed_naming(SystemTime::now() + ahead, &read.clocks, &[], &[])
             .expect("the world, signed");
     [
         ("claims", wired::write(&derive(&config))),
@@ -2426,9 +2426,14 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
         ("world", world),
         ("wires", format!("uplink\t{THE_PROBER_S_CARD}\tuntagged\n")),
         ("zone", signed.zone),
-        ("clock", signed.clock),
     ]
     .into_iter()
+    .chain(signed.certified.into_iter().flat_map(|certified| {
+        [
+            ("certificate", certified.certificate),
+            ("certificate-key", certified.key.expose_secret().to_owned()),
+        ]
+    }))
     .map(|(name, text)| Handed {
         name: name.to_owned(),
         file: atomos_test_image::handed::written(at, name, &text).expect("handed"),

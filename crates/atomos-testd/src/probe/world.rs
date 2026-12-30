@@ -347,25 +347,48 @@ pub(crate) const CERTIFICATE: &str = "certificate.pem";
 /// The name the certificate's key is written apart under, beside it.
 pub(crate) const KEY: &str = "key.pem";
 
-/// `certified`, a certificate and after it its key, PEM, written apart
-/// into `directory`, which only root reads: the certificate's path and the
+/// The certificate the world's servers present and its key, PEM each, as
+/// `atomos test` hands them, two files apart (`certificate` and
+/// `certificate-key`): each empty where the world serves nothing over TLS.
+#[derive(Default)]
+pub(crate) struct Certified {
+    /// The certificate, for every server of the world's by its name or its
+    /// address, signed by the test world's authority.
+    pub(crate) certificate: String,
+    /// Its key.
+    pub(crate) key: String,
+}
+
+/// The certificate alone: the key is what a failed test or a log line
+/// would print (CONTRIBUTING §5d rule 48).
+impl std::fmt::Debug for Certified {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Certified")
+            .field("certificate", &self.certificate)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `certified`, the certificate and its key, each written into
+/// `directory`, which only root reads: the certificate's path and the
 /// key's -- for `what`, which says it was handed none.
 pub(super) fn certified_apart(
     directory: &Path,
-    certified: &str,
+    certified: &Certified,
     what: &str,
 ) -> Result<(PathBuf, PathBuf), String> {
-    let key_at = certified
-        .find("-----BEGIN PRIVATE KEY-----")
-        .ok_or_else(|| format!("{what} was handed no certificate and key"))?;
+    if certified.certificate.is_empty() || certified.key.is_empty() {
+        return Err(format!("{what} was handed no certificate and key"));
+    }
     crate::restricted::directory(directory)?;
     let written = |name: &str, contents: &str| {
         let path = directory.join(name);
         crate::restricted::file(&path, contents.as_bytes()).map(|()| path)
     };
     Ok((
-        written(CERTIFICATE, &certified[..key_at])?,
-        written(KEY, &certified[key_at..])?,
+        written(CERTIFICATE, &certified.certificate)?,
+        written(KEY, &certified.key)?,
     ))
 }
 
@@ -374,7 +397,7 @@ pub(super) fn certified_apart(
 /// `resolvers` proves a name; none where every one is asked in the clear.
 fn resolvers_certified(
     resolvers: &[Resolver],
-    certified: &str,
+    certified: &Certified,
     directory: &Path,
 ) -> Result<Option<(PathBuf, PathBuf)>, String> {
     resolvers
@@ -469,7 +492,7 @@ impl Prober {
     pub(super) fn worldly(
         &mut self,
         resolvers: &[Resolver],
-        certified: &str,
+        certified: &Certified,
     ) -> Result<(), String> {
         let Some(namespace) = self.the_world().map(|side| side.namespace.clone()) else {
             return Ok(());
@@ -495,14 +518,14 @@ impl Prober {
     /// each network it hands the machine an address on, and beyond each
     /// provider it dials: the time servers the machine keeps time from,
     /// answering at their addresses -- the world's names' or their own --
-    /// over NTS, with the certificate the run's world was handed. atomos's
+    /// over NTS, with the certificate the run's world was handed, `tls`. atomos's
     /// own server is the server, a namespace's own ([`served`]), which
     /// serves the prober's clock as this daemon keeps it and records it
     /// ([`super::clock::RECORD`]) -- on the virtual clock listening at
     /// [`super::clock::SERVED_AT`] alone, behind this daemon run again as
     /// `serve-time`, which has the world's clock set before it hands a time
     /// request on (decision 0132).
-    pub(super) fn clocked(&mut self, clocks: &[String], certified: &str) -> Result<(), String> {
+    pub(super) fn clocked(&mut self, clocks: &[String], tls: &Certified) -> Result<(), String> {
         if clocks.is_empty() {
             return Ok(());
         }
@@ -518,7 +541,7 @@ impl Prober {
         // its credential; the record beside it, for the server to read.
         let (certificate, key) = certified_apart(
             &Path::new(RUN).join("clock").join("certified"),
-            certified,
+            tls,
             "the world's clock",
         )?;
         let relaying = super::clock::on_the_machine_s(Path::new(super::clock::PORT));
@@ -549,7 +572,7 @@ impl Prober {
     pub(super) fn paged(
         &mut self,
         pages: &[crate::page::Stood],
-        certified: &str,
+        certified: &Certified,
     ) -> Result<(), String> {
         if pages.is_empty() {
             return Ok(());
@@ -819,7 +842,7 @@ mod tests {
     fn the_world_s_pages_are_listened_for_where_it_has_each_once_a_place() {
         // As `atomos test` signs the world: the page's host among the
         // servers it stands for, at the next of RFC 2544's addresses.
-        let world = atomos_engine::world::signed(
+        let world = atomos_test_image::world::signed(
             std::time::SystemTime::now(),
             &["status.example.net".to_owned()],
         )
@@ -905,8 +928,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let directory = temporary.path().join("resolvers");
-        let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
-                         -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
+        let certified = &handed();
         let resolver = |proven: Option<&str>| super::Resolver {
             address: Ipv4Addr::new(9, 9, 9, 9),
             proven: proven.map(str::to_owned),
@@ -930,7 +952,11 @@ mod tests {
             (directory.join("certificate.pem"), directory.join("key.pem"))
         );
         assert_eq!(
-            super::resolvers_certified(&[resolver(Some("dns.quad9.net"))], "", &directory),
+            super::resolvers_certified(
+                &[resolver(Some("dns.quad9.net"))],
+                &super::Certified::default(),
+                &directory
+            ),
             Err("the world's resolvers was handed no certificate and key".to_owned())
         );
         // And the daemon run in the namespace: over TLS with both files, or
@@ -971,10 +997,8 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let directory = temporary.path().join("pages");
-        let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
-                         -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
         let (certificate, key) =
-            super::certified_apart(&directory, certified, "the world's pages").expect("written");
+            super::certified_apart(&directory, &handed(), "the world's pages").expect("written");
         assert_eq!(
             std::fs::read_to_string(&certificate).expect("the certificate"),
             "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"
@@ -989,10 +1013,38 @@ mod tests {
             [mode(&directory), mode(&certificate), mode(&key)],
             [0o700, 0o600, 0o600]
         );
-        assert_eq!(
-            super::certified_apart(&directory, "-----BEGIN CERTIFICATE-----\n", "the clock"),
-            Err("the clock was handed no certificate and key".to_owned())
+        // Either handed alone is none: no server presents a certificate
+        // without its key, nor a key without its certificate.
+        for alone in [
+            super::Certified {
+                key: String::new(),
+                ..handed()
+            },
+            super::Certified {
+                certificate: String::new(),
+                ..handed()
+            },
+        ] {
+            assert_eq!(
+                super::certified_apart(&directory, &alone, "the clock"),
+                Err("the clock was handed no certificate and key".to_owned())
+            );
+        }
+        // And what is shown for debugging is the certificate, never its key.
+        let shown = format!("{:?}", handed());
+        assert!(
+            shown.contains("BEGIN CERTIFICATE") && !shown.contains("PRIVATE KEY"),
+            "{shown}"
         );
+    }
+
+    /// A certificate and its key as `atomos test` hands them, apart.
+    fn handed() -> super::Certified {
+        super::Certified {
+            certificate: "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"
+                .to_owned(),
+            key: "-----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n".to_owned(),
+        }
     }
 
     #[test]
