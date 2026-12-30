@@ -1,0 +1,17 @@
+[package]
+name = "atomos-netlink-before"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A scratch copy of atomos-netlink on netlink-packet-route, for one comparison; never landed"
+
+[dependencies]
+atomos-ip-address = { workspace = true }
+atomos-network-plan = { workspace = true }
+atomos-secret = { workspace = true }
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
+thiserror = { workspace = true }
