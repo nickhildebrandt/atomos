@@ -201,8 +201,8 @@ pub fn steer_handed<K: Kernel>(
     // What it granted before this start of the boot, held as granted --
     // read before the first request is taken.
     let (mark, found) = crate::granted::Kept::opened(&context.granted);
-    let (priority, text) = crate::granted::said(&found, &context.granted);
-    say(journal, priority, text);
+    let (priority, message, text) = crate::granted::said(&found, &context.granted);
+    journal.say(priority, message, text);
     let bounds = Bounds::of_the_image(configuration.epoch);
     let mut steerer = Steerer::new(kernel, bounds, Box::new(mark));
     steer(&listener, owner, &mut steerer, journal)

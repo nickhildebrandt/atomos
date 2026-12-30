@@ -22,6 +22,10 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::time::{
+    STEERER_GRANTS_KEPT, STEERER_MARK_UNREAD, STEERER_MARK_UNWRITTEN, STEERER_STARTED_AGAIN,
+};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::steering::{Granted, Mark};
@@ -108,19 +112,24 @@ impl Mark for Kept {
     }
 }
 
-/// What the journal says of what a start found: the mark's place, and
-/// what it means for what the steerer grants.
+/// What the journal says of what a start found: the catalogue's message,
+/// the mark's place, and what it means for what the steerer grants.
 #[must_use]
-pub fn said(found: &Found, path: &Path) -> (atomos_journal::Priority, String) {
+pub fn said(
+    found: &Found,
+    path: &Path,
+) -> (atomos_journal::Priority, &'static Message, String) {
     use atomos_journal::Priority;
     let path = path.display();
     match found {
         Found::First => (
             Priority::Info,
+            &STEERER_GRANTS_KEPT,
             format!("nothing granted this boot yet; what is granted is kept in {path}"),
         ),
         Found::Unwritten(why) => (
             Priority::Error,
+            &STEERER_MARK_UNWRITTEN,
             format!(
                 "{path} could not be written ({why}): no step, raise or synchronised clock is \
                  granted until it can be"
@@ -128,6 +137,7 @@ pub fn said(found: &Found, path: &Path) -> (atomos_journal::Priority, String) {
         ),
         Found::Again(granted) => (
             Priority::Notice,
+            &STEERER_STARTED_AGAIN,
             format!(
                 "started again this boot: what {path} says was granted stays granted -- the \
                  clock {}, {}",
@@ -140,6 +150,7 @@ pub fn said(found: &Found, path: &Path) -> (atomos_journal::Priority, String) {
         ),
         Found::Torn => (
             Priority::Warning,
+            &STEERER_MARK_UNREAD,
             format!(
                 "{path} is no mark whole: every grant of the boot is taken as made, as a crash \
                  must be no way to a second one"
@@ -147,6 +158,7 @@ pub fn said(found: &Found, path: &Path) -> (atomos_journal::Priority, String) {
         ),
         Found::Unread(why) => (
             Priority::Warning,
+            &STEERER_MARK_UNREAD,
             format!(
                 "{path} could not be read ({why}): every grant of the boot is taken as made, as \
                  a crash must be no way to a second one"
@@ -193,12 +205,12 @@ mod tests {
         let (again, found) = Kept::opened(&path);
         assert_eq!(found, Found::Again(stepped));
         assert_eq!(again.granted(), stepped);
-        assert_eq!(said(&found, &path).0, atomos_journal::Priority::Notice);
-        assert!(
-            said(&found, &path)
-                .1
-                .contains("the clock set, raised by 3600 ns")
+        let (priority, message, text) = said(&found, &path);
+        assert_eq!(
+            (priority, message.name),
+            (atomos_journal::Priority::Notice, "steerer-started-again")
         );
+        assert!(text.contains("the clock set, raised by 3600 ns"), "{text}");
     }
 
     /// Verifies: REQ-TIME-32. Technique: fault-injection -- a torn mark, one
@@ -211,21 +223,38 @@ mod tests {
         std::fs::write(&path, "set no\nrais").expect("a torn mark");
         let (torn, found) = Kept::opened(&path);
         assert_eq!((torn.granted(), &found), (Granted::ALL, &Found::Torn));
-        assert_eq!(said(&found, &path).0, atomos_journal::Priority::Warning);
+        let (priority, message, _) = said(&found, &path);
+        assert_eq!(
+            (priority, message.name),
+            (atomos_journal::Priority::Warning, "steerer-mark-unread")
+        );
         // A directory in its place: no file to read.
         let unreadable = directory.path().join("unreadable");
         std::fs::create_dir(&unreadable).expect("a directory");
         let (unread, found) = Kept::opened(&unreadable);
         assert_eq!(unread.granted(), Granted::ALL);
         assert!(matches!(&found, Found::Unread(_)), "{found:?}");
-        assert!(said(&found, &unreadable).1.contains("could not be read"));
+        let (priority, message, text) = said(&found, &unreadable);
+        assert_eq!(
+            (priority, message.name),
+            (atomos_journal::Priority::Warning, "steerer-mark-unread")
+        );
+        assert!(text.contains("could not be read"), "{text}");
         // No directory to write the first mark in.
         let nowhere = directory.path().join("gone").join("granted");
         let (mut unwritten, found) = Kept::opened(&nowhere);
         assert!(matches!(&found, Found::Unwritten(_)), "{found:?}");
-        assert_eq!(said(&found, &nowhere).0, atomos_journal::Priority::Error);
+        let (priority, message, _) = said(&found, &nowhere);
+        assert_eq!(
+            (priority, message.name),
+            (atomos_journal::Priority::Error, "steerer-mark-unwritten")
+        );
         assert!(unwritten.keep(Granted::ALL).is_err());
         assert_eq!(unwritten.granted(), Granted::default());
-        assert_eq!(said(&Found::First, &path).0, atomos_journal::Priority::Info);
+        let (priority, message, _) = said(&Found::First, &path);
+        assert_eq!(
+            (priority, message.name),
+            (atomos_journal::Priority::Info, "steerer-grants-kept")
+        );
     }
 }
