@@ -714,7 +714,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             use std::io::Read as _;
-            let (mut stream, _) = listener.accept().expect("a client");
+            let (mut stream, _) = std::net::TcpListener::accept(&listener).expect("a client");
             // Some of it, never all: what is left unread at the close is
             // what makes it a reset.
             let mut some = [0; 16];
@@ -735,7 +735,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             use std::io::Read as _;
-            let (mut stream, _) = listener.accept().expect("a client");
+            let (mut stream, _) = std::net::TcpListener::accept(&listener).expect("a client");
             // The whole record, its length in its header: what is left unread
             // at the close is answered with a reset, which is another thing.
             let mut header = [0; 5];
@@ -1004,10 +1004,10 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             for _ in 0..clients {
-                let (stream, _) = listener.accept().expect("a client");
+                let (stream, _) = std::net::TcpListener::accept(&listener).expect("a client");
                 // Dropped as soon as the client's Finished is read: the
                 // stream is freed, never shut down.
-                drop(server.accept(stream));
+                drop(atomos_cryptography::tls::Server::accept(&server, stream));
             }
         });
         (port, thread)

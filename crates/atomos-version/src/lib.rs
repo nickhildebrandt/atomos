@@ -92,7 +92,7 @@ fn asked(arguments: &[String]) -> bool {
     reason = "a program inside an image answers `--version` on its own standard output, the stream the unit or the person that asked reads it from, never through atomos-output (CONTRIBUTING.md §6b)"
 )]
 pub fn answered(arguments: &[String], program: &'static str) -> Option<u8> {
-    asked(arguments).then(|| said(&mut std::io::stdout().lock(), program))
+    asked(arguments).then(|| said(&mut std::io::Stdout::lock(&std::io::stdout()), program))
 }
 
 /// The line `program` says to `--version`, written to `out`: the status

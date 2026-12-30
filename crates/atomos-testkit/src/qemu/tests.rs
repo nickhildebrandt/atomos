@@ -73,7 +73,8 @@ fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<S
     std::thread::spawn(move || {
         let mut asked = Vec::new();
         for _ in 0..connections {
-            let (stream, _) = listener.accept().expect("connected");
+            let (stream, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("connected");
             let mut writer = stream.try_clone().expect("cloned");
             let mut reader = std::io::BufReader::new(stream);
             writeln!(
@@ -346,7 +347,8 @@ fn one_answer_broker(
     use std::io::{BufRead as _, Write as _};
     let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket of its own");
     std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("a machine asks");
+        let (stream, _) =
+            std::os::unix::net::UnixListener::accept(&listener).expect("a machine asks");
         let mut asked = String::new();
         std::io::BufReader::new(&stream)
             .read_line(&mut asked)
@@ -1270,7 +1272,7 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
     let machine = running_having_said(temporary.path(), said);
     let listener = std::os::unix::net::UnixListener::bind(&machine.qmp).expect("a socket");
     let qemu = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("connected");
+        let (stream, _) = std::os::unix::net::UnixListener::accept(&listener).expect("connected");
         let mut writer = stream.try_clone().expect("cloned");
         let mut reader = std::io::BufReader::new(stream);
         writeln!(
@@ -1440,7 +1442,7 @@ fn a_test_s_own_monitor_negotiates_on_its_machine_s_qmp_and_hears_its_events() {
     // QEMU's side: its greeting, the negotiation answered, and an event
     // after it, as one is sent while nobody asks.
     let qemu = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("connected");
+        let (stream, _) = std::os::unix::net::UnixListener::accept(&listener).expect("connected");
         let mut writer = stream.try_clone().expect("cloned");
         let mut reader = std::io::BufReader::new(stream);
         writeln!(
@@ -2828,7 +2830,7 @@ mod quitting {
         let input = qemu.stdin.take();
         let pid = Pid::from_child(qemu.id()).expect("a process's ID");
         let monitor = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
+            let (stream, _) = UnixListener::accept(&listener).expect("connected");
             let mut writer = stream.try_clone().expect("cloned");
             let mut reader = BufReader::new(stream);
             writer

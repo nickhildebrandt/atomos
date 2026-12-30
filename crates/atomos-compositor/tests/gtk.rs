@@ -175,7 +175,7 @@ fn rerun_as_client(
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
-    if let Ok((stream, _)) = listener.accept() {
+    if let Ok((stream, _)) = UnixListener::accept(listener) {
         session.insert_client(stream).expect("the client served");
     }
     session
@@ -439,13 +439,15 @@ fn scaled_client() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
-    let button = gtk::Button::builder().label("OK").vexpand(true).build();
+    let button = gtk::builders::ButtonBuilder::label(gtk::Button::builder(), "OK")
+        .vexpand(true)
+        .build();
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .homogeneous(true)
         .build();
-    column.append(&gtk::Box::builder().vexpand(true).build());
-    column.append(&button);
+    gtk::Box::append(&column, &gtk::Box::builder().vexpand(true).build());
+    gtk::Box::append(&column, &button);
     let window = gtk::Window::builder()
         .title("atomos")
         .default_width(200)
@@ -662,7 +664,7 @@ impl Woken {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn served_turn(&mut self, session: &mut Session<Headless>) {
-        while let Ok((stream, _)) = self.listener.accept() {
+        while let Ok((stream, _)) = UnixListener::accept(&self.listener) {
             self.streams
                 .push(stream.try_clone().expect("a copy of the client's stream"));
             session.insert_client(stream).expect("the client served");
@@ -1920,7 +1922,7 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
 fn menu_client() {
     adw::init().expect("libadwaita on the compositor's display");
     let model = gtk::gio::Menu::new();
-    model.append(Some("About"), Some("app.about"));
+    gtk::gio::Menu::append(&model, Some("About"), Some("app.about"));
     let menu = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .menu_model(&model)
@@ -1928,8 +1930,7 @@ fn menu_client() {
         .build();
     let header = gtk::HeaderBar::new();
     header.pack_end(&menu);
-    let button = gtk::Button::builder()
-        .label("OK")
+    let button = gtk::builders::ButtonBuilder::label(gtk::Button::builder(), "OK")
         .vexpand(true)
         .hexpand(true)
         .build();
@@ -2314,7 +2315,7 @@ fn context_client() {
     // GTK asks for, as a menu a person opens has it. Its content is measured
     // as it is made and as it is first shown.
     let owner = gtk::Button::with_label("owner");
-    host.append(&owner);
+    gtk::Box::append(&host, &owner);
     let holder = host.clone();
     keys.add_shortcut(gtk::Shortcut::new(
         gtk::ShortcutTrigger::parse_string("F10"),

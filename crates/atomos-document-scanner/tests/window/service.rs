@@ -280,7 +280,7 @@ impl Drop for ScanService {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool) {
-    for stream in listener.incoming() {
+    for stream in UnixListener::incoming(listener) {
         if stopping.load(Ordering::Acquire) {
             return;
         }

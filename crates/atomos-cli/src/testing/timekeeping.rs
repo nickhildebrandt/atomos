@@ -210,7 +210,7 @@ mod tests {
         let listener = UnixListener::bind(&port).expect("bound");
         let monitor = directory.path().join("image.qmp.sock");
         super::answering(directory.path(), port, monitor.clone()).expect("answering on the port");
-        let (stream, _) = listener.accept().expect("connected");
+        let (stream, _) = UnixListener::accept(&listener).expect("connected");
         let mut writer = stream.try_clone().expect("cloned");
         let mut reader = BufReader::new(stream);
         let mut number = 0;
@@ -244,7 +244,7 @@ mod tests {
                 r#"{"return": {"human-readable-text": "Host - Guest clock  -5000 ms\n"}}"#,
                 r#"{"error": {"class": "GenericError"}}"#,
             ] {
-                let (stream, _) = hypervisor.accept().expect("connected");
+                let (stream, _) = UnixListener::accept(&hypervisor).expect("connected");
                 let mut writer = stream.try_clone().expect("cloned");
                 let mut reader = BufReader::new(stream);
                 writer
@@ -289,7 +289,7 @@ mod tests {
         let listener = UnixListener::bind(&port).expect("bound");
         super::answering(directory.path(), port, "/elsewhere/image.qmp.sock".into())
             .expect("answering on the port");
-        let (stream, _) = listener.accept().expect("connected");
+        let (stream, _) = UnixListener::accept(&listener).expect("connected");
         (&stream)
             .write_all(clock::question(1).as_bytes())
             .expect("asked");
@@ -322,7 +322,7 @@ mod tests {
         let listener = UnixListener::bind(&port).expect("bound");
         super::answering(directory.path(), port, "/elsewhere/image.qmp.sock".into())
             .expect("answering on the port");
-        let (stream, _) = listener.accept().expect("connected");
+        let (stream, _) = UnixListener::accept(&listener).expect("connected");
         (&stream).write_all(b"\xff\xfe\n").expect("said");
         // Looked at again each time a file of the directory is closed,
         // written: the log is the one written there.
