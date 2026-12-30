@@ -39,6 +39,12 @@ use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::trust::Hashed;
+// The record types the zone holds, by the numbers DNS's one codec names
+// them by (RFC 1035, RFC 4034).
+use atomos_dns::message::{
+    TYPE_A as A, TYPE_DNSKEY as DNSKEY, TYPE_NS as NS, TYPE_NSEC as NSEC, TYPE_RRSIG as RRSIG,
+    TYPE_SOA as SOA,
+};
 use atomos_dns::name::Name;
 
 /// The name served with its signature broken.
@@ -73,14 +79,6 @@ const TTL: u32 = 3600;
 
 /// Ed25519 (RFC 8080).
 const ALGORITHM: u8 = 15;
-
-/// The record types the zone holds, by their numbers (RFC 1035, RFC 4034).
-const A: u16 = 1;
-const NS: u16 = 2;
-const SOA: u16 = 6;
-const RRSIG: u16 = 46;
-const NSEC: u16 = 47;
-const DNSKEY: u16 = 48;
 
 /// How long before the run a signature is valid from, for a clock a little
 /// behind, and how long after it: longer than any test runs.

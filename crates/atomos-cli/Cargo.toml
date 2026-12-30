@@ -258,7 +258,9 @@ atomos-settings = { workspace = true }
 # past the page cache and alone, its data and holes, a named pipe, the
 # effective IDs (decision 0125).
 atomos-syscall = { workspace = true }
-# And beneath it the process's own calls.
+# And beneath it the process's own calls, and the workspace's one seeded
+# stream, which the test world's impairment of a link draws from (§5d rule
+# 28).
 atomos-syscall-process = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
@@ -266,9 +268,6 @@ atomos-test-image = { workspace = true }
 # A field escaped as the line the prober reads it in: the public keys a
 # test hands it (§5d rule 28).
 atomos-test-world = { workspace = true }
-# The place a refusal names, its line and column, in the one place type of
-# every text format atomos reads (C-REFUSALS-1).
-atomos-text-location = { workspace = true }
 atomos-tui = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).
@@ -395,6 +394,9 @@ atomos-test-harness = { workspace = true }
 # blesses them, the one reading of `ATOMOS_BLESS` (§5d rule 32): a
 # development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The place a test's refusal names, its line and column, in the one place
+# type of every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # atomos's NV indices, by their one definition (decision 0094 as amended
 # 2026-12-26): what a test seeds a machine's TPM with before its first
 # start, as atomos Setup leaves it.

@@ -40,6 +40,7 @@ use atomos_pulseaudio::streams::Stream;
 use atomos_pulseaudio::{
     Availability, Defaults, Device, Direction, NORM, Port, Request, percent, scaled,
 };
+use atomos_syscall_process::random::Seeded;
 
 use crate::text::Text;
 use crate::view::{Entry, Group, Header, Kind, Row, View};
@@ -1039,17 +1040,17 @@ pub const TEST_PEAK: f32 = 0.5;
 /// the freedesktop sound theme's Ogg Vorbis files; that needs a Vorbis
 /// decoder in the Settings' process, which decision 0241 keeps free of a
 /// sound library. The noise is made here, the same every time: white noise
-/// from a fixed linear-congruential sequence, filtered to pink by Paul
-/// Kellet's economy filter (three first-order sections, within 0.5 dB of
-/// -3 dB per octave above 9 Hz), then scaled to [`TEST_PEAK`].
+/// drawn from the workspace's seeded stream of a fixed seed, filtered to
+/// pink by Paul Kellet's economy filter (three first-order sections, within
+/// 0.5 dB of -3 dB per octave above 9 Hz), then scaled to [`TEST_PEAK`].
 #[must_use]
 pub fn test_sound() -> Vec<f32> {
-    let mut seed: u32 = 0x1234_5678;
+    let mut stream = Seeded::new(0x1234_5678);
     let mut white = || {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        // The top 24 bits, which a float holds exactly, between -1 and 1.
+        // The draw's top 24 bits, which a float holds exactly, between -1
+        // and 1.
         #[expect(clippy::cast_precision_loss, reason = "24 bits, exact in a float")]
-        let unit = (seed >> 8) as f32 / 8_388_608.0;
+        let unit = (stream.draw() >> 40) as f32 / 8_388_608.0;
         unit - 1.0
     };
     let (mut first, mut second, mut third) = (0.0_f32, 0.0_f32, 0.0_f32);
@@ -1065,8 +1066,8 @@ pub fn test_sound() -> Vec<f32> {
     let loudest = sound
         .iter()
         .fold(0.0_f32, |loudest, sample| loudest.max(sample.abs()));
-    // The sequence is fixed and never silent: its loudest sample is above
-    // zero, as the model's tests see.
+    // The stream's seed is fixed and its noise never silent: its loudest
+    // sample is above zero, as the model's tests see.
     let gain = TEST_PEAK / loudest;
     let length = sound.len();
     for (at, sample) in sound.iter_mut().enumerate() {

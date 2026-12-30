@@ -43,6 +43,10 @@ atomos-picture = { workspace = true }
 # The exported PNG files' chunks, walked by the one reader of their framing
 # (decision 0251).
 atomos-png = { workspace = true }
+# The workspace's one seeded stream, which the synthetic photograph's grain
+# and the kernels' test planes are drawn from (CONTRIBUTING.md §5d rule
+# 28).
+atomos-syscall-process = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
 # (§5d rule 34); and whether the run compares with its golden files or
 # blesses them: the one reading of `ATOMOS_BLESS` (§5d rule 32).

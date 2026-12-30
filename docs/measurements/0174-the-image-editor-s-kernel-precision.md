@@ -45,7 +45,9 @@ costs **0.017**. The kept planes stay square-root coded.
 - **The charts** (`tests/precision.rs`, `charts()`): every 8-bit grey, and
   every value of each channel against fixed mid-tones (four rows of 256);
   the sRGB cube at seventeen levels a channel (4,913 colours); the
-  synthetic photograph of `tests/common/photo.rs` at 96 by 64.
+  synthetic photograph of `tests/common/photo.rs` at 96 by 64 (its grain
+  since 2026-12-29 drawn from the workspace's one seeded stream, `Seeded`,
+  roadmap M3.248: the photograph's figures below are the earlier grain's).
 - **The edits** (`corners()`): 43 in all, each on 12,081 pixels. Neutral; exposure at -5, -2.5,
   +2.5 and +5; each of contrast, highlights, shadows, whites, blacks,
   temperature, tint, saturation and vibrance at -1 and +1; the red, green

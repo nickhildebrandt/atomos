@@ -55,7 +55,10 @@ case "$1" in
         *) answer=@DENY@ ;;
     esac ;;
     audit) answer=@AUDIT@ ;;
-    machete) answer=@MACHETE@ ;;
+    machete)
+        # cargo-machete asks `cargo metadata`: never of the network.
+        [ "${CARGO_NET_OFFLINE-}" = true ] || { echo "error: asked online" >&2; exit 101; }
+        answer=@MACHETE@ ;;
     *) echo "the test's cargo knows no $1" >&2; exit 101 ;;
 esac
 case "$answer" in
@@ -580,7 +583,7 @@ fn current(copy: &str) -> Current {
     }
 }
 
-/// Verifies: REQ-DEP-1, REQ-DEP-2, REQ-DEP-24, REQ-DEP-4, REQ-DEP-6.
+/// Verifies: REQ-DEP-1, REQ-DEP-2, REQ-DEP-24, REQ-DEP-4, REQ-DEP-6, REQ-DEP-165.
 /// Technique: scenarios, a workspace that keeps every rule. Oracle:
 /// specification -- each job's outcome and notes, the arguments each tool
 /// got, both locks' bytes unchanged.
@@ -662,7 +665,10 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     );
     let machete = repository.calls("machete");
     assert!(
-        machete.len() == 1 && !machete[0].contains("--with-metadata"),
+        machete.len() == 1
+            && machete[0].starts_with("machete --with-metadata ")
+            && machete[0].contains("/crates ")
+            && machete[0].ends_with("/fuzz"),
         "{machete:?}"
     );
     assert_eq!(repository.locks(), locks, "a job changes no lock");

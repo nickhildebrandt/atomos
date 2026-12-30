@@ -236,9 +236,6 @@ atomos-settings = { workspace = true }
 # module and the program, linking no TPM stack (roadmap M4.69).
 atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
-# The place a refusal names, its line and column, in the one place type of
-# every text format atomos reads (C-REFUSALS-1).
-atomos-text-location = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
 # and the places its units name -- its socket, its status, the lists it
 # reads: one format and one set of places between the module and the
@@ -343,7 +340,9 @@ atomos-serving = { workspace = true }
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }
 # The machine's memory, read by the one parser of /proc/meminfo, which the
-# bounds a unit's memory takes are shares of (§5d rule 28).
+# bounds a unit's memory takes are shares of; and the workspace's one
+# seeded stream, which the rule oracle's families of rulesets are drawn
+# from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
@@ -354,6 +353,9 @@ atomos-test-harness = { workspace = true }
 # whether the run compares with its golden files or blesses them, the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# The place a test's refusal names, its line and column, in the one place
+# type of every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

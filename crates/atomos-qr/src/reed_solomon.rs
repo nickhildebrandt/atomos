@@ -180,6 +180,7 @@ fn added(target: &mut Polynomial, source: &Polynomial, factor: Element, shift: u
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::random::Seeded;
     use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
     use proptest::{collection, sample};
 
@@ -368,10 +369,10 @@ mod tests {
             ],
             7,
         );
-        let mut state: u32 = 0x1234_5678;
+        let mut stream = Seeded::new(0x1234_5678);
         let mut next = |bound: usize| {
-            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            usize::try_from(state >> 8).unwrap_or(0) % bound
+            let most = u64::try_from(bound - 1).unwrap_or(0);
+            usize::try_from(stream.up_to(most)).unwrap_or(0)
         };
         for errors in 1..=7 {
             let mut accepted = 0;

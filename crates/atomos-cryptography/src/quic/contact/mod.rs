@@ -13,7 +13,7 @@ use crate::Refused;
 use crate::policy;
 
 /// The length of a contact key.
-pub const LENGTH: usize = 32;
+const LENGTH: usize = 32;
 
 /// The length of the link's pre-shared key: SHA-384's, the hash of its one
 /// suite (RFC 8446 section 4.2.11).

@@ -19,11 +19,10 @@
 //! and 64 random bits, or a prefix its caller sweeps by -- removed again
 //! where it is not put in place.
 //!
-//! **Durability.** A replacement is [`Durability::Synced`] by itself: its
-//! file is synced before it is named and its directory after. One of a
-//! [`Batch`] is [`Durability::Batched`]: one `syncfs(2)` of each file
-//! system the batch wrote on puts every file's data on the disk before the
-//! first of them is named ([`Batch::synced`]; each file's own `fsync(2)`
+//! **Durability.** A replacement by itself is synced: its file is synced
+//! before it is named and its directory after. One of a [`Batch`] is
+//! batched: one `syncfs(2)` of each file system the batch wrote on puts
+//! every file's data on the disk before the first of them is named ([`Batch::synced`]; each file's own `fsync(2)`
 //! on FUSE, whose `syncfs` may do nothing), and its owner syncs each
 //! directory once after the batch is named. A reader meets the old content
 //! or the new, whole, either way; what differs is only when a name is on
@@ -99,17 +98,6 @@ pub enum Existing {
     /// The replacement is refused, [`io::ErrorKind::AlreadyExists`], and
     /// the file there stays as it is.
     Refused,
-}
-
-/// When a replacement's content and name are on the disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Durability {
-    /// By itself: the file synced before it is named, the directory after.
-    Synced,
-    /// With its [`Batch`]: its data by the batch's one `syncfs(2)` before
-    /// its name is given ([`Batch::synced`]), its name once its owner syncs
-    /// the directory after the batch.
-    Batched,
 }
 
 /// What the file that takes the target's name is given, as its caller
@@ -217,8 +205,8 @@ pub struct Replacement {
     attributes: Attributes,
     /// What happens to a file at the name.
     existing: Existing,
-    /// Whether its file is synced by itself before it is named: a
-    /// [`Durability::Synced`] one's, and a batched one's on FUSE.
+    /// Whether its file is synced by itself before it is named: a synced
+    /// one's, a replacement by itself, and a batched one's on FUSE.
     sync_alone: bool,
     /// Whether its directory is synced once it is named.
     sync_directory: bool,
@@ -309,7 +297,7 @@ impl Replacement {
     /// directory where the file system has one, else one under a name of
     /// its own there ([`STAGING_PREFIX`]), its writer's alone until it is
     /// committed -- or, for [`Permissions::Masked`], as the umask leaves
-    /// it. [`Durability::Synced`].
+    /// it. Synced, a replacement by itself.
     ///
     /// # Errors
     ///
@@ -414,8 +402,8 @@ impl Replacement {
 
     /// The new content put in place: given its owner and mode, synced,
     /// given the target's name, and the directory synced -- a batched
-    /// one's as one of [`Durability::Synced`], where its batch was not
-    /// synced ([`commit_in`](Self::commit_in)).
+    /// one's as a synced one, a replacement by itself, where its batch was
+    /// not synced ([`commit_in`](Self::commit_in)).
     ///
     /// # Errors
     ///
@@ -450,7 +438,7 @@ impl Replacement {
     /// A batched replacement put in place under `name`, once `synced`
     /// proves its batch's data on the disk: its file not synced again but
     /// on FUSE, and its directory left to its owner to sync after the
-    /// batch ([`Durability::Batched`]).
+    /// batch: batched, one of the files of a [`Batch`].
     ///
     /// # Errors
     ///
@@ -762,7 +750,7 @@ fn named_without_replacing(
 
 /// Entries written under names of their own, given their names together:
 /// one `syncfs(2)` of each file system they are on puts their data on the
-/// disk before the first is named ([`Durability::Batched`]), where an
+/// disk before the first is named (their durability batched), where an
 /// `fsync(2)` each would wait for the disk once a file.
 #[derive(Debug)]
 pub struct Batch {

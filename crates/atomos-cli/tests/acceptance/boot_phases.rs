@@ -34,6 +34,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_syscall_process::random::Seeded;
+
 use super::pooled::as_root;
 
 /// What systemd says of the stamps of the boot it runs in, in microseconds
@@ -407,17 +409,6 @@ pub(crate) struct Shift {
     pub(crate) high: i64,
 }
 
-/// The next number of `SplitMix64` (Steele, Lea and Flood, 2014) from `state`,
-/// which it moves on: the draws of [`shift_of_medians`], small and the same
-/// everywhere.
-fn split_mix(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut mixed = *state;
-    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    mixed ^ (mixed >> 31)
-}
-
 /// The median of `values`, to the nearest whole unit, as every measure is
 /// said ([`atomos_statistics::Sample`], decision 0343): none of none.
 fn median_of(values: &[i64]) -> Option<i64> {
@@ -439,10 +430,11 @@ fn quantile_of(values: &[i64], level: f64) -> Option<i64> {
 /// [`median_of`] says it, as every measure of a boot is said -- with its interval at 95 %
 /// by the percentile bootstrap (Efron and Tibshirani, *An Introduction to
 /// the Bootstrap*, section 13.3): both samples drawn again with
-/// replacement, each its own size, `resamples` times by `SplitMix64` seeded
-/// with `seed` (`base`'s draw first, then `other`'s), the difference of
-/// each pair's medians taken, and the interval their 2.5th and 97.5th
-/// percentiles ([`quantile_of`]). None where a sample is empty.
+/// replacement, each its own size, `resamples` times by the workspace's one
+/// seeded stream begun at `seed` (`base`'s draw first, then `other`'s),
+/// the difference of each pair's medians taken, and the interval their
+/// 2.5th and 97.5th percentiles ([`quantile_of`]). None where a sample is
+/// empty.
 pub(crate) fn shift_of_medians(
     base: &[i64],
     other: &[i64],
@@ -450,12 +442,12 @@ pub(crate) fn shift_of_medians(
     seed: u64,
 ) -> Option<Shift> {
     let difference = median_of(other)? - median_of(base)?;
-    let mut state = seed;
+    let mut stream = Seeded::new(seed);
     let mut drawn = |sample: &[i64]| -> Option<i64> {
-        let size = u64::try_from(sample.len()).ok()?;
+        let last = u64::try_from(sample.len().checked_sub(1)?).ok()?;
         let again: Vec<i64> = (0..sample.len())
             .map(|_| {
-                let at = usize::try_from(split_mix(&mut state) % size).unwrap_or(0);
+                let at = usize::try_from(stream.up_to(last)).unwrap_or(0);
                 sample[at]
             })
             .collect();
@@ -927,15 +919,18 @@ fn the_shift_s_interval_is_the_bootstrap_s_and_its_seed_decides_the_draws() {
     // eighth quantile reads between; of forty, a value between the first two
     // and between the last two. The inputs: examples, the same samples with
     // two seeds. Decided by: the percentile bootstrap worked by hand from
-    // SplitMix64's numbers (an independent implementation in Python,
-    // 2026-12-24, its quantile the eighth definition on 2026-12-27).
+    // SplitMix64's numbers, each draw of a place the high word of the
+    // number times the sample's size (an independent implementation in
+    // Python, 2026-12-24, its quantile the eighth definition on 2026-12-27,
+    // its places the multiply-shift reduction of the one seeded stream on
+    // 2026-12-29).
     let base = [1, 2, 3, 4, 5];
     let other = [3, 4, 5, 6, 7];
     assert_eq!(
         shift_of_medians(&base, &other, 10, 349),
         Some(Shift {
             difference: 2,
-            low: 0,
+            low: -2,
             high: 4
         })
     );
@@ -944,7 +939,7 @@ fn the_shift_s_interval_is_the_bootstrap_s_and_its_seed_decides_the_draws() {
         Some(Shift {
             difference: 2,
             low: -1,
-            high: 4
+            high: 3
         })
     );
     // Samples of two sizes, the other's median below the base's.
@@ -957,8 +952,8 @@ fn the_shift_s_interval_is_the_bootstrap_s_and_its_seed_decides_the_draws() {
         ),
         Some(Shift {
             difference: -5,
-            low: -32,
-            high: 35
+            low: -35,
+            high: 32
         })
     );
 }

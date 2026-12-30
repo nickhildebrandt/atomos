@@ -14,15 +14,13 @@
 //!
 //! Written, a generation is `<site>.<in site>`, both decimal and canonical:
 //! `0.7` is the seventh holder of a volume at the first site. That is how it
-//! stands in a dataset's property [`PROPERTY`] and in what a copy's endpoint
-//! lists, and [`read`] is its one reader.
+//! stands in a dataset's user property `atomos:generation`, which a holder
+//! records it in when it promotes its copy and which every snapshot a copy
+//! pulls carries (REQ-STORAGE-70), and in what a copy's endpoint lists, and
+//! [`read`] is its one reader.
 
 use std::fmt;
 use std::str::FromStr;
-
-/// The dataset property a holder records its generation in when it
-/// promotes its copy, received with every snapshot a copy pulls.
-pub const PROPERTY: &str = "atomos:generation";
 
 /// The highest generation in a site: Kubernetes keeps `leaseTransitions` as
 /// a signed 32-bit number, so no Lease counts further.

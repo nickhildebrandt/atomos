@@ -287,12 +287,6 @@ GEN_IPADD
 GEN_URI
 MBSTRING_UTF8
 NID_X9_62_prime256v1
-NID_aes_128_ccm
-NID_aes_128_ocb
-NID_aes_192_ccm
-NID_aes_192_ocb
-NID_aes_256_ccm
-NID_aes_256_ocb
 NID_authority_key_identifier
 NID_basic_constraints
 NID_code_sign

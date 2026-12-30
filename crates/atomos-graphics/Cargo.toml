@@ -27,7 +27,9 @@ atomos-error = { workspace = true }
 # said in (decision 0343).
 atomos-statistics = { workspace = true }
 # The limit of open descriptors lowered, so that read backs find none to
-# spare, where a process's limits are (decision 0200).
+# spare, where a process's limits are (decision 0200); and the workspace's
+# one seeded stream, which a window's pixels are drawn from
+# (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
 # How long a test waits for its threads before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }

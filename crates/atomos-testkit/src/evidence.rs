@@ -1596,6 +1596,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_syscall_process::random::Seeded;
+
     use super::{
         Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
         begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
@@ -2142,22 +2144,18 @@ mod tests {
         std::fs::write(workspace.join("serial.log"), &lines).expect("a long console");
         std::fs::write(workspace.join("short.serial.log"), "one line\n").expect("written");
         // Text no compressor makes much smaller: more than the room.
-        let noise: String = std::iter::successors(Some(0x9e37_79b9_7f4a_7c15_u64), |state| {
-            // xorshift64 (Marsaglia, 2003): bytes no compressor shrinks.
-            let state = state ^ (state << 13);
-            let state = state ^ (state >> 7);
-            Some(state ^ (state << 17))
-        })
-        .take(4000)
-        .enumerate()
-        .map(|(n, state)| {
-            if n % 50 == 49 {
-                '\n'
-            } else {
-                char::from(b'!' + u8::try_from(state % 94).expect("below 94"))
-            }
-        })
-        .collect();
+        // Each printable character drawn from the workspace's seeded
+        // stream: bytes no compressor shrinks.
+        let mut stream = Seeded::new(0x9e37_79b9_7f4a_7c15);
+        let noise: String = (0..4000)
+            .map(|n| {
+                if n % 50 == 49 {
+                    '\n'
+                } else {
+                    char::from(b'!' + u8::try_from(stream.up_to(93)).expect("below 94"))
+                }
+            })
+            .collect();
         let gateway = workspace.join("gw01");
         std::fs::create_dir(&gateway).expect("made");
         std::fs::write(gateway.join("gw01.serial.log"), &noise).expect("written");

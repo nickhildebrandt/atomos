@@ -23,9 +23,6 @@ use std::path::Path;
 
 use atomos_syscall::fs::OFlags;
 
-/// The kernel's switches' device.
-pub const DEVICE: &str = "/dev/rfkill";
-
 /// The first version's length of an event, and the length a write takes.
 pub const EVENT: usize = 8;
 

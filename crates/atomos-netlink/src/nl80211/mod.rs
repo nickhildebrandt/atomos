@@ -22,10 +22,6 @@ use crate::generic::{Command, Family, Reader};
 /// interfaces made, changed and gone (`NL80211_MULTICAST_GROUP_CONFIG`).
 pub const CONFIG: &str = "config";
 
-/// The family's group of the regulatory domain's changes
-/// (`NL80211_MULTICAST_GROUP_REG`).
-pub const REGULATORY: &str = "regulatory";
-
 /// `NL80211_CMD_*` atomos asks and reads.
 const GET_WIPHY: u8 = 1;
 const NEW_WIPHY: u8 = 3;
@@ -633,8 +629,9 @@ pub fn regulatory_domain() -> Result<Command, Overlong> {
 
 /// The request that sets the regulatory domain to `country`'s
 /// (`NL80211_CMD_REQ_SET_REG`): the kernel asks its regulatory database
-/// and announces the change to [`REGULATORY`]. Only a process with
-/// `CAP_NET_ADMIN` over the first user namespace may ask it.
+/// and announces the change to the family's group `regulatory`
+/// (`NL80211_MULTICAST_GROUP_REG`). Only a process with `CAP_NET_ADMIN`
+/// over the first user namespace may ask it.
 ///
 /// # Errors
 ///

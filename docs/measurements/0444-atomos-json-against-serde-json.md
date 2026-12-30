@@ -1,7 +1,9 @@
 # 0444 -- atomos-json against serde_json 1.0.157
 
 **Date:** 2026-12-26; the final tree measured 2026-12-27; the rows below
-1.0 profiled and measured again 2026-12-28 (jsonspeed)
+1.0 profiled and measured again 2026-12-28 (jsonspeed); the floats
+input drawn from the one seeded stream and measured anew 2026-12-29
+(codeonce, last section)
 **Question:** Decision D-20261226-1648 asks adopted code to be at least as
 fast as what it was adopted from. Is `atomos-json` -- serde_json 1.0.157
 adopted (roadmap M3.104), every `unsafe` replaced by safe code: the string
@@ -78,7 +80,7 @@ stays.
 | cyclonedx-bom-schema | `crates/atomos-cyclonedx/data/bom-1.7.schema.json` | 1 | 315,722 |
 | jsonpath-compliance | `crates/atomos-jsonpath/tests/fixtures/compliance/cts.json` | 1 | 247,045 |
 | cyclonedx-examples | every `*.json` of `crates/atomos-cyclonedx/data/examples` | 90 | 316,854 |
-| floats | 100,000 numbers of 17 significant digits from 1e-10 to 1e12, a fixed xorshift sequence written by serde_json | 1 | 1,993,301 |
+| floats | 100,000 numbers of 17 significant digits from 1e-10 to 1e12, a fixed sequence written by serde_json: xorshift in these runs, the workspace's one seeded stream since 2026-12-29 (last section) | 1 | 1,993,301 (1,993,395 since) |
 
   Of the S3 model's 3.9 MB, 1.78 MB are the bytes of 43,907 strings, of
   which 1,186 strings, 1.13 MB, hold an escape; the YAML readings hold
@@ -681,3 +683,37 @@ serde_json, reading them up to 1.49 times.
    leaves `peek_or_null` too large to inline. The next step is in de.rs:
    `peek_or_null` and `parse_whitespace` inlined for the stream reader,
    measured by this test.
+
+## The floats drawn from the one seeded stream (2026-12-29)
+
+Block codeonce (roadmap M0.517) draws the test's 100,000 numbers from
+`atomos_syscall_process::random::Seeded`, the workspace's one seeded
+stream (CONTRIBUTING §5d rule 28), where the test stepped its own
+xorshift before. The numbers keep their range and their 17 significant
+digits; the document is 1,993,395 bytes. Five runs of the command above,
+the other five inputs unchanged beside them: run 1 on atomos-build14,
+its load not recorded; runs 2 to 5 on atomos-build8, 64 processors, at
+loads per core of 1.5, 3.2, 2.1 and 2.3 at their start -- busier than
+run 2 of the tables above, which was not counted. The ratio of
+atomos-json's throughput to serde_json's (above 1: atomos-json is
+faster):
+
+| Case | Bytes | Ratio, median | Ratios, runs 1 to 5 |
+| --- | --- | --- | --- |
+| from_str value | 1,993,395 | 0.961 | 0.994 0.961 0.949 0.941 0.987 |
+| from_slice value | 1,993,395 | 0.938 | 1.005 0.928 0.938 0.917 0.954 |
+| from_reader value | 1,993,395 | 1.512 | 1.413 1.512 1.535 1.510 1.530 |
+| to_string value | 1,993,395 | 1.001 | 0.998 0.997 1.008 1.004 1.001 |
+| to_vec value | 1,993,395 | 1.001 | 0.998 1.001 1.002 0.999 1.033 |
+| to_string_pretty value | 2,293,396 | 1.006 | 0.997 1.019 1.000 1.009 1.006 |
+| Display value | 1,993,395 | 1.048 | 1.077 0.973 1.065 1.048 1.046 |
+
+Writing agrees within 1 % as it did on the old input, `Display` at
+1.048 in the median. Reading a stream is faster than serde_json's by
+half, after the inlining of point 3 of "What follows" (0.85 of it in the
+runs above). Reading a `&str` or a `&[u8]` agrees in the one run at no
+recorded load (0.994 and 1.005) and falls to 0.92-0.99 in the loaded
+ones, the load falling on both libraries alike: the
+rows are measured anew on the new input, and a quiet machine's five
+runs are what would judge the reading rows against D-20261226-1648 --
+the same open point as point 2 of "What follows".

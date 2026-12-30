@@ -379,7 +379,7 @@ mod unordered_reads {
 mod arrangements {
     use std::ops::Range;
 
-    use atomos_cryptography::random::Seeded;
+    use atomos_syscall_process::random::Seeded;
     use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq, proptest};
     use proptest::test_runner::TestCaseError;
 

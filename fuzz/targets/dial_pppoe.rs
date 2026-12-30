@@ -19,6 +19,7 @@ use atomos_network_pppoe::{
 };
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
 use atomos_pppoe::ethernet;
+use atomos_syscall_process::random::Seeded;
 
 /// The client's card and the concentrator's.
 const HOST: ethernet::Address = [0x52, 0x54, 0, 0, 3, 1];
@@ -40,17 +41,16 @@ const TIMERS: [Timer; 9] = [
     Timer::Redial,
 ];
 
-/// Randomness the input decides: its first bytes, then a counter.
-struct Played(u64);
+/// Randomness the input decides: the workspace's one seeded stream, begun
+/// at the input's first eight bytes, eight bytes a draw.
+struct Played(Seeded);
 
 impl Randomness for Played {
     fn fill(&mut self, bytes: &mut [u8]) {
-        for byte in bytes {
-            self.0 = self
-                .0
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1);
-            *byte = self.0.to_be_bytes()[0];
+        for chunk in bytes.chunks_mut(8) {
+            for (byte, drawn) in chunk.iter_mut().zip(self.0.draw().to_be_bytes()) {
+                *byte = drawn;
+            }
         }
     }
 }
@@ -122,7 +122,7 @@ fn exercise(data: &[u8]) {
         },
     };
     let mut client = Client::new(settings).expect("settings it takes");
-    let mut random = Played(u64::from_be_bytes(*seed));
+    let mut random = Played(Seeded::new(u64::from_be_bytes(*seed)));
     let mut seen = Seen::default();
     let mut now = Duration::ZERO;
     seen.take(client.step(now, Event::Start, &mut random));

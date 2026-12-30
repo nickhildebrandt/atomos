@@ -20,6 +20,7 @@ use atomos_pppoe::ethernet::{self, Address};
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP};
 use atomos_pppoe::ppp::{self, chap, control, options};
+use atomos_syscall_process::random::Seeded;
 
 /// The client's card.
 pub(crate) const HOST: Address = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
@@ -42,27 +43,24 @@ pub(crate) fn interval() -> Duration {
     Duration::from_secs(30)
 }
 
-/// Randomness the same every run: a counter stirred.
+/// Randomness the same every run: the workspace's one seeded stream, eight
+/// bytes a draw.
 #[derive(Debug, Clone)]
-pub(crate) struct Seeded {
-    state: u64,
-}
+pub(crate) struct SeededRandomness(Seeded);
 
-impl Seeded {
+impl SeededRandomness {
     /// From `seed`.
     pub(crate) fn new(seed: u64) -> Self {
-        Self { state: seed }
+        Self(Seeded::new(seed))
     }
 }
 
-impl Randomness for Seeded {
+impl Randomness for SeededRandomness {
     fn fill(&mut self, bytes: &mut [u8]) {
-        for byte in bytes {
-            self.state = self
-                .state
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            *byte = self.state.to_be_bytes()[3];
+        for chunk in bytes.chunks_mut(8) {
+            for (byte, drawn) in chunk.iter_mut().zip(self.0.draw().to_be_bytes()) {
+                *byte = drawn;
+            }
         }
     }
 }
@@ -103,7 +101,7 @@ pub(crate) type Sent = (Address, Code, u16, Vec<(u16, Vec<u8>)>);
 pub(crate) struct Harness {
     pub(crate) client: Client,
     /// What each step draws from.
-    pub(crate) random: Seeded,
+    pub(crate) random: SeededRandomness,
     pub(crate) discovery: Vec<Vec<u8>>,
     pub(crate) ppp: Vec<Vec<u8>>,
     pub(crate) armed: BTreeMap<String, (Timer, Duration)>,
@@ -121,7 +119,7 @@ impl Harness {
     pub(crate) fn new(settings: Settings) -> Self {
         Self {
             client: Client::new(settings).expect("settings a client takes"),
-            random: Seeded::new(7),
+            random: SeededRandomness::new(7),
             discovery: Vec::new(),
             ppp: Vec::new(),
             armed: BTreeMap::new(),

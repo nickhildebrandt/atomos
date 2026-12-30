@@ -204,6 +204,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-crc",
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
@@ -241,6 +242,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -1447,7 +1449,6 @@ dependencies = [
 name = "atomos-document-scanner"
 version = "0.1.0"
 dependencies = [
- "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-document-scanner-model",
@@ -1476,6 +1477,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-png",
+ "atomos-syscall-process",
  "atomos-testkit",
  "flate2",
  "hex",
@@ -1909,6 +1911,7 @@ dependencies = [
  "atomos-error",
  "atomos-output",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -1955,9 +1958,9 @@ name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
  "atomos-crc",
- "atomos-cryptography",
  "atomos-error",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -2204,6 +2207,7 @@ dependencies = [
  "atomos-picture",
  "atomos-png",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "flate2",
  "proptest",
@@ -2423,6 +2427,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-location",
  "hex",
@@ -2443,6 +2448,7 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "atomos-matching",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -2553,7 +2559,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
- "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
@@ -2773,6 +2778,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-migrate",
  "atomos-modulekit",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -3506,13 +3512,11 @@ dependencies = [
 name = "atomos-pooler"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
  "atomos-error",
  "atomos-pgwire",
  "atomos-secret",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3715,6 +3719,7 @@ name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "png",
  "proptest",
@@ -3787,7 +3792,6 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-json",
- "atomos-release-index",
  "atomos-testkit",
  "atomos-tree-digest",
  "atomos-yaml",
@@ -3921,6 +3925,7 @@ dependencies = [
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3940,6 +3945,7 @@ name = "atomos-revocation"
 version = "0.1.0"
 dependencies = [
  "atomos-clubcard",
+ "atomos-syscall-process",
  "atomos-testkit",
  "clubcard-crlite",
  "proptest",
@@ -4475,6 +4481,7 @@ dependencies = [
 name = "atomos-statistics"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -4658,6 +4665,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-png",
  "atomos-pulseaudio",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "serde",
@@ -4754,7 +4762,6 @@ dependencies = [
  "atomos-tpm-model",
  "atomos-vault",
  "atomos-version",
- "tempfile",
  "thiserror",
 ]
 
@@ -5291,7 +5298,6 @@ dependencies = [
  "atomos-error",
  "atomos-wayland-scanner",
  "atomos-wayland-server",
- "tempfile",
  "thiserror",
  "wayland-backend",
  "wayland-client",

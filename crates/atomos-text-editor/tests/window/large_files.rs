@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{completed, until_undrained, waited};
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
 use atomos_text_editor::messages::{self, translated};
@@ -968,14 +969,14 @@ impl Case {
 }
 
 /// Prose of `length` bytes: lines of words of about 80 characters, the
-/// words picked by a fixed linear congruential sequence.
+/// words picked by the workspace's one seeded stream from a fixed seed.
 fn prose(length: usize) -> Vec<u8> {
     let mut text = Vec::with_capacity(length + 100);
-    let mut state: u32 = 1;
+    let mut stream = Seeded::new(1);
+    let most = u64::try_from(WORDS.len() - 1).unwrap_or(0);
     let mut column = 0;
     while text.len() < length {
-        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-        let word = WORDS[usize::try_from(state >> 16).unwrap_or(0) % WORDS.len()];
+        let word = WORDS[usize::try_from(stream.up_to(most)).unwrap_or(0)];
         if column > 0 && column + word.len() + 1 > 80 {
             text.push(b'\n');
             column = 0;

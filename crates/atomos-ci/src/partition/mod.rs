@@ -1205,19 +1205,13 @@ mod tests {
         // same division.
         #[test]
         fn the_division_is_the_same_in_whatever_order_the_tests_are_listed(
-            (tests, times, count) in any_listing(),
-            seed in any::<u64>(),
+            (tests, times, count, shuffled) in any_listing().prop_flat_map(
+                |(tests, times, count)| {
+                    let shuffled = Just(tests.clone()).prop_shuffle();
+                    (Just(tests), Just(times), Just(count), shuffled)
+                },
+            ),
         ) {
-            let mut shuffled = tests.clone();
-            // A permutation by a simple generator of the seed's.
-            let mut state = seed | 1;
-            for index in (1..shuffled.len()).rev() {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                let other = usize::try_from(state % (index as u64 + 1)).unwrap_or(0);
-                shuffled.swap(index, other);
-            }
             prop_assert_eq!(
                 divided("t/q", &tests, &times, count),
                 divided("t/q", &shuffled, &times, count)

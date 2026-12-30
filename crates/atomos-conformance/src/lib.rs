@@ -48,6 +48,7 @@ mod beneath;
 mod binaries;
 mod blessing;
 pub mod budgets;
+pub mod callers;
 mod cargo_lock;
 mod catalogue;
 mod change;
@@ -60,6 +61,7 @@ pub mod cryptography;
 mod data_places;
 mod day;
 pub mod dependencies;
+mod dependency_names;
 mod desktop;
 mod digests;
 mod direction;
@@ -578,6 +580,7 @@ pub const RULES: &[Rule] = &[
     catalogue::RULE,
     budgets::ROWS,
     surfaces::RULE,
+    callers::RULE,
     lengths::RULE,
     temporary_code::RULE,
     binaries::RULE,
@@ -625,6 +628,7 @@ pub const RULES: &[Rule] = &[
     closure::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
+    dependency_names::RULE,
     domains::DECLARED,
     origin::RULE,
     profile::RULE,
@@ -775,6 +779,10 @@ pub struct Checked {
     /// took on the rules' thread: the first rule to lex or parse a file
     /// pays for it, the others reading it shared.
     pub spent: Vec<(&'static str, std::time::Duration)>,
+    /// Where C-SURFACE-2 ran: the items only tests and fuzz targets name,
+    /// which it passes, in their families ([`callers::tests_alone`]), read
+    /// from what the rule read in the same run.
+    pub tests_alone: Vec<callers::Family>,
 }
 
 /// What of `tree` `rule` reads where a run reads `scope`: the whole tree,
@@ -837,8 +845,8 @@ fn checked(
             Scope::Touched(_) => tree.files.keys().cloned().collect(),
         });
         let mut spent = Vec::with_capacity(rules.len());
-        let mut findings: Vec<Finding> = syntax::memoised(tree, ending, || {
-            let mut findings = Vec::new();
+        let (mut findings, tests_alone) = syntax::memoised(tree, ending, || {
+            let mut findings: Vec<Finding> = Vec::new();
             for rule in rules {
                 let began = std::time::Instant::now();
                 if let Some(read) = read_by(rule, tree, scope, &whole) {
@@ -846,11 +854,22 @@ fn checked(
                 }
                 spent.push((rule.id, began.elapsed()));
             }
-            findings
+            // C-SURFACE-2 reads the whole tree (`Reach::Tree`): what it read
+            // is kept for the run, and counted again here for nothing.
+            let tests_alone = if rules.iter().any(|rule| rule.id == callers::ID) {
+                callers::tests_alone(tree)
+            } else {
+                Vec::new()
+            };
+            (findings, tests_alone)
         });
         findings.sort();
         findings.dedup();
-        Checked { findings, spent }
+        Checked {
+            findings,
+            spent,
+            tests_alone,
+        }
     };
     std::thread::scope(|scope| {
         match std::thread::Builder::new()
@@ -943,6 +962,7 @@ mod tests {
         "C-BEHAVIOUR-1",
         "C-BUDGETS-1",
         "C-SURFACE-1",
+        "C-SURFACE-2",
         "C-LENGTH-1",
         "C-TEMPORARY-1",
         "C-BINARIES-1",
@@ -1060,6 +1080,7 @@ mod tests {
                 "C-CRATES-5",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
+                "C-DEPS-4",
                 "C-CRATES-3",
                 "C-ORIGIN-1",
                 "C-PROFILE-1",
@@ -1225,6 +1246,31 @@ mod tests {
                 "{ending:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-CI-6187. Technique: partition, a run with C-SURFACE-2
+    /// among its rules and one without it. Oracle: the rule's own count
+    /// ([`super::callers::tests_alone`]) of the same tree.
+    #[test]
+    fn a_run_with_the_callers_rule_counts_the_items_only_tests_name() {
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-alpha/src/lib.rs", "pub fn seam() {}\n");
+        tree.insert(
+            "crates/atomos-alpha/tests/a.rs",
+            "fn t() { atomos_alpha::seam(); }\n",
+        );
+        let counted = super::check_costed(
+            &[super::callers::RULE, EVERY_FILE],
+            &tree,
+            Scope::Whole,
+            Ending::Freed,
+        );
+        assert_eq!(counted.tests_alone, super::callers::tests_alone(&tree));
+        assert_eq!(counted.tests_alone.len(), 1);
+        assert_eq!(
+            super::check_costed(&[EVERY_FILE], &tree, Scope::Whole, Ending::Freed).tests_alone,
+            []
+        );
     }
 
     /// A rule that judges every file and link under `ours/` by itself,

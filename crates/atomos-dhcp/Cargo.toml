@@ -15,11 +15,6 @@ domain = "network"
 kind = "own"
 
 [dependencies]
-# The workspace's one seeded stream, which link-local's candidates and a
-# foreign network's order of options are drawn from (CONTRIBUTING.md §5d
-# rule 28); and in the tests, the oracle's packet socket read with its
-# timeout through `Uninterrupted`, which a signal never ends (§5d rule 38).
-atomos-cryptography = { workspace = true }
 # DNS's names and the one reader of a compressed one, which option 119's
 # search list is (decision 0271).
 atomos-dns = { workspace = true }
@@ -32,9 +27,16 @@ atomos-ip-address = { workspace = true }
 # The Public Suffix List's one reader, whose suffixes a lease refuses as
 # search domains (roadmap M21.8).
 atomos-publicsuffix = { workspace = true }
+# The workspace's one seeded stream, which link-local's candidates and a
+# foreign network's order of options are drawn from (CONTRIBUTING.md §5d
+# rule 28).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The oracle's packet socket read with its timeout through
+# `Uninterrupted`, which a signal never ends (§5d rule 38).
+atomos-cryptography = { workspace = true }
 # The one definition of a median the measured acquisitions are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }
@@ -43,11 +45,6 @@ atomos-statistics = { workspace = true }
 # (`SO_BINDTODEVICE`), and a packet socket that hears what Kea answers
 # before the card has an address.
 atomos-syscall = { workspace = true }
-# The oracle's own network namespace for Kea, entered by the one
-# `unshare(2)` of the workspace; and the kernel's randomness, which the
-# oracle's client draws its transactions and its waits from
-# (`getrandom(2)`, as the engine's).
-atomos-syscall-process = { workspace = true }
 # How long an oracle test waits for Kea's answer: the harness's categories
 # (§7), and Debian's pinned Kea laid over the machine's own (decision 0077).
 atomos-testkit = { workspace = true }

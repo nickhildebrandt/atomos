@@ -20,6 +20,9 @@ atomos-migrate = { workspace = true }
 # A plan's migrations, declared and held to the module kit's rules
 # (roadmap M16.1), and the limits of decision 0051.
 atomos-modulekit = { workspace = true }
+# The workspace's one seeded stream, which the adversary's chance is drawn
+# from once a tape has ended (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # A run's tape written in its first line, the one way atomos writes
 # hexadecimal (decision 0053).
 hex = { workspace = true }

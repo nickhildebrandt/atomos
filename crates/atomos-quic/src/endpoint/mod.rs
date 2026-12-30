@@ -17,7 +17,8 @@ use std::{
     sync::Arc,
 };
 
-use atomos_cryptography::random::{self, Seeded};
+use atomos_cryptography::random;
+use atomos_syscall_process::random::Seeded;
 use bytes::{BufMut, Bytes, BytesMut};
 use slab::Slab;
 use thiserror::Error;

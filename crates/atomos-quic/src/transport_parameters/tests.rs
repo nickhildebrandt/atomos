@@ -13,7 +13,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
 
-use atomos_cryptography::random::Seeded;
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::*;
 
 use super::{

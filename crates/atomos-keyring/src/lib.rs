@@ -58,6 +58,7 @@ pub mod networkmanager;
 pub mod periods;
 pub mod sealed;
 pub mod secrets;
+mod serving;
 pub mod state;
 pub mod watch;
 pub mod wrapped;

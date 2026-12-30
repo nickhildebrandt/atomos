@@ -348,6 +348,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-conformance",
+ "atomos-crc",
  "atomos-debian",
  "atomos-diff",
  "atomos-directories",
@@ -692,11 +693,11 @@ dependencies = [
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
  "atomos-ip-address",
  "atomos-publicsuffix",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -1809,6 +1810,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-migrate",
  "atomos-modulekit",
+ "atomos-syscall-process",
  "hex",
 ]
 
@@ -2422,6 +2424,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-syscall-process",
  "bytes",
  "hex",
  "slab",
@@ -2926,6 +2929,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-png",
  "atomos-pulseaudio",
+ "atomos-syscall-process",
  "serde",
  "thiserror",
 ]

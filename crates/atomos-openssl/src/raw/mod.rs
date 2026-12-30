@@ -451,36 +451,6 @@ mod tests {
             "a device's P-256 key, and a key someone else signed with, named",
         ),
         (
-            "NID_aes_128_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_128_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_192_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_192_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_256_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_256_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
             "NID_authority_key_identifier",
             Offered::Standard,
             "an X.509 extension",

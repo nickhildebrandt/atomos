@@ -10,6 +10,7 @@ use atomos_image_viewer_model::edit::Edit;
 use atomos_image_viewer_model::picture::{Picture, Rectangle};
 use atomos_image_viewer_model::pipeline::{Source, render};
 use atomos_metadata::Record;
+use atomos_syscall_process::random::Seeded;
 
 /// Where the face's red pupils are, as fractions of the width and height,
 /// and their radius as a fraction of the width.
@@ -30,7 +31,7 @@ const HUES: [[u8; 3]; 8] = [
 /// The photograph at `width` by `height`.
 pub(crate) fn photo(width: u32, height: u32) -> Picture {
     let mut pixels = Vec::with_capacity(usize::try_from(width * height * 4).expect("a size"));
-    let mut seed: u32 = 0x2545_f491;
+    let mut grain = Seeded::new(0x2545_f491);
     let (wide, high) = (f64::from(width), f64::from(height));
     for row in 0..height {
         for column in 0..width {
@@ -71,11 +72,10 @@ pub(crate) fn photo(width: u32, height: u32) -> Picture {
                 colour = if checker { [235.0; 3] } else { [25.0; 3] };
             }
             for channel in &mut colour {
-                // A linear congruential generator (Numerical Recipes):
+                // The top byte of a draw of the workspace's seeded stream:
                 // the same grain on every machine.
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let grain = f64::from(seed >> 24) / 255.0 * 12.0 - 6.0;
-                *channel = (*channel + grain).clamp(0.0, 255.0);
+                let step = f64::from(grain.draw().to_be_bytes()[0]) / 255.0 * 12.0 - 6.0;
+                *channel = (*channel + step).clamp(0.0, 255.0);
             }
             pixels.extend(colour.map(|channel| {
                 // Clamped to 0 to 255 above.

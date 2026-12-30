@@ -23,7 +23,7 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_cryptography::random::Seeded;
+use atomos_syscall_process::random::Seeded;
 
 use crate::Randomness;
 use crate::acd::{self, Authority, Detector};

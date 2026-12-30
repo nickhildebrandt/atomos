@@ -8,17 +8,15 @@
 //! the TLS around it: the request's bytes, whether what has come is the
 //! whole answer yet, the answer read, and what the keys are exported from
 //! the TLS session as (section 5.1). The caller speaks TLS 1.3 with the
-//! protocol [`ALPN`] and hands the bytes in and out. A server's side is
-//! [`crate::server::key_exchange`], of the same records.
+//! protocol [`atomos_cryptography::tls::NTS_PROTOCOL`] and hands the bytes
+//! in and out. A server's side is [`crate::server::key_exchange`], of the
+//! same records.
 
 pub(crate) mod record;
 
 use atomos_cryptography::nts::Algorithm;
 
 use record::Record;
-
-/// The ALPN protocol the key exchange's TLS agrees (RFC 8915 section 4).
-pub const ALPN: &[u8] = b"ntske/1";
 
 /// The port a server answers the key exchange on (RFC 8915 section 4).
 pub const PORT: u16 = 4460;

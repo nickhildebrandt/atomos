@@ -14,12 +14,20 @@
 //!   and nothing else, `{byte:02x}`, or a table of the sixteen digits, is a
 //!   copy of it, in tests too; a byte inside a wider format (a hardware
 //!   address, `%XX`, `\xNN`) is that format's --, the kernel's mount
-//!   table is named by atomos-mounts alone, and the kernel's randomness is
+//!   table is named by atomos-mounts alone, the kernel's randomness is
 //!   drawn through decision 0074's two sources -- the typed
 //!   `random::Source` holds every reader of it -- and no `RandomState` is
-//!   made only to hash random bits out of -- `RandomState::new()` or `::default()` with a
-//!   method called on it at once; a state kept, a table's keys against
-//!   floods, and every `HashMap::new()` pass by construction.
+//!   made only to hash random bits out of -- `RandomState::new()` or
+//!   `::default()` with a method called on it at once; a state kept, a
+//!   table's keys against floods, and every `HashMap::new()` pass by
+//!   construction --, and a seeded stream is drawn from
+//!   atomos-syscall-process's `random::Seeded`, the workspace's one
+//!   generator: a step of a known generator written by hand -- its
+//!   constant handed to `wrapping_mul` or `wrapping_add`, as a number or
+//!   as a constant the file defines by one, `SplitMix64`'s, xorshift64*'s or
+//!   a congruential generator's ([`STREAM_STEPS`]), or a xorshift's three
+//!   shifts of a value xored with itself -- is a second implementation of
+//!   it, in tests too, but in that module.
 //! - [`RECORD`], §5d rule 32: a build's record has one writer, atomos-engine's
 //!   manifest module -- a key only the record has, written as a JSON key in
 //!   a string or before a `json!`'s colon anywhere else, is a record written
@@ -87,6 +95,67 @@ const OWN_SOURCE: &str = "crates/atomos-conformance/src/helpers.rs";
 
 /// The one reader of the kernel's mount table.
 const MOUNTS: &str = "crates/atomos-mounts/src/";
+
+/// The workspace's one seeded generator, `Seeded`.
+const SEEDED_STREAM: &str = "crates/atomos-syscall-process/src/random.rs";
+
+/// A known generator's step, as a hand-written stream takes it: the method
+/// that takes the constant, the constant, and whose it is.
+const STREAM_STEPS: &[(&str, u128, &str)] = &[
+    (
+        "wrapping_add",
+        0x9e37_79b9_7f4a_7c15,
+        "SplitMix64's increment",
+    ),
+    (
+        "wrapping_mul",
+        0xbf58_476d_1ce4_e5b9,
+        "SplitMix64's first mixer",
+    ),
+    (
+        "wrapping_mul",
+        0x94d0_49bb_1331_11eb,
+        "SplitMix64's second mixer",
+    ),
+    (
+        "wrapping_mul",
+        0x2545_f491_4f6c_dd1d,
+        "xorshift64*'s multiplier",
+    ),
+    (
+        "wrapping_mul",
+        6_364_136_223_846_793_005,
+        "Knuth's MMIX multiplier",
+    ),
+    (
+        "wrapping_add",
+        1_442_695_040_888_963_407,
+        "Knuth's MMIX increment",
+    ),
+    ("wrapping_mul", 1_664_525, "Numerical Recipes' multiplier"),
+    (
+        "wrapping_add",
+        1_013_904_223,
+        "Numerical Recipes' increment",
+    ),
+    (
+        "wrapping_mul",
+        1_103_515_245,
+        "the C standard's example multiplier",
+    ),
+    ("wrapping_mul", 22_695_477, "Borland's multiplier"),
+    ("wrapping_mul", 69_069, "Marsaglia's multiplier"),
+    (
+        "wrapping_mul",
+        0x5_deec_e66d,
+        "java.util.Random's multiplier",
+    ),
+    (
+        "wrapping_mul",
+        0xd134_2543_de82_ef95,
+        "Steele and Vigna's multiplier",
+    ),
+];
 
 /// The one writer of a build's record.
 const RECORD_WRITER: &str = "crates/atomos-engine/src/manifest.rs";
@@ -457,6 +526,225 @@ fn is_mount_table(text: &str) -> bool {
             })
 }
 
+/// The steps of known generators a file's tokens write by hand, each the
+/// line and column of its constant and whose it is ([`STREAM_STEPS`]).
+struct Steps(Vec<(usize, usize, &'static str)>);
+
+/// What a method's parenthesised arguments are, where they are one: a
+/// number, or a constant named by a path, its last segment and its place.
+enum Argument {
+    /// A literal number.
+    Number(u128),
+    /// A constant named by a path (`GAMMA`, `Self::GAMMA`): its last
+    /// segment.
+    Named(String),
+}
+
+/// The one argument `arguments` hand a method, where they are parenthesised
+/// and a number or a path, with the place it is written at.
+fn argument(arguments: &Group) -> Option<(Argument, (usize, usize))> {
+    if arguments.delimiter() != Delimiter::Parenthesis {
+        return None;
+    }
+    let tokens: Vec<TokenTree> = arguments.stream().into_iter().collect();
+    match tokens.as_slice() {
+        [TokenTree::Literal(literal)] => Some((
+            Argument::Number(number(literal)?),
+            syntax::place(literal.span()),
+        )),
+        [.., TokenTree::Ident(last)]
+            if tokens.iter().all(|token| match token {
+                TokenTree::Ident(_) => true,
+                TokenTree::Punct(punct) => punct.as_char() == ':',
+                _ => false,
+            }) =>
+        {
+            Some((
+                Argument::Named(last.to_string()),
+                syntax::place(last.span()),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// The value of an integer literal, its suffix left aside.
+fn number(literal: &proc_macro2::Literal) -> Option<u128> {
+    let syn::Lit::Int(number) = syn::Lit::new(literal.clone()) else {
+        return None;
+    };
+    number.base10_parse::<u128>().ok()
+}
+
+/// Whose step a method `method` makes with the constant `value`, where
+/// [`STREAM_STEPS`] knows it.
+fn whose(method: &str, value: u128) -> Option<&'static str> {
+    STREAM_STEPS
+        .iter()
+        .find(|(called, constant, _)| *called == method && *constant == value)
+        .map(|(_, _, whose)| *whose)
+}
+
+/// A shift a statement makes of a value xored with itself: the text of
+/// what it shifts, whether it shifts left, and where its count is.
+type Shift = (String, bool, (usize, usize));
+
+/// A shift a statement of one level makes: `x ^= x << n;` or `>>`, the
+/// text of what it shifts, whether it shifts left, and where its count is.
+fn shift(statement: &[TokenTree]) -> Option<Shift> {
+    let assigned = statement.iter().position(|token| {
+        matches!(token, TokenTree::Punct(punct) if punct.as_char() == '^'
+            && punct.spacing() == Spacing::Joint)
+    })?;
+    let (target, rest) = statement.split_at(assigned);
+    let [
+        _,
+        TokenTree::Punct(equals),
+        operand @ ..,
+        TokenTree::Punct(first),
+        TokenTree::Punct(second),
+        TokenTree::Literal(count),
+    ] = rest
+    else {
+        return None;
+    };
+    let text = |tokens: &[TokenTree]| {
+        tokens
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    (equals.as_char() == '='
+        && first.as_char() == second.as_char()
+        && matches!(first.as_char(), '<' | '>')
+        && !target.is_empty()
+        && text(target) == text(operand)
+        && number(count).is_some())
+    .then(|| {
+        (
+            text(target),
+            first.as_char() == '<',
+            syntax::place(count.span()),
+        )
+    })
+}
+
+/// Every xorshift of one level's `tokens`: three statements in a row that
+/// each xor a value with itself shifted, left, right, left, or right,
+/// left, right -- the step of Marsaglia's generators, found at its first
+/// count.
+fn xorshifts(tokens: &[TokenTree]) -> Vec<(usize, usize, &'static str)> {
+    let shifts: Vec<Option<Shift>> = tokens
+        .split(|token| matches!(token, TokenTree::Punct(punct) if punct.as_char() == ';'))
+        .map(shift)
+        .collect();
+    shifts
+        .windows(3)
+        .filter_map(|three| match three {
+            [
+                Some((a, left_a, place)),
+                Some((b, left_b, _)),
+                Some((c, left_c, _)),
+            ] if a == b && b == c && left_a != left_b && left_b != left_c => {
+                Some((place.0, place.1, "a xorshift's three shifts"))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every step of a known generator `tokens` write by hand: a method of
+/// [`STREAM_STEPS`] called with its constant alone, written as a number or
+/// as a constant the file defines by one, and a xorshift's three shifts
+/// ([`xorshifts`]). Each level of groups is read as a list of its own,
+/// without recursing, so that no nesting the lexer reads is too deep.
+fn steps(tokens: TokenStream) -> Steps {
+    let mut found = Vec::new();
+    let mut constants: BTreeMap<String, u128> = BTreeMap::new();
+    let mut named: Vec<(&'static str, String, (usize, usize))> = Vec::new();
+    let mut levels = vec![tokens];
+    while let Some(level) = levels.pop() {
+        let tokens: Vec<TokenTree> = level.into_iter().collect();
+        for (index, token) in tokens.iter().enumerate() {
+            match token {
+                TokenTree::Group(group) => {
+                    if let Some(TokenTree::Ident(method)) =
+                        index.checked_sub(1).and_then(|before| tokens.get(before))
+                        && let Some((called, _, _)) =
+                            STREAM_STEPS.iter().find(|(called, _, _)| *method == called)
+                        && let Some((argument, place)) = argument(group)
+                    {
+                        match argument {
+                            Argument::Number(value) => {
+                                if let Some(whose) = whose(called, value) {
+                                    found.push((place.0, place.1, whose));
+                                }
+                            }
+                            Argument::Named(name) => named.push((*called, name, place)),
+                        }
+                    }
+                    levels.push(group.stream());
+                }
+                // `const NAME: T = <number>;`, a constant a step may name.
+                TokenTree::Ident(word) if word == "const" => {
+                    if let Some(TokenTree::Ident(name)) = tokens.get(index + 1)
+                        && matches!(tokens.get(index + 2),
+                            Some(TokenTree::Punct(colon)) if colon.as_char() == ':')
+                        && let Some(equals) = tokens[index + 1..].iter().position(
+                            |token| matches!(token, TokenTree::Punct(punct) if punct.as_char() == '='),
+                        )
+                        && let Some(TokenTree::Literal(literal)) = tokens.get(index + 2 + equals)
+                        && let Some(value) = number(literal)
+                    {
+                        constants.insert(name.to_string(), value);
+                    }
+                }
+                _ => {}
+            }
+        }
+        found.extend(xorshifts(&tokens));
+    }
+    for (called, name, place) in named {
+        if let Some(whose) = constants.get(&name).and_then(|value| whose(called, *value)) {
+            found.push((place.0, place.1, whose));
+        }
+    }
+    found.sort_unstable();
+    Steps(found)
+}
+
+/// §5d rule 28's seeded stream: every step of a known generator written by
+/// hand outside [`SEEDED_STREAM`].
+fn seeded_streams(tree: &Tree) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let judged = |path: &str| is_rust(path) && path != OWN_SOURCE && path != SEEDED_STREAM;
+    for (path, bytes) in tree.under(SOURCES).filter(|(path, _)| judged(path)) {
+        if !syntax::holds(bytes, b"wrapping_") && !syntax::holds(bytes, b"^=") {
+            continue;
+        }
+        // A file the lexer refuses is the rule's finding already.
+        let Ok(found) =
+            syntax::from_tokens(path, bytes, WRITTEN_ONCE_ID, |tokens| Ok(steps(tokens)))
+        else {
+            continue;
+        };
+        for (line, column, whose) in &found.0 {
+            findings.push(Finding {
+                path: path.to_owned(),
+                line: *line,
+                column: *column,
+                rule: WRITTEN_ONCE_ID,
+                message: format!(
+                    "steps a seeded stream by hand, with {whose}: draw from \
+                     atomos_syscall_process::random::Seeded, the workspace's one generator"
+                ),
+            });
+        }
+    }
+    findings
+}
+
 /// Whether the lexemes from `index` draw from a hasher's state made where
 /// it is used: `RandomState::new()` or `RandomState::default()`, a method
 /// called on it at once -- `.build_hasher()`, `.hash_one(..)` --, so that
@@ -475,10 +763,12 @@ fn draws_from_a_fresh_state(lexemes: &[Lexeme], index: usize) -> bool {
 }
 
 /// §5d rule 28: every string that writes bytes as hexadecimal by hand,
-/// every one outside atomos-mounts that names the kernel's mount table, and
-/// every draw from a hasher's state made for it.
+/// every one outside atomos-mounts that names the kernel's mount table,
+/// every draw from a hasher's state made for it, and every seeded stream
+/// stepped by hand ([`seeded_streams`]).
 fn written_once(tree: &Tree) -> Vec<Finding> {
-    every_source(tree, WRITTEN_ONCE_ID, |path, lexemes| {
+    let mut findings = seeded_streams(tree);
+    findings.extend(every_source(tree, WRITTEN_ONCE_ID, |path, lexemes| {
         let mut findings = Vec::new();
         for (index, lexeme) in lexemes.iter().enumerate() {
             if draws_from_a_fresh_state(lexemes, index) {
@@ -519,7 +809,8 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
             }
         }
         findings
-    })
+    }));
+    findings
 }
 
 /// A name a build script defines: the script, and the line and column of
@@ -800,11 +1091,11 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
     paragraph: "\u{a7}5d rule 28",
     holds: "bytes become hexadecimal through the hex crate, the kernel's mount table is named \
-            by atomos-mounts alone, and the kernel's randomness is drawn through its named \
-            sources",
-    // A construction (decision 0279): the hex crate, atomos-mounts and
-    // decision 0074's two sources of randomness are the one place of each,
-    // and this holds every other source to them.
+            by atomos-mounts alone, the kernel's randomness is drawn through its named sources, \
+            and a seeded stream is drawn from Seeded",
+    // A construction (decision 0279): the hex crate, atomos-mounts,
+    // decision 0074's two sources of randomness and `Seeded` are the one
+    // place of each, and this holds every other source to them.
     // Measurement 0182: a literal's copy has no construction; its positive
     // form is review's.
     class: Class::Construction,
@@ -850,12 +1141,50 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
         },
         Case {
             name: "a source the lexer refuses",
-            files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "fn f(x: u64) { x.wrapping_add(1); \"open }",
+            )],
             links: &[],
         },
         Case {
             name: "no Rust file to read",
             files: &[("crates/atomos-alpha/Cargo.toml", "")],
+            links: &[],
+        },
+        Case {
+            name: "SplitMix64 stepped by hand in a test",
+            files: &[(
+                "crates/atomos-alpha/tests/a.rs",
+                "fn next(state: &mut u64) -> u64 {\n    \
+                 *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);\n    *state\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a congruential generator stepped by hand in a crate's code",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "fn f(x: u32) -> u32 { x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a xorshift stepped by hand in a test",
+            files: &[(
+                "crates/atomos-alpha/tests/a.rs",
+                "fn next(state: &mut u64) -> u64 {\n    *state ^= *state << 13;\n    \
+                 *state ^= *state >> 7;\n    *state ^= *state << 17;\n    *state\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "SplitMix64 stepped by a constant of its file",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "struct S;\nimpl S {\n    const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;\n    \
+                 fn next(state: u64) -> u64 {\n        state.wrapping_add(Self::GAMMA)\n    }\n}\n",
+            )],
             links: &[],
         },
         Case {
@@ -876,13 +1205,34 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "bytes inside wider formats, the mount table's reader, a table's hashing keys, and \
-               documentation",
-        files: &[
-            (
-                "crates/atomos-alpha/src/lib.rs",
-                "/// \"{byte:02x}\" by hand, and /proc/self/mountinfo.\n\
+    passers: &[
+        Case {
+            name: "the one generator, a seed and a hash by the golden ratio",
+            files: &[
+                (
+                    SEEDED_STREAM,
+                    "fn draw(state: u64) -> u64 { state.wrapping_mul(0xbf58_476d_1ce4_e5b9) }\n",
+                ),
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "fn f() -> Seeded { Seeded::new(0x9e37_79b9_7f4a_7c15) }\n\
+                     fn g(key: u64) -> u64 { key.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32 }\n\
+                     fn h(x: u64) -> u64 { u64::wrapping_mul(x, 69_069) }\n\
+                     const LIMIT: u64 = 1_664_525;\n\
+                     fn m(mut x: u64) -> u64 { x ^= x >> 33; x ^= x << 7; x.wrapping_add(LIMIT) }\n\
+                     mod wrapping_add {}\n\
+                     fn n(x: u64) -> u64 { x.wrapping_add(f().b) }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "bytes inside wider formats, the mount table's reader, a table's hashing keys, \
+                   and documentation",
+            files: &[
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "/// \"{byte:02x}\" by hand, and /proc/self/mountinfo.\n\
                  fn f(a: u8, b: u8) -> String { format!(\"{a:02x}:{b:02x}%{a:02X}\\\\x{b:02x}\") }\n\
                  const W: &str = \"{byte:04x}\";\nconst X: &str = \"{byte-x:02x}\";\n\
                  const Y: &str = \"0123456789abcdefg\";\nconst Z: &str = \"/proc/self/mountinfo2\";\n\
@@ -893,18 +1243,19 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
                  fn k() -> Keys { Keys { keys: [RandomState::new(), RandomState::default()] } }\n\
                  fn h(keys: &Keys) -> u64 { keys.keys[0].hash_one(1) ^ keys.keys[1].build_hasher().finish() }\n\
                  fn m() -> HashMap<u8, u8> { HashMap::new() }\n",
-            ),
-            (
-                "crates/atomos-mounts/src/lib.rs",
-                "pub const MOUNTINFO: &str = \"/proc/self/mountinfo\";\n",
-            ),
-            (
-                "fuzz/targets/a.rs",
-                "const A: &str = \"/proc/thread-self/x\";\n",
-            ),
-        ],
-        links: &[],
-    }],
+                ),
+                (
+                    "crates/atomos-mounts/src/lib.rs",
+                    "pub const MOUNTINFO: &str = \"/proc/self/mountinfo\";\n",
+                ),
+                (
+                    "fuzz/targets/a.rs",
+                    "const A: &str = \"/proc/thread-self/x\";\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 /// §5d rule 32.
@@ -1279,7 +1630,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[6].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[10].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:2:32: draws random bits from a RandomState made \
                  for it: atomos_syscall_process::random::fill, the kernel's randomness for what \
@@ -1288,7 +1639,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[7].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[11].tree()),
             [
                 "crates/atomos-alpha/tests/a.rs:1:17: draws random bits from a RandomState made \
                  for it: atomos_syscall_process::random::fill, the kernel's randomness for what \
@@ -1325,6 +1676,50 @@ mod tests {
                  atomos_testkit::systemd::verify makes -- the units looked up where an image \
                  has them (C-HELPERS-5, \u{a7}7 unit verifier)"
             ]
+        );
+    }
+
+    /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
+    /// A seeded stream stepped by hand is found at each constant, naming
+    /// whose it is -- written as a number, as a constant of its file, or as
+    /// a xorshift's three shifts.
+    #[test]
+    fn a_seeded_stream_stepped_by_hand_is_found_at_each_constant() {
+        let drawn = "draw from atomos_syscall_process::random::Seeded, the workspace's one \
+                     generator (C-HELPERS-3, \u{a7}5d rule 28)";
+        assert_eq!(
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[6].tree()),
+            [format!(
+                "crates/atomos-alpha/tests/a.rs:2:33: steps a seeded stream by hand, with \
+                 SplitMix64's increment: {drawn}"
+            )]
+        );
+        assert_eq!(
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[7].tree()),
+            [
+                format!(
+                    "crates/atomos-alpha/src/lib.rs:1:38: steps a seeded stream by hand, with \
+                     Numerical Recipes' multiplier: {drawn}"
+                ),
+                format!(
+                    "crates/atomos-alpha/src/lib.rs:1:62: steps a seeded stream by hand, with \
+                     Numerical Recipes' increment: {drawn}"
+                )
+            ]
+        );
+        assert_eq!(
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[8].tree()),
+            [format!(
+                "crates/atomos-alpha/tests/a.rs:2:25: steps a seeded stream by hand, with a \
+                 xorshift's three shifts: {drawn}"
+            )]
+        );
+        assert_eq!(
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[9].tree()),
+            [format!(
+                "crates/atomos-alpha/src/lib.rs:5:34: steps a seeded stream by hand, with \
+                 SplitMix64's increment: {drawn}"
+            )]
         );
     }
 

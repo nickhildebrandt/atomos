@@ -12,11 +12,12 @@ mod common;
 use atomos_qr::{
     Error, ErrorCorrectionLevel, Grey, Part, Refused, Segment, data_codewords, encode, read,
 };
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::{Just, Strategy, any, prop_assert, prop_assert_eq, prop_oneof, proptest};
 use proptest::sample;
 use proptest::test_runner::TestCaseError;
 
-use common::{Placed, Symbol, real, rendered, sharp, turned, upright, whole, xorshift};
+use common::{Placed, Symbol, real, rendered, sharp, turned, upright, whole};
 
 /// Every code read from `pixels`, `width` by `height` at `stride`.
 fn read_frame(
@@ -224,13 +225,10 @@ fn a_flat_frame_holds_no_code() {
 /// Verifies: REQ-QR-4. Technique: scenario. Oracle: specification.
 #[test]
 fn a_frame_of_noise_holds_no_code_read() {
-    // A linear congruential generator's bytes: deterministic noise.
-    let mut state: u32 = 0x2545_F491;
+    // Bytes of the workspace's one seeded stream: deterministic noise.
+    let mut stream = Seeded::new(0x2545_F491);
     let pixels: Vec<u8> = (0..200 * 150)
-        .map(|_| {
-            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            state.to_be_bytes()[0]
-        })
+        .map(|_| stream.draw().to_be_bytes()[0])
         .collect();
     let codes = read_frame(200, 150, 200, &pixels);
     assert!(
@@ -490,18 +488,16 @@ fn written(
     Ok((payload, Symbol::of(&symbol)))
 }
 
-/// A symbol at `level` and `mask` of `count` bytes, the low byte of each
-/// number of the [`xorshift`] sequence from `seed`, and its payload.
+/// A symbol at `level` and `mask` of `count` bytes, each drawn from the
+/// workspace's one seeded stream begun at `seed`, and its payload.
 fn of_bytes(
     count: usize,
     seed: u64,
     level: ErrorCorrectionLevel,
     mask: u8,
 ) -> Result<(Vec<u8>, atomos_qr::Symbol), atomos_qr::Unencodable> {
-    let payload: Vec<u8> = xorshift(seed)
-        .take(count)
-        .map(|value| value.to_le_bytes()[0])
-        .collect();
+    let mut stream = Seeded::new(seed);
+    let payload: Vec<u8> = (0..count).map(|_| stream.draw().to_be_bytes()[0]).collect();
     let symbol = encode(&[Segment::bytes(&payload)], level, Some(mask))?;
     Ok((payload, symbol))
 }
@@ -680,7 +676,11 @@ fn two_symbols_not_read_are_each_said_and_no_group_across_them() {
     // no better than chance -- was said, as a version mismatch, and took
     // patterns of both; said by how well the image holds their function
     // patterns, the two true groups are (0.69 and 0.45 of the most, the
-    // mixed one -0.005).
+    // mixed one -0.005). The second symbol's payload is drawn from the
+    // workspace's one seeded stream since 2026-12-29 (roadmap M3.248), and
+    // its seed was found again: the first from the old seed upwards at
+    // which neither symbol reads, as the scene asks (the figures above are
+    // the old payload's).
     let symbol = |count, seed, level, mask| {
         of_bytes(count, seed, level, mask).map_or_else(
             |refused| panic!("{}", atomos_error::said(&refused)),
@@ -693,7 +693,7 @@ fn two_symbols_not_read_are_each_said_and_no_group_across_them() {
         ErrorCorrectionLevel::Quartile,
         4,
     );
-    let second = symbol(16, 7_856_892_269_419_940_577, ErrorCorrectionLevel::High, 2);
+    let second = symbol(16, 7_856_892_269_419_940_591, ErrorCorrectionLevel::High, 2);
     assert_eq!((first.side, second.side), (105, 29), "versions 22 and 3");
     let (width, height, pixels) = beside_each_other([&first, &second], (276, 2374));
     assert_eq!(

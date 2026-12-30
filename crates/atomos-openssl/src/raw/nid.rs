@@ -116,18 +116,6 @@ impl Nid {
     pub const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
     /// The extended key usage's purpose of code signing, `id-kp-codeSigning`.
     pub const CODE_SIGN: Nid = Nid(ffi::NID_code_sign);
-    /// The cipher AES-128 in CCM mode.
-    pub const AES_128_CCM: Nid = Nid(ffi::NID_aes_128_ccm);
-    /// The cipher AES-192 in CCM mode.
-    pub const AES_192_CCM: Nid = Nid(ffi::NID_aes_192_ccm);
-    /// The cipher AES-256 in CCM mode.
-    pub const AES_256_CCM: Nid = Nid(ffi::NID_aes_256_ccm);
-    /// The cipher AES-128 in OCB mode.
-    pub const AES_128_OCB: Nid = Nid(ffi::NID_aes_128_ocb);
-    /// The cipher AES-192 in OCB mode.
-    pub const AES_192_OCB: Nid = Nid(ffi::NID_aes_192_ocb);
-    /// The cipher AES-256 in OCB mode.
-    pub const AES_256_OCB: Nid = Nid(ffi::NID_aes_256_ocb);
 }
 
 /// The error of a name in OpenSSL's table that is no UTF-8: the table's

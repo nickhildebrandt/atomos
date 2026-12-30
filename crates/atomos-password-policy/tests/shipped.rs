@@ -23,6 +23,7 @@ use std::collections::HashSet;
 use atomos_password_policy::blocklist::{Blocklist, FINGERPRINT_BITS, build};
 use atomos_password_policy::normalisation::{length, normalised};
 use atomos_password_policy::policy::LONGEST;
+use atomos_syscall_process::random::Seeded;
 
 /// The data directory.
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data");
@@ -155,18 +156,11 @@ fn most_false_matches(lookups: usize, count: usize) -> usize {
     }
 }
 
-/// `count` passwords nobody chose: 24 letters each from a fixed sequence
-/// of numbers (`SplitMix64`), the same on every run.
+/// `count` passwords nobody chose: 24 letters each drawn from the
+/// workspace's seeded stream, the same on every run.
 fn random_passwords(count: usize) -> Vec<String> {
-    let mut state = 0x6174_6f6d_6f73_u64;
-    let mut letter = move || {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = state;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^= mixed >> 31;
-        char::from(b'a' + u8::try_from(mixed % 26).expect("below 26"))
-    };
+    let mut stream = Seeded::new(0x6174_6f6d_6f73);
+    let mut letter = move || char::from(b'a' + u8::try_from(stream.up_to(25)).expect("below 26"));
     (0..count)
         .map(|_| (0..24).map(|_| letter()).collect())
         .collect()

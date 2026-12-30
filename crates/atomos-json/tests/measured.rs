@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_statistics::Sample;
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::own_time::own_time;
 use serde::Deserialize;
 
@@ -247,18 +248,17 @@ fn cyclonedx_examples() -> MeasuredInput {
 }
 
 /// An array of [`FLOATS`] numbers of 17 significant digits between 1e-10
-/// and 1e12 from a fixed xorshift sequence, as `serde_json` writes them:
+/// and 1e12, each the quotient of the two halves of a draw of the
+/// workspace's seeded stream of a fixed seed, as `serde_json` writes them:
 /// the input where reading floats exactly costs most.
 fn synthetic_floats() -> MeasuredInput {
-    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut stream = Seeded::new(0x9e37_79b9_7f4a_7c15);
     let values: Vec<f64> = (0..FLOATS)
         .map(|index| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            let numerator = f64::from(u32::try_from(state >> 32).unwrap_or(u32::MAX));
+            let drawn = stream.draw();
+            let numerator = f64::from(u32::try_from(drawn >> 32).unwrap_or(u32::MAX));
             let denominator = f64::from(
-                u32::try_from(state & 0xffff_ffff)
+                u32::try_from(drawn & 0xffff_ffff)
                     .unwrap_or(u32::MAX)
                     .max(1),
             );

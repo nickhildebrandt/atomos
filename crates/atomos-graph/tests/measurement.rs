@@ -12,9 +12,9 @@
 use std::fmt;
 use std::time::Instant;
 
-use atomos_cryptography::random::Seeded;
 use atomos_graph::{Builder, Direction, Graph, Node, Relation, Strength};
 use atomos_statistics::Sample;
+use atomos_syscall_process::random::Seeded;
 
 /// A node of the project, by kind and number: the typed nodes a caller
 /// hands the engine.

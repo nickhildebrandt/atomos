@@ -21,14 +21,14 @@ thiserror = { workspace = true }
 # The workspace's one FNV-1a, which a measurement's answer is told by
 # (roadmap M0.296).
 atomos-crc = { workspace = true }
-# The workspace's one seeded stream, which the measured project is made
-# from (CONTRIBUTING.md §5d rule 28).
-atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The one definition of a median the measured analyses are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }
+# The workspace's one seeded stream, which the measured project is made
+# from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

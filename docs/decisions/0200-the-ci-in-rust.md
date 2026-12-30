@@ -71,7 +71,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-conformance`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-conformance`, `atomos-crc`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-crc`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28) | `atomos-cargo`; `thiserror`, `toml` |
@@ -92,7 +92,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | nothing |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28) | `bitflags`, `libc`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29) | `bitflags`, `libc`, `thiserror` |
 | `atomos-test-world` | the line formats `atomos test` and the prober share, the audit record, and the archive a run is handed, unpacked by the one decoder: one definition for both sides, which `cargo xtask claims` reads a run's answers with | `atomos-archive-decoder`; `hex`, `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
@@ -1059,3 +1059,38 @@ fields. Both are crates the driver linked already; nothing of the product
 comes with them. `atomos-testkit` names the reader for the address its
 publisher answers the listing at, a test's dependency the driver does not
 link.
+
+## Amendment of 2026-12-29: the one seeded generator beneath the driver (M0.517, block codeonce)
+
+The workspace's one seeded generator, `Seeded` (SplitMix64 with the
+multiply-shift reduction and Durstenfeld's shuffle; roadmap M3.186), moved
+from `atomos-cryptography`'s `random` into `atomos-syscall-process`'s,
+beside the kernel's randomness, so that every hand-written stream the
+driver and the crates that link no cryptography held -- the flakes' `Draw`,
+the statistics' and the bench's tests among them -- draws from it, as
+§5d rule 28 asks of a helper two places need. It is no randomness and
+fills no bytes; what must stay secret is still `atomos-cryptography`'s.
+The flakes' seed is hashed by `atomos-crc`'s FNV-1a, which the driver now
+links for itself: its draws are those it drew before, byte for byte.
+
+## Amendment of 2026-12-29: cargo-machete with `--with-metadata` (M0.517, block codeonce)
+
+The `deps` stage's machete job runs `cargo machete --with-metadata`, as the
+owner's settled answer Q-008 says, where the tools' paragraph above names
+it without the flag. The flag asks `cargo metadata` unlocked; the job runs
+over the index's files written out of the repository, whose locks are
+copies, and with `CARGO_NET_OFFLINE`, so that nothing in the tree is
+rewritten and nothing is fetched. Measured on 2026-12-29 at bd812b9220
+on atomos-build13 (cargo-machete 0.9.2): neither lock changed under the
+flag, online or offline; without the flag it judged no development
+dependency; with it, it named `atomos-epoch` in three build scripts'
+crates, which its ignore list now names with why, as in the crates
+before them.
+With the flag the tool asks Cargo once a crate: 218 s of the processor
+over the whole tree (lint and deps on atomos-build8, 2026-12-29), against
+23.5 s without it and stage 1's bound of 230 s for its whole tier, which
+the commit tier then passed at 250.9 s with machete over the crates a
+change touched alone. The job therefore runs in the feature and release
+tiers, over the whole tree; in the commit tier, C-DEPS-4 judges every key
+of every manifest, which finds whatever machete found on this tree and at
+921fb0daf4 and more.

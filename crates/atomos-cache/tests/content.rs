@@ -28,6 +28,7 @@ use atomos_cache::content::tree::{
 use atomos_cache::content::{BLOBS, Contents, Digest, MANIFESTS, OUTPUTS, Unkept};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_cache::usage::Usage;
+use atomos_syscall_process::random::Seeded;
 use atomos_tree_digest::{Body, Entry, Time, Tree};
 
 /// A directory of the test's own, removed when it ends.
@@ -1640,14 +1641,9 @@ fn files_of_megabytes_are_kept_and_laid_as_they_come_and_a_damaged_one_is_taken_
     big.resize(3 << 20, b'x');
     big[1 << 20..2 << 20].fill(0);
     file(&root.path().join("big"), &big, 0o644, SystemTime::now());
-    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut stream = Seeded::new(0x2545_f491_4f6c_dd1d);
     let noise: Vec<u8> = (0..(2 << 20) + 7)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state.to_le_bytes()[0]
-        })
+        .map(|_| stream.draw().to_be_bytes()[0])
         .collect();
     file(&root.path().join("noise"), &noise, 0o644, SystemTime::now());
     let tree = read(root.path());

@@ -896,10 +896,17 @@ pub fn audit(
 
 /// cargo-machete over the crates and the fuzz targets: every dependency a
 /// manifest declares, used. cargo-machete rather than cargo-udeps, which
-/// needs nightly (§2). Without `--with-metadata`: with it, the tool asks
-/// `cargo metadata` unlocked, which writes anew a lock that no longer fits
-/// its manifests while the run judges it, and cannot be told otherwise; a
-/// dependency is named by its key, as every member names it.
+/// needs nightly (§2). With `--with-metadata` (Q-008), which reads a
+/// package's name apart from the name it is imported under and judges the
+/// development dependencies too: the tool asks `cargo metadata`, which may
+/// write a lock anew, so it runs over the index's files written out of
+/// the work tree, whose locks are copies, and offline, so that a lock
+/// that no longer fits its manifests is never resolved anew from the
+/// network -- the graph's job finds such a lock, by `--frozen`. With the
+/// flag the tool asks Cargo once a crate -- 218 s of the processor over the
+/// whole tree (2026-12-29), against stage 1's bound of 230 s for its whole
+/// tier -- so it runs in the feature and release tiers, and the commit
+/// tier's C-DEPS-4 judges every key of every manifest ([`machete_planned`]).
 #[must_use]
 pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     let Exported { files, cargo } = match exported(root, cargo) {
@@ -910,13 +917,22 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     tool(
         &cargo
             .clone()
-            .arg("machete")
+            .args(["machete", "--with-metadata"])
+            .env("CARGO_NET_OFFLINE", "true")
             .arg(root.join("crates"))
             .arg(root.join("fuzz"))
             .current_dir(root),
         log,
         "cargo machete",
     )
+}
+
+/// Whether a run of `tier` plans cargo-machete: the feature and release
+/// tiers, which judge the whole tree; the commit tier's C-DEPS-4 judges
+/// what it would find (decision 0200's amendment of 2026-12-29).
+#[must_use]
+pub const fn machete_planned(tier: crate::model::Tier) -> bool {
+    !matches!(tier, crate::model::Tier::Commit)
 }
 
 /// The derived files' job, over the repository at `root`: each file
@@ -956,6 +972,17 @@ mod tests {
 
     use super::{Said, debian, last_error, metadata};
     use crate::run::Outcome;
+
+    /// Verifies: REQ-DEP-165. Technique: partition by tier. Oracle:
+    /// specification (cargo-machete runs where the whole tree is judged,
+    /// the commit tier's C-DEPS-4 judging what it would find).
+    #[test]
+    fn machete_is_planned_in_the_tiers_that_judge_the_whole_tree() {
+        use crate::model::Tier;
+        assert!(!super::machete_planned(Tier::Commit));
+        assert!(super::machete_planned(Tier::Feature));
+        assert!(super::machete_planned(Tier::Release));
+    }
 
     #[test]
     fn a_c_library_compiled_of_its_own_is_found() {

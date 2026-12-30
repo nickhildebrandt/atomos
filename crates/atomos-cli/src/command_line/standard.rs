@@ -7,7 +7,7 @@
 //! made of, the common flags -- and the checks that walk the grammar,
 //! [`super::command`], against them.
 //!
-//! Each [`Check`] says in its own definition which rules of the book it
+//! Each check says in its own definition which rules of the book it
 //! verifies, by their stable identifiers (`CLI-<n>`), and its class (decision
 //! 0279, draft, §2): positive, a property every command and argument of the
 //! grammar has, or a security invariant with its reason. Its tests prove it
@@ -485,32 +485,44 @@ impl fmt::Display for Departure {
 
 /// A grammar that breaks a check, and every departure the check must find
 /// in it, in order, each as `CLI-<n> <subject>`.
+///
+/// A seam of this crate's own tests: `pub(crate)` under their gate
+/// (CONTRIBUTING §5d rule 11).
 #[cfg(test)]
-pub type Breaker = (fn() -> Command, &'static [&'static str]);
+pub(crate) type Breaker = (fn() -> Command, &'static [&'static str]);
 
-/// One check of the grammar against the standard.
+/// One check of the grammar against the standard, which [`departures`]
+/// runs: the crate's own. What it finds is all [`departures`] reads; its
+/// trace, class, statement and breakers are its tests' alone, and so under
+/// their gate.
 #[derive(Debug, Clone, Copy)]
-pub struct Check {
+pub(crate) struct Check {
     /// The rules it verifies, by their identifiers in the book: its trace
     /// (`Verifies:`, decision 0259).
-    pub verifies: &'static [&'static str],
+    #[cfg(test)]
+    pub(crate) verifies: &'static [&'static str],
     /// Its class.
-    pub class: Class,
+    #[cfg(test)]
+    pub(crate) class: Class,
     /// What it states of the grammar, as a sentence.
-    pub statement: &'static str,
+    #[cfg(test)]
+    pub(crate) statement: &'static str,
     /// Every departure it finds in a grammar.
-    pub found: fn(&Command) -> Vec<Departure>,
+    pub(crate) found: fn(&Command) -> Vec<Departure>,
     /// The grammars that break it, each with every departure it must find
     /// there, in order; together they break every rule it holds.
     #[cfg(test)]
-    pub breakers: &'static [Breaker],
+    pub(crate) breakers: &'static [Breaker],
 }
 
 /// Every check of the grammar, in the order of the rules they hold.
-pub const CHECKS: &[Check] = &[
+pub(crate) const CHECKS: &[Check] = &[
     Check {
+        #[cfg(test)]
         verifies: &["CLI-001"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "a command is `atomos <verb>` or `atomos <noun> <verb>`, nothing deeper",
         found: deeper_than_two,
         #[cfg(test)]
@@ -520,8 +532,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-002", "CLI-003", "CLI-010"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "every top-level verb, noun and verb is a word of the book's closed lists",
         found: outside_the_lists,
         #[cfg(test)]
@@ -535,8 +550,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-004"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "every name of a command and every long name is whole words of the book's \
                 vocabulary joined by single hyphens",
         found: misnamed,
@@ -553,8 +571,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-006"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "a command or an option is hidden exactly where its command is not for people, \
                 named `__`",
         found: hidden_outside_internal_commands,
@@ -569,8 +590,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-014"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "inverse verbs pair as `add`/`remove` and `rotate`/`retire`",
         found: unpaired,
         #[cfg(test)]
@@ -580,8 +604,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-020", "CLI-021", "CLI-022"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "a positional is the verb's object, named for its kind; one, or two as the \
                 book's ordered pair, none hidden; the project is no positional and no value \
                 but `--project`'s",
@@ -600,11 +627,14 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-030"],
+        #[cfg(test)]
         class: Class::Security(
             "a value on the command line is read by every user of the machine from \
              `/proc/<pid>/cmdline` and kept in the shell's history",
         ),
+        #[cfg(test)]
         statement: "a flag whose name names a secret and that takes a value names the secret's file",
         found: secrets_as_values,
         #[cfg(test)]
@@ -614,8 +644,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-035", "CLI-036"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "a long name means one thing: the same short name, value, help and action \
                 wherever it is, the common table's where it is one of them, and only the \
                 table's short names",
@@ -632,8 +665,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-037"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "a flag is a switch or takes values: never a count, never a switch that unsets",
         found: counted_or_unsetting,
         #[cfg(test)]
@@ -643,8 +679,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-038"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "`-v/--verbose`, `-y/--yes[=<NAME>]` and `--json` are given once, at the top, \
                 for every command, and nothing else is global, anywhere",
         found: globals_off_the_table,
@@ -665,8 +704,11 @@ pub const CHECKS: &[Check] = &[
         ],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-060"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "every command whose verb changes state, or is no verb of the book's, takes \
                 `-n/--dry-run`",
         found: changing_without_rehearsal,
@@ -677,8 +719,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-070"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "every command says what it does in one line of at most 72 columns, capitalised, \
                 with no full stop, and every argument has help",
         found: unhelpful,
@@ -695,8 +740,11 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
+        #[cfg(test)]
         verifies: &["CLI-082"],
+        #[cfg(test)]
         class: Class::Positive,
+        #[cfg(test)]
         statement: "a command and a flag have no alias, and a command is named whole: no prefix of \
                 a command's name taken for it -- a long name's prefix is GNU's, and the reader of \
                 atomos-arguments holds it once atomos is read by it (M3.220)",

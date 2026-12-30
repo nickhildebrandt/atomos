@@ -48,9 +48,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::random::Seeded;
 use atomos_error::said;
 use atomos_statistics::{Level, Sample};
+use atomos_syscall_process::random::Seeded;
 use atomos_testd::wayland_log::{Frames, Message};
 
 /// What begins every line the subcommand says, so that the harness finds
