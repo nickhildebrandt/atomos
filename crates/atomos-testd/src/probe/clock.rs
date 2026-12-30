@@ -1409,7 +1409,7 @@ mod tests {
             (0, 0),
             (time_server, key_exchange),
             || {
-                let mut asked = ASKED.lock().expect("counted");
+                let mut asked = Mutex::lock(&ASKED).expect("counted");
                 *asked += 1;
                 if *asked == 1 {
                     Err("no account".to_owned())
@@ -1434,7 +1434,7 @@ mod tests {
         assert_eq!(&answer[24..32], b"transmit", "the first left unanswered");
         assert_eq!(length, 48);
         assert_eq!(
-            *ASKED.lock().expect("counted"),
+            *Mutex::lock(&ASKED).expect("counted"),
             2,
             "the clock asked for each"
         );

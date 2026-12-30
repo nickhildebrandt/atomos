@@ -579,12 +579,49 @@ fn starting(files: &[(&'static str, &'static str)], start: &str) -> Vec<String> 
 }
 
 /// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A row's path is read by its words alone: its crate's first, its
+/// function's last, and the module's, the type's or the trait's that
+/// holds the function before it, whose case says whether a value can
+/// call it.
+#[test]
+fn a_row_s_path_is_read_by_its_crate_its_holder_and_its_function() {
+    let (table, unread) = read(
+        "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\n\
+         method\tstd::net::TcpListener::accept\t-\teverywhere\ta type's\n\
+         method\tlibc::system\t-\twhere-depended\ta module's\n\
+         method\tgio::prelude::FileExt::read\t-\twhere-depended\ta trait's\n",
+    );
+    assert_eq!(unread, []);
+    let read: Vec<_> = table
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.crate_word(),
+                row.holder(),
+                row.function(),
+                row.is_free(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("std", "TcpListener", "accept", false),
+            ("libc", "libc", "system", true),
+            ("gio", "FileExt", "read", false),
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
 /// A lift of `clippy::disallowed_methods` covers the functions the table
-/// grants its file and no other, in the whole item it stands in: each
-/// other function a path inside names is found where it is named,
-/// however the lift is written -- on the file, the item, a statement or
-/// an arm, under `cfg_attr` -- and an item that lifts nothing is
-/// Clippy's; a file no syntax tree can be read from is said.
+/// grants its file and no other, in all it stands on: each other
+/// function a path inside names is found where it is named, however the
+/// lift is written -- on the file, an item, a statement, an expression,
+/// an arm or a field's value, under `cfg_attr`, by a macro's tokens --
+/// and what no lift stands on is Clippy's; a file no syntax tree can be
+/// read from is said.
 #[test]
 fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
     let (table, unread) = read(STARTING_TABLE);
@@ -618,8 +655,9 @@ fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
         ),
         [format!("{LAUNCHER}:5:13")]
     );
-    // A statement's lift under cfg_attr lifts its function, an arm's
-    // its function; a function that lifts nothing is Clippy's, and so is
+    // A statement's lift under cfg_attr lifts that statement, an arm's
+    // that arm, as Clippy reads them: a path beside either is Clippy's
+    // to refuse, as one in a function that lifts nothing is, and one in
     // a trait's default method beside one that lifts.
     assert_eq!(
         starting(
@@ -629,11 +667,24 @@ fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
             )],
             "names"
         ),
+        [format!("{LAUNCHER}:11:14"), format!("{LAUNCHER}:20:17")]
+    );
+    // Inside a lifted statement, an expression, a field's value or a
+    // macro's tokens -- a lift the tokens write lifts the statement
+    // that holds the macro --, a path is judged.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "fn f() {\n    #[expect(clippy::disallowed_methods, reason = \"x\")]\n    let _ = (atomos_syscall::spawn::pidfd_spawn, libc::system);\n    let _ = libc::system;\n    #[expect(clippy::disallowed_methods, reason = \"y\")]\n    S { started: libc::system };\n    S {\n        #[expect(clippy::disallowed_methods, reason = \"z\")]\n        started: libc::system,\n        other: libc::system,\n    };\n    m!(#[expect(clippy::disallowed_methods, reason = \"w\")] libc::system);\n}\n"
+            )],
+            "names"
+        ),
         [
-            format!("{LAUNCHER}:5:13"),
-            format!("{LAUNCHER}:8:13"),
-            format!("{LAUNCHER}:11:14"),
-            format!("{LAUNCHER}:20:17")
+            format!("{LAUNCHER}:3:50"),
+            format!("{LAUNCHER}:6:18"),
+            format!("{LAUNCHER}:9:18"),
+            format!("{LAUNCHER}:12:60")
         ]
     );
     // A module named by `self` in a group; a file that lexes and is no

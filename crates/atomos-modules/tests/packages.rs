@@ -63,16 +63,13 @@ impl Sandbox for Producing {
         // Appended rather than replaced: a build asks more than once, because
         // the firewall installs what it needs whatever the configuration
         // says.
-        self.asked
-            .lock()
+        Mutex::lock(&self.asked)
             .expect("nothing else holds it")
             .extend(commands.iter().cloned());
-        self.environment
-            .lock()
+        Mutex::lock(&self.environment)
             .expect("nothing else holds it")
             .clone_from(environment);
-        self.policies
-            .lock()
+        Mutex::lock(&self.policies)
             .expect("nothing else holds it")
             .push(image.entry(POLICY).and_then(|entry| match &entry.content {
                 Content::File(bytes) => Some((bytes.clone(), entry.mode)),

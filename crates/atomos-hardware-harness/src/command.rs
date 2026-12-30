@@ -438,7 +438,10 @@ pub fn asked(invocation: &Invocation) -> Option<Asked> {
 )]
 #[must_use]
 pub fn run(invocation: &Invocation) -> u8 {
-    let (output, errors) = (&mut std::io::stdout().lock(), &mut std::io::stderr());
+    let (output, errors) = (
+        &mut std::io::Stdout::lock(&std::io::stdout()),
+        &mut std::io::stderr(),
+    );
     match asked(invocation) {
         Some(Asked::Script { settings }) => scripted(&settings, output, errors),
         Some(Asked::List) => listed(output, errors),

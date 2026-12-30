@@ -347,7 +347,7 @@ fn scripted(
     let listener = UnixListener::bind(place.path().join("native"))
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     let server = std::thread::spawn(move || {
-        let Ok((mut stream, _)) = listener.accept() else {
+        let Ok((mut stream, _)) = UnixListener::accept(&listener) else {
             return;
         };
         loop {
@@ -475,7 +475,7 @@ fn resetting() -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
     let listener = UnixListener::bind(place.path().join("native"))
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     let server = std::thread::spawn(move || {
-        if let Ok((mut stream, _)) = listener.accept() {
+        if let Ok((mut stream, _)) = UnixListener::accept(&listener) {
             let _ = stream.read_exact(&mut [0; DESCRIPTOR]);
         }
     });

@@ -91,7 +91,7 @@ fn a_process_at_its_bound_is_refused_while_another_process_is_served() {
     let mut handle = display.handle();
     let mut refused = Vec::new();
     for index in 0..=quota::CONNECTIONS_PER_PROCESS {
-        let (stream, _address) = listener.accept().expect("its connection, waiting");
+        let (stream, _address) = UnixListener::accept(&listener).expect("its connection, waiting");
         match clients.insert(&mut handle, stream, Arc::new(ClientAccess::public())) {
             Ok(_) => assert!(index < quota::CONNECTIONS_PER_PROCESS, "{index} served"),
             Err(Unserved::Refused(why)) => refused.push((index, why)),

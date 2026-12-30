@@ -401,7 +401,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(socket.parent().expect("a parent")).expect("laid out");
         let listener = UnixListener::bind(&socket).expect("bound");
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
+            let (stream, _) = UnixListener::accept(&listener).expect("connected");
             let mut connection =
                 PeerConnection::accept(OwnedFd::from(stream), Guid::new([3; 16]), ANSWER)
                     .expect("accepted");

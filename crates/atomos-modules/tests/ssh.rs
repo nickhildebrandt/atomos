@@ -51,7 +51,7 @@ impl Sandbox for OpensshPackaging {
     )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
-        let mut asked = self.asked.lock().expect("nothing else holds it");
+        let mut asked = Mutex::lock(&self.asked).expect("nothing else holds it");
         let handed = common::sandboxes::handed(commands);
         let installing_ssh = handed.iter().any(|name| name == "openssh-server");
         asked.extend(handed);

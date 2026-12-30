@@ -1346,15 +1346,21 @@ const FLOOD_TEST: &str = "a_client_that_never_stops_writing_is_disconnected_and_
 /// the request costs the client, so the socket never runs empty. None is
 /// ever answered. Its process said first; written until the compositor
 /// closes the connection, which the write's `EPIPE` or `ECONNRESET` says.
-#[expect(clippy::disallowed_methods, reason = "the test's output: no state")]
 fn flooding_child() -> bool {
     let Some(socket) = std::env::var_os(FLOODING) else {
         return false;
     };
     // The output opened anew by its name, as a program the test runs
-    // writes to it: past libtest's capture.
+    // writes to it: past libtest's capture. The parent hands it a pipe,
+    // where appending says nothing; written alone, and only to a pipe, so
+    // that the write can never land over a file.
+    let output = std::fs::metadata("/dev/stdout").expect("the output's kind");
+    assert!(
+        std::os::unix::fs::FileTypeExt::is_fifo(&output.file_type()),
+        "the flooding child's output is no pipe: it writes only to the pipe its parent hands it"
+    );
     std::fs::OpenOptions::new()
-        .append(true)
+        .write(true)
         .open("/dev/stdout")
         .and_then(|mut said| {
             said.write_all(format!("flooding process {}\n", std::process::id()).as_bytes())

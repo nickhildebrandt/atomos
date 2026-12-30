@@ -181,7 +181,11 @@ fn the_machine() -> Machine {
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn out_of_reach(arguments: &[String]) -> Result<(), String> {
-    told(arguments, &the_machine(), std::io::stdout().lock())
+    told(
+        arguments,
+        &the_machine(),
+        std::io::Stdout::lock(&std::io::stdout()),
+    )
 }
 
 /// [`out_of_reach`], of `machine`, what was found written to `out`.
@@ -536,7 +540,11 @@ fn read(path: &str) -> Result<String, String> {
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn reached(arguments: &[String]) -> Result<(), String> {
-    reached_under(arguments, Path::new("/proc"), std::io::stdout().lock())
+    reached_under(
+        arguments,
+        Path::new("/proc"),
+        std::io::Stdout::lock(&std::io::stdout()),
+    )
 }
 
 /// [`reached`], each process's root found under `proc`, what was found

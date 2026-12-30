@@ -459,8 +459,7 @@ fn script(part: Part) -> ExitCode {
     use std::io::{BufRead as _, Write as _};
     let answered = || {
         let mut answer = String::new();
-        std::io::stdin()
-            .lock()
+        std::io::Stdin::lock(&std::io::stdin())
             .read_line(&mut answer)
             .expect("the answer read");
     };

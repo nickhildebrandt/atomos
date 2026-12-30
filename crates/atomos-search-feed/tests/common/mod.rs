@@ -39,7 +39,7 @@ pub(crate) fn service(
     let path = directory.join("feed");
     let listener = UnixListener::bind(&path).expect("listening");
     let served = std::thread::spawn(move || {
-        let (connection, _) = listener.accept().expect("a connection");
+        let (connection, _) = UnixListener::accept(&listener).expect("a connection");
         serve(connection, move || mounts, Scope::Directory)
     });
     (path, served)

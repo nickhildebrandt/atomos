@@ -225,7 +225,7 @@ fn a_steerer_that_is_not_there_or_silent_or_gone_is_said_so() {
         scope.spawn(|| {
             let mut request = [0_u8; 32];
             recv(&accepted, &mut request, RecvFlags::empty()).expect("read");
-            atomos_syscall::net::send(&accepted, &Reply::Applied(MOMENT).written())
+            atomos_syscall::net::send(&accepted, &Reply::written(Reply::Applied(MOMENT)))
                 .expect("answered");
         });
         assert_eq!(steered.ask(Request::Release).expect("answered"), MOMENT);
@@ -300,7 +300,7 @@ fn a_connection_s_first_request_waits_for_the_steerer_s_start_too() {
             let accepted = accept(&listener).expect("accepted");
             let mut request = [0_u8; 32];
             recv(&accepted, &mut request, RecvFlags::empty()).expect("read");
-            atomos_syscall::net::send(&accepted, &Reply::Applied(MOMENT).written())
+            atomos_syscall::net::send(&accepted, &Reply::written(Reply::Applied(MOMENT)))
                 .expect("answered");
         });
         assert_eq!(

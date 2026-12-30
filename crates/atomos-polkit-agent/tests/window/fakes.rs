@@ -520,7 +520,7 @@ impl Helper {
         let heard: Arc<Mutex<Vec<Heard>>> = Arc::default();
         let kept = heard.clone();
         std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
+            for stream in UnixListener::incoming(&listener).flatten() {
                 let heard = kept.clone();
                 std::thread::spawn(move || converse(&stream, script, &heard));
             }

@@ -568,7 +568,7 @@ fn engine_accepted(directory: &std::path::Path, started: Started) -> (UnixStream
         .stderr(Stdio::piped())
         .spawn()
         .expect("the engine started");
-    let (stream, _) = listener.accept().expect("its connection");
+    let (stream, _) = UnixListener::accept(&listener).expect("its connection");
     (stream, child)
 }
 
@@ -1277,7 +1277,7 @@ fn the_engine_s_list_is_its_trace() {
         environment: &environment,
     })
     .expect("the engine traced");
-    let (stream, _) = listener.accept().expect("its connection");
+    let (stream, _) = UnixListener::accept(&listener).expect("its connection");
     let mut connection = Connection::new(stream, 64 * 1024, Descriptors::Refused);
     connection.send(
         &serve_call(&name("a0"), &[Slot::Neighbours]).json(),

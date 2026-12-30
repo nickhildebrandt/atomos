@@ -186,7 +186,7 @@ fn a_truncated_answer_is_asked_again_over_tcp() {
             socket
                 .send_to(&answer(asked, [0x83, 0x80], &[]), from)
                 .expect("truncated");
-            let (mut stream, _) = listener.accept().expect("a connection");
+            let (mut stream, _) = TcpListener::accept(&listener).expect("a connection");
             let mut size = [0_u8; 2];
             stream.read_exact(&mut size).expect("its length");
             let mut again = vec![0_u8; usize::from(u16::from_be_bytes(size))];
