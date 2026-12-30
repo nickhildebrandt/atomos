@@ -16,10 +16,11 @@ use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::Clock;
 use atomos_time::program::{self, Context, Directory, Keeper, Retained};
 use atomos_time::serve::Journal;
+use atomos_time::vouched::InTheTpm;
 
 /// How it is called.
 const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | trusted \
-                     | check [FILE] | serve [RECORD] \
+                     | vouched [forget] | check [FILE] | serve [RECORD] \
                      | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
 
 /// Where the machine's ID is, which journald names the directory of this
@@ -56,13 +57,27 @@ fn main() -> ExitCode {
             Ok(seconds) => program::wait_on_the_machine(Duration::from_secs(seconds), journal),
             Err(_) => usage(),
         },
-        // systemd's socket, handed as the standard input.
+        // systemd's socket, handed as the standard input; the TPM's record
+        // of the time the machine vouches for, through the kernel's
+        // resource manager.
         ["steer"] => program::steer_handed(
             &context,
             std::io::stdin().as_fd().try_clone_to_owned(),
-            Clock,
+            (
+                Clock,
+                Box::new(InTheTpm(atomos_cryptography::tpm::Device::Kernel)),
+            ),
             journal,
         ),
+        [program::VOUCHED, words @ ..] => match program::forgetting(words) {
+            Some(forget) => program::vouched(
+                &mut InTheTpm(atomos_cryptography::tpm::Device::Kernel),
+                forget,
+                &mut std::io::stdout(),
+                journal,
+            ),
+            None => usage(),
+        },
         [program::RETAIN_JOURNAL, days, keeper, directories @ ..] if !directories.is_empty() => {
             // A day at least: none would remove every file of the journal.
             match (days.parse::<NonZeroU32>(), Keeper::named(keeper)) {

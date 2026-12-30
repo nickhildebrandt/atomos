@@ -2716,7 +2716,7 @@ pub(crate) mod tests {
                 .agreed_at_once(HIGHEST, &format!("blocking {blocking}"));
             }
             let dates = Dates {
-                epoch: 0,
+                floor: 0,
                 unsynchronised: false,
             };
             let site = Exceptions::of(&[DeclaredException {

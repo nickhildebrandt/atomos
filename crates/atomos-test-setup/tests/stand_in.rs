@@ -704,6 +704,7 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         (NvIndex::Proven, &policy[..], Held::Written(3)),
         (NvIndex::LedgerAnchor, &[][..], Held::Unwritten),
         (NvIndex::AnchorBegun, &[][..], Held::Unwritten),
+        (NvIndex::Vouched, &[][..], Held::Unwritten),
     ] {
         assert_eq!(
             atomos_tpm::nv::held(&mut opened, &parent, index, policy).expect("read"),

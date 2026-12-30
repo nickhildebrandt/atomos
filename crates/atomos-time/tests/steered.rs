@@ -103,7 +103,7 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
             matches!(
                 error,
                 Error::Refused {
-                    source: Refusal::BeforeTheEpoch,
+                    source: Refusal::BeforeTheFloor,
                     ..
                 }
             ),

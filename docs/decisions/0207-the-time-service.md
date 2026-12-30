@@ -62,7 +62,18 @@ boot and failed a version's trial -- and acts when the network comes: it
 hears the kernel's announcements of its routes over netlink, and a route
 made has every server waiting after a failed key exchange asked again
 without its wait -- 4 s after its last exchange began at the latest --,
-its waits started over. Written in *A network that comes late*. ·
+its waits started over. Written in *A network that comes late*.
+**Amended 2026-12-29** (roadmap M5.179, the block clockfloor; the
+coordinator's ruling of 2026-12-23 on the brief clockfloor, after
+timeservice's fix round 2): **the floor of an unset clock is the latest
+time the machine vouches for** -- the later of the image's date and the
+time its clock read once the quorum set it, kept in a TPM NV index beside
+the minimum version, `NvIndex::Vouched` ([decision
+0094](0094-one-state-model.md)'s table) -- for every step and raise and for
+the certificates judged before the clock is set alike. Kept by the steerer,
+the one process of the service given the TPM; never on a pool, as the clock
+never waits for one ([decision 0094](0094-one-state-model.md)). Written in
+*The floor the machine vouches for*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -106,7 +117,9 @@ nothing else, has no network (`PrivateNetwork=yes`, `AF_UNIX` alone) and
 holds every request to its bounds before the kernel sees it
 (`atomos_time::steering`):
 
-- no step lands before the image's date (Q-244);
+- no step lands before the image's date (Q-244) -- nor, amended
+  2026-12-29, before the latest time the machine vouches for, where that
+  is later (*The floor the machine vouches for*);
 - no step lands after the image's horizon, 1827 days after its date --
   the longest five years are, two leap days among them, and the longest a
   Debian release is supported after its release, three years of security
@@ -462,7 +475,11 @@ bound a step is held to while the clock is not set: the last
 authenticated time, kept where the machine has a pool, only raises the
 clock as the time service starts, and bounds no step (*The clock at
 start*), and a floor kept beside the minimum version in the TPM is briefed
-on its own. So:
+on its own. (*Amended 2026-12-29:* that floor is built -- *The floor the
+machine vouches for* -- and "the image's date" in the three items below
+reads "the latest time the machine vouches for", which is the image's
+date only on a machine whose clock no quorum set since its TPM was laid,
+or whose record was forgotten.) So:
 
 - *Two keys, any project.* Someone who holds the private keys of two
   independent operators' NTS certificates that ended after the image's
@@ -831,6 +848,128 @@ that reaches fewer than two operators and no hypervisor's clock stays
 there until one answers -- the price already stated for a clock that runs
 ahead.
 
+## The floor the machine vouches for (amended 2026-12-29)
+
+**Why.** The image's date alone is a floor as old as the image. Whoever
+holds the key of one time operator's certificate that ended after that
+date -- a key the operator retired -- can step back the clock of a machine
+whose clock is not set, to a time that certificate was still valid at,
+where the other operators are out of reach (*What is left*, the first two
+items). Every time the machine's own clock was right at, once a quorum set
+it, lies after every certificate's end the machine saw then: it is a floor
+nothing the machine was told since can be below.
+
+**Where it is kept.** In the TPM, beside the minimum version: the ordinary
+NV index `NvIndex::Vouched`, eight bytes, whole seconds since 1970,
+written and read by its own empty authorization, no dictionary-attack
+lockout, not orderly ([decision 0094](0094-one-state-model.md)'s table, as
+amended the same day). Laid by atomos Setup with every index and never
+written there; nothing at run time defines it. Not on a pool: the clock
+never waits for one (decision 0094; *The clock at start*), and a pool's copy
+put back would lower it. Not under PCR 7's policy, as the record of the
+last version proven is: a time set ahead must be lowered on the machine
+itself, and a firmware's `dbx` update would leave the record unwritable.
+
+**Who reads and writes it.** The steerer alone (`atomos_time::vouched`),
+which holds the clock's bounds -- the one process of the service given the
+TPM, in its role `TpmRole::ClockFloor` ([decision
+0065](0065-the-signed-pcr-policy.md), amended the same day), so that the
+process that talks to the network reaches none:
+
+- **As it starts**, it reads the record and takes the floor -- the later of
+  the image's date and the time the record holds -- for every step and
+  raise. A record it cannot read (no TPM, none there, another's, a TPM that
+  refuses) is said, the image's date alone holds that boot, and nothing is
+  written into it; a time past the image's horizon -- damaged, or kept by
+  a later image -- is said and not taken, and nothing written over it.
+- **On the synchronising process's word** (`Request::Vouch`), asked once
+  the clock has stayed synchronised by the quorum and the kernel alike an
+  hour without a break, and hourly while it stays so (*The hour held*): the
+  steerer writes the time its own clock reads -- never one it is handed --
+  where the clock is set since the boot and the kernel marks it
+  synchronised, the time lies within the bounds, and a day has passed
+  since the time the record holds or since the last write it tried.
+- **To whoever asks** (`Request::Floor`): the synchronising process asks it
+  as it starts, where it finds the clock not set already, and judges
+  certificates by it while the clock is not set
+  (`Dates::floor`), where it judged them by the image's date; and raises a
+  clock behind it to it, as it raises one to the time saved -- to the later
+  of the two, in the boot's one raise (*The clock at start*) -- so that an
+  unset clock never reads before a time the machine itself saw, as PID 1
+  starts none before the image's date.
+
+**The wear, over ten years.** Every write raises the record by a day at
+least, and no write takes it past the horizon of the image that runs: over
+ten years the newest image's horizon lies those ten years and the five of
+an image's life at most beyond the record's first time, some 5,500 days,
+and so some 5,500 writes of the eight bytes at the very worst -- however
+often the machine starts and however far ahead a clock is driven (below).
+A clock that keeps the true time writes 3,653 at the most, as many as the
+minimum's counter counts in that time (decision 0078's table, some 3,650
+by 2036). Each time the record is forgotten begins the count anew. A TPM
+that limits its rate of NV writes answers so (`TPM_RC_NV_RATE`), which is
+said and tried again a day later.
+
+**The hour held.** The synchronising process asks the steerer to keep the
+time only once the clock has stayed synchronised an hour without a break
+-- `VOUCH_ASKED_EVERY`, as the end of each of its rounds sees it; a round
+that finds it not synchronised begins the hour anew. A first write within
+seconds of the first synchronised round would keep, until root forgets
+it, a time ahead the quorum set by a fault it corrects minutes later: one
+operator's servers that answer before the other's, a source that falls
+out of the quorum at its next poll, the kernel's mark lost as the error
+the steerer reports grows past a second. The cost: the first time a boot
+keeps is an hour later than the clock was first set, and the floor so an
+hour less fresh at most where the clock stays synchronised; a machine
+whose clock never stays synchronised an hour at a time -- one started for
+minutes, on a network that comes and goes -- keeps nothing, and its floor
+stays where it was, the image's date at the worst. The hour does not hold
+off a fault that lasts it, nor a synchronising process taken over
+(below), which says what the kernel's mark is.
+
+**A time ahead, by an operator's fault.** Two operators that agree on a
+wrong time ahead -- or one, where the project names one -- set the clock
+ahead, and the steerer keeps it. Every later boot raises an unset clock
+to that floor and refuses each step to the true time below it, saying at
+each refusal what the floor is and how it is lowered -- or, where the
+floor lies past the end of the servers' certificates, finds every
+certificate ended and asks no step at all, each key exchange said
+refused; the steerer's entry at every start names the floor and that the
+TPM keeps it, and its remedy how it is lowered. The clock stays unset, as
+one set far ahead on a machine that reaches fewer than two operators stays
+(*What is left*), and the claim that it is synchronised fails.
+Nothing lowers it by itself (detect and warn, never self-repair). **Root on
+the machine lowers it**: `atomos-time vouched forget` writes nought into
+the record, so that the image's date alone bounds the clock from the next
+boot on, and the first clock the quorum sets then is kept anew;
+`atomos-time vouched` prints what it holds. Whoever may open the TPM's
+resource manager -- root, and the group `tss` -- can write it as well, and
+another system the firmware starts can, as every index of atomos's while
+the owner's authorization is empty: lowered, the floor is the image's date
+again; raised, it is said at every refused step. An administrator's way to
+lower it from afar is the remote administration's -- an act of the
+Management Server's catalogue (decision 0096's rights; roadmap M17.32) --
+not built.
+
+**A synchronising process taken over.** The steerer keeps only the time
+its own clock reads, but in the boot that set it the synchronising process
+chose that time: within the image's dates, one step a boot, and then the
+mark the kernel holds. A process taken over by whoever answers it can so
+step an unset clock to just below the image's horizon, mark it, and have
+the steerer keep it -- a fault a restart undid before this floor, and which
+now stays, said at every start, until root forgets it. The price is
+stated, not closed: no bound the steerer could hold the kept time to --
+the real-time clock's reading as it started, the time since -- survives a
+dead battery without keeping the floor at the image's date, which is the
+attack this floor is for.
+
+**What it does not cover.** A machine whose clock no quorum set since its
+TPM was laid, or whose record was forgotten, has the image's date alone. A
+key whose certificate ended after the last time the machine vouched for --
+at most a day and an hour before the machine last ran synchronised, where
+its clock had stayed so an hour without a break -- keeps what *What is
+left* says.
+
 ## Alternatives
 
 - **Keep chrony.** One process with the network and `CAP_SYS_TIME`, GnuTLS
@@ -873,6 +1012,16 @@ ahead.
 - **The steerer keeping the saved time.** It would give the process that
   holds `CAP_SYS_TIME`, a user of the moment, a place on the disk, and the
   file nothing the synchroniser does not already decide.
+- **The synchronising process keeping the time vouched for in the TPM**
+  (amended 2026-12-29). It decides when the quorum holds, but it parses
+  what the internet sends: given `/dev/tpmrm0`, a process taken over could
+  count the minimum version's counter ahead, which no start of the
+  machine's versions then passes. The steerer, which takes one fixed-size
+  request and reads the clock itself, is given the TPM instead.
+- **The time vouched for in a file on the pool** (the first logic of
+  2026-12-23, `/var/lib/atomos-time/synchronised`). The clock never waits
+  for a pool, so a pool imported late leaves the floor unread at the boot
+  it matters for, and an older copy of the pool put back lowers it.
 - **Each server of no known operator always a voice of its own** (the
   third cut). Beside known operators, three routers of one site that are
   wrong together outvote two operators that agree, and two addresses of

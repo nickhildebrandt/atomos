@@ -30,7 +30,7 @@ fn agreed(client: &NtsClient, host: &str) -> Result<String, String> {
     let socket =
         TcpStream::connect_timeout(&address, WITHIN).map_err(|error| atomos_error::said(&error))?;
     let dates = Dates {
-        epoch: 0,
+        floor: 0,
         unsynchronised: false,
     };
     let (stream, _) = client
