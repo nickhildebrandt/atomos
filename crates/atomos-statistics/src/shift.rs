@@ -43,6 +43,7 @@
 //! shown nor ruled out, is `undecided` -- never `same`, which it would be
 //! read as.
 
+use crate::sample::NORMAL_CONSISTENCY;
 use crate::{Level, Refused, Sample};
 
 /// The comparison of a candidate's times with the release before's.
@@ -108,7 +109,109 @@ impl Shift {
             Verdict::Undecided
         }
     }
+
+    /// The verdict against `least` by `criterion`: [`Self::verdict`] for
+    /// [`Criterion::Interval`]. For [`Criterion::Estimate`], slower where the
+    /// factor is above `1 + least` and the low bound above 1, faster where
+    /// the factor is below `1 / (1 + least)` and the high bound below 1;
+    /// else the same where the interval ends within `1 + least`, which rules
+    /// a slowdown of that size out, or where its half-width in the logarithm
+    /// is within `ln(1 + least)` -- so that an estimate beyond the least
+    /// change has its interval, about as wide either side of it, beyond no
+    /// change, and the verdict is the estimate's; and undecided where a
+    /// wider interval reaches past the least change, as a slowdown of that
+    /// size could hide in its noise. Where the estimate lies is no part of
+    /// the width's test, so that a true shift below the least change is
+    /// decided as surely as none.
+    #[must_use]
+    pub fn judged(&self, least: f64, criterion: Criterion) -> Verdict {
+        let bound = 1.0 + least;
+        match criterion {
+            Criterion::Interval => self.verdict(least),
+            Criterion::Estimate if self.factor > bound && self.low > 1.0 => Verdict::Slower,
+            Criterion::Estimate if self.factor < 1.0 / bound && self.high < 1.0 => Verdict::Faster,
+            Criterion::Estimate if self.high <= bound || self.half_width() <= bound.ln() => {
+                Verdict::Same
+            }
+            Criterion::Estimate => Verdict::Undecided,
+        }
+    }
+
+    /// The runs a version a comparison judged by [`Criterion::Estimate`]
+    /// would need to decide against `least`, from `rounds` a version taken:
+    /// none where it is decided. A sample size re-estimated from the first
+    /// rounds' own noise, after Stein's two stages (Stein, 1945): the first
+    /// stage's interval measures the spread, and the rounds are sized from it
+    /// alone, never from where the estimate fell. The interval's half-width
+    /// `h` shrinks as one over the square root of the runs, so `rounds`
+    /// become `rounds (h / (POWER_SHARE ln(1 + least)))^2`: the classical
+    /// sample size for a two-sided test at 5 % to tell a shift of `least`
+    /// from none with a power of 80 % ([`POWER_SHARE`]), whose half-width
+    /// leaves room within the least change for the noise of the width
+    /// itself. Rounded up to an even count, so that each version goes first
+    /// as often; always more than twice `rounds`, as an undecided half-width
+    /// is beyond `ln(1 + least)` and `(1 / POWER_SHARE)^2` is above two.
+    #[must_use]
+    pub fn rounds_to_resolve(&self, least: f64, rounds: usize) -> Option<usize> {
+        if self.judged(least, Criterion::Estimate) != Verdict::Undecided {
+            return None;
+        }
+        let room = POWER_SHARE * (1.0 + least).ln();
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count of runs, below a thousand, exact in f64"
+        )]
+        let wanted = (rounds as f64) * (self.half_width() / room).powi(2);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a positive count of runs, rounded up and held to a billion before it is made \
+                      a count"
+        )]
+        let wanted = wanted.ceil().min(1e9) as usize;
+        Some(wanted.next_multiple_of(2))
+    }
+
+    /// The interval's half-width in the logarithm.
+    fn half_width(&self) -> f64 {
+        (self.high.ln() - self.low.ln()) / 2.0
+    }
 }
+
+/// How a shift is judged against the least change that counts: the two
+/// criteria of the table of budgets' A/B regressions (decision 0279,
+/// section 4), each with the confidence of its interval.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Criterion {
+    /// Processor time's (measurement 0191): slower only where the whole
+    /// interval, at 99 %, lies beyond the least change ([`Shift::verdict`]).
+    Interval,
+    /// Wall time's (decision 0279, question 12.1, decided 2026-12-22):
+    /// slower where the estimate lies beyond the least change and the
+    /// interval, at 95 %, beyond no change at all -- a slowdown both large
+    /// enough to matter and told from noise.
+    Estimate,
+}
+
+impl Criterion {
+    /// The confidence its interval is asked at.
+    #[must_use]
+    pub fn confidence(self) -> Level {
+        match self {
+            Self::Interval => Level::percent::<99>(),
+            Self::Estimate => Level::percent::<95>(),
+        }
+    }
+}
+
+/// The share of the least change a second stage's interval is brought to
+/// in half-width: `z(0.975) / (z(0.975) + z(0.80))`, 1.960 / (1.960 +
+/// 0.842). At that width the runs are the classical sample size of a
+/// two-sided test at 5 % with a power of 80 % (Cohen's convention) to tell
+/// a shift of the least change from none, since `n = 2 (z(0.975) +
+/// z(0.80))^2 s^2 / d^2` makes the half-width `z(0.975) s sqrt(2 / n)`
+/// that share of `d`.
+pub const POWER_SHARE: f64 = 0.699_6;
 
 /// The comparison of two groups of counts on their own scale, not their
 /// logarithm's: for counts that are often nought -- frames dropped --
@@ -156,17 +259,7 @@ pub fn differed(before: &[f64], candidate: &[f64], confidence: Level) -> Option<
 /// [`Refused::NotPositive`] naming the first such time of the two read
 /// one after the other, `before`'s first.
 pub fn compared(before: &[f64], candidate: &[f64], confidence: Level) -> Result<Shift, Refused> {
-    if before.is_empty() || candidate.is_empty() {
-        return Err(Refused::Empty);
-    }
-    for (index, time) in before.iter().chain(candidate).enumerate() {
-        if !time.is_finite() {
-            return Err(Refused::NotFinite { index });
-        }
-        if *time <= 0.0 {
-            return Err(Refused::NotPositive { index });
-        }
-    }
+    times(before, candidate)?;
     let differences: Vec<f64> = candidate
         .iter()
         .flat_map(|later| before.iter().map(move |earlier| later.ln() - earlier.ln()))
@@ -181,6 +274,46 @@ pub fn compared(before: &[f64], candidate: &[f64], confidence: Level) -> Result<
         high: sorted[last - rank].exp(),
         confidence: attained,
     })
+}
+
+/// The spread of two versions' runs, `before` and `candidate`, each in
+/// seconds and above nought: the median absolute deviation of each run's
+/// logarithm from its own version's median, both versions pooled, scaled
+/// as [`Sample::spread`] is -- a robust standard deviation of the
+/// logarithm of a run's time, some 0.05 for runs 5 % apart, which a shift
+/// between the versions does not move (Hampel, 1974). What a wall time
+/// counted against a shift is said with (measurement 0428).
+///
+/// # Errors
+///
+/// As [`compared`]'s.
+pub fn spread_within(before: &[f64], candidate: &[f64]) -> Result<f64, Refused> {
+    times(before, candidate)?;
+    let mut deviations = Vec::with_capacity(before.len() + candidate.len());
+    for version in [before, candidate] {
+        let logarithms: Vec<f64> = version.iter().map(|time| time.ln()).collect();
+        let middle = Sample::new(&logarithms)?.median();
+        deviations.extend(logarithms.iter().map(|value| (value - middle).abs()));
+    }
+    Ok(NORMAL_CONSISTENCY * Sample::new(&deviations)?.median())
+}
+
+/// Two versions' times, refused where either has none, or one is not
+/// finite or not above nought, named by its place in the two read one
+/// after the other, `before`'s first.
+fn times(before: &[f64], candidate: &[f64]) -> Result<(), Refused> {
+    if before.is_empty() || candidate.is_empty() {
+        return Err(Refused::Empty);
+    }
+    for (index, time) in before.iter().chain(candidate).enumerate() {
+        if !time.is_finite() {
+            return Err(Refused::NotFinite { index });
+        }
+        if *time <= 0.0 {
+            return Err(Refused::NotPositive { index });
+        }
+    }
+    Ok(())
 }
 
 /// The interval of `confidence` over the `n · m` sorted pairwise
@@ -275,7 +408,7 @@ mod tests {
     use atomos_testkit::floats;
     use proptest::prelude::{prop, proptest};
 
-    use super::{Shift, Verdict, arrangements, compared, interval};
+    use super::{Criterion, Shift, Verdict, arrangements, compared, interval, spread_within};
     use crate::{Level, Refused};
 
     /// 99 %, the bench's confidence.
@@ -400,6 +533,209 @@ mod tests {
         // Nought against nought: no difference at all.
         let none = super::differed(&[0.0; 5], &[0.0; 5], NINETY_NINE).expect("counts");
         assert_eq!((none.estimate, none.low, none.high), (0.0, 0.0, 0.0));
+    }
+
+    /// A shift of `factor` in `[low, high]`, at 95 %.
+    fn shift(factor: f64, low: f64, high: f64) -> Shift {
+        Shift {
+            factor,
+            low,
+            high,
+            confidence: 0.95,
+        }
+    }
+
+    /// Verifies: decision 0279, question 12.1 (decided 2026-12-22).
+    /// Technique: decision table over the estimate (below, beyond the
+    /// shift) and the interval (across no change, above it, below it,
+    /// narrow or wide), at the boundaries. Oracle: question 12.1's answer --
+    /// "a slowdown over 2 % whose 95 % interval excludes 0" -- decided only
+    /// where the interval is narrow enough to tell 2 % from noise, and
+    /// measurement 0191's criterion, the whole interval beyond the shift,
+    /// for the processor's time.
+    #[test]
+    fn the_wall_time_is_slower_where_its_estimate_passes_the_shift_and_its_interval_no_change() {
+        let least = 0.02;
+        for (factor, low, high, estimate, interval) in [
+            (1.05, 1.001, 1.09, Verdict::Slower, Verdict::Undecided),
+            (1.05, 1.021, 1.09, Verdict::Slower, Verdict::Slower),
+            (1.05, 0.999, 1.09, Verdict::Undecided, Verdict::Undecided),
+            (1.019, 1.01, 1.03, Verdict::Same, Verdict::Undecided),
+            (0.95, 0.92, 0.999, Verdict::Faster, Verdict::Undecided),
+            (0.95, 0.92, 0.97, Verdict::Faster, Verdict::Faster),
+            (0.981, 0.97, 0.99, Verdict::Same, Verdict::Undecided),
+            (1.0, 0.99, 1.01, Verdict::Same, Verdict::Same),
+        ] {
+            let judged = shift(factor, low, high);
+            assert_eq!(
+                judged.judged(least, Criterion::Estimate),
+                estimate,
+                "{judged:?}"
+            );
+            assert_eq!(
+                judged.judged(least, Criterion::Interval),
+                interval,
+                "{judged:?}"
+            );
+        }
+        assert_eq!(Criterion::Estimate.confidence(), Level::percent::<95>());
+        assert_eq!(Criterion::Interval.confidence(), Level::percent::<99>());
+    }
+
+    /// Verifies: decision 0279, question 12.1 -- enough rounds that the
+    /// shift is told from noise. Technique: boundary values of the decision
+    /// -- slower, a half-width just within the shift and one just past it,
+    /// an estimate between no change and the shift -- and examples of the
+    /// second stage's size. Oracle: the sample size re-estimated after
+    /// Stein (1945): the interval's half-width h falls as one over the
+    /// square root of the runs, so n runs become n (h / r)^2, r =
+    /// `POWER_SHARE` ln 1.02 = 0.013854, rounded up to an even count.
+    #[test]
+    fn an_interval_reaching_past_the_shift_asks_for_the_rounds_its_width_says() {
+        let least = 0.02;
+        assert_eq!(
+            shift(1.05, 1.001, 1.09).rounds_to_resolve(least, 6),
+            None,
+            "slower: decided"
+        );
+        // h = ln(1.019 / 0.98) / 2 = 0.019512, within ln 1.02 = 0.019803.
+        assert_eq!(
+            shift(1.0, 0.98, 1.019).rounds_to_resolve(least, 6),
+            None,
+            "an interval no wider than the shift either side is decided"
+        );
+        // h = ln(1.0201 / 0.98) / 2 = 0.020052, past it.
+        assert_eq!(
+            shift(1.0, 0.98, 1.0201).judged(least, Criterion::Estimate),
+            Verdict::Undecided
+        );
+        // A true shift of 1.5 %, below the least change: its interval
+        // reaches past the shift, but h = ln(1.033 / 0.997) / 2 = 0.017736
+        // decides it, the same, as surely as no change at all.
+        assert_eq!(
+            shift(1.015, 0.997, 1.033).judged(least, Criterion::Estimate),
+            Verdict::Same
+        );
+        // Clearly faster: an interval ending below 1.02 rules a slowdown of
+        // 2 % out, however wide -- here h = ln(0.97 / 0.80) / 2 = 0.096.
+        assert_eq!(shift(0.88, 0.80, 0.97).rounds_to_resolve(least, 6), None);
+        // The interval +-10 %: h = 0.100335, 6 (h / r)^2 = 314.7: 315, even
+        // 316.
+        assert_eq!(shift(1.0, 0.9, 1.1).rounds_to_resolve(least, 6), Some(316));
+        // Sized from the width alone, wherever the estimate fell: h =
+        // ln(1.12 / 0.98) / 2 = 0.066766, 6 (h / r)^2 = 139.4: 140.
+        assert_eq!(
+            shift(1.05, 0.98, 1.12).rounds_to_resolve(least, 6),
+            Some(140)
+        );
+        // Just past the shift, more than twice the rounds: h = 0.020248,
+        // 12 (h / r)^2 = 25.6: 26.
+        assert_eq!(
+            shift(1.0, 0.98, 1.0205).rounds_to_resolve(least, 12),
+            Some(26)
+        );
+        // No shift to pass: no room, the most a count can say.
+        assert_eq!(
+            shift(1.0, 0.99, 1.01).rounds_to_resolve(0.0, 6),
+            Some(1_000_000_000)
+        );
+    }
+
+    /// Verifies: decision 0279, question 12.1 -- enough rounds that the
+    /// shift is told from noise. Technique: Monte Carlo simulation, seeded,
+    /// of 400 A/B comparisons each of a candidate that changed nothing, one
+    /// 1.5 % slower and one 4 % slower, on a noise of 2 % -- log-normal, as
+    /// measurement 0074 found times -- six rounds a version and, where they
+    /// leave the 2 % shift undecided, the rounds the first stage asks for,
+    /// up to the bench's fifty, taken on as the bench takes them. Oracle:
+    /// the sample size's aim ([`super::POWER_SHARE`]), the half-width at
+    /// some 0.7 of the shift where the noise of the first stage's own width
+    /// (Stein, 1945) and the cap allow -- so that nine in ten an undecided
+    /// first stage asks for are decided, whatever the shift; no change
+    /// judged slower beyond the interval's 2.5 % (at most one in 25: the
+    /// drawing's own noise); a shift twice the least judged slower nine
+    /// times in ten. A shift of 1.5 % is judged slower by the estimate's
+    /// own noise about a third of the time in one pass -- the owner's
+    /// criterion; the gate fails it only measured again.
+    #[test]
+    fn the_rounds_the_first_stage_asks_for_resolve_a_shift_below_the_least_and_find_one_beyond() {
+        let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut uniform = || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            let drawn = state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11;
+            #[expect(clippy::cast_precision_loss, reason = "53 bits, exact in f64")]
+            let drawn = drawn as f64;
+            (drawn + 0.5) / 9_007_199_254_740_992.0
+        };
+        // A standard normal by Box and Muller's transform.
+        let mut normal = || {
+            let (a, b) = (uniform(), uniform());
+            (-2.0 * a.ln()).sqrt() * (2.0 * std::f64::consts::PI * b).cos()
+        };
+        let confidence = Criterion::Estimate.confidence();
+        let mut judge = |true_factor: f64| {
+            let mut times = |times: &mut Vec<f64>, factor: f64, count: usize| {
+                times.extend((0..count).map(|_| factor * 60.0 * (0.02 * normal()).exp()));
+            };
+            let (mut asked, mut decided, mut slower) = (0, 0, 0);
+            for _ in 0..400 {
+                let (mut before, mut candidate) = (Vec::new(), Vec::new());
+                times(&mut before, 1.0, 6);
+                times(&mut candidate, true_factor, 6);
+                let mut shift = compared(&before, &candidate, confidence).expect("times");
+                if let Some(wanted) = shift.rounds_to_resolve(0.02, 6) {
+                    asked += 1;
+                    let wanted = wanted.min(50);
+                    times(&mut before, 1.0, wanted - 6);
+                    times(&mut candidate, true_factor, wanted - 6);
+                    shift = compared(&before, &candidate, confidence).expect("times");
+                    decided +=
+                        usize::from(shift.judged(0.02, Criterion::Estimate) != Verdict::Undecided);
+                }
+                slower += usize::from(shift.judged(0.02, Criterion::Estimate) == Verdict::Slower);
+            }
+            (asked, decided, slower)
+        };
+        let (asked, decided, slower) = judge(1.0);
+        assert!(
+            asked > 200,
+            "six rounds at 2 % seldom decide 2 %: {asked} of 400"
+        );
+        assert!(decided * 10 >= asked * 9, "{decided} of {asked} decided");
+        assert!(
+            slower * 25 <= 400,
+            "{slower} of 400 slower with nothing changed"
+        );
+        let (asked, decided, _) = judge(1.015);
+        assert!(
+            decided * 10 >= asked * 9,
+            "1.5 %: {decided} of {asked} decided"
+        );
+        let (_, _, slower) = judge(1.04);
+        assert!(slower * 10 >= 400 * 9, "4 %: {slower} of 400 slower");
+    }
+
+    /// Verifies: decision 0279, question 12.1 -- the noise the bench says
+    /// beside a wall time counted (measurement 0428). Technique: examples
+    /// and boundaries -- three runs a version, a tenth apart in the
+    /// logarithm, the candidate twice as slow; a run of nought; a version
+    /// without runs. Oracle: the scaled median absolute deviation by hand:
+    /// deviations 0, 0.1, 0.1 a version, their median 0.1, times 1.4826.
+    #[test]
+    fn the_spread_is_the_runs_own_and_no_shift_between_the_versions_moves_it() {
+        let tenth = 0.1_f64.exp();
+        let before = [1.0, tenth, 1.0 / tenth];
+        let candidate = before.map(|time| 2.0 * time);
+        let spread = spread_within(&before, &candidate).expect("runs");
+        assert!((spread - 0.148_26).abs() < 1e-9, "{spread}");
+        assert!((spread_within(&before, &before).expect("runs") - spread).abs() < 1e-12);
+        assert_eq!(
+            spread_within(&before, &[1.0, 0.0]),
+            Err(Refused::NotPositive { index: 4 })
+        );
+        assert_eq!(spread_within(&[], &before), Err(Refused::Empty));
     }
 
     /// Verifies: REQ-CI-630. Technique: example. Oracle: the words
