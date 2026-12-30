@@ -248,6 +248,17 @@ if named dirty-ceiling; then
     sysctl -p /etc/sysctl.d/60-atomos-dirty.conf
 fi
 
+# On a gate host, a process may trace -- or read and write the memory of --
+# its own descendants alone (Yama's ptrace_scope 1; Debian's kernel starts
+# at 0): a run's verdict is the exit of its runner, an ancestor of every
+# test and build script the run starts, which none of them may steer, nor
+# a process of another run of the same account (attack-r14-1). A person's
+# own machine keeps its setting: its debugger is the person's.
+if named ptrace-scope && [ "$gate_host" = yes ]; then
+    echo 'kernel.yama.ptrace_scope = 1' > /etc/sysctl.d/60-atomos-ptrace.conf
+    sysctl -p /etc/sysctl.d/60-atomos-ptrace.conf
+fi
+
 # A gate host's slots (--slots <count>): <count> Unix users, lane01 to
 # lane<count> (two digits at least: lane01, lane99, lane100), each the user
 # of one gate that runs on the machine beside others, so that the kernel
