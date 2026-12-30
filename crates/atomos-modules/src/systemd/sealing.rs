@@ -178,14 +178,18 @@ impl TpmRole {
 /// up -- and a unit that configures a network without default dependencies
 /// waits for it too (`Before=network-pre.target`). On a machine without a
 /// TPM it measures nothing and succeeds (`--graceful`), so that stops
-/// nothing; the claim `ssh:sealed_moment_closed` says it.
+/// nothing; the claim `ssh:sealed_moment_closed` says it. Where the
+/// machine's desktop keeps the consoles off the screen, a failure puts them
+/// back on it before the machine stops (`OnFailure=`, as `step` carries it:
+/// [`super::Halted`], decision 0269 point 3).
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] where `step` does not need the TPM Software
 /// Stack ([`tpm_stack`]), or, while Debian's packages lay the image, does
 /// not install what meets it ([`TPM_STACK`]) -- [`using_the_tpm`] gives
-/// both: a barrier without it measures nothing, said nowhere.
+/// both: a barrier without it measures nothing, said nowhere; and where it
+/// does not carry where a halt says why ([`super::Halted::declared`]).
 /// [`Error::Tree`] naming the drop-in.
 pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Error> {
     let unmet = tpm_stack()
@@ -220,6 +224,13 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
         .comment("a network starts before it.")
         .directive("FailureAction", "halt")
         .directive("Before", "network-pre.target");
+    let started = super::Halted::declared(step)?.started();
+    if !started.is_empty() {
+        barrier
+            .comment("Decision 0269: the consoles back on the screen before the machine stops,")
+            .comment("the reason on them.")
+            .directive("OnFailure", started.join(" "));
+    }
     let mut drop_in = Unit::new();
     drop_in.push(barrier);
     super::write_unit(
