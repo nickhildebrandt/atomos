@@ -385,7 +385,7 @@ fn record(
 }
 
 /// `duration` in nanoseconds.
-fn nanoseconds(duration: Duration) -> i64 {
+pub(super) fn nanoseconds(duration: Duration) -> i64 {
     i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX)
 }
 
