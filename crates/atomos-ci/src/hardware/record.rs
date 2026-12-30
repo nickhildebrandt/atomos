@@ -320,37 +320,35 @@ pub enum Drawn {
 
 /// The renderer the session's compositor last named in `exported`, its
 /// unit's entries of one boot as `journalctl --output=export` writes them
-/// with [`FIELDS`]: of the last entry that is an instance of one of the
+/// with [`FIELDS`] -- its bytes as written, nothing trimmed: a last field
+/// whose line's end is gone is a cut one, and not read -- read by the
+/// format's one reader ([`atomos_journal_export::entries`]): of the last
+/// entry that is an instance of one of the
 /// compositor's two messages that name it -- found by its `MESSAGE_ID`,
 /// never by its prose (decision 0256) -- the renderer and the node its
 /// fields name and how it drew, `softpipe on /dev/dri/card1, in software`;
 /// [`UNKNOWN`] where no such entry names both. Nothing is guessed.
 #[must_use]
-pub fn renderer(exported: &str) -> String {
-    let field = |entry: &str, name: &str| {
-        entry
-            .lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
-            .map(str::to_owned)
-    };
+pub fn renderer(exported: &[u8]) -> String {
+    let entries = atomos_journal_export::entries(exported);
     // The last entry of either message, then its fields: an entry that
     // lacks one names nothing, and no earlier entry is taken for it.
-    exported
-        .split("\n\n")
-        .filter_map(|entry| {
-            let how = match field(entry, "MESSAGE_ID")?.as_str() {
+    entries
+        .iter()
+        .rev()
+        .find_map(|entry| {
+            let how = match entry.text("MESSAGE_ID")? {
                 DRAWS_ON_THE_GPU => ON_THE_GPU,
                 DRAWS_IN_SOFTWARE => IN_SOFTWARE,
                 _ => return None,
             };
             Some((entry, how))
         })
-        .last()
         .and_then(|(entry, how)| {
             Some(format!(
                 "{} on {}{how}",
-                field(entry, RENDERER_FIELD)?,
-                field(entry, NODE_FIELD)?
+                entry.text(RENDERER_FIELD)?,
+                entry.text(NODE_FIELD)?
             ))
         })
         .unwrap_or_else(|| UNKNOWN.to_owned())
@@ -564,41 +562,55 @@ mod tests {
     /// Verifies: a row names what drew the frames, never a guess.
     /// Technique: equivalence classes of the session's entries -- a GPU's
     /// driver, a software rasteriser, the last of several, an entry of
-    /// another message after a known one, a last one lacking a field after
-    /// a whole one, one with no identity, none; oracle: the compositor's own
-    /// fields, or `unknown`.
+    /// another message after a known one, a last one lacking either field
+    /// after a whole one, one with no identity, none; oracle: the
+    /// compositor's own fields, or `unknown`.
     #[test]
     fn the_renderer_is_the_compositor_s_last_word_or_unknown() {
         assert_eq!(
-            renderer(&format!("__CURSOR=s=0\n\n{GPU}")),
+            renderer(format!("__CURSOR=s=0\n\n{GPU}").as_bytes()),
             "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
         );
         assert_eq!(
-            renderer(SOFTWARE),
+            renderer(SOFTWARE.as_bytes()),
             "softpipe on /dev/dri/card1, in software"
         );
         assert_eq!(
-            renderer(&format!("{SOFTWARE}{GPU}{OTHER}")),
+            renderer(format!("{SOFTWARE}{GPU}{OTHER}").as_bytes()),
             "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
         );
         assert_eq!(
-            renderer(&format!(
-                "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
-                 ATOMOS_COMPOSITOR_RENDERER=softpipe\n\n"
-            )),
+            renderer(
+                format!(
+                    "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                     ATOMOS_COMPOSITOR_RENDERER=softpipe\n\n"
+                )
+                .as_bytes()
+            ),
             UNKNOWN,
             "the last entry lacks its node: it names nothing, and the GPU's before it is no guess"
         );
         assert_eq!(
             renderer(
-                "ATOMOS_COMPOSITOR_RENDERER=softpipe\nATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
+                format!(
+                    "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                     ATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
+                )
+                .as_bytes()
+            ),
+            UNKNOWN,
+            "the last entry lacks its renderer: it names nothing either"
+        );
+        assert_eq!(
+            renderer(
+                b"ATOMOS_COMPOSITOR_RENDERER=softpipe\nATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
             ),
             UNKNOWN
         );
-        assert_eq!(renderer(OTHER), UNKNOWN);
-        assert_eq!(renderer(""), UNKNOWN);
-        assert_eq!(drawn(&renderer(GPU)), Drawn::OnTheGpu);
-        assert_eq!(drawn(&renderer(SOFTWARE)), Drawn::InSoftware);
+        assert_eq!(renderer(OTHER.as_bytes()), UNKNOWN);
+        assert_eq!(renderer(b""), UNKNOWN);
+        assert_eq!(drawn(&renderer(GPU.as_bytes())), Drawn::OnTheGpu);
+        assert_eq!(drawn(&renderer(SOFTWARE.as_bytes())), Drawn::InSoftware);
         assert_eq!(drawn(UNKNOWN), Drawn::Unknown);
     }
 
@@ -609,8 +621,8 @@ mod tests {
     /// every other claim leave the record as the harness wrote it.
     #[test]
     fn a_claim_on_a_gpu_fails_in_software_and_is_invalid_where_its_renderer_is_unknown() {
-        let gpu = renderer(GPU);
-        let software = renderer(SOFTWARE);
+        let gpu = renderer(GPU.as_bytes());
+        let software = renderer(SOFTWARE.as_bytes());
         let record = |claim: &str, verdict| Record {
             claim: claim.to_owned(),
             requirements: vec!["0289".to_owned()],
