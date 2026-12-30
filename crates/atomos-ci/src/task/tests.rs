@@ -234,6 +234,7 @@ fn done(outcome: Outcome) -> Done {
         work: None,
         foreign: Vec::new(),
         not_started: Vec::new(),
+        note: None,
     }
 }
 
@@ -281,6 +282,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         work: None,
         foreign: Vec::new(),
         not_started: Vec::new(),
+        note: None,
     };
     ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
@@ -413,6 +415,24 @@ fn a_quarantined_job_exits_2_a_skip_4_and_every_failure_is_said() {
         how(&held(&["no vale"]).outcome),
         "failed sometimes, 1 test(s) in quarantine, 1 skipped"
     );
+}
+
+/// Technique: scenario -- a run whose job passed and said what it did not
+/// reach, beside jobs that passed and said nothing. Oracle: the rule that
+/// a pass short of its work is never read as a whole one: the job's row
+/// says "passed" and its note, the others "passed" alone.
+#[test]
+fn a_pass_s_note_stands_beside_it_in_its_row() {
+    let whole = planned(&Asked::default());
+    let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    ended[1] = Done {
+        note: Some("8 of 11 rows had no round".to_owned()),
+        ..done(Outcome::Passed)
+    };
+    let (summary, _, _) = summary_of(&whole, &ended, &[]);
+    let text = format!("{summary:?}");
+    assert!(text.contains("passed: 8 of 11 rows had no round"), "{text}");
+    assert_eq!(text.matches("had no round").count(), 1, "{text}");
 }
 
 /// Verifies: REQ-CI-801. Technique: scenario -- a run whose test job

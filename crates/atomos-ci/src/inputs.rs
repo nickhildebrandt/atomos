@@ -215,6 +215,28 @@ pub const DRIVER: &str = "ATOMOS_CI_DRIVER";
 pub const TREE: &str = "ATOMOS_CI_TREE";
 /// The file a legacy stage writes its skips to, which the driver hands it.
 pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
+/// The file a job that passed writes one line to, where it did not reach
+/// all it does -- a stage its budget cut, rows that had no round -- which
+/// the driver hands every job of its own and every stage of the shell
+/// script, and carries into the job's line of the summary and its end in
+/// the run's events ([`crate::run::Done::note`]): what a pass did not do,
+/// said beside it, never a failure and never a skip.
+pub const NOTE: &str = "ATOMOS_CI_NOTE";
+
+/// `line` said as the note of the job this process is
+/// ([`NOTE`]), where its run named the file: one line, the last said
+/// standing. Nothing where no run named one -- a job run by hand.
+///
+/// # Errors
+///
+/// Where the file its run named cannot be written.
+pub fn note_said(line: &str) -> Result<(), std::io::Error> {
+    match std::env::var_os(NOTE) {
+        Some(file) => std::fs::write(file, format!("{}\n", line.replace('\n', " "))),
+        None => Ok(()),
+    }
+}
+
 /// The file a job of the driver's own writes how many units of work it did
 /// to, where its stage counts them ([`crate::model::Stage::counted`]),
 /// which the driver hands it.

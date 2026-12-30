@@ -1397,6 +1397,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
             "ATOMOS_CI_KEPT",
             "ATOMOS_CI_LEFT_OUT",
             "ATOMOS_CI_LEFT_OUT_ROWS",
+            "ATOMOS_CI_NOTE",
             "ATOMOS_CI_PART",
             "ATOMOS_CI_RECORDS",
             "ATOMOS_CI_RUN",
