@@ -115,7 +115,7 @@ pub(crate) fn stepped_headless_at(
         atomos_graphics::Size { width, height },
         scale,
         refresh_millihertz,
-        clock.clone(),
+        clock.moved(),
     )
     .expect("a headless screen");
     (screen, clock)

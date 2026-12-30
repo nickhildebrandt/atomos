@@ -1505,7 +1505,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::net::Ipv4Addr;
 
-    use atomos_monotonic::{Clock, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::layout::{networks, plan};
     use super::starvation::Flood;

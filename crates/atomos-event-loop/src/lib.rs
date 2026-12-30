@@ -22,6 +22,12 @@
 //! `/proc/self/mountinfo` read by its one reader, [`atomos_mounts`]. There
 //! is no `unsafe` here, no thread and no logging.
 //!
+//! Its deadlines -- its timers', and the reactor's connections' -- are
+//! kept in one store, [`Deadlines`], an indexed heap exact to the
+//! nanosecond (measurement 0524), and reckoned on one clock,
+//! `atomos_monotonic`'s reading of now: the machine's by
+//! [`EventLoop::new`], a test's, which it moves, by [`EventLoop::on`].
+//!
 //! A program runs its loop to its end by [`EventLoop::run`], which a
 //! [`Stop`] a callback holds ends; [`EventLoop::dispatch`] is one wait of it.
 //!
@@ -31,18 +37,17 @@
 //! ([`Error::Ended`]), so that the timers due in the failed one are never
 //! silently lost.
 //!
-//! Eight sources are here:
+//! Seven sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it is ready for its
 //!   [`Interest`] -- something to read, room to write, both, or its hang-up
 //!   alone --, level-triggered, told its [`Readiness`], and paused by
-//!   leaving the epoll set;
-//! - [`DuplexSource`]: a connected socket waited for until it has
-//!   something to read, and for room to write while its holder's end,
-//!   [`Duplex`], asks -- changed at once, as a write the kernel had no
-//!   room for is left over;
-//! - [`Timer`]: a deadline, kept in the loop's own heap, which ends the
-//!   wait at it;
+//!   leaving the epoll set; its holder's end, [`Watching`], changes the
+//!   interest at once, as a write the kernel had no room for is left
+//!   over, and a listening socket many loops wait on wakes one of them
+//!   ([`Generic::exclusive`]);
+//! - [`Timer`]: a deadline, kept in the loop's store of deadlines, which
+//!   ends the wait at it;
 //! - [`Signals`]: signals blocked in the process's one thread -- made
 //!   beside another thread it is refused -- never lifted, and read from a
 //!   signalfd, so that their default action never runs;
@@ -87,7 +92,7 @@
 #![forbid(unsafe_code)]
 
 mod channel;
-mod duplex;
+mod deadlines;
 mod error;
 mod event_loop;
 mod generic;
@@ -100,10 +105,10 @@ mod token;
 mod watch;
 
 pub use channel::{Channel, Received, Refused, Sender, channel};
-pub use duplex::{Duplex, DuplexSource};
+pub use deadlines::{DeadlineKey, Deadlines};
 pub use error::Error;
 pub use event_loop::{EventLoop, LoopHandle, Stop};
-pub use generic::Generic;
+pub use generic::{Generic, Watching};
 pub use ping::{Ping, PingSource, make_ping};
 pub use poll::{Interest, Poll, Readiness};
 pub use signals::Signals;
