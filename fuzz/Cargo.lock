@@ -3509,6 +3509,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-intake",
+ "atomos-journal",
  "atomos-json",
  "atomos-output",
  "atomos-security-documents",

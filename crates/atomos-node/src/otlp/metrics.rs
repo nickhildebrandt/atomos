@@ -1273,7 +1273,8 @@ mod tests {
         );
         assert_eq!(
             refusal(&metric(&[0x62, 0x04, 0x12, 0x02, 0x10, 0x00])),
-            "an attribute's value at byte 10 is a bool, where atomos sends a string or bytes"
+            "an attribute's value at byte 10 is a bool, where atomos sends a string, an \
+             integer or bytes"
         );
     }
 
@@ -1359,10 +1360,11 @@ mod tests {
         );
     }
 
-    /// Any value: a string or bytes.
+    /// Any value: a string, an integer or bytes.
     fn any_value() -> impl Strategy<Value = Value> {
         prop_oneof![
             any::<String>().prop_map(Value::String),
+            any::<i64>().prop_map(Value::Int),
             vec(any::<u8>(), 0..8).prop_map(Value::Bytes),
         ]
     }
