@@ -1231,6 +1231,7 @@ mod tests {
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
+            boot: None,
         };
         assert_eq!(
             client(&context(None)).expect_err("none").to_string(),
@@ -1368,6 +1369,7 @@ mod tests {
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
+            boot: None,
         };
         let unhanded = "no client of the cluster's etcd: the unit was handed no credentials: \
                         k3s's client of etcd is not here";
@@ -1474,6 +1476,7 @@ mod tests {
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
             floor_read: crate::program::read_the_tpm,
+            boot: None,
         };
         assert_eq!(renewal(&context), 0);
     }
