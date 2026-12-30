@@ -166,7 +166,7 @@ the port the sender is on prevents that, not the reflector.
 | The firewall opens 5353 and 1900 on both networks of a pair, and the search port on the announcer alone | The listener is never searched |
 | A step with no table is refused | Nothing the planner does not produce |
 
-**The derivation** (`crates/atomos-config/tests/reflection.rs`): a pair exactly
+**The derivation** (`crates/atomos-config/tests/it/reflection.rs`): a pair exactly
 for each route between two provided, wired, internet-less networks, one way;
 its reach the route's ports, or every port; within an isolated network the
 machines' openings and none narrowed to one sender; nothing touching the

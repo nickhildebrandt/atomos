@@ -628,7 +628,7 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   (`src/stix.rs`); the configuration's feeds, names never
   refused, the project's allowances on each machine, the feeds left out,
   refusals and claims, and the guard that every host atomos's code reaches
-  is never refused (`crates/atomos-config/tests/threats.rs`).
+  is never refused (`crates/atomos-config/tests/it/threats.rs`).
 - **Golden and module**: what the build writes
   (`crates/atomos-modules/tests/threats.rs`).
 - **Oracle**: the pinned Unbound, started on what the build wrote, refuses a

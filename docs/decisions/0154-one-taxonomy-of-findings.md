@@ -222,7 +222,7 @@ kept before 1.0.
 
 ## What checks it
 
-The catalogue's tests (`crates/atomos-config/tests/warnings.rs`): each
+The catalogue's tests (`crates/atomos-config/tests/it/warnings.rs`): each
 written weakening holds on every machine, redundancy and backup only where
 required, the subject required, refused and matched, the kinds that refuse
 an acknowledgement; the risk analysis's property test that a requirement

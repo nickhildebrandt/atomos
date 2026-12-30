@@ -9486,7 +9486,7 @@ Four rules govern this and none of them is optional:
   derived expectation, or is listed in
   [`docs/unassertable-schema-fields.md`](docs/unassertable-schema-fields.md)
   with a stated reason. A field in neither place fails the build (the
-  schema registry's test, `atomos-config`'s `tests/registry`). Without this,
+  schema registry's test, `atomos-config`'s `tests/it/registry`). Without this,
   derivation rots the first time the schema grows — invisibly, because nothing
   breaks when a new field is simply never checked.
 - **The expectation set is deterministic** (§13) and is **embedded in the
@@ -9543,7 +9543,7 @@ Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
 **Enforcement:** every line covered in CI, but for the two lists (§7).
-The schema registry's test (`crates/atomos-config/tests/registry`) fails
+The schema registry's test (`crates/atomos-config/tests/it/registry`) fails
 when a schema field — by its full path, as the registry walks it — has
 neither a derived expectation nor an argued entry in the unassertable list;
 the `contract` stage, when a module is named by no test. The `effect` stage
@@ -13314,7 +13314,7 @@ from the layout's table before it takes a name, and the table names the
 home of every key a decided brief adds. **Enforcement:** the homes are the
 reader's types (`Project`, `Site`, `Entry`, `ImageFile`), so a key written
 in another home is refused at its line, and `atomos_config::layout` names
-its home from those types; `tests/layout.rs` holds the layout's table to
+its home from those types; `tests/it/layout.rs` holds the layout's table to
 them.
 
 **What is written and what is assembled are types apart** (C-SCHEMA-1). A

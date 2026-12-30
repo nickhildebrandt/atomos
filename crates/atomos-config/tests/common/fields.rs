@@ -3,8 +3,8 @@
 //! The table of every field, the schema registry's (decision 0320), read
 //! as its rows: the one statement of each field's kind and of what its
 //! absence means, generated from the descriptions beside the reader's types
-//! and shown in docs/schema/fields.md; `tests/defaults.rs` holds the
-//! schema's defaults to it, and `tests/parameter_tables.rs` the module
+//! and shown in docs/schema/fields.md; `tests/it/defaults.rs` holds the
+//! schema's defaults to it, and `tests/it/parameter_tables.rs` the module
 //! pages' tables of parameters.
 
 use std::collections::BTreeMap;
