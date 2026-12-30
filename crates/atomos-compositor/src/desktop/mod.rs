@@ -76,6 +76,7 @@ pub mod place;
 mod pointer;
 mod popup;
 mod prompt;
+mod reads;
 mod ready;
 pub mod responsiveness;
 mod restore;
@@ -168,6 +169,7 @@ pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction, bar_colour};
 pub use pointer::Cursor;
 pub use popup::Popup;
+pub use reads::READ_RATE;
 pub use ready::OVERVIEW_AWAITED_US;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
@@ -219,19 +221,17 @@ pub const CURSOR_MOST: i32 = 256;
 /// against (`atomos_wayland::clients::connections::Holder`: a process, a
 /// sandboxed app's instance, a role of the shell's), so that a process
 /// spreading its windows over many connections reads no more a frame than
-/// over one. Each head's frame reads a holder's surface trees -- a window
-/// with its subsurfaces, read whole or left whole -- until its reads reach
-/// the bound, and its first whatever its size; the rest keep their buffers
-/// and their damage for the next frame, the longest waiting read first, so
-/// that a holder that commits more than this a frame slows its own windows
-/// alone and never another's frame (desktop-quality ST-7). Two exceptions
-/// share one holder's bound among several programs: the processes the
-/// kernel could not name in the compositor's namespace, which count
-/// together as connections do, and a sandbox's instances its engine named
-/// alike. The frame's reads of all holders together are bounded by nothing
-/// yet: several processes, each at its share, add theirs, and a refresh of
-/// several heads reads each head's share (the porting record's D-11, roadmap
-/// M22.434).
+/// over one. A frame reads a holder's surface trees -- a window with its
+/// subsurfaces, read whole or left whole -- until its reads reach the
+/// bound; the rest keep their buffers and their damage for the next frame,
+/// so that a holder that commits more than this a frame slows its own
+/// windows alone and never another's frame (desktop-quality ST-7). All
+/// holders together read from one allowance ([`Desktop::grant_reads`]),
+/// half of every refresh at the copy's rate, given out in turn -- the
+/// person's input first. Two exceptions share one holder's bound among
+/// several programs: the processes the kernel could not name in the
+/// compositor's namespace, which count together as connections do, and a
+/// sandbox's instances its engine named alike.
 pub const READ_BYTES: u64 = 3840 * 2160 * 4;
 
 /// The most bytes a row of a buffer may hold beyond its pixels: alignment
@@ -279,9 +279,10 @@ struct Content {
     /// What the client's connection counts against: whose share of a
     /// frame's reads its buffers take ([`READ_BYTES`]).
     holder: Option<Holder>,
-    /// The frames that left its buffer unread, its holder's reads at
-    /// [`READ_BYTES`]: the longest waiting is read first.
-    waited: u32,
+    /// When its buffer was read last, in the desktop's count of reads --
+    /// a frame's, the pointer's image alone, a capture's ([`reads`]) --;
+    /// nought never: what the turn of reads weighs it by.
+    read: u64,
     /// How its tree was laid out at its last commit: what a frame shows
     /// besides its pixels.
     layout: Layout,
@@ -503,10 +504,13 @@ pub struct Desktop {
     pictures_gone: usize,
     rows: Vec<u8>,
     /// The surfaces whose buffers the last frame that read left unread,
-    /// their holders' reads at [`READ_BYTES`]: the next frame is drawn for
-    /// them ([`Self::is_damaged`]), and their presentation feedback waits
-    /// with them.
+    /// their holders' reads at [`READ_BYTES`] or the allowance spent: the
+    /// next frame is drawn for them ([`Self::is_damaged`]), and their
+    /// presentation feedback waits with them.
     reads_waiting: HashSet<ObjectId>,
+    /// What its frames' reads keep between frames: the allowance, whose
+    /// turn it is, and the clock reads are timed by ([`reads::Reading`]).
+    reading: reads::Reading,
     said: Vec<Said>,
     /// The windows by their surfaces, most recently focused first: Mutter's
     /// MRU list.
@@ -780,6 +784,7 @@ impl Desktop {
             pictures_gone: 0,
             rows: Vec::new(),
             reads_waiting: HashSet::new(),
+            reading: reads::Reading::default(),
             said,
             recent: Vec::new(),
             active: None,
@@ -1012,8 +1017,8 @@ impl Desktop {
     }
 
     /// Whether something on the screen changed since the last frame, or
-    /// will at the next: a buffer its holder's share of the last frame's
-    /// reads left waiting ([`READ_BYTES`]) is read and drawn then, as a
+    /// will at the next: a buffer the turn of the last frame's reads left
+    /// waiting ([`Desktop::grant_reads`]) is read and drawn then, as a
     /// buffer committed since would be.
     #[must_use]
     pub fn is_damaged(&self) -> bool {
@@ -1302,11 +1307,11 @@ impl Desktop {
     /// The presentation feedback committed since the last frame, taken:
     /// that of a surface the next frame shows, to be told when that frame
     /// is presented; that of a surface it does not show is told now that
-    /// its content was never shown. A surface whose buffer its holder's
-    /// share of the frame's reads left waiting ([`READ_BYTES`]) shows its
-    /// old pixels in this frame: its feedback waits with the buffer, for
-    /// the frame that reads it. A frame that read nothing -- dropped, or
-    /// drawn from what was read before -- holds back no other.
+    /// its content was never shown. A surface whose buffer the turn of the
+    /// frame's reads left waiting ([`Desktop::grant_reads`]) shows its old
+    /// pixels in this frame: its feedback waits with the buffer, for the
+    /// frame that reads it. A frame that read nothing -- dropped, or drawn
+    /// from what was read before -- holds back no other.
     pub fn take_feedback(&mut self) -> Vec<WpPresentationFeedback> {
         let shown = self.surfaces_of(self.placed());
         let mut presented = Vec::new();
@@ -1425,106 +1430,6 @@ impl Desktop {
             .into_iter()
             .collect();
         self.upload_surfaces(renderer, shown);
-    }
-
-    /// Reads the buffers the surfaces of the trees `shown` committed since
-    /// they were last read, each holder's to [`READ_BYTES`], and the
-    /// pointer's theme image. A tree is read whole or waits whole: its
-    /// surfaces' buffers are one picture -- a synchronised subsurface's
-    /// commit applied with its parent's --, never shown half new.
-    fn upload_surfaces(&mut self, renderer: &mut Renderer, mut shown: Vec<Vec<ObjectId>>) {
-        let mut rows = mem::take(&mut self.rows);
-        self.pointer.upload_image(renderer, &mut self.said);
-        self.close_button.upload(renderer, &mut self.said);
-        let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
-        for content in self.contents.values() {
-            if let Some(texture) = &content.texture {
-                *held.entry(content.client.clone()).or_default() += uploaded_bytes(texture);
-            }
-        }
-        // The trees left unread longest first; else as they are shown.
-        shown.sort_by_key(|tree| {
-            std::cmp::Reverse(
-                tree.iter()
-                    .filter_map(|id| self.contents.get(id))
-                    .map(|content| content.waited)
-                    .max()
-                    .unwrap_or(0),
-            )
-        });
-        let mut read: HashMap<Option<Holder>, u64> = HashMap::new();
-        for tree in shown {
-            // Its holder's share of the frame read before it, the whole tree
-            // waits for the next, its buffers and their damage kept.
-            let waits = tree
-                .iter()
-                .filter_map(|id| self.contents.get(id))
-                .find(|content| content.pending.is_some())
-                .is_some_and(|content| {
-                    read.get(&content.holder)
-                        .is_some_and(|reads| *reads >= READ_BYTES)
-                });
-            for id in tree {
-                let Some(content) = self.contents.get_mut(&id) else {
-                    continue;
-                };
-                let Some(buffer) = content.pending.take() else {
-                    continue;
-                };
-                if waits {
-                    content.pending = Some(buffer);
-                    content.waited = content.waited.saturating_add(1);
-                    self.reads_waiting.insert(id);
-                    continue;
-                }
-                content.waited = 0;
-                let damage = content.damage.take();
-                let holding = held.entry(content.client.clone()).or_default();
-                // The pointer picks by what is drawn: a surface's new size is
-                // under it from this frame on.
-                self.pointer.stale = true;
-                match refresh(
-                    renderer,
-                    content,
-                    (buffer.buffer(), &self.imported),
-                    damage,
-                    &mut rows,
-                    holding,
-                ) {
-                    Ok(refreshed) => {
-                        let reads = read.entry(content.holder.clone()).or_default();
-                        *reads = reads.saturating_add(refreshed.read);
-                        content.refused = None;
-                        // The buffer shown before is done with -- released unless
-                        // this one is it again, or another surface holds it; this
-                        // one is held while it is sampled.
-                        if let Some(before) = content.shown.take() {
-                            before.release();
-                        }
-                        if refreshed.sampled {
-                            content.shown = Some(buffer);
-                        } else {
-                            buffer.release();
-                        }
-                    }
-                    Err(why) => {
-                        let line = format!("a surface's buffer was not shown: {why}");
-                        if content.refused.as_ref() != Some(&line) {
-                            self.said.push((
-                                Priority::Warning,
-                                &COMPOSITOR_BUFFER_REFUSED,
-                                line.clone(),
-                            ));
-                        }
-                        content.refused = Some(line);
-                        buffer.release();
-                    }
-                }
-            }
-        }
-        rows.clear();
-        rows.shrink_to(KEPT_ROWS);
-        self.rows = rows;
     }
 
     /// Everything a frame shows, bottom to top: while the session is
@@ -2326,6 +2231,30 @@ fn clients_told(device: Option<u64>) -> String {
     )
 }
 
+/// The size of a shared-memory buffer laid out as `layout`, in the
+/// graphics' terms.
+fn pixels(layout: &shm::Layout) -> atomos_graphics::Size {
+    atomos_graphics::Size {
+        width: u32::try_from(layout.size.width).unwrap_or_default(),
+        height: u32::try_from(layout.size.height).unwrap_or_default(),
+    }
+}
+
+/// The texture of `content` a buffer of `size` and `format` updates in
+/// place: one of that size and format holding the buffer before it, none
+/// refused since.
+fn in_place(
+    content: &Content,
+    size: atomos_graphics::Size,
+    format: Format,
+) -> Option<&Rc<Texture>> {
+    content
+        .texture
+        .as_ref()
+        .filter(|texture| texture.size() == size && texture.format() == Some(format))
+        .filter(|_| content.refused.is_none())
+}
+
 /// What [`refresh`] did with a buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Refreshed {
@@ -2381,10 +2310,7 @@ fn refresh(
         .ok_or(Refused::Foreign)?
         .layout();
     let format = Format::from_wl_shm(layout.format.into()).ok_or(Refused::Format)?;
-    let size = atomos_graphics::Size {
-        width: u32::try_from(layout.size.width).unwrap_or_default(),
-        height: u32::try_from(layout.size.height).unwrap_or_default(),
-    };
+    let size = pixels(&layout);
     let stride = usize::try_from(layout.stride).unwrap_or(usize::MAX);
     let largest = renderer.maximum_texture();
     if size.width > largest || size.height > largest {
@@ -2397,12 +2323,7 @@ fn refresh(
     if stride > row.saturating_add(STRIDE_PADDING) {
         return Err(Refused::Padded { stride, row });
     }
-    let reusable = content
-        .texture
-        .as_ref()
-        .filter(|texture| texture.size() == size && texture.format() == Some(format))
-        .filter(|_| content.refused.is_none());
-    let read = match (reusable, damage) {
+    let read = match (in_place(content, size, format), damage) {
         (Some(texture), Some(damage)) => {
             let (_, band) = shm::read_rows(buffer, Some(damage), rows)?;
             let region = Rect {

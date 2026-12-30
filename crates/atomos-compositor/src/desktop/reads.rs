@@ -1,0 +1,1273 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A refresh's reads of shared memory: bounded over every client together,
+//! and given out in turn (the porting record's D-11, roadmap M22.434).
+//!
+//! A frame reads the buffers clients committed to shared memory on the
+//! compositor's one thread ([`super::Desktop::upload`]), and every
+//! client's frame waits while it does. Two bounds hold what it reads. A
+//! holder -- a process over all its connections, a sandboxed app's
+//! instance, a role of the shell's -- reads at most its share a frame
+//! ([`super::READ_BYTES`]). And all holders together read from one
+//! [`Allowance`], granted at each head's frame for the time since the grant
+//! before: half that time at the copy's measured rate ([`READ_RATE`]),
+//! never more than half a refresh of the head drawing, so that several
+//! heads, each drawing at its own pace, read from one budget, not one a
+//! head. A read is charged for its bytes or for the time it took on the
+//! screen's clock, whichever is more ([`charged`]): the rate is `pread`'s
+//! alone, and reading into a texture costs more -- on a build VM's
+//! llvmpipe a buffer of 3840x2160 took about 6 ms, 1.6 times the rate's
+//! 3.8 ms --, so that a machine slower than the rate reads no more of its
+//! refresh. What is not read waits, with its damage and its presentation
+//! feedback, for the next frame.
+//!
+//! Who reads first is the turn's ([`turn`]):
+//!
+//! 1. the person's hand -- the pointer's image and a drag's icon, each of
+//!    at most [`HAND_BYTES`] --, whatever the allowance holds;
+//! 2. the holders the person's input goes to -- the keyboard's focus's and
+//!    the pointer's --, each to its share, whatever the allowance holds:
+//!    what the person acts on shows in the next frame, whatever others
+//!    commit;
+//! 3. a holder that waits alone -- no other holder, focused or not, has
+//!    anything waiting -- is held back by no debt: it reads to its share,
+//!    as the focus does, whatever the allowance holds, and what it reads
+//!    past what is left is no debt, as nobody waited for that time;
+//! 4. otherwise, every holder whose waiting reads are within its fair
+//!    share, whole, as max-min fairness finds them: the least asking
+//!    first, each while what it asks is within what is left divided among
+//!    the holders not yet taken -- a holder below its share is never
+//!    deferred, what it leaves is the others', and those together never
+//!    take more than is left;
+//! 5. then the rest, the holder read longest ago first, each to its share,
+//!    a tree only where it fits in what is left -- one larger than a whole
+//!    refresh's allowance only when the allowance is whole: a holder whose
+//!    tree does not fit waits, and one read later whose tree does is read.
+//!
+//! Within a holder, its connection read longest ago comes first, and within
+//! a connection its tree -- a surface with its subsurfaces, read whole or
+//! left whole -- read longest ago. What the person's hand and input read
+//! past the allowance is a debt of at most one refresh's grant: once they
+//! stop, the others wait no longer than a refresh for it. What the turn's
+//! other reads take past it -- a tree read whole when the allowance was,
+//! or read slower than the rate -- is kept whole, until the grants after
+//! repay it: over time, holders that share the reads with others read no
+//! more than half the time, and a tree larger than the allowance is read
+//! once in as many refreshes as it holds allowances, though the frame that
+//! reads it waits for all of it. A capture's picture reads what waits as a
+//! frame does, within what is left: a window not the person's may show its
+//! pixels of a frame before.
+
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+use std::mem;
+use std::rc::Rc;
+
+use atomos_graphics::{Format, Renderer};
+use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_BUFFER_REFUSED;
+use atomos_monotonic::Now;
+use atomos_wayland::access;
+use atomos_wayland::clients::connections::Holder;
+use atomos_wayland::geometry::Rectangle;
+use atomos_wayland::shm;
+use atomos_wayland_server::Resource as _;
+use atomos_wayland_server::{ClientId, ObjectId};
+
+use super::{Content, Desktop, KEPT_ROWS, READ_BYTES, in_place, pixels, refresh, uploaded_bytes};
+use crate::time::microseconds;
+
+/// The bytes of shared memory the compositor's thread reads in a
+/// microsecond: a buffer of 1920x1080, four bytes a pixel, read by `pread`
+/// in 0.95 ms at the 99th percentile (the porting record's F-12): the
+/// fastest a read is reckoned, the time a read took counting where it was
+/// slower ([`Desktop::time_reads_by`]).
+pub const READ_RATE: i64 = 1920 * 1080 * 4 / 950;
+
+/// The most bytes a tree of the person's hand may take and still be read
+/// first: a cursor's most on each side ([`super::CURSOR_MOST`]) at a scale
+/// of 4, four bytes a pixel. A larger one -- a client's cursor of many
+/// large subsurfaces -- is read in its holder's turn.
+pub(super) const HAND_BYTES: u64 = (256 * 4) * (256 * 4) * 4;
+
+/// Half of `span_us` microseconds at [`READ_RATE`], in bytes: what the
+/// reads may take of that time; nought for a span that is none.
+fn half_at_rate(span_us: i64) -> i64 {
+    span_us.max(0).saturating_mul(READ_RATE) / 2
+}
+
+/// What a read of `bytes` that took `took_us` microseconds is charged: its
+/// bytes, or as many as [`READ_RATE`] reads in the time it took, whichever
+/// is more -- so that on a machine slower to read and upload than the rate
+/// measured, the reads take no more of the time than on one as fast.
+pub(super) fn charged(bytes: u64, took_us: i64) -> u64 {
+    let timed = u64::try_from(took_us.saturating_mul(READ_RATE)).unwrap_or_default();
+    bytes.max(timed)
+}
+
+/// What all holders together may still read, in bytes.
+#[derive(Debug, Default)]
+pub(super) struct Allowance {
+    /// What is left but for `owed`: below nought by what the person's hand
+    /// and input read past it, a debt of at most one refresh's grant.
+    bytes: i64,
+    /// What the turn's other reads took past what was left, kept whole
+    /// until the grants after repay it.
+    owed: i64,
+    /// What a refresh grants whole: half of the interval of the head that
+    /// drew last.
+    most: i64,
+    /// When it was granted last, in microseconds of `CLOCK_MONOTONIC`.
+    granted_us: Option<i64>,
+}
+
+/// What the allowance does with what a read takes past it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Debt {
+    /// Of the person's hand and input: kept to at most one refresh's
+    /// grant.
+    Forgiven,
+    /// Of a holder waiting alone: none -- what it reads takes what is left,
+    /// and past it the time nobody else waited for.
+    Idle,
+    /// Of a holder sharing the reads with others: kept whole.
+    Kept,
+}
+
+impl Allowance {
+    /// Granted for a frame at `now_us` of a head refreshing every
+    /// `interval_us`: half the time since the grant before at
+    /// [`READ_RATE`], never above half the interval's -- the first grant
+    /// that much whole --, what is owed repaid first. The debt
+    /// [`Debt::Forgiven`] is kept to at most that much: what the person's
+    /// hand and input read past it, frame after frame, never keeps the
+    /// others waiting longer than a refresh once they stop.
+    pub(super) fn grant(&mut self, now_us: i64, interval_us: i64) {
+        let since = self
+            .granted_us
+            .map_or(interval_us, |granted| now_us.saturating_sub(granted));
+        self.most = half_at_rate(interval_us);
+        let granted = half_at_rate(since);
+        let repaid = granted.min(self.owed);
+        self.owed -= repaid;
+        self.bytes = self
+            .bytes
+            .max(-self.most)
+            .saturating_add(granted - repaid)
+            .min(self.most);
+        self.granted_us = Some(now_us);
+    }
+
+    /// `bytes` read, what they take past what is left a debt `debt`.
+    pub(super) fn spend(&mut self, bytes: u64, debt: Debt) {
+        let after = self
+            .bytes
+            .saturating_sub(i64::try_from(bytes).unwrap_or(i64::MAX));
+        match debt {
+            Debt::Forgiven => self.bytes = after,
+            Debt::Idle => self.bytes = after.max(self.bytes.min(0)),
+            Debt::Kept => {
+                // What this read takes past nought is owed; what was below
+                // nought before it stays as it was.
+                let kept = after.max(self.bytes.min(0));
+                self.owed = self.owed.saturating_add(kept.saturating_sub(after));
+                self.bytes = kept;
+            }
+        }
+    }
+
+    /// What is left: below nought while anything is owed.
+    pub(super) const fn left(&self) -> i64 {
+        self.bytes.saturating_sub(self.owed)
+    }
+
+    /// What a refresh grants whole.
+    pub(super) const fn most(&self) -> i64 {
+        self.most
+    }
+}
+
+/// What a desktop's frames' reads keep between frames.
+#[derive(Debug, Default)]
+pub(super) struct Reading {
+    /// What all holders together may still read.
+    pub(super) allowance: Allowance,
+    /// How many times buffers were read -- a frame's, the pointer's image
+    /// alone, a capture's --: what a surface's last read and `turns` count
+    /// by, from 1.
+    pub(super) count: u64,
+    /// When a frame read each holder's buffers last, of the holders with a
+    /// surface: whose turn it is ([`turn`]).
+    pub(super) turns: HashMap<Option<Holder>, u64>,
+    /// The clock a read is timed by, the screen's ([`charged`]); none for
+    /// a desktop of no session's, whose reads are charged their bytes.
+    pub(super) clock: Option<Rc<dyn Now>>,
+}
+
+/// Where a tree waiting stands in the turn, first first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Precedence {
+    /// The pointer's image or a drag's icon: what moves with the person's
+    /// hand.
+    Hand,
+    /// A tree of a holder the keyboard's or the pointer's focus is on.
+    Focus,
+    /// Any other.
+    Turn,
+}
+
+/// A tree whose buffers wait to be read, as the turn weighs it. Times are
+/// the desktop's count of reads ([`Reading::count`]) -- a frame's, the
+/// pointer's image alone, a capture's --, from 1; nought is never.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Waiting<H> {
+    /// Whose share it takes.
+    pub(super) holder: H,
+    /// When a tree of its connection was read last.
+    pub(super) connection_read: u64,
+    /// When it was read last.
+    pub(super) read: u64,
+    /// What reading it takes, in bytes.
+    pub(super) bytes: u64,
+    /// Where it stands.
+    pub(super) precedence: Precedence,
+}
+
+/// The trees of `waiting` a frame reads, by their indices, in the order it
+/// reads them, each with what the allowance does with what it takes past
+/// it: with `left` bytes allowed of the `most` a refresh grants whole, a
+/// holder's share `share`, and `turns` saying when each holder was read
+/// last (nought never), in the order the module's text gives. The holders
+/// within their fair share are found as max-min fairness finds them: the
+/// least asking first, each whole while what it asks is within what is
+/// left divided among those not yet taken, so that what one asks less is
+/// left to the others.
+pub(super) fn turn<H: Eq + Hash>(
+    waiting: &[Waiting<H>],
+    (left, most): (i64, i64),
+    share: u64,
+    turns: impl Fn(&H) -> u64,
+) -> Vec<(usize, Debt)> {
+    let mut choosing = Choosing {
+        left,
+        whole: left >= most,
+        chosen: Vec::new(),
+        read: HashMap::new(),
+    };
+    for (index, tree) in waiting.iter().enumerate() {
+        if tree.precedence == Precedence::Hand {
+            choosing.take(index, tree, Debt::Forgiven);
+        }
+    }
+    let focused = holders(waiting, Precedence::Focus);
+    let alone = focused.is_empty();
+    for (holder, trees) in focused {
+        for (index, tree) in trees {
+            if choosing.read_of(holder) >= share {
+                break;
+            }
+            choosing.take(index, tree, Debt::Forgiven);
+        }
+    }
+    let others = holders(waiting, Precedence::Turn);
+    if let [(holder, trees)] = others.as_slice()
+        && alone
+    {
+        for (index, tree) in trees {
+            if choosing.read_of(holder) >= share {
+                break;
+            }
+            choosing.take(*index, tree, Debt::Idle);
+        }
+        return choosing.chosen;
+    }
+    let mut others: Vec<_> = others
+        .into_iter()
+        .map(|(holder, trees)| {
+            let demand: u64 = trees.iter().map(|(_, tree)| tree.bytes).sum();
+            (holder, trees, demand)
+        })
+        .collect();
+    others.sort_by_key(|(_, _, demand)| *demand);
+    let mut heavy = Vec::new();
+    let mut remaining = u64::try_from(others.len()).unwrap_or(u64::MAX);
+    for (holder, trees, demand) in others {
+        let fair = u64::try_from(choosing.left).unwrap_or_default() / remaining.max(1);
+        remaining = remaining.saturating_sub(1);
+        if demand <= fair.min(share.saturating_sub(choosing.read_of(holder))) {
+            for (index, tree) in trees {
+                choosing.take(index, tree, Debt::Kept);
+            }
+        } else {
+            heavy.push((holder, trees));
+        }
+    }
+    heavy.sort_by_key(|(holder, _)| turns(*holder));
+    for (holder, trees) in heavy {
+        for (index, tree) in trees {
+            if choosing.read_of(holder) >= share || !choosing.fits(tree, most) {
+                break;
+            }
+            choosing.take(index, tree, Debt::Kept);
+        }
+    }
+    choosing.chosen
+}
+
+/// A holder and its trees waiting, each with its index, in the order it
+/// reads them.
+type Group<'a, H> = (&'a H, Vec<(usize, &'a Waiting<H>)>);
+
+/// The trees of `waiting` of `precedence`, each with its index, by their
+/// holders, each holder's in the order it reads them -- its connection
+/// read longest ago first, then its tree --, the holders as their first
+/// tree comes.
+fn holders<H: Eq + Hash>(waiting: &[Waiting<H>], precedence: Precedence) -> Vec<Group<'_, H>> {
+    let mut grouped: Vec<Group<'_, H>> = Vec::new();
+    let mut at: HashMap<&H, usize> = HashMap::new();
+    for (index, tree) in waiting.iter().enumerate() {
+        if tree.precedence != precedence {
+            continue;
+        }
+        let place = *at.entry(&tree.holder).or_insert_with(|| {
+            grouped.push((&tree.holder, Vec::new()));
+            grouped.len() - 1
+        });
+        grouped
+            .get_mut(place)
+            .into_iter()
+            .for_each(|(_, trees)| trees.push((index, tree)));
+    }
+    for (_, trees) in &mut grouped {
+        trees.sort_by_key(|(_, tree)| (tree.connection_read, tree.read));
+    }
+    grouped
+}
+
+/// A frame's reads as the turn chooses them: what is left, whether the
+/// frame found the allowance whole, the trees chosen, and what each holder
+/// read.
+struct Choosing<'a, H> {
+    left: i64,
+    /// Whether the frame found the allowance whole.
+    whole: bool,
+    chosen: Vec<(usize, Debt)>,
+    read: HashMap<&'a H, u64>,
+}
+
+impl<'a, H: Eq + Hash> Choosing<'a, H> {
+    /// `tree`, at `index`, read, what it takes past what is left a debt
+    /// `debt`.
+    fn take(&mut self, index: usize, tree: &'a Waiting<H>, debt: Debt) {
+        self.left = self
+            .left
+            .saturating_sub(i64::try_from(tree.bytes).unwrap_or(i64::MAX));
+        let read = self.read.entry(&tree.holder).or_default();
+        *read = read.saturating_add(tree.bytes);
+        self.chosen.push((index, debt));
+    }
+
+    /// Whether `tree` fits in what is left, of the `most` a refresh grants
+    /// whole: within it, or, larger than `most`, in a frame that found the
+    /// allowance whole.
+    fn fits(&self, tree: &Waiting<H>, most: i64) -> bool {
+        let bytes = i64::try_from(tree.bytes).unwrap_or(i64::MAX);
+        bytes <= self.left || (bytes > most && self.whole)
+    }
+
+    /// What `holder` read so far.
+    fn read_of(&self, holder: &H) -> u64 {
+        self.read.get(holder).copied().unwrap_or_default()
+    }
+}
+
+impl Desktop {
+    /// Times its reads of the clients' buffers by `clock`, the screen's:
+    /// each is charged for its bytes or for what [`READ_RATE`] reads in the
+    /// time it took, whichever is more, so that a machine slower to read
+    /// than the measured rate reads no more of its refresh.
+    pub fn time_reads_by(&mut self, clock: Rc<dyn Now>) {
+        self.reading.clock = Some(clock);
+    }
+
+    /// Grants the frame of a head refreshing every `interval_us`, drawn at
+    /// `now_us`, what the clients' reads may take: half the time since the
+    /// frame before, of any head, at [`READ_RATE`], never more than half
+    /// of `interval_us`. A frame gives its reads out in turn -- the
+    /// pointer's image and a drag's icon, then the holders of the
+    /// keyboard's and the pointer's focus, a holder waiting alone to its
+    /// share whatever the debt, else every holder within its fair share,
+    /// then the rest, the holder read longest ago first, each tree where it
+    /// fits --; what does not fit waits whole, with its damage and its
+    /// presentation feedback, for the next frame.
+    pub fn grant_reads(&mut self, now_us: i64, interval_us: i64) {
+        self.reading.allowance.grant(now_us, interval_us);
+    }
+
+    /// Reads the buffers the surfaces of the trees `shown` committed since
+    /// they were last read, in the turn [`turn`] gives -- each holder's to
+    /// [`READ_BYTES`], all together to the allowance --, and the pointer's
+    /// theme image. A tree is read whole or waits whole: its surfaces'
+    /// buffers are one picture -- a synchronised subsurface's commit
+    /// applied with its parent's --, never shown half new.
+    pub(super) fn upload_surfaces(&mut self, renderer: &mut Renderer, shown: Vec<Vec<ObjectId>>) {
+        let mut rows = mem::take(&mut self.rows);
+        self.pointer.upload_image(renderer, &mut self.said);
+        self.close_button.upload(renderer, &mut self.said);
+        let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
+        for content in self.contents.values() {
+            if let Some(texture) = &content.texture {
+                *held.entry(content.client.clone()).or_default() += uploaded_bytes(texture);
+            }
+        }
+        self.reading.count = self.reading.count.saturating_add(1);
+        let (trees, waiting) = self.waiting(shown);
+        let allowance = &self.reading.allowance;
+        let chosen = turn(
+            &waiting,
+            (allowance.left(), allowance.most()),
+            READ_BYTES,
+            |holder| self.reading.turns.get(holder).copied().unwrap_or_default(),
+        );
+        let mut unread: Vec<Option<Vec<ObjectId>>> = trees.into_iter().map(Some).collect();
+        // Now on the clock reads are timed by, where there is one and it
+        // can be read.
+        let clock = self.reading.clock.clone();
+        let now_us = || {
+            clock
+                .as_ref()
+                .and_then(|clock| clock.monotonic().ok().map(microseconds))
+        };
+        let read: Vec<(Vec<ObjectId>, Debt)> = chosen
+            .into_iter()
+            .filter_map(|(index, debt)| {
+                unread
+                    .get_mut(index)
+                    .and_then(Option::take)
+                    .map(|tree| (tree, debt))
+            })
+            .collect();
+        for (tree, debt) in read {
+            for id in tree {
+                let Some(content) = self.contents.get_mut(&id) else {
+                    continue;
+                };
+                let Some(buffer) = content.pending.take() else {
+                    continue;
+                };
+                content.read = self.reading.count;
+                self.reading
+                    .turns
+                    .insert(content.holder.clone(), self.reading.count);
+                let damage = content.damage.take();
+                let holding = held.entry(content.client.clone()).or_default();
+                // The pointer picks by what is drawn: a surface's new size is
+                // under it from this frame on.
+                self.pointer.stale = true;
+                let started_us = now_us();
+                let refreshed = refresh(
+                    renderer,
+                    content,
+                    (buffer.buffer(), &self.imported),
+                    damage,
+                    &mut rows,
+                    holding,
+                );
+                let took_us = started_us
+                    .zip(now_us())
+                    .map_or(0, |(started, ended)| ended.saturating_sub(started));
+                match refreshed {
+                    Ok(refreshed) => {
+                        self.reading
+                            .allowance
+                            .spend(charged(refreshed.read, took_us), debt);
+                        content.refused = None;
+                        // The buffer shown before is done with -- released
+                        // unless this one is it again, or another surface
+                        // holds it; this one is held while it is sampled.
+                        if let Some(before) = content.shown.take() {
+                            before.release();
+                        }
+                        if refreshed.sampled {
+                            content.shown = Some(buffer);
+                        } else {
+                            buffer.release();
+                        }
+                    }
+                    Err(why) => {
+                        // What a read refused part way took is charged too.
+                        self.reading.allowance.spend(charged(0, took_us), debt);
+                        let line = format!("a surface's buffer was not shown: {why}");
+                        if content.refused.as_ref() != Some(&line) {
+                            self.said.push((
+                                Priority::Warning,
+                                &COMPOSITOR_BUFFER_REFUSED,
+                                line.clone(),
+                            ));
+                        }
+                        content.refused = Some(line);
+                        buffer.release();
+                    }
+                }
+            }
+        }
+        self.left_waiting(unread.into_iter().flatten().flatten());
+        rows.clear();
+        rows.shrink_to(KEPT_ROWS);
+        self.rows = rows;
+    }
+
+    /// The surfaces of the trees the turn left, `unread`, waiting whole
+    /// with their buffers and their damage kept, for the next frame; and
+    /// the turns of holders with no surface left forgotten.
+    fn left_waiting(&mut self, unread: impl Iterator<Item = ObjectId>) {
+        let pending: Vec<ObjectId> = unread
+            .filter(|id| {
+                self.contents
+                    .get(id)
+                    .is_some_and(|content| content.pending.is_some())
+            })
+            .collect();
+        self.reads_waiting.extend(pending);
+        let holders: HashSet<&Option<Holder>> = self
+            .contents
+            .values()
+            .map(|content| &content.holder)
+            .collect();
+        self.reading
+            .turns
+            .retain(|holder, _| holders.contains(holder));
+    }
+
+    /// The trees of `shown` with a buffer waiting, each with what the turn
+    /// of reads weighs it by ([`Waiting`]): its holder, that of its
+    /// first surface waiting; when its connection and it were read last;
+    /// what reading it takes ([`due`]); and where it stands -- the
+    /// pointer's image and a drag's icon first, where they take no more than
+    /// [`HAND_BYTES`], then the trees of the holders the keyboard's
+    /// and the pointer's focus are on.
+    fn waiting(
+        &self,
+        shown: Vec<Vec<ObjectId>>,
+    ) -> (Vec<Vec<ObjectId>>, Vec<Waiting<Option<Holder>>>) {
+        let hand: Vec<ObjectId> = self
+            .drag_icon()
+            .map(|(icon, _)| icon.id())
+            .into_iter()
+            .chain(self.pointer.cursor_surface().map(|surface| surface.id()))
+            .collect();
+        let focus: Vec<Holder> = [
+            self.seat.keyboard_focus(),
+            self.pointer
+                .focus
+                .as_ref()
+                .map(|(surface, ..)| surface.clone()),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|surface| surface.client())
+        .map(|client| access::holder_of(&client))
+        .collect();
+        let mut connections: HashMap<&Option<ClientId>, u64> = HashMap::new();
+        for content in self.contents.values() {
+            let read = connections.entry(&content.client).or_default();
+            *read = (*read).max(content.read);
+        }
+        shown
+            .into_iter()
+            .filter_map(|tree| {
+                let contents: Vec<&Content> =
+                    tree.iter().filter_map(|id| self.contents.get(id)).collect();
+                let first = contents.iter().find(|content| content.pending.is_some())?;
+                let bytes: u64 = contents.iter().map(|content| due(content)).sum();
+                let precedence = if bytes <= HAND_BYTES && tree.iter().any(|id| hand.contains(id)) {
+                    Precedence::Hand
+                } else if first
+                    .holder
+                    .as_ref()
+                    .is_some_and(|holder| focus.contains(holder))
+                {
+                    Precedence::Focus
+                } else {
+                    Precedence::Turn
+                };
+                let waiting = Waiting {
+                    holder: first.holder.clone(),
+                    connection_read: connections.get(&first.client).copied().unwrap_or_default(),
+                    read: contents
+                        .iter()
+                        .map(|content| content.read)
+                        .max()
+                        .unwrap_or_default(),
+                    bytes,
+                    precedence,
+                };
+                Some((tree, waiting))
+            })
+            .unzip()
+    }
+}
+
+/// What reading `content`'s waiting buffer takes, in bytes, as [`refresh`]
+/// reads it: nothing of a DMA-BUF buffer, sampled where it lies, or of a
+/// buffer of one pixel, whose colour its request carried; the rows a
+/// shared-memory buffer's damage touches where its texture takes it in
+/// place ([`in_place`]), else the whole buffer.
+fn due(content: &Content) -> u64 {
+    let Some(layout) = content
+        .pending
+        .as_ref()
+        .and_then(|attached| attached.buffer().data::<shm::BufferData>())
+        .map(shm::BufferData::layout)
+    else {
+        return 0;
+    };
+    let whole = Rectangle::from_size(layout.size);
+    let updated = Format::from_wl_shm(layout.format.into())
+        .and_then(|format| in_place(content, pixels(&layout), format))
+        .is_some();
+    if updated {
+        content
+            .damage
+            .and_then(|damage| whole.intersection(damage))
+            .map_or(0, |area| layout.rows_length(area))
+    } else {
+        layout.rows_length(whole)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::{Allowance, Debt, Precedence, READ_RATE, Waiting, charged, turn};
+
+    /// A holder's share in these tests.
+    const SHARE: u64 = 1000;
+
+    /// A tree of `holder`, its connection and it read last at `connection`
+    /// and `read`, taking `bytes`, standing at `precedence`.
+    fn tree(
+        holder: u8,
+        (connection, read): (u64, u64),
+        bytes: u64,
+        precedence: Precedence,
+    ) -> Waiting<u8> {
+        Waiting {
+            holder,
+            connection_read: connection,
+            read,
+            bytes,
+            precedence,
+        }
+    }
+
+    /// The indices `chosen` names, each with `debt`.
+    fn all(chosen: &[usize], debt: Debt) -> Vec<(usize, Debt)> {
+        chosen.iter().map(|index| (*index, debt)).collect()
+    }
+
+    /// Verifies: M22.434. Technique: boundary -- the first grant, a refresh
+    /// later, ten idle seconds later. Oracle: specification: half a
+    /// refresh at F-12's 99th percentile, 8,294,400 bytes in 950 us, is
+    /// 8,730 bytes a microsecond and 72,751,455 bytes for 16,667 us; no
+    /// more however long nothing was granted.
+    #[test]
+    fn the_allowance_is_half_of_each_refresh_at_the_measured_rate_and_no_more() {
+        assert_eq!(READ_RATE, 8730);
+        let mut allowance = Allowance::default();
+        assert_eq!((allowance.left(), allowance.most()), (0, 0));
+        allowance.grant(1_000_000, 16_667);
+        assert_eq!(allowance.left(), 72_751_455);
+        assert_eq!(allowance.most(), 72_751_455);
+        allowance.spend(72_751_455, Debt::Kept);
+        allowance.grant(1_016_667, 16_667);
+        assert_eq!(allowance.left(), 72_751_455);
+        // Ten seconds of nothing read accrue no more than one refresh.
+        allowance.grant(11_016_667, 16_667);
+        assert_eq!(allowance.left(), 72_751_455);
+        // A head of 144 Hz grants half of its own, shorter, refresh.
+        allowance.grant(11_023_611, 6_944);
+        assert_eq!(allowance.left(), 30_310_560);
+        assert_eq!(allowance.most(), 30_310_560);
+    }
+
+    /// Verifies: M22.434. Technique: scenario -- two heads of 60 Hz half a
+    /// refresh apart, each frame reading all it is allowed. Oracle:
+    /// relation: the frames of both heads in a refresh are allowed together
+    /// what one head's frame is, 8,333 us and 8,334 us of it.
+    #[test]
+    fn the_frames_of_several_heads_share_one_refresh_s_allowance() {
+        let mut allowance = Allowance::default();
+        allowance.grant(0, 16_667);
+        allowance.spend(72_751_455, Debt::Kept);
+        // The second head's frame, half a refresh on.
+        allowance.grant(8_333, 16_667);
+        assert_eq!(allowance.left(), 36_373_545);
+        allowance.spend(36_373_545, Debt::Kept);
+        // The first head's next frame.
+        allowance.grant(16_667, 16_667);
+        assert_eq!(allowance.left(), 36_377_910);
+        assert_eq!(36_373_545 + 36_377_910, 72_751_455);
+    }
+
+    /// Verifies: M22.434. Technique: state-transition -- the person's
+    /// input spent past what was left, then granted. Oracle: specification:
+    /// what the hand and the focus read past the allowance the next grants
+    /// repay, a debt of at most one refresh's grant.
+    #[test]
+    fn what_the_person_s_input_reads_past_the_allowance_is_a_debt_of_one_refresh_at_most() {
+        let mut allowance = Allowance::default();
+        allowance.grant(0, 16_667);
+        allowance.spend(72_751_455 + 40_000_000, Debt::Forgiven);
+        assert_eq!(allowance.left(), -40_000_000);
+        allowance.grant(16_667, 16_667);
+        assert_eq!(allowance.left(), 72_751_455 - 40_000_000);
+        // Nothing read is no spending.
+        allowance.spend(0, Debt::Forgiven);
+        assert_eq!(allowance.left(), 32_751_455);
+        // A count past what an allowance holds is spent as the most it
+        // holds; spent again, it stays at its least, never wrapped.
+        allowance.spend(u64::MAX, Debt::Forgiven);
+        assert_eq!(allowance.left(), 32_751_455 - i64::MAX);
+        allowance.spend(u64::MAX, Debt::Forgiven);
+        assert_eq!(allowance.left(), i64::MIN);
+        // However deep, the debt kept is one refresh's grant: the next
+        // refresh's grant repays it, and the one after is whole.
+        allowance.grant(33_334, 16_667);
+        assert_eq!(allowance.left(), 0);
+        allowance.grant(50_001, 16_667);
+        assert_eq!(allowance.left(), 72_751_455);
+        // A debt within one refresh's grant is kept whole.
+        allowance.spend(72_751_455 + 72_751_455, Debt::Forgiven);
+        allowance.grant(58_334, 16_667);
+        assert_eq!(allowance.left(), -72_751_455 + 36_373_545);
+    }
+
+    /// Verifies: M22.434 (the review's second finding). Technique:
+    /// state-transition -- a tree of 400 MB read by a holder sharing the
+    /// reads, granted refresh after refresh; then such a debt beside the
+    /// person's. Oracle: specification: what the turn's shared reads take
+    /// past the allowance is repaid whole, at the allowance's rate, before
+    /// anything is left -- never forgiven as the person's input's debt is.
+    #[test]
+    fn what_a_holder_sharing_the_reads_takes_past_the_allowance_is_repaid_whole() {
+        const MOST: i64 = 72_751_455;
+        let mut allowance = Allowance::default();
+        allowance.grant(0, 16_667);
+        allowance.spend(400_000_000, Debt::Kept);
+        assert_eq!(allowance.left(), MOST - 400_000_000);
+        // Four refreshes repay 291,005,820 of the 327,248,545 owed; the
+        // fifth the rest, and 36,508,730 is left.
+        for refresh in 1..=4 {
+            allowance.grant(refresh * 16_667, 16_667);
+            assert_eq!(allowance.left(), MOST - 400_000_000 + refresh * MOST);
+        }
+        allowance.grant(5 * 16_667, 16_667);
+        assert_eq!(allowance.left(), 6 * MOST - 400_000_000);
+        allowance.grant(6 * 16_667, 16_667);
+        assert_eq!(allowance.left(), MOST);
+        // Below nought by the person's input, a shared read owes all it
+        // takes; the person's debt alone is forgiven past a refresh.
+        allowance.spend(2 * 72_751_455, Debt::Forgiven);
+        allowance.spend(1_000, Debt::Kept);
+        assert_eq!(allowance.left(), -MOST - 1_000);
+        allowance.grant(7 * 16_667, 16_667);
+        assert_eq!(allowance.left(), -1_000);
+        allowance.spend(u64::MAX, Debt::Kept);
+        assert_eq!(allowance.left(), i64::MIN);
+    }
+
+    /// Verifies: M22.434 (the coordinator's ruling: the turn is
+    /// work-conserving). Technique: boundary -- a holder waiting alone
+    /// reading within what is left, past it, and in debt. Oracle:
+    /// specification: what it reads takes what is left and makes no debt.
+    #[test]
+    fn what_a_holder_waiting_alone_reads_past_the_allowance_is_no_debt() {
+        let mut allowance = Allowance::default();
+        allowance.grant(0, 16_667);
+        allowance.spend(50_000_000, Debt::Idle);
+        assert_eq!(allowance.left(), 22_751_455);
+        allowance.spend(50_000_000, Debt::Idle);
+        assert_eq!(allowance.left(), 0);
+        allowance.spend(10, Debt::Forgiven);
+        allowance.spend(u64::MAX, Debt::Idle);
+        assert_eq!(allowance.left(), -10);
+    }
+
+    /// Verifies: M22.434. Technique: boundary -- a read at the rate, one
+    /// slower, one on a clock that did not move or went back, a refused
+    /// read, and the longest time. Oracle: specification: its bytes or
+    /// 8,730 bytes a microsecond it took, whichever is more.
+    #[test]
+    fn a_read_is_charged_its_bytes_or_its_time_at_the_rate_whichever_is_more() {
+        assert_eq!(charged(8_730, 1), 8_730);
+        assert_eq!(charged(8_730, 2), 17_460);
+        assert_eq!(charged(8_730, 0), 8_730);
+        assert_eq!(charged(5, -1), 5);
+        assert_eq!(charged(0, 3), 26_190);
+        assert_eq!(charged(1, i64::MAX), 9_223_372_036_854_775_807);
+    }
+
+    /// Verifies: M22.434. Technique: partition -- the hand, the focus and
+    /// the rest with nothing left. Oracle: specification: the person's
+    /// hand and input are read whatever the allowance holds, each focused
+    /// holder to its share, their debt forgiven past a refresh; the rest
+    /// waits.
+    #[test]
+    fn the_person_s_hand_and_input_are_read_with_nothing_left() {
+        let waiting = [
+            tree(1, (0, 0), 500, Precedence::Turn),
+            tree(2, (0, 0), 600, Precedence::Focus),
+            tree(2, (0, 0), 600, Precedence::Focus),
+            tree(2, (0, 0), 600, Precedence::Focus),
+            tree(3, (0, 0), 64, Precedence::Hand),
+        ];
+        // The hand first, though it comes last; then the focused holder's
+        // trees until it read its share: 600, then 1200, past 1000.
+        let read = all(&[4, 1, 2], Debt::Forgiven);
+        assert_eq!(turn(&waiting, (-1, 4000), SHARE, |_| 0), read);
+        assert_eq!(turn(&waiting, (0, 4000), SHARE, |_| 0), read);
+    }
+
+    /// Verifies: M22.434 (the review's first finding). Technique:
+    /// boundary -- a holder at its fair share, one a byte past it, and
+    /// trees that fit in what is left and do not. Oracle: specification: a
+    /// holder whose waiting reads are within the allowance left divided
+    /// among the holders waiting is read whole; the others in turn, the
+    /// holder read longest ago first, each below its share, a tree only
+    /// where it fits in what is left -- one that does not waits, and a
+    /// later holder's that does is read.
+    #[test]
+    fn a_holder_within_its_fair_share_is_read_whole_and_the_rest_in_turn_where_it_fits() {
+        // 4,000 left among four holders: a fair share of 1,000.
+        let waiting = [
+            // Holder 1: 1,000 in two trees, at its fair share.
+            tree(1, (0, 0), 400, Precedence::Turn),
+            tree(1, (0, 0), 600, Precedence::Turn),
+            // Holder 2: 1,001, a byte past it.
+            tree(2, (0, 0), 1001, Precedence::Turn),
+            // Holder 3: 2,000 in one tree.
+            tree(3, (0, 0), 2000, Precedence::Turn),
+            // Holder 4: 1,800 in two trees.
+            tree(4, (0, 0), 900, Precedence::Turn),
+            tree(4, (0, 0), 900, Precedence::Turn),
+        ];
+        let read_last = |turns: [(u8, u64); 3]| {
+            let turns = HashMap::from(turns);
+            move |holder: &u8| turns.get(holder).copied().unwrap_or_default()
+        };
+        let allowed = (4000, 4000);
+        // Holder 1 whole, 3,000 left; holder 2, read longest ago, 1,999
+        // left; holder 3's 2,000 does not fit and waits; holder 4's two
+        // trees do, 199 left.
+        assert_eq!(
+            turn(
+                &waiting,
+                allowed,
+                SHARE,
+                read_last([(2, 1), (3, 3), (4, 5)])
+            ),
+            all(&[0, 1, 2, 4, 5], Debt::Kept)
+        );
+        // Holder 4 read longest ago: its first tree, 900 below its share,
+        // and its second; then holder 2 with 1,200 left; holder 3 waits.
+        assert_eq!(
+            turn(
+                &waiting,
+                allowed,
+                SHARE,
+                read_last([(4, 1), (2, 3), (3, 5)])
+            ),
+            all(&[0, 1, 4, 5, 2], Debt::Kept)
+        );
+        // Holder 3 first takes 2,000 of the 3,000; holder 2's 1,001 does
+        // not fit in the 1,000 left; holder 4's first tree does, its
+        // second not.
+        assert_eq!(
+            turn(
+                &waiting,
+                allowed,
+                SHARE,
+                read_last([(3, 1), (2, 3), (4, 5)])
+            ),
+            all(&[0, 1, 3, 4], Debt::Kept)
+        );
+    }
+
+    /// Verifies: M22.434 (the review's first finding). Technique: boundary
+    /// -- a tree larger than a whole refresh's allowance, with the
+    /// allowance whole and a byte short of it, beside a small holder.
+    /// Oracle: specification: a tree larger than the allowance is read
+    /// only when the frame finds the allowance whole, what it takes past
+    /// it owed.
+    #[test]
+    fn a_tree_larger_than_the_allowance_is_read_only_when_the_allowance_is_whole() {
+        let waiting = [
+            tree(1, (0, 0), 5000, Precedence::Turn),
+            tree(2, (0, 0), 100, Precedence::Turn),
+        ];
+        assert_eq!(
+            turn(&waiting, (4000, 4000), SHARE * 10, |_| 0),
+            all(&[1, 0], Debt::Kept)
+        );
+        assert_eq!(
+            turn(&waiting, (3999, 4000), SHARE * 10, |_| 0),
+            all(&[1], Debt::Kept)
+        );
+        // A tree within the allowance that does not fit what is left waits.
+        let waiting = [
+            tree(1, (0, 0), 3950, Precedence::Turn),
+            tree(2, (0, 0), 100, Precedence::Turn),
+        ];
+        assert_eq!(
+            turn(&waiting, (4000, 4000), SHARE * 10, |_| 0),
+            all(&[1], Debt::Kept)
+        );
+    }
+
+    /// Verifies: M22.434 (the review's first finding, the coordinator's
+    /// ruling: the turn is work-conserving). Technique: partition -- one
+    /// holder waiting alone in debt, with trees within and past its share;
+    /// the same beside a focused holder and beside another. Oracle:
+    /// specification: while no other holder waits, a holder is held back
+    /// by no debt, only by its share, as the focus is, and makes none.
+    #[test]
+    fn a_holder_waiting_alone_is_held_back_by_no_debt_only_by_its_share() {
+        let waiting = [
+            tree(1, (0, 0), 600, Precedence::Turn),
+            tree(1, (0, 0), 300, Precedence::Turn),
+            tree(1, (0, 0), 600, Precedence::Turn),
+            tree(1, (0, 0), 600, Precedence::Turn),
+        ];
+        // 600, 900, then 1,500 past its share of 1,000.
+        assert_eq!(
+            turn(&waiting, (-5000, 1000), SHARE, |_| 0),
+            all(&[0, 1, 2], Debt::Idle)
+        );
+        // The hand's reads leave it alone.
+        let mut with_hand = waiting.to_vec();
+        with_hand.push(tree(2, (0, 0), 64, Precedence::Hand));
+        assert_eq!(
+            turn(&with_hand, (-5000, 1000), SHARE, |_| 0),
+            [
+                (4, Debt::Forgiven),
+                (0, Debt::Idle),
+                (1, Debt::Idle),
+                (2, Debt::Idle)
+            ]
+        );
+        // Larger than its share, its first tree is read.
+        let large = [tree(1, (0, 0), 5000, Precedence::Turn)];
+        assert_eq!(
+            turn(&large, (-5000, 1000), SHARE, |_| 0),
+            all(&[0], Debt::Idle)
+        );
+        // Beside a focused holder or another, it waits for its debt.
+        let mut beside = waiting.to_vec();
+        beside.push(tree(2, (0, 0), 10, Precedence::Focus));
+        assert_eq!(
+            turn(&beside, (-5000, 1000), SHARE, |_| 0),
+            all(&[4], Debt::Forgiven)
+        );
+        let mut beside = waiting.to_vec();
+        beside.push(tree(2, (0, 0), 10, Precedence::Turn));
+        assert_eq!(
+            turn(&beside, (-5000, 1000), SHARE, |_| 0),
+            Vec::<(usize, Debt)>::new()
+        );
+    }
+
+    /// Verifies: M22.434. Technique: scenario -- two small holders and one
+    /// asking a little more than the fair share of all four, beside a
+    /// flood. Oracle: specification (max-min fairness): what the small ask
+    /// less than their share is left to the others, so that one asking
+    /// 900 of the 3,000 left among four -- 750 each -- is read whole once
+    /// the two small took 200.
+    #[test]
+    fn what_a_holder_asks_less_than_its_share_is_left_to_the_others() {
+        let waiting = [
+            tree(4, (0, 0), 2500, Precedence::Turn),
+            tree(4, (0, 0), 2500, Precedence::Turn),
+            tree(3, (0, 0), 900, Precedence::Turn),
+            tree(1, (0, 0), 100, Precedence::Turn),
+            tree(2, (0, 0), 100, Precedence::Turn),
+        ];
+        // 1 and 2 take 100 each of 750 and of 966; 3 its 900 of 1,400 --
+        // below its share of 1,000 --; the flood's 2,500 does not fit in
+        // the 1,900 left and waits.
+        assert_eq!(
+            turn(&waiting, (3000, 3000), SHARE, |_| 0),
+            all(&[3, 4, 2], Debt::Kept)
+        );
+    }
+
+    /// Verifies: M22.434. Technique: partition -- a holder's connections
+    /// and trees read at different times. Oracle: specification: within a
+    /// holder, the connection read longest ago first, then its tree read
+    /// longest ago.
+    #[test]
+    fn within_a_holder_its_connection_and_tree_read_longest_ago_come_first() {
+        let waiting = [
+            tree(1, (7, 7), 300, Precedence::Turn),
+            tree(1, (2, 9), 300, Precedence::Turn),
+            tree(1, (2, 1), 300, Precedence::Turn),
+            tree(1, (7, 3), 300, Precedence::Turn),
+        ];
+        // Alone, it reads in its order to its share whatever the debt:
+        // the fourth tree begins at 900, below 1,000.
+        assert_eq!(
+            turn(&waiting, (-900, 900), SHARE, |_| 0),
+            all(&[2, 1, 3, 0], Debt::Idle)
+        );
+        // Focused, it reads whatever is left, to its share: the fourth
+        // tree begins at 900, below 1,000.
+        let focused: Vec<_> = waiting
+            .iter()
+            .map(|tree| Waiting {
+                precedence: Precedence::Focus,
+                ..tree.clone()
+            })
+            .collect();
+        assert_eq!(
+            turn(&focused, (0, 900), SHARE, |_| 0),
+            all(&[2, 1, 3, 0], Debt::Forgiven)
+        );
+    }
+
+    mod properties {
+        //! The turn of a frame's reads, over trees of any holders, sizes,
+        //! times and precedences: the person's input first, a holder
+        //! waiting alone held back by no debt, the rest each where it fits
+        //! in the allowance, a holder within its fair share never deferred,
+        //! and every holder past it read within as many frames as there are
+        //! of them.
+
+        use std::collections::HashMap;
+
+        use proptest::prelude::*;
+
+        use super::super::{Debt, Precedence, Waiting, turn};
+        use super::SHARE;
+
+        /// Trees of six holders, the first `focused` of them focused, a
+        /// few of the hand; small and large.
+        fn waiting() -> impl Strategy<Value = Vec<Waiting<u8>>> {
+            (
+                0_u8..3,
+                prop::collection::vec(
+                    (
+                        0_u8..6,
+                        0_u64..4,
+                        0_u64..8,
+                        prop_oneof![0_u64..=SHARE / 4, 0_u64..=5 * SHARE],
+                        prop::bool::weighted(0.1),
+                    ),
+                    0..24,
+                ),
+            )
+                .prop_map(|(focused, trees)| {
+                    trees
+                        .into_iter()
+                        .map(|(holder, connection_read, read, bytes, hand)| Waiting {
+                            holder,
+                            connection_read,
+                            read,
+                            bytes,
+                            precedence: if hand {
+                                Precedence::Hand
+                            } else if holder < focused {
+                                Precedence::Focus
+                            } else {
+                                Precedence::Turn
+                            },
+                        })
+                        .collect()
+                })
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Verifies: M22.434. Technique: property. Oracle: invariant.
+            #[test]
+            fn a_turn_reads_the_person_s_input_first_and_the_rest_where_it_fits(
+                waiting in waiting(),
+                most in 1000_i64..4 * 1000,
+                short in 0_i64..6 * 1000,
+                turns in prop::collection::hash_map(0_u8..6, 0_u64..8, 0..6),
+            ) {
+                let left = most - short;
+                let chosen = turn(&waiting, (left, most), SHARE, |holder| {
+                    turns.get(holder).copied().unwrap_or_default()
+                });
+                let of = |index: &usize| &waiting[*index];
+                // Each at most once, the hand first, then the focus.
+                let indices: Vec<usize> = chosen.iter().map(|(index, _)| *index).collect();
+                let mut seen = indices.clone();
+                seen.sort_unstable();
+                seen.dedup();
+                prop_assert_eq!(seen.len(), indices.len());
+                prop_assert!(indices.windows(2).all(|pair| of(&pair[0]).precedence <= of(&pair[1]).precedence));
+                for (index, tree) in waiting.iter().enumerate() {
+                    if tree.precedence == Precedence::Hand {
+                        prop_assert!(indices.contains(&index));
+                    }
+                }
+                let turned: Vec<u8> = waiting
+                    .iter()
+                    .filter(|tree| tree.precedence == Precedence::Turn)
+                    .map(|tree| tree.holder)
+                    .collect();
+                let alone = waiting.iter().all(|tree| tree.precedence != Precedence::Focus)
+                    && turned.windows(2).all(|pair| pair[0] == pair[1]);
+                // The person's debt forgiven, a lone holder's none, the
+                // others' kept.
+                for (index, debt) in &chosen {
+                    let tree = of(index);
+                    let owed = match tree.precedence {
+                        Precedence::Hand | Precedence::Focus => Debt::Forgiven,
+                        Precedence::Turn if alone => Debt::Idle,
+                        Precedence::Turn => Debt::Kept,
+                    };
+                    prop_assert_eq!(*debt, owed, "{:?}", tree);
+                }
+                // No holder starts a tree past its share, but the hand's --
+                // a tree that reads nothing reads nothing past it.
+                let mut read: HashMap<u8, u64> = HashMap::new();
+                for index in &indices {
+                    let tree = of(index);
+                    let before = read.get(&tree.holder).copied().unwrap_or_default();
+                    if tree.precedence != Precedence::Hand && tree.bytes > 0 {
+                        prop_assert!(before < SHARE, "{tree:?} after {before}");
+                    }
+                    read.insert(tree.holder, before + tree.bytes);
+                }
+                // A focused holder reads all it waits with or its share.
+                for (index, tree) in waiting.iter().enumerate() {
+                    if tree.precedence == Precedence::Focus && !indices.contains(&index) {
+                        prop_assert!(read.get(&tree.holder).copied().unwrap_or_default() >= SHARE);
+                    }
+                }
+                let input: u64 = indices
+                    .iter()
+                    .map(of)
+                    .filter(|tree| tree.precedence != Precedence::Turn)
+                    .map(|tree| tree.bytes)
+                    .sum();
+                let after = left - i64::try_from(input).expect("small");
+                let rest: Vec<&Waiting<u8>> = indices
+                    .iter()
+                    .map(of)
+                    .filter(|tree| tree.precedence == Precedence::Turn)
+                    .collect();
+                if alone {
+                    // Alone: read whatever the debt -- something, unless
+                    // the hand read its share for it --, to its share.
+                    let holder = turned.first().copied();
+                    let hand_of: u64 = indices
+                        .iter()
+                        .map(of)
+                        .filter(|tree| tree.precedence == Precedence::Hand && Some(tree.holder) == holder)
+                        .map(|tree| tree.bytes)
+                        .sum();
+                    if hand_of < SHARE {
+                        prop_assert_eq!(rest.is_empty(), turned.is_empty());
+                    }
+                    for (index, tree) in waiting.iter().enumerate() {
+                        if tree.precedence == Precedence::Turn && !indices.contains(&index) {
+                            prop_assert!(read.get(&tree.holder).copied().unwrap_or_default() >= SHARE);
+                        }
+                    }
+                    return Ok(());
+                }
+                // Each of the rest where it fits in what is left: within
+                // it -- a tree that reads nothing fits whatever the debt --,
+                // or larger than a whole refresh's allowance with the
+                // allowance whole when the frame began.
+                let mut running = after;
+                for tree in &rest {
+                    let bytes = i64::try_from(tree.bytes).expect("small");
+                    prop_assert!(bytes <= running.max(0) || (bytes > most && left >= most), "{tree:?} in {running}");
+                    running -= bytes;
+                }
+                // Something is read while all fits, of a holder the hand
+                // left below its share.
+                let largest = waiting
+                    .iter()
+                    .filter(|tree| tree.precedence == Precedence::Turn)
+                    .map(|tree| tree.bytes)
+                    .max()
+                    .unwrap_or_default();
+                let below = waiting.iter().any(|tree| {
+                    tree.precedence == Precedence::Turn
+                        && read.get(&tree.holder).copied().unwrap_or_default() < SHARE
+                });
+                if after >= i64::try_from(largest).expect("small") && below {
+                    prop_assert!(!rest.is_empty());
+                }
+                // A holder within its fair share is read whole.
+                let mut demand: HashMap<u8, u64> = HashMap::new();
+                for tree in waiting.iter().filter(|tree| tree.precedence == Precedence::Turn) {
+                    *demand.entry(tree.holder).or_default() += tree.bytes;
+                }
+                let count = u64::try_from(demand.len()).expect("few").max(1);
+                let fair = u64::try_from(after.max(0)).expect("positive") / count;
+                for (index, tree) in waiting.iter().enumerate() {
+                    if tree.precedence != Precedence::Turn {
+                        continue;
+                    }
+                    let hand: u64 = indices
+                        .iter()
+                        .map(of)
+                        .filter(|other| other.precedence == Precedence::Hand && other.holder == tree.holder)
+                        .map(|other| other.bytes)
+                        .sum();
+                    if demand[&tree.holder] <= fair.min(SHARE.saturating_sub(hand)) {
+                        prop_assert!(indices.contains(&index), "{tree:?} within {fair}");
+                    }
+                }
+            }
+
+            /// Verifies: M22.434. Technique: property. Oracle: invariant.
+            #[test]
+            fn every_holder_past_its_fair_share_is_read_within_as_many_frames_as_there_are_of_them(
+                holders in 1_u8..8,
+                allowances in prop::collection::vec(1000_i64..=2 * 1000, 24),
+            ) {
+                // Every holder waits with two trees of a share each, frame
+                // after frame; each frame finds a whole refresh's allowance,
+                // a share or more.
+                let waiting: Vec<Waiting<u8>> = (0..holders)
+                    .flat_map(|holder| {
+                        [0, 1].map(|read| Waiting {
+                            holder,
+                            connection_read: 0,
+                            read,
+                            bytes: SHARE,
+                            precedence: Precedence::Turn,
+                        })
+                    })
+                    .collect();
+                let mut turns: HashMap<u8, u64> = HashMap::new();
+                for (frame, most) in (1_u64..).zip(allowances) {
+                    let chosen = turn(&waiting, (most, most), SHARE, |holder| {
+                        turns.get(holder).copied().unwrap_or_default()
+                    });
+                    for (index, _) in chosen {
+                        turns.insert(waiting[index].holder, frame);
+                    }
+                    if frame >= u64::from(holders) {
+                        for holder in 0..holders {
+                            let last = turns.get(&holder).copied().unwrap_or_default();
+                            prop_assert!(
+                                frame - last < u64::from(holders),
+                                "holder {holder} last read at {last}, now {frame}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
