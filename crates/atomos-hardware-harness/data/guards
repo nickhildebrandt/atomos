@@ -6,5 +6,5 @@
 # a capture's as capture-<topic>.
 mark	/var/lib/atomos-hardware-harness/test-machine
 quiet-minutes	30
-acting	gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid capture-frames
-restarting	app-motion click-after-drag capture-frames
+acting	gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches capture-frames
+restarting	app-motion click-after-drag app-memory app-starts app-starts-uncached app-searches capture-frames
