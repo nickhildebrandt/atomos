@@ -7,10 +7,12 @@
 //! the receiver hands a pushed version to and the writer it starts, the
 //! report's socket and its reporter, the velocity brake's clock -- where
 //! versions are pushed -- and on every machine an administrator signs
-//! versions for, the fallback and its deadline, the reboot, the minimum's
-//! two and the hardware's. Those of root's run as
-//! the unit module's case [`Root::Update`]: each to its end, alone in a PID
-//! namespace of its own, with no capability and local sockets alone.
+//! versions for, the fallback and its deadline, the restart's wait for its
+//! moment and the reboot, the minimum's two and the hardware's. Those of
+//! root's run as the unit module's case [`Root::Update`]: each to its end,
+//! alone in a PID namespace of its own, with no capability and local
+//! sockets alone. The restart's wait, which reads logind on the system bus
+//! (M9.63), is no root's: it runs as an account of its own.
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
@@ -18,14 +20,14 @@ use atomos_config::schema::update::{
     FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM,
     QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
     RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT,
-    REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON, TRIAL_RESTART, TRIAL_WINDOW,
-    pushed_at, writer,
+    REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON,
+    TRIAL_RESTART, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 use atomos_program_manifest::{
-    ClockAccess, Command, DevSeen, Device, Kind, Network, Pids, ProgramManifest, Restart, Root,
-    Shown, Succeeding, User,
+    ClockAccess, Command, DevSeen, Device, Kind, Network, Pids, ProgramManifest, Recovery, Restart,
+    Root, Shown, Succeeding, User,
 };
 
 use crate::systemd::{Accepting, Address, Answers, Deadline, Ordering, Service, Stage, Starts};
@@ -71,6 +73,7 @@ pub(super) fn services(pushed: bool, settable: bool, clustered: bool) -> Vec<Ser
         }
     }
     services.push(fallback());
+    services.push(restarter(pushed && clustered));
     let reboot = reboot();
     services.push(if pushed && clustered {
         reboot
@@ -144,12 +147,12 @@ fn of_root(name: &str, description: &str) -> ProgramManifest {
 
 /// The unit of `program`, which decides whether the machine starts again:
 /// where it does, it leaves its reason in [`RESTART`] ([`leaving_a_reason`]),
-/// and once it succeeded systemd starts [`REBOOT`], which starts the
-/// machine again where a reason is there and is skipped by its condition
-/// where none is.
+/// and once it succeeded systemd starts [`RESTARTER`], which waits for the
+/// moment the machine starts again where a reason is there and is skipped
+/// by its condition where none is (M9.63).
 fn deciding_a_restart(program: ProgramManifest) -> Service {
     let mut service = Service::declared(leaving_a_reason(program)).in_layer(Layer::Agent);
-    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service.then_starts = Some(name_of(RESTARTER, ".service").to_owned());
     service
 }
 
@@ -246,7 +249,8 @@ fn receiver() -> Service {
 /// and the boot and the TPM's clock for the velocity brake
 /// (decision 0097) -- wanted, not required: a push without them counts no
 /// time as gone, and says so. The machine started again into what it
-/// wrote by [`REBOOT`], on the reason it left ([`deciding_a_restart`]) --
+/// wrote by [`REBOOT`], once [`RESTARTER`] found its moment, on the reason
+/// it left ([`deciding_a_restart`]) --
 /// a refusal ends [`TAKE_REFUSED`], a success too, and leaves none.
 ///
 /// Root's, alone in a PID namespace of its own, killed at once at a stop,
@@ -287,11 +291,6 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     // of a writer the reboot after it leaves (measurement 0240).
     program.limits.io_counted = true;
     let mut service = deciding_a_restart(program);
-    // On a server of a cluster, the restart admitted first, which starts
-    // the reboot on its own success (roadmap M5.244).
-    if clustered {
-        service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
-    }
     service.accepting = Some(Accepting {
         at: Address::Path {
             path: pushed_at(slot),
@@ -321,13 +320,85 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     service
 }
 
+/// The unit that waits for the moment the machine starts again where the
+/// updater left a reason to (M9.63; decisions 0067 and 0098): each
+/// writer's `OnSuccess=`, started on a condition of systemd's alone, that a
+/// reason is in [`RESTART`] -- a writer that refused leaves none, and it is
+/// skipped. It runs `atomos-update restart`, which decides when, never
+/// whether: for a version on trial -- the fallback's reason, left while it
+/// waits -- at once, for a version a push wrote at the moment a
+/// person in front of it and logind's block inhibitors allow, until its
+/// deadline where it has one -- which the writer left with its reason, a
+/// version marked security-critical's alone -- reading logind on the
+/// system bus and the wall clock until then; where a
+/// later push's writer takes the reason away as it begins to overwrite
+/// the version, it waits for the one that writer leaves, keeping the
+/// earlier deadline and the warning said (decision 0067, amended
+/// 2026-12-29). It ends in success at that moment alone, and its
+/// `OnSuccess=` starts [`REBOOT`] -- on a server of a site's cluster,
+/// `clustered`, [`ADMISSION`] first, which starts [`REBOOT`] once the
+/// cluster keeps its quorum without it (roadmap M5.244): the moment is
+/// waited for before the cluster's turn is taken, as the turn is held under
+/// a lease of half an hour (`atomos_etcd::turn::HELD_FOR`), which a wait
+/// for a person or an inhibitor would outlast. Every other end -- what it
+/// decides by unread, logind or the bus failing it, a crash, a kill -- is
+/// a failure, which starts nothing, and after which systemd starts it again
+/// ([`RESTARTER_RECOVERY`]) where its condition still holds.
+///
+/// No root's: it reads what any account may -- the reasons and the
+/// update's settings, each readable by all, logind's
+/// sessions and inhibitors -- as an account of its own,
+/// [`RESTART_ACCOUNT`], since Debian's system bus closes a user of the
+/// moment's connection as the networks check found ([`NETWORKS_ACCOUNT`]).
+/// So it asks nothing of logind or of systemd's manager it could not as
+/// anybody: root on the system bus could ask systemd's manager for
+/// anything. It sees the machine's `/run`, as the networks check does --
+/// the unit module shows the bus in a `/run` of a unit's own to a case of
+/// root's alone, and what an account of its own may reach there is
+/// anybody's; local sockets alone, in a network namespace of its own,
+/// writing nothing; the first of a PID namespace of its own, so that a
+/// stop -- a shutdown's among them -- ends it by `SIGKILL` at once, which
+/// no oneshot counts a success, and starts nothing.
+fn restarter(clustered: bool) -> Service {
+    let mut program = ProgramManifest::new(
+        name_of(RESTARTER, ".service"),
+        "Wait for the moment this machine starts again, as its person or its inhibitors allow",
+    )
+    .running(&[PROGRAM, "restart"])
+    .reaching(Network::Unix);
+    program.kind = Kind::Oneshot;
+    program.user = User::Fixed(RESTART_ACCOUNT.to_owned());
+    program.pids = Pids::Own;
+    program.restart = Restart::Recovering(RESTARTER_RECOVERY);
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
+    service.then_starts =
+        Some(name_of(if clustered { ADMISSION } else { REBOOT }, ".service").to_owned());
+    service
+}
+
+/// The waits before the restart's wait is started again after a failure
+/// (M9.63): a minute after the first -- a crash, a kill, logind or the bus
+/// failing the run, which the program keeps no pause of its own for --
+/// growing to 16 minutes where it fails again and again -- what it decides
+/// by unread, said at each start -- and never given up, so that no version
+/// written is left unrun by a run that ended. Each start warns a person
+/// anew: a restart past its deadline comes a minute and a quarter of an
+/// hour after a single failure, and later by each further one.
+const RESTARTER_RECOVERY: Recovery = Recovery {
+    first: "1min",
+    steps: 4,
+    last: "16min",
+};
+
 /// The unit that starts the machine again where the updater decided it
-/// (decisions 0067 and 0098): each writer's `OnSuccess=`, and wanted by
-/// the target the trial's reason reaches ([`trial_restart`]), running
-/// nothing -- systemd starts the machine again as it succeeds -- and
-/// started on a condition of systemd's alone, that a reason is in
+/// (decisions 0067 and 0098): the `OnSuccess=` of the restart's wait
+/// ([`restarter`]) -- on a server of a site's cluster, of its admission --
+/// and wanted by the target the trial's reason reaches ([`trial_restart`]),
+/// running nothing -- systemd starts the machine again as it succeeds --
+/// and started on a condition of systemd's alone, that a reason is in
 /// [`RESTART`]. A writer that refused, a version not on trial, leave none,
-/// and it is skipped.
+/// and it is skipped; so is a wait whose reason a later push took away.
 fn reboot() -> Service {
     let mut program = of_root(
         name_of(REBOOT, ".service"),
@@ -434,8 +505,8 @@ pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
 
 /// The report's socket and the reporter it starts, one instance a
 /// connection: root, reading what the writer reads -- the ESP, the minimum
-/// and the verified root's identifier the kernel shows -- and writing
-/// nothing, for a minute at most.
+/// and the verified root's identifier the kernel shows -- and the reasons a
+/// writer left (M9.63), writing nothing, for a minute at most.
 fn reporter(clustered: bool) -> Service {
     let name = name_of(REPORTER, "@.service");
     let mut program = of_root(
@@ -443,21 +514,24 @@ fn reporter(clustered: bool) -> Service {
         "Say this machine's report: its version, proven or not, and its boot",
     )
     .running(&[PROGRAM, "report"]);
-    // On a server of a cluster, how its restart's admission and its look
-    // once started again stand, each in its unit's runtime directory; and
-    // the reasons a writer left, which a standing said before is no word on.
-    // Each left out where it is not there: the report is asked at any time,
-    // before the minimum's unit, a restart's admission or a rejoin ran, and
-    // says what it did not find -- a minimum not read, a standing not asked
-    // (`atomos_update::machine`'s `Floor`, `atomos_update::quorum`'s
-    // `Unasked`; decision 0327 as amended 2026-12-28).
+    // The reasons a writer left, with the version written and its
+    // deadline, which the report says is pending (M9.63) -- and, on a
+    // server of a cluster, which a standing said before is no word on; on a
+    // server of a cluster, how its restart's admission and its look once
+    // started again stand, each in its unit's runtime directory. Each left
+    // out where it is not there: the report is asked at any time, before
+    // the minimum's unit, a writer, a restart's admission or a rejoin ran,
+    // and says what it did not find -- a minimum not read, nothing pending,
+    // a standing not asked (`atomos_update::machine`'s `Floor`,
+    // `atomos_update::quorum`'s `Unasked`; decision 0327 as amended
+    // 2026-12-28).
     let standings = [ADMISSION_STANDING, REJOIN_STANDING]
         .into_iter()
         .map(directory_of)
-        .chain([RESTART])
         .filter(|_| clustered);
     program.own_run = Some(
-        std::iter::once(atomos_image::floor::DIRECTORY)
+        [atomos_image::floor::DIRECTORY, RESTART]
+            .into_iter()
             .chain(standings)
             .map(Shown::read)
             .collect(),
@@ -545,8 +619,9 @@ const ADMISSION_STARTS: Starts = Starts::AtMost {
 };
 
 /// The unit that admits a restart of a server of a site's cluster
-/// (roadmap M5.244; decision 0148, amended 2026-12-26): each writer's
-/// success, and wanted by the target the trial's reason reaches
+/// (roadmap M5.244; decision 0148, amended 2026-12-26): the success of the
+/// restart's wait ([`restarter`]) once its moment came, after each
+/// writer's success, and wanted by the target the trial's reason reaches
 /// ([`trial_restart`]) -- the trial's start again into the version before,
 /// which the machine decides alone, takes no second voter either -- on
 /// systemd's condition that a reason to start the machine again is

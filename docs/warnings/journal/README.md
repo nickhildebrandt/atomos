@@ -944,6 +944,13 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`brake-anchor-kept`](#brake-anchor-kept) | `atomos-update` | The brake's anchor in the TPM is kept as its ledger asks |
 | [`brake-anchor-refused`](#brake-anchor-refused) | `atomos-update` | The TPM refused the brake's anchor |
 | [`brake-anchor-not-left`](#brake-anchor-not-left) | `atomos-update` | The brake's anchor could not be handed to its pass |
+| [`update-restart-at-once`](#update-restart-at-once) | `atomos-update` | The machine starts again at once, its trial not complete |
+| [`update-restart-reasons-gone`](#update-restart-reasons-gone) | `atomos-update` | The restart waits for the version a push writes |
+| [`update-restart-decided-anew`](#update-restart-decided-anew) | `atomos-update` | The restart is decided anew for the version written now |
+| [`update-restart-undecided`](#update-restart-undecided) | `atomos-update` | When the machine starts again could not be decided |
+| [`update-restart-comes`](#update-restart-comes) | `atomos-update` | The machine starts again into the version written |
+| [`update-restart-warned`](#update-restart-warned) | `atomos-update` | The machine starts again in a quarter of an hour |
+| [`update-restart-awaited`](#update-restart-awaited) | `atomos-update` | The machine starts again into the version written later |
 | [`weather-date-menu-not-served`](#weather-date-menu-not-served) | `atomos-weather` | The Weather's entry of the date menu could not be served |
 | [`weather-date-menu-not-updated`](#weather-date-menu-not-updated) | `atomos-weather` | A change of the Weather's date-menu entry could not be signalled |
 | [`weather-places-unread`](#weather-places-unread) | `atomos-weather` | The Weather's table of places could not be read |
@@ -11190,7 +11197,7 @@ The floor is signed with the image, so a floor that does not read is a fault of 
 
 ### What it says
 
-A run that decides whether the machine starts again -- the trial's unit, or the writer of a push -- takes away first every reason an earlier run left in /run/atomos-update-restart, and could not: it decided nothing, and its unit failed. The entry says what the system said.
+The trial's unit, which decides whether the machine starts again into the version before, takes away first the reason an earlier run of it left in /run/atomos-update-restart, and could not: it decided nothing, and its unit failed. The entry says what the system said.
 
 ### What to do
 
@@ -12251,6 +12258,90 @@ What an earlier run left of the velocity brake's anchor could not be taken away,
 ### What to do
 
 Mend what the entry names -- the room or the permissions of the directory it names.
+
+## update-restart-at-once
+
+**The machine starts again at once, its trial not complete.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d25643c6525549fbbf94dd943ec0d17d`
+
+### What it says
+
+The unit that decides when the machine starts again found the trial's reason: the version that runs is on trial and its boot did not complete. It waits for no person, inhibitor or deadline, and the machine starts again into the next try or the version before.
+
+### What to do
+
+Read the entries of this boot: the failed unit says why the boot did not complete.
+
+## update-restart-reasons-gone
+
+**The restart waits for the version a push writes.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=285a1853367d46e1b8dd36aff3f99bf5`
+
+### What it says
+
+While the unit that decides when the machine starts again waited, the reasons in /run/atomos-update-restart were taken away: a later push's writer took them as it began to overwrite the version written. The unit waits for the reason that writer leaves, keeping the deadline of the oldest version not yet run and the warning said (M9.63).
+
+### What to do
+
+Nothing: the push under way says how it ends. Where it fails, the version that runs stays, and the next push writes the version again.
+
+## update-restart-decided-anew
+
+**The restart is decided anew for the version written now.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=057240da40b34f7c9cd42c2c7aa4c039`
+
+### What it says
+
+The reasons in /run/atomos-update-restart changed while the unit that decides when the machine starts again waited: a later push wrote another version. It decides anew by what they say now, by the deadline of the oldest version not yet run and the warning already said, which a later version never moves later (M9.63).
+
+### What to do
+
+Nothing.
+
+## update-restart-undecided
+
+**When the machine starts again could not be decided.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dafecc55c1714a7cae2679fa50fecc10`
+
+### What it says
+
+The unit that decides when the machine starts again into a version written could not read what it decides by -- the reasons in /run/atomos-update-restart or the update's settings -- or logind failed it on the system bus. It started nothing, and systemd starts it again a minute later, then at growing pauses up to 16 minutes, while a reason is left. The entry says what failed.
+
+### What to do
+
+Mend what the entry names. Where logind or the bus failed for a moment, nothing: the next run reads anew, and a person in front of the machine is warned anew.
+
+## update-restart-comes
+
+**The machine starts again into the version written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e78edf409c74e1cacf9ca4e4d1be829`
+
+### What it says
+
+The moment the machine starts again into the version written has come: a person's warning ran out, or nobody was in front of it, and no block inhibitor held it; or the deadline of a version marked security-critical came, when every inhibitor is overridden. The entry says which (M9.63).
+
+### What to do
+
+Nothing.
+
+## update-restart-warned
+
+**The machine starts again in a quarter of an hour.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b8a507fcf702461fb0aa850a6a26c633`
+
+### What it says
+
+A version is written and a person is in front of the machine, a session of theirs at its seat -- a login from afar is nobody there: the machine starts again into it no sooner than 15 minutes of waking time from now. A block inhibitor on shutdown -- an unsaved document, work that writes -- holds it as long as it is held; for a version marked security-critical until its deadline, and none after it (M9.63).
+
+### What to do
+
+Save what is open. To hold the restart, an app takes a logind block inhibitor on shutdown; nothing holds it past a deadline the entry names.
+
+## update-restart-awaited
+
+**The machine starts again into the version written later.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f7fd3e83bdb34a6aa0d95c954f4961f1`
+
+### What it says
+
+A version is written, and the machine starts again into it at the moment the entry names at the earliest: at its deadline, or as the warning or an inhibitor allows (M9.63). Each moment is said once.
+
+### What to do
+
+Nothing. To run the version sooner, start the machine again by hand.
 
 ## weather-date-menu-not-served
 
