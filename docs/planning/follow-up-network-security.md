@@ -296,7 +296,7 @@ applies to what is shipped.
 
 Per commit, the smaller, most sensible tests run. The full checks run on merge.
 That is necessary because the complete history run with booting QEMU images
-would otherwise slow the session down — exactly the friction §11a ranks second.
+would otherwise slow the session down — exactly the friction §11a ranks third.
 
 On branch strategy: only once the project is stable and all requirements are
 implemented will each feature be developed in its own branch and merged back
