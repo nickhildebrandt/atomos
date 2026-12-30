@@ -16,9 +16,10 @@
 //! - a **keyboard**, the key codes from Escape to L -- the first 32,
 //!   Escape to S, Tab among them, which udev's `input_id` reads a full
 //!   keyboard by, so that libinput takes it as one, and Return, the left
-//!   Ctrl and the letters D, F, G and L above them -- the left Shift, Alt
-//!   and Super keys, Home and the left and right arrows; it has no
-//!   autorepeat (`EV_REP`), so that a key held is pressed once;
+//!   Ctrl and the letters D, F, G, K and L above them -- and [`MORE_KEYS`]:
+//!   the shell's Alt and Super, the keys `files-resize` types and the keys
+//!   the apps' shortcuts name that lie past L; it has no autorepeat
+//!   (`EV_REP`), so that a key held is pressed once;
 //! - a **placing pointer**, a mouse whose two axes are absolute and span
 //!   the screen's logical space unit by unit, and a left button: libinput
 //!   maps an absolute pointer's axis onto the space it is given --
@@ -40,10 +41,10 @@ use std::path::PathBuf;
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
     BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Event, KEY_ESCAPE, KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META,
-    KEY_LEFT_SHIFT, KEY_RIGHT, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
-    MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y,
-    SWITCH_LID,
+    Device, Event, KEY_B, KEY_COMMA, KEY_DOWN, KEY_ESCAPE, KEY_F10, KEY_HOME, KEY_L, KEY_LEFT,
+    KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_N, KEY_RIGHT, KEY_UP, Kind,
+    MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
+    PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -252,18 +253,31 @@ pub fn lid_description() -> Description {
     }
 }
 
-/// The virtual keyboard.
+/// The keyboard's keys past L, in ascending order: the shell's Alt and
+/// Super (`overview`, `window-switcher`), Shift, Home and the left and
+/// right arrows (`files-resize`), and the keys the apps' shortcuts name
+/// that lie past L -- B, N, the comma, F10 and the arrows up and down
+/// (`app-motion`).
+pub const MORE_KEYS: [u16; 12] = [
+    KEY_LEFT_SHIFT,
+    KEY_B,
+    KEY_N,
+    KEY_COMMA,
+    KEY_LEFT_ALT,
+    KEY_F10,
+    KEY_HOME,
+    KEY_UP,
+    KEY_LEFT,
+    KEY_RIGHT,
+    KEY_DOWN,
+    KEY_LEFT_META,
+];
+
+/// The virtual keyboard: each of its keys once, in ascending order.
 #[must_use]
 pub fn keyboard_description() -> Description {
     let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_L).collect();
-    keys.extend([
-        KEY_LEFT_SHIFT,
-        KEY_LEFT_ALT,
-        KEY_HOME,
-        KEY_LEFT,
-        KEY_RIGHT,
-        KEY_LEFT_META,
-    ]);
+    keys.extend(MORE_KEYS);
     Description {
         keys,
         ..described("atomos hardware harness keyboard", 4)
@@ -486,20 +500,21 @@ mod tests {
 
     use atomos_syscall::uinput::{
         ABSOLUTE_X, ABSOLUTE_Y, Axis, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP, BUTTON_TOOL_FINGER,
-        BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Event, KEY_D, KEY_E,
-        KEY_ENTER, KEY_F, KEY_G, KEY_HOME, KEY_I, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL,
-        KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R, KEY_RIGHT, KEY_S, KEY_TAB, KEY_W, Kind,
-        MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
-        PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, SWITCH_LID,
+        BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Event, KEY_COMMA,
+        KEY_D, KEY_DOWN, KEY_E, KEY_ENTER, KEY_F, KEY_F10, KEY_G, KEY_HOME, KEY_I, KEY_K, KEY_L,
+        KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R, KEY_RIGHT,
+        KEY_S, KEY_TAB, KEY_UP, KEY_W, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y,
+        MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
+        SWITCH_LID,
     };
     use atomos_syscall_process::Errno;
 
     use super::{
-        Emitter, Error, Lid, Maker, TOUCHPAD_FINGERS, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION,
-        TOUCHPAD_WIDTH, Uinput, VENDOR, finger_added, fingers_down, fingers_moved, fingers_up, key,
-        keyboard_description, lid_description, motion, placed, placing_description,
-        pointer_description, surface_pressed, touch_begun, touch_ended, touch_moved,
-        touchpad_description,
+        Emitter, Error, Lid, MORE_KEYS, Maker, TOUCHPAD_FINGERS, TOUCHPAD_HEIGHT,
+        TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH, Uinput, VENDOR, finger_added, fingers_down,
+        fingers_moved, fingers_up, key, keyboard_description, lid_description, motion, placed,
+        placing_description, pointer_description, surface_pressed, touch_begun, touch_ended,
+        touch_moved, touchpad_description,
     };
     use crate::machine::Machine;
 
@@ -638,6 +653,17 @@ mod tests {
         ] {
             assert!(keyboard.keys.contains(&code), "{code}");
         }
+        // The keys `app-motion` presses past L; that every key a step
+        // presses is among the keyboard's is that claim's own test.
+        for code in [KEY_F10, KEY_K, KEY_UP, KEY_DOWN, KEY_COMMA] {
+            assert!(keyboard.keys.contains(&code), "{code}");
+        }
+        // Each key once, in ascending order: the keys past L follow the
+        // first 38 in order, and none of them is among those.
+        assert!(MORE_KEYS.is_sorted_by(|before, after| before < after));
+        assert!(MORE_KEYS.iter().all(|code| *code > KEY_L));
+        assert_eq!(keyboard.keys.len(), 38 + MORE_KEYS.len());
+        assert!(keyboard.keys.is_sorted_by(|before, after| before < after));
         assert_eq!(keyboard.relative, Vec::<u16>::new());
         assert_eq!(keyboard.absolute, Vec::new());
         assert_eq!(

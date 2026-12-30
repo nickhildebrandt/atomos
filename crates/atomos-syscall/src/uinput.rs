@@ -53,8 +53,14 @@ pub const KEY_ESCAPE: u16 = 1;
 /// `KEY_S`, the last of the first 32 key codes: a device that has every
 /// one of them but `KEY_RESERVED` is a full keyboard to udev's `input_id`.
 pub const KEY_S: u16 = 31;
+/// `KEY_1`, the digit one of the row above the letters.
+pub const KEY_1: u16 = 2;
 /// `KEY_2`, the digit two above the letters.
 pub const KEY_2: u16 = 3;
+/// `KEY_3`.
+pub const KEY_3: u16 = 4;
+/// `KEY_4`.
+pub const KEY_4: u16 = 5;
 /// `KEY_TAB`.
 pub const KEY_TAB: u16 = 15;
 /// `KEY_W`.
@@ -65,6 +71,8 @@ pub const KEY_E: u16 = 18;
 pub const KEY_R: u16 = 19;
 /// `KEY_I`.
 pub const KEY_I: u16 = 23;
+/// `KEY_P`.
+pub const KEY_P: u16 = 25;
 /// `KEY_ENTER`: the Return key.
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.
@@ -75,18 +83,32 @@ pub const KEY_D: u16 = 32;
 pub const KEY_F: u16 = 33;
 /// `KEY_G`.
 pub const KEY_G: u16 = 34;
+/// `KEY_K`.
+pub const KEY_K: u16 = 37;
 /// `KEY_L`.
 pub const KEY_L: u16 = 38;
 /// `KEY_LEFTSHIFT`.
 pub const KEY_LEFT_SHIFT: u16 = 42;
+/// `KEY_B`.
+pub const KEY_B: u16 = 48;
+/// `KEY_N`.
+pub const KEY_N: u16 = 49;
+/// `KEY_COMMA`.
+pub const KEY_COMMA: u16 = 51;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
+/// `KEY_F10`.
+pub const KEY_F10: u16 = 68;
 /// `KEY_HOME`.
 pub const KEY_HOME: u16 = 102;
+/// `KEY_UP`: the arrow.
+pub const KEY_UP: u16 = 103;
 /// `KEY_LEFT`: the arrow.
 pub const KEY_LEFT: u16 = 105;
 /// `KEY_RIGHT`: the arrow.
 pub const KEY_RIGHT: u16 = 106;
+/// `KEY_DOWN`: the arrow.
+pub const KEY_DOWN: u16 = 108;
 /// `KEY_LEFTMETA`: the left Super key.
 pub const KEY_LEFT_META: u16 = 125;
 /// `BTN_LEFT`.
@@ -396,8 +418,11 @@ mod tests {
 
     use super::{
         ABSOLUTE_X, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOUCH, Description, Device, EVENT_SIZE,
-        Event, Kind, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, Request, SWITCH_LID, made, named,
-        requests,
+        Event, KEY_1, KEY_2, KEY_3, KEY_4, KEY_B, KEY_COMMA, KEY_D, KEY_DOWN, KEY_E, KEY_ENTER,
+        KEY_ESCAPE, KEY_F, KEY_F10, KEY_G, KEY_HOME, KEY_I, KEY_K, KEY_L, KEY_LEFT, KEY_LEFT_ALT,
+        KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_N, KEY_P, KEY_R, KEY_RIGHT, KEY_S,
+        KEY_TAB, KEY_UP, KEY_W, Kind, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, Request,
+        SWITCH_LID, made, named, requests,
     };
     use crate::raw::uinput::{
         ABSOLUTE_SETUP, AbsoluteInformation, AbsoluteSetup, DEVICE_CREATE, DEVICE_DESTROY,
@@ -438,6 +463,51 @@ mod tests {
         assert_eq!(SET_SWITCH_BIT, 0x4004_556d);
         assert_eq!(SET_PROPERTY_BIT, 0x4004_556e);
         assert_eq!(GET_SYSTEM_NAME, 0x8040_552c);
+    }
+
+    /// The key codes as `linux/input-event-codes.h` (Linux 6.12) numbers
+    /// them, in its order.
+    #[test]
+    fn every_key_is_numbered_as_the_kernel_s_header_numbers_it() {
+        assert_eq!(
+            [
+                KEY_ESCAPE,
+                KEY_1,
+                KEY_2,
+                KEY_3,
+                KEY_4,
+                KEY_TAB,
+                KEY_W,
+                KEY_E,
+                KEY_R,
+                KEY_I,
+                KEY_P,
+                KEY_ENTER,
+                KEY_LEFT_CTRL,
+                KEY_S,
+                KEY_D,
+                KEY_F,
+                KEY_G,
+                KEY_K,
+                KEY_L,
+                KEY_LEFT_SHIFT,
+                KEY_B,
+                KEY_N,
+                KEY_COMMA,
+                KEY_LEFT_ALT,
+                KEY_F10,
+                KEY_HOME,
+                KEY_UP,
+                KEY_LEFT,
+                KEY_RIGHT,
+                KEY_DOWN,
+                KEY_LEFT_META,
+            ],
+            [
+                1, 2, 3, 4, 5, 15, 17, 18, 19, 23, 25, 28, 29, 31, 32, 33, 34, 37, 38, 42, 48, 49,
+                51, 56, 68, 102, 103, 105, 106, 108, 125
+            ]
+        );
     }
 
     #[test]

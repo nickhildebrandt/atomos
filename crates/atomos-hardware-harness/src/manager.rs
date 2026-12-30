@@ -3,7 +3,8 @@
 //! The person's service manager, asked by the harness as root on its
 //! private socket (roadmap M0.142, measurement 0396): whether a unit is
 //! active, a unit started and its main process named once its job is done,
-//! a unit stopped once its job is done.
+//! a unit stopped once its job is done, and a unit started anew once its
+//! job is done (the claim `app-motion`, [`crate::apps`]).
 //!
 //! **The private socket, `/run/user/<uid>/systemd/private`**, which the
 //! person's manager listens on as the system's manager does on
@@ -182,6 +183,16 @@ impl Manager {
         Ok(manager)
     }
 
+    /// `unit` started anew -- stopped and started in one job, as the
+    /// person's `systemctl --user restart` asks -- its job done.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where it was not started anew.
+    pub fn restart(&mut self, unit: &str) -> Result<(), Error> {
+        self.job("RestartUnit", unit)
+    }
+
     /// `method` of `interface` called on `path` with `body`: its answer.
     fn call(
         &mut self,
@@ -236,8 +247,8 @@ impl Manager {
             })
     }
 
-    /// `method` -- `StartUnit` or `StopUnit` -- of `unit`, waited for to
-    /// its job's end.
+    /// `method` -- `StartUnit`, `StopUnit` or `RestartUnit` -- of `unit`,
+    /// waited for to its job's end.
     fn job(&mut self, method: &'static str, unit: &str) -> Result<(), Error> {
         let answer = self.call(
             method,
@@ -444,7 +455,7 @@ pub(crate) mod tests {
                 };
                 vec![reply(vec![Value::Variant(Box::new(value))])]
             }
-            // StartUnit and StopUnit.
+            // StartUnit, StopUnit and RestartUnit.
             _ => {
                 if played == Played::Garbled {
                     return vec![reply(vec![Value::from("no job")])];
@@ -495,8 +506,8 @@ pub(crate) mod tests {
         served.join().expect("the played manager")
     }
 
-    /// Verifies: a unit is started and stopped to its jobs' ends, and its
-    /// state and main process are read. Technique: state transition (the
+    /// Verifies: a unit is started, stopped and started anew to its jobs'
+    /// ends, and its state and main process are read. Technique: state transition (the
     /// job's answer, other signals, its end). Oracle: systemd's D-Bus
     /// interface, org.freedesktop.systemd1(5).
     #[test]
@@ -507,6 +518,7 @@ pub(crate) mod tests {
         assert!(manager.running("app-x.service").expect("asked"));
         assert_eq!(manager.start("app-x.service").expect("started"), 4242);
         manager.stop("app-x.service").expect("stopped");
+        manager.restart("app-x.service").expect("started anew");
         drop(manager);
         assert_eq!(
             members(served),
@@ -517,7 +529,8 @@ pub(crate) mod tests {
                 "StartUnit",
                 "GetUnit",
                 "Get",
-                "StopUnit"
+                "StopUnit",
+                "RestartUnit"
             ]
         );
     }

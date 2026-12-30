@@ -5,12 +5,15 @@
 //! Each is `run(machine, settings) -> Record`; a claim that acts on the
 //! machine -- sleeps it, loads it, injects input -- does so through a
 //! seam its tests replace, and everything it judges is a pure function of
-//! what it read.
+//! what it read. A claim that acts in a person's session runs only after
+//! the seat was quiet, and one that starts the person's apps anew only on
+//! a marked test machine ([`crate::guard`]).
 
 pub mod animation;
 pub mod app_memory;
 pub mod boot_authority;
 pub mod camera;
+pub mod click_after_drag;
 pub mod clicks;
 pub mod cursor;
 pub mod gestures;
@@ -19,6 +22,7 @@ pub mod idle;
 pub mod latency;
 pub mod lid;
 pub mod memory;
+pub mod motion;
 pub mod opening;
 pub mod power;
 pub mod renderer;
@@ -35,14 +39,25 @@ pub mod unlock_policy;
 pub mod wifi;
 
 use crate::command::{Claim, Settings};
+use crate::guard;
 use crate::machine::Machine;
 use crate::record::Record;
 
 /// `claim` asked of `machine` with `settings`: its record, led by its
-/// headline ([`Claim::headline`]).
+/// headline ([`Claim::headline`]); refused, unasked, where it would start
+/// the apps of a machine no test machine's mark is on, or act in a session
+/// a person used within [`guard::QUIET`].
 #[must_use]
 pub fn run(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
-    asked(claim, machine, settings).led_by(claim.headline())
+    let refused = guard::refusal(
+        claim.word(),
+        machine,
+        claim.starts_apps_anew(),
+        claim.acts_in_the_session(),
+    );
+    refused
+        .unwrap_or_else(|| asked(claim, machine, settings))
+        .led_by(claim.headline())
 }
 
 /// `claim` asked of `machine` with `settings`, its measures in the order
@@ -67,6 +82,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         }
         Claim::FilesResize => resize::run(resize::Resize::Files, machine, settings),
         Claim::FilesResizeReference => resize::run(resize::Resize::Reference, machine, settings),
+        Claim::AppMotion => motion::run(machine, settings),
+        Claim::ClickAfterDrag => click_after_drag::run(machine, settings),
         Claim::Lid => lid::run(machine, settings),
         Claim::Camera => camera::run(machine, settings),
         Claim::Sound => sound::run(machine, settings),
@@ -113,6 +130,8 @@ mod tests {
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),
             (Claim::FilesResizeReference, include_str!("resize.rs")),
+            (Claim::AppMotion, include_str!("motion.rs")),
+            (Claim::ClickAfterDrag, include_str!("click_after_drag.rs")),
             (Claim::Lid, include_str!("lid.rs")),
             (Claim::Camera, include_str!("camera.rs")),
             (Claim::Sound, include_str!("sound.rs")),
@@ -195,6 +214,20 @@ mod tests {
                 "{record:?}"
             );
             assert!(!record.evidence.is_empty(), "{record:?}");
+        }
+        // Marked a test machine, with no person's device to wait for: the
+        // claims that start the apps anew are asked, and find no session.
+        let mark = machine.path(crate::guard::MARK);
+        std::fs::create_dir_all(mark.parent().expect("a directory")).expect("laid out");
+        std::fs::write(&mark, b"").expect("marked");
+        for claim in [Claim::AppMotion, Claim::ClickAfterDrag] {
+            let record = run(claim, &machine, &settings);
+            assert_eq!(record.claim, claim.word(), "{record:?}");
+            assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+            assert!(
+                !record.evidence[0].starts_with("the machine carries no test machine's mark"),
+                "{record:?}"
+            );
         }
     }
 }
