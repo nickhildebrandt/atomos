@@ -2780,7 +2780,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
 | crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
-| crates/atomos-testkit/src/pairwise.rs | minor | CONTRIBUTING §7a | pairwise combinations |
+| crates/atomos-testkit/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236) |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | the files a peer test stands the machine in by |
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
 | crates/atomos-testkit/src/postgres.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); [0158](../decisions/0158-the-postgresql-pooler.md) | the PostgreSQL the pooler's and atomos-db's oracle tests share, and its connection |
@@ -2812,7 +2812,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
 | crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
 | crates/atomos-testkit/src/uki.rs | minor | M9.84 | the one maker of the UKIs an ESP's tests lay, entries systemd-boot makes of them |
-| crates/atomos-testkit/src/variants.rs | minor | CONTRIBUTING §7a | the configuration's pairwise variants |
+| crates/atomos-testkit/src/variants.rs | major | CONTRIBUTING §7a; REQ-TEST-236, REQ-TEST-623 | the configuration's pairwise variants, which the acceptance tests build and boot (REQ-TEST-236) |
 | crates/atomos-testkit/src/vbe.rs | major | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | the black of a mode set as QEMU's trace of its VGA card's registers times it, which the desktop test's handover is judged by: a test kit's verdict, major by 0259 section 6 as amended 2026-12-23 |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
