@@ -62,15 +62,28 @@
 # why; for any other count and for processor time, the owner's grant,
 # granted: Q-<n>, a question settled on the base that names this table and
 # the row, and no row of the base's cites; for wall time, a measurement
-# record the change brings. The mark is a loosening too, granted alike. A slowdown the bench is to accept for one release beside the
-# row's own shift, which stands, is accepted: +<n> % for <the commit of
-# main in full>, justified alike, on a new row too; the bench judges the
-# row's own shift first and says the acceptance only where the row's own
-# shift alone would fail; it refuses it once main moves on,
-# until it is taken out. A counted scenario's is accepted: +<n> %, justified
-# alike: it holds for the change that writes it, while the base's row
-# lacks it, wherever that change's base moves, and is spent once it has
-# landed, until it is taken out. A gate is retired by making it a measurement
+# record the change brings. The mark is a loosening too, granted alike.
+# A regression decided on purpose is accepted in one place, the row's
+# cell: accepted: <bound> by <decision> for <row> until <day> -- a bound
+# of the row's kind, looser, beside the row's own, which stands (+<n> %
+# on a row held by a shift, <= <n> on one held to a number); the
+# decision, Q-<n> or a registered D-<YYYYMMDD>-<HHMM>, recorded on the
+# base and naming this table and the row, the cell's justification as the
+# row's class holds it (the owner's grant no row cited before for
+# processor time and counts; a measurement record the change brings for
+# wall time) -- granted: justifies the row's own bound alone; the roadmap
+# row whose work the trade is for; its last day, at most 92 days ahead --
+# the reason in its why. A cell stands only on a gate whose verdict reads
+# it -- the bench, the counts stage, an instrument of
+# atomos_conformance::budgets::READERS -- and every such verdict fails
+# above the row's own bound unless the cell accepts it, naming the cell.
+# The bench's cell and a counted scenario's accept the step once: each is
+# spent once the version before -- the release before, the change's base
+# -- holds its trade, until it is taken out; a second step takes a
+# decision of its own and a looser bound. Past its last day a cell
+# accepts nothing, and the release tier's budgets stage fails; a cell is
+# renewed with its decision kept and its day moved alone, by a fresh
+# granted:. A gate is retired by making it a measurement
 # first, with its justification; its row goes after.
 #
 # kind: data
