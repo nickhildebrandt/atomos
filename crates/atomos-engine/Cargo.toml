@@ -110,8 +110,6 @@ atomos-debian = { workspace = true }
 # the format (decision 0342): the media types each names, which the MIME
 # cache lists, and the commands the audit of makeshifts follows.
 atomos-desktop-entry = { workspace = true }
-# The test world's names: DNSSEC's canonical order and form (decision 0271).
-atomos-dns = { workspace = true }
 # A project's dependencies from its ecosystem's own lock, each a download
 # pinned by its hash or a refusal naming the entry (decision 0326 point 21).
 atomos-ecosystem = { workspace = true }
