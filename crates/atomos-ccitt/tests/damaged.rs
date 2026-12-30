@@ -17,7 +17,7 @@
 
 mod common;
 
-use atomos_ccitt::{Coding, Decoded, Error, Parameters};
+use atomos_ccitt::{Coding, Error, Extent, Parameters};
 
 use common::{Bitmap, END_OF_LINE, bits, check, decoded, parameters, reference, stream};
 
@@ -66,7 +66,7 @@ fn base_decoded(
     stream_name: &str,
     coding: Coding,
     tolerated: u32,
-) -> (Result<Decoded, Error>, Bitmap) {
+) -> (Result<Extent, Error>, Bitmap) {
     let mut parameters = parameters(211, 96);
     parameters.coding = coding;
     parameters.end_of_line = true;
@@ -95,9 +95,10 @@ fn a_row_cut_short_is_replaced_by_the_row_before_it() {
     let (result, rows) = base_decoded("g3_1d_truncated_line", Coding::Group3OneDimensional, 1);
     assert_eq!(
         result,
-        Ok(Decoded {
+        Ok(Extent {
             consumed: 1575,
-            rows: 96
+            rows: 96,
+            truncated: false,
         })
     );
     assert_eq!(rows, base_with_row_replaced(40));
@@ -113,9 +114,10 @@ fn a_two_dimensional_row_cut_short_is_replaced_by_the_row_before_it() {
     let (result, rows) = base_decoded("g3_2d_truncated_line", Coding::Group3TwoDimensional, 1);
     assert_eq!(
         result,
-        Ok(Decoded {
+        Ok(Extent {
             consumed: 1390,
-            rows: 96
+            rows: 96,
+            truncated: false,
         })
     );
     let expected = base_with_row_replaced(40);
@@ -150,9 +152,10 @@ fn damaged_rows_one_after_another_are_tolerated_up_to_the_limit() {
     let (result, rows) = decoded(&data, &tolerating(5, 2));
     assert_eq!(
         result,
-        Ok(Decoded {
+        Ok(Extent {
             consumed: data.len(),
-            rows: 5
+            rows: 5,
+            truncated: false,
         })
     );
     assert_eq!(

@@ -231,7 +231,7 @@ hayro's workspace that carry CCITT data are not ported.
 - `hayro-ccitt:hayro-ccitt/src/lib.rs` `EncodingMode::Group3_2D` -> `src/lib.rs` `Coding::Group3TwoDimensional`
 - `hayro-ccitt:hayro-ccitt/src/lib.rs` `RowSink::push_row` -> `src/lib.rs` `RowSink::row` -- fallible here, so that a sink's budget stops the decode
 - `hayro-ccitt:hayro-ccitt/src/error.rs` `DecodeError` -> `src/error.rs` `Error`
-- `hayro-ccitt:hayro-ccitt/src/error.rs` `DecodeError::UnexpectedEof` -> `src/error.rs` `Error::UnexpectedEnd`
+- `hayro-ccitt:hayro-ccitt/src/error.rs` `DecodeError::UnexpectedEof` -> `src/error.rs` `Error::Truncated`
 - `hayro-ccitt:hayro-ccitt/src/error.rs` `DecodeError::Cancelled` -> `src/error.rs` `Error::Stopped` -- folded into the budget's stop, which carries why
 - `hayro-ccitt:hayro-ccitt/src/bit_reader.rs` `BitReader::peek_u32` -> `src/bit_reader.rs` `BitReader::peek`
 - `hayro-ccitt:hayro-ccitt/src/bit_reader.rs` `BitReader::byte_pos` -> `src/bit_reader.rs` `BitReader::byte_position`

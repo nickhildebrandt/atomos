@@ -23,7 +23,7 @@
 
 use std::sync::Arc;
 
-use atomos_budget::{EntryKind, Held, Key};
+use atomos_budget::{EntryKind, Key, Stored};
 use atomos_checksum::fnv;
 use atomos_paint::kurbo::{Affine, Point, Rect};
 use atomos_paint::list::colour::{Colour, ColourSpace, Mapping};
@@ -153,7 +153,7 @@ fn glyph_list<'a>(
     glyph: &Type3Glyph<'a>,
     kept: bool,
     provenance: &Provenance,
-) -> Option<Arc<Held<GlyphList>>> {
+) -> Option<Arc<Stored<GlyphList>>> {
     let context = interpreter.context();
     // The procedure runs in the shower's graphics state, its matrix the
     // glyph space's (section 9.6.4): its pen and its constant alphas are
@@ -234,7 +234,7 @@ fn glyph_list<'a>(
     // form past the depth, a pattern too deep, a resource unread -- is
     // drawn, said where it was met, and not kept for another showing.
     let key = key.filter(|_| interpreter.met() == met);
-    let held = Held::new(GlyphList { list, marks }, reservation);
+    let held = Stored::new(GlyphList { list, marks }, reservation);
     Some(match key {
         Some(key) => context.store().adopt(key, held),
         None => Arc::new(held),

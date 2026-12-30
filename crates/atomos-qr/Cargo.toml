@@ -45,8 +45,13 @@ version = "1.8.0"
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A JPEG of the corpus of photographs decoded by atomos's one JPEG
+# decoder, as the Camera's pictures are (tests/photographs.rs), within a
+# budget of its own.
+atomos-budget = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+atomos-jpeg = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
@@ -55,9 +60,6 @@ atomos-testkit = { workspace = true }
 png = { workspace = true }
 # The field's axioms and the readers held to any input (§7).
 proptest = { workspace = true }
-# JPEG decoded as atomos decodes it: the corpus of photographs
-# (tests/photographs.rs).
-zune-jpeg = { workspace = true }
 
 [lints]
 workspace = true
