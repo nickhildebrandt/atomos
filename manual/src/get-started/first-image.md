@@ -36,8 +36,7 @@ At the end, you have the following:
 
 You need the following:
 
-- A build machine with Debian 13 and atomos installed, as
-  [Install atomos](install.md) describes.
+- A build machine with Debian 13 and atomos installed on it.
 - QEMU, its UEFI firmware and a software TPM for the last step. These are the
   Debian packages `qemu-system-x86`, `ovmf`, `swtpm` and `swtpm-tools`, with
   access to `/dev/kvm`.
@@ -303,8 +302,8 @@ with its answer. A claim that does not hold fails the test and says why.
 
 ## Next
 
-- [Add a network and a service](network-and-service.md) gives the machine a
-  network of its own and SSH that answers on it.
+- [Add a network and SSH](network-and-service.md) puts a machine on a
+  network, with SSH that answers there alone.
 - [How atomos works](../overview/how-atomos-works.md) explains the path from
   configuration to tested machine.
 - [Commands](../reference/commands.md) lists every command and option.
