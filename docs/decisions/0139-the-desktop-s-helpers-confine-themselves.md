@@ -23,7 +23,9 @@ coordinator: coverage counted per process, settled; measurement 0243,
 roadmap M0.225); amended 2026-12-26
 [below](#amended-2026-12-26-the-calls-of-the-floor-kernel-and-the-machine-of-a-recipe-answered-by-a-listener)
 (the floor kernel's calls alone, the descriptors' and the stack's limits,
-and SC-12's one answer of a value, a recipe's machine)
+and SC-12's one answer of a value, a recipe's machine); amended 2026-12-30
+in its paragraph on the hosts' tests (tracescope: Yama's scope 1 where a
+desktop session is configured, Q-577)
 
 ## Context
 
@@ -209,7 +211,12 @@ name where it does not: 32-bit programs run (`ia32_emulation`), Yama's
 `ptrace_scope` 0 or 1, and the test started without `no_new_privs`. The
 project's hosts are such; atomos's own images are not, by their
 hardening, which is why these run on the hosts and the image is held by
-its claims (below).
+its claims (below). (**Amended 2026-12-30**, tracescope: an image whose
+configuration has a desktop session runs Yama's scope 1, Q-577, so there
+the second holds; the first and the third still do not, and the tests
+stay on the hosts. A helper is undumpable from its confinement on, before
+it reads a byte of its work: from then on no process of the person's
+attaches to it, the app that started it included.)
 
 **A confined helper does not end by itself.** It says it is done on its
 channel and waits; its parent ends it. Whatever runs at a process's exit

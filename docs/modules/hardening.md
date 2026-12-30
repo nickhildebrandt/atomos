@@ -13,7 +13,7 @@ line, which the UKI carries ([below](#the-kernels-command-line)). There is no bl
 for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
-configuration decides three things about it, none by a field of its own.
+configuration decides four things about it, none by a field of its own.
 
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
@@ -26,7 +26,7 @@ the [time service](time.md) took its place, decision 0207).
 
 None. Nothing in the configuration addresses this module.
 
-The configuration decides three things, **none by a field of its own**.
+The configuration decides four things, **none by a field of its own**.
 Whether the machine forwards packets: a machine with at least one network of
 `role: provider` runs a network of its own and is a router, so it forwards, and
 so does a member of a cluster, which forwards between its pods, the pods' tunnel
@@ -45,6 +45,11 @@ settings, because the kubelet is not let change them itself
 
 And whether udisks's mount options are laid: where `packages` name `udisks2`,
 their one reader, and nowhere else ([UDF, read-only](#udf-read-only)).
+
+And who may trace a process ([below](#who-may-trace-a-process)): Yama's
+ptrace scope is `1` where the configuration has a desktop session and `2`
+everywhere else, with the word of the kernel's command line that goes with
+it ([Q-577](../QUESTIONS.md)).
 
 ### The kernel settings
 
@@ -70,7 +75,7 @@ no setting is written that nothing asks for, nor asked for that nothing writes:
 | `net.ipv4.conf.*.secure_redirects` | `0` | A redirect from a gateway the machine already uses is still somebody else deciding where traffic goes (CIS 3.3) | `all`, and every interface |
 | `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
-| `kernel.yama.ptrace_scope` | `2` | Only a process with the right to may trace another: a service that is taken over cannot read the next one's memory (CIS 1.5, KSPP) | yes |
+| `kernel.yama.ptrace_scope` | `1` where a desktop session is configured, `2` on every other image | Who may trace a process ([below](#who-may-trace-a-process)): decided by what the configuration contains, in one function (`PtraceScope::of`, Q-577) | yes, placed at the `desktop` block where that decides it |
 | `kernel.core_pattern`, `fs.suid_dumpable` | `\|/bin/false`, `0` | A program that crashes leaves no copy of its memory behind — not a core file beside it, a file of its own with whatever secret it held (§12d); the kernel says it crashed, in the journal | both |
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
 | `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
@@ -88,10 +93,12 @@ no setting is written that nothing asks for, nor asked for that nothing writes:
 ### The kernel's command line
 
 Not a file this module writes: the command line is part of the
-[UKI](../output/uki.md), so the delivery step writes it — from one list,
-`atomos_config::expectations::KERNEL_COMMAND_LINE`, which the claims below
-ask the running kernel about word by word. After the writable layer's share
-(`atomos.upper_size=50%`, [memory](memory.md)):
+[UKI](../output/uki.md), so the delivery step writes it — from
+`atomos_config::expectations::kernel_command_line`: the words every image's
+line carries, and last the one the image's ptrace scope decides, who may
+force a write through `/proc/<pid>/mem` ([below](#who-may-trace-a-process)).
+The claims below ask the running kernel about it word by word. After the
+writable layer's share (`atomos.upper_size=50%`, [memory](memory.md)):
 
 | Word | Why | Claimed |
 | --- | --- | --- |
@@ -105,7 +112,7 @@ ask the running kernel about word by word. After the writable layer's share
 | `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch (REQ-PERIPHERAL-101): a device that reaches memory by DMA -- on a Thunderbolt or USB4 port of a machine taken asleep, every key in memory -- reaches only what a driver mapped for it, for as long. The first is Debian's default | both |
 | `intel_iommu=on` | Intel's integrated GPU translated too: Debian's kernel (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`) leaves it in a one-to-one domain, which `iommu.passthrough=0` does not reach -- the test laptop's GPU is in group 0, `identity`, without the word (2026-12-29) --; the word sets `dmar_map_intgpu` (`intel_iommu_setup`, Linux 6.12), so it gets the domain every device gets. Only Intel's driver reads the word. Its cost to the GPU is still to be measured on the test laptop (M4.99, QA's second half of measurement 0536). On AMD's machines a device behind a port facing outward (Thunderbolt, USB4) is translated without a word -- the driver gives an untrusted device `DMA` first (`amd_iommu_def_domain_type`) --, but one that can take a PASID, an integrated Radeon among them, is left in a one-to-one domain; `amd_iommu=force_isolation` is the candidate word, open until it is measured on an AMD machine (REQ-PERIPHERAL-101) | yes, by what it is for |
 | `efi=disable_early_pci_dma` | Before the IOMMU is on: the kernel's EFI stub clears the bus master bit of every PCI bridge as it leaves the firmware's boot services, which take down whatever DMA protection the firmware gave, so that no device behind a bridge reaches memory until the kernel set the IOMMU up and the bridge's driver lets it again. Debian's kernel leaves it to the word (`CONFIG_EFI_DISABLE_PCI_DMA` is not set). The stub says nothing of it and the kernel never reads it | on the line, and by the QEMU test (below) |
-| `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
+| `proc_mem.force_override=never`, or `=ptrace` where a desktop session is configured | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it. Where a desktop session is configured, the process's own tracer may (`ptrace`): a debugger writes its breakpoints there, and under `never` GDB's breakpoints are never hit ([measurement 0063](../measurements/0063-the-kernels-command-line.md), its amendment of 2026-12-30). Decided with the ptrace scope (`PtraceScope::forced_writes`), last of the line | yes, and placed at the `desktop` block where that decides it |
 | `kfence.sample_interval=100`, `kfence.deferrable=1` | A sample of the kernel's allocations watched for a write past their end and a use after they were freed, cheaply enough for a machine in use; taken while the processor is awake anyway, where the kernel's own timer for it woke an idle one ten times a second, the most of anything on an idle router (the long run at ea0d39c0) | both |
 | `ia32_emulation=0` | No 32-bit program runs, and no 32-bit system call is taken: a second way into the kernel that nothing an image ships uses. A container's image of 32-bit programs does not run either (Q-267) | yes |
 
@@ -130,6 +137,62 @@ started without these words never runs it. And the claim
 `hardening:kernel/command_line` asks the running machine that each word is
 the last of its name on `/proc/cmdline` -- none taken back by a later one,
 the three the kernel reports nowhere among them.
+
+### Who may trace a process
+
+Yama's ptrace scope (`kernel.yama.ptrace_scope`; the kernel's
+`Documentation/admin-guide/LSM/Yama.rst`) decides who may attach to a
+process, and with it read and write its memory through `/proc/<pid>/mem`.
+It is one function of the configuration, `PtraceScope::of`, which the module
+writes and the claims hold the machine to
+([Q-577](../QUESTIONS.md), as amended on 2026-12-23):
+
+- **`2` on every image without a desktop session**: only a process with
+  `CAP_SYS_PTRACE` traces another, so that a service that is taken over
+  cannot read the memory of the next one (CIS 1.5, KSPP). Nothing of a
+  person's traces anything there: `gdb ./prog` and `strace` are refused, a
+  kiosk's one page and a person's login without a desktop session included.
+- **`1` where the configuration has a desktop session**: a process traces
+  only what it started -- its descendants -- or a process that named it its
+  tracer (`PR_SET_PTRACER`). Scope `2` refuses `PTRACE_TRACEME` as well, so
+  that `gdb ./prog`, `strace` and `rr` would fail even on what they start,
+  against the terminal's rule ([Q-575](../QUESTIONS.md): programs started
+  from a terminal may do everything the person may). The setting is the
+  machine's, so the services of such a machine run under scope `1` too: none
+  of the person's processes is the ancestor of one, which PID 1 starts.
+
+**One refusal of the person's own programs stays:** under scope `1` a
+debugger attaches only to a program it started. `gdb -p` of a program the
+person started in another terminal is refused (`EPERM`): it is no
+descendant of the debugger, and the person holds no `CAP_SYS_PTRACE`. The
+way that works is to start the program under the debugger (`gdb --args
+<program> <arguments>`, `strace <program>`) and make the fault happen again
+there; [the manual says so](../../manual/src/guides/environments/debug-a-program.md).
+
+**The word of the command line that goes with it** (`PtraceScope::forced_writes`):
+`proc_mem.force_override=ptrace` under scope `1` -- the process's own
+tracer may write its breakpoints into the program's code through
+`/proc/<pid>/mem`, which GDB does, and nobody else -- and `never` under
+scope `2`: nobody, the tracer included
+([measurement 0063](../measurements/0063-the-kernels-command-line.md), its
+amendment of 2026-12-30).
+
+**Every secret holder of the person's session is undumpable**
+(`PR_SET_DUMPABLE 0`; [decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md),
+class T): no process of the person's attaches to it or reads its memory, its
+map or its environment, whatever the scope -- Yama guards the attach alone,
+not what `/proc/<pid>` gives a reader of the same account. The compositor
+from its first instruction (its program executable alone, `0711`), the
+clipboard history and the Secret Service by their own call before they hold
+anything, and the confined helpers by their confinement before they read a
+byte of their work.
+
+The QEMU test `traced` holds both sides on a running machine: with a
+desktop session, the person's `gdb` stops a program it starts at a
+breakpoint and `strace` prints its calls, and `gdb -p` of a program of hers
+in another terminal, of a system service and of each secret holder is
+refused; without one, the scope is `2` and her `gdb` and `strace` are
+refused.
 
 ### The blocklist
 
@@ -801,7 +864,11 @@ Not taken, each with its reason:
 - **Locking module loading** (`kernel.modules_disabled`): hot-plug has to work;
   what is enforced instead is that only a signed module loads (§12, Q-064).
 - **`kernel.yama.ptrace_scope=3`**, which no reboot undoes: `2` gives root the
-  debugger when it needs one.
+  debugger when it needs one, and `1`, where a desktop session is configured,
+  the person's debugger what it starts ([below](#who-may-trace-a-process)).
+- **`kernel.yama.ptrace_scope=2` with a desktop session**: it refuses
+  `PTRACE_TRACEME` too, so that `gdb ./prog`, `strace` and `rr` fail for
+  every developer, against the terminal's rule (Q-575).
 - **`pti=on`**: page tables isolated on a processor the kernel knows Meltdown
   does not reach, which doubled what a system call costs in 0063; on one it
   does reach, the kernel isolates them itself. Not taken (Q-267).
@@ -838,7 +905,7 @@ Not taken, each with its reason:
 | `hardening:kernel/vsyscall` | L3 | A process's map, `cat /proc/self/maps`, has no `[vsyscall]` | No page of code at a fixed address |
 | `hardening:kernel/iommu_translated`, `kernel/iommu_strict` | L2 | This boot's kernel log says `Default domain type: Translated` and `TLB invalidation policy: strict mode` | Devices go through the IOMMU by default, and what is taken back from them is gone at once -- said by the kernel whether or not it found an IOMMU, so asked of the devices too (next) |
 | `hardening:kernel/devices_translated` | L3 | The test daemon's `devices-translated`: an IOMMU in `/sys/class/iommu`, every PCI device in a group -- a host bridge and an IOMMU's own function apart --, each group's domain `DMA`, never `identity` or the lazy `DMA-FQ` | The IOMMU translates every device, Intel's integrated GPU and AMD's devices that take a PASID among them, strictly. A virtual machine with no IOMMU holds it, named so: what its devices reach is its host's. What the firmware did before the kernel is the posture's to say (REQ-PERIPHERAL-103), not this claim's. Its judgement is shown able to fail by the daemon's tests, over the groups the kernel made on the test laptop and on QEMU (measurement 0536), and the kernel's groups by the QEMU test below |
-| `hardening:kernel/proc_mem` | L3 | `dd` writes one byte through its shell's `/proc/$$/mem` into the first page the shell mapped read-only, and says `Input/output error` | A forced write is refused — which Debian's own kernel lets through |
+| `hardening:kernel/proc_mem` | L3 | `dd` writes one byte through its shell's `/proc/$$/mem` into the first page the shell mapped read-only, and says `Input/output error` | A forced write by a process that is not the tracer is refused, under `never` and `ptrace` alike — which Debian's own kernel lets through. Placed at the `desktop` block where that chose `ptrace`; the word itself is asked by `hardening:kernel/command_line` |
 | `hardening:kernel/ia32` | L3 | A static 32-bit program of 93 bytes that only exits, written to a filesystem of the claim's own -- every one the machine writes to is `noexec` -- and started by `bash`, which says `Exec format error` | The kernel refuses a 32-bit program. `bash` rather than a shell that would run the refused file as a script, in the C locale, so that the words are the same on every machine |
 | `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on`, `hardened_usercopy=1` and `efi=disable_early_pci_dma` on a running machine. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |

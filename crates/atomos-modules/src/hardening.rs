@@ -4,12 +4,28 @@
 //!
 //! There is no block in the configuration for this and there will not be one:
 //! [§12] says hardening is the default and not switchable, so what this module
-//! does is decided here and the configuration decides three things about it,
+//! does is decided here and the configuration decides four things about it,
 //! none by a field of its own: whether the machine forwards packets, which
 //! follows from whether it runs a network of its own or is a member of a
-//! cluster ([`Config::forwards`]); what the kubelet holds the kernel to
-//! ([`Config::cluster_sysctls`], decision 0148); and whether udisks's mount
-//! options are laid, which follows from whether it installs udisks.
+//! cluster ([`Config::forwards`]); Yama's ptrace scope, 1 where a desktop
+//! session is configured and 2 everywhere else ([`PtraceScope::of`],
+//! Q-577); what the kubelet holds the kernel to ([`Config::cluster_sysctls`],
+//! decision 0148); and whether udisks's mount options are laid, which
+//! follows from whether it installs udisks.
+//!
+//! ## Who may trace a process
+//!
+//! Scope 2, on every image without a desktop session: only a process with
+//! `CAP_SYS_PTRACE` traces another, so that a service that is taken over
+//! cannot read the memory of the next one. It refuses `PTRACE_TRACEME` as
+//! well, so that `gdb ./prog`, `strace` and `rr` fail even on what they
+//! start; where a person runs programs from a terminal of a desktop session
+//! (Q-575), scope 1 lets a process trace what it started and nothing else,
+//! a program the person started in another terminal included, and every
+//! secret holder of the session is undumpable besides. The kernel's command
+//! line goes with it: under scope 1 a process's own tracer may write its
+//! breakpoints through `/proc/<pid>/mem` (`proc_mem.force_override=ptrace`),
+//! under scope 2 nobody (`never`) ([`PtraceScope::forced_writes`]).
 //!
 //! Every setting here is already claimed by the derived expectations, which is
 //! the order this project works in: the claim exists, and this is what makes
@@ -28,7 +44,7 @@
 //!
 //! Two things replace it, neither a service of ours nor a file of this
 //! module's, both words of the kernel's command line (the delivery step
-//! writes it from `atomos_config::expectations::KERNEL_COMMAND_LINE`, because
+//! writes it from `atomos_config::expectations::kernel_command_line`, because
 //! the command line is part of the signed UKI):
 //!
 //! - **Only signed modules load**: `lockdown=integrity` and
@@ -87,7 +103,7 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT,
+    PtraceScope, RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT,
     graphics_device_rules, kernel_settings, parser_on, udisks_declared, udisks_mount_options,
     undriven_graphics_rules,
 };
@@ -111,6 +127,10 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// `true` or `false`, what
 /// [`atomos_config::expectations::forwarding`] is told.
 const FORWARDS: &str = "forwards";
+
+/// The input of the step that says the image's ptrace scope: its value, as
+/// [`PtraceScope::value`] writes it and [`PtraceScope::of_value`] reads it.
+const PTRACE: &str = "ptrace_scope";
 
 /// The instance the settings are declared in: the name of the file the
 /// claims read them back from ([`KERNEL_SETTINGS_FILE`], in `sysctl.d`)
@@ -140,11 +160,16 @@ const MEMBER: &str = "and, a member of a cluster, what the kubelet holds the ker
                       M5.180)";
 
 /// Write the kernel's settings `step` holds: those the claims hold the
-/// machine to, from the one table both read, forwarding as `forwards` says;
-/// and a member of a cluster's, what the kubelet holds the kernel to, and
-/// no huge page, which no control group could bound there (decision 0148,
-/// M5.180), which its claims read from the same configuration.
-fn install_kernel_settings(image: &mut Rootfs, step: &Step, forwards: bool) -> Result<(), Error> {
+/// machine to, from the one table both read, forwarding as `forwards` says
+/// and the ptrace scope `ptrace`; and a member of a cluster's, what the
+/// kubelet holds the kernel to, and no huge page, which no control group
+/// could bound there (decision 0148, M5.180), which its claims read from
+/// the same configuration.
+fn install_kernel_settings(
+    image: &mut Rootfs,
+    step: &Step,
+    (forwards, ptrace): (bool, PtraceScope),
+) -> Result<(), Error> {
     let cluster: Vec<(&str, &str)> = step
         .inputs
         .iter()
@@ -155,7 +180,7 @@ fn install_kernel_settings(image: &mut Rootfs, step: &Step, forwards: bool) -> R
     } else {
         format!("{HARDENED}; {MEMBER}")
     };
-    let mut settings = kernel_settings(forwards)
+    let mut settings = kernel_settings(forwards, ptrace)
         .map(|setting| {
             let (key, value) = setting.parameter();
             systemfile::parameter(ID, &key, value)
@@ -271,6 +296,9 @@ impl Legacy for Hardening {
         // a router, and a member of a cluster forwards too, between its pods,
         // their tunnel and the cluster's network (decision 0148).
         let routes = config.forwards();
+        // And the ptrace scope, which follows from whether a desktop
+        // session is configured (Q-577).
+        let ptrace = PtraceScope::of(config);
         let cluster = config.cluster_sysctls();
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
@@ -307,6 +335,7 @@ impl Legacy for Hardening {
         let step = masked()
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
             .with(FORWARDS, routes.to_string())
+            .with(PTRACE, ptrace.value())
             .with("udisks", mounts.to_string());
         let step = cluster.iter().fold(step, |step, (key, value)| {
             step.with(format!("{CLUSTER}{key}"), value.to_string())
@@ -342,6 +371,17 @@ impl Legacy for Hardening {
                 });
             }
         };
+        let said = step.inputs.get(PTRACE);
+        let Some(ptrace) = said.and_then(|value| PtraceScope::of_value(value)) else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step whose ptrace scope is {}, no scope atomos sets, which the planner \
+                     does not produce",
+                    said.map_or_else(|| "not there".to_owned(), |said| format!("{said:?}"))
+                ),
+            });
+        };
         let Some(mounts) = step.inputs.get("udisks") else {
             return Err(Error::Unsupported {
                 module: ID,
@@ -350,7 +390,7 @@ impl Legacy for Hardening {
             });
         };
 
-        install_kernel_settings(image, step, forwards)?;
+        install_kernel_settings(image, step, (forwards, ptrace))?;
 
         // The text the claim holds the machine to, its header in it -- where
         // udisks is, which reads it.

@@ -940,6 +940,7 @@ pub(crate) fn measured(at: &Path) {
     let (desktop, said) = a_desktop_with(
         at,
         "",
+        "",
         |network| machine::Machine {
             memory: machine::mebibytes(4096),
             processors: std::num::NonZeroU32::new(4).expect("four"),

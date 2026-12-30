@@ -104,6 +104,18 @@ fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
     .to_owned()
 }
 
+/// Asserts that `unit`'s process `pid` is a child of PID 1, read from its
+/// `/proc/<pid>/status` by root: started by the service manager, so that
+/// no process of the person's is its ancestor (Yama's scope 1).
+fn started_by_pid_1(port: u16, root: &Path, unit: &str, pid: &str) {
+    let parent = as_root(
+        port,
+        root,
+        &format!("sed -n 's/^PPid:[[:space:]]*//p' /proc/{pid}/status"),
+    );
+    assert_eq!(parent.trim(), "1", "{unit}'s parent");
+}
+
 /// Every component runs in its unit, as `ada`, directly in her session
 /// slice -- and so in her account's, `user-<uid>.slice`, under her bound
 /// (Q-229) --, started again whenever it ends by itself and never given up,
@@ -178,8 +190,11 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
                 "{wanted}: {shown}"
             );
         }
-        // Its process now, whose two connections were each served so.
+        // Its process now, whose two connections were each served so --
+        // started by PID 1, as Yama's scope 1 asks of what no process of
+        // hers may trace (below).
         let pid = property(port, root, &unit, "MainPID");
+        started_by_pid_1(port, root, &unit, &pid);
         let line =
             format!("the desktop shell's {part} is served, process {pid} of its unit {unit}");
         let lines: Vec<&str> = served
@@ -193,11 +208,14 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
             "the compositor did not serve both connections of {unit} in its role"
         );
     }
-    // No process of hers may reach into a part's memory to act as it
-    // (Yama's mode 2, the hardening's): the grant by unit rests on it.
+    // No process of hers may reach into a part's memory to act as it: the
+    // grant by unit rests on it. Yama's scope is 1 on a machine with a
+    // desktop session (Q-577), under which a process traces only what it
+    // started -- and PID 1 started every part, none of her processes,
+    // which the loop above read of each.
     let traced = as_root(port, root, "cat /proc/sys/kernel/yama/ptrace_scope");
     println!("{READ} Yama's ptrace scope: {}", traced.trim());
-    assert_eq!(traced.trim(), "2");
+    assert_eq!(traced.trim(), "1");
     // The person's own process, asked to join the panel's group: refused by
     // the kernel, the group being root's.
     let group = format!(

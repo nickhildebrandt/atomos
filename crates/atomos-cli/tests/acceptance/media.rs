@@ -127,6 +127,7 @@ const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
     a_desktop_with(
         at,
+        "",
         "hardware: [audio]\n",
         |network| its_hardware(at, network),
         &[],
