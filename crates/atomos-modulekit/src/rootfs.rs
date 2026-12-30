@@ -1690,7 +1690,8 @@ impl Rootfs {
     /// # Errors
     ///
     /// As [`Self::write`], naming the first path that could not be laid;
-    /// what was laid before it stays.
+    /// what was laid before it stays. [`Error::Unusable`] for a unit said
+    /// typed, which only the unit module lays.
     pub fn lay(&mut self, patch: &Patch) -> Result<(), Error> {
         for (path, entry) in patch.entries() {
             let owner = Owner::user(entry.uid, entry.gid);
@@ -1704,6 +1705,13 @@ impl Rootfs {
                 }
                 Body::Directory => self.directory(path.text(), mode, owner)?,
                 Body::Link(target) => self.link(path.text(), target.text())?,
+                Body::Unit(_) => {
+                    return Err(Error::Unusable {
+                        path: path.text().to_owned(),
+                        why: "a unit, said typed: the unit module alone renders a unit and \
+                              writes it, as it lays what is realised of its kinds",
+                    });
+                }
             }
         }
         Ok(())
