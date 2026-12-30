@@ -56,13 +56,14 @@ use atomos_config::block::Block;
 use atomos_config::error::Location;
 use atomos_config::expectations::{Expectation, wire};
 use atomos_config::schema::Config;
-use atomos_objects::{Aggregate, Name, PackageName, ProjectPath};
+use atomos_objects::{Aggregate, Name, NormalPath, PackageName, ProjectPath};
 
 use crate::download::Pin;
 use crate::instances::{Instances, Presence};
 use crate::material::Generated;
 use crate::module::{Asked, Error, Module, ModuleId, RefusedValue};
 use crate::registry::Registry;
+use crate::rootfs::Rootfs;
 
 /// The value that frames what a base module declares for its caller (§5a:
 /// the standard lives in the base module): one a base module, a `static`
@@ -79,13 +80,35 @@ pub struct Framing {
     module: ModuleId,
     /// The kinds of resource only it declares ([`Framing::owning`]).
     kinds: &'static [ResourceKind],
+    /// How it lays what is realised of its kinds, where it lays it itself
+    /// ([`Framing::laid_by`]).
+    lay: Option<Lay>,
 }
+
+/// How a base module lays an entry realised of a kind it owns
+/// ([`Framing::laid_by`]): into the tree, as the write of the module whose
+/// declared action realised it, at the entry's path. The engine's executor
+/// hands every such entry to it, and lays no entry of the kind itself.
+///
+/// # Errors
+///
+/// The base module's own, for an entry it does not lay or the tree refuses.
+pub type Lay = fn(
+    &mut Rootfs,
+    ModuleId,
+    &NormalPath,
+    &atomos_composition::realise::Entry,
+) -> Result<(), Error>;
 
 impl Framing {
     /// The framing of the base module `module`.
     #[must_use]
     pub const fn new(module: ModuleId) -> Self {
-        Self { module, kinds: &[] }
+        Self {
+            module,
+            kinds: &[],
+            lay: None,
+        }
     }
 
     /// The framing of the base module `module`, which alone declares the
@@ -96,7 +119,24 @@ impl Framing {
     /// ([`Error::Owned`]), where the registry holds it as a base.
     #[must_use]
     pub const fn owning(module: ModuleId, kinds: &'static [ResourceKind]) -> Self {
-        Self { module, kinds }
+        Self {
+            module,
+            kinds,
+            lay: None,
+        }
+    }
+
+    /// The same framing, its module laying what is realised of its kinds by
+    /// `lay` (roadmap M3.325): a kind whose entries only the base module
+    /// may write -- a unit's file, which the unit module alone renders and
+    /// places in systemd's directories (M3.340) -- is realised typed by its
+    /// realiser, and laid by its own base module, never by the engine.
+    #[must_use]
+    pub const fn laid_by(self, lay: Lay) -> Self {
+        Self {
+            lay: Some(lay),
+            ..self
+        }
     }
 
     /// The base module it frames as.
@@ -109,6 +149,12 @@ impl Framing {
     #[must_use]
     pub fn kinds(&self) -> &'static [ResourceKind] {
         self.kinds
+    }
+
+    /// How it lays what is realised of its kinds, where it lays it itself.
+    #[must_use]
+    pub fn lay(&self) -> Option<Lay> {
+        self.lay
     }
 }
 

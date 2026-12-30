@@ -39,6 +39,7 @@ mod asking;
 mod commands;
 mod console;
 mod container_host;
+mod declaring;
 mod drop_ins;
 mod mounts;
 pub(crate) mod online;
@@ -84,6 +85,7 @@ use sayable::{left_behind, unsayable};
 pub use accepting::{Accepting, Address, Answers};
 pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
 pub use asking::{AGENT_AFTER_THE_KEYMAP, CONSOLE_AGENT, KEYMAP_LOADED, takes_what_is_typed};
+pub use declaring::{UnitRef, service};
 pub use drop_ins::{
     Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, DaemonUser,
     Failed, PLACED, Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change,
@@ -1805,13 +1807,15 @@ fn unknown_to_systemd(unit: &str) -> Option<String> {
 
 /// What frames this module's declarations for its callers, and the kinds
 /// it alone declares: a unit, a drop-in and an enablement (decision 0275
-/// point 3; roadmap M3.142), so that a unit's walls, once its constructor
-/// compiles them from its program's manifest, are decided here, and no
-/// module declares a unit past them (REQ-RESOURCE-62). It has no
-/// constructor of these kinds yet: the units are still written as text
-/// (`write_unit`) until roadmap M3.142's constructor. No other code names
-/// it ([`atomos_modulekit::declare::Framing`]; this module's own
-/// [`Framing`] is a socket's).
+/// point 3; roadmap M3.142), so that a unit's walls, compiled by its
+/// constructor from its program's manifest ([`service`]), are decided here,
+/// and no module declares a unit past them (REQ-RESOURCE-62); and how what
+/// is realised of them is laid -- by this module alone, the one renderer
+/// and writer of a unit ([`declaring::laid`]; roadmap M3.325, M3.340).
+/// Units not declared yet are still written as text by [`install`] until
+/// roadmap M3.325's second part. No other code names it
+/// ([`atomos_modulekit::declare::Framing`]; this module's own [`Framing`]
+/// is a socket's).
 static BASE: atomos_modulekit::declare::Framing = atomos_modulekit::declare::Framing::owning(
     ID,
     &[
@@ -1819,12 +1823,14 @@ static BASE: atomos_modulekit::declare::Framing = atomos_modulekit::declare::Fra
         ResourceKind::DropIn,
         ResourceKind::Enablement,
     ],
-);
+)
+.laid_by(declaring::laid);
 
 /// This module as a base module, for a registry ([`Base`]): what lets its
-/// constructors frame what they declare, and refuses a unit, a drop-in or
-/// an enablement any other module declares. It hands out no framing -- a
-/// registry holds it, and only this module's code frames by it.
+/// constructors frame what they declare, refuses a unit, a drop-in or an
+/// enablement any other module declares, and lays what is realised of
+/// them. It hands out no framing -- a registry holds it, and only this
+/// module's code frames by it.
 #[must_use]
 pub fn base() -> Base {
     Base::new(&BASE)
