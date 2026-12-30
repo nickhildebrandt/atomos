@@ -1,0 +1,7 @@
+  <interface name="org.freedesktop.portal.ProxyResolver">
+    <method name="Lookup">
+      <arg type="s" name="uri" direction="in"/>
+      <arg type="as" name="proxies" direction="out"/>
+    </method>
+    <property name="version" type="u" access="read"/>
+  </interface>

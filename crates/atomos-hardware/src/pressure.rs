@@ -78,6 +78,16 @@
 //! window honestly, the wake-ups left unjudged are the stall's, and the
 //! price is the same.
 //!
+//! **A privileged trigger is judged from its first wake-up.** The kernel
+//! makes a trigger privileged by its file's opener, not by its writer
+//! ([`Opener`]): one opened by a holder of `CAP_SYS_RESOURCE` is summed by
+//! the kernel's polling, whose windows start from the totals it has just
+//! summed, and wakes for its stall alone. A file handed by such an opener
+//! is armed so ([`Trigger::arm_handed`]). [`Trigger::arm`] opens the file
+//! itself and judges as unprivileged: a caller of it that holds
+//! `CAP_SYS_RESOURCE` gets a privileged trigger whose first four wake-ups,
+//! its stall's, are not judged.
+//!
 //! What a reading costs is measurement 0464's: the kernel sums its state
 //! of every processor at each read, 14 to 17 us a file on a build VM of 64
 //! processors (`irq`'s one line 3 to 4 us), so some 2 us on a machine of
@@ -243,7 +253,11 @@ pub struct Trigger {
     watched: Watched,
     /// When it fires.
     threshold: Threshold,
-    /// The wake-ups asked of it so far, up to [`UNJUDGED`].
+    /// The wake-ups after its arming it does not judge: [`UNJUDGED`] where
+    /// its file's opener was unprivileged, none where privileged
+    /// ([`Opener`]).
+    unjudged: u8,
+    /// The wake-ups asked of it so far, up to `unjudged`.
     heard: Cell<u8>,
 }
 
@@ -251,6 +265,35 @@ pub struct Trigger {
 /// kernel's stale start of its window can make (the module's "Its first
 /// wake-ups are not judged").
 pub const UNJUDGED: u8 = 4;
+
+/// Who opened a pressure file handed to be armed on ([`Trigger::arm_handed`]),
+/// which makes the kind of the trigger written into it: the kernel judges
+/// a trigger by its file's opener -- `file->f_cred`, whether it held
+/// `CAP_SYS_RESOURCE` when it opened the file (`psi_trigger_create`, read
+/// in kernel/sched/psi.c of Debian's 6.12.122 source), "so that a
+/// privileged user could open the file and delegate the write to an
+/// unprivileged one", as the kernel's comment there says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Opener {
+    /// One that held `CAP_SYS_RESOURCE`: the system's service manager,
+    /// which opens a unit's `OpenFile=` before the unit's credentials are
+    /// taken. Its trigger is summed by the kernel's own polling
+    /// (`PSI_POLL`), whose windows start anew from the totals just summed
+    /// each time the polling begins (`init_rtpoll_triggers`), so it is
+    /// never woken by the stall before its arming, and every wake-up of it
+    /// is judged. Measured on a build VM on 2026-12-30 (Linux 6.12.122,
+    /// 40 s, `some 140000 2000000` and `full 200000 2000000` beside the
+    /// same unprivileged): the privileged triggers woke at 22.3, 24.4 and
+    /// 39.2 s and not at all, where the unprivileged woke at 1.5 and 3.5 s
+    /// each with no stall and, for `some`, at 21.6 and 39.6 s with the
+    /// privileged one. The price: a kernel thread of real-time priority
+    /// (`psimon`), which wakes each tenth of the shortest window while the
+    /// state watched changes, and sleeps while it does not.
+    Privileged,
+    /// One without it: the first [`UNJUDGED`] wake-ups of its trigger are
+    /// not judged (the module's "Its first wake-ups are not judged").
+    Unprivileged,
+}
 
 impl Trigger {
     /// A trigger on the machine's `watched` line (`/proc/pressure/<resource>`
@@ -267,28 +310,86 @@ impl Trigger {
     /// [`Error::File`] where it refuses the trigger itself (`EINVAL` -- a
     /// line the file does not have, as `irq`'s `some` --, `EBUSY`).
     pub fn arm(root: &Path, watched: Watched, threshold: Threshold) -> Result<Self, Error> {
-        let (resource, line) = watched.names();
+        let (resource, _) = watched.names();
         let path = machine_path(root, resource);
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .map_err(|source| Error::of(&path, source))?;
+        Self::written(file, &path, watched, threshold, UNJUDGED)
+    }
+
+    /// A trigger on the machine's `watched` line written into `file`: the
+    /// machine's `/proc/pressure/<resource>` opened to be read and written
+    /// by another, `opener` -- a service manager that hands it, opened
+    /// before the unit's own `/proc` showed only its processes (systemd's
+    /// `OpenFile=`) --, one trigger a file, as the kernel takes one an
+    /// open file. Its first [`UNJUDGED`] wake-ups are not judged where
+    /// `opener` was unprivileged, and every one is where it was privileged
+    /// ([`Opener`]). What goes wrong names the machine's file.
+    ///
+    /// # Errors
+    ///
+    /// What writing the line met ([`Error::of`]), as for [`Trigger::arm`];
+    /// [`Error::File`] with `EBADF` where `file` was not opened to be
+    /// written.
+    pub fn arm_handed(
+        file: File,
+        opener: Opener,
+        watched: Watched,
+        threshold: Threshold,
+    ) -> Result<Self, Error> {
+        let (resource, _) = watched.names();
+        let unjudged = match opener {
+            Opener::Privileged => 0,
+            Opener::Unprivileged => UNJUDGED,
+        };
+        Self::written(
+            file,
+            &machine_path(Path::new("/"), resource),
+            watched,
+            threshold,
+            unjudged,
+        )
+    }
+
+    /// The trigger of `watched` at `threshold` written into `file`, the
+    /// pressure file at `path`: the line `<some|full> <stall us> <window
+    /// us>` with its closing NUL (the kernel takes the last byte written
+    /// for its end); its first `unjudged` wake-ups not judged.
+    fn written(
+        mut file: File,
+        path: &Path,
+        watched: Watched,
+        threshold: Threshold,
+        unjudged: u8,
+    ) -> Result<Self, Error> {
+        let (_, line) = watched.names();
         let window = threshold.window.length().as_micros();
         let written = format!("{line} {} {window}\0", threshold.stall);
-        let file = armed(&path, written.as_bytes()).map_err(|source| Error::of(&path, source))?;
+        file.write_all(written.as_bytes())
+            .map_err(|source| Error::of(path, source))?;
         Ok(Self {
             file,
             watched,
             threshold,
+            unjudged,
             heard: Cell::new(0),
         })
     }
 
     /// Whether a wake-up of it, asked once each, is judged: none of the
-    /// first [`UNJUDGED`] after its arming, which the kernel may
-    /// make of the stall before it (the module's "Its first wake-ups are
-    /// not judged"); every later one, the kernel's for its stall reached.
-    /// Nothing is read.
+    /// first [`UNJUDGED`] after its arming where the kernel may make them
+    /// of the stall before it -- a file its arming opened, or one an
+    /// unprivileged opener handed (the module's "Its first wake-ups are
+    /// not judged") --, every one where a privileged opener handed it
+    /// ([`Opener::Privileged`]); every later one, the kernel's for its
+    /// stall reached. Nothing is read.
     #[must_use]
     pub fn judged(&self) -> bool {
         let heard = self.heard.get();
-        if heard >= UNJUDGED {
+        if heard >= self.unjudged {
             return true;
         }
         self.heard.set(heard + 1);
@@ -319,14 +420,6 @@ impl Trigger {
     }
 }
 
-/// The pressure file at `path` opened to be read and written, `line`
-/// written to it.
-fn armed(path: &Path, line: &[u8]) -> Result<File, std::io::Error> {
-    let mut file = OpenOptions::new().read(true).write(true).open(path)?;
-    file.write_all(line)?;
-    Ok(file)
-}
-
 impl AsFd for Trigger {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.file.as_fd()
@@ -342,12 +435,14 @@ mod tests {
     //! kernel's form where it is defined (atomos-syscall-process's
     //! `control_group::pressure`).
 
+    use std::fs::{File, OpenOptions};
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_syscall_process::Errno;
     use atomos_syscall_process::control_group::pressure::{Resource, Share};
 
-    use super::{Threshold, Trigger, Watched, Window, machine};
+    use super::{Opener, Threshold, Trigger, Watched, Window, machine};
     use crate::kernel_file::Error;
 
     /// `/proc/pressure/memory` of a squeezed machine, as Linux 6.12 wrote it.
@@ -567,6 +662,78 @@ mod tests {
             std::os::fd::AsFd::as_fd(source.get_ref())
                 .try_clone_to_owned()
                 .is_ok()
+        );
+    }
+
+    /// Verifies: REQ-ENV-39. Technique: partition -- a file handed open to
+    /// be written, and one handed to be read alone. Oracle: specification
+    /// (psi.rst: the trigger's line written into the pressure file; a
+    /// descriptor not opened to be written takes no write, `EBADF`), and
+    /// systemd's `OpenFile=`, which opens the file to be read and written.
+    #[test]
+    fn a_handed_file_takes_the_trigger_and_one_opened_to_be_read_is_refused() {
+        let root = tempfile::tempdir().expect("a directory");
+        let file = root.path().join("memory");
+        std::fs::write(&file, SQUEEZED).expect("laid");
+        let threshold =
+            Threshold::new(Duration::from_millis(150), Window::Two).expect("a threshold");
+        let handed = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&file)
+            .expect("opened");
+        let trigger =
+            Trigger::arm_handed(handed, Opener::Unprivileged, Watched::MemorySome, threshold)
+                .expect("armed");
+        assert_eq!(trigger.watched(), Watched::MemorySome);
+        drop(trigger);
+        assert!(
+            std::fs::read(&file)
+                .expect("read back")
+                .starts_with(b"some 150000 2000000\0")
+        );
+        let read_alone = File::open(&file).expect("opened");
+        match Trigger::arm_handed(
+            read_alone,
+            Opener::Privileged,
+            Watched::MemoryFull,
+            threshold,
+        ) {
+            Err(Error::File { path, source }) => {
+                assert_eq!(path, Path::new("/proc/pressure/memory"));
+                assert_eq!(Errno::from_io_error(&source), Some(Errno::BADF), "{source}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Verifies: REQ-ENV-39. Technique: partition -- each opener of a
+    /// handed file. Oracle: specification (kernel/sched/psi.c of Linux
+    /// 6.12.122: `psi_trigger_create` judges a trigger privileged by
+    /// `file->f_cred`; a privileged trigger's window starts from the
+    /// polling's fresh totals, `init_rtpoll_triggers`, so its every wake-up
+    /// is its stall's; an unprivileged one's first four may not be).
+    #[test]
+    fn a_trigger_handed_by_a_privileged_opener_judges_its_first_wake_up() {
+        let root = tempfile::tempdir().expect("a directory");
+        let file = root.path().join("memory");
+        std::fs::write(&file, SQUEEZED).expect("laid");
+        let threshold =
+            Threshold::new(Duration::from_millis(100), Window::Two).expect("a threshold");
+        let heard = |opener| {
+            let handed = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&file)
+                .expect("opened");
+            let trigger =
+                Trigger::arm_handed(handed, opener, Watched::MemoryFull, threshold).expect("armed");
+            (0..6).map(|_| trigger.judged()).collect::<Vec<_>>()
+        };
+        assert_eq!(heard(Opener::Privileged), [true; 6]);
+        assert_eq!(
+            heard(Opener::Unprivileged),
+            [false, false, false, false, true, true]
         );
     }
 }
