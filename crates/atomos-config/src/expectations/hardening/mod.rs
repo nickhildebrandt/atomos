@@ -267,8 +267,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, the
 /// barrier before the pools (decision 0065 as amended 2026-12-29), the
-/// shipper of the security events (decision 0356), units that came after
-/// the rule that a new unit brings its own profile (D-20261230-0038-3), the
+/// shipper of the security events (decision 0356), the waiter that reaches
+/// the target of the clock synchronised, units that came after the rule
+/// that a new unit brings its own profile (D-20261230-0038-3), the
 /// atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
@@ -304,6 +305,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::schema::vault::BARRIER_UNIT,
+    crate::schema::time::SYNCHRONISED_WAITER_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
     crate::project::POD_TASKS_UNIT,
     crate::schema::update::RESTARTER,
@@ -316,17 +318,18 @@ pub const ENFORCED: &[&str] = &[
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the holder of the way to sleep,
-/// the shipper of the security events, the observer of overlaps, the watch
-/// of the pods' tasks, what owns the links, the consoles' unit of a halting
-/// desktop, the resolver's front over TLS, the sizing units and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// unit comes from -- the time service's, the device vault's, the holder of
+/// the way to sleep, the shipper of the security events, the observer of
+/// overlaps, the watch of the pods' tasks, what owns the links, the
+/// consoles' unit of a halting desktop, the resolver's front over TLS, the
+/// sizing units and the restart's wait -- and not the whole list, which
+/// every machine's claims and its hardening module's packages ask this of.
+/// On a cluster's member, also the unit of the founding's answers, started
+/// by a connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
-    let mut units = device_vault(config);
+    let mut units = timekeeping(config);
+    units.extend(device_vault(config));
     units.extend(resident(config));
     units.extend(shippers(config).into_iter().map(str::to_owned));
     units.extend(overlap_observer(config));
@@ -1917,6 +1920,14 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
                      want the vault's passphrase again to start, and nothing on the machine has \
                      it",
                 )
+            } else if unit == crate::schema::time::SYNCHRONISER_UNIT {
+                // Its socket starts it again at the next question: held
+                // stopped with its socket, as whatever stops it for good
+                // stops both (`SYNCHRONISER_SOCKET`), and started with it.
+                Breaker::Stopped(super::Stopped::units(
+                    [crate::schema::time::SYNCHRONISER_SOCKET, unit],
+                    Outcome::Otherwise,
+                ))
             } else {
                 // Held stopped while it is asked, as every unit a breaker
                 // stops: the supplicant, started by the bus whenever its name
@@ -2017,12 +2028,15 @@ const BLUETOOTH: &str = "bluetooth.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
-/// the firewall's, by the files the fetcher touches.
-const ONCE: [&str; 4] = [
+/// the firewall's, by the files the fetcher touches; and the waiter that
+/// reaches the target of the clock synchronised, ended once the clock is
+/// (decision 0207).
+const ONCE: [&str; 5] = [
     "atomos-feeds.service",
     "atomos-feeds-load.service",
     "atomos-feeds-sets.service",
     DRAWING_UNIT,
+    crate::schema::time::SYNCHRONISED_WAITER_UNIT,
 ];
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
@@ -2053,16 +2067,20 @@ fn once(unit: &str) -> bool {
 }
 
 /// The time service's units on a machine of `config` and their ceilings
-/// (decision 0207): its steerer and synchronising process, and the journal's
-/// retention by the clock it set (decision 0295), everywhere; its wait where
+/// (decision 0207): its steerer and synchronising process, the journal's
+/// retention by the clock it set (decision 0295), and the waiter that
+/// reaches the target of the clock synchronised, everywhere; its wait where
 /// anything can set the clock, no unit elsewhere; its server where the
 /// machine serves time.
 fn timekeeping(config: &Config) -> Vec<String> {
-    use crate::schema::time::{SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
+    use crate::schema::time::{
+        SERVER_UNIT, STEERER_UNIT, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    };
     let mut units = vec![
         STEERER_UNIT.to_owned(),
         SYNCHRONISER_UNIT.to_owned(),
         retention_unit(),
+        SYNCHRONISED_WAITER_UNIT.to_owned(),
     ];
     if crate::schema::time::settable(config) {
         units.push(WAITER_UNIT.to_owned());
