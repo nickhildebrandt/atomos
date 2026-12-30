@@ -724,6 +724,7 @@ dependencies = [
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
+ "atomos-keyring",
  "atomos-ledger",
  "atomos-lexical-path",
  "atomos-login",
