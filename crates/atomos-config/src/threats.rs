@@ -651,7 +651,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
         Some((host, format!("where {} is fetched from", feed.provider())))
     }));
     for link in &config.links {
-        if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
+        if let Some(host) = link.peer.reached.as_ref().and_then(endpoint_host) {
             wanted.push((
                 host,
                 format!("the other end of the site link {}", link.name),
@@ -664,10 +664,10 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
         .location
         .as_ref()
         .and_then(|location| location.value.lookup.as_ref())
-        .and_then(|lookup| crate::schema::url_host(lookup.value.url()))
+        .and_then(|lookup| lookup.value.host())
     {
         wanted.push((
-            host,
+            host.to_owned(),
             "where the project's desktops look their position up".to_owned(),
         ));
     }
@@ -756,11 +756,10 @@ fn narrowest(wanted: Vec<(String, String)>) -> Vec<(atomos_feeds::name::Name, St
     names
 }
 
-/// The host of an endpoint, `<host>:<port>`, read by atomos-uri's one
-/// reader of an authority: a name, an IPv4 address, or an IPv6 address,
-/// without its brackets.
-fn endpoint_host(endpoint: &str) -> Option<String> {
-    let read = atomos_uri::Authority::read(endpoint).ok()?;
+/// The host of an endpoint, `<host>:<port>`, as atomos-uri's one reader of
+/// an authority read it where the link was made: a name, an IPv4 address,
+/// or an IPv6 address without its brackets; none where it names no port.
+fn endpoint_host(read: &atomos_uri::Authority) -> Option<String> {
     read.port()?;
     read.host().map(atomos_uri::Host::bare)
 }
@@ -807,28 +806,23 @@ pub fn needed(config: &Config) -> Vec<Needed> {
         .kiosk
         .as_ref()
         .and_then(|kiosk| kiosk.value.url.as_ref())
-        .and_then(|url| crate::schema::url_host(&url.value))
+        .and_then(|url| url.read())
+        .and_then(crate::schema::address::host_of)
     {
         add(&host, "the page the kiosk shows".to_owned());
     }
-    if let Some(dyndns) = &config.dyndns {
-        let host = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => {
-                crate::schema::dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host)
-            }
-            crate::schema::dyndns::Protocol::Rfc2136 => {
-                crate::schema::dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host)
-            }
-        };
-        if let Some(host) = host {
-            add(
-                &host,
-                "the server that keeps the instance's domain".to_owned(),
-            );
-        }
+    if let Some(host) = config
+        .dyndns
+        .as_ref()
+        .and_then(crate::schema::dyndns::Dyndns::server_host)
+    {
+        add(
+            &host,
+            "the server that keeps the instance's domain".to_owned(),
+        );
     }
     for link in &config.links {
-        if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
+        if let Some(host) = link.peer.reached.as_ref().and_then(endpoint_host) {
             add(
                 &host,
                 format!("the other end of the site link {}", link.name),
@@ -861,6 +855,13 @@ mod tests {
     /// RFC 3986 section 3.2.2, WireGuard's `Endpoint`.
     #[test]
     fn an_endpoint_s_host_is_read_whole() {
+        // The endpoint read as a link reads it where it is made.
+        let endpoint_host = |endpoint: &str| {
+            atomos_uri::Authority::read(endpoint)
+                .ok()
+                .as_ref()
+                .and_then(endpoint_host)
+        };
         for (endpoint, host) in [
             ("[2001:db8::1]:51820", Some("2001:db8::1")),
             ("198.51.100.1:51820", Some("198.51.100.1")),

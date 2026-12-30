@@ -1667,8 +1667,8 @@ fn previewed_router(
         tagged: Vec::new(),
         bonds: Vec::new(),
         sockets: vec![
-            ("lan".to_owned(), "pci-0000:00:10.0".to_owned()),
-            ("wan".to_owned(), "pci-0000:00:11.0".to_owned()),
+            ("lan".to_owned(), "pci-0000:00:10.0".into()),
+            ("wan".to_owned(), "pci-0000:00:11.0".into()),
         ],
     });
     atomos_config::expectations::derive(&config)

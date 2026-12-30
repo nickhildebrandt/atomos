@@ -56,7 +56,11 @@ fn it_is_drawn_with_what_the_project_takes(
              proprietary (proprietary: false, line {} of its file)",
             config.proprietary.defined.line()
         ),
-        (location(url), "kiosk.url", "a page, shown in Chromium"),
+        (
+            location(url.written()),
+            "kiosk.url",
+            "a page, shown in Chromium",
+        ),
         "show an application with `command`, or let the project consent with \
          `proprietary: true`",
     ))
@@ -68,13 +72,13 @@ fn its_own_page_is_allowed(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     let (Some(url), Some(rules)) = (&kiosk.url, Rules::of(kiosk)) else {
         return Ok(());
     };
-    if rules.allows(&url.value) {
+    if url.read().is_some_and(|read| rules.allows_read(read)) {
         return Ok(());
     }
     Err(refused(
         path,
         "the page the kiosk shows is one `deny` keeps it from",
-        (location(url), "kiosk.url", "the page it shows"),
+        (location(url.written()), "kiosk.url", "the page it shows"),
         "the entry of `deny` that says the most about an address decides it, and here one \
          says more about the page than its own origin does; narrow it, or allow the page's \
          path in `allow`",
