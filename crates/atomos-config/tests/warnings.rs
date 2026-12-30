@@ -1357,6 +1357,87 @@ fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowled
     assert!(!held_for_pap(&acknowledged));
 }
 
+/// The acknowledgements a property's configuration of `wan` may write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Acknowledged {
+    /// None.
+    Not,
+    /// `pppoe-password-in-the-clear` for `wan`, by another digest than its
+    /// facts'.
+    Stale,
+    /// `pppoe-password-in-the-clear` for `wan`, by its facts' digest.
+    Right,
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// REQ: A-7 -- no configuration admits PAP without its acknowledgement:
+    /// whatever method a session writes, and whatever acknowledgement
+    /// beside it, a configuration whose session admits PAP is held for
+    /// `pppoe-password-in-the-clear` unless that word is acknowledged by
+    /// its facts' digest -- and a configuration held is never built, so no
+    /// line's engine is ever handed PAP unacknowledged, where atomos's own
+    /// client Naks a concentrator's PAP for CHAP (the client's breakers).
+    /// Technique: property over the method's words, the standard's and the
+    /// refused ones among them, and three acknowledgements. Oracle: the
+    /// policy (A-7, Q-547's answer).
+    #[test]
+    fn no_configuration_admits_pap_without_its_acknowledgement(
+        method in proptest::sample::select(vec![
+            "", "pap", "chap", "PAP", "ms_chap", "ms_chap_v1", "ms_chap_v2", "eap", "eap_md5",
+            "pap,chap", "none",
+        ]),
+        acknowledged in proptest::sample::select(vec![
+            Acknowledged::Not,
+            Acknowledged::Stale,
+            Acknowledged::Right,
+        ]),
+    ) {
+        let methods = if method.is_empty() {
+            String::new()
+        } else {
+            format!("      authentication: {method}\n")
+        };
+        let digest = match acknowledged {
+            Acknowledged::Not => None,
+            Acknowledged::Stale => Some("0".repeat(64)),
+            Acknowledged::Right => Some(WAN_PAP.to_owned()),
+        };
+        let acknowledge = digest.map_or_else(String::new, |digest| {
+            format!(
+                "acknowledge:\n  - warning: pppoe-password-in-the-clear\n    subject: wan\n    \
+                 digest: {digest}\n    because: the provider's concentrator takes PAP alone\n"
+            )
+        });
+        let read = on(
+            "networks:\n  - name: wan\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
+                 password: vault:isp\n{methods}vault:\n  unlock: passphrase\n{acknowledge}"
+            ),
+        );
+        let Ok(config) = read else {
+            // Refused: nothing is built of it. What the policy admits is
+            // never refused for its method.
+            proptest::prop_assert!(
+                !((method.is_empty() && acknowledged == Acknowledged::Not)
+                    || (method == "pap" && acknowledged != Acknowledged::Stale)),
+                "{method:?} {acknowledged:?} refused"
+            );
+            return Ok(());
+        };
+        let pppoe = config.networks[0].pppoe.as_ref().expect("the session");
+        let admits = pppoe.methods().admits_pap();
+        proptest::prop_assert_eq!(admits, method == "pap");
+        proptest::prop_assert_eq!(
+            held_for_pap(&config),
+            admits && acknowledged != Acknowledged::Right,
+            "{} {:?}", method, acknowledged
+        );
+    }
+}
+
 /// The project `home` of two single machines, `gw` and `files`, with `more`
 /// after its machines: an owner and a recovery key, an acknowledgement.
 fn home(more: &str) -> String {

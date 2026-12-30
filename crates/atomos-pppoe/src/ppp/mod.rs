@@ -14,34 +14,106 @@ pub mod lcp;
 pub mod options;
 pub mod pap;
 
+/// A PPP protocol's number (RFC 1661 section 2): the least significant bit
+/// of its most significant byte nought, of its least significant byte one
+/// -- as the ISO 3309 extension of an address field has it, which keeps
+/// every number two bytes long. A protocol field that breaks the rule
+/// names no protocol, and [`read`] refuses it; RFC 1661 has such a frame
+/// treated as one of an unrecognised protocol, which the receiver's LCP
+/// Protocol-Rejects once it is open (section 5.7).
+///
+/// ```
+/// use atomos_pppoe::ppp::{Protocol, protocol};
+///
+/// assert_eq!(Protocol::new(0xc021), Some(protocol::LCP));
+/// assert_eq!(Protocol::new(0xc022), None);
+/// assert_eq!(Protocol::fixed::<0x0021>().number(), 0x0021);
+/// ```
+///
+/// The compiler refuses a fixed number no protocol can have:
+///
+/// ```compile_fail
+/// let _ = atomos_pppoe::ppp::Protocol::fixed::<0x0121>();
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Protocol(u16);
+
+impl Protocol {
+    /// The protocol `number` is, where it can be one.
+    #[must_use]
+    pub const fn new(number: u16) -> Option<Self> {
+        if number & 0x0101 == 0x0001 {
+            Some(Self(number))
+        } else {
+            None
+        }
+    }
+
+    /// The protocol `NUMBER` is: the compiler refuses a number that breaks
+    /// RFC 1661's rule.
+    #[must_use]
+    pub const fn fixed<const NUMBER: u16>() -> Self {
+        const {
+            assert!(
+                NUMBER & 0x0101 == 0x0001,
+                "a PPP protocol's number is odd, its first byte even"
+            );
+        }
+        Self(NUMBER)
+    }
+
+    /// Its number, as the protocol field carries it.
+    #[must_use]
+    pub const fn number(self) -> u16 {
+        self.0
+    }
+}
+
+/// Its number, in hexadecimal as the IANA's registry writes it.
+impl std::fmt::Debug for Protocol {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Protocol({:#06x})", self.0)
+    }
+}
+
 /// The protocols a PPPoE session speaks or is offered (the IANA's "PPP DLL
 /// Protocol Numbers").
 pub mod protocol {
+    use super::Protocol;
+
     /// IPv4's datagrams (RFC 1332).
-    pub const IPV4: u16 = 0x0021;
+    pub const IPV4: Protocol = Protocol::fixed::<0x0021>();
     /// IPv6's datagrams (RFC 5072).
-    pub const IPV6: u16 = 0x0057;
+    pub const IPV6: Protocol = Protocol::fixed::<0x0057>();
     /// The IP Control Protocol (RFC 1332).
-    pub const IPCP: u16 = 0x8021;
+    pub const IPCP: Protocol = Protocol::fixed::<0x8021>();
     /// The IPv6 Control Protocol (RFC 5072).
-    pub const IPV6CP: u16 = 0x8057;
+    pub const IPV6CP: Protocol = Protocol::fixed::<0x8057>();
     /// The Compression Control Protocol (RFC 1962), which a session refuses.
-    pub const CCP: u16 = 0x80fd;
+    pub const CCP: Protocol = Protocol::fixed::<0x80fd>();
     /// The Link Control Protocol (RFC 1661).
-    pub const LCP: u16 = 0xc021;
+    pub const LCP: Protocol = Protocol::fixed::<0xc021>();
     /// The Password Authentication Protocol (RFC 1334).
-    pub const PAP: u16 = 0xc023;
+    pub const PAP: Protocol = Protocol::fixed::<0xc023>();
     /// The Challenge Handshake Authentication Protocol (RFC 1994).
-    pub const CHAP: u16 = 0xc223;
+    pub const CHAP: Protocol = Protocol::fixed::<0xc223>();
     /// The Extensible Authentication Protocol (RFC 3748), never spoken.
-    pub const EAP: u16 = 0xc227;
+    pub const EAP: Protocol = Protocol::fixed::<0xc227>();
 }
+
+/// The length of the protocol field: two bytes, never compressed (RFC 2516
+/// section 7).
+const FIELD: usize = 2;
+
+/// The most bytes a PPP packet a PPPoE session carries is: what the PPPoE
+/// header's length field says at the most (RFC 2516 section 4).
+const LONGEST: usize = 65_535;
 
 /// A PPP packet, read: its protocol and what follows the protocol field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Packet<'a> {
-    /// The protocol ([`protocol`]).
-    pub protocol: u16,
+    /// The protocol.
+    pub protocol: Protocol,
     /// The protocol's packet.
     pub information: &'a [u8],
 }
@@ -64,6 +136,20 @@ pub enum Error {
     },
 }
 
+/// A slice handed to a writer of the codec whose length is not one the
+/// packet it is to hold can have: a packet is written into a slice of its
+/// own length, which the writer's `length` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a slice of {length} bytes, where the packet written into it is {least} to {most}")]
+pub struct Unfitting {
+    /// How long the slice was.
+    pub length: usize,
+    /// The fewest bytes the packet can be.
+    pub least: usize,
+    /// The most bytes the packet can be.
+    pub most: usize,
+}
+
 /// The PPP packet `ppp` is.
 ///
 /// # Errors
@@ -72,25 +158,59 @@ pub enum Error {
 /// number no protocol can have.
 pub fn read(ppp: &[u8]) -> Result<Packet<'_>, Error> {
     let (protocol, information) = ppp
-        .split_first_chunk::<2>()
+        .split_first_chunk::<FIELD>()
         .ok_or(Error::Short { length: ppp.len() })?;
-    let protocol = u16::from_be_bytes(*protocol);
-    if protocol & 0x0101 != 0x0001 {
-        return Err(Error::Protocol { found: protocol });
-    }
+    let found = u16::from_be_bytes(*protocol);
+    let protocol = Protocol::new(found).ok_or(Error::Protocol { found })?;
     Ok(Packet {
         protocol,
         information,
     })
 }
 
-/// The PPP packet of `protocol` that carries `information`.
+/// How long the PPP packet is whose information is `information` bytes
+/// long.
 #[must_use]
-pub fn write(protocol: u16, information: &[u8]) -> Vec<u8> {
-    let mut ppp = Vec::with_capacity(2 + information.len());
-    ppp.extend(protocol.to_be_bytes());
-    ppp.extend(information);
-    ppp
+pub const fn length(information: usize) -> usize {
+    information.saturating_add(FIELD)
+}
+
+/// The PPP packet of `protocol`, written into `packet`, which is as long
+/// as the whole packet ([`length`]): its protocol field written, and what
+/// follows it handed back for the information.
+///
+/// # Errors
+///
+/// [`Unfitting`], for a slice shorter than the protocol field or longer
+/// than a PPPoE session carries.
+pub fn write_into(protocol: Protocol, packet: &mut [u8]) -> Result<&mut [u8], Unfitting> {
+    let length = packet.len();
+    let unfitting = Unfitting {
+        length,
+        least: FIELD,
+        most: LONGEST,
+    };
+    if length > LONGEST {
+        return Err(unfitting);
+    }
+    let (field, information) = packet.split_first_chunk_mut::<FIELD>().ok_or(unfitting)?;
+    *field = written(protocol);
+    Ok(information)
+}
+
+/// The protocol field of `protocol`: the one writer of it, for a packet
+/// written whole or in place.
+const fn written(protocol: Protocol) -> [u8; FIELD] {
+    protocol.0.to_be_bytes()
+}
+
+/// The PPP packet of `protocol` that carries `information`: a packet
+/// without a secret, its protocol field as the slice form writes it. Its
+/// length is not checked here: the PPPoE header that carries it says
+/// whether it fits ([`crate::session::header`]).
+#[must_use]
+pub fn write(protocol: Protocol, information: &[u8]) -> Vec<u8> {
+    [&written(protocol)[..], information].concat()
 }
 
 /// How a peer is to prove who it is, as LCP's Authentication-Protocol
@@ -110,7 +230,11 @@ pub enum Method {
     Chap(u8),
     /// EAP (RFC 3748), whatever method it would carry.
     Eap,
-    /// Another protocol: the number and, where it is CHAP's, nothing else.
+    /// Another protocol: the number the option names and, where it is
+    /// CHAP's, nothing else. It is the number as the peer wrote it, which
+    /// may be one no protocol has: the option is one LCP knows, and a value
+    /// it cannot take is Naked to another, never Rejected (RFC 1661
+    /// sections 5.3 and 6.2).
     Other(u16),
 }
 
@@ -120,32 +244,32 @@ impl Method {
     /// than CHAP's algorithm.
     #[must_use]
     pub fn of(value: &[u8]) -> Option<Self> {
-        match *value {
-            [high, low] => Some(match u16::from_be_bytes([high, low]) {
-                protocol::PAP => Self::Pap,
-                protocol::EAP => Self::Eap,
-                other => Self::Other(other),
-            }),
-            [0xc2, 0x23, algorithm] => Some(match algorithm {
-                0x05 => Self::ChapMd5,
-                0x80 => Self::MsChapV1,
-                0x81 => Self::MsChapV2,
-                other => Self::Chap(other),
-            }),
-            [high, low, _] => Some(Self::Other(u16::from_be_bytes([high, low]))),
-            _ => None,
-        }
+        let (number, algorithm) = match *value {
+            [high, low] => (u16::from_be_bytes([high, low]), None),
+            [high, low, algorithm] => (u16::from_be_bytes([high, low]), Some(algorithm)),
+            _ => return None,
+        };
+        Some(match (Protocol::new(number), algorithm) {
+            (Some(protocol::PAP), None) => Self::Pap,
+            (Some(protocol::EAP), None) => Self::Eap,
+            (Some(protocol::CHAP), Some(0x05)) => Self::ChapMd5,
+            (Some(protocol::CHAP), Some(0x80)) => Self::MsChapV1,
+            (Some(protocol::CHAP), Some(0x81)) => Self::MsChapV2,
+            (Some(protocol::CHAP), Some(other)) => Self::Chap(other),
+            _ => Self::Other(number),
+        })
     }
 
     /// The option's value that names it.
     #[must_use]
     pub fn value(self) -> options::Value<Vec<u8>> {
-        let [high, low] = protocol::CHAP.to_be_bytes();
+        let [high, low] = protocol::CHAP.number().to_be_bytes();
         let chap = |algorithm| options::Value::fixed(&[high, low, algorithm]).to_vec();
+        let named = |number: u16| options::Value::fixed(&number.to_be_bytes()).to_vec();
         match self {
-            Self::Pap => options::Value::fixed(&protocol::PAP.to_be_bytes()).to_vec(),
-            Self::Eap => options::Value::fixed(&protocol::EAP.to_be_bytes()).to_vec(),
-            Self::Other(other) => options::Value::fixed(&other.to_be_bytes()).to_vec(),
+            Self::Pap => named(protocol::PAP.number()),
+            Self::Eap => named(protocol::EAP.number()),
+            Self::Other(other) => named(other),
             Self::ChapMd5 => chap(0x05),
             Self::MsChapV1 => chap(0x80),
             Self::MsChapV2 => chap(0x81),
@@ -174,7 +298,64 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::u8 as byte;
 
-    use super::{Error, Method, Packet, protocol, read, write};
+    use super::{
+        Error, Method, Packet, Protocol, Unfitting, length, protocol, read, write, write_into,
+    };
+
+    /// Verifies: REQ-NET-109. Technique: partition. Oracle: specification.
+    /// A protocol's number is odd and its first byte even, so that the
+    /// field is two bytes long: each of the four combinations of the two
+    /// bits (RFC 1661 section 2).
+    #[test]
+    fn a_protocol_is_a_number_whose_last_byte_is_odd_and_whose_first_is_even() {
+        assert_eq!(Protocol::new(0xc021), Some(protocol::LCP));
+        assert_eq!(protocol::LCP.number(), 0xc021);
+        for broken in [0xc020, 0xc121, 0xc120] {
+            assert_eq!(Protocol::new(broken), None, "{broken:#06x}");
+        }
+        assert_eq!(format!("{:?}", protocol::IPV4), "Protocol(0x0021)");
+        assert_eq!(
+            Protocol::fixed::<0x8281>(),
+            Protocol::new(0x8281).expect("odd, its first byte even")
+        );
+    }
+
+    /// Verifies: REQ-NET-109. Technique: boundary. Oracle: specification.
+    /// A PPP packet is written into a slice of its own length, its protocol
+    /// field first, the rest left for the information: slices of 1, 2,
+    /// 65535 and 65536 bytes (RFC 1661 section 2; RFC 2516 section 4, whose
+    /// length field bounds what a session carries).
+    #[test]
+    fn a_packet_is_written_into_a_slice_of_its_length_and_no_other() {
+        let mut packet = vec![0; length(3)];
+        let information = write_into(protocol::PAP, &mut packet).expect("its length");
+        information.copy_from_slice(&[1, 2, 3]);
+        assert_eq!(packet, write(protocol::PAP, &[1, 2, 3]));
+        let mut field = [0; 2];
+        assert_eq!(write_into(protocol::LCP, &mut field), Ok(&mut [][..]));
+        assert_eq!(field, [0xc0, 0x21]);
+        let mut longest = vec![0; 65_535];
+        assert!(write_into(protocol::IPV4, &mut longest).is_ok());
+        for wrong in [1, 65_536] {
+            assert_eq!(
+                write_into(protocol::LCP, &mut vec![0; wrong]),
+                Err(Unfitting {
+                    length: wrong,
+                    least: 2,
+                    most: 65_535
+                })
+            );
+        }
+        assert_eq!(
+            Unfitting {
+                length: 1,
+                least: 2,
+                most: 65_535
+            }
+            .to_string(),
+            "a slice of 1 bytes, where the packet written into it is 2 to 65535"
+        );
+    }
 
     #[test]
     fn a_packet_too_short_or_of_an_impossible_protocol_is_refused() {
@@ -240,7 +421,8 @@ mod tests {
             low in 0..=u8::MAX,
             information in vec(byte::ANY, 0..100),
         ) {
-            let protocol = u16::from_be_bytes([high & 0xfe, low | 1]);
+            let protocol = Protocol::new(u16::from_be_bytes([high & 0xfe, low | 1]))
+                .expect("odd, its first byte even");
             let written = write(protocol, &information);
             proptest::prop_assert_eq!(
                 read(&written),
