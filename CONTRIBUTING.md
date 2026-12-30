@@ -12639,7 +12639,7 @@ than after a QEMU boot, and the tiers that run each:
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output, the revision every shipped program says, the manual drawn, built, seen in a browser and its website built -- each a job of the driver's own (`atomos_ci::docbuild`, slice CI-6); and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models) | release |
-| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
+| `affected` | the tests of the crates a block changed, of those built from them as cargo builds them, and of those whose resolved closure the block's lock or workspace manifest changed, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
@@ -12880,7 +12880,7 @@ There are two of them and the line between them is §7's:
 
 | Stage | Levels | What it can assume |
 | --- | --- | --- |
-| `mechanism` | **L1–L2** | Nothing is running. The mechanism works and the system accepted the setting. `affected` is the same tests, for the crates a commit touches and those that depend on them |
+| `mechanism` | **L1–L2** | Nothing is running. The mechanism works and the system accepted the setting. `affected` is the same tests, for the crates a commit touches and those built from them |
 | `effect` | **L3–L4** | A machine is booted. The setting is effective, and the whole stack does what it should |
 
 Not `unit` and `integration`. Those are cargo's words for *where a test file
@@ -13312,7 +13312,7 @@ stage repeats the one below it over its own scope.
 | Stage | When, and where | What |
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; its jobs spend at most the bound of `ci/budgets.tsv`'s row `stage-one` of the processor together, a bound that fails it and steps down to 60 s, the clock's time said beside it (below) -- the processor's time and not the clock's, so that a machine's load is no fault of the commit, which F11's "said and kept, not failed" kept apart before the owner's grant of 2026-12-23; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index; and every budget held to the change's base's (C-BUDGETS-2), stage 1's bound among them --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
-| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of the lines the block adds or alters to 100 %, but for the owner's exceptions and a named list of lines only a virtual machine reaches -- the whole tree's coverage judged after it lands (decision 0358); every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`); every mutant of the core's lines the block changed, each given its crate's tests (`mutation`). No virtual machine, no fuzzing, and no mutation beyond those lines |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate built from one; coverage of the lines the block adds or alters to 100 %, but for the owner's exceptions and a named list of lines only a virtual machine reaches -- the whole tree's coverage judged after it lands (decision 0358); every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`); every mutant of the core's lines the block changed, each given its crate's tests (`mutation`). No virtual machine, no fuzzing, and no mutation beyond those lines |
 | **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility, as `package`'s second package of the same commit on the same machine (on two machines until 2026-12-24, struck by the owner's word D-20261224-0010; [0115](docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) point 6); `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach, of the whole tree, held to the coverage's lists; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; `models`, the formal models of the protocols atomos composes proven with their breakers (§7); and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
@@ -13420,14 +13420,43 @@ affected selection (`atomos_ci::affected`, `cargo xtask affected [<root>]`,
 the base resolved as every run resolves it, refused without one -- never
 every crate in its place) decides which crates a change is:
 
-- a change inside a crate is that crate's and every crate's that depends on it;
+- a change inside a crate is that crate's and every crate's built from it as
+  cargo builds it, by cargo's graph on the one engine of graphs
+  (`atomos_ci::deps::closure` on `atomos-graph`):
+  normal and build edges followed up, a development edge one step -- to the
+  crate whose tests depend on it, never to that crate's dependents, whose
+  builds never link its tests' dependencies;
 - a change outside `crates/` is the crates' that name its path, read from
   their sources as the compiler and the tests resolve it: a path a test names
   -- a file of the crate's `tests/`, or an item its sources mark as test code,
   `#[test]` or `#[cfg(test)]`, which cargo compiles into the crate's own test
   program alone -- is that crate's alone, one its other code or a build
-  script names is its dependents' too;
-- the workspace's manifest, the lockfile and the toolchain are every crate's;
+  script names is the crates' built from it too (REQ-CI-6194);
+- the lockfile and the workspace's manifest are the members' whose resolved
+  closure differs: cargo's graph of the tree and of the base, the base laid
+  out by Git beneath the run's target directory (`ci-base/selection`), each
+  asked with every feature on, from its lock, offline, and compared entry by
+  entry -- version, source, features, declarations, edges, a package's
+  development dependencies counted for its own tests alone; a member added
+  differs by itself. Of the manifest, what the graph shows is judged so (its
+  members, the dependencies and package fields they inherit, patches); a
+  profile's settings for one package (`[profile.<name>.package.<spec>]`) are
+  the users' of that package; every other part -- a profile's own settings,
+  the lints, the resolver -- is every crate's, named by its keys. The base's
+  lock is fetched first, within five minutes; where what the base resolves
+  still cannot be read (a crate its lock pins that neither the machine's
+  registry held nor the fetch brought, its manifest, its place), the whole change falls
+  back to every crate: the job's line says so with the reason, and the run's
+  evidence keeps it as an `unresolved` reach, so that the fallbacks can be
+  counted;
+- the toolchain and Cargo's configuration (`rust-toolchain.toml`, `.cargo/`)
+  are every crate's;
+- the job's log names, for every crate taken, the changed path that made it
+  taken and how -- held, read, its closure differing in the packages it
+  names (`-` the base's, `+` the tree's), a profile override, or built from
+  a crate taken for that path -- and for every crate, the path and why; the
+  run's events keep the same as `{"event":"reach",...}`, so that a run's
+  reach is read from its record;
 - a crate that names the repository's root rather than what it reads is
   refused;
 - prose no test reads is none's, and so is the pipeline itself -- yet a change
