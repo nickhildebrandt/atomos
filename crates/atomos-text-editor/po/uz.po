@@ -88,8 +88,14 @@ msgstr "Diskdagi fayl o'zgardi"
 msgid "The file has been changed by another program."
 msgstr "Fayl boshqa dastur tomonidan o'zgartirildi."
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "_O'zgarishlarni bekor qiling va qayta yuklang"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "Hujjat tiklandi"
