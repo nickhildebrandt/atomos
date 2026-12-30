@@ -6,8 +6,12 @@ Q-377); not built (M15.24-M15.27) -- **corrected 2026-12-24**
 (roadmap M19.2: `atomos_modulekit::facility`, `atomos_engine::facility`);
 M15.24 and M15.25 begun, M15.26 merged into M15.45 on 2026-12-22, M15.27
 not begun · **Paragraphs:** §3, §13, §14 ("The build sandbox"), §15 ·
-**Amended by:** Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of
-2026-12-18): the build VM rejected below is reversed for people's project
+**Amended by:** the owner's words of 2026-12-30 (D-20261230-0015,
+D-20261230-0055-4; below): no build runs in a virtual machine, on an
+administrator's machine or on the Management Plane, and the build VM is
+rejected again; Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of
+2026-12-18), superseded for the VM by the amendment of 2026-12-30: the build
+VM rejected below was reversed for people's project
 builds, the facility's sandbox running inside that VM (roadmap M15.24 as
 changed 2026-12-20, M15.42-M15.47), as that row bounds it; [0300](0300-the-exit-from-debian.md)
 (2026-12-23: the facility is the base's build system; a release builds
@@ -18,6 +22,55 @@ software is built, and no container image),
 [0402](0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md)
 (2026-12-27: no release builds Suricata, which D-20261222-2201 had a
 release build; atomos's own engine replaces it)
+
+> **Amended 2026-12-30** by the owner's word (in chat, 2026-12-30 00:15,
+> D-20261230-0015; and 00:55, D-20261230-0055-4; the question vm-1):
+> **no build runs in a virtual machine, on an administrator's machine and
+> on the Management Plane alike.** For an administrator's machine (00:15):
+> "Aber sonst kann man die ganz normal bei sich bauen ... Also eigentlich
+> muss man Atomos auf Atomos bauen koennen und auch testen koennen und alles
+> drum und dran, ja. Und im Prinzip muesste es so sein, dass das geht
+> natuerlich auch ohne VM" ("But otherwise one can build them quite
+> normally on one's own machine ... atomos must really be buildable on
+> atomos, and testable, everything, and in principle it has to work
+> without a VM, of course"); he holds the build VM of W-1 and W-3 (17 and
+> 18 December) as no decision of his. For the Management Plane (00:55):
+> "Ja, ohne VM, der Bau bekommt dafuer nie einen Schluessel und Signieren
+> macht ein getrennter Dienst. Ja, Empfehlung, Images auch auf dem Server
+> ohne VM bauen, machen wir so." ("Yes, without a VM; the build never gets
+> a key for it, and signing is done by a separate service. Yes, the
+> recommendation, images built on the server without a VM too: we do it
+> that way.")
+> - **The build VM is rejected again, for every build** (the Alternatives
+>   below). Q-660's reversal of the rejection (W-1, W-3; recorded
+>   2026-12-24) falls with roadmap M15.42, M15.43, M15.44 and M15.47,
+>   dropped; M15.45 is the facility's two caches on the build machine
+>   again, and M15.46 the sealed build environment's claims. Every build --
+>   a person's project on their own computer, a job of the Management
+>   Plane on its nodes, the release on the release machine -- runs in this
+>   facility's one sealed build environment on the host's kernel: no
+>   network, no key, nothing of one job visible to the next but the caches
+>   (REQ-BUILD-779, REQ-BUILD-780). `/dev/kvm` is no build's need; it is
+>   `atomos test`'s, whose machines run in virtual machines by their
+>   nature (the coordinator's reading D-20261230-0015-7; REQ-BUILD-781).
+> - **A build never holds a key, and signing is a separate service.** The
+>   coordinator reads it as one signing interface of the build engine
+>   wherever a build runs (D-20261230-0244, his reading, named so): the
+>   build hands over the digests of what is to be signed and never holds a
+>   key, on the Management Plane, on the release machine and on an
+>   administrator's own computer, where the signer is a process of its own
+>   beside the build; on the plane `atomos-signer` answers the build
+>   supervisor, `atomos-builder`, alone (roadmap M9.23; REQ-BUILD-780).
+>   **Not built yet:** today `atomos build` reads the db key and the PCR
+>   policy key into its own process; the engine's one signing interface is
+>   roadmap M15.155 (the block enginesigning; REQ-BUILD-785), the plane's
+>   half roadmap M9.23.
+> - Building once stands (Q-660's W-3; D-20261224-0010). Nothing of the
+>   question vm-1 stays open.
+>
+> **Superseded** by this: Q-660's reversal of the build VM's rejection,
+> the Alternatives row's amendment of 2026-12-24, and roadmap M15.24's
+> change of 2026-12-20 (the facility's sandbox inside the build VM).
 
 > **Amended 2026-12-24** by the owner's word, carried by
 > [decision 0300](0300-the-exit-from-debian.md) (voice, 00:27,
@@ -144,7 +197,7 @@ preparation or compilation at build time.**
 | --- | --- |
 | A sandbox per module that needs one | The same isolation, cache and record written several times; each a separate exception |
 | Prebuilt artefacts shipped with atomos (as 0045 does for its own programs) | A kernel module must match the image's kernel and carry the operator's signature |
-| A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3): each built once, in a throwaway VM of its own, the facility's sandbox inside it and only the supervisor, the fetcher and the cache on the host (roadmap M15.24 as changed 2026-12-20, M15.42-M15.47); Q-660's row says where atomos's own build runs |
+| A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3): each built once, in a throwaway VM of its own, the facility's sandbox inside it and only the supervisor, the fetcher and the cache on the host (roadmap M15.24 as changed 2026-12-20, M15.42-M15.47); Q-660's row says where atomos's own build runs. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; the amendment above): rejected again, for every build, on an administrator's machine and on the Management Plane; the reversal of 2026-12-24 falls |
 | Compiling on the machine (DKMS) | A compiler and a signing key in every image |
 
 ## Consequences

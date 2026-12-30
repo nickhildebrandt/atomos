@@ -27,7 +27,7 @@ the tree's one refusal of the kernel's directories (below); the
 coordinator's ruling of 2026-12-28 on the review of block owncopies
 (finding 5) -- `atomos-objects` may depend on pure leaves (below)
 · builds on 0010, 0022, 0049, 0056, 0091,
-0154, 0159
+0154, 0159 · **Amended 2026-12-30:** a build has no network because it runs in the one sealed build environment, never in a VM (the owner's D-20261230-0015 and D-20261230-0055-4; decision 0056 as amended 2026-12-30)
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
 0326](0326-a-project-s-build-time-commands.md#the-network)) in point 8
@@ -341,7 +341,10 @@ decided.
   confirmed by the owner, voice, 2026-12-23 08:03, D-20261223-0803-4, on
   his condition that it causes no problems and a user can realise
   everything that way): a build has no network (W-1: each build in a VM without a
-  network card), and the way a command's fetches were to be recorded at
+  network card; *amended 2026-12-30*, the owner's D-20261230-0015 and
+  D-20261230-0055-4, [0056](0056-the-build-sandbox-a-central-facility.md) as
+  amended 2026-12-30: no build runs in a VM, and a build runs in the one
+  sealed build environment without a network), and the way a command's fetches were to be recorded at
   lock time went with the foreign installers it served. Everything a
   command needs arrives as a pinned download through the lock and the one
   cache (Q-307); point 8's other rights are still granted one by one.
