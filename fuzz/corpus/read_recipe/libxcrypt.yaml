@@ -29,7 +29,8 @@
 # GNU Autoconf 2.72's and takes all five of the line's directories
 # (configure:1313-1316), so `directories` is not written.
 #
-# Built by GCC: the release's configure adds -Wpedantic and -Werror to
+# Built by GCC, the build environment's, Debian stable's (D-20261227-0946:
+# no GCC is built): the release's configure adds -Wpedantic and -Werror to
 # every compile by default (build-aux/m4/zw_simple_warnings.m4:35-47,
 # 90-95), and Clang 19 refuses lib/alg-yescrypt-opt.c's GNU statement
 # expression in EXTRACT64 (lib/alg-yescrypt-opt.c:475-479;

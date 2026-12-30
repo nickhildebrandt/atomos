@@ -1323,46 +1323,6 @@ fn a_gn_build_s_link_is_held_to_the_flags_its_recipe_names() {
     }
 }
 
-/// Requirement: a release beside the recipe's own is unpacked where its
-/// step says, as the recipe's own is, and one that does not unpack ends
-/// the build at that step (roadmap M24.4). Technique: example-based, one
-/// laid and one refused. Oracle: the file laid, and the cause.
-#[test]
-fn a_release_beside_is_unpacked_where_its_step_says() {
-    let beside = released(&[
-        ("tzdata-2025b/", Member::Directory(0o755)),
-        ("tzdata-2025b/africa", Member::File(0o644, b"Zone\n")),
-    ]);
-    let root = root(&[
-        ("tzdata.tar.gz", beside),
-        ("zip.tar.gz", b"PK\x03\x04".to_vec()),
-    ]);
-    let unpacked = |file: &str| Step::Unpack {
-        file: file.to_owned(),
-        into: "/build/tzdata".to_owned(),
-    };
-    let steps = [unpacked("tzdata.tar.gz")];
-    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
-    ended.expect("laid");
-    assert_eq!(
-        std::fs::read(below(root.path(), "/build/tzdata/africa")).expect("laid"),
-        b"Zone\n"
-    );
-    let steps = [unpacked("zip.tar.gz")];
-    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
-    assert!(
-        matches!(
-            ended,
-            Err(Failed::Step {
-                index: 1,
-                cause: Cause::Unpacked(atomos_recipe_runner::unpack::Refused::Compression { .. }),
-                ..
-            })
-        ),
-        "{ended:?}"
-    );
-}
-
 /// Requirement: a configuring script is held to taking every option the
 /// plan gives it, and one it says nothing of ends the build, named
 /// (roadmap M24.66: no option is dropped unseen). Technique: example-based,

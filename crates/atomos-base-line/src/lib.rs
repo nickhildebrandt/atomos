@@ -33,7 +33,7 @@
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let environment = Environment { output: [1; 32], description: [2; 32] };
-//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! let compilers = Compilers { clang: [3; 32], rust: [5; 32] };
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
@@ -196,9 +196,7 @@ const RECIPES: [(&str, &str); 55] = [
 
 /// Every file of a recipe the toolchain builds as its passes, by its name:
 /// built only by the toolchain, for no image plan of its own.
-const TOOLCHAIN_RECIPES: [(&str, &str); 5] = [
-    ("binutils", include_str!("../data/recipes/binutils.yaml")),
-    ("gcc", include_str!("../data/recipes/gcc.yaml")),
+const TOOLCHAIN_RECIPES: [(&str, &str); 3] = [
     ("glibc", include_str!("../data/recipes/glibc.yaml")),
     (
         "linux-headers",
@@ -244,14 +242,12 @@ const COMPONENT_LISTS: [(&str, &str); 1] =
 pub const UNBUILT: usize = 21;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 30] = [
-    ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
+const KEYS: [(&str, &[u8]); 28] = [
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
     ("emersion.asc", include_bytes!("../data/keys/emersion.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
     ("ffmpeg.asc", include_bytes!("../data/keys/ffmpeg.asc")),
-    ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
     ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
     (
         "gnupg-dist-2020.asc",
