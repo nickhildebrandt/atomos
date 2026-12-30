@@ -687,7 +687,7 @@ pub(crate) fn waited(supervisor: &mut dyn Supervisor, watched: &mut notify::Watc
             .map_or(left, |step| left.min(step));
         #[expect(
             clippy::disallowed_methods,
-            reason = "the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
+            reason = "debt (ci/polls.tsv): the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
                       the linger that lets journald write the rest, a look where the journal's \
                       directory cannot be watched; and the isolation observer's after a wait \
                       that failed -- each a time chosen, which no event ends"

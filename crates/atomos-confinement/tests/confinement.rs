@@ -361,7 +361,7 @@ fn intrude(breaker: &str, processor: u128) {
         "slept" => {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the breaker's subject: a wait on a timer laid into the start's span, which \
+                reason = "test subject: a wait on a timer laid into the start's span, which \
                           the trace is to find by its call, clock_nanosleep; a wait on an event would \
                           be another call, and no breaker of this mechanism"
             )]
