@@ -837,8 +837,8 @@ fn told(seen: Result<Seen, std::sync::mpsc::RecvTimeoutError>) -> String {
 }
 
 /// What a program said, on one field of the report: as a claim's failure
-/// says it ([`crate::answer::complaint`]: its lines joined, kept short),
-/// its tabs as spaces.
+/// says it ([`crate::answer::complaint`]: its lines joined), its tabs as
+/// spaces.
 fn one_line(text: &str) -> String {
     crate::answer::complaint(text).replace('\t', " ")
 }

@@ -128,6 +128,14 @@ ATOMOS_ASKED_AGAIN_HOST_LOAD=64 vm-qemu.sh <tree> -- -p atomos-cli \
 The quiet run sets neither variable. The others set
 `ATOMOS_ASKED_AGAIN_HOST_LOAD=16` or `ATOMOS_ASKED_AGAIN_STANDSTILL=25`.
 
+*(Amended 2026-12-30, block hosttaken, roadmap M0.649.)* The step no longer
+reads `stood` and `stolen`, nor does the test print the planted
+standstill: the test daemon says what the machine's host took -- its steal
+and the time every processor stood still, read as above -- first in every
+answer that did not pass (docs/boot/testd.md, "What the host took"). A repetition
+reads a failed ask's figures there; an ask that held says none, so the
+held asks' columns of the tables below are this run's alone.
+
 ## Results
 
 ### The two reds
@@ -216,9 +224,11 @@ Each cell gives the claim's exit, then wall, stood and steal in seconds.
   second, so that a hold beside a standstill reads as one. Taken:
   REQ-BOOT-244, the prelude's `run_time`, `ran_since` and `spawns`, and the
   attacker's stillness counted in the same time. Only on a virtual machine
-  (the processor's `hypervisor` flag): on a machine's own hardware there is
-  no host, and a standstill there is the machine's own, so the clock counts
-  (the coordinator's ruling (B), decision 0152 as amended).
+  (the processor's `hypervisor` flag; since hosttaken the test daemon's
+  one judgement by every sign, handed to the claim): on a machine's own
+  hardware there is no host, and a standstill there is the machine's own,
+  so the clock counts (the coordinator's ruling (B), decision 0152 as
+  amended).
 - **What is taken off can only be lost time.** A processor idle while
   stopped is accounted idle, so only a standstill of every processor counts.
   A processor of the machine's own held from its timer, its interrupts off,
@@ -252,4 +262,3 @@ Each cell gives the claim's exit, then wall, stood and steal in seconds.
   units already, for sixty seconds by the clock. Where they outlive it, the
   claim now says each process left, its name, state and kernel stack
   (REQ-BOOT-224), so that the next such run names it.
-  units already, for sixty seconds by the clock.

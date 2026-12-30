@@ -2364,6 +2364,15 @@ pub(crate) fn journal_at_its_largest_measured(at: &Path) {
     drop(machine);
 }
 
+/// What the test daemon tells each command it runs of the pooled machine,
+/// a QEMU guest -- a virtual machine, `1` -- as the assignment a shell
+/// takes ([`atomos_test_world::answer::HOSTED`]): handed to a claim's
+/// script asked by hand, outside the daemon, which an attack's claim
+/// fails without (decision 0152 as amended 2026-12-29 by hosttaken).
+pub(crate) fn told_as_the_daemon_tells_it() -> String {
+    format!("{}=1", atomos_test_world::answer::HOSTED)
+}
+
 /// The pooled machine built in `at` with its pool of `capacity` (a line of
 /// its configuration), booted in `shape`, and `exhaustion:disk_fill` --
 /// the claim as the machine derives it -- handed to it as
@@ -2453,7 +2462,7 @@ fn measured_round(
         &format!(
             "since=$(date +%s); {reserving}{spinning}{logging}\
              kept=$(zfs get -Hp -o value reservation data/atomos-journal); \
-             said=$(timeout 120 bash /run/atomos-measured-claim 2>&1); ended=$?; \
+             said=$({told} timeout 120 bash /run/atomos-measured-claim 2>&1); ended=$?; \
              systemctl stop 'atomos-spin-*' atomos-logging >/dev/null 2>&1; \
              systemctl restart atomos-pool-reserve-data; \
              echo \"MEASURED journal round {number} room {room_said} reservation $kept \
@@ -2466,6 +2475,7 @@ fn measured_round(
                 .map_or_else(|| "own".to_owned(), |room| room.to_string()),
             spun = u8::from(round.spinning),
             lines = if round.logging { 200 } else { 0 },
+            told = told_as_the_daemon_tells_it(),
         ),
     )
 }

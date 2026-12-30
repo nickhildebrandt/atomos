@@ -44,6 +44,11 @@ coordinator's ruling (B) on its review): the attack round -- on a virtual
 machine, the base's start and the attacker's stillness are given their
 twenty seconds in the time the machine ran, a standstill its host made
 taken off and said; on a machine's own hardware the clock counts ·
+**Amended 2026-12-29** (block hosttaken, roadmap M0.649, and the
+coordinator's rulings of 2026-12-30 on its review): the attack round --
+what the host took is said by the test daemon, first in every answer that
+did not pass; whether a machine is a virtual one is the daemon's one
+judgement, handed to the claims, which note a standstill in its words ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -405,13 +410,37 @@ reading cannot tell a host's standstill from a guest's own processor held
 from its timer with its interrupts off, and on a machine's own hardware
 there is no host: there the clock counts, so that a base stalled by its
 own kernel or its firmware fails as it always did. Whether the machine is
-a virtual one is read once, from the processor's `hypervisor` flag (CPUID,
-as `/proc/cpuinfo` lists it). The time taken off is said wherever it
+a virtual one is the test daemon's one judgement, by every sign the
+machine gives -- the processor's `hypervisor` flag, the firmware's maker,
+`/sys/hypervisor` -- which it hands each command it runs as
+`ATOMOS_HOSTED` (the coordinator's ruling 2 (a) of 2026-12-30 on
+hosttaken's review: the claim read the flag alone, so a guest without it
+was judged on the clock while the daemon said its standstill first, and
+a claim not told fails saying so). The time taken off is said wherever it
 reached a second -- in a hold as in a red -- so that a hold beside a
-standstill reads as one; the steal time is said as before, in every
-answer. The claims' other spans -- the attacker's outer bound, its units'
-`RuntimeMaxSec=`, the sixty seconds an attack's units are given to end --
-stay on the clock (roadmap M4.300).
+standstill reads as one, in the daemon's own words for what the host took
+and then how much of it the twenty seconds do not count. The steal time
+is said by the test daemon, below, no longer by the claim. The claims'
+other spans -- the attacker's outer bound, its units' `RuntimeMaxSec=`,
+the sixty seconds an attack's units are given to end -- stay on the clock
+(roadmap M4.300).
+*(Amended 2026-12-29, block hosttaken, roadmap M0.649.)* **What the host
+took is said by the test daemon, not by the claim.** A claim said its
+steal of its own window, in its own words, after its reason, where the
+reason survived the answer's cut; a claim of another module said none, and
+the stood-still time no claim said unless it was taken off. The test daemon
+now reads both -- the steal and the time every processor stood still,
+from `/proc/stat` and the monotonic clock just before and just after each
+ask -- and says them first in every answer on a virtual machine that did
+not pass, failed or not judged (the coordinator's ruling 4 of 2026-12-30),
+in one form and never cut, the claim's reason after them -- whole, but
+for a flood of a command's output, of which the first and the last 4 KiB
+are said and the bytes between counted (ruling 3 (a))
+([testd](../boot/testd.md#what-the-host-took)); the claims' own lines for
+it go. The ruling stands: what the host took is said and never taken off,
+here of the whole ask. The standstill taken off the start's and the
+stillness's twenty seconds is the claim's judgement, above, and stays the
+claim's, noted where it reached a second, in the daemon's words.
 An attacker is given, beside its time to the throttle, the time the
 workload's `memory.max` above its `memory.high` and its `memory.swap.max`
 take at 2 MiB a second, half the slowest seen past a throttle -- read off

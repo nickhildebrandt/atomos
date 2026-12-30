@@ -39,6 +39,7 @@ use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
 use crate::systemd;
+use crate::taken::{Hosted, timed};
 
 mod network;
 
@@ -379,11 +380,7 @@ fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
 fn run(script: &str) -> Result<(), String> {
-    match answer::output_within(&["sh", "-c", script], PATIENCE.mending) {
-        Ok(ran) if ran.worked => Ok(()),
-        Ok(ran) => Err(format!("{script:?} failed: {}", ran.said.trim())),
-        Err(why) => Err(format!("{script:?} could not be run: {why}")),
-    }
+    run_argv(&["sh", "-c", script])
 }
 
 /// What a file is changed to, to break what is claimed of it: a line no
@@ -601,12 +598,17 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
 /// Run `argv` -- a program and its arguments, no shell -- as root, as the
 /// daemon is.
 fn commanded(argv: &[String]) -> Result<(), String> {
-    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-    match answer::output_within(&argv, PATIENCE.mending) {
-        Ok(ran) if ran.worked => Ok(()),
-        Ok(ran) => Err(format!("{} failed: {}", argv.join(" "), ran.said.trim())),
-        Err(why) => Err(format!("{} could not be run: {why}", argv.join(" "))),
-    }
+    run_argv(&argv.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// [`commanded`], its failure said as a claim's is (roadmap M0.649).
+fn run_argv(argv: &[&str]) -> Result<(), String> {
+    let said = match answer::output_within(argv, PATIENCE.mending) {
+        Ok(ran) if ran.worked => return Ok(()),
+        Ok(ran) => answer::ended("failed", &ran.said),
+        Err(why) => format!("could not be run: {why}"),
+    };
+    Err(answer::with_command(&said, argv))
 }
 
 /// The unit a breaker of the machine's sockets runs what it makes in:
@@ -884,15 +886,21 @@ impl Broken {
     /// one line of the claim -- after another `took=` and how long
     /// breaking, asking, mending and asking again took, and after a third
     /// `at=` and when, so that the run's record of the claim says when its
-    /// breaking was judged (roadmap M0.268).
-    fn line(&self, claim: &Claim, (took, at): (u128, u64)) -> String {
-        let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
+    /// breaking was judged (roadmap M0.268). Held or unmended, what the
+    /// machine's host took meanwhile, `hosted`, stands first in its why and
+    /// after `took=`, as a failed answer says it (roadmap M0.649).
+    fn line(&self, claim: &Claim, (took, at): (u128, u64), hosted: &Hosted) -> String {
+        let (why, taken) = match self {
+            Self::Held(why) | Self::Unmended(why) => (hosted.before(why), hosted.taken()),
+            Self::Failed(why) | Self::None(why) => (why.clone(), None),
+        };
+        let taken = taken.map_or_else(String::new, |taken| format!("\t{}", taken.written()));
         format!(
-            "TESTD broken {} {} [{}]\t{}\ttook={took}\tat={at}",
+            "TESTD broken {} {} [{}]\t{}\ttook={took}{taken}\tat={at}",
             self.word(),
             claim.id,
             claim.origin,
-            atomos_test_world::escape(why)
+            atomos_test_world::escape(&why)
         )
     }
 }
@@ -1058,20 +1066,21 @@ pub(crate) fn run_over(
     let declared = declared(breakers);
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
-        let began = Instant::now();
-        let came = broken(
-            (claim, declared.get(&claim.id)),
-            PATIENCE,
-            (machine, crate::quorum::kept),
-            &crate::fixtures::asked,
-        );
-        let took = began.elapsed().as_millis();
+        let (came, timed) = timed(|| {
+            broken(
+                (claim, declared.get(&claim.id)),
+                PATIENCE,
+                (machine, crate::quorum::kept),
+                &crate::fixtures::asked,
+            )
+        });
         match &came {
             Broken::Failed(_) => failed += 1,
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
-        crate::transcript::say(&came.line(claim, (took, crate::answer::now())));
+        let (took, at) = (timed.took.as_millis(), crate::answer::now());
+        crate::transcript::say(&came.line(claim, (took, at), &timed.hosted));
     }
     crate::transcript::say(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
@@ -1092,8 +1101,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, applied, broken,
-        by_its_kind, declared, keymap_broken, mend, owned, run_over,
+        BROKEN, Broken, ByItsKind, Declared, Hosted, Module, OneByOne, Patience, Undo, applied,
+        broken, by_its_kind, declared, keymap_broken, mend, owned, run_over,
     };
     use crate::answer::{self, Answer, Asking};
     use crate::claim::Claim;
@@ -1142,7 +1151,35 @@ mod tests {
                 "TESTD broken none a:b [a:1]\tno breaker\ttook=212\tat=1798134594123",
             ),
         ] {
-            assert_eq!(came.line(&held, (212, at)), said);
+            assert_eq!(came.line(&held, (212, at), &Hosted::OwnHardware), said);
+        }
+    }
+
+    /// Requirement: REQ-TEST-894 -- a breaking run's line that came out as
+    /// it should not says first what the machine's host took, as a failed
+    /// answer does; one that came out as it should says nothing of it.
+    /// Technique: partition by how the claim came out. Oracle: the
+    /// specification (docs/boot/testd.md, "Breaking what it asked").
+    #[test]
+    fn a_breaking_line_that_came_out_wrong_says_first_what_the_host_took() {
+        let taken = atomos_test_world::answer::Taken {
+            steal: 3,
+            unaccounted: 60_100,
+        };
+        let said = |word: &str, why: &str, values: &str| {
+            format!("TESTD broken {word} a:b [a:1]\t{why}\ttook=212{values}\tat=7")
+        };
+        let values = "\tsteal=3\tunaccounted=60100";
+        let held = claim("command-succeeds", &["true"]);
+        let hosted = Hosted::Took(taken);
+        let (x, first) = (|| "x".to_owned(), taken.before("x"));
+        for (came, line) in [
+            (Broken::Held(x()), said("held", &first, values)),
+            (Broken::Unmended(x()), said("unmended", &first, values)),
+            (Broken::Failed(x()), said("failed", "x", "")),
+            (Broken::None(x()), said("none", "x", "")),
+        ] {
+            assert_eq!(came.line(&held, (212, 7), &hosted), line);
         }
     }
 
@@ -1994,8 +2031,8 @@ mod tests {
         assert_eq!(
             came,
             Broken::Unmended(
-                "it could not be broken: \"echo partway >&2; false\" failed: partway; what it \
-                 did is mended"
+                "it could not be broken: failed: partway; the command: sh -c echo partway >&2; \
+                 false; what it did is mended"
                     .to_owned()
             )
         );
@@ -2036,7 +2073,7 @@ mod tests {
         );
         assert_eq!(
             came,
-            Broken::Unmended("\"echo stuck >&2; false\" failed: stuck".to_owned())
+            Broken::Unmended("failed: stuck; the command: sh -c echo stuck >&2; false".to_owned())
         );
         assert!(!manager.units.stopped("a.service").exists());
         // The breaking, its mend and the start after it failing: each said.
@@ -2058,8 +2095,9 @@ mod tests {
         };
         assert!(
             why.starts_with(
-                "it could not be broken: \"echo partway >&2; false\" failed: partway; and \
-                 mending what it did: \"echo stuck >&2; false\" failed: stuck; "
+                "it could not be broken: failed: partway; the command: sh -c echo partway >&2; \
+                 false; and mending what it did: failed: stuck; the command: sh -c echo stuck \
+                 >&2; false; "
             ) && why.ends_with("failed: Failed to start unstartable.service"),
             "{why}"
         );
@@ -2084,7 +2122,7 @@ mod tests {
         std::fs::remove_file(manager.units.drop_in("a.service")).expect("taken away");
         let why = one_by_one.mended("a:b").expect_err("both failed");
         assert!(
-            why.starts_with("\"echo stuck >&2; false\" failed: stuck; ")
+            why.starts_with("failed: stuck; the command: sh -c echo stuck >&2; false; ")
                 && why.contains("a.service.d/atomos-held.conf: "),
             "{why}"
         );
@@ -2339,7 +2377,7 @@ mod tests {
         // A command's why: the script over lines, a tab, and what it said.
         let why = "timeout 180 sh -c node=$0\nroot=/sys/fs/cgroup/$1\texited 1: a\\b\r";
         let held = claim("command-succeeds", &["true"]);
-        let line = Broken::Failed(why.to_owned()).line(&held, (212, 1));
+        let line = Broken::Failed(why.to_owned()).line(&held, (212, 1), &Hosted::OwnHardware);
         assert!(!line.contains(['\n', '\r']), "{line}");
         let (said, took) = line
             .strip_prefix("TESTD broken failed a:b [a:1]\t")
@@ -2348,7 +2386,7 @@ mod tests {
         assert_eq!(took, "212\tat=1");
         assert_eq!(atomos_test_world::unescape(said), why);
         assert_eq!(
-            Broken::None(String::new()).line(&held, (0, 1)),
+            Broken::None(String::new()).line(&held, (0, 1), &Hosted::OwnHardware),
             "TESTD broken none a:b [a:1]\t\ttook=0\tat=1"
         );
     }
@@ -2640,7 +2678,7 @@ mod tests {
         );
         assert!(
             matches!(&came, Broken::Unmended(why) if why.contains("; and mending what it did: ")
-                && why.ends_with("failed: cannot")),
+                && why.ends_with("failed: cannot; the command: sh -c echo cannot >&2; false")),
             "{came:?}"
         );
         // One at a time, on its line, the same.
@@ -2785,18 +2823,22 @@ mod tests {
         })
         .expect_err("it fails partway");
         assert!(
-            why.starts_with("false failed") && why.ends_with("; what it did is mended"),
+            why.starts_with("failed; the command: false; what it did is mended"),
             "{why}"
         );
         assert!(!mark.exists());
+        let long = format!("/nonexistent/{}", "breaker".repeat(40));
         let why = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["/nonexistent/breaker"])],
+            breaks: vec![owned(&[&long])],
             mends: vec![owned(&["false"])],
         })
         .expect_err("it cannot be run");
+        let cut: String = long.chars().take(240).collect();
         assert!(
-            why.starts_with("/nonexistent/breaker ")
-                && why.ends_with("; and mending what it did: false failed: "),
+            why.starts_with("could not be run: ")
+                && why.ends_with(&format!(
+                    "; the command: {cut}…; and mending what it did: failed; the command: false"
+                )),
             "{why}"
         );
     }

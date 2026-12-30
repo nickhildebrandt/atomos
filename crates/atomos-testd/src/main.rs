@@ -107,6 +107,7 @@ mod signer;
 mod sockets;
 mod ssh;
 mod systemd;
+mod taken;
 mod threads;
 mod tls;
 mod tracked;
@@ -278,7 +279,7 @@ fn main() -> ExitCode {
     let (held, failed) = first_round(
         &rounded,
         (&unreadable, &failing, attacking, unasked),
-        &Monotonic,
+        (&Monotonic, taken::Watch::machine()),
         alone::asking(
             alone,
             |unit| alone::ordered_after(&alone::MACHINE, unit),
@@ -374,7 +375,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
             let _ = round(
                 line.rounded,
                 (&[], line.failing, false),
-                &Monotonic,
+                (&Monotonic, taken::Watch::machine()),
                 asked,
                 None,
                 &|said: &str| transcript::say(said),
@@ -765,7 +766,7 @@ const NOTHING_ASKED: &str =
 fn first_round(
     claims: &[claim::Claim],
     (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
-    clock: &impl atomos_monotonic::Clock,
+    (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
@@ -777,7 +778,7 @@ fn first_round(
     round(
         claims,
         (unreadable, failing, attacking),
-        clock,
+        (clock, watch),
         ask,
         measuring,
         say,
@@ -793,7 +794,9 @@ fn first_round(
 /// settles by `clock`: its own [`answer::asked`] and [`Monotonic`], a
 /// test's in tests. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
-/// each said to be that round's where not. Where `measuring` is given, what
+/// each said to be that round's where not. What the machine's host took
+/// while each was asked is read by `watch`, and said first where it failed
+/// ([`taken`]). Where `measuring` is given, what
 /// coming up took is said just before the summary, its readiness read once
 /// every claim is answered ([`measured`]). Each line is said by `say`: the
 /// daemon's standard output, a test's list in tests. Which claims held, and
@@ -801,7 +804,7 @@ fn first_round(
 fn round(
     claims: &[claim::Claim],
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
-    clock: &impl atomos_monotonic::Clock,
+    (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
@@ -834,18 +837,20 @@ fn round(
     // its project, once the networks they share answer it. Every other claim
     // is asked now, and said at once where nothing would change its answer.
     let mut answers: Vec<Option<answer::Answer>> = vec![None; claims.len()];
-    // How long each claim's last asking took, which its line says.
+    // How long each claim's last asking took, and what the machine's host
+    // took meanwhile, which its line says.
     let took = std::cell::RefCell::new(std::collections::BTreeMap::new());
     let timed = |index: usize, claim: &claim::Claim| {
-        let started = clock.now();
+        let (begun, started) = (watch.begun(), clock.now());
         let answer = ask(claim, &asking);
-        took.borrow_mut()
-            .insert(index, clock.now().saturating_duration_since(started));
+        let took_now = clock.now().saturating_duration_since(started);
+        let said = asking.timed((took_now, watch.ended(begun)));
+        took.borrow_mut().insert(index, said);
         answer
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
-        let took = took.borrow().get(&index).copied().unwrap_or_default();
-        say(&told(claim, answer, took));
+        let (took, hosted) = took.borrow().get(&index).cloned().unwrap_or_default();
+        say(&told(claim, answer, (took, &hosted)));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -946,9 +951,8 @@ fn read_out(
 fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
     match claim::by_id(claims, id) {
         Some(claim) => {
-            let started = std::time::Instant::now();
-            let answer = fixtures::ask_since(claim, marked);
-            transcript::say(&told(claim, &answer, started.elapsed()));
+            let (answer, timed) = taken::timed(|| fixtures::ask_since(claim, marked));
+            transcript::say(&told(claim, &answer, (timed.took, &timed.hosted)));
         }
         None => transcript::say(
             &atomos_test_world::answer::Answer {
@@ -967,13 +971,19 @@ fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
 }
 
 /// One claim's answer, as the daemon says it, asking it having taken
-/// `took`. The origin travels with the answer: a claim that failed is a line
-/// somebody wrote, and the first question is always which one (§6).
-fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
+/// `took` and the machine's host having taken `hosted` meanwhile. The origin
+/// travels with the answer: a claim that failed is a line somebody wrote,
+/// and the first question is always which one (§6).
+fn told(
+    claim: &claim::Claim,
+    answer: &answer::Answer,
+    (took, hosted): (std::time::Duration, &taken::Hosted),
+) -> String {
     answer.line(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took, crate::answer::now()),
+        hosted,
     )
 }
 
@@ -1319,6 +1329,11 @@ mod tests {
         assert_eq!(line.rounds, 2, "no other round was asked");
     }
 
+    /// A machine of its own hardware, whose answers say nothing of a host.
+    fn own_hardware() -> crate::taken::Watch {
+        crate::taken::Watch::own_hardware()
+    }
+
     /// A round over `claims`, each answered by `answers` from its id and how
     /// often it was asked before, on a clock that only the round's pauses
     /// and `answers` move: which held, how many failed, the ids in the
@@ -1342,12 +1357,98 @@ mod tests {
         let (held, failed) = super::round(
             &claims,
             (&unreadable, failing, attacking),
-            &clock,
+            (&clock, &own_hardware()),
             ask,
             None,
             &|_: &str| {},
         );
         (held, failed, asked.into_inner(), clock.now() - started)
+    }
+
+    /// Verifies: REQ-TEST-894. Technique: state-transition -- a unit run,
+    /// then its kept run asked again while the machine settles. Oracle: the
+    /// specification (docs/boot/testd.md, "What the host took"): the failure
+    /// is said with the time its run took, never a re-ask's moment.
+    #[test]
+    fn a_failure_answered_by_its_kept_run_is_said_with_that_run_s_time() {
+        let (claims, _) = crate::claim::read(
+            "storage:scrubs\t3\tstorage:-\tpool-service-runs\tdata\ta.service\n",
+        );
+        let clock = Moved::new();
+        let ask = |_: &crate::claim::Claim, asking: &Asking| {
+            if let Some((answer, _)) = asking.ran("a.service") {
+                return answer;
+            }
+            clock.advance(DAEMON_PAUSE);
+            let answer = Answer::Failed("a.service did not end well".to_owned());
+            asking.keep("a.service", answer.clone(), 0);
+            answer
+        };
+        let said = RefCell::new(Vec::<String>::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let _ = super::round(
+            &claims,
+            (&[], "", false),
+            (&clock, &own_hardware()),
+            ask,
+            None,
+            &say,
+        );
+        let took: Vec<Option<u64>> = said
+            .into_inner()
+            .iter()
+            .filter_map(|line| atomos_test_world::answer::Answer::read(line))
+            .map(|answer| answer.took)
+            .collect();
+        assert_eq!(took, [u64::try_from(DAEMON_PAUSE.as_millis()).ok()]);
+    }
+
+    /// Verifies: REQ-TEST-894. Technique: partition by verdict, on a
+    /// virtual machine whose kernel's files are the test's own: its
+    /// firmware QEMU's. Oracle: the specification (docs/boot/testd.md, "What
+    /// it says"): a failed answer says first what the host took, as its
+    /// values too; one that held says nothing of it.
+    #[test]
+    fn a_round_on_a_virtual_machine_says_first_what_its_host_took_of_each_failure() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let dmi = root.path().join("sys/class/dmi/id");
+        std::fs::create_dir_all(&dmi).expect("made");
+        std::fs::write(dmi.join("sys_vendor"), "QEMU\n").expect("written");
+        std::fs::create_dir_all(root.path().join("proc")).expect("made");
+        std::fs::write(
+            root.path().join("proc/stat"),
+            "cpu  5 0 0 5 0 0 0 7 0 0\ncpu0 5 0 0 5 0 0 0 7 0 0\n",
+        )
+        .expect("written");
+        let watch = crate::taken::Watch::under(root.path(), false);
+        let (claims, unreadable) = crate::claim::read(
+            "a:held\t1\ta:-\tfile-exists\t/\nb:failed\t1\tb:-\tfile-exists\t/\n",
+        );
+        let said = RefCell::new(Vec::<String>::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let _ = super::round(
+            &claims,
+            (&unreadable, "", false),
+            (&Moved::new(), &watch),
+            |claim: &crate::claim::Claim, _: &Asking| match claim.id.as_str() {
+                "a:held" => Answer::Ok(crate::answer::content("")),
+                _ => Answer::Failed("why".to_owned()),
+            },
+            None,
+            &say,
+        );
+        let lines: Vec<atomos_test_world::answer::Answer> = said
+            .into_inner()
+            .iter()
+            .filter_map(|line| atomos_test_world::answer::Answer::read(line))
+            .collect();
+        let [held, failed] = lines.as_slice() else {
+            panic!("two answers: {lines:?}");
+        };
+        assert_eq!((held.reason.as_str(), held.taken), ("", None));
+        let taken = failed.taken.expect("what the host took");
+        assert_eq!(taken.steal, 0, "no steal grew");
+        assert_eq!(failed.reason, taken.before("why"));
     }
 
     /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.
@@ -1386,7 +1487,7 @@ mod tests {
         let (held, failed) = super::round(
             &claims,
             (&unreadable, "", false),
-            &clock,
+            (&clock, &own_hardware()),
             |_: &crate::claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
             Some(&measuring),
             &say,
@@ -1528,7 +1629,7 @@ mod tests {
             let (held, failed) = super::first_round(
                 &claims,
                 (&unreadable, "", true, unasked),
-                &clock,
+                (&clock, &own_hardware()),
                 ask,
                 None,
                 &say,
@@ -1626,13 +1727,26 @@ mod tests {
             asking.keep("a.service", answer.clone(), 0);
             answer
         };
-        let (held, failed) =
-            super::round(&claims, (&[], "", false), &clock, ask, None, &|_: &str| {});
+        let (held, failed) = super::round(
+            &claims,
+            (&[], "", false),
+            (&clock, &own_hardware()),
+            ask,
+            None,
+            &|_: &str| {},
+        );
         assert_eq!((held, failed), (vec![false], 1));
         let again =
             usize::try_from(SETTLING.as_secs() / DAEMON_PAUSE.as_secs()).unwrap_or(usize::MAX);
         assert_eq!((asks.get(), runs.get()), (1 + again, 1));
-        let _ = super::round(&claims, (&[], "", false), &clock, ask, None, &|_: &str| {});
+        let _ = super::round(
+            &claims,
+            (&[], "", false),
+            (&clock, &own_hardware()),
+            ask,
+            None,
+            &|_: &str| {},
+        );
         assert_eq!((asks.get(), runs.get()), ((1 + again) * 2, 2));
     }
 

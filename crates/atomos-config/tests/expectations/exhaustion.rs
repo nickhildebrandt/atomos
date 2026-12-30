@@ -4,6 +4,7 @@
 //! its bound: while the attacker advances, not for a time.
 
 use atomos_config::expectations::{Check, derive};
+use atomos_test_world::answer::Taken;
 
 use super::built;
 
@@ -70,12 +71,10 @@ fn waiting(work: &std::path::Path, before: &str, step: &str, outer: u32) -> Stri
     let met = between(&script, "met() { echo", "cleanup; sentinel");
     let sized = between(&script, "sized() {", "mebibytes=$((");
     let advancing = between(&script, "queued() {", "attack 4 ");
-    // The steal time the claim's note reads, the prelude's one reading of it,
-    // and what its kills outside the workload grew by since it began: the
-    // kills themselves read from a file of the stand-in's, `kills`, which
-    // a step writes as the kernel's `memory.events` would say them.
-    let stolen = between(&script, "stolen() {", "reclaims() {");
-    let grown = between(&script, "grown() {", "stolen() {");
+    // What the claim's kills outside the workload grew by since it began:
+    // the kills themselves read from a file of the stand-in's, `kills`,
+    // which a step writes as the kernel's `memory.events` would say them.
+    let grown = between(&script, "grown() {", "reclaims() {");
     let wait = between(&script, "next=$((SECONDS", "noted \"the bound was met");
     for (file, text) in [
         ("memory.current", "1000\n"),
@@ -98,15 +97,16 @@ fn waiting(work: &std::path::Path, before: &str, step: &str, outer: u32) -> Stri
          run_time() {{ run_at=\"$((SECONDS * 1000)) ${{STOOD:-0}}\"; }}; \
          ran_since() {{ local was; read -r -a was <<< \"$1\"; stood_ms=$(( ${{STOOD:-0}} - \
          was[1] )); taken_ms=$stood_ms; waited_ms=$(( SECONDS * 1000 - was[0] )); \
-         ran_ms=$(( waited_ms - taken_ms )); }}; \
+         ran_ms=$(( waited_ms - taken_ms )); host_took=\"{host_took}\"; }}; \
          put() {{ echo \"$2\" > \"$work/$1\"; }}; \
          grow() {{ put \"$1\" $(( $(cat \"$work/$1\") + $2 )); }}; \
          sleep() {{ tick=$((tick + 1)); SECONDS=$((SECONDS + 1)); {step}; }}; \
          kills() {{ cat \"$work/kills\"; }}; : > \"$work/kills\"; kills_were=; \
-         {stolen}{grown}{met}{sized}{before}bounds=$(met); stood_at=$(stood); full_before=no; \
+         {grown}{met}{sized}{before}bounds=$(met); stood_at=$(stood); full_before=no; \
          swap_full && full_before=yes; outer={outer}; needed=${{needed:-$outer}}; \
          {advancing}{wait}echo met",
         work = work.display(),
+        host_took = Taken::said_of("0", "$stood_ms"),
     )
 }
 
@@ -209,12 +209,16 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
             // moves on: the note's lengths are judged by what they mean --
             // twenty seconds or more on the clock, fewer than twenty of
             // them run -- not by the second they fell on.
+            // What the host took between them, in the test daemon's own
+            // words.
             let (clock, taken) = printed
                 .split_once("noted: the attacker stood still ")
-                .and_then(|(_, rest)| rest.split_once(" ms on the clock, "))
+                .and_then(|(_, rest)| rest.split_once(" ms on the clock; "))
                 .and_then(|(clock, rest)| {
-                    let (taken, end) = rest.split_once(" ms of them its machine not run")?;
-                    end.starts_with(" by its host, which its 20 seconds do not count")
+                    let (took, rest) =
+                        rest.split_once("; of that, its 20 seconds do not count ")?;
+                    let (taken, _) = rest.split_once(" ms\n")?;
+                    (took == Taken::said_of("0", taken))
                         .then_some((clock.parse::<u64>().ok()?, taken.parse::<u64>().ok()?))
                 })
                 .unwrap_or_else(|| panic!("{partition}: one note of both lengths: {printed}"));
@@ -399,32 +403,29 @@ fn an_attack_says_how_its_claim_was_run_however_it_ends() {
     // not run the machine. Requirement (the coordinator's ruling of
     // 2026-12-26): an attack's claim says, where it failed, where its
     // bound was met and where its time ran out, how long its shell was
-    // runnable and not run, how long its group's tasks were, and how much
-    // of the machine's processors its host took, since the attack began.
-    // Partitions: stood still; out of time, by the `TERM` of its `timeout`
-    // while a command of its wait ran. Technique: the claim's own wait on a
-    // stand-in cgroup, run on this machine's scheduler. Oracle: proc(5)'s
-    // `/proc/<pid>/schedstat` and `/proc/stat`, the kernel's PSI.
+    // runnable and not run and how long its group's tasks were, since the
+    // attack began; what its host took the test daemon says first in the
+    // failed answer (roadmap M0.649). Partitions: stood still; out of time,
+    // by the `TERM` of its `timeout` while a command of its wait ran.
+    // Technique: the claim's own wait on a stand-in cgroup, run on this
+    // machine's scheduler. Oracle: proc(5)'s `/proc/<pid>/schedstat`, the
+    // kernel's PSI.
     let said = "the claim's shell was runnable and not run ";
     let (ended, printed) = waited_for("[ $tick -gt 10 ] || grow memory.current 100", 148);
     assert!(!ended, "{printed}");
     let Some((_, figures)) = printed.split_once(said) else {
         panic!("stood still: {printed}");
     };
-    for unit in [
-        " ms of it, some of its group's tasks ",
-        " ms, and the host took ",
-        " ms of the machine's processors as steal; every one of them stood still 0 ms",
-    ] {
+    for unit in [" ms of it, and some of its group's tasks ", " ms"] {
         assert!(figures.contains(unit), "{unit}: {figures}");
     }
     // Each figure a number of milliseconds, none negative.
     let numbers: Vec<i64> = figures
         .split(" ms")
-        .take(3)
+        .take(2)
         .filter_map(|part| part.rsplit(' ').next()?.parse().ok())
         .collect();
-    assert_eq!(numbers.len(), 3, "{figures}");
+    assert_eq!(numbers.len(), 2, "{figures}");
     assert!(numbers.iter().all(|ms| *ms >= 0), "{numbers:?}");
 
     let directory = tempfile::tempdir().expect("a directory");
@@ -465,8 +466,7 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
     // as it opens.
     let script = attack_script("exhaustion:file_descriptors");
     let advancing = between(&script, "queued() {", "attack 1 ");
-    let stolen = between(&script, "stolen() {", "reclaims() {");
-    let grown = between(&script, "grown() {", "stolen() {");
+    let grown = between(&script, "grown() {", "reclaims() {");
     let tabled = between(&script, "tabled() {", "next=$((SECONDS");
     let wait = between(
         &script,
@@ -494,7 +494,7 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
          ended_at_bound() {{ false; }}; \
          said() {{ :; }}; since=$(date +%s); most=524288; outer=52; \
          kills() {{ :; }}; kills_were=; memory_met() {{ false; }}; {grown}\
-         sleep() {{ SECONDS=$((SECONDS + 1)); }}; {stolen}{advancing}{tabled}{wait}echo said",
+         sleep() {{ SECONDS=$((SECONDS + 1)); }}; {advancing}{tabled}{wait}echo said",
         at = at.display(),
         tabled = tabled.replace("\"/proc/", &format!("\"{}/proc/", at.display())),
     );

@@ -41,6 +41,7 @@ entry says:
 | `expected` and `found` | The value the claim expects and the one the machine had, where the kind has values and the claim did not hold; a latency always has both |
 | `asked_by` and `from` | Who answered it: `machine`, the machine's own test daemon; `prober`, the prober, from the network `from` names; or `run`, the run itself, for what crossed the wires and what the build wrote |
 | `duration_ms` | How long asking took, where it was measured |
+| `host_took` | Of a claim that did not hold on a virtual machine, what the machine's host took from it while it was asked, as the test daemon said it first in its reason: `steal_ms`, the time the host kept the machine's processors waiting, and `unaccounted_ms`, the time every processor stood still, accounted to nothing -- a QEMU stopped, a host that stood still. Said, never taken off: the outcome is the claim's |
 | `asked`, `raw` and `at_ms` | The answer's evidence, whether the claim held or not, as the daemon that answered said it: what was asked -- the claim's fields, a tab between two -- and the raw answer a claim that held was drawn from, each `{"text": ...}` whole or `{"length": <bytes>, "sha256": "<hexadecimal>"}` by its digest -- content, a file's or what a command printed, always by its digest, a value whole where it is at most 256 bytes -- and when its verdict was given, in milliseconds since the Unix epoch by the answerer's clock. A claim the run answers itself, the image or what crossed the wires, carries them from the run's own line. A breaking run's entry says what the first round asked, the breaking verdict as its raw answer (`failed while broken: <why>`, `held while broken: ...`, `did not hold again once mended: ...`, `did not hold before anything was broken: ...`, `was not judged before anything was broken: ...`, `nothing broke it: ...`) and when. A round after a disturbance carries only its own answer's, and none where the claim said nothing |
 | `evidence` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console -- which holds what the machine's network held, its ruleset's counters and sets, its connection table and its neighbours, the moment the prober said a claim it asked across the machine failed, and the prober's own state beside it on the prober's console -- and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'` |
@@ -48,6 +49,13 @@ entry says:
 
 A claim's id is what a service tracks it by across runs: it stays the same
 when the line the test was written on moves.
+
+Beside the entries, the record says the run's host's own load since the
+run began, `host`, where its kernel said it: its processors, and their
+ticks -- hundredths of a second -- in all, in work, and taken as steal by
+its own host where it is a virtual machine itself. Read beside an entry's
+`host_took`, it tells a host that was busy from one that ran the test
+alone.
 
 `expected` and `found` hold values such as a file's contents, a page's
 status, the addresses of a name, a latency or the room on a disk or in

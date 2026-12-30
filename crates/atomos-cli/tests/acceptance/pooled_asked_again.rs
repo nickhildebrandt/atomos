@@ -30,9 +30,11 @@ const ASKED_AGAIN: &str = "/run/atomos-asked";
 
 /// One step of a round of [`attacks_asked_again_measured`], run by bash as
 /// root with the attack's id, the round, whether processes spin beside it
-/// (`1`) and the step: `first`, the claim asked as a boot asks it, four
-/// processes spinning in the workload for each processor started before it
-/// where they are asked for; `broken`, systemd's count of starts forgotten
+/// (`1`), the step, and what the test daemon tells the claim of the machine
+/// ([`super::told_as_the_daemon_tells_it`]), which every ask's unit is
+/// given as the daemon gives it: `first`, the claim asked as a boot asks
+/// it, four processes spinning in the workload for each processor started
+/// before it where they are asked for; `broken`, systemd's count of starts forgotten
 /// and the claim's breaker run, the claim asked, then the count forgotten
 /// again, its mend run and NetworkManager waited for until it finished
 /// starting, as the test daemon mends (`breaking::mend`); `again`, the claim
@@ -53,14 +55,11 @@ const ASKED_AGAIN: &str = "/run/atomos-asked";
 /// call it is in, read up to three times, each four seconds after the last
 /// ended (measurement 0484). Said as `MEASURED asked <id>
 /// round <n> spinning <0|1> [breaks <exit>] <step> exit <the claim's, or
-/// none> took <seconds> wall <ms> stood <ms> stolen <ms> left <processes>
-/// beside <processes earlier asks left, as it began> [mends <exit>]` --
-/// `wall` the time the ask took by the machine's clock, `stood` the time
-/// its processor was not run, by its host or its hypervisor, which the
-/// kernel's accounting of the processor's time (`/proc/stat`) lacks against
-/// the clock (`/proc/uptime`), the least of every processor's, and
-/// `stolen` the steal time of it the hypervisor said, all read by bash's
-/// own words -- with the bounds of the tasks then --
+/// none> took <seconds> wall <ms> left <processes> beside <processes
+/// earlier asks left, as it began> [mends <exit>]` -- `wall` the time the
+/// ask took by the machine's clock (`/proc/uptime`), read by bash's own
+/// words; what the machine's host took the test daemon says of a failed
+/// ask itself (roadmap M0.649) -- with the bounds of the tasks then --
 /// the kernel's `pid_max`, systemd's `DefaultTasksMax`, the workload's
 /// `pids.max` and the refusals its slice counted, and when systemd last
 /// loaded its units -- and on the line after it the manager's default
@@ -78,7 +77,7 @@ const ASKED_AGAIN: &str = "/run/atomos-asked";
 /// clock's long readout interval, an RCU stall or a starved RCU thread, a
 /// task blocked).
 const ASKED_AGAIN_STEP: &str = r#"set -u
-id=$1; round=$2; spinning=$3; step=$4
+id=$1; round=$2; spinning=$3; step=$4; hosted=$5
 dir=/run/atomos-asked/$id; work=/sys/fs/cgroup/workload.slice
 slice=$(systemctl show -P ControlGroup atomos-test.slice)
 [ -n "$slice" ] || { echo "atomos-test.slice has no group"; exit 1; }
@@ -91,9 +90,8 @@ serial() { local line; while read -r line; do case $line in 0:*) echo "${line#0:
 at_the_terminal() { local pid stack; for pid in 1 "$journal"; do stack=; IFS= read -r -d '' stack < "/proc/$pid/stack"; case $stack in *tty_lock*) return 0 ;; esac; done; return 1; }
 terminal() { local task stack comm state group key value times call; printf 'at %ss, the serial line: ' "$SECONDS"; serial; for task in /proc/[0-9]*/task/[0-9]*; do stack=; IFS= read -r -d '' stack < "$task/stack"; case $stack in *tty*|*uart*|*serial8250*|*console*) ;; *) continue ;; esac; comm=; read -r comm < "$task/comm"; group=; read -r group < "$task/cgroup"; state=; while read -r key value; do [ "$key" = State: ] && { state=$value; break; }; done < "$task/status"; times=; read -r times < "$task/schedstat"; call=; read -r call < "$task/syscall"; stack=${stack//"[<0>] "/}; echo "${task#/proc/} $comm [$state] ${group#0::} schedstat $times syscall ${call:-none}: ${stack//$'\n'/ }"; done; } 2>/dev/null
 sampled() { local pause pid comm frames line n scans=0 next=0; exec {pause}<> "$dir/pause"; while [ -e "$dir/sampling" ]; do while read -r pid; do comm=; frames=; read -r comm < "/proc/$pid/comm"; n=0; while [ "$n" -lt 3 ] && read -r line; do frames+="${line#*] } "; n=$((n + 1)); done < "/proc/$pid/stack"; echo "$comm: ${frames:-on a processor}"; done < "$group/cgroup.procs"; if [ "$scans" -lt 3 ] && [ "$SECONDS" -ge "$next" ] && at_the_terminal; then terminal >> "$dir/$1.terminal"; scans=$((scans + 1)); next=$((SECONDS + 4)); fi; read -t 1 -u "$pause"; done 2>/dev/null; }
-tick=$(( 1000 / $(getconf CLK_TCK) ))
-clocked() { local uptime line lost least=; read -r uptime _ < /proc/uptime; uptime=$(( 10#${uptime/./} * 10 )); while read -r -a line; do case ${line[0]} in cpu) stolen_ms=$(( line[8] * tick )) ;; cpu[0-9]*) lost=$(( uptime - (line[1] + line[2] + line[3] + line[4] + line[5] + line[6] + line[7]) * tick )); [ -n "$least" ] && [ "$least" -le "$lost" ] || least=$lost ;; esac; done < /proc/stat; wall_ms=$uptime; stood_ms=$least; }
-asked() { local began=$SECONDS sampler ended left beside wall stood stolen; beside=$(cat /sys/fs/cgroup$slice/atomos-asked-*.service/cgroup.procs 2>/dev/null | wc -l); : > "$dir/sampling"; rm -f "$dir/$1.terminal"; echo "before $(serial)" > "$dir/$1.serial"; sampled "$1" > "$dir/$1.waits" & sampler=$!; clocked; wall=$wall_ms; stood=$stood_ms; stolen=$stolen_ms; systemd-run --quiet --wait --pipe --collect --slice=atomos-test.slice --unit="$unit" -p KillMode=process bash -c '"$@"; echo "atomos-asked exit $?"' asked "${timed[@]}" bash "$dir/claim" > "$dir/$1.said" 2>&1; clocked; rm -f "$dir/sampling"; wait "$sampler"; echo "after $(serial)" >> "$dir/$1.serial"; ended=$(sed -n 's/^atomos-asked exit //p' "$dir/$1.said" | tail -n 1); left=$(cat "$group/cgroup.procs" 2>/dev/null | wc -l); echo "$1 exit ${ended:-none} took $((SECONDS - began)) wall $((wall_ms - wall)) stood $((stood_ms - stood)) stolen $((stolen_ms - stolen)) left $left beside $beside"; }
+clocked() { local uptime; read -r uptime _ < /proc/uptime; wall_ms=$(( 10#${uptime/./} * 10 )); }
+asked() { local began=$SECONDS sampler ended left beside wall; beside=$(cat /sys/fs/cgroup$slice/atomos-asked-*.service/cgroup.procs 2>/dev/null | wc -l); : > "$dir/sampling"; rm -f "$dir/$1.terminal"; echo "before $(serial)" > "$dir/$1.serial"; sampled "$1" > "$dir/$1.waits" & sampler=$!; clocked; wall=$wall_ms; systemd-run --quiet --wait --pipe --collect --slice=atomos-test.slice --unit="$unit" --setenv="$hosted" -p KillMode=process bash -c '"$@"; echo "atomos-asked exit $?"' asked "${timed[@]}" bash "$dir/claim" > "$dir/$1.said" 2>&1; clocked; rm -f "$dir/sampling"; wait "$sampler"; echo "after $(serial)" >> "$dir/$1.serial"; ended=$(sed -n 's/^atomos-asked exit //p' "$dir/$1.said" | tail -n 1); left=$(cat "$group/cgroup.procs" 2>/dev/null | wc -l); echo "$1 exit ${ended:-none} took $((SECONDS - began)) wall $((wall_ms - wall)) left $left beside $beside"; }
 since=$(date +%s)
 case $step in
 first) if [ "$spinning" = 1 ]; then for i in $(seq 1 $(( $(nproc) * 4 ))); do systemd-run --quiet --collect --slice=workload.slice --unit="atomos-spin-$i" bash -c 'while :; do :; done'; done; fi; said=$(asked first) ;;
@@ -127,8 +125,7 @@ const MANAGER_ENVIRONMENT: &str = "ATOMOS_ASKED_AGAIN_MANAGER_ENVIRONMENT";
 /// The environment variable that names how many threads
 /// [`attacks_asked_again_measured`] keeps spinning on the host beside the
 /// machine through its rounds, a number: a known load on the host's
-/// processors, which the machine's processor shares with them, read in the
-/// machine as the time it was not run (`stood`, `stolen`).
+/// processors, which the machine's processor shares with them.
 const HOST_LOAD: &str = "ATOMOS_ASKED_AGAIN_HOST_LOAD";
 
 /// The environment variable that names a standstill of the machine
@@ -197,19 +194,20 @@ fn a_standstill_is_due_at_the_base_s_start_and_never_after_its_ask() {
 /// base: QEMU's process stopped once its manager says
 /// `Started atomos-layers-spawn.service` there ([`standstill_due`]) -- not
 /// at all where it says none within `patience`, or where the ask `asking`
-/// ended first -- and continued as a timer of `length` expires; said as how
-/// each went.
+/// ended first -- and continued as a timer of `length` expires.
 ///
 /// # Panics
 ///
 /// Where QEMU's process cannot be named by a descriptor, or the timer
-/// cannot be made or set -- each before QEMU is stopped.
+/// cannot be made or set -- each before QEMU is stopped -- or where the
+/// stop, the timer's expiry or the continuation was refused, once QEMU
+/// was told to continue.
 fn stood_still(
     machine: &Machine,
     from: usize,
     (length, patience): (std::time::Duration, std::time::Duration),
     asking: &std::thread::JoinHandle<String>,
-) -> String {
+) {
     use std::io::Read as _;
 
     use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
@@ -220,12 +218,10 @@ fn stood_still(
     use atomos_syscall_process::process::{Pid, Signal};
     let due = |whole: &str| standstill_due(whole.get(from..).unwrap_or(""), asking.is_finished());
     let waited = machine.try_waiting_for(patience, |whole| due(whole).is_some());
-    match waited.map(|whole| due(&whole)) {
-        Ok(Some(true)) => {}
-        Ok(_) => return "not stopped: the ask ended before the base's start was said".to_owned(),
-        Err(_) => {
-            return "not stopped: the base's start was not said on the serial line".to_owned();
-        }
+    // Not stopped where the ask ended before the base's start was said, or
+    // the start was not said on the serial line.
+    if !matches!(waited.map(|whole| due(&whole)), Ok(Some(true))) {
+        return;
     }
     let process = Pid::from_child(machine.pid())
         .and_then(|pid| pidfd_open(pid, PidfdFlags::empty()).ok())
@@ -247,7 +243,11 @@ fn stood_still(
     let mut expired = [0_u8; 8];
     let read = std::fs::File::from(timer).read_exact(&mut expired);
     let continued = pidfd_send_signal(&process, Signal::CONT);
-    format!("{length:?}: stopped {stopped:?}, its timer {read:?}, continued {continued:?}")
+    assert!(
+        stopped.is_ok() && read.is_ok() && continued.is_ok(),
+        "the standstill of {length:?}: stopped {stopped:?}, its timer {read:?}, continued \
+         {continued:?}"
+    );
 }
 
 /// What [`STANDSTILL`] and [`HOST_LOAD`] name: the standstill's length, if
@@ -425,7 +425,7 @@ pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: 
         for round in 0..rounds {
             let spinning = u8::from(round >= rounds / 2);
             for step in ["first", "broken", "again"] {
-                let script = format!("bash {ASKED_AGAIN}/step {id} {round} {spinning} {step}");
+                let script = step_asked(&id, round, spinning, step);
                 let said = asked_standing(
                     (&machine, port, &root),
                     script,
@@ -453,13 +453,61 @@ pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: 
     );
 }
 
+/// Root's script that runs [`ASKED_AGAIN_STEP`] for the attack `id`, the
+/// round `round`, processes spinning beside it or not (`spinning`) and the
+/// step `step`, handing it what the test daemon tells the claim of the
+/// machine ([`super::told_as_the_daemon_tells_it`]).
+fn step_asked(id: &str, round: usize, spinning: u8, step: &str) -> String {
+    format!(
+        "bash {ASKED_AGAIN}/step {id} {round} {spinning} {step} {}",
+        super::told_as_the_daemon_tells_it()
+    )
+}
+
+#[test]
+fn every_ask_s_unit_is_given_the_daemon_s_word_on_the_machine() {
+    // An attack's claim fails where the daemon did not tell it whether the
+    // machine is a virtual one, and the step asks it outside the daemon:
+    // 48 of 48 asks failed so on 2026-12-30 (basestall's run).
+    let told = super::told_as_the_daemon_tells_it();
+    assert_eq!(
+        told.split_once('='),
+        Some((atomos_test_world::answer::HOSTED, "1")),
+        "the pooled machine is a QEMU guest, a virtual one"
+    );
+    let words: Vec<String> = step_asked("exhaustion:fork_bomb", 0, 1, "first")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        words.get(6).map(String::as_str),
+        Some(told.as_str()),
+        "the step is handed the daemon's word as its fifth argument: {words:?}"
+    );
+    assert!(
+        ASKED_AGAIN_STEP
+            .lines()
+            .find(|line| line.starts_with("id=$1;"))
+            .is_some_and(|line| line.ends_with("; hosted=$5")),
+        "the step reads no fifth argument as the daemon's word"
+    );
+    let asked = ASKED_AGAIN_STEP
+        .lines()
+        .find(|line| line.starts_with("asked() {"))
+        .expect("the step defines asked");
+    let units: Vec<&str> = asked.split("systemd-run ").skip(1).collect();
+    assert!(
+        !units.is_empty()
+            && units
+                .iter()
+                .all(|unit| unit.contains(" --setenv=\"$hosted\" ")),
+        "an ask's unit is not given the daemon's word: {asked}"
+    );
+}
+
 /// What root's `script` says asked of the machine at `port` with `root`'s
 /// key, the machine stood still `standstill` long once the base's start was
-/// asked where one is named ([`stood_still`], said as it measured).
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
+/// asked where one is named ([`stood_still`]).
 fn asked_standing(
     (machine, port, root): (&Machine, u16, &Path),
     script: String,
@@ -471,8 +519,7 @@ fn asked_standing(
     let from = machine.said().len();
     let key = root.to_path_buf();
     let asking = std::thread::spawn(move || as_root(port, &key, &script));
-    let stood = stood_still(machine, from, (length, Timeout::Boot.duration()), &asking);
-    println!("MEASURED stood still by hand: {stood}");
+    stood_still(machine, from, (length, Timeout::Boot.duration()), &asking);
     asking.join().expect("the ask's thread ended")
 }
 

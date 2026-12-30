@@ -136,13 +136,16 @@ kill claim asks it (`layers:lower_layers_serve`):
   `Restart=` that is gone, or one stopped, by hand or by anyone, is lost
   whatever its result;
 - **it starts a process** within twenty seconds of the time its machine
-  ran, in `base-agent.slice`, on a virtual machine -- the processor's
-  `hypervisor` flag, read once -- and within twenty seconds of the clock on
+  ran, in `base-agent.slice`, on a virtual machine -- as the test daemon
+  judges it, by every sign the machine gives, and tells the claim
+  (`ATOMOS_HOSTED`, [testd](testd.md#what-the-host-took)), a claim not
+  told failing so -- and within twenty seconds of the clock on
   a machine's own hardware, which has no host to stop it and whose own
   stall is the base's (decision 0152, amended 2026-12-29). The time a host
   did not run a virtual machine is not the base's: the claim reads it as
-  the clock's time the kernel accounted no work of every processor for (`/proc/stat` against `/proc/uptime`, the
-  hypervisor's steal time among it) and does not count it; where it reached
+  the clock's time the kernel accounted no work of every processor for
+  (`/proc/stat` against `/proc/uptime`, the hypervisor's steal time among
+  it) and does not count it; where it reached
   a second, the claim notes how long it was. Steal time alone does not show
   it: steal is the time the host's scheduler kept a runnable processor of
   the machine waiting, and a host whose own processors stood still, or a
@@ -158,7 +161,9 @@ kill claim asks it (`layers:lower_layers_serve`):
   from its timer that long, its interrupts off, would be taken off as
   well -- the kernel says such a stall as a soft lockup, as it says a
   host's -- which is why the claim says the standstill's length where it
-  reached a second, in a red and in a hold alike. A
+  reached a second, in a red and in a hold alike, in the test daemon's own
+  words for what the host took and then how much of it its twenty seconds
+  do not count. A
   start that does not end so -- or that is still waited for when the
   claim's own time ends, its `TERM` (the loaded run of measurement 0520 lost
   that reading to a claim out of its time) -- is noted once, before the
@@ -187,20 +192,23 @@ kill claim asks it (`layers:lower_layers_serve`):
   a base whose floor held stalls for none and reads none back
   ([measurement 0140](../measurements/0140-what-protects-the-base.md)). The
   stall is said with each group of the base that stalled and by how much,
-  and beside it the steal time the hypervisor took from the machine's
-  processors (`/proc/stat`) and how often the machine's allocations
-  reclaimed and compacted memory themselves (`/proc/vmstat`'s
-  `allocstall_*` and `compact_stall`), so that a red says where the base
-  waited and why. The steal time is said, never taken off: the pressure
-  counts the time a stalled task waited to be run as well, and a base that
-  stalled while its host was busy stalled all the same. A base whose floor
+  and beside it how often the machine's allocations reclaimed and
+  compacted memory themselves (`/proc/vmstat`'s `allocstall_*` and
+  `compact_stall`), so that a red says where the base waited and why. What
+  the host took from the machine meanwhile -- its steal time, and the time
+  every processor stood still -- the test daemon says first in the answer
+  that did not pass, of the whole ask, as it says it of every claim
+  ([testd](testd.md#what-the-host-took), roadmap M0.649). It is said,
+  never taken off: the pressure counts the time a stalled task waited to
+  be run as well, and a base that stalled while its host was busy stalled
+  all the same. A base whose floor
   held still stalls where the machine as a whole runs out of memory: each
   allocation of a base service then reclaims for itself
   ([measurement 0412](../measurements/0412-a-filled-workload-beside-a-kiosk-at-its-least-memory.md));
 - **a sentinel** the claim started in the base is still running.
 
 What each claim measured -- the stall and where, the pages read back, the
-kills outside the workload, the steal time and the machine's own reclaim,
+kills outside the workload, the machine's own reclaim,
 the files opened, the lines journald kept -- it writes to the journal under
 `atomos-layers`,
 where a failed run is read back. Every claim cleans up however it ends --

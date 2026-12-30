@@ -156,12 +156,16 @@ impl Answer {
     /// verdict given `at` -- milliseconds since the Unix epoch by the
     /// machine's clock ([`now`]): the daemon's answer line, every value it
     /// has in it, and its evidence -- the claim's kind, what was asked, the
-    /// raw answer and when (roadmap M0.268).
+    /// raw answer and when (roadmap M0.268). Where it failed, what the
+    /// machine's host took meanwhile, `hosted`, stands first in its reason
+    /// and among its values (roadmap M0.649): of an answer that failed, or
+    /// that could not be judged -- neither passed -- and of no other.
     pub(crate) fn line(
         &self,
         speaker: atomos_test_world::answer::Speaker,
         claim: &Claim,
         (from, took, at): (Option<&str>, std::time::Duration, u64),
+        hosted: &crate::taken::Hosted,
     ) -> String {
         use atomos_test_world::answer;
         let verdict = match self.word() {
@@ -172,10 +176,16 @@ impl Answer {
             _ => answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
+        let (reason, taken) = if self.fails() || matches!(self, Self::Unjudged(_)) {
+            (hosted.before(self.detail()), hosted.taken())
+        } else {
+            (self.detail().to_owned(), None)
+        };
         answer::Answer {
-            reason: self.detail().to_owned(),
+            reason,
             from: from.map(str::to_owned),
             took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
+            taken,
             expected: expected.map(str::to_owned),
             found: found.map(str::to_owned),
             kind: Some(claim.kind.clone()),
@@ -233,6 +243,13 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     asked(claim, &Asking::default())
 }
 
+/// How long an ask took, and what the machine's host took meanwhile.
+pub(crate) type Timing = (std::time::Duration, crate::taken::Hosted);
+
+/// A unit's run kept in an [`Asking`]: the answer it gave, the evidence it
+/// was run on, and the [`Timing`] of the ask that ran it, once told.
+type Kept = (Answer, usize, Option<Timing>);
+
 /// One asking of the claims -- a round, with the asks again while the
 /// machine settles; a breaker's wait for its claim to fail, or to hold again
 /// -- and what it learned of the units it ran: a claim that runs a unit is
@@ -240,19 +257,34 @@ pub(crate) fn about(claim: &Claim) -> Answer {
 /// says something new since -- for a pool's service, an event ZFS posted --
 /// as asking again changes nothing the run read, and a start at each ask
 /// met systemd's start limit (roadmap M19.47, [`crate::pool_services`]). A
-/// new asking runs it again.
+/// new asking runs it again. An ask its run answers is said with the time
+/// that run took and what the machine's host took from it, never the
+/// moment's re-ask's (roadmap M0.649): a run that failed while QEMU stood
+/// still is said with the standstill.
 #[derive(Debug, Default)]
 pub(crate) struct Asking {
-    /// Each unit run, by its name: the answer its run gave, and how much
-    /// the machine had said when it ended -- the evidence it was run on.
-    ran: std::cell::RefCell<std::collections::BTreeMap<String, (Answer, usize)>>,
+    /// Each unit run, by its name: the answer its run gave, how much the
+    /// machine had said when it ended -- the evidence it was run on -- and
+    /// how long the ask that ran it took, with what the host took
+    /// meanwhile, once [`Self::timed`] was told.
+    ran: std::cell::RefCell<std::collections::BTreeMap<String, Kept>>,
+    /// The unit the last ask ran, or whose kept run answered it.
+    last: std::cell::RefCell<Option<(String, bool)>>,
 }
 
 impl Asking {
     /// The answer the run of `unit` gave in this asking, where it ran, and
-    /// the evidence it was run on.
+    /// the evidence it was run on -- the ask that reads it answered by it.
     pub(crate) fn ran(&self, unit: &str) -> Option<(Answer, usize)> {
-        self.ran.borrow().get(unit).cloned()
+        let kept = self
+            .ran
+            .borrow()
+            .get(unit)
+            .map(|(answer, evidence, _)| (answer.clone(), *evidence));
+        if kept.is_some() {
+            *self.last.borrow_mut() = Some((unit.to_owned(), false));
+        }
+        kept
     }
 
     /// `answer`, the one the run of `unit` gave on `evidence`, kept for the
@@ -260,7 +292,26 @@ impl Asking {
     pub(crate) fn keep(&self, unit: &str, answer: Answer, evidence: usize) {
         self.ran
             .borrow_mut()
-            .insert(unit.to_owned(), (answer, evidence));
+            .insert(unit.to_owned(), (answer, evidence, None));
+        *self.last.borrow_mut() = Some((unit.to_owned(), true));
+    }
+
+    /// What an ask is said with, `measured` its own timing: where it ran a
+    /// unit, that, kept with the run; where a kept run answered it, the
+    /// run's; else its own.
+    pub(crate) fn timed(&self, measured: Timing) -> Timing {
+        let Some((unit, fresh)) = self.last.borrow_mut().take() else {
+            return measured;
+        };
+        let mut ran = self.ran.borrow_mut();
+        match ran.get_mut(&unit) {
+            Some((_, _, timed)) if fresh => {
+                *timed = Some(measured.clone());
+                measured
+            }
+            Some((_, _, Some(timed))) => timed.clone(),
+            _ => measured,
+        }
     }
 }
 
@@ -543,21 +594,21 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
     // every time: the line may be in the file it skipped.
     if kind == "command-excludes" && !ran.whole {
         return Some(Answer::Failed(format!(
-            "{} left a journal file out in each of its {} reads, so what it did not print \
-             says nothing: {}",
-            argv.join(" "),
+            "it left a journal file out in each of its {} reads, so what it did not print says \
+             nothing: {}; the command: {}",
             crate::journal::READS,
-            shorten(ran.said.trim())
+            shorten(ran.said.trim()),
+            command(argv)
         )));
     }
     // What a command that failed did not print is not something it said: its
     // error has no needle in it either.
     if kind == "command-excludes" && !ran.worked {
         return Some(Answer::Failed(format!(
-            "{} exited with {}, so what it did not print says nothing: {}",
-            argv.join(" "),
+            "it exited with {}, so what it did not print says nothing: {}; the command: {}",
             ran.status,
-            shorten(ran.said.trim())
+            shorten(ran.said.trim()),
+            command(argv)
         )));
     }
     // What it printed, and not what it complained of: an error that names
@@ -568,13 +619,13 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             Answer::Ok(content(&ran.printed))
         }
         ("command-contains", _) => Answer::Failed(format!(
-            "nothing in the output of {} matched {needle:?}: {}",
-            argv.join(" "),
-            heard(&ran.said)
+            "nothing in the output matched {needle:?}: {}; the command: {}",
+            heard(&ran.said),
+            command(argv)
         )),
         _ => Answer::Failed(format!(
-            "the output of {} contains {needle:?}",
-            argv.join(" ")
+            "the output contains {needle:?}; the command: {}",
+            command(argv)
         )),
     })
 }
@@ -677,16 +728,16 @@ fn available_memory(path: &Path) -> Result<u64, String> {
 fn refused(needle: &str, argv: &[&str]) -> Answer {
     match output_of(argv) {
         Ok(ran) if ran.worked => Answer::Failed(format!(
-            "{} was not refused: {}",
-            argv.join(" "),
-            heard(&ran.said)
+            "it was not refused: {}; the command: {}",
+            heard(&ran.said),
+            command(argv)
         )),
         Ok(ran) if ran.complained().contains(needle) => Answer::Ok(content(&ran.said)),
         Ok(ran) => Answer::Failed(format!(
-            "{} exited with {}, and its complaint does not say {needle:?}: {}",
-            argv.join(" "),
+            "it exited with {}, and its complaint does not say {needle:?}: {}; the command: {}",
             ran.status,
-            heard(&ran.said)
+            heard(&ran.said),
+            command(argv)
         )),
         Err(why) => Answer::Failed(why),
     }
@@ -1595,17 +1646,64 @@ fn heard(said: &str) -> String {
 }
 
 /// What a command a claim runs complained of, as its failure says it: the
-/// claim's own words -- a script's, written to say why -- kept to a few
-/// lines of a report, beside the command, which is said whole; each of its
-/// lines after the one before, `; ` between them, as the line the daemon
-/// says it on is one.
+/// claim's own words -- a script's, written to say why -- as the reason it
+/// gives, never cut by a line's length (roadmap M0.649: a reason cut at 240
+/// characters lost what the host took, which a claim then said at its end);
+/// each of its lines after the one before, `; ` between them, as the line
+/// the daemon says it on is one. A flood of output is no reason: past
+/// [`SAID_AT_MOST`] bytes its first half and its last are said, the bytes
+/// left out between them counted -- the whole stays where it is read from,
+/// not on the serial line, whose lock a line holds while it is written
+/// (measurement 0484).
 pub(crate) fn complaint(said: &str) -> String {
     let lines: Vec<&str> = said
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    cut(&lines.join("; "), 240)
+    let whole = lines.join("; ");
+    if whole.len() <= SAID_AT_MOST {
+        return whole;
+    }
+    let half = SAID_AT_MOST / 2;
+    let first = whole.floor_char_boundary(half);
+    let last = whole.ceil_char_boundary(whole.len() - half);
+    let (head, tail) = (
+        whole.get(..first).unwrap_or_default(),
+        whole.get(last..).unwrap_or_default(),
+    );
+    format!("{head} [{} bytes left out] {tail}", last - first)
+}
+
+/// The most bytes of what a command printed that its failure says: 8 KiB,
+/// as many as the claims' own scripts note of what they read.
+pub(crate) const SAID_AT_MOST: usize = 8 * 1024;
+
+/// The most characters of a command a failure says: past them a script's
+/// text is cut, never what it said, nor what the machine's host took
+/// (roadmap M0.649) -- the claims file holds the script whole, and the
+/// answer's `asked=` says it whole or by its digest.
+const COMMAND_SHOWN: usize = 240;
+
+/// `argv` as a failure says it: its words, a space between, cut at
+/// [`COMMAND_SHOWN`] characters.
+pub(crate) fn command(argv: &[&str]) -> String {
+    cut(&argv.join(" "), COMMAND_SHOWN)
+}
+
+/// How a command ended, `how`, and what it said: its [`complaint`] after
+/// it, where it said anything.
+pub(crate) fn ended(how: &str, said: &str) -> String {
+    match complaint(said) {
+        said if said.is_empty() => how.to_owned(),
+        said => format!("{how}: {said}"),
+    }
+}
+
+/// `said` of `argv`, as a failure of a command says it: its own words
+/// first, the command after them, cut by [`command`].
+pub(crate) fn with_command(said: &str, argv: &[&str]) -> String {
+    format!("{said}; the command: {}", command(argv))
 }
 
 /// A value short enough to put in a line of a report.
