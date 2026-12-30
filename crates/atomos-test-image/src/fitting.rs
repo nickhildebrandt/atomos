@@ -749,7 +749,7 @@ mod tests {
         let vm = format!("{hardware} console=tty0 console=ttyS0");
         let screen = format!("{hardware} console=tty0");
         let fast = format!("{hardware} console=ttyS0,115200n8");
-        let selinux = " lsm=landlock,lockdown,yama,selinux,bpf";
+        let selinux = " lsm=landlock,lockdown,yama,selinux,ipe,bpf";
         let (shipped, first) = (ExclusiveModule::AsShipped, ExclusiveModule::Selinux);
         for (breaking, exclusive_module, short_periods, said) in [
             (false, shipped, false, String::new()),
