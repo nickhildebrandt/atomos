@@ -851,8 +851,17 @@ impl Admitted<Device> {
 /// Blade, 28.7 GiB, serial 4C530001`.
 impl std::fmt::Display for Device {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}: {}", self.name, self.said)
+        formatter.write_str(&told(&self.name, &self.said))
     }
+}
+
+/// A disk as a person is told of it: its name as the kernel gives it and
+/// the one description of a disk (`said`, [`said`]) --
+/// `sdc: SEAGATE ST20000NM007D, 18.2 TiB, serial ZL2A3` -- a device
+/// admitted, and a disk attached that a refusal names
+/// ([`crate::attached::found`]).
+pub(crate) fn told(name: &str, said: &str) -> String {
+    format!("{name}: {said}")
 }
 
 /// The block device `found`, opened as a path at `at`, of the kernel's
@@ -1020,8 +1029,60 @@ fn whole_disk(at: &Path, sys: &Path) -> Result<(), Error> {
 /// refuses one
 /// something else holds (`EBUSY`).
 fn alone(found: &OwnedFd, device: &Path) -> Result<std::fs::File, Error> {
-    reopened(found, OFlags::RDWR | OFlags::EXCL)
-        .map_err(|error| unopened(std::io::Error::from(error), device))
+    exclusively(found, OFlags::RDWR).map_err(|error| unopened(std::io::Error::from(error), device))
+}
+
+/// The device `found` opened with `access` by this program alone
+/// (`O_EXCL`) through its descriptor: the kernel refuses one something
+/// else holds (`EBUSY`) -- a file system mounted from it or a partition of
+/// it, a device-mapper's device over it (LUKS, LVM), a RAID, a swap, a ZFS
+/// pool imported. The admission's one exclusive open, to write a disk
+/// (`alone`) and to tell, read-only, which disks a refusal may offer
+/// ([`holding`]).
+fn exclusively(
+    found: &OwnedFd,
+    access: OFlags,
+) -> Result<std::fs::File, atomos_syscall_process::Errno> {
+    reopened(found, access | OFlags::EXCL)
+}
+
+/// Whether something holds a disk, as the admission finds out by its
+/// exclusive open ([`holding`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holding {
+    /// Nothing holds it: the admission would open it for this program
+    /// alone.
+    Free,
+    /// Something holds it (`EBUSY`): the admission refuses it, and no
+    /// installation writes over it.
+    Held,
+    /// It could not be opened at all, for the reason said: whether
+    /// something holds it is not known.
+    Unopened(String),
+}
+
+/// Whether something holds the disk at `disk`, as the admission finds out
+/// before it writes one over whole (`alone`): opened by this program
+/// alone, read-only, through what was found at the name, nothing written,
+/// and closed at once.
+#[must_use]
+pub fn holding(disk: &Path) -> Holding {
+    match crate::admission::Found::opened(disk, OFlags::empty()) {
+        Ok(Some(found)) => held_by(exclusively(found.descriptor(), OFlags::RDONLY).map(drop)),
+        Ok(None) => Holding::Unopened("it is not there".to_owned()),
+        Err(error) => Holding::Unopened(atomos_error::said(&error)),
+    }
+}
+
+/// What the exclusive open's answer `opened` says of a disk: free where it
+/// opened, held where the kernel said something else holds it, and
+/// otherwise not opened, for what the kernel said.
+fn held_by(opened: Result<(), atomos_syscall_process::Errno>) -> Holding {
+    match opened {
+        Ok(()) => Holding::Free,
+        Err(atomos_syscall_process::Errno::BUSY) => Holding::Held,
+        Err(error) => Holding::Unopened(atomos_error::said(&std::io::Error::from(error))),
+    }
 }
 
 /// Why the device at `device` was not opened, as `error` says: something
@@ -1754,6 +1815,42 @@ mod tests {
         assert_eq!(
             described("sdb"),
             "SanDisk Cruzer Blade, 1.0 GiB, serial 4C530001"
+        );
+    }
+
+    /// Verifies: M8.64. Technique: partition. Oracle: specification.
+    #[test]
+    fn whether_something_holds_a_disk_is_the_exclusive_open_s_answer() {
+        use atomos_syscall_process::Errno;
+
+        use super::{Holding, held_by, holding};
+
+        // Requirement: a refusal offers a disk by the admission's own
+        // exclusive open (the coordinator's ruling on the setupserials
+        // review, 1 (a)): free where it opens, held where the kernel says
+        // something holds it (`EBUSY`), and otherwise not opened, said with
+        // why. Technique: partition over the open's answers -- a file,
+        // which opens (the kernel holds `O_EXCL` to block devices alone);
+        // nothing there; a name that cannot be looked at -- and over the
+        // kernel's answers, `EBUSY` among them, which only a held block
+        // device gives (the QEMU cases ask it of one). Oracle: the kinds.
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("disk.raw");
+        std::fs::write(&file, b"").expect("written");
+        assert_eq!(holding(&file), Holding::Free);
+        assert_eq!(
+            holding(&directory.path().join("gone")),
+            Holding::Unopened("it is not there".to_owned())
+        );
+        let Holding::Unopened(why) = holding(&file.join("below")) else {
+            panic!("a name below a file is looked at");
+        };
+        assert!(why.starts_with("cannot look at "), "{why}");
+        assert_eq!(held_by(Ok(())), Holding::Free);
+        assert_eq!(held_by(Err(Errno::BUSY)), Holding::Held);
+        assert_eq!(
+            held_by(Err(Errno::ACCESS)),
+            Holding::Unopened("Permission denied (os error 13)".to_owned())
         );
     }
 

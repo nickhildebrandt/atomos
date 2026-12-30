@@ -398,7 +398,12 @@ pub fn admitted(
         by_id: &by_id,
         devices: &devices,
     };
-    let located = located(&read, (here, &sources, disks.named), front, output)?;
+    let located = located(
+        (settings, &read),
+        (here, &sources, disks.named),
+        front,
+        output,
+    )?;
     let (targets, admitted) = install::targets(
         &read,
         &located,
@@ -629,16 +634,17 @@ pub fn settings_read(
     Ok(read)
 }
 
-/// Each disk `settings` name, by its serial: where `named` puts it, or
-/// where `sources` find it attached under `here`'s root, waited for until
-/// the kernel or udev reports it ([`attached::found`]) -- the front end
-/// told before the first wait: what [`admitted`] finds first.
+/// Each disk the settings `written` name, as `settings` read them, by its
+/// serial: where `named` puts it, or where `sources` find it attached
+/// under `here`'s root, waited for until the kernel or udev reports it
+/// ([`attached::found`]) -- the front end told before the first wait: what
+/// [`admitted`] finds first.
 ///
 /// # Errors
 ///
 /// What [`attached::found`] refuses, or the front end.
 pub fn located(
-    settings: &atomos_settings::Settings,
+    (written, settings): (Settings<'_>, &atomos_settings::Settings),
     (here, sources, named): (
         &Here<'_>,
         &crate::serial::Sources<'_>,
@@ -660,8 +666,12 @@ pub fn located(
         // the other is lent.
         let front = std::cell::RefCell::new(front);
         located.extend(attached::found(
-            sources,
-            &serials,
+            (sources, &crate::device::holding),
+            &attached::Wanted {
+                settings: written,
+                serials: &serials,
+                named,
+            },
             (attached::RECORDED_WITHIN, &mut || {
                 front.borrow_mut().watching(here.root)
             }),

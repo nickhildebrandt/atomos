@@ -3,13 +3,15 @@
 //! `atomos-zfs`'s and `atomos-pools-model`'s own tests, handed to the pooled
 //! machine and run there as root, where `/dev/zfs` is: what of their
 //! binding and their look before a write only a machine with ZFS shows.
+//! And `atomos-installer`'s one test of a pool's disk said in use, which
+//! only a pool imported shows.
 
 use std::path::Path;
 
 use atomos_testkit::timeout::Timeout;
 
 use super::super::login::handed_as;
-use super::{Handed, handed_tests, scratch_named};
+use super::{Handed, handed_tests, scratch_disks, scratch_named, started_on_its_pool_beside};
 
 /// What `tests`, handed to the machine reached through `port` as root by
 /// `root`'s key where `/dev/zfs` is, said when run there with `arguments`
@@ -121,5 +123,60 @@ pub(super) fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
             && said.contains("test result: ok. 2 passed"),
         "the pools' look before a write, or a creation killed and finished, did not hold on a \
          real disk:\n{said}"
+    );
+}
+
+/// The installer's test of a pool's disk in a refusal
+/// (`attached::tests::a_disk_of_an_imported_pool_is_said_in_use_and_one_beside_it_free`).
+const POOLED_SAID: &str =
+    "attached::tests::a_disk_of_an_imported_pool_is_said_in_use_and_one_beside_it_free";
+
+/// The setupserials review's finding 1, the coordinator's ruling 1 (a)
+/// (roadmap M8.64): the pooled machine built in `at`, started beside the
+/// disks of [`scratch_disks`], a pool of its OpenZFS imported on the second
+/// of them -- whose device no mount table names -- and `atomos-installer`'s
+/// test handed to it and run there as root: the refusal of a serial no disk
+/// has says that disk in use, never to be written over, as the admission's
+/// exclusive open finds it, and the first, which nothing holds, free. The
+/// machine's own pool lies on a partition of the disk it starts from,
+/// which has no serial, so no link of udev's names it by one: the refusal
+/// offers it in no part. The pool destroyed after, however the test ended.
+///
+/// # Panics
+///
+/// Where the machine does not start, the pool is not made or destroyed,
+/// or the test does not pass there, naming what was said.
+pub(crate) fn installer_s_refusal_held_where_zfs_is(at: &Path) {
+    let tests = handed_tests(at, "atomos-installer", &["--lib"], "atomos_installer");
+    let (_machine, port, root, _) = started_on_its_pool_beside(at, None, &scratch_disks(at));
+    let limit = Timeout::Scenario.duration().as_secs();
+    let (pooled, beside) = (
+        "/dev/disk/by-id/virtio-ATOMOS-SCRATCH-1",
+        "/dev/disk/by-id/virtio-ATOMOS-SCRATCH-0",
+    );
+    let (ran, said) = handed_as(
+        "root",
+        port,
+        &root,
+        &format!(
+            "test -c /dev/zfs && echo 'ZFS DEVICE' && \
+             zpool create -o cachefile=none -O mountpoint=none offered {pooled} && \
+             echo 'POOL IMPORTED' && cat > /root/atomos-installer-tests && \
+             chmod 0700 /root/atomos-installer-tests && \
+             {}ATOMOS_INSTALLER_POOLED='{pooled} {beside}' timeout {limit} \
+             /root/atomos-installer-tests --exact {POOLED_SAID} --test-threads=1; \
+             ended=$?; rm -f /root/atomos-installer-tests; \
+             zpool destroy offered && echo 'POOL DESTROYED' || ended=1; exit $ended",
+            tests.environment
+        ),
+        &tests.program,
+    );
+    assert!(
+        ran && said.contains("ZFS DEVICE")
+            && said.contains("POOL IMPORTED")
+            && said.contains(&format!("test {POOLED_SAID} ... ok"))
+            && said.contains("test result: ok. 1 passed")
+            && said.contains("POOL DESTROYED"),
+        "a disk of a pool imported was not said in use where /dev/zfs is:\n{said}"
     );
 }

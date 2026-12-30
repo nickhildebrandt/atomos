@@ -238,6 +238,12 @@ impl Found {
         }
     }
 
+    /// What was opened at its name, as a path: what it is reopened
+    /// through, never the name again.
+    pub(crate) const fn descriptor(&self) -> &OwnedFd {
+        &self.opened
+    }
+
     /// What it is, whatever name it was reached by.
     #[must_use]
     pub fn identity(&self) -> Identity {
