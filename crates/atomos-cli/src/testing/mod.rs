@@ -1602,12 +1602,17 @@ impl Boot<'_> {
     /// `during` is handed the other members of the machine's cluster among
     /// them, none where there are none ([`booting::members_of`]), which a
     /// disturbance stops a while (decision 0148): held apart from the hubs'
-    /// lines, which are asked meanwhile.
+    /// lines, which are asked meanwhile. At the run's normal end -- `during`
+    /// and the hubs' asking came to an end that is no error -- each neighbour
+    /// is `ended` on purpose, the run's own end of it declared
+    /// (`atomos_test_world::lost`), before it is dropped; a run that failed
+    /// drops them with no word.
     fn pulled_meanwhile<N: pulling::Line + pulling::Beside, T>(
         &self,
         running: Vec<N>,
         image: Option<&std::sync::Arc<lending::DaemonLine>>,
         during: impl FnOnce(&[N]) -> Result<T, Error>,
+        ended: impl Fn(&mut N) -> Result<(), Error>,
     ) -> Result<T, Error> {
         let pulls = self.pulls();
         let names = self
@@ -1629,13 +1634,19 @@ impl Boot<'_> {
                 places.push(Some(machine));
             }
         }
-        let hubs = pulling::hubs(
-            pulls,
-            image,
-            places.iter_mut().map(Option::as_mut).collect(),
-            &lines,
-        );
-        pulling::pulled(hubs, || during(&set_apart))
+        let came = {
+            let hubs = pulling::hubs(
+                pulls,
+                image,
+                places.iter_mut().map(Option::as_mut).collect(),
+                &lines,
+            );
+            pulling::pulled(hubs, || during(&set_apart))?
+        };
+        for machine in places.iter_mut().flatten().chain(set_apart.iter_mut()) {
+            ended(machine)?;
+        }
+        Ok(came)
     }
 }
 
