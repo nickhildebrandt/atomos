@@ -1210,6 +1210,85 @@ fn worlds_asking_apart_wait_through_every_look_for_each_other_s_end() {
     }
 }
 
+/// Verifies: REQ-CI-641. Technique: state transition (a world asking
+/// apart past what its test's declaration leaves beside the machines the
+/// test holds: beside a machine its harness holds for it, and beside a
+/// world that ends without it, before and at its bound). Oracle:
+/// specification: a request within its test's declaration that what stands
+/// beside it never lets fit is refused at once, and one waiting for worlds
+/// that end without it is refused once it has waited as long as its test's
+/// deadline, each answered with what the test declared, what its machines
+/// hold and what it asks.
+#[test]
+fn a_world_waiting_within_its_declaration_for_what_stands_beside_it_is_refused_with_the_figures() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let binary = here.join("program");
+    atomos_testkit::executable::write(&binary, "#!/bin/sh\nexec sleep 60\n", 0o755);
+    let run_of = asked(here, &binary, None, here);
+    let output = Output::kept(false).0;
+    let mut runner = runner_of(&run_of, here, Ledger::new(100), &output);
+    runner
+        .started(0, named("worlds"), Need::Declared)
+        .expect("started");
+    let plenty = super::ledger::Free {
+        mebibytes: u64::MAX,
+        own: None,
+        resident: BTreeMap::new(),
+    };
+    // Declared at 60: a machine its harness holds beside what it asks next,
+    // and a world that ends without the next.
+    runner.ledger.declare(0, 1, 60).expect("declared");
+    runner.ledger.ask(0, 2, (30, Beside::Held)).expect("asked");
+    runner.ledger.ask(0, 3, (20, Beside::Apart)).expect("asked");
+    assert_eq!(runner.ledger.granted(&plenty), vec![1, 2, 3]);
+    let mut asked_apart = |ticket, mebibytes| {
+        let (ours, their) = UnixStream::pair().expect("a pair");
+        runner
+            .handled(Event::Asked {
+                ticket,
+                account: 0,
+                mebibytes,
+                beside: Beside::Apart,
+                declares: false,
+                answer: std::sync::Arc::new(ours),
+            })
+            .expect("asked");
+        runner.settled().expect("settled");
+        their
+    };
+    // 31 beside the 30 held for it never fits the 60: refused at once.
+    let at_once = asked_apart(4, 31);
+    // 20 fits once the world of 20 has ended: it waits.
+    let bounded = asked_apart(5, 20);
+    assert_eq!(runner.ledger.waiting(), vec![5], "the second waits");
+    runner.settled().expect("settled");
+    assert_eq!(runner.ledger.waiting(), vec![5], "still within its bound");
+    runner.running.get_mut(&0).expect("running").deadline = Duration::ZERO;
+    runner.settled().expect("settled");
+    assert_eq!(runner.ledger.waiting(), Vec::<u64>::new(), "taken away");
+    let said = |mut their: UnixStream| {
+        let mut answer = String::new();
+        their.read_to_string(&mut answer).expect("read");
+        answer
+    };
+    assert_eq!(
+        said(at_once),
+        "refused 31 MiB would wait within the 60 MiB its test declared for its machines, \
+         which hold 50 MiB of them, and what it waits for was asked beside it, not apart: that \
+         stands until it is up, so it never fits -- machines that stand at once are declared \
+         together\n"
+    );
+    assert_eq!(
+        said(bounded),
+        "refused 20 MiB waited within the 60 MiB its test declared for its machines, which hold \
+         50 MiB of them, as long as the test's deadline of 0 s: what it waits for, asked apart, \
+         did not end -- machines that stand at once are declared together\n"
+    );
+    runner.running.get_mut(&0).expect("running").started.kill();
+    its_end_handled(&mut runner);
+}
+
 /// Verifies: REQ-CI-641. Technique: state transition (the host's free
 /// memory below a request, then above it). Oracle: specification: the
 /// host's free memory is read at each decision, and a machine it cannot
