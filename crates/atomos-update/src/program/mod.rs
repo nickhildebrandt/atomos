@@ -49,7 +49,7 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::update;
 use atomos_journal::{Journal, Priority, Process, say};
-use atomos_ledger::anchor::{self, Asked};
+use atomos_ledger::anchor::Asked;
 use atomos_peer::peak::{self, Peak};
 use atomos_quantity_notation::{Memory, Notation, Rounding};
 use atomos_vault::administrator::Day;
@@ -958,7 +958,7 @@ fn trial_decided(machine: &Machine, by_a_failure: bool) -> Result<Option<&'stati
         crate::journal::restart_reasons_not_cleared(uncleared(&error));
         return Err(1);
     }
-    let esp = Esp::at(&machine.path(crate::machine::ESP));
+    let esp = Esp::at(&machine.esp());
     let passed = machine
         .floor_directory()
         .join(atomos_image::floor::HELD)
@@ -1130,7 +1130,7 @@ fn marked_good_unknown() -> &'static atomos_catalogue::Entry {
 /// ([`marked_good_judged`]): what [`marked_good`] ends with and says, and
 /// what [`floor_outstanding`] asks without saying it.
 fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
-    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    let esp = crate::esp::Esp::at(&machine.esp());
     marked_good_judged(
         machine
             .counted()
@@ -1398,7 +1398,7 @@ fn braked(
     if let Some(why) = sensing.unsensed.as_ref().filter(|_| warned) {
         crate::journal::brake_unsensed(&mut Process, Unsensed(why));
     }
-    let ledger = crate::ledger::read(&machine.path(crate::machine::ESP))
+    let ledger = crate::ledger::read(&machine.esp())
         .map_err(Unbraked::Unopened)?
         .map_err(Unbraked::Ledger)?;
     let declared = machine.declared().map_err(Unbraked::Undeclared)?;
@@ -1528,7 +1528,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
         );
         return 2;
     };
-    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    let esp = crate::esp::Esp::at(&machine.esp());
     let kept = esp
         .locked()
         .map_err(|error| atomos_error::said(&error))
@@ -1540,7 +1540,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
                 crate::journal::brake_unsensed(&mut Process, Unsensed(why));
             }
             let kept = crate::ledger::kept(
-                &machine.path(crate::machine::ESP),
+                &machine.esp(),
                 sensing.now,
                 days * atomos_brake::limits::Window::Day.milliseconds(),
             )
@@ -1593,7 +1593,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
 }
 
 /// `brake anchor`: the velocity brake's ledger anchor in the TPM kept as
-/// its ledger asks ([`anchor::asked`]) before each writer's pass, by the
+/// its ledger asks ([`atomos_ledger::anchor::asked`]) before each writer's pass, by the
 /// brake's clock unit -- what an earlier run left taken away first
 /// ([`crate::kept::anchor_taken_away`]); read, the record of the count it was begun at
 /// filled where a begin left it unwritten ([`Kept::anchor`]); begun or
@@ -1629,19 +1629,15 @@ fn brake_anchor(machine: &Machine, context: &Context) -> u8 {
         }
     };
     let kept = || -> Result<_, Unkept> {
-        let mut kept = Kept::open(context.tpm)?;
-        let read = kept.anchor()?;
-        let asked = anchor::asked(anchored, Some(read));
-        if asked == Asked::Nothing {
-            return Ok(read);
+        let (read, asked, now) = Kept::open(context.tpm)?.anchor_kept(anchored)?;
+        if asked != Asked::Nothing {
+            say(
+                Priority::Info,
+                &update::BRAKE_ANCHOR_KEPT,
+                format_args!("the ledger's anchor in the TPM, {read:?}, is kept as asked: {asked}"),
+            );
         }
-        kept.anchor_asked(asked)?;
-        say(
-            Priority::Info,
-            &update::BRAKE_ANCHOR_KEPT,
-            format_args!("the ledger's anchor in the TPM, {read:?}, is kept as asked: {asked}"),
-        );
-        kept.anchor()
+        Ok(now)
     };
     let read = kept();
     if let Err(error) = &read {
@@ -2593,7 +2589,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         // out of reach, or one whose owner another system set: `minimum
         // unread`, which the administrator is shown.
         let version = machine.version()?;
-        let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+        let esp = crate::esp::Esp::at(&machine.esp());
         let boot = if esp.on_trial(&version)? {
             crate::report::Boot::OnTrial
         } else {
@@ -2606,7 +2602,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         // -- nor where the ESP does not let it be read, which no report is
         // held back for: the writer refuses what follows none then, once
         // the ledger reads again and holds one, and is read again.
-        let published = crate::ledger::read(&machine.path(crate::machine::ESP))
+        let published = crate::ledger::read(&machine.esp())
             .ok()
             .and_then(Result::ok)
             .and_then(|ledger| crate::published::Published::last(&ledger));
