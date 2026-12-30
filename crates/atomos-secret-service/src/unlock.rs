@@ -90,7 +90,9 @@ pub enum Error {
 /// be lost.
 pub fn kept(directory: &Path) -> Result<Key, Error> {
     let path = directory.join(FILE);
-    match std::fs::File::open(&path) {
+    // Opened as a key's file is, held to being a regular file: a named pipe
+    // in its place is refused, never waited on by the session's start.
+    match atomos_syscall_process::file::regular(&path) {
         Ok(file) => read(file, path),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => made(path),
         Err(source) => Err(Error::File {
@@ -217,7 +219,7 @@ mod tests {
         assert_eq!(names(dir.path()), [FILE.to_owned()]);
     }
 
-    /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: fault injection -- a
+    /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: fault-injection -- a
     /// crash before each step of the key's write, both stagings, through
     /// the replacement's `fault-injection`. Oracle: the invariant -- the
     /// start ends at its error; the next start reads the key the first laid
@@ -363,5 +365,17 @@ mod tests {
             .expect_err("unread")
             .to_string();
         assert!(said.ends_with("a-file/key could not be read"), "{said}");
+        // A named pipe nobody writes in its place: refused at once, by its
+        // kind, never waited on (REQ-VAULT-249, fault-injection).
+        let piped = tempfile::tempdir().expect("a directory");
+        atomos_testkit::faults::placed(
+            atomos_testkit::faults::Placed::NamedPipe,
+            &piped.path().join(FILE),
+        );
+        let refused = atomos_error::said(&kept(piped.path()).expect_err("refused"));
+        assert!(
+            refused.contains("it is a named pipe, not a regular file"),
+            "{refused}"
+        );
     }
 }
