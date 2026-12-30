@@ -9525,7 +9525,9 @@ What follows from it:
 - **Golden files for everything a build generates**, blessed on purpose.
 - **Test time is measured** — per test, per run, with its trend — and held to
   budgets: the whole suite under an hour; the long run of each image at least
-  36 hours of the machine's own time on the virtual clock, in the release tier
+  36 hours of the machine's own time on the virtual clock, each image's run a
+  night of its own, which the effect stage of no tier runs
+  (`NIGHTS_OF_THEIR_OWN_TESTS`; the coordinator's ruling of 2026-12-29)
   (Q-266 as the owner widened it on 2026-12-20, M0.78), its legs given at
   most six hours of the host's -- a machine that ages more slowly fails --
   and its whole run, with its boots, rounds and disturbances, eight; each
