@@ -152,8 +152,9 @@ fn field(said: &str, name: &str) -> Option<u64> {
     })
 }
 
-/// `/proc/uptime`'s first field, in hundredths of a second.
-fn uptime(said: &str) -> Option<u64> {
+/// `/proc/uptime`'s first field, in hundredths of a second: the long
+/// run's legs read it too ([`crate::lived`]).
+pub(crate) fn uptime(said: &str) -> Option<u64> {
     let (whole, hundredths) = said.split_whitespace().next()?.split_once('.')?;
     if hundredths.len() != 2 {
         return None;
