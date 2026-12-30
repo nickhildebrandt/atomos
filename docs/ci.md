@@ -228,7 +228,7 @@ every package `ci/oracles/packages` names it holds pinned in the lock list
 names it cannot see (roadmap M0.462). The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts
 itself; the replay stage's one job builds the fuzz targets and replays
-their corpora (below); and beside the contract stage's script,
+their corpora, and the fuzz stage's fuzzes them (below); and beside the contract stage's script,
 `contract/cryptography` holds atomos-cryptography to be the one crate that
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
 for both workspaces, and in the release tier alone `contract/toolchain`
@@ -319,8 +319,8 @@ docbuild, effect and package build in cargo's target directory; affected,
 mechanism and the release tier's flakes the test programs in
 `target/tests`, stage 2's flakes in `target/flakes`, each of which the
 driver hands them as `CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`),
-replay (`fuzz/target`), fuzz (`fuzz/target-afl`) and mutation each in one of
-their own; the rest build nothing. The plan names every directory a stage
+replay (`fuzz/target`, where fuzz builds plain the targets that saved a
+crash), fuzz (`fuzz/target-afl`) and mutation each in one of their own; the rest build nothing. The plan names every directory a stage
 builds in. The release tier's coverage, which boots the machines of
 `ci/coverage-machines.tsv`, and the release tier's flakes stage, 42 rounds
 over every crate, each take the whole machine, as the acceptance tests do.
@@ -841,6 +841,21 @@ the finding says how many -- so that a loop every input drives it into costs
 the job one bound, not one an input. It is an ordinary regression test, never fuzzing: fuzzing is the
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
+
+The `fuzz` stage is the driver's own job too, `fuzz/campaign`
+(`atomos_ci::fuzzing`): every target the index holds built by cargo-afl
+into `fuzz/target-afl`, for the baseline's processor; each seed measured
+in that program by `ci/fuzz-seeds.py measure`, a seed that fails or is too
+slow a finding and its target not fuzzed; every other target run by AFL
+at once for the campaign (`ATOMOS_FUZZ_SECONDS`, two minutes where it is
+unset), without AFL's dry run, each with the timeout its seeds' measure
+derived and two and a half minutes past the campaign to start and stop;
+and each run judged by `ci/fuzz-seeds.py judge`: how AFL ended and what it
+saved as a crash, each crash replayed outside AFL's fork server by the
+program AFL ran and by the plain build, built into `fuzz/target` for the
+targets that saved one, so that a crash of the fork server alone is said
+as the harness's, not the input's. What the helper names is a finding, and a helper that
+fails naming nothing is one; its own breakers are a test of the driver's.
 
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
