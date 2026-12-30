@@ -91,7 +91,7 @@ fn planned_from(
             common::nothing_to_read,
             atomos_modulekit::sources::Sources::new,
         );
-    let asked = atomos_engine::plan::Answers::of(
+    let asked = common::answers(
         config,
         &registry,
         &atomos_modulekit::material::Generated::default(),

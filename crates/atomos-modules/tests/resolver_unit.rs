@@ -107,7 +107,7 @@ fn the_router_s_image_carries_one_unit_of_unbound_s_its_own() -> ExitCode {
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
         (
-            &config,
+            &config.clone().into(),
             &registry,
             &atomos_modulekit::sources::Sources::new("."),
         ),

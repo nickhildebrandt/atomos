@@ -487,13 +487,15 @@ fn each_built_then_tested<T: Send>(
 
 /// What `atomos build` tests each machine it built by, for `--test`
 /// (Q-185): where it built, what it was asked for, the recording, what is
-/// left out, and how a passphrase is asked.
+/// left out, how a passphrase is asked, and the command's one store of the
+/// firewall's proofs.
 struct Testing<'a> {
     asked: &'a Where<'a>,
     wanted: Wanted,
     recording: Option<&'a testing::record::Recording>,
     left_out: &'a [crate::command_line::arguments::LeftOut],
     asking: &'a vault::Asking,
+    proofs: &'a atomos_modulekit::proofs::Kept,
     output: &'a Output,
 }
 
@@ -521,6 +523,7 @@ impl Testing<'_> {
             recording,
             left_out,
             asking,
+            proofs,
             output,
         } = *self;
         // The keys directory the build kept its material in, beside the
@@ -546,6 +549,7 @@ impl Testing<'_> {
                     root: Some(&root),
                     project_keys: Some(&place.shared_keys()),
                     asking,
+                    proofs,
                     breaking: !left_out
                         .contains(&crate::command_line::arguments::LeftOut::Breaking),
                     left_out,
@@ -638,6 +642,9 @@ fn tested(
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     let recording = testing::recording(report, *coverage)?;
     let project_keys = testing::image_s_project_keys(keys.as_ref());
+    // One store of the proofs of the firewall's rulesets for the command,
+    // for every machine it builds (D-20261230-0330).
+    let proofs = atomos_modulekit::proofs::Kept::new();
     let asked = testing::Asked {
         memory: *memory,
         preview: testing::Preview::of(arguments),
@@ -651,6 +658,7 @@ fn tested(
         // (`testing::Built::tested`).
         project_keys: project_keys.as_deref(),
         asking,
+        proofs: &proofs,
         breaking,
         left_out: leave_out,
         unbroken,
@@ -990,6 +998,9 @@ fn built(
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
     let asking = vault::Asking::new(yes);
+    // One store of the proofs of the firewall's rulesets for the command,
+    // for every machine it builds (D-20261230-0330).
+    let proofs = atomos_modulekit::proofs::Kept::new();
     // What the project derives, made before the first machine is
     // built: none is built before the root it trusts is there.
     if places.len() > 1 {
@@ -1030,6 +1041,7 @@ fn built(
                 recording: recording.as_ref(),
                 left_out: leave_out,
                 asking: &asking,
+                proofs: &proofs,
                 output,
             };
             // Every machine built first, at once, each by its own settings;
@@ -1043,7 +1055,7 @@ fn built(
                         (&asked, command),
                         inputs,
                         wanted,
-                        (output, &asking),
+                        (output, &asking, &proofs),
                         (build::Afterwards::Told, Some(seat)),
                     )
                 },
@@ -1297,6 +1309,7 @@ mod tests {
     fn a_machine_built_for_what_ships_is_tested_by_nothing_but_its_warnings() {
         let asked = super::Where::default();
         let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let output = atomos_output::Output::new(false);
         let testing = super::Testing {
             asked: &asked,
@@ -1304,6 +1317,7 @@ mod tests {
             recording: None,
             left_out: &[],
             asking: &asking,
+            proofs: &proofs,
             output: &output,
         };
         let made = crate::build::Made {

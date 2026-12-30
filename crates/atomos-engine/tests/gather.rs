@@ -47,7 +47,7 @@ fn gathered_of(
     registry: &Registry,
     sources: &Sources,
 ) -> Result<plan::Auxiliary, plan::Error> {
-    plan::Answers::of(config, registry, &Generated::unknown())?.gather(sources)
+    common::answers(config, registry, &Generated::unknown())?.gather(sources)
 }
 
 /// The digest gathered for one need, from one directory.

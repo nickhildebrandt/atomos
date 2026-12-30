@@ -440,15 +440,22 @@ pub fn repeats(claims: &[Expectation]) -> Vec<Repeated> {
         .collect()
 }
 
-/// What `config`'s own tests leave, from one derivation of its claims: what
-/// `validate` and `build` say among the findings of the configuration --
-/// the information that a test repeats a derived claim
+/// What `config`'s own tests leave, read off its one derivation of its
+/// claims: what `validate` and `build` say among the findings of the
+/// configuration -- the information that a test repeats a derived claim
 /// (`test-repeats-a-claim`), and each application of the project's own no
 /// test of the machine's asks, where the risk analysis rates the machine
 /// elevated or above (`application-without-tests`).
+///
+/// Nothing, and no claim derived, for a machine with no test of its own
+/// and no service: a claim repeated is a test's, written in `tests:` or
+/// `asks:`, and an application untested is a service's.
 #[must_use]
-pub fn findings(config: &Config) -> Vec<Warning> {
-    let coverage = covered(config, &crate::expectations::derive(config));
+pub fn findings(config: &crate::expectations::Claimed) -> Vec<Warning> {
+    if config.tests.is_empty() && config.asks.is_empty() && config.services.is_empty() {
+        return Vec::new();
+    }
+    let coverage = covered(config, config.claims());
     let mut found = repeated(config, &coverage.repeated);
     found.extend(untested(config, &coverage, &crate::risk::assess(config)));
     found

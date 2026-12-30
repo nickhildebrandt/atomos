@@ -9,6 +9,7 @@
 
 use anyhow::{Context as _, Error};
 use atomos_modulekit::module::{Module, ModuleId};
+use atomos_modulekit::proofs::Kept;
 use atomos_modulekit::registry::{Registry, Unmet};
 use atomos_output::{Output, Summary};
 
@@ -29,12 +30,18 @@ use atomos_output::{Output, Summary};
 /// Answers every need no machine meets
 /// ([`atomos_modulekit::registry::Unmet`]), apart from what kept the
 /// project from being judged: a caller refuses the first at once, and may
-/// let a machine's own reading say the second.
+/// let a machine's own reading say the second. The proofs of the
+/// firewall's rulesets made here are kept in `proofs`, the command's, for
+/// its plans of the machines as bound wherever a ruleset and all it is
+/// proved with are the same (D-20261230-0330).
 ///
 /// # Errors
 ///
 /// A machine of the project that does not read or whose modules refuse it.
-pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), Unmet>, Error> {
+pub(crate) fn needs_met(
+    places: &[crate::reading::Place],
+    proofs: &Kept,
+) -> Result<Result<(), Unmet>, Error> {
     let Some(crate::reading::Place::Machine { project, .. }) = places.first() else {
         return Ok(Ok(()));
     };
@@ -50,7 +57,7 @@ pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), U
     met_of(
         &|| atomos_modules::registry().context("building the module registry"),
         project,
-        &alone,
+        (&alone, proofs),
     )
 }
 
@@ -61,11 +68,13 @@ pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), U
 /// of every machine assembled with each of `alone`
 /// ([`crate::reading::Resolution::beside`]) -- the first unmet, and where
 /// another machine's file is refused, which may meet it, a refusal naming
-/// that file before its refusals, as a fact the machine is told of it.
+/// that file before its refusals, as a fact the machine is told of it. The
+/// proofs of the firewall's rulesets made are kept in `proofs`, the
+/// command's.
 fn met_of(
     registry: &dyn Fn() -> Result<Registry, Error>,
     resolution: &crate::reading::Resolution,
-    alone: &[&str],
+    (alone, proofs): (&[&str], &Kept),
 ) -> Result<Result<(), Unmet>, Error> {
     let mut beside = Vec::with_capacity(alone.len());
     for name in alone {
@@ -79,11 +88,11 @@ fn met_of(
     if beside.is_empty() {
         // Judged once for the command: every build of one of its machines
         // asks.
-        return resolution.met(|machines| met(&registry()?, machines));
+        return resolution.met(|machines| met(&registry()?, machines, proofs));
     }
     let registry = registry()?;
     for crate::reading::Beside { machines, refused } in beside {
-        let Err(unmet) = met(&registry, &machines)? else {
+        let Err(unmet) = met(&registry, &machines, proofs)? else {
             continue;
         };
         let mut refusals = refused.into_iter();
@@ -105,20 +114,26 @@ fn met_of(
 }
 
 /// [`needs_met`] over `machines`, each read and assembled: each asked of
-/// every module once, as its project assembles it. Never of a machine as a
-/// command binds it -- the trust module has work only where a root is bound
-/// (REQ-BUILD-770) -- and never served for a plan, which is of a machine as
-/// bound: the two configurations are asked apart.
+/// every module once, as its project assembles it, with its claims as it
+/// is assembled -- the one derivation of them the command's every reader of
+/// the machine as read reads ([`crate::reading::Machine`]). Never of a
+/// machine as a command binds it -- the trust module has work only where a
+/// root is bound (REQ-BUILD-770) -- and never served for a plan, which is of
+/// a machine as bound: the two configurations are asked apart, and only
+/// what is kept by its whole key, the firewall's proof, is the same for
+/// both.
 fn met(
     registry: &Registry,
     machines: &[crate::reading::Machine],
+    proofs: &Kept,
 ) -> Result<Result<(), Unmet>, Error> {
     // As validating plans: against no material, which no module's choice of
     // whether it has work depends on.
     let generated = atomos_modulekit::material::Generated::unknown();
     let mut modules = Vec::with_capacity(machines.len());
     for crate::reading::Machine { name, config, .. } in machines {
-        let instances = atomos_engine::plan::Answers::of(config, registry, &generated)
+        let asking = atomos_modulekit::module::Asking::new(config, proofs);
+        let instances = atomos_engine::plan::Answers::of(&asking, registry, &generated)
             .with_context(|| format!("{name}: working out the machine's modules"))?
             .modules(registry);
         modules.push((name.as_str(), instances));
@@ -232,6 +247,7 @@ mod tests {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+    use atomos_modulekit::proofs::Kept;
     use atomos_modulekit::registry::Registry;
     use atomos_modulekit::step::Step;
     use atomos_output::Summary;
@@ -416,7 +432,7 @@ mod tests {
         )
         .expect("a registry");
         // The dashboard on `viewer`, its store on `storage`: met.
-        met(&registry, machines)
+        met(&registry, machines, &Kept::new())
             .expect("every machine planned")
             .expect("met by storage");
         // With no machine planning the store: refused, naming where.
@@ -428,7 +444,7 @@ mod tests {
             |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("a registry");
-        let refused = met(&nowhere, machines)
+        let refused = met(&nowhere, machines, &Kept::new())
             .expect("every machine planned")
             .expect_err("met by nobody");
         assert_eq!(
@@ -452,23 +468,27 @@ mod tests {
             .expect("a directory of the test's own");
         let file = project(at.path());
         let viewer = crate::reading::machine_of(&file, "viewer");
-        needs_met(std::slice::from_ref(&viewer))
+        needs_met(std::slice::from_ref(&viewer), &Kept::new())
             .expect("every machine reads")
             .expect("nothing unmet");
         std::fs::write(at.path().join("storage.atomos.yaml"), "networks: [\n")
             .expect("a machine that does not read");
         // Read anew, as the next command reads it.
         let viewer = crate::reading::machine_of(&file, "viewer");
-        let refused = needs_met(std::slice::from_ref(&viewer)).expect_err("storage is read");
+        let refused =
+            needs_met(std::slice::from_ref(&viewer), &Kept::new()).expect_err("storage is read");
         assert!(
             atomos_error::said(refused.as_ref()).contains("storage.atomos.yaml"),
             "{}",
             atomos_error::said(refused.as_ref())
         );
         // An image is no project's, and meets everything.
-        needs_met(&[crate::reading::Place::File(at.path().join("image.efi"))])
-            .expect("no project")
-            .expect("nothing to meet");
+        needs_met(
+            &[crate::reading::Place::File(at.path().join("image.efi"))],
+            &Kept::new(),
+        )
+        .expect("no project")
+        .expect("nothing to meet");
     }
 
     /// Verifies: REQ-CONFIG-377, REQ-CONFIG-712. Technique: partition. Oracle: specification.
@@ -497,7 +517,7 @@ mod tests {
         };
         let unmet = |store: &'static str, asked: &str| {
             let resolution = crate::reading::resolution(&file).expect("the project reads");
-            met_of(&|| planned(store), &resolution, &[asked])
+            met_of(&|| planned(store), &resolution, (&[asked], &Kept::new()))
                 .expect("every machine planned")
                 .map_err(|unmet| atomos_error::said(&unmet))
         };
@@ -514,9 +534,13 @@ mod tests {
         let text = std::fs::read_to_string(&storage).expect("the storage");
         std::fs::write(&storage, format!("{text}colour: blue\n")).expect("refused");
         let resolution = crate::reading::resolution(&file).expect("the project reads");
-        let stopped = met_of(&|| planned("storage"), &resolution, &["viewer"])
-            .map(|_| ())
-            .expect_err("only storage meets it");
+        let stopped = met_of(
+            &|| planned("storage"),
+            &resolution,
+            (&["viewer"], &Kept::new()),
+        )
+        .map(|_| ())
+        .expect_err("only storage meets it");
         let why = atomos_error::said(stopped.as_ref());
         assert!(why.starts_with("dashboard on viewer needs store"), "{why}");
         assert!(
@@ -553,7 +577,7 @@ mod tests {
             |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("a registry");
-        let refused = met(&registry, machines).expect_err("storage refused");
+        let refused = met(&registry, machines, &Kept::new()).expect_err("storage refused");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
             "storage: working out the machine's modules: planning: store: no store here"

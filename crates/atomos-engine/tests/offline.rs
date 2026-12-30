@@ -21,6 +21,7 @@ use std::sync::Mutex;
 
 use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
+use atomos_config::expectations::Claimed;
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::manifest::Variable;
@@ -553,7 +554,7 @@ fn built_beside(
     asked: Building,
     beside: Option<atomos_engine::run::Beside<'_>>,
 ) -> Outcome {
-    let config = common::on(asked.project, asked.machine);
+    let config = Claimed::new(common::on(asked.project, asked.machine));
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     // What the test's own modules come after: the installs, where there are.
     let after: &'static [&'static str] = if asked.names.is_some() {
@@ -587,8 +588,7 @@ fn built_beside(
         &material::Given::new(),
     )
     .expect("nothing to make");
-    let prepared = build::prepare(&config, &registry, &sources, material)
-        .expect("a plan")
+    let prepared = common::prepared(&config, &registry, &sources, material)
         .locked(Some(Locking {
             lock: asked.lock,
             image: "gw".to_owned(),

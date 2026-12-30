@@ -54,7 +54,7 @@ fn show(arguments: &DocShowArguments, output: &Output) -> Result<(), Error> {
     let machines = route.run(assembled, || project.machines())?;
     let bills = route.run(billed, || read_bills(bills))?;
     let document = route.run(collected, || {
-        let machines: Vec<(String, atomos_config::schema::Config)> = machines
+        let machines: Vec<(String, atomos_config::expectations::Claimed)> = machines
             .iter()
             .map(|machine| (machine.name.clone(), machine.config.clone()))
             .collect();

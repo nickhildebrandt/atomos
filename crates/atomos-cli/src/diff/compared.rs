@@ -228,20 +228,22 @@ pub(crate) struct Image {
 
 impl Image {
     /// What the configuration `config` in `file`, planned as `plan`,
-    /// raising `findings`, makes of its machine's image.
+    /// raising `findings`, makes of its machine's image: its claims read
+    /// from their one derivation, which the plan and the findings read.
     pub(crate) fn of(
         file: &str,
-        config: &atomos_config::schema::Config,
+        config: &atomos_config::expectations::Claimed,
         plan: &atomos_engine::plan::Plan,
         findings: &[atomos_config::warnings::Said],
     ) -> Self {
-        let claims: Vec<Claim> = atomos_config::expectations::derive(config)
-            .into_iter()
+        let claims: Vec<Claim> = config
+            .claims()
+            .iter()
             .map(|claim| Claim {
                 from: Written::of(&claim.origin),
-                id: claim.id,
+                id: claim.id.clone(),
                 level: claim.level,
-                check: claim.check,
+                check: claim.check.clone(),
             })
             .collect();
         Self {

@@ -92,7 +92,7 @@ fn the_plain_package_brings_programs_and_no_service() -> ExitCode {
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
         (
-            &config,
+            &config.clone().into(),
             &registry,
             &atomos_modulekit::sources::Sources::new("."),
         ),

@@ -206,7 +206,7 @@ fn machine(arguments: &ScanArguments, output: &Output) -> Result<Option<Machine>
     let (display, read) = crate::reading::checked(&place, &route, &reading)?;
     Ok(Some(Machine {
         display,
-        config: read.config,
+        config: read.config.into_config(),
         file: place.file().to_path_buf(),
     }))
 }

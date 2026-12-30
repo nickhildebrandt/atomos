@@ -611,7 +611,8 @@ mod tests {
         let path = at.join("image.efi");
         let carried = wired("", "", Vec::new());
         let asking = crate::vault::Asking::new(true);
-        let asked = asked_plainly(&asking);
+        let proofs = atomos_modulekit::proofs::Kept::new();
+        let asked = asked_plainly(&asking, &proofs);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
         let stood = super::super::handing::Stood {
@@ -704,12 +705,13 @@ mod tests {
         // No vault opens at boot, and nothing takes updates: nothing read,
         // not even where nothing is.
         let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let asked = super::super::Asked {
             building: crate::program::Where {
                 programs: crate::shipped::Directory::named(elsewhere),
                 ..crate::program::Where::default()
             },
-            ..asked_plainly(&asking)
+            ..asked_plainly(&asking, &proofs)
         };
         assert!(
             super::stand_in(&asked, (None, &plain))
@@ -726,7 +728,7 @@ mod tests {
                 programs: crate::shipped::Directory::named(at.path()),
                 ..crate::program::Where::default()
             },
-            ..asked_plainly(&asking)
+            ..asked_plainly(&asking, &proofs)
         };
         for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
             assert_eq!(
@@ -790,7 +792,8 @@ mod tests {
         let path = at.join("image.efi");
         let carried = wired("", "", Vec::new());
         let asking = crate::vault::Asking::new(true);
-        let asked = asked_plainly(&asking);
+        let proofs = atomos_modulekit::proofs::Kept::new();
+        let asked = asked_plainly(&asking, &proofs);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
         let stood = super::super::handing::Stood {
@@ -851,9 +854,10 @@ mod tests {
     #[test]
     fn a_test_asked_plainly_leaves_out_nothing_and_breaks_every_claim() {
         let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let carried = wired("", "base:hostname\tgw\n", Vec::new());
         let ((left, left_ids), unbroken) =
-            super::chosen(&asked_plainly(&asking), &carried, "gw.efi").expect("chosen");
+            super::chosen(&asked_plainly(&asking, &proofs), &carried, "gw.efi").expect("chosen");
         assert!(left.is_empty() && unbroken.is_empty());
         assert_eq!(left_ids, "");
     }
@@ -863,18 +867,19 @@ mod tests {
         // Q-239: the breaking run as asked -- but for an image a test was
         // made from already, which cannot be made into one that breaks.
         let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let output = atomos_output::Output::new(false);
         let shipped = wired("", "", Vec::new());
         let fitted = super::super::Carried {
             fitted: true,
             ..wired("", "", Vec::new())
         };
-        let asked = asked_plainly(&asking);
+        let asked = asked_plainly(&asking, &proofs);
         assert!(super::breaks(&asked, &shipped, "gw.efi", &output));
         assert!(!super::breaks(&asked, &fitted, "gw.efi", &output));
         let unbroken = super::super::Asked {
             breaking: false,
-            ..asked_plainly(&asking)
+            ..asked_plainly(&asking, &proofs)
         };
         assert!(!super::breaks(&unbroken, &shipped, "gw.efi", &output));
     }
@@ -1252,7 +1257,8 @@ mod tests {
     #[test]
     fn a_test_of_an_end_of_a_link_alone_fails_before_anything_of_its_run_is_made() {
         let asking = crate::vault::Asking::new(true);
-        let asked = asked_plainly(&asking);
+        let proofs = atomos_modulekit::proofs::Kept::new();
+        let asked = asked_plainly(&asking, &proofs);
         let output = Output::new(false);
         let run = tempfile::tempdir().expect("a directory of the test's own");
         let end = wired(
@@ -1323,12 +1329,13 @@ mod tests {
         // each, what is left unbroken kept by the run alone.
         use crate::command_line::arguments::{LeftOut, Unbroken};
         let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let left_out = [LeftOut::Claims("base:hostname".to_owned())];
         let unbroken = [Unbroken("time:".to_owned())];
         let asked = super::super::Asked {
             left_out: &left_out,
             unbroken: &unbroken,
-            ..asked_plainly(&asking)
+            ..asked_plainly(&asking, &proofs)
         };
         let carried = wired(
             "",
@@ -1360,11 +1367,12 @@ mod tests {
         // be left: refused, with the image's name before the reason.
         use crate::command_line::arguments::{LeftOut, Unbroken};
         let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let carried = wired("", "base:hostname\tgw\n", Vec::new());
         let mistyped = [LeftOut::Claims("base:hostnme".to_owned())];
         let leaving = super::super::Asked {
             left_out: &mistyped,
-            ..asked_plainly(&asking)
+            ..asked_plainly(&asking, &proofs)
         };
         assert_eq!(
             atomos_error::said(
@@ -1378,7 +1386,7 @@ mod tests {
         let unbroken = [Unbroken("net:".to_owned())];
         let keeping = super::super::Asked {
             unbroken: &unbroken,
-            ..asked_plainly(&asking)
+            ..asked_plainly(&asking, &proofs)
         };
         assert_eq!(
             atomos_error::said(

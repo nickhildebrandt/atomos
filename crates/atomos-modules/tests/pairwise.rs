@@ -74,10 +74,13 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
             ));
         }
     };
+    let config = atomos_config::expectations::Claimed::new(config);
     let registry = atomos_modules::registry().map_err(|error| atomos_error::said(&error))?;
     let sources = common::nothing_to_read();
     let nothing = atomos_modulekit::material::Generated::default();
-    let (asked, auxiliary) = atomos_engine::plan::Answers::of(&config, &registry, &nothing)
+    let proofs = atomos_modulekit::proofs::Kept::new();
+    let asking = atomos_modulekit::module::Asking::new(&config, &proofs);
+    let (asked, auxiliary) = atomos_engine::plan::Answers::of(&asking, &registry, &nothing)
         .and_then(|asked| asked.gather(&sources).map(|auxiliary| (asked, auxiliary)))
         .map_err(|error| format!("what the steps read: {}", atomos_error::said(&error)))?;
     let plan = asked

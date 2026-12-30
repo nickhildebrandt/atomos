@@ -128,7 +128,7 @@ fn machine(
     Ok(Some((
         project.file().to_owned(),
         name.clone(),
-        project.alone(name, output)?.machine.config,
+        project.alone(name, output)?.machine.config.into_config(),
     )))
 }
 

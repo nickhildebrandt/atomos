@@ -95,7 +95,7 @@ pub(crate) fn acknowledging(
     subject: Option<&str>,
     because: &str,
 ) -> String {
-    let raised = atomos_config::warnings::of_the_configuration(config)
+    let raised = atomos_config::warnings::of_the_configuration(&config.clone().into())
         .into_iter()
         .find(|warning| warning.id() == id && warning.subject.as_deref() == subject)
         .unwrap_or_else(|| panic!("{id} of {subject:?} raised"));
@@ -105,7 +105,7 @@ pub(crate) fn acknowledging(
 
 /// The findings `validate` holds `config` to, by identifier.
 pub(crate) fn raised(config: &atomos_config::schema::Config) -> Vec<&'static str> {
-    atomos_config::warnings::of_the_configuration(config)
+    atomos_config::warnings::of_the_configuration(&config.clone().into())
         .iter()
         .map(atomos_config::warnings::Warning::id)
         .collect()

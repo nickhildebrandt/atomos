@@ -31,10 +31,15 @@ pub(crate) mod tar;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use atomos_config::expectations::Claimed;
 use atomos_config::schema::Config;
+use atomos_engine::material::Material;
 use atomos_engine::store::Cache;
-use atomos_modulekit::module::Module;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Asking, Module};
+use atomos_modulekit::proofs::Kept;
 use atomos_modulekit::registry::{Derived, Registry};
+use atomos_modulekit::sources::Sources;
 use atomos_test_harness::{Failed, Trial};
 
 /// The db key every build of a test here signs with (Q-405): a key of a test
@@ -131,6 +136,32 @@ pub(crate) fn config(source: &str) -> Config {
 /// name and its one machine, `gw`.
 pub(crate) fn on(blocks: &str, source: &str) -> Config {
     atomos_config::recommended::on(blocks, source).expect("the machine assembles")
+}
+
+/// What `registry`'s modules answer `config`
+/// ([`atomos_engine::plan::Answers`]), asked as a command of its own asks:
+/// its claims derived of it once, no proof of its ruleset made before.
+pub(crate) fn answers(
+    config: &Config,
+    registry: &Registry,
+    generated: &Generated,
+) -> Result<atomos_engine::plan::Answers, atomos_engine::plan::Error> {
+    let (claimed, proofs) = (Claimed::new(config.clone()), Kept::new());
+    atomos_engine::plan::Answers::of(&Asking::new(&claimed, &proofs), registry, generated)
+}
+
+/// `config` prepared for its build ([`atomos_engine::build::prepare`]) of
+/// `registry`'s modules, `sources` and `material`, as a command of its own
+/// prepares it; a test that has it refused fails there, with why.
+pub(crate) fn prepared(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+    material: Material,
+) -> atomos_engine::build::Prepared {
+    let (claimed, proofs) = (Claimed::new(config.clone()), Kept::new());
+    atomos_engine::build::prepare(&Asking::new(&claimed, &proofs), registry, sources, material)
+        .unwrap_or_else(|error| panic!("prepared: {}", atomos_error::said(&error)))
 }
 
 /// A registry of the modules given, those `installing` names taken to

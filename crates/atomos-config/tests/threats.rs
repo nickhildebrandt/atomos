@@ -1122,7 +1122,7 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(atomos_config::threats::left_out(&config), [Feed::Feodo]);
     let Err(Error::Unacknowledged(refused)) =
-        atomos_config::warnings::acknowledged("gw.atomos.yaml", &config)
+        atomos_config::warnings::acknowledged("gw.atomos.yaml", &config.clone().into())
     else {
         panic!("refused until it is acknowledged");
     };
@@ -1142,7 +1142,7 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = atomos_config::warnings::said(
         &config,
-        atomos_config::warnings::of_the_configuration(&config),
+        atomos_config::warnings::of_the_configuration(&config.clone().into()),
         None,
     );
     assert!(

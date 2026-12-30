@@ -25,9 +25,8 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
-use atomos_config::expectations::{self, Breaker, Guarded, Level};
+use atomos_config::expectations::{Breaker, Claimed, Guarded, Level};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
-use atomos_config::schema::Config;
 use atomos_doc_model::{
     Answer, Applicability, Claim, Contact, Control, Count, Design, Document, EmergencyContacts,
     Factor, Finding, Language, List, Listing, Machine, MachineClaims, MachineRisk, Part, Parts,
@@ -40,8 +39,9 @@ use atomos_json::canonical::Integer;
 pub(crate) struct Sources<'a> {
     /// The project's file, read.
     pub(crate) project: &'a Project,
-    /// Every machine of it, by its name, assembled.
-    pub(crate) machines: &'a [(String, Config)],
+    /// Every machine of it, by its name, assembled, with its claims as it
+    /// is assembled: derived once, for its findings and its claims alike.
+    pub(crate) machines: &'a [(String, Claimed)],
     /// The bills of materials named.
     pub(crate) bills: &'a [Bill],
 }
@@ -185,7 +185,7 @@ fn instances(instances: Instances) -> atomos_doc_model::Instances {
 /// Chapter 25: the project's scale, and each machine's level, the factors
 /// it is made of and the findings its configuration raises, with the
 /// configuration's answer to each (ANA, decision 0154).
-fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Result<Part, Error> {
+fn risk_analysis(machines: &[(String, Claimed)], administrators: &[&str]) -> Result<Part, Error> {
     let Some((_, first)) = machines.first() else {
         bail!("the project has no machine to analyse");
     };
@@ -207,7 +207,7 @@ fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Resu
 /// One machine's risk analysis.
 fn machine_risk(
     name: &str,
-    config: &Config,
+    config: &Claimed,
     administrators: &[&str],
 ) -> Result<MachineRisk, Error> {
     let assessment = atomos_config::risk::assess(config);
@@ -338,7 +338,7 @@ fn tier(tier: atomos_config::risk::Tier) -> Tier {
 /// none where none is.
 fn software_inventory(
     bills: &[Bill],
-    machines: &[(String, Config)],
+    machines: &[(String, Claimed)],
 ) -> Result<Option<Part>, Error> {
     let mut by_machine = BTreeMap::new();
     for bill in bills {
@@ -382,7 +382,7 @@ fn inventoried(name: &str, bill: &Bill) -> Result<atomos_doc_model::Bill, Error>
 /// Chapter 30: every claim the build carries into each machine's test
 /// image, and how it is broken (TST); not applicable where no machine has
 /// a claim.
-fn test_evidence(machines: &[(String, Config)]) -> Result<Part, Error> {
+fn test_evidence(machines: &[(String, Claimed)]) -> Result<Part, Error> {
     let mut collected = Vec::new();
     for (name, config) in machines {
         let accounts: Vec<&str> = config
@@ -391,7 +391,7 @@ fn test_evidence(machines: &[(String, Config)]) -> Result<Part, Error> {
             .map(|user| user.name.value.as_str())
             .collect();
         let mut claims = Vec::new();
-        for expectation in expectations::derive(config) {
+        for expectation in config.claims() {
             let id = pseudonymous(&expectation.id, &accounts);
             claims.push(Claim {
                 id: text(&id, "a claim's identifier")?,

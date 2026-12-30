@@ -501,7 +501,7 @@ fn delivered(config: Option<&Path>, output: &Output) -> Result<Delivered, Error>
             return Ok(Delivered::Virtual(Box::new(Installed {
                 place: place.clone(),
                 name: name.clone(),
-                config: asked.machine.config,
+                config: asked.machine.config.into_config(),
             })));
         }
     }
@@ -514,7 +514,7 @@ fn delivered(config: Option<&Path>, output: &Output) -> Result<Delivered, Error>
         .map(|(place, machine)| Installed {
             place,
             name: machine.name.clone(),
-            config: machine.config.clone(),
+            config: atomos_config::schema::Config::clone(&machine.config),
         })
         .collect();
     machines.retain(|machine| machine.config.target.value != Target::Vm);

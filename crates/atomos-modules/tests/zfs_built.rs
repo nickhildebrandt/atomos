@@ -111,7 +111,7 @@ fn built(at: &Path, downloads: &Path, signer: &Signer, lock: Lock) -> Assembled 
         mode: Mode::Kept,
     };
     build::assemble_locked(
-        (&config, &registry, &Sources::new(".")),
+        (&config.clone().into(), &registry, &Sources::new(".")),
         (&sandbox, signer),
         &cache,
         (&atomos_engine::material::Given::new(), Some(locking)),
