@@ -465,6 +465,11 @@ together: neither may appear without the other.
 
 ### Professional operation: KubeVirt on the container host
 
+> **Amended 2026-12-30** (the coordinator, D-20261230-1710): CDI is not
+> installed, since no row uses it; of the exceptions below, KubeVirt's
+> namespace alone is excepted, by its operator's identity, and CDI's
+> controller is added to no policy's requesters.
+
 The owner's rule with the grant, 2026-12-21, in essence: k3s runs as it is
 properly meant to run, and professional operation comes first; hardening
 and extensions are welcome where they never get in its way. KubeVirt with
