@@ -99,6 +99,25 @@ peer's and never trusted. The other outside formats the workspace's
 digests follow are named as the rest: `Standard::AwsSignatureV4`,
 `SignatureFormat::Ecdsa` (a TPM key's curve) and `Shared::K3sJoinToken`.
 
+**Amended 2026-12-29** (the coordinator's ruling on the review of block
+lockclosure, roadmap M0.641, finding 1; decisions-r11 R11-9): the CI's
+driver reads cargo's graph on this engine too. `atomos-graph` depends on
+`thiserror` alone and does no I/O, a leaf in decision 0200's sense, and
+joins the driver's leaves by 0200's amendment of the same day. The
+driver's walks over cargo's edges -- what a crate's test build is built
+from and what its library ships, as cargo builds them, the reverse of it,
+and the members two resolved graphs differ for -- are `Graph::closure`
+over the relations an edge is read as: one cargo declares under a normal
+section or a build script's `Requires(Hard)`, the crate does not build
+without it; one under development alone `Requires(Soft)`, the crate
+builds without it and its tests do not (`atomos_ci::deps::closure`). The
+affected selection, the judging of a red against its base and what only a
+test may build in read them there, and no closure of cargo's graph is
+written in the driver. What a program links into its bytes -- its normal
+edges alone, no build script's or procedural macro's, for its licences
+and its sanitizers' bindings -- is another relation, read where it is
+asked.
+
 ## Context
 
 atomos reads many graphs, and each was a walk written for its place. On
@@ -225,7 +244,9 @@ modes changed the order from run to run, which a plan signed by its digest
 
 - A new graph in atomos is built with `atomos_graph::Builder` and read by
   its analyses; a sort, a cycle report or a closure written for one place
-  is a finding (research rows DM-b ff.).
+  is a finding (research rows DM-b ff.); the CI's driver among them,
+  whose cargo graph is built on it since `atomos-graph` is among the
+  driver's leaves (amended 2026-12-29).
 - What remains of the research's engine row is its own: the canonical
   form, its digest and reader with a fuzz target (M3.108), and list
   scheduling with the critical-path bound (M3.109). The other places --
