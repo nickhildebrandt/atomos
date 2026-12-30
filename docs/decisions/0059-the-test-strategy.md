@@ -19,12 +19,11 @@ by [decision 0259](0259-the-test-strategy-requirements-traced-designed-judged.md
 (its section 13): what each test must establish and how deep each part is
 tested are added to these stages; sanitizer runs and bounded proofs would
 join fuzzing and mutation outside them, on the owner's answer ·
-**amended 2026-12-23** by voice (Nick, 08:03, D-20261223-0803): mutation
-testing runs on a block's own diff in stage 2 for critical code, and across
-all of atomos, everywhere, toward 100 % -- fuzzing stays on the server,
-and what the sections below still say of mutation is brought into line by
-the block mutationeverywhere · **amended
-2026-12-23** by voice (Nick, 02:29 and 06:52, D-20261223-0229,
+**amended 2026-12-23** by voice (D-20261223-0803; roadmap M0.220): mutation
+runs on a block's own diff in stage 2 for the core, over the whole core in
+stage 3, and across every crate of atomos continuously, toward 100 % --
+no longer "on the server alone" (section "Fuzzing and mutation" below) ·
+**amended 2026-12-23** by voice (Nick, 02:29 and 06:52, D-20261223-0229,
 D-20261223-0652-2): the release key is a file whose security the owner
 looks after, and it signs every version, fix or large, by itself once all
 tests and analyses are green -- no hardware token, no security module, no
@@ -167,8 +166,14 @@ after *Roles*); the development machine still boots no virtual machine.
   atomos, every command output a page shows run again;
 - every input fuzzing ever found to crash, replayed as an ordinary
   regression test -- a fixed test, not fuzzing.
+- **the mutants of the core's lines the block changed** (amended
+  2026-12-23, below): every mutant cargo-mutants makes of a line of
+  `ci/core-paths.tsv` the block changed since its base, each given its
+  crate's own tests; one that survives fails the block, named by its file,
+  line, column and change.
 
-No virtual machines, no fuzzing, no mutation. Commits on a feature branch
+No virtual machines, no fuzzing, and no mutation beyond the core's
+changed lines (amended 2026-12-23). Commits on a feature branch
 may be unfinished; `develop` receives only what passed stage 2.
 
 **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
@@ -272,13 +277,67 @@ changed since the last green run first and everything else after it, so
 fresh work gets its answer in hours, and the run stays complete. A release
 candidate gets a tag; a green run moves `main`.
 
-### Fuzzing and mutation, on the server alone
+### Fuzzing on the server alone; mutation everywhere
 
-**Amended 2026-12-23** (Nick, voice, 08:03, D-20261223-0803): mutation
-testing runs on a block's own diff in stage 2 for critical code, and across
-all of atomos, everywhere, toward 100 %; what this section says of
-mutation holds of fuzzing alone, and the block mutationeverywhere writes
-how mutation runs.
+**Amended 2026-12-23** by the owner, by voice, about 08:05
+(D-20261223-0803): "Mutations are important in general. We need them for
+our own tests in atomos, rolled out everywhere, global. 100 %, that is very,
+very important." -- mutation testing runs on a block's own diff in stage 2
+for critical code, and across all of atomos, everywhere, toward 100 %.
+What the text below, as first decided, says of mutation -- "on the server
+alone", "in none of the three stages, not even briefly" -- holds of fuzzing
+alone now; for the mutants, as the blocks mutationeverywhere and
+mutationeverywhere2 built them (roadmap M0.220; docs/ci.md, "Mutation"):
+
+- **Stage 2:** the mutants of the lines of the core (§7,
+  `ci/core-paths.tsv`) the block changed since its base, each given its
+  crate's own tests; a survivor fails the block, named by its file, line,
+  column and change. Since the coordinator's ruling of 2026-12-24 (on
+  foldq's note) the unit judged is the commit: each commit since the base,
+  and the change not yet committed, at its own tree, each bounded to
+  ninety minutes of the clock -- a unit whose mutants need more fails, to
+  be cut into commits, and the stage's bound is two hours for each unit.
+  A unit is taken as judged, its mutants not run again, only where the
+  gate's own record holds its verdict at the key of what it judged -- its
+  changed lines, the trees its crates build from, the files that decide
+  the build, the tool and the arguments it is run with -- never from a
+  trailer of its commit, which a hand could write, and no key is ever said
+  (the coordinator's ruling of 2026-12-27 on the review of
+  mutationeverywhere2). A verdict counts only where the runner wrote it,
+  with the version of cargo-mutants, the key and the run's id; the driver
+  hands the record's name to the mutation job alone, and every other job
+  that runs tests starts without it (the coordinator's ruling of
+  2026-12-28). The record guards against mistakes, not against a hostile
+  test: the tests run as the same user as the runner and could still
+  write it, and the run has no place its tests cannot write to. A mutant
+  no test can tell from the code is recorded in `.cargo/mutants.toml` with the
+  reasoning that proves it equivalent, never waved through. Measured on
+  eight critical blocks of 2026-12-22: at most about 1 800 processor
+  seconds a block, beside the some 11 150 of stage 2's tests, and twelve
+  real gaps found that stage 2 had passed (measurement 0213, the
+  diffmutants lane's, whose question to the owner this amendment answers).
+- **Stage 3:** every mutant of the core.
+- **Continuously, everywhere:** every crate's mutants, by risk -- the
+  crates of the core, then those that use cryptography, then the readers of
+  what comes from outside, then the rest -- in parts, each crate run again
+  only where its content moved, recorded with its key; on every gate
+  machine, at the least priority a machine has so that a gate always
+  comes first, each a share of the plan of its own (the router's VM ran
+  it too until the amendment of 2026-12-28: its disk does not hold the
+  job beside fuzzing). The record the scores are read from is the job's
+  own, written as the user its tests run as: it guards against mistakes,
+  not against a hostile test.
+- **The measure:** each crate's score, its mutants killed -- caught, or
+  timed out -- over those caught, missed and timed out, the unviable ones,
+  which do not compile, left out (M0.133), from its newest complete pass,
+  only ever rising as coverage is held (`ci/mutation-scores.tsv`); a fall
+  is a find, each survivor a task of its crate (`ci/mutants-survived.tsv`,
+  M0.10). The target is 100 % for every crate.
+- A job that tests no mutant is no good run, and the jobs' table says it
+  (`ci/continuous-jobs.tsv`): the router's mutation had tested none from
+  2026-12-13 to 2026-12-23 while its unit ran.
+
+As first decided (2026-12-12):
 
 **Amended 2026-12-28** (the coordinator's ruling, 11:40, on the review of
 the block continuousjobs): the router's VM fuzzes and no longer runs
@@ -313,7 +372,7 @@ the clock, in none of the three stages, not even briefly. It is
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
 | Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
 | Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, once each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) as amended 2026-12-24, D-20261224-0010: no second build); the release key, a file, signs each version by itself once all tests and analyses are green (2026-12-23, D-20261223-0229, D-20261223-0652-2; interim until releasedeploy and releasesigner); the test laptop keeps the test key in its TPM, for tests, until 2026-12-31 (D-20261222-2202), signs no release, and tests hardware |
-| Continuous runs | the server (the router's VM), and the build machines' idle class | fuzzing on the server, around the clock; mutation in stage 2 on a block's own diff for critical code, and across all of atomos toward 100 % (2026-12-23, D-20261223-0803) on the build machines' idle class, no longer on the server (2026-12-28, the coordinator's ruling, above); once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
+| Continuous runs | the server (the router's VM) for fuzzing, and the build machines' idle class for mutation | fuzzing on the server, around the clock; mutation in stage 2 on the core's lines a block changed and in stage 3 over the whole core, and across all of atomos toward 100 % (2026-12-23, D-20261223-0803) on the build machines' idle class, every gate machine at idle priority, no longer on the server (2026-12-28, the coordinator's ruling, above: its disk does not hold the job beside fuzzing); once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
 
 **Amended 2026-12-20** (reconciliation R-41; Q-586), the table's
 *Release* row written to it on 2026-12-22. The owner, 2026-12-18 about 19:10: releases go simply to a new

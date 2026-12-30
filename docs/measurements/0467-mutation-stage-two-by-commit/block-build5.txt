@@ -1,0 +1,193 @@
+vm: atomos-build5 (load/core 0.93, promised/core 3.75, warm)
+vm: installing bindgen-cli 0.73.2 as <account> into ~/.cargo/atomos-pins/bindgen-cli-0.73.2 on atomos-build5
+     Ignored package `bindgen-cli v0.73.2` is already installed, use --force to override
+warning: be sure to add `~/.cargo/atomos-pins/bindgen-cli-0.73.2/bin` to your PATH to be able to run the installed binaries
+vm: develop lists no package netsniff-ng tcpdump tshark nghttp2-client; this run did not set it up on atomos-build5 and does not know whether it is there (dpkg -s on the host says); if it is missing, it is the coordinator's to install
+host-packages: atomos-build5 has all 97 package(s) considered of /srv/work/slots/<slot>/cache/atomos-host-packages/tmp.KqXPpvpTSa/ci/tools.tsv
+vm: load per core at the start: 0.93 of 64 cores; the run's memory bound: 256735715328 (atomos-mutationeverywhere2-run-20261228T024505-1971139.slice)
+vm: the crate registry holds what the lock files name (fetched 2026-12-27 19:30:19)
+MEASURE 2026-12-28 01:46:34 UTC host cores 64 memory 251 GiB
+MEASURE 2026-12-28 01:46:34 UTC load 60.90 78.50 112.78; memory available 215 GiB
+MEASURE 2026-12-28 01:47:14 UTC load 81.14 81.15 112.20; memory available 212 GiB
+MEASURE 2026-12-28 01:47:14 UTC block-after start
+Timeout, server 135.225.34.215 not responding.
+vm: connection to atomos-build5 lost (exit 255) at byte 3094 of the log; reattaching in 5 s
+MEASURE 2026-12-28 02:46:25 UTC block-after exit=1 seconds=3551
+MEASURE 2026-12-28 02:46:25 UTC load 149.19 196.43 209.46; memory available 220 GiB
+LOG-BEGIN block-after
+The stages named · 1 step
+note: the caller's variables, as the jobs take them:
+note: ATOMOS_AFFECTED_BASE=9faaee5eebf8da1a422a3e20f646ac274e382988  the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
+note: set for a block judged for its own change, from the base its gate names
+note: ATOMOS_MUTATION_RECORD=/srv/work/slots/<slot>/me2m7/block.record  the gate's record of the mutation stage's verdicts, which the stage takes a unit as judged from where it holds the unit's key, and writes each verdict that caught every mutant to (default: none, every unit run)
+note: set for a gate, which keeps the record where no commit reaches
+        aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: 8 copies of the checkout, each its shard, within 58 min
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 23 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+ok       Unmutated baseline in 92s build + 651s test
+ INFO Auto-set test timeout to 3258s
+ok       Unmutated baseline in 92s build + 651s test
+ INFO Auto-set test timeout to 3257s
+ok       Unmutated baseline in 90s build + 653s test
+ INFO Auto-set test timeout to 3269s
+ok       Unmutated baseline in 84s build + 659s test
+ INFO Auto-set test timeout to 3297s
+ok       Unmutated baseline in 108s build + 635s test
+ INFO Auto-set test timeout to 3176s
+ok       Unmutated baseline in 87s build + 656s test
+ INFO Auto-set test timeout to 3282s
+ok       Unmutated baseline in 108s build + 635s test
+ INFO Auto-set test timeout to 3177s
+MISSED   crates/atomos-modules/src/systemd/sayable.rs:432:48: replace + with - in unsayable_effects in 60s build + 84s test
+24 mutants tested in 51m: 20 caught, 4 unviable
+23 mutants tested in 52m: 1 missed, 20 caught, 2 unviable
+24 mutants tested in 57m: 22 caught, 2 unviable
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+  FAIL  cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+error: 1 of the 1 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+   [1/1] mutation/mutants                                                   failed after 59 min 09 s
+┌─ The stages named ───────────────────────────────────────────────────────────────────────────────┐
+│ mutation/mutants  failed: it ended      59 min 09 s  615 min 43 s of the processor               │
+│                   with status 1: 1 of                                                            │
+│                   the 1 commit(s) that                                                           │
+│                   changed the core                                                               │
+│                   failed:                                                                        │
+│                   cargo-mutants did                                                              │
+│                   not come to a                                                                  │
+│                   result:                                                                        │
+│                   cargo-mutants ran                                                              │
+│                   past 3480 s and was                                                            │
+│                   ended: aaecc4077ab                                                             │
+│                   feat(modules): one                                                             │
+│                   manifest a program,                                                            │
+│                   and it                                                                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: the run itself took 3549.7 s of the clock, and its jobs spent 36943.7 s of the processor together: a time measured around the run counts what was done before and after it too
+error: the pipeline failed at mutation/mutants: it ended with status 1: 1 of the 1 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and it; its log is above, and in /srv/work/slots/<slot>/me2m7/line/target/ci/1798422434-642313; rerun it alone with: cargo xtask ci mutation
+LOG-END block-after
+MEASURE 2026-12-28 02:46:25 UTC block record: 0 verdict(s)
+MEASURE 2026-12-28 02:46:25 UTC load 149.19 196.43 209.46; memory available 220 GiB
+MEASURE 2026-12-28 02:46:25 UTC block-before start
+MEASURE 2026-12-28 03:45:56 UTC block-before exit=1 seconds=3571
+MEASURE 2026-12-28 03:45:56 UTC load 97.76 129.72 146.18; memory available 225 GiB
+LOG-BEGIN block-before
+The stages named · 1 step
+        the lines of the core changed since 9faaee5eebf8da1a422a3e20f646ac274e382988: 8 copies of the checkout, each its shard, under /srv/work/slots/<slot>/me2m7/line/target/mutation-copies, within 58 min
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 23 mutants to test
+ok       Unmutated baseline in 127s build + 268s test
+ INFO Auto-set test timeout to 1343s
+ok       Unmutated baseline in 141s build + 264s test
+ INFO Auto-set test timeout to 1325s
+ok       Unmutated baseline in 163s build + 243s test
+ INFO Auto-set test timeout to 1219s
+ok       Unmutated baseline in 161s build + 245s test
+ INFO Auto-set test timeout to 1230s
+ok       Unmutated baseline in 148s build + 258s test
+ INFO Auto-set test timeout to 1294s
+ok       Unmutated baseline in 177s build + 238s test
+ INFO Auto-set test timeout to 1195s
+ok       Unmutated baseline in 185s build + 232s test
+ INFO Auto-set test timeout to 1165s
+MISSED   crates/atomos-modules/src/systemd/sayable.rs:432:48: replace + with - in unsayable_effects in 50s build + 39s test
+23 mutants tested in 32m: 1 missed, 20 caught, 2 unviable
+24 mutants tested in 36m: 21 caught, 3 unviable
+24 mutants tested in 37m: 22 caught, 2 unviable
+24 mutants tested in 38m: 22 caught, 2 unviable
+24 mutants tested in 38m: 23 caught, 1 unviable
+24 mutants tested in 39m: 24 caught
+24 mutants tested in 39m: 24 caught
+   [1/1] mutation/mutants                                                   failed after 59 min 10 s
+  FAIL  cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: the lines of the core changed since 9faaee5eebf8da1a422a3e20f646ac274e382988
+error: cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: the lines of the core changed since 9faaee5eebf8da1a422a3e20f646ac274e382988
+┌─ The stages named ───────────────────────────────────────────────────────────────────────────────┐
+│ mutation/mutants                                                                                 │
+│ failed: it ended with status 1: cargo-mutants did not come to a result: cargo-mutants ran past   │
+│ 3480 s and was ended: the lines of the core changed since                                        │
+│ 9faaee5eebf8da1a422a3e20f646ac274e382988                                                         │
+│                      59 min 10 s  660 min 39 s of the processor                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+error: the pipeline failed at mutation/mutants: it ended with status 1: cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: the lines of the core changed since 9faaee5eebf8da1a422a3e20f646ac274e382988; its log is above, and in /srv/work/slots/<slot>/me2m7/line/target/ci/1798426004-4097355; rerun it alone with: cargo xtask ci mutation
+LOG-END block-before
+MEASURE 2026-12-28 03:45:56 UTC done; disk  2.4T  1.1T
+vm: load per core at the end: 1.53
+vm-run: atomos-mutationeverywhere2 on atomos-build5: nice -n 19 bash -c set -u
+S=/srv/work/slots/$(id -un)/me2m7
+B=2290c94b4fa3e129419f980014962b0cb801a17e
+T=0161b42ad31c538e9ac2a05b67fc735499dbc3f2
+K=aaecc4077ab05d8f32b0109f5c397922e532ebc2
+KP=9faaee5eebf8da1a422a3e20f646ac274e382988
+stamp() { echo "MEASURE $(date -u '+%F %T') UTC $*"; }
+loads() { stamp "load $(cut -d' ' -f1-3 /proc/loadavg); memory available $(awk '/MemAvailable/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"; }
+stamp "host cores $(nproc) memory $(awk '/MemTotal/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"
+loads
+rm -rf -- "$S" "/srv/work/slots/$(id -un)/me2m4" "/srv/work/slots/$(id -un)/me2m5" "/srv/work/slots/$(id -un)/me2m6"
+mkdir -p "$S" || exit 1
+cargo build --locked --quiet --profile tooling -p atomos-xtask || { stamp "the new driver did not build"; exit 1; }
+cp -- "$CARGO_TARGET_DIR/tooling/atomos-xtask" "$S/new-driver" || exit 1
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+git clone --quiet --shared --no-checkout "$common" "$S/line" || exit 1
+cd "$S/line" || exit 1
+export CARGO_TARGET_DIR=$S/line/target
+measure() {
+    label=$1
+    within=$2
+    shift 2
+    loads
+    stamp "$label start"
+    start=$(date +%s)
+    timeout "$within" "$@" > "$S/$label.log" 2>&1
+    code=$?
+    end=$(date +%s)
+    stamp "$label exit=$code seconds=$((end - start))"
+    loads
+    echo "LOG-BEGIN $label"
+    grep -v -E '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Blocking|Updating|Locking|Adding)\b' "$S/$label.log"
+    echo "LOG-END $label"
+}
+# Every crate the lock files of the commits $1..$2 name, fetched while the
+# network may be reached: a job reads the registry offline, and the VM filled
+# it for the worktree's own lock files alone.
+fetched() {
+    for commit in $(git rev-list --reverse "$1..$2"); do
+        git checkout -q --force --detach "$commit"
+        cargo fetch --locked -q || stamp "cargo fetch failed at $commit"
+    done
+}
+# The block
+# aaecc4077ab against its parent, the driver after and before, on one VM.
+fetched "$KP" "$K"
+git checkout -q --force --detach "$K"
+: > "$S/block.record"
+measure block-after 4200 env ATOMOS_AFFECTED_BASE=$KP ATOMOS_MUTATION_RECORD=$S/block.record "$S/new-driver" ci mutation
+stamp "block record: $(wc -l < "$S/block.record") verdict(s)"
+measure block-before 4200 env ATOMOS_AFFECTED_BASE=$KP cargo xtask ci mutation
+stamp "done; disk $(df -h --output=used,avail "$S" | tail -1)"
+cd / && rm -rf -- "$S" exited 0
+exited 0

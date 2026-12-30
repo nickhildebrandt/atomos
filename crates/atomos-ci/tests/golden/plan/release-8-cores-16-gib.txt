@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
 
-38 jobs, started in this order as they fit:
+39 jobs, started in this order as they fit:
    1  commit/messages           1 core, 0.50 GiB; the release tier runs it
                                 the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt            1 core, 0.50 GiB; the release tier runs it
@@ -76,12 +76,13 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                                 bash ci/legacy.sh outstanding
   37  measurements/legacy       8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
-  38  budgets/reserved          8 cores, 16 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
+  38  mutation/mutants          6 cores, 12 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
+                                cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask job mutation/mutants
+  39  budgets/reserved          8 cores, 16 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
                                 every absolute budget of ci/budgets.tsv, one program at a time, the machine quiet and reserved for it, the driver's own program: cargo xtask job budgets/reserved
 
 left out, not in the release tier:
   affected                  run in: feature
   fuzz                      in no tier: the router's VM runs it, by its name
-  mutation                  in no tier: the build machines' idle class runs it, by its name
   candidate                 in no tier: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers                in no tier: the router's VM runs it, by its name

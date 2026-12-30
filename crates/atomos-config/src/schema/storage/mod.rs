@@ -2305,6 +2305,53 @@ mod tests {
         assert!(reservable(least - MIB, 1) < reserved(least - MIB));
     }
 
+    #[test]
+    fn a_pool_s_backup_takes_its_own_datasets_and_the_device_vault_kept_there() {
+        // M19.6, Q-128: every dataset atomos mounts from the pool, and the
+        // device vault's only from the pool that keeps it -- never from
+        // another, nor from a pool the configuration does not declare.
+        let vault = (
+            crate::schema::vault::DEVICE_VAULT_DATASET,
+            std::borrow::Cow::Borrowed(crate::schema::vault::DEVICE_VAULT_MOUNT),
+        );
+        let srv = ("srv", std::borrow::Cow::Borrowed("/srv"));
+        let (plain, kept) = (config(false), config(true));
+        for config in [&plain, &kept] {
+            assert_eq!(
+                config.backed_up("tank"),
+                [("more", std::borrow::Cow::Borrowed("/more"))]
+            );
+            assert_eq!(config.backed_up("absent"), []);
+        }
+        let data = kept.backed_up("data");
+        assert!(
+            data.contains(&srv) && data.last() == Some(&vault),
+            "{data:?}"
+        );
+        let data = plain.backed_up("data");
+        assert!(data.contains(&srv) && !data.contains(&vault), "{data:?}");
+    }
+
+    #[test]
+    fn a_machine_seals_its_host_key_with_ssh_on_and_no_device_vault_on_a_pool() {
+        // Decision 0065: the key sealed to the TPM on the ESP where no pool
+        // keeps a device vault; Q-128: kept in that vault where one does.
+        let ssh = "users:\n  - name: nick\n    service: false\nnetworks:\n  - network: lan\nssh:\n  \
+                   reachable_from: [lan]\n  users:\n    - user: nick\n      keys: [generate]\n";
+        let pool = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
+                    encrypted: true\n    datasets:\n      - name: srv\n        \
+                    path: /srv\n";
+        let read = |source: &str| {
+            crate::recommended::on("networks:\n  - name: lan\n    internet: none\n", source)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        assert!(read(ssh).seals_its_host_key());
+        let vaulted = read(&format!("{ssh}{pool}"));
+        assert!(vaulted.device_vault_pool().is_some());
+        assert!(!vaulted.seals_its_host_key());
+        assert!(!config(false).seals_its_host_key(), "no SSH");
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]

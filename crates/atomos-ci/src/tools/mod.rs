@@ -392,28 +392,28 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Coverage,
             Stage::Flakes,
             Stage::Fuzz,
-            Stage::Budgets,
             Stage::Mutation,
+            Stage::Budgets,
             Stage::Sanitizers,
         ]),
         // A tool of a measurement done by hand: no stage asks for it, and
         // `ci/host-setup.sh` installs it with every row.
         "by-hand" => Some(Vec::new()),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs the tests in rounds, the budgets stage the
-        // absolute budgets' programs it builds as the flakes stage built
-        // them, and the mutation stage once
+        // the flakes stage runs the tests in rounds, the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
         // fails every mutant of the run where one test fails -- and again
-        // for every mutant; the sanitizers' stage those of the crates its
-        // decision table chooses, the Desktop's apps among them.
+        // for every mutant, the budgets stage the absolute budgets'
+        // programs it builds as the flakes stage built them, and the
+        // sanitizers' stage those of the crates its decision table chooses,
+        // the Desktop's apps among them.
         "tests" => Some(vec![
             Stage::Affected,
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
-            Stage::Budgets,
             Stage::Mutation,
+            Stage::Budgets,
             Stage::Sanitizers,
         ]),
         _ => None,
