@@ -53,7 +53,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
 | `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package, measurements, bench | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
 | `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package, measurements, bench | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
-| `uidmap` | Debian 13's | tests, effect, measurements, bench | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) |
+| `uidmap` | Debian 13's | compile, tests, effect, measurements, bench | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) -- the sandbox the sysroot's components are built in before a stage compiles among them |
 | `libegl-mesa0` | Debian 13's | tests | Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113) |
 | `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
 | `libclang1-19` | Debian 13's | deps, tests | libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261) |
@@ -166,7 +166,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
-| `subordinate-ids` | -- | tests, effect, measurements, bench | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
+| `subordinate-ids` | -- | compile, tests, effect, measurements, bench | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
 | `dirty-ceiling` | -- | effect, measurements, bench | the data waiting to be written back bounded in bytes, vm.dirty_bytes 4 GiB and vm.dirty_background_bytes 1 GiB, where the kernel's default share of the free memory falls to nought as a tier's guests fill the host and holds every writer; the room for guests keeps the ceiling free (measurement 0501) |
 | `perf-events` | -- | by-hand | perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record |
 | `pipewire-session` | -- | tests | on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10) |

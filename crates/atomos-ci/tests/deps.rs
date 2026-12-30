@@ -28,7 +28,8 @@ const CARGO: &str = env!("CARGO");
 /// one, or answered out of its form (`junk`), with no error said
 /// (`mute`), naming a package built from a path no file system holds
 /// (`ghost`), or as a file of the test's own says it, the directory it is
-/// asked in for `@ROOT@` (`file:<path>`); each tool passing, refusing with coded diagnostics
+/// asked in for `@ROOT@` (`file:<path>`); the build program's graph asked
+/// of the real one (`tree`); each tool passing, refusing with coded diagnostics
 /// (`banned`; `refused`, a crate and a feature), stopping on a lock that no longer fits (`broken`), or
 /// failing with no error said (`unsaid`) -- each call noted, the
 /// directory it was started in, and the toolchain rustup would run it
@@ -49,6 +50,7 @@ case "$1" in
             file:*) sed "s#@ROOT@#$PWD#g" "${answer#file:}"; exit 0 ;;
         esac
         exec @CARGO@ "$@" ;;
+    tree) exec @CARGO@ "$@" ;;
     deny) case "$*" in
         *deny-shipped.toml*) answer=@SHIPPED@ ;;
         *fuzz/Cargo.toml*) answer=@DENY_FUZZ@ ;;
@@ -120,6 +122,16 @@ fn deny() -> String {
     format!("[licenses]\nallow = [{}]\n", listed.join(", "))
 }
 
+/// A README whose first step installs what a build from source needs, as
+/// the README's own does: Git, a C toolchain and rustup.
+const README: &str = "# atomos\n\n<!-- debian-13: source -->\n```sh\nsudo apt install git \
+                      build-essential rustup\n```\n";
+
+/// A list of the host's tools in its form: Git, which the first step
+/// installs.
+const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+                     package\tgit\t-\tall\tci/host-setup.sh\tthe repository\n";
+
 /// The workspace's own pin of the toolchain, as it is.
 const PIN: &str = include_str!("../../../rust-toolchain.toml");
 
@@ -179,6 +191,10 @@ impl Repository {
             ),
             ("fuzz/src/lib.rs", ""),
             ("rust-toolchain.toml", PIN),
+            // What says which C libraries the build program may link: the
+            // README's first step and the list of the host's tools.
+            ("README.md", README),
+            ("ci/tools.tsv", TOOLS),
         ] {
             repository.write(path, text);
         }
@@ -2129,10 +2145,13 @@ fn every_job_runs_cargo_under_the_pinned_release_over_a_toolchain_handed_to_the_
     let release = atomos_toolchain_file::read(PIN).expect("the workspace's own pin");
     let calls = std::fs::read_to_string(repository.path("calls")).expect("the calls");
     let toolchains = std::fs::read_to_string(repository.path("toolchains")).expect("noted");
-    assert_eq!(calls.lines().count(), 7, "{calls}");
+    // Nine: the graph's twice (the workspace's and the fuzz targets'), the
+    // build program's twice (its packages, and those that ask pkg-config),
+    // and the five tools'.
+    assert_eq!(calls.lines().count(), 9, "{calls}");
     assert_eq!(
         toolchains.lines().collect::<Vec<_>>(),
-        vec![format!("{release} 0"); 7],
+        vec![format!("{release} 0"); 9],
         "{calls}"
     );
 }

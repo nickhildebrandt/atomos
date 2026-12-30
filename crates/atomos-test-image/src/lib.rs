@@ -159,7 +159,7 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
 /// it (its `tests/linked.rs` holds the program to them): the C library, the
 /// GCC runtime the C library depends on, OpenSSL's, which systemd depends
 /// on, and libzstd, which OpenSSL's depends on and `testd` unpacks what a
-/// prober is handed with (`atomos_test_world::handed`) -- what every image
+/// prober is handed with (`atomos_test_handed`) -- what every image
 /// keeps, as every image keeps systemd.
 pub const LINKS: [(&str, &str); 5] = [
     ("libc.so.6", "libc6"),
