@@ -513,9 +513,13 @@ fn watched_full_and_again(start: &Start, filled: &str, cursor: &str) {
         );
         read.lines()
             .map(|line| {
+                // The share stands before " % full"; past it, the warning
+                // may go on with what to do, after ": " (the pool's room,
+                // c6ab9ce66e4), and nothing else.
                 line.split_once(&format!("the pool {POOL} is "))
-                    .and_then(|(_, after)| after.strip_suffix(" % full"))
-                    .and_then(|percent| percent.parse().ok())
+                    .and_then(|(_, after)| after.split_once(" % full"))
+                    .filter(|(_, advice)| advice.is_empty() || advice.starts_with(": "))
+                    .and_then(|(percent, _)| percent.parse().ok())
                     .unwrap_or_else(|| panic!("not the watch's line of the pool's room:\n{read}"))
             })
             .collect()
