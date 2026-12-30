@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // From MiniJinja 2.24.0's `compiler::parser` by Armin Ronacher, under the
-// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: a chain of
-// operators, filters or lookups bounded before anything walks the tree.
+// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: the tree's depth
+// bounded as it is made, and a chain of `if` expressions read without
+// recursion.
 
 //! The parser: tokens to the syntax tree of `ast`, by recursive descent, one
 //! function a level of precedence.
 //!
-//! What a template can nest is bounded here, before anything else walks it:
-//! brackets and statements to 150 levels, a chain of operators, filters,
-//! lookups or `if` expressions to 1,000 links, a call to 2,000 arguments. A
-//! template past them is refused with a syntax error rather than a stack that
-//! overflows. A chain of `elif` nests nothing: its branches are a list.
+//! What a template can nest is bounded here, before anything else walks it,
+//! by two bounds, each refused past with a syntax error at the place it was
+//! passed rather than a stack that overflows. The parser's own recursion --
+//! a frame or more for each bracket, call, sign, `not` and statement it is
+//! inside -- stops at [`MAX_RECURSION`]; the tree it makes, statements and
+//! expressions alike, at [`ast::MAX_DEPTH`] levels, which every node is held
+//! to where it is made ([`ast::Spanned::new`]). A chain -- of operators,
+//! filters, tests, lookups, `if` expressions, or of filters in a block's
+//! head, or of attributes in what `set` sets -- is read in a loop, the
+//! parser's stack flat however long it is, and is as deep in the tree as it
+//! is long; a chain of `elif` nests nothing, its branches a list. A call
+//! takes at most 2,000 arguments.
 //!
 //! Each node of operators, lists or tables is handed to the [`Folder`] as it
 //! is built, so that what is made of constants alone is worked out once.
@@ -20,19 +28,43 @@ use std::borrow::Cow;
 use std::fmt;
 use std::mem;
 
-use crate::compiler::ast::{self, Folder, Spanned};
+use crate::compiler::ast::{self, Folder, Nested, Spanned};
 use crate::compiler::lexer::Lexer;
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind, defect};
 use crate::macros::ok;
 use crate::value::Value;
 
+/// How deep the parser may recurse: each bracket, list, table, call, sign,
+/// `not` and statement it is inside is one level -- a bracket two, the
+/// bracket and the expression in it -- and some fifteen frames of its, one a
+/// level of precedence. At the bound the parser needs at most 352 KiB of a
+/// release build's stack, the deepest of every construct and every mix of
+/// them -- 148 calls nested -- and of the fuzz targets' 512 KiB their
+/// replay build 368 KiB and AFL's 460 (measurement 0546); on 2 MiB, a
+/// thread's of Rust's, it runs out past 880. Upstream's bound; Jinja2 3.1.6, on Python's default
+/// recursion limit, goes less deep -- 69 brackets or calls nested, 244 `if`
+/// blocks (measurement 0546).
 const MAX_RECURSION: usize = 150;
 
-/// How deep an expression may be at most, counting a link of a chain -- an
-/// operator, a filter, a test, a lookup -- as a level as brackets are: what
-/// compiles, folds and drops it walks it that deep, a frame a level.
-const MAX_EXPRESSION_DEPTH: usize = 1000;
+/// What the parser holds a template to: how deep it may recurse, and how
+/// deep a node of the tree it makes may be.
+#[derive(Clone, Copy)]
+pub(crate) struct Bounds {
+    /// How deep the parser may recurse.
+    pub(crate) recursion: usize,
+    /// How deep a node of the tree may be.
+    pub(crate) depth: usize,
+}
+
+impl Bounds {
+    /// The bounds every template is read within: [`MAX_RECURSION`] and
+    /// [`ast::MAX_DEPTH`].
+    pub(crate) const TEMPLATE: Bounds = Bounds {
+        recursion: MAX_RECURSION,
+        depth: ast::MAX_DEPTH,
+    };
+}
 
 /// The most arguments a call takes, which an instruction's count holds.
 const MAX_CALL_ARGS: usize = 2000;
@@ -52,7 +84,7 @@ fn unexpected_eof(expected: &str) -> Error {
 }
 
 fn make_const(value: Value, span: Span) -> ast::Expr<'static> {
-    ast::Expr::Const(Spanned::new(ast::Const { value }, span))
+    ast::Expr::Const(Spanned::leaf(ast::Const { value }, span))
 }
 
 fn syntax_error(message: Cow<'static, str>) -> Error {
@@ -191,9 +223,10 @@ impl<'a> TokenStream<'a> {
 
 struct Parser<'a> {
     stream: TokenStream<'a>,
+    /// How deep the parser is in its recursion.
     depth: usize,
-    /// How deep the expression being read is, in nesting and links.
-    expression_depth: usize,
+    /// What it holds the template to.
+    bounds: Bounds,
     /// How often the name `loop` has been read: a loop whose body leaves it
     /// unchanged never names its `loop`, and is spared keeping one.
     loop_named: usize,
@@ -212,21 +245,19 @@ macro_rules! binop {
         fn $func(&mut self) -> Result<ast::Expr<'a>, Error> {
             let span = self.stream.current_span();
             let mut left = ok!(self.$next());
-            let mut links = 0;
             loop {
                 let op = match ok!(self.stream.current()) {
                     $($tok)*
                     _ => break,
                 };
                 ok!(self.stream.next());
-                ok!(self.link(&mut links));
                 let right = ok!(self.$next());
-                left = self.folder.fold(Spanned::new(
+                let node = ok!(self.node(
                     ast::BinOp { op, left, right, },
                     self.stream.expand_span(span),
                 ));
+                left = self.folder.fold(node);
             }
-            self.expression_depth -= links;
             Ok(left)
         }
     };
@@ -242,10 +273,8 @@ macro_rules! unaryop {
             };
             ok!(self.stream.next());
             let expr = ok!(with_recursion_guard!(self, self.$func()));
-            Ok(self.folder.fold(Spanned::new(
-                ast::UnaryOp { op, expr },
-                self.stream.expand_span(span),
-            )))
+            let node = ok!(self.node(ast::UnaryOp { op, expr }, self.stream.expand_span(span)));
+            Ok(self.folder.fold(node))
         }
     };
 }
@@ -253,26 +282,25 @@ macro_rules! unaryop {
 macro_rules! with_recursion_guard {
     ($parser:expr, $expr:expr) => {{
         $parser.depth += 1;
-        $parser.expression_depth += 1;
-        if $parser.depth > MAX_RECURSION || $parser.expression_depth > MAX_EXPRESSION_DEPTH {
+        if $parser.depth > $parser.bounds.recursion {
             return Err(syntax_error(Cow::Borrowed(
                 "template exceeds maximum recursion limits",
             )));
         }
         let rv = $expr;
         $parser.depth -= 1;
-        $parser.expression_depth -= 1;
         rv
     }};
 }
 
 impl<'a> Parser<'a> {
-    /// A parser at the start of the template `source`.
-    pub(crate) fn new(source: &'a str, filename: &'a str) -> Parser<'a> {
+    /// A parser at the start of the template `source`, which it holds to
+    /// `bounds`.
+    pub(crate) fn new(source: &'a str, filename: &'a str, bounds: Bounds) -> Parser<'a> {
         Parser {
             stream: TokenStream::new(source, filename),
             depth: 0,
-            expression_depth: 0,
+            bounds,
             loop_named: 0,
             loop_asked_plainly: 0,
             folder: Folder::new(),
@@ -284,13 +312,26 @@ impl<'a> Parser<'a> {
     pub(crate) fn read(&mut self) -> Result<ast::Stmt<'a>, Error> {
         let span = self.stream.last_span();
         self.subparse(&|_| false)
-            .map(|children| {
-                ast::Stmt::Template(Spanned::new(
-                    ast::Template { children },
-                    self.stream.expand_span(span),
-                ))
+            .and_then(|children| {
+                self.node(ast::Template { children }, self.stream.expand_span(span))
+                    .map(ast::Stmt::Template)
             })
             .map_err(|error| self.attach_location_to_error(error))
+    }
+
+    /// `node`, read at `span`, made a node of the tree: refused where it is
+    /// deeper than the tree may be, at the place of the leaf its deepest
+    /// path ends in ([`ast::Spanned::new`]).
+    fn node<T: Nested>(&self, node: T, span: Span) -> Result<Spanned<T>, Error> {
+        Spanned::new(node, span, self.bounds.depth).map_err(|at| {
+            let mut error = syntax_error(Cow::Owned(format!(
+                "the template nests more than {} levels deep, its statements and expressions \
+                 together",
+                self.bounds.depth
+            )));
+            error.set_filename_and_span(self.filename(), at);
+            error
+        })
     }
 
     /// Returns the current filename.
@@ -300,33 +341,47 @@ impl<'a> Parser<'a> {
 
     /// An `if` expression, or what it would test: `a if b else c`, where
     /// the `else` holds another such expression and the whole may be tested
-    /// again. Each `if` is a link of a chain, counted against the bound of
-    /// links as an operator is -- the `if`s chained after it, its `else`s
-    /// nested in each other -- since what compiles and drops the expression
-    /// walks it that deep.
+    /// again -- `a if b if c` tests `a if b` again. An `else` ends the chain
+    /// it is in, its expression taking every `if` after it, as Jinja2 reads
+    /// it; so a chain of `else`s is read in a loop, each `if` that waits for
+    /// what its `else` holds kept in a list, and made a node once that is
+    /// read, the innermost first: the parser's stack stays flat however many
+    /// there are, and the tree they make is as deep as they are many.
     fn parse_if_else(&mut self) -> Result<ast::Expr<'a>, Error> {
-        let mut span = self.stream.last_span();
-        let mut expr = ok!(self.parse_or());
-        let mut links = 0;
-        while skip_token!(self, Token::Ident("if")) {
-            ok!(self.link(&mut links));
-            let test = ok!(self.parse_or());
-            let otherwise = if skip_token!(self, Token::Ident("else")) {
-                Some(ok!(self.parse_if_else()))
-            } else {
-                None
-            };
-            expr = ast::Expr::IfElse(Spanned::new(
-                ast::IfElse {
+        // What each `if` whose `else` is being read is made of: what it
+        // gives where its test holds, its test, and where it began.
+        let mut waiting = Vec::new();
+        let mut expr = loop {
+            let mut span = self.stream.last_span();
+            let mut expr = ok!(self.parse_or());
+            let mut otherwise_follows = None;
+            while skip_token!(self, Token::Ident("if")) {
+                let test = ok!(self.parse_or());
+                if skip_token!(self, Token::Ident("else")) {
+                    otherwise_follows = Some((test, span));
+                    break;
+                }
+                let node = ast::IfElse {
                     test,
                     then: expr,
-                    otherwise,
-                },
-                self.stream.expand_span(span),
-            ));
-            span = self.stream.last_span();
+                    otherwise: None,
+                };
+                expr = ast::Expr::IfElse(ok!(self.node(node, self.stream.expand_span(span))));
+                span = self.stream.last_span();
+            }
+            match otherwise_follows {
+                Some((test, span)) => waiting.push((expr, test, span)),
+                None => break expr,
+            }
+        };
+        while let Some((then, test, span)) = waiting.pop() {
+            let node = ast::IfElse {
+                test,
+                then,
+                otherwise: Some(expr),
+            };
+            expr = ast::Expr::IfElse(ok!(self.node(node, self.stream.expand_span(span))));
         }
-        self.expression_depth -= links;
         Ok(expr)
     }
 
@@ -370,10 +425,8 @@ impl<'a> Parser<'a> {
         }
 
         if ops.len() > 1 {
-            return Ok(self.folder.fold(Spanned::new(
-                ast::Compare { expr, ops },
-                self.stream.expand_span(span),
-            )));
+            let node = ok!(self.node(ast::Compare { expr, ops }, self.stream.expand_span(span)));
+            return Ok(self.folder.fold(node));
         }
         // A single comparison is a binary operation.
         let Some(op) = ops.pop() else {
@@ -389,7 +442,7 @@ impl<'a> Parser<'a> {
             ast::CompareOpKind::In => (ast::BinOpKind::In, false),
             ast::CompareOpKind::NotIn => (ast::BinOpKind::In, true),
         };
-        let expr = self.folder.fold(Spanned::new(
+        let node = ok!(self.node(
             ast::BinOp {
                 op: binop,
                 left: expr,
@@ -397,17 +450,18 @@ impl<'a> Parser<'a> {
             },
             self.stream.expand_span(span),
         ));
-        Ok(if negated {
-            self.folder.fold(Spanned::new(
-                ast::UnaryOp {
-                    op: ast::UnaryOpKind::Not,
-                    expr,
-                },
-                self.stream.expand_span(span),
-            ))
-        } else {
-            expr
-        })
+        let expr = self.folder.fold(node);
+        if !negated {
+            return Ok(expr);
+        }
+        let node = ok!(self.node(
+            ast::UnaryOp {
+                op: ast::UnaryOpKind::Not,
+                expr,
+            },
+            self.stream.expand_span(span),
+        ));
+        Ok(self.folder.fold(node))
     }
 
     binop!(parse_math1, parse_concat, {
@@ -442,10 +496,8 @@ impl<'a> Parser<'a> {
         };
         ok!(self.stream.next());
         let expr = ok!(with_recursion_guard!(self, self.parse_unary_only()));
-        Ok(self.folder.fold(Spanned::new(
-            ast::UnaryOp { op, expr },
-            self.stream.expand_span(span),
-        )))
+        let node = ok!(self.node(ast::UnaryOp { op, expr }, self.stream.expand_span(span)));
+        Ok(self.folder.fold(node))
     }
 
     fn parse_unary(&mut self) -> Result<ast::Expr<'a>, Error> {
@@ -459,12 +511,10 @@ impl<'a> Parser<'a> {
         mut span: Span,
     ) -> Result<ast::Expr<'a>, Error> {
         let mut expr = expr;
-        let mut links = 0;
         loop {
             let next_span = self.stream.current_span();
             match ok!(self.stream.current()) {
                 Some((Token::Dot, _)) => {
-                    ok!(self.link(&mut links));
                     ok!(self.stream.next());
                     match ok!(self.stream.next()) {
                         Some((Token::Ident(name), _)) => {
@@ -473,35 +523,35 @@ impl<'a> Parser<'a> {
                             {
                                 self.loop_asked_plainly += 1;
                             }
-                            expr = ast::Expr::GetAttr(Spanned::new(
-                                ast::GetAttr { expr, name },
-                                self.stream.expand_span(span),
-                            ));
+                            expr =
+                                ast::Expr::GetAttr(ok!(self.node(
+                                    ast::GetAttr { expr, name },
+                                    self.stream.expand_span(span),
+                                )));
                         }
                         Some((Token::Int(index), index_span)) => {
-                            expr = ast::Expr::GetItem(Spanned::new(
+                            expr = ast::Expr::GetItem(ok!(self.node(
                                 ast::GetItem {
                                     expr,
                                     subscript_expr: make_const(Value::from(index), index_span),
                                 },
                                 self.stream.expand_span(span),
-                            ));
+                            )));
                         }
                         Some((Token::Int128(index), index_span)) => {
-                            expr = ast::Expr::GetItem(Spanned::new(
+                            expr = ast::Expr::GetItem(ok!(self.node(
                                 ast::GetItem {
                                     expr,
                                     subscript_expr: make_const(Value::from(*index), index_span),
                                 },
                                 self.stream.expand_span(span),
-                            ));
+                            )));
                         }
                         Some((token, _)) => return Err(unexpected(token, "identifier or integer")),
                         None => return Err(unexpected_eof("identifier or integer")),
                     }
                 }
                 Some((Token::BracketOpen, _)) => {
-                    ok!(self.link(&mut links));
                     ok!(self.stream.next());
 
                     // An item where no colon follows the first expression; a
@@ -514,13 +564,13 @@ impl<'a> Parser<'a> {
                     match start {
                         Some(subscript_expr) if !matches_token!(self, Token::Colon) => {
                             expect_token!(self, Token::BracketClose, "`]`");
-                            expr = ast::Expr::GetItem(Spanned::new(
+                            expr = ast::Expr::GetItem(ok!(self.node(
                                 ast::GetItem {
                                     expr,
                                     subscript_expr,
                                 },
                                 self.stream.expand_span(span),
-                            ));
+                            )));
                         }
                         start => {
                             ok!(self.stream.next());
@@ -535,7 +585,7 @@ impl<'a> Parser<'a> {
                                 step = Some(ok!(self.parse_expr()));
                             }
                             expect_token!(self, Token::BracketClose, "`]`");
-                            expr = ast::Expr::Slice(Spanned::new(
+                            expr = ast::Expr::Slice(ok!(self.node(
                                 ast::Slice {
                                     expr,
                                     start,
@@ -543,23 +593,20 @@ impl<'a> Parser<'a> {
                                     step,
                                 },
                                 self.stream.expand_span(span),
-                            ));
+                            )));
                         }
                     }
                 }
                 Some((Token::ParenOpen, _)) => {
-                    ok!(self.link(&mut links));
                     let args = ok!(self.parse_args());
-                    expr = ast::Expr::Call(Spanned::new(
-                        ast::Call { expr, args },
-                        self.stream.expand_span(span),
+                    expr = ast::Expr::Call(ok!(
+                        self.node(ast::Call { expr, args }, self.stream.expand_span(span))
                     ));
                 }
                 _ => break,
             }
             span = next_span;
         }
-        self.expression_depth -= links;
         Ok(expr)
     }
 
@@ -587,30 +634,27 @@ impl<'a> Parser<'a> {
 
     fn parse_filter_expr(&mut self, expr: ast::Expr<'a>) -> Result<ast::Expr<'a>, Error> {
         let mut expr = expr;
-        let mut links = 0;
         loop {
             match ok!(self.stream.current()) {
                 Some((Token::Pipe, _)) => {
                     ok!(self.stream.next());
-                    ok!(self.link(&mut links));
                     let (name, span) = ok!(self.parse_filter_test_name());
                     let args = if matches_token!(self, Token::ParenOpen) {
                         ok!(self.parse_args())
                     } else {
                         Vec::new()
                     };
-                    expr = ast::Expr::Filter(Spanned::new(
+                    expr = ast::Expr::Filter(ok!(self.node(
                         ast::Filter {
                             name,
                             expr: Some(expr),
                             args,
                         },
                         self.stream.expand_span(span),
-                    ));
+                    )));
                 }
                 Some((Token::Ident("is"), _)) => {
                     ok!(self.stream.next());
-                    ok!(self.link(&mut links));
                     let negated = skip_token!(self, Token::Ident("not"));
                     let (name, span) = ok!(self.parse_filter_test_name());
                     // An argument without brackets is a primary and its
@@ -636,39 +680,24 @@ impl<'a> Parser<'a> {
                     } else {
                         Vec::new()
                     };
-                    expr = ast::Expr::Test(Spanned::new(
+                    expr = ast::Expr::Test(ok!(self.node(
                         ast::Test { name, expr, args },
                         self.stream.expand_span(span),
-                    ));
+                    )));
                     if negated {
-                        expr = ast::Expr::UnaryOp(Spanned::new(
+                        expr = ast::Expr::UnaryOp(ok!(self.node(
                             ast::UnaryOp {
                                 op: ast::UnaryOpKind::Not,
                                 expr,
                             },
                             self.stream.expand_span(span),
-                        ));
+                        )));
                     }
                 }
                 _ => break,
             }
         }
-        self.expression_depth -= links;
         Ok(expr)
-    }
-
-    /// One more link in a chain -- an operator, a filter, a test, a lookup
-    /// -- which nests the expression one deeper, as brackets do: held to the
-    /// same limit, which everything that walks the expression later needs.
-    fn link(&mut self, links: &mut usize) -> Result<(), Error> {
-        *links += 1;
-        self.expression_depth += 1;
-        if self.expression_depth > MAX_EXPRESSION_DEPTH {
-            return Err(syntax_error(Cow::Borrowed(
-                "template exceeds maximum recursion limits",
-            )));
-        }
-        Ok(())
     }
 
     fn parse_args(&mut self) -> Result<Vec<ast::CallArg<'a>>, Error> {
@@ -770,7 +799,7 @@ impl<'a> Parser<'a> {
                 if name == "loop" {
                     self.loop_named += 1;
                 }
-                Ok(ast::Expr::Var(Spanned::new(ast::Var { id: name }, span)))
+                Ok(ast::Expr::Var(Spanned::leaf(ast::Var { id: name }, span)))
             }
             Token::Str(val)
                 if !matches!(
@@ -806,10 +835,8 @@ impl<'a> Parser<'a> {
             }
             items.push(ok!(self.parse_expr()));
         }
-        Ok(self.folder.fold(Spanned::new(
-            ast::List { items },
-            self.stream.expand_span(span),
-        )))
+        let node = ok!(self.node(ast::List { items }, self.stream.expand_span(span)));
+        Ok(self.folder.fold(node))
     }
 
     fn parse_map_expr(&mut self, span: Span) -> Result<ast::Expr<'a>, Error> {
@@ -829,10 +856,8 @@ impl<'a> Parser<'a> {
             expect_token!(self, Token::Colon, "`:`");
             values.push(ok!(self.parse_expr()));
         }
-        Ok(self.folder.fold(Spanned::new(
-            ast::Map { keys, values },
-            self.stream.expand_span(span),
-        )))
+        let node = ok!(self.node(ast::Map { keys, values }, self.stream.expand_span(span)));
+        Ok(self.folder.fold(node))
     }
 
     /// `first` and the strings written right after it, as one: as in
@@ -855,10 +880,8 @@ impl<'a> Parser<'a> {
         // parentheses and is never equal to a list; here it is one -- the
         // engine's one known difference in kind, which decision 0030 records.
         if skip_token!(self, Token::ParenClose) {
-            return Ok(self.folder.fold(Spanned::new(
-                ast::List { items: vec![] },
-                self.stream.expand_span(span),
-            )));
+            let node = ok!(self.node(ast::List { items: vec![] }, self.stream.expand_span(span)));
+            return Ok(self.folder.fold(node));
         }
         let mut expr = ok!(self.parse_expr());
         if matches_token!(self, Token::Comma) {
@@ -873,10 +896,8 @@ impl<'a> Parser<'a> {
                 }
                 items.push(ok!(self.parse_expr()));
             }
-            expr = self.folder.fold(Spanned::new(
-                ast::List { items },
-                self.stream.expand_span(span),
-            ));
+            let node = ok!(self.node(ast::List { items }, self.stream.expand_span(span)));
+            expr = self.folder.fold(node);
         } else {
             expect_token!(self, Token::ParenClose, "`)`");
         }
@@ -899,9 +920,10 @@ impl<'a> Parser<'a> {
         let (token, span) = expect_token!(self, "block keyword");
 
         macro_rules! respan {
-            ($expr:expr) => {
-                Spanned::new($expr, self.stream.expand_span(span))
-            };
+            ($expr:expr) => {{
+                let node = $expr;
+                ok!(self.node(node, self.stream.expand_span(span)))
+            }};
         }
 
         let ident = match token {
@@ -929,17 +951,17 @@ impl<'a> Parser<'a> {
         if RESERVED_NAMES.contains(&id) {
             syntax_error!("cannot assign to reserved variable name {}", id);
         }
-        let mut rv = ast::Settable::Name(ast::Spanned::new(ast::Var { id }, span));
+        let mut rv = ast::Settable::Name(Spanned::leaf(ast::Var { id }, span));
         if dotted {
             while skip_token!(self, Token::Dot) {
                 let (attr, span) = expect_token!(self, Token::Ident(name) => name, "identifier");
-                rv = ast::Settable::Attribute(ast::Spanned::new(
+                rv = ast::Settable::Attribute(ok!(self.node(
                     ast::GetAttr {
                         expr: rv.into_expr(),
                         name: attr,
                     },
                     span,
-                ));
+                )));
             }
         }
         Ok(rv)
@@ -983,10 +1005,8 @@ impl<'a> Parser<'a> {
         {
             Ok(item)
         } else {
-            Ok(ast::Target::Unpacked(Spanned::new(
-                items,
-                self.stream.expand_span(span),
-            )))
+            self.node(items, self.stream.expand_span(span))
+                .map(ast::Target::Unpacked)
         }
     }
 
@@ -1114,10 +1134,8 @@ impl<'a> Parser<'a> {
                         break;
                     }
                 }
-                self.folder.fold(Spanned::new(
-                    ast::List { items },
-                    self.stream.expand_span(span),
-                ))
+                let node = ok!(self.node(ast::List { items }, self.stream.expand_span(span)));
+                self.folder.fold(node)
             } else {
                 expr
             };
@@ -1147,14 +1165,14 @@ impl<'a> Parser<'a> {
             } else {
                 Vec::new()
             };
-            filter = Some(ast::Expr::Filter(Spanned::new(
+            filter = Some(ast::Expr::Filter(ok!(self.node(
                 ast::Filter {
                     name,
                     expr: filter,
                     args,
                 },
                 self.stream.expand_span(span),
-            )));
+            ))));
         }
 
         filter.ok_or_else(|| syntax_error(Cow::Borrowed("expected a filter")))
@@ -1182,13 +1200,15 @@ impl<'a> Parser<'a> {
         while let Some((token, span)) = ok!(self.stream.next()) {
             match token {
                 Token::TemplateData(raw) => {
-                    rv.push(ast::Stmt::EmitRaw(Spanned::new(ast::EmitRaw { raw }, span)));
+                    rv.push(ast::Stmt::EmitRaw(Spanned::leaf(
+                        ast::EmitRaw { raw },
+                        span,
+                    )));
                 }
                 Token::VariableStart => {
                     let expr = ok!(self.parse_expr());
-                    rv.push(ast::Stmt::EmitExpr(Spanned::new(
-                        ast::EmitExpr { expr },
-                        self.stream.expand_span(span),
+                    rv.push(ast::Stmt::EmitExpr(ok!(
+                        self.node(ast::EmitExpr { expr }, self.stream.expand_span(span))
                     )));
                     expect_token!(self, Token::VariableEnd, "end of variable block");
                 }
@@ -1226,14 +1246,14 @@ pub(crate) fn read<'source>(
     source: &'source str,
     filename: &'source str,
 ) -> Result<ast::Stmt<'source>, Error> {
-    Parser::new(source, filename).read()
+    Parser::new(source, filename, Bounds::TEMPLATE).read()
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_error::said;
 
-    use super::Parser;
+    use super::{Bounds, Parser};
     use crate::compiler::ast::{FOLDED_TEXT_MAX, FOLDED_TEXT_TOTAL};
     use crate::compiler::instructions::Instruction;
     use crate::template::CompiledTemplate;
@@ -1310,7 +1330,7 @@ mod tests {
     #[test]
     fn a_constant_inside_a_chain_is_folded_once() {
         let source = format!("{{{{ x ~ ('ab' * 4){} }}}}", " ~ 0".repeat(996));
-        let mut parser = Parser::new(&source, "folding");
+        let mut parser = Parser::new(&source, "folding", Bounds::TEMPLATE);
         let read = parser.read().map(drop);
         read.map_err(|error| said(&error)).unwrap();
         assert_eq!(parser.folder.text_made(), 8);
@@ -1325,10 +1345,416 @@ mod tests {
     /// specification (the grammar of a body).
     #[test]
     fn a_body_read_inside_a_tag_is_the_parser_s_defect() {
-        let mut parser = Parser::new("{{ x }}", "body");
+        let mut parser = Parser::new("{{ x }}", "body", Bounds::TEMPLATE);
         parser.stream.next().map_err(|error| said(&error)).unwrap();
         let error = parser.subparse(&|_| false).map(drop).unwrap_err();
         assert_eq!(error.kind(), crate::ErrorKind::Defect);
         assert_eq!(error.detail(), Some("a body is read only outside a tag"));
+    }
+
+    /// The parser's two bounds -- its own recursion, and the depth of the
+    /// tree it makes -- held for any nesting of any construct: a template
+    /// at the bound is read, compiled and dropped on a small stack, and one a
+    /// level past it is refused with a syntax error at its place.
+    mod bounds {
+        use proptest::prelude::*;
+        use proptest::test_runner::TestCaseError;
+
+        use super::super::{Bounds, MAX_RECURSION, Parser};
+        use crate::compiler::ast::MAX_DEPTH;
+        use crate::compiler::codegen::CodeGenerator;
+        use crate::error::{Error, ErrorKind};
+
+        /// The stack a template is read, compiled and dropped on here: the
+        /// stack the engine's own tests run the deepest templates on
+        /// (`tests/api.rs`), and REQ-TEMPLATE-6's.
+        const SMALL_STACK: usize = 1 << 20;
+
+        /// A construct that holds what is written inside it: its text
+        /// before and after that, how many levels of the tree it adds, and
+        /// how many levels of the parser's recursion it holds while what is
+        /// inside is read.
+        #[derive(Debug, Clone, Copy)]
+        struct Construct {
+            open: &'static str,
+            close: &'static str,
+            levels: usize,
+            recursion: usize,
+        }
+
+        /// A construct as the tables below write it: its text before and
+        /// after what it holds, its levels of the tree and of the parser's
+        /// recursion.
+        type Written = (&'static str, &'static str, usize, usize);
+
+        impl From<Written> for Construct {
+            fn from((open, close, levels, recursion): Written) -> Construct {
+                Construct {
+                    open,
+                    close,
+                    levels,
+                    recursion,
+                }
+            }
+        }
+
+        /// Every statement that holds others, in each of its bodies: a node
+        /// of the tree each, and a level of the parser's recursion.
+        static STATEMENTS: [Written; 8] = [
+            ("{% if t %}", "{% endif %}", 1, 1),
+            ("{% if f %}{% elif t %}", "{% endif %}", 1, 1),
+            ("{% for i in l %}", "{% endfor %}", 1, 1),
+            ("{% for i in l %}{% else %}", "{% endfor %}", 1, 1),
+            ("{% with a = 1 %}", "{% endwith %}", 1, 1),
+            ("{% set a %}", "{% endset %}", 1, 1),
+            ("{% filter upper %}", "{% endfilter %}", 1, 1),
+            ("{% autoescape true %}", "{% endautoescape %}", 1, 1),
+        ];
+
+        /// Every expression that holds another inside brackets of its own,
+        /// so that none takes from what follows it more than it holds: a
+        /// bracket, which makes no node; a list, a table, a call -- its
+        /// argument by position, by keyword or spread -- a filter's
+        /// argument, a subscript and a slice, which make one; a sign and
+        /// `not`, before a bracket.
+        static EXPRESSIONS: [Written; 12] = [
+            ("(", ")", 0, 2),
+            ("[", "]", 1, 2),
+            ("{'k': ", "}", 1, 2),
+            CALL,
+            ("f(k=", ")", 1, 1),
+            ("f(*", ")", 1, 1),
+            ("f(**", ")", 1, 1),
+            ("x|default(", ")", 1, 1),
+            ("l[", "]", 1, 1),
+            ("l[0:", "]", 1, 1),
+            ("-(", ")", 1, 3),
+            ("not (", ")", 1, 3),
+        ];
+
+        /// A call: a node of the tree, and a level of the parser's
+        /// recursion, the least any construct holds.
+        const CALL: Written = ("f(", ")", 1, 1);
+
+        /// A chain whose every link -- each the same -- is a level of the
+        /// tree, or two, and none of the parser's recursion: what is read
+        /// in a loop.
+        #[derive(Debug, Clone, Copy)]
+        enum Chain {
+            /// Written after what it applies to, each link `levels` deep.
+            After(&'static str, usize),
+            /// Written before what it applies to: `if` expressions, each in
+            /// the `else` of the one before, in brackets of their own.
+            Nested,
+            /// A statement's head: the text before the links, each a level,
+            /// and after them, and the levels the statement and its head
+            /// make beside the links. No expression holds it.
+            Head(&'static str, &'static str, &'static str, usize),
+        }
+
+        /// Every chain.
+        static CHAINS: [Chain; 12] = [
+            Chain::After("|abs", 1),
+            Chain::After(" + 0", 1),
+            Chain::After(".k", 1),
+            Chain::After("[0]", 1),
+            Chain::After("()", 1),
+            Chain::After(" is defined", 1),
+            Chain::After(" is not none", 2),
+            Chain::After(" if t", 1),
+            Chain::Nested,
+            Chain::Head("{% filter ", "abs|", "abs %}1{% endfilter %}", 2),
+            Chain::Head("{% set a | ", "abs|", "abs %}1{% endset %}", 2),
+            Chain::Head("{% set m", ".k", " = 1 %}", 2),
+        ];
+
+        /// An emission of a chain `levels` deep around `x` -- or, for a
+        /// statement's head, that statement -- written between `inner`'s
+        /// opening and closing, and the parser's recursion it holds at its
+        /// innermost: an emission's expression and `x`, a bracket's more; a
+        /// statement and its head.
+        fn chain(chain: Chain, levels: usize, inner: (&str, &str)) -> (String, usize) {
+            let (open, close) = inner;
+            match chain {
+                Chain::After(link, depth) => {
+                    // Links of two levels, and one of one where an odd
+                    // number of levels is left.
+                    let mut text = format!("{{{{ {open}x{}", link.repeat(levels / depth));
+                    if levels % depth == 1 {
+                        text.push_str(" is defined");
+                    }
+                    (format!("{text}{close} }}}}"), 2)
+                }
+                Chain::Nested => {
+                    let links = "0 if z else ".repeat(levels);
+                    (format!("{{{{ {open}({links}x){close} }}}}"), 4)
+                }
+                Chain::Head(head, link, tail, _) => {
+                    (format!("{head}{}{tail}", link.repeat(levels)), 2)
+                }
+            }
+        }
+
+        /// A template of `outer` statements around an emission of `inner`
+        /// expressions around a chain -- or around a statement whose head is
+        /// the chain, which no expression holds -- after `line` empty lines,
+        /// on one line or, `spread`, each construct opening a line of its
+        /// own, and text on the lines after it: `depth` levels of the tree
+        /// deep. With it how deep the parser recurses at its innermost, and
+        /// the line of the chain, where the tree's deepest leaf is.
+        fn template(
+            (line, spread): (usize, bool),
+            outer: &[Construct],
+            inner: &[Construct],
+            last: Chain,
+            depth: usize,
+        ) -> (String, usize, usize) {
+            let inner = match last {
+                Chain::Head(..) => &[][..],
+                _ => inner,
+            };
+            // The template, and the emission and `x` or the statement and
+            // its head, and every construct's levels.
+            let made = match last {
+                Chain::Head(_, _, _, levels) => 1 + levels,
+                _ => 3,
+            } + outer.iter().chain(inner).map(|c| c.levels).sum::<usize>();
+            let after = if spread { "\n" } else { "" };
+            let opened: String = inner.iter().flat_map(|c| [c.open, after]).collect();
+            let closed: String = inner.iter().rev().map(|c| c.close).collect();
+            let (innermost, held) = chain(last, depth - made, (&opened, &closed));
+            let mut text = "\n".repeat(line);
+            for c in outer {
+                text.push_str(c.open);
+                text.push_str(after);
+            }
+            text.push_str(&innermost);
+            for c in outer.iter().rev() {
+                text.push_str(c.close);
+            }
+            text.push_str("\n\n{{ x }}\n");
+            let recursion = held
+                + outer
+                    .iter()
+                    .chain(inner)
+                    .map(|c| c.recursion)
+                    .sum::<usize>();
+            let deepest = line + 1 + if spread { outer.len() + inner.len() } else { 0 };
+            (text, recursion, deepest)
+        }
+
+        /// `source` read within `bounds` and compiled, and the tree and the
+        /// instructions dropped, on [`SMALL_STACK`], and how deep the tree
+        /// was: an overflow there ends the test's process, never passes.
+        fn compiled(source: &str, bounds: Bounds) -> Result<usize, Error> {
+            std::thread::scope(|scope| {
+                let work = std::thread::Builder::new()
+                    .stack_size(SMALL_STACK)
+                    .spawn_scoped(scope, || {
+                        let tree = Parser::new(source, "bounds", bounds).read()?;
+                        let depth = tree.level().depth;
+                        let mut generator = CodeGenerator::new("bounds");
+                        generator.compile_stmt(&tree);
+                        drop(generator.finish());
+                        drop(tree);
+                        Ok(depth)
+                    })
+                    .expect("a thread of a small stack starts");
+                // A panic there is the test's failure, said by the thread.
+                work.join()
+                    .expect("the work on a small stack ends without a panic")
+            })
+        }
+
+        /// That `source`, read within `bounds`, is read where `past` is
+        /// false, a tree `depth` levels deep, and refused with `refusal` on
+        /// its line, `line`, where it is true.
+        fn held(
+            source: &str,
+            bounds: Bounds,
+            past: bool,
+            (line, depth): (usize, usize),
+            refusal: &str,
+        ) -> Result<(), TestCaseError> {
+            match compiled(source, bounds) {
+                Ok(made) => {
+                    prop_assert!(!past, "{}: {:.80}", PAST_READ, source);
+                    prop_assert_eq!(made, depth, "{:.80}", source);
+                }
+                Err(error) => {
+                    let said = atomos_error::said(&error);
+                    prop_assert!(past, "at the bound it was refused: {}", said);
+                    prop_assert_eq!(error.kind(), ErrorKind::SyntaxError);
+                    let says_it = error
+                        .detail()
+                        .is_some_and(|detail| detail.contains(refusal));
+                    prop_assert!(says_it, "{}", said);
+                    prop_assert_eq!(error.line(), Some(line));
+                }
+            }
+            Ok(())
+        }
+
+        /// The tree's depth: `outer` statements, `inner` expressions and a
+        /// chain made `MAX_DEPTH` levels deep, or one more, each construct
+        /// opening a line of its own, read within `bounds`: one more is
+        /// refused on the chain's line, where the deepest leaf is, not where
+        /// the outermost construct begins or reading ended.
+        fn the_tree_is_held(
+            line: usize,
+            outer: &[Construct],
+            inner: &[Construct],
+            last: Chain,
+            past: bool,
+            bounds: Bounds,
+        ) -> Result<(), TestCaseError> {
+            let (source, recursion, deepest) = template(
+                (line, true),
+                outer,
+                inner,
+                last,
+                MAX_DEPTH + usize::from(past),
+            );
+            prop_assert!(recursion <= MAX_RECURSION, "{recursion}: {source:.80}");
+            held(
+                &source,
+                bounds,
+                past,
+                (deepest, MAX_DEPTH),
+                &format!("nests more than {MAX_DEPTH} levels deep"),
+            )
+        }
+
+        /// The parser's recursion: `outer` statements and `inner`
+        /// expressions, then calls filling the rest, made to recurse
+        /// `MAX_RECURSION` levels deep, or one more, read within `bounds`.
+        fn the_recursion_is_held(
+            line: usize,
+            outer: &[Construct],
+            inner: &[Construct],
+            past: bool,
+            bounds: Bounds,
+        ) -> Result<(), TestCaseError> {
+            let wanted = MAX_RECURSION + usize::from(past);
+            let mut inner = inner.to_vec();
+            let (_, mut recursion, _) = template(
+                (line, false),
+                outer,
+                &inner,
+                Chain::After("|abs", 1),
+                MAX_DEPTH,
+            );
+            while recursion < wanted {
+                inner.push(Construct::from(CALL));
+                recursion += 1;
+            }
+            let levels = 3 + outer.iter().chain(&inner).map(|c| c.levels).sum::<usize>();
+            let (source, recursion, _) = template(
+                (line, false),
+                outer,
+                &inner,
+                Chain::After("|abs", 1),
+                levels,
+            );
+            prop_assert_eq!(recursion, wanted);
+            held(
+                &source,
+                bounds,
+                past,
+                (line + 1, levels),
+                "maximum recursion limits",
+            )
+        }
+
+        /// What the breaker's property says of a template a level past a
+        /// bound that was read.
+        const PAST_READ: &str = "a level past the bound was read";
+
+        /// Statements nested in each other, fewer than `most`: as many as
+        /// fit in the parser's recursion beside the most expressions drawn.
+        fn statements(most: usize) -> impl Strategy<Value = Vec<Construct>> {
+            prop::collection::vec(
+                prop::sample::select(&STATEMENTS[..]).prop_map(Construct::from),
+                0..most,
+            )
+        }
+
+        /// Expressions nested in each other, fewer than `most`.
+        fn expressions(most: usize) -> impl Strategy<Value = Vec<Construct>> {
+            prop::collection::vec(
+                prop::sample::select(&EXPRESSIONS[..]).prop_map(Construct::from),
+                0..most,
+            )
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Any nesting of statements, of expressions and of a chain,
+            /// `MAX_DEPTH` levels deep and spread over as many lines, is
+            /// read, compiled and dropped on a small stack; one level deeper
+            /// is refused with a syntax error on the line of its deepest
+            /// leaf, whatever nests it.
+            ///
+            /// Verifies: REQ-TEMPLATE-6, REQ-TEMPLATE-7. Technique: property, boundary. Oracle: specification. Escape: ESC-19.
+            #[test]
+            fn any_nesting_is_read_at_the_tree_s_bound_and_refused_a_level_past_it(
+                line in 0usize..3,
+                outer in statements(40),
+                inner in expressions(35),
+                last in prop::sample::select(&CHAINS[..]),
+                past in any::<bool>(),
+            ) {
+                the_tree_is_held(line, &outer, &inner, last, past, Bounds::TEMPLATE)?;
+            }
+
+            /// Any nesting of statements and expressions that makes the
+            /// parser recurse `MAX_RECURSION` levels deep is read on a small
+            /// stack; one level deeper is refused with a syntax error on
+            /// its line.
+            ///
+            /// Verifies: REQ-TEMPLATE-6. Technique: property, boundary. Oracle: specification.
+            #[test]
+            fn any_nesting_is_read_at_the_recursion_s_bound_and_refused_a_level_past_it(
+                line in 0usize..3,
+                outer in statements(20),
+                inner in expressions(20),
+                past in any::<bool>(),
+            ) {
+                the_recursion_is_held(line, &outer, &inner, past, Bounds::TEMPLATE)?;
+            }
+        }
+
+        /// The breakers: each bound lifted, the template a level past it
+        /// is read, and the property that holds the bound fails -- so that
+        /// it is the bound the properties see, for every construct.
+        ///
+        /// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: specification.
+        #[test]
+        fn with_either_bound_lifted_a_template_past_it_is_read_and_its_property_fails() {
+            let lifted = Bounds {
+                recursion: usize::MAX,
+                depth: usize::MAX,
+            };
+            let past_read = |held: Result<(), TestCaseError>| {
+                held.is_err_and(|failed| failed.to_string().contains(PAST_READ))
+            };
+            for statement in STATEMENTS.map(Construct::from) {
+                for expression in EXPRESSIONS.map(Construct::from) {
+                    for &last in &CHAINS {
+                        let (outer, inner) = ([statement], [expression]);
+                        assert!(past_read(the_tree_is_held(
+                            0, &outer, &inner, last, true, lifted
+                        )));
+                        the_tree_is_held(0, &outer, &inner, last, false, lifted).unwrap();
+                    }
+                    let (outer, inner) = ([statement], [expression]);
+                    assert!(past_read(the_recursion_is_held(
+                        0, &outer, &inner, true, lifted
+                    )));
+                    the_recursion_is_held(0, &outer, &inner, false, lifted).unwrap();
+                }
+            }
+        }
     }
 }

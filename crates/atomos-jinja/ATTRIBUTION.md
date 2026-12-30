@@ -106,12 +106,12 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 
 ## Files
 
-- `minijinja:src/compiler/ast.rs` -> `src/compiler/ast.rs` -- no nodes for blocks, macros or other templates; constants folded as the parser builds each node, once, to a kibibyte of text a value and a mebibyte a template; an `if` statement's `elif`s a list, not `if`s nested in `else`s
+- `minijinja:src/compiler/ast.rs` -> `src/compiler/ast.rs` -- no nodes for blocks, macros or other templates; constants folded as the parser builds each node, once, to a kibibyte of text a value and a mebibyte a template; an `if` statement's `elif`s a list, not `if`s nested in `else`s; each node holds its depth and the place of its deepest leaf, and one past `MAX_DEPTH`, 1,000 levels, is not made but refused at that place
 - `minijinja:src/compiler/codegen.rs` -> `src/compiler/codegen.rs` -- no blocks, macros or other templates to lower; the body of a `set`, `filter` or `autoescape` block a scope of its own, as Jinja2 has it
 - `minijinja:src/compiler/instructions.rs` -> `src/compiler/instructions.rs` -- no instructions for blocks, macros or other templates
 - `minijinja:src/compiler/lexer.rs` -> `src/compiler/lexer.rs` -- Jinja2's delimiters alone, no configurable syntax; a string literal's escapes read as Python reads them
 - `minijinja:src/compiler/mod.rs` -> `src/compiler/mod.rs` -- without the analysis of a template's names
-- `minijinja:src/compiler/parser.rs` -> `src/compiler/parser.rs` -- a chain of operators, filters, lookups or `if` expressions bounded at 1,000 links, beside MiniJinja's 150 levels of nesting, before anything walks the tree; a sign bound as Jinja2's `parse_unary` binds it
+- `minijinja:src/compiler/parser.rs` -> `src/compiler/parser.rs` -- every way the parser recurses bounded at MiniJinja's 150 levels, a nested `else` of an `if` expression read in a loop; every node made through `ast::Spanned::new`, which refuses a tree deeper than 1,000 levels before anything walks it; a sign bound as Jinja2's `parse_unary` binds it
 - `minijinja:src/compiler/tokens.rs` -> `src/compiler/tokens.rs` -- its items visible to the crate alone; lines and columns counted in 32 bits
 - `minijinja:src/defaults.rs` -> `src/defaults.rs` -- Jinja2's built-ins by their names, those Q-127 added among them
 - `minijinja:src/environment.rs` -> `src/environment.rs` -- no loader, no debug mode and no second syntax

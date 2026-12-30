@@ -8,7 +8,10 @@
 //! before anything else, and the input runs on the main thread, whose
 //! stack the kernel grows no further than the limit: a recursion past it
 //! ends the target with `SIGSEGV`, in the children AFL's fork server makes
-//! as in a run by hand, since the limit is the process's own.
+//! as in a run by hand, since the limit is the process's own. The build for
+//! AddressSanitizer's target, whose frames are many times larger, has its
+//! own, larger size (`STACK_BYTES`), chosen by the build alone: whoever runs
+//! that build runs on it.
 //!
 //! A reader of untrusted input counts its recursion against a bound of its
 //! own (C-DEPTH-1). A recursion outside the bound is found only where the
@@ -36,12 +39,29 @@ use atomos_syscall_process::limit::{Resource, Rlimit, setrlimit};
 /// its depth bound, passes in both builds the targets run in -- the
 /// instrumented one AFL runs, and the one the `replay` stage runs, built at
 /// the optimisation level 1 (`fuzz/Cargo.toml`) so that its frames are
-/// near the instrumented build's (measurement 0249: at the bounds 292 KiB
-/// instrumented and 336 KiB replayed at most, the template engine's chain
-/// of a thousand operators; unoptimised, 1,156 KiB). AFL's build needs from
-/// a third less to a quarter more than the replay's, reader by reader, so a
-/// crash AFL saves at the margin is reproduced with AFL's own build.
+/// near the instrumented build's (measurement 0249; the template engine at
+/// its bounds needs 368 KiB replayed and 460 KiB instrumented, 148 calls
+/// nested, measurement 0546).
+/// AFL's build needs from a third less to a quarter more than the replay's,
+/// reader by reader, so a crash AFL saves at the margin is reproduced with
+/// AFL's own build.
+#[cfg(not(atomos_address_sanitizer))]
 pub const STACK_BYTES: usize = 512 << 10;
+
+/// The stack each input runs on in the build for AddressSanitizer's target,
+/// which the sanitizers' job runs every committed input in (decision 0259
+/// §10), `build.rs` telling it by the target: there the frames are larger
+/// than in any other build -- the runtime puts a guard zone around each
+/// variable on the stack and gives each its own place, where an optimised
+/// build lets variables that are never alive together share one -- the
+/// template engine's code generator's by 35 times, 6.1 MiB for a chain of a
+/// thousand filters that the replay's build runs in 184 KiB (measurement
+/// 0546). The fixed stack above finds a recursion a reader leaves unbounded
+/// in the builds AFL and the replay run; this one holds every input at its
+/// bound in the sanitizer's, twice over, so that what the job reports is the
+/// sanitizer's to find.
+#[cfg(atomos_address_sanitizer)]
+pub const STACK_BYTES: usize = 16 << 20;
 
 /// Runs `exercise` over each input, on the fixed stack.
 pub fn run(exercise: fn(&[u8])) {

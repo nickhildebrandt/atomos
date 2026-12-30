@@ -8371,12 +8371,14 @@ Two rules govern them, and the second is the one that gets forgotten:
   thread so, where Jinja2, whose one recursion limit holds for the whole
   interpreter, refuses the template. A chain is better read as a list,
   which needs no bound at all. The bound's test reaches it and goes one
-  past it on a thread of a small fixed stack, and the parser's fuzz target
-  runs every input on such a stack, chosen by measurement under
-  instrumentation: twice what the deepest input the bounds allow needs, so
-  that a level the bound misses overflows within kilobytes of input, not
-  past AFL's largest input of 1 MB (`render_template`: 1 MiB, the deepest
-  template needs at most 448 KiB in any build, measurement 0247).
+  past it on a thread of a small fixed stack, twice what the deepest input
+  the bounds allow needs, and the parser's fuzz target runs every input on
+  the one fixed stack of C-FUZZ-1, chosen by measurement under
+  instrumentation, so that a level the bound misses overflows within
+  kilobytes of input, not past AFL's largest input of 1 MB
+  (`render_template`: 512 KiB, where the deepest template the bounds allow
+  needs at most 368 KiB replayed and 460 KiB in AFL's build, measurement
+  0546).
 - **A protocol a server keeps state for is driven, not only read.** Where
   the parsing is a library's (`wayland-backend` frames every Wayland message)
   and what is atomos's is the state machine the parsed requests drive, the
@@ -8493,7 +8495,9 @@ Two rules govern them, and the second is the one that gets forgotten:
   instrumented build's: at the readers' bounds AFL's build needs from a
   third less stack than the replay's (`read_yaml`, 88 against 132 KiB) to a
   quarter more (`read_json_schema`, 60 against 48), and every one of them
-  half the fixed stack or less. An input at the margin may therefore cross
+  half the fixed stack or less but the template engine's, whose deepest
+  template needs 368 KiB replayed and 460 KiB in AFL's build (measurement
+  0546). An input at the margin may therefore cross
   the limit in one build and not the other: a crash AFL saves that the
   replay passes is reproduced with AFL's own build, its instrumented program
   run with the crash on standard input. The calculator alone runs on more,
@@ -8503,7 +8507,14 @@ Two rules govern them, and the second is the one that gets forgotten:
   that size and no more (`atomos_fuzz::run_on`, granted by the owner table
   to those two files alone; a third caller fails the clippy stage). No other
   reader is given more: one whose recursion needs more inside its bound
-  lowers the bound. AFL's loop is the harness's alone: the owner table
+  lowers the bound. AddressSanitizer's build, in which the sanitizers' job
+  replays every corpus, alone has a size of its own, 16 MiB (measurement
+  0546): it keeps every local of a frame apart between red zones, and a
+  frame of the template engine's code generator grows some 35 times there,
+  so that inputs at the engine's bounds that need 184 KiB in the replay's
+  build need 6.1 MiB in it (ESC-19). The fuzz workspace's `build.rs` names
+  that build to the harness by its target triple, as stable Rust's `cfg`
+  names no sanitizer. AFL's loop is the harness's alone: the owner table
   refuses `afl::fuzz` and AFL's macros of the loop anywhere else (§7a rule
   17), and the fuzz workspace's Clippy lints the configuration AFL builds,
   where the loop is compiled. The harness's own target,

@@ -1475,8 +1475,11 @@ path = "targets/read_kept_observation.rs"
 name = "read_requirements"
 path = "targets/read_requirements.rs"
 
+# `fuzzing`, set by `cargo afl build`; `atomos_address_sanitizer`, set by
+# `build.rs` for AddressSanitizer's target, whose inputs run on the larger
+# stack its frames need (`atomos_fuzz::STACK_BYTES`, measurement 0546).
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)', 'cfg(atomos_address_sanitizer)'] }
 
 # The build the `replay` stage runs, and a person reproducing a crash, is
 # optimised at level 1: its frames are then near the instrumented build's,
