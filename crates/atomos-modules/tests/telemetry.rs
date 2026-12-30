@@ -475,9 +475,11 @@ fn the_unit_is_claimed_confined_and_running() {
         .iter()
         .find(|claim| claim.id == format!("hardening:running/{UNIT}"))
         .expect("claimed running");
-    assert!(
-        matches!(&running.check, Check::CommandOutputContains { needle, .. } if needle == "ActiveState=active"),
-        "{running:?}"
+    assert_eq!(
+        running.check,
+        Check::UnitActive {
+            unit: UNIT.to_owned()
+        }
     );
 }
 

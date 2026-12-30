@@ -35,7 +35,7 @@ whom say is its policy files', which the packages that use it bring.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `bus:running` | L3 | `systemctl show --property=ActiveState dbus.service` says `ActiveState=active` | The daemon runs. Not broken: stopped, every service on the machine would lose the bus with it |
+| `bus:running` | L3 | its manager says `dbus.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) | The daemon runs. Not broken: stopped, every service on the machine would lose the bus with it |
 | `bus:answers` | L3 | `busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetId`, within three seconds, answers a string | The bus answers on the running machine, asked over the bus as every service on it asks. Broken by holding the daemon still for a moment — every caller waits it out — and letting it go |
 
 Both are made about every image, from no field ("from bus (default)").

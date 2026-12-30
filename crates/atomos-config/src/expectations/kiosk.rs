@@ -53,14 +53,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         id: "kiosk:running".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
-        check: Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=ActiveState".to_owned(),
-                format!("{UNIT}.service"),
-            ],
-            needle: "ActiveState=active".to_owned(),
+        check: Check::UnitActive {
+            unit: format!("{UNIT}.service"),
         },
     }];
     // A process of the account's, started as the program with what it shows:

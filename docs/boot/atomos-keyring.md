@@ -539,7 +539,7 @@ mechanism stage.
 | `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
 | `vault:holds_only` | L1 | For a machine of a project, whose vault is its own: the entries it holds are those it refers to and no other -- no other machine's secret is in it. Broken by adding one |
 | `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-keyring.service` shows, which the unit builder derives from its walls -- passes for `atomos-keyring.service` on the running machine |
-| `hardening:running/atomos-keyring.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
+| `hardening:running/atomos-keyring.service` | L3 | its manager says it `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) |
 
 ## A secret reaches only its consumer
 

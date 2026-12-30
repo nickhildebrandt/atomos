@@ -335,6 +335,39 @@ fn the_properties_of_a_service_are_asked_of_its_unit_and_read_typed() {
         read_as(runtime, variant(Value::Uint64(900_000_000))),
         Ok(900_000_000)
     );
+    // Oracle: org.freedesktop.systemd1(5), `NRestarts` a `u` and
+    // `ExecMainStartTimestampMonotonic` a `t`, each asked by its name.
+    let restarts = service::N_RESTARTS.of(&path).expect("a call");
+    assert_eq!(
+        asked(restarts.message()).2,
+        vec![
+            "org.freedesktop.systemd1.Service".into(),
+            "NRestarts".into()
+        ]
+    );
+    assert_eq!(read_as(restarts, variant(Value::Uint32(20))), Ok(20));
+    let started = service::EXEC_MAIN_START_MONOTONIC
+        .of(&path)
+        .expect("a call");
+    assert_eq!(
+        asked(started.message()).2,
+        vec![
+            "org.freedesktop.systemd1.Service".into(),
+            "ExecMainStartTimestampMonotonic".into()
+        ]
+    );
+    assert_eq!(
+        read_as(started, variant(Value::Uint64(14_203_117))),
+        Ok(14_203_117)
+    );
+    // A value of another type is no answer of either.
+    assert!(
+        read_as(
+            service::N_RESTARTS.of(&path).expect("a call"),
+            variant(Value::Int32(20))
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -858,6 +891,27 @@ fn a_service_s_main_process_ended_is_heard_from_the_manager_alone() {
     .and_then(|signal| signal.with_body(vec![service.into()]))
     .expect("a signal");
     assert_eq!(MainEnded::read(&shapeless, ":1.1"), None);
+    assert_eq!(MainEnded::told(&shapeless), None);
+    // On the manager's private socket no message carries a sender: told
+    // whoever sent it, never read as the bus's manager's.
+    let unsent = Message::signal(
+        "/org/freedesktop/systemd1/unit/a_2eservice",
+        PROPERTIES,
+        "PropertiesChanged",
+    )
+    .and_then(|signal| signal.with_body(changed(":1.1", service, 0, 1).body()?.to_vec()))
+    .expect("a signal");
+    assert!(unsent.sender().is_none());
+    assert_eq!(MainEnded::read(&unsent, ":1.1"), None);
+    assert_eq!(
+        MainEnded::told(&unsent),
+        Some(MainEnded {
+            unit: UnitPath::of("a.service"),
+            code: 1,
+            status: 3
+        })
+    );
+    assert_eq!(MainEnded::told(&changed(":1.1", service, 7, 1)), None);
 }
 
 #[test]

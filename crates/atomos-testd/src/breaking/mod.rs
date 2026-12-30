@@ -40,6 +40,7 @@ use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
 use crate::systemd;
 
+mod ended;
 mod network;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -226,6 +227,9 @@ enum Undo {
     Release { held: Held, mends: Option<String> },
     /// Commands that mend it, each its program and arguments, run in turn.
     Commands(Vec<Vec<String>>),
+    /// A service's drop-in that ends each of its runs, taken away
+    /// ([`ended::Ended::mend`]).
+    Ended(ended::Ended),
     /// What a `WireGuard` device was taken, put back as the kernel held it.
     Wireguard(crate::wireguard::Taken),
 }
@@ -309,6 +313,7 @@ impl Undo {
                 }
             }
             Self::Commands(commands) => commands.iter().try_for_each(|argv| commanded(argv)),
+            Self::Ended(ended) => ended.mend(units),
         }
     }
 }
@@ -425,6 +430,11 @@ enum ByItsKind {
     /// A `WireGuard` device's port moved, its key or a peer taken away
     /// ([`crate::wireguard::broken`]).
     Wireguard { kind: String, fields: Vec<String> },
+    /// Each run of the service ended a moment after it starts, by a copy
+    /// of the test image's drop-in ([`ended::ENDED_AFTER`]), and the
+    /// service started again over it: its `Restart=` starts it again each
+    /// time, and its manager counts each start.
+    Ended(String),
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -473,6 +483,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             b"/etc/atomos-broken\n",
         ),
         ("listeners-declared", _) => undeclared_listener(fields)?,
+        ("unit-steady", [unit]) => ByItsKind::Ended((*unit).to_owned()),
         ("sockets-attributed", _) => unowned_socket(fields)?,
         (kind @ ("wireguard-listens" | "wireguard-keyed" | "wireguard-peer"), _) => {
             ByItsKind::Wireguard {
@@ -511,8 +522,9 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     })
 }
 
-/// Break a claim as its kind says to, and how to put it back.
-fn applied(planned: ByItsKind) -> Result<Undo, String> {
+/// Break a claim as its kind says to, and how to put it back: a unit's
+/// drop-in laid and the unit asked of its manager as `units` says.
+fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
     let failed = |what: &str, path: &Path, error: std::io::Error| {
         format!("{what} {}: {}", path.display(), said(&error))
     };
@@ -581,7 +593,7 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
                 Ok(()) => Ok(Undo::Commands(mends)),
                 // Mended all the same, as far as the breaker went.
                 Err(why) => {
-                    let mended = Undo::Commands(mends).apply(held::MACHINE).map_or_else(
+                    let mended = Undo::Commands(mends).apply(units).map_or_else(
                         |why| format!("and mending what it did: {why}"),
                         |()| "what it did is mended".to_owned(),
                     );
@@ -595,7 +607,18 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
                 .unwrap_or_else(|| Err(format!("no breaker for a {kind} claim")))
                 .map(Undo::Wireguard)
         }
+        ByItsKind::Ended(unit) => ended::ended(unit, units, ended::ENDED_AFTER).map(Undo::Ended),
     }
+}
+
+/// `systemctl` at `systemctl` run with `arguments`, as root, as the daemon
+/// is: why not, where it failed.
+fn managed(systemctl: &str, arguments: &[&str]) -> Result<(), String> {
+    let argv: Vec<String> = std::iter::once(systemctl)
+        .chain(arguments.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    commanded(&argv)
 }
 
 /// Run `argv` -- a program and its arguments, no shell -- as root, as the
@@ -794,19 +817,17 @@ impl<'a> OneByOne<'a> {
         let undo = match declared {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
             Some(Declared::Module { module, voter }) => taken(*voter, self.kept)
-                .and_then(|()| systemd::forget_starts(self.machine.forget))
+                .and_then(|()| systemd::forget(self.machine))
                 .and_then(|()| by_its_module(module, self.machine.units))
                 .map_err(|why| format!("it could not be broken: {why}"))?,
-            Some(Declared::Refusing { breaks, mends, .. }) => {
-                systemd::forget_starts(self.machine.forget)
-                    .and_then(|()| scripted(breaks, mends.clone()))
-                    .map_err(|why| format!("it could not be broken: {why}"))?
-            }
+            Some(Declared::Refusing { breaks, mends, .. }) => systemd::forget(self.machine)
+                .and_then(|()| scripted(breaks, mends.clone()))
+                .map_err(|why| format!("it could not be broken: {why}"))?,
             None => {
                 let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
                 let planned = by_its_kind(&claim.kind, &fields)?;
-                systemd::forget_starts(self.machine.forget)
-                    .and_then(|()| applied(planned))
+                systemd::forget(self.machine)
+                    .and_then(|()| applied(planned, self.machine.units))
                     .map_err(|why| format!("it could not be broken: {why}"))?
             }
         };
@@ -916,7 +937,6 @@ fn broken(
     (machine, kept): (systemd::Machine<'_>, Kept),
     ask: &Ask<'_>,
 ) -> Broken {
-    let manager = machine.forget;
     let window = match declared {
         Some(Declared::Refusing { provoked, .. }) => {
             match crate::denials::highest_serial(machine.journal) {
@@ -934,7 +954,7 @@ fn broken(
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
         Some(Declared::Module { module, voter }) => {
             match taken(*voter, kept)
-                .and_then(|()| systemd::forget_starts(manager))
+                .and_then(|()| systemd::forget(machine))
                 .and_then(|()| by_its_module(module, machine.units))
             {
                 Ok(undo) => undo,
@@ -942,7 +962,7 @@ fn broken(
             }
         }
         Some(Declared::Refusing { breaks, mends, .. }) => {
-            match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
+            match systemd::forget(machine).and_then(|()| scripted(breaks, mends.clone())) {
                 Ok(undo) => undo,
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
             }
@@ -951,9 +971,9 @@ fn broken(
         // breaker that is wrong, as a module's script that fails is.
         None => {
             let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            match by_its_kind(&claim.kind, &fields)
-                .map(|planned| systemd::forget_starts(manager).and_then(|()| applied(planned)))
-            {
+            match by_its_kind(&claim.kind, &fields).map(|planned| {
+                systemd::forget(machine).and_then(|()| applied(planned, machine.units))
+            }) {
                 Ok(Ok(undo)) => undo,
                 Ok(Err(why)) => {
                     return Broken::Unmended(format!("it could not be broken: {why}"));
@@ -1001,7 +1021,7 @@ fn broken(
 /// Mended even where systemd did not forget first, which makes the breaker
 /// wrong all the same: a thing left broken would break the claims after it.
 fn mend(undo: Undo, machine: systemd::Machine<'_>) -> Result<(), String> {
-    let forgotten = systemd::forget_starts(machine.forget);
+    let forgotten = systemd::forget(machine);
     undo.apply(machine.units)
         .and(forgotten)
         .and_then(|()| systemd::finished_starting(machine.startup))
@@ -2148,7 +2168,7 @@ mod tests {
             fields: Vec::new(),
         };
         assert_eq!(
-            applied(other).map(|_| ()),
+            applied(other, held::MACHINE).map(|_| ()),
             Err("no breaker for a file-equals claim".to_owned())
         );
     }
@@ -2661,10 +2681,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
         // And a kind's script, as the prober's kinds are broken.
-        let scripted = super::applied(ByItsKind::Scripted {
-            breaks: format!("echo broken > {quoted} && false"),
-            mends: format!("echo gw > {quoted}"),
-        });
+        let scripted = super::applied(
+            ByItsKind::Scripted {
+                breaks: format!("echo broken > {quoted} && false"),
+                mends: format!("echo gw > {quoted}"),
+            },
+            held::MACHINE,
+        );
         assert!(
             scripted
                 .as_ref()
@@ -2775,28 +2798,37 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let mark = directory.path().join("broken");
         let path = mark.to_str().expect("a path of text");
-        let undo = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["touch", path])],
-            mends: vec![owned(&["rm", path])],
-        })
+        let undo = super::applied(
+            ByItsKind::Commanded {
+                breaks: vec![owned(&["touch", path])],
+                mends: vec![owned(&["rm", path])],
+            },
+            held::MACHINE,
+        )
         .expect("broken");
         assert!(mark.exists());
         undo.apply(held::MACHINE).expect("mended");
         assert!(!mark.exists());
-        let why = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["touch", path]), owned(&["false"])],
-            mends: vec![owned(&["rm", path])],
-        })
+        let why = super::applied(
+            ByItsKind::Commanded {
+                breaks: vec![owned(&["touch", path]), owned(&["false"])],
+                mends: vec![owned(&["rm", path])],
+            },
+            held::MACHINE,
+        )
         .expect_err("it fails partway");
         assert!(
             why.starts_with("false failed") && why.ends_with("; what it did is mended"),
             "{why}"
         );
         assert!(!mark.exists());
-        let why = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["/nonexistent/breaker"])],
-            mends: vec![owned(&["false"])],
-        })
+        let why = super::applied(
+            ByItsKind::Commanded {
+                breaks: vec![owned(&["/nonexistent/breaker"])],
+                mends: vec![owned(&["false"])],
+            },
+            held::MACHINE,
+        )
         .expect_err("it cannot be run");
         assert!(
             why.starts_with("/nonexistent/breaker ")
@@ -2896,7 +2928,7 @@ mod tests {
             (ByItsKind::Flipped(missing.clone()), "reading"),
             (ByItsKind::Reowned(missing.clone()), "reading"),
         ] {
-            let why = super::applied(planned).err();
+            let why = super::applied(planned, held::MACHINE).err();
             assert!(
                 why.as_deref()
                     .is_some_and(|why| why.starts_with(&format!("{what} {}: ", missing.display()))),

@@ -1271,6 +1271,48 @@ pub enum Check {
         networks: Vec<(String, crate::schema::networks::Role, Vec<u16>)>,
     },
 
+    /// The unit `unit` -- a service, a socket, a timer, a unit of any
+    /// kind -- runs: its manager says it `active` (`ActiveState`). Asked of
+    /// the manager with, for a service, how its last run ended, which a
+    /// failure says in the program's own words (`docs/boot/testd.md`,
+    /// `unit-active`).
+    UnitActive {
+        /// The unit, by its whole name: `<name>.service`, `<name>.socket`.
+        unit: String,
+    },
+
+    /// The unit `unit`, of any kind, does not run: its manager says it
+    /// anything but `active`, or has not loaded it -- [`Check::UnitActive`]
+    /// negated, read of the same run (`docs/boot/testd.md`,
+    /// `unit-inactive`).
+    UnitInactive {
+        /// The unit, by its whole name.
+        unit: String,
+    },
+
+    /// The service `unit` was started again by its manager on its own
+    /// (`Restart=`) never within the machine's boot: `NRestarts` nought at
+    /// every ask, the counts the run made the manager forget carried
+    /// (`docs/boot/testd.md`, `unit-steady`).
+    UnitSteady {
+        /// The unit, `<name>.service`.
+        unit: String,
+    },
+
+    /// A socket the service `unit` made, or its socket unit holds for it,
+    /// listens at `port` -- TCP in `LISTEN`, UDP bound and not connected
+    /// -- on the machine, whatever network it serves or joins
+    /// (`docs/boot/testd.md`, `unit-listens`).
+    UnitListens {
+        /// The unit, `<name>.service`.
+        unit: String,
+        /// The port.
+        port: Port,
+        /// The entry of `speaks` it follows from, as the file writes it:
+        /// `http/8080`.
+        declared: String,
+    },
+
     /// The kernel mounts UDF, read-only (Q-636): a disc image laid out as
     /// Windows' installation media are -- UDF 1.02 behind an ISO 9660
     /// bridge, its partition read-only, a file past 4 GiB -- written by the

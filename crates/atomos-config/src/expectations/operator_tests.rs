@@ -842,14 +842,14 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
 
 /// A unit active, or not: asked as every derived claim asks a unit, so
 /// that a test that asks a service's unit asks what `services:running` asks
-/// -- one check, one spelling -- and is said as repeating it (Q-566).
+/// -- one check, one spelling -- and is said as repeating it (Q-566); its
+/// negation read of the same run.
 fn active(unit: &str, not: bool) -> Check {
-    let argv = words(&["systemctl", "show", "--property=ActiveState", unit]);
-    let needle = "ActiveState=active".to_owned();
+    let unit = unit.to_owned();
     if not {
-        Check::CommandOutputExcludes { argv, needle }
+        Check::UnitInactive { unit }
     } else {
-        Check::CommandOutputContains { argv, needle }
+        Check::UnitActive { unit }
     }
 }
 

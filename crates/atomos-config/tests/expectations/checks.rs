@@ -35,13 +35,12 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
               upstream: [9.9.9.9, 149.112.112.112]
         "},
     );
-    let running = |unit: &str| Check::CommandOutputContains {
-        argv: argv(&["systemctl", "show", "--property=ActiveState", unit]),
-        needle: "ActiveState=active".to_owned(),
-    };
+    // A unit's activity as its manager says it, the one check of it.
     assert_eq!(
         check_of(&expectations, "networks:backend"),
-        running("NetworkManager.service")
+        Check::UnitActive {
+            unit: "NetworkManager.service".to_owned()
+        }
     );
     // And only root drives it: asked as `nobody`, every permission a plain
     // `no` -- something is printed, and nothing that is not.

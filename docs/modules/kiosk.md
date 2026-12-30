@@ -468,7 +468,7 @@ back as itself and nothing else is read.
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `kiosk:running` | L3 | `systemctl show --property=ActiveState atomos-kiosk.service` says `ActiveState=active`: with the compositor telling systemd itself, it has the screen |
+| `kiosk:running` | L3 | its manager says `atomos-kiosk.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)): with the compositor telling systemd itself, it has the screen |
 | `kiosk:shows` | L3 | A process of the account's, started as `chromium` with the page's address among its words — or as the command's program — the process, not the unit file. Split at spaces as well as at NULs, because Chromium writes its command line back as one string; not matched by the process's name, which Chromium changes to its main thread's |
 | `kiosk:as` | L3 | `systemctl show --property=User` names each unit's account: on a graphical display `atomos-kiosk-screen` for the kiosk's unit, the compositor's, and the block's account for the program's; on the console the block's account for the one unit |
 | `kiosk:display` | L3 | On a graphical display: an `atomos-compositor` of `atomos-kiosk-screen`'s runs, with `--kiosk` among its words. On the console: the program's process, the account's, has `/dev/tty1` as its standard input |

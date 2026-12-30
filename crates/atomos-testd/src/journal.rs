@@ -931,6 +931,86 @@ pub(crate) fn synced(journalctl: &str, patience: Duration) -> Result<(), String>
     }
 }
 
+/// systemd's catalogued message of a unit's process that ended
+/// (`SD_MESSAGE_UNIT_PROCESS_EXIT`, "Unit process exited", systemd 257's
+/// catalogue): how each run of a unit ended, in its manager's words --
+/// what a unit running again no longer says of the run before.
+const PROCESS_EXITED: &str = "98e322203f7a4ed290d09fe03c09fe15";
+
+/// What a unit said last ([`said_last`]): its lines, and how the last of
+/// its processes that ended ended, as its manager said it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Said {
+    /// Its last lines, in the order the journal holds them.
+    pub(crate) lines: Vec<String>,
+    /// How the last of its processes that ended ended, as its manager's
+    /// word of it says it (`EXIT_CODE=` and `EXIT_STATUS=`: `exited,
+    /// status 124`): what a unit running again no longer says of the run
+    /// before, kept apart from its lines, which a program that says much
+    /// would push it out of. None where none ended in this boot.
+    pub(crate) ended: Option<String>,
+}
+
+/// What `unit` said last in this boot, `count` lines at most, in the order
+/// the journal holds them: what its processes wrote (`_SYSTEMD_UNIT=`),
+/// and its manager's word of each of its processes that ended
+/// ([`PROCESS_EXITED`]), each by its message as journald keeps it
+/// ([`message`]); and how the last of them ended, by the manager's last
+/// such word -- read whole once journald has written every line sent
+/// before it ([`synced`]), by `journalctl` at `journalctl`, each read given
+/// `patience`; or why it says nothing. A unit's lines are the program's
+/// own: what is said of them is the caller's to bound and escape.
+pub(crate) fn said_last(
+    journalctl: &str,
+    unit: &str,
+    count: usize,
+    patience: Duration,
+) -> Result<Said, String> {
+    synced(journalctl, patience)?;
+    let lines = format!("--lines={count}");
+    let own = format!("_SYSTEMD_UNIT={unit}");
+    let manager_s = format!("UNIT={unit}");
+    let exited = format!("MESSAGE_ID={PROCESS_EXITED}");
+    let read = |fields: &str, lines: &str, matches: &[&str]| {
+        let argv: Vec<&str> = [
+            journalctl,
+            "--boot",
+            "--quiet",
+            "--all",
+            "--output=json",
+            fields,
+            lines,
+        ]
+        .into_iter()
+        .chain(matches.iter().copied())
+        .collect();
+        json_entries(&argv, patience)
+    };
+    let said = read(
+        "--output-fields=MESSAGE",
+        &lines,
+        // journalctl(1): `+` joins two groups of matches, either of which
+        // an entry meets.
+        &[&own, "+", &manager_s, &exited],
+    )?;
+    let ended = read(
+        "--output-fields=EXIT_CODE,EXIT_STATUS",
+        "--lines=1",
+        &[&manager_s, &exited],
+    )?;
+    let field = |entry: &atomos_json::Value, name: &str| entry.get(name).map_or_default(message);
+    Ok(Said {
+        lines: said.iter().map(|entry| field(entry, "MESSAGE")).collect(),
+        ended: ended.last().map(|entry| {
+            format!(
+                "{}, status {}",
+                field(entry, "EXIT_CODE"),
+                field(entry, "EXIT_STATUS")
+            )
+        }),
+    })
+}
+
 /// What `journalctl` at `argv[0]` printed with `argv`, an entry of its
 /// `--output=json` a line, each read given `patience`: read whole, or why
 /// it says nothing.
@@ -2653,6 +2733,68 @@ pub(crate) mod tests {
         .expect_err("a read journalctl refused");
         assert!(
             why.contains(" --boot --quiet --output=cat --unit=hardware-seen.service --after-cursor=s=0 exited with exit status: 1: no such boot"),
+            "{why}"
+        );
+    }
+
+    /// Verifies: REQ-SERVICES-37. Technique: partition, fault-injection. Oracle: specification.
+    /// What a unit said last is its processes' lines and its manager's word of
+    /// each process of it that ended, this boot's, a bounded number, read once
+    /// journald wrote what it was sent -- or why not. A stand-in journalctl
+    /// keeps its arguments, held to journalctl(1)'s matches, `+` an OR of two
+    /// groups; a synchronisation and a read refused are injected.
+    #[test]
+    fn what_a_unit_said_last_is_its_own_lines_and_its_manager_s_word_of_each_end() {
+        let (directory, journalctl) = counting(
+            "journalctl",
+            "[ \"$1\" = --sync ] && exit 0; echo \"$*\" >> \"$(dirname \"$0\")/asked\"; case \
+             \"$*\" in *EXIT_CODE*) printf '%s\\n' '{\"EXIT_CODE\":\"exited\",\"EXIT_STATUS\":\"124\"}'; \
+             exit 0;; esac; printf '%s\\n' '{\"MESSAGE\":\"cannot read /etc/greeter/greeter.toml\"}' \
+             '{\"MESSAGE\":[104,105]}' '{\"__CURSOR\":\"s=1\"}'",
+        );
+        let said = super::said_last(&journalctl, "greeter.service", 6, patience()).expect("read");
+        assert_eq!(
+            said,
+            super::Said {
+                lines: [
+                    "cannot read /etc/greeter/greeter.toml".to_owned(),
+                    "hi".to_owned(),
+                    String::new()
+                ]
+                .to_vec(),
+                ended: Some("exited, status 124".to_owned()),
+            }
+        );
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("asked")).expect("asked"),
+            "--boot --quiet --all --output=json --output-fields=MESSAGE --lines=6 \
+             _SYSTEMD_UNIT=greeter.service + UNIT=greeter.service \
+             MESSAGE_ID=98e322203f7a4ed290d09fe03c09fe15\n--boot --quiet --all --output=json \
+             --output-fields=EXIT_CODE,EXIT_STATUS --lines=1 UNIT=greeter.service \
+             MESSAGE_ID=98e322203f7a4ed290d09fe03c09fe15\n"
+        );
+        // A unit none of whose processes ended: no end said.
+        let (_quiet, quiet) = counting("journalctl", "[ \"$1\" = --sync ] && exit 0; exit 0");
+        assert_eq!(
+            super::said_last(&quiet, "greeter.service", 6, patience()),
+            Ok(super::Said {
+                lines: Vec::new(),
+                ended: None
+            })
+        );
+        let (_unsynchronised, refusing) =
+            counting("journalctl", "echo 'Permission denied' >&2; exit 1");
+        let why = super::said_last(&refusing, "greeter.service", 6, patience())
+            .expect_err("journald not synchronised");
+        assert!(why.contains("--sync exited with exit status: 1"), "{why}");
+        let (_unread, failing) = counting(
+            "journalctl",
+            "[ \"$1\" = --sync ] && exit 0; echo 'no such boot' >&2; exit 1",
+        );
+        let why = super::said_last(&failing, "greeter.service", 6, patience())
+            .expect_err("a read journalctl refused");
+        assert!(
+            why.ends_with("exited with exit status: 1: no such boot"),
             "{why}"
         );
     }

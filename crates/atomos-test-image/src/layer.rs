@@ -69,6 +69,26 @@ pub const HELD_STOPPED_DROP_IN: &str = "# A unit held stopped by atomos-testd wh
                                         ConditionPathExists=!/run/systemd/system/%n.d/\
                                         atomos-held.conf\n";
 
+/// And the drop-in the daemon breaks a service's steadiness with
+/// (`unit-steady`, docs/boot/testd.md, "How each claim is broken"), copied
+/// over the service as `/run/systemd/system/<unit>.d/atomos-broken.conf`
+/// while the claim is asked: [`ENDED_AFTER_DROP_IN`].
+pub const ENDED_AFTER: &str = "/usr/lib/atomos/ended-after.conf";
+
+/// What it says: each run of the service ends three seconds after it
+/// starts (`RuntimeMaxSec=`, its result `timeout`), which the service's
+/// `Restart=on-failure` starts again and its manager counts
+/// (systemd.service(5)); a program slow to stop is killed a second after
+/// it is told to (`TimeoutStopSec=`), so that the first restart comes
+/// within the breaking run's patience whatever the program does.
+pub const ENDED_AFTER_DROP_IN: &str = "# A service whose runs atomos-testd ends while a claim \
+                                       that it is steady is broken\n\
+                                       # (docs/boot/testd.md): its manager starts it again \
+                                       after each end, and counts it.\n\
+                                       [Service]\n\
+                                       RuntimeMaxSec=3s\n\
+                                       TimeoutStopSec=1s\n";
+
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
@@ -398,7 +418,7 @@ pub fn measured_drop_in(service: &str) -> (String, String) {
 /// what it has not yet sent. And the unit that hands the journal to the
 /// harness on its port, with the rule that starts it ([`JOURNAL_UNIT`],
 /// [`JOURNAL_RULE`]).
-fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
+fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 11] {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -448,6 +468,7 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
         file(WORLD, 0o644, said.world.as_bytes()),
         file(BREAKERS, 0o644, said.breakers.as_bytes()),
         file(HELD_STOPPED, 0o644, HELD_STOPPED_DROP_IN.as_bytes()),
+        file(ENDED_AFTER, 0o644, ENDED_AFTER_DROP_IN.as_bytes()),
         file(TESTD_UNIT, 0o644, unit.as_bytes()),
         (
             "/etc/systemd/system/multi-user.target.wants/atomos-testd.service".to_owned(),

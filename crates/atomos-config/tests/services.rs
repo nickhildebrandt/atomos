@@ -715,9 +715,12 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
 
     let running = claim(&claims, "services:running/releases");
     assert_eq!(running.level, Level::Three);
-    assert!(
-        matches!(&running.check, Check::CommandOutputContains { needle, .. }
-        if needle == "ActiveState=active")
+    // Read of its manager, once an ask, as `steady` reads it.
+    assert_eq!(
+        running.check,
+        Check::UnitActive {
+            unit: "releases.service".to_owned()
+        }
     );
     // Stopped, held stopped while it is asked, and started again.
     assert_eq!(
@@ -744,6 +747,70 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     );
     assert!(matches!(&confined.breaker, Breaker::Commands { breaks, .. }
         if breaks.contains("ProtectSystem=no")));
+}
+
+/// Verifies: REQ-SERVICES-35, REQ-SERVICES-36. Technique: partition. Oracle: specification.
+/// A service that restarts within the boot, and a
+/// port `speaks` declares that none of its sockets holds, are each a claim
+/// of their own, the latter one a port at its own line: an entry of
+/// `speaks` that is its protocol's port, one with a port written, one over
+/// UDP, and a service that speaks nothing.
+#[test]
+fn a_service_is_claimed_never_restarted_and_listening_at_every_port_it_speaks() {
+    let claims = claims_at_home(&one(&format!(
+        "{COMMAND}    speaks: [http, http/8080, udp/5683]\n    reachable_from: [home]\n"
+    )));
+    let steady = claim(&claims, "services:steady/releases");
+    assert_eq!(steady.level, Level::Three);
+    assert_eq!(steady.origin.field, "services.name");
+    assert_eq!(
+        steady.check,
+        Check::UnitSteady {
+            unit: "releases.service".to_owned()
+        }
+    );
+    // Broken as its kind is: by the daemon's ending each run of it.
+    assert_eq!(steady.breaker, Breaker::OfItsKind);
+
+    for (port, written, declared) in [
+        (Port::tcp(80), "tcp/80", "http"),
+        (Port::tcp(8080), "tcp/8080", "http/8080"),
+        (Port::udp(5683), "udp/5683", "udp/5683"),
+    ] {
+        let listens = claim(&claims, &format!("services:listens/releases/{written}"));
+        assert_eq!(listens.level, Level::Three);
+        assert_eq!(listens.origin.field, "services.speaks");
+        // `speaks` is the service's eighth line here.
+        assert_eq!(listens.origin.line, Some(8));
+        assert_eq!(
+            listens.check,
+            Check::UnitListens {
+                unit: "releases.service".to_owned(),
+                port,
+                declared: declared.to_owned(),
+            }
+        );
+        // Its unit stopped, nothing of its listens.
+        assert_eq!(
+            listens.breaker,
+            Breaker::Stopped(Stopped::units(["releases.service"]))
+        );
+    }
+    assert_eq!(
+        claims
+            .iter()
+            .filter(|claim| claim.id.starts_with("services:listens/"))
+            .count(),
+        3
+    );
+    // A service that speaks nothing is asked to listen nowhere.
+    let silent = claims_at_home(&one(COMMAND));
+    claim(&silent, "services:steady/releases");
+    assert!(
+        !silent
+            .iter()
+            .any(|claim| claim.id.starts_with("services:listens/"))
+    );
 }
 
 #[test]

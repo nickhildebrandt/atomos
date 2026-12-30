@@ -105,6 +105,7 @@ mod threads;
 mod tls;
 mod tracked;
 mod translated;
+mod units;
 mod unsynchronised;
 mod way;
 mod wireguard;
@@ -278,6 +279,7 @@ fn main() -> ExitCode {
             |unit| alone::ordered_after(&alone::MACHINE, unit),
             attacks.asking(asked),
         ),
+        units::in_full,
         (under_test && !deferred).then_some(&measuring),
         &say,
     );
@@ -374,6 +376,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 (&[], line.failing, false),
                 &Monotonic,
                 asked,
+                units::in_full,
                 None,
                 &|said: &str| println!("{said}"),
             );
@@ -768,6 +771,7 @@ fn first_round(
     (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
     clock: &impl atomos_monotonic::Clock,
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
+    in_full: InFull,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
@@ -780,10 +784,17 @@ fn first_round(
         (unreadable, failing, attacking),
         clock,
         ask,
+        in_full,
         measuring,
         say,
     )
 }
+
+/// A final answer as it is told, where it is told with more than its asks
+/// read -- what a unit said, with a failure of its run
+/// ([`units::in_full`]), a test's in tests --: none where it is told as it
+/// is.
+type InFull = fn(&claim::Claim, &answer::Answer) -> Option<answer::Answer>;
 
 /// Answer every claim, a line each and a summary -- asking again what the
 /// machine does, while it fails, until it has settled ([`settling`]) -- with
@@ -792,7 +803,8 @@ fn first_round(
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask`, within the round's one asking, and
 /// settles by `clock`: its own [`answer::asked`] and [`Monotonic`], a
-/// test's in tests. The attacks are a
+/// test's in tests. A final answer is told as `in_full` tells it, once:
+/// what is read only for a final answer is read once, never at each ask. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. Where `measuring` is given, what
 /// coming up took is said just before the summary, its readiness read once
@@ -804,6 +816,7 @@ fn round(
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     clock: &impl atomos_monotonic::Clock,
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
+    in_full: InFull,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
@@ -846,7 +859,7 @@ fn round(
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
         let took = took.borrow().get(&index).copied().unwrap_or_default();
-        say(&told(claim, answer, took));
+        say(&told(claim, answer, took, in_full));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -953,7 +966,10 @@ fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
         Some(claim) => {
             let started = std::time::Instant::now();
             let answer = fixtures::ask_since(claim, marked);
-            println!("{}", told(claim, &answer, started.elapsed()));
+            println!(
+                "{}",
+                told(claim, &answer, started.elapsed(), units::in_full)
+            );
         }
         None => println!(
             "{}",
@@ -972,11 +988,18 @@ fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
     }
 }
 
-/// One claim's answer, as the daemon says it, asking it having taken
-/// `took`. The origin travels with the answer: a claim that failed is a line
-/// somebody wrote, and the first question is always which one (§6).
-fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
-    answer.line(
+/// One claim's answer, final, as the daemon says it, asking it having taken
+/// `took`, and told as `in_full` tells it. The origin travels with the
+/// answer: a claim that failed is a line somebody wrote, and the first
+/// question is always which one (§6).
+fn told(
+    claim: &claim::Claim,
+    answer: &answer::Answer,
+    took: std::time::Duration,
+    in_full: InFull,
+) -> String {
+    let full = in_full(claim, answer);
+    full.as_ref().unwrap_or(answer).line(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took, crate::answer::now()),
@@ -1325,6 +1348,11 @@ mod tests {
         assert_eq!(line.rounds, 2, "no other round was asked");
     }
 
+    /// Every final answer told as it is: what the round's tests tell.
+    fn as_it_is(_: &crate::claim::Claim, _: &Answer) -> Option<Answer> {
+        None
+    }
+
     /// A round over `claims`, each answered by `answers` from its id and how
     /// often it was asked before, on a clock that only the round's pauses
     /// and `answers` move: which held, how many failed, the ids in the
@@ -1350,6 +1378,7 @@ mod tests {
             (&unreadable, failing, attacking),
             &clock,
             ask,
+            as_it_is,
             None,
             &|_: &str| {},
         );
@@ -1394,6 +1423,7 @@ mod tests {
             (&unreadable, "", false),
             &clock,
             |_: &crate::claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
+            as_it_is,
             Some(&measuring),
             &say,
         );
@@ -1536,6 +1566,7 @@ mod tests {
                 (&unreadable, "", true, unasked),
                 &clock,
                 ask,
+                as_it_is,
                 None,
                 &say,
             );
@@ -1632,13 +1663,28 @@ mod tests {
             asking.keep("a.service", answer.clone(), 0);
             answer
         };
-        let (held, failed) =
-            super::round(&claims, (&[], "", false), &clock, ask, None, &|_: &str| {});
+        let (held, failed) = super::round(
+            &claims,
+            (&[], "", false),
+            &clock,
+            ask,
+            as_it_is,
+            None,
+            &|_: &str| {},
+        );
         assert_eq!((held, failed), (vec![false], 1));
         let again =
             usize::try_from(SETTLING.as_secs() / DAEMON_PAUSE.as_secs()).unwrap_or(usize::MAX);
         assert_eq!((asks.get(), runs.get()), (1 + again, 1));
-        let _ = super::round(&claims, (&[], "", false), &clock, ask, None, &|_: &str| {});
+        let _ = super::round(
+            &claims,
+            (&[], "", false),
+            &clock,
+            ask,
+            as_it_is,
+            None,
+            &|_: &str| {},
+        );
         assert_eq!((asks.get(), runs.get()), ((1 + again) * 2, 2));
     }
 

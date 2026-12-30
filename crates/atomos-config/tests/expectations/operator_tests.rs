@@ -113,9 +113,19 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
         "  - name: wiki\n    unit: wiki.service\n    holds: false\n",
         "wiki",
     );
-    assert!(
-        matches!(stopped.check, Check::CommandOutputExcludes { .. }),
-        "{stopped:?}"
+    // Turned round, a unit's run is asked of the same run as every derived
+    // claim asks it, its negation: no command of its own.
+    assert_eq!(
+        stopped.check,
+        Check::UnitInactive {
+            unit: "wiki.service".to_owned()
+        }
+    );
+    assert_eq!(
+        wiki.check,
+        Check::UnitActive {
+            unit: "wiki.service".to_owned()
+        }
     );
     let forwarding = test_claim(
         "  - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"1\"\n",
