@@ -67,6 +67,9 @@ pub const DC: &str = "http://purl.org/dc/elements/1.1/";
 pub const XMP: &str = "http://ns.adobe.com/xap/1.0/";
 /// XMP's media management, `xmpMM`.
 pub const XMP_MM: &str = "http://ns.adobe.com/xap/1.0/mm/";
+/// XMP's graphical image type, `xmpGImg`, of a thumbnail's fields (XMP
+/// Part 2, the Thumbnail type).
+pub const XMP_GRAPHICS_IMAGE: &str = "http://ns.adobe.com/xap/1.0/g/img/";
 /// XMP's rights management, `xmpRights`.
 pub const XMP_RIGHTS: &str = "http://ns.adobe.com/xap/1.0/rights/";
 /// XMP's note, `xmpNote`, of `xmpNote:HasExtendedXMP`.
@@ -481,6 +484,57 @@ impl Array {
     }
 }
 
+/// XMP's basic schema's property of the thumbnails (XMP Part 2).
+const THUMBNAILS: &str = "Thumbnails";
+
+/// The text of the `xmpGImg:image` field of the structure `value`, where
+/// it is one with such a field.
+fn image(value: &Value) -> Option<&str> {
+    let Value::Structure(fields) = value else {
+        return None;
+    };
+    fields
+        .iter()
+        .find(|field| field.name.is(XMP_GRAPHICS_IMAGE, "image"))?
+        .value
+        .text()
+}
+
+/// An image of `xmp:Thumbnails` ([`Packet::thumbnails`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Thumbnail<'a> {
+    /// Its bytes, decoded from base64.
+    Decoded(Vec<u8>),
+    /// Its text, which does not decode as base64.
+    Undecoded(&'a str),
+}
+
+/// The text of the `xmpGImg:image` field of the structure `value`, to
+/// change.
+fn image_mut(value: &mut Value) -> Option<&mut String> {
+    let Value::Structure(fields) = value else {
+        return None;
+    };
+    match &mut fields
+        .iter_mut()
+        .find(|field| field.name.is(XMP_GRAPHICS_IMAGE, "image"))?
+        .value
+    {
+        Value::Simple(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// The bytes an image's base64 `text` writes, its white space (RFC 2045's
+/// line breaks) passed over.
+fn decoded_image(text: &str) -> Option<Vec<u8>> {
+    let base64: String = text
+        .chars()
+        .filter(|character| !character.is_ascii_whitespace())
+        .collect();
+    atomos_cryptography::base64::decode(&base64).ok()
+}
+
 impl Packet {
     /// Its top-level property `local` in the namespace `namespace`.
     #[must_use]
@@ -509,6 +563,67 @@ impl Packet {
             .iter()
             .position(|property| property.name.is(namespace, local))?;
         Some(self.properties.remove(index))
+    }
+
+    /// The images of `xmp:Thumbnails` -- an alternative of `xmpGImg`
+    /// structures (XMP Part 2's basic schema), each image the thumbnail's
+    /// bytes in base64 as RFC 2045 (6.8) writes it, line breaks among them
+    /// -- in order: each decoded, or its text where it does not decode.
+    #[must_use]
+    pub fn thumbnails(&self) -> Vec<Thumbnail<'_>> {
+        let Some(property) = self.property(XMP, THUMBNAILS) else {
+            return Vec::new();
+        };
+        let images: Vec<&str> = match &property.value {
+            Value::Array(array) => array
+                .items
+                .iter()
+                .filter_map(|item| image(&item.value))
+                .collect(),
+            value => image(value).into_iter().collect(),
+        };
+        images
+            .into_iter()
+            .map(|text| decoded_image(text).map_or(Thumbnail::Undecoded(text), Thumbnail::Decoded))
+            .collect()
+    }
+
+    /// Each image of `xmp:Thumbnails` ([`Packet::thumbnails`]) replaced by
+    /// what `replaced` makes of its bytes, written in base64; the
+    /// structure holding it taken out where its image does not decode or
+    /// `replaced` makes nothing of it, and the property once it holds none.
+    pub(crate) fn replace_thumbnails(&mut self, replaced: impl Fn(&[u8]) -> Option<Vec<u8>>) {
+        let Some(property) = self
+            .properties
+            .iter_mut()
+            .find(|property| property.name.is(XMP, THUMBNAILS))
+        else {
+            return;
+        };
+        // Whether the structure `value` is kept: without an image, or
+        // with its image replaced.
+        let kept = |value: &mut Value| {
+            let Some(text) = image_mut(value) else {
+                return true;
+            };
+            match decoded_image(text).and_then(|bytes| replaced(&bytes)) {
+                Some(bytes) => {
+                    *text = atomos_cryptography::base64::encode(&bytes);
+                    true
+                }
+                None => false,
+            }
+        };
+        let empty = match &mut property.value {
+            Value::Array(array) => {
+                array.items.retain_mut(|item| kept(&mut item.value));
+                array.items.is_empty()
+            }
+            value => !kept(value),
+        };
+        if empty {
+            self.remove(XMP, THUMBNAILS);
+        }
     }
 
     /// The text of its top-level property `local` in the namespace
@@ -622,7 +737,10 @@ impl Packet {
 
 #[cfg(test)]
 mod tests {
-    use super::{Array, ArrayKind, DC, Item, Name, Packet, Property, Value, X_DEFAULT};
+    use super::{
+        Array, ArrayKind, DC, Item, Name, Packet, Property, Thumbnail, Value, X_DEFAULT, XMP,
+        XMP_GRAPHICS_IMAGE,
+    };
 
     /// The packet of a title in two languages, a subject and a rating.
     fn sample() -> Packet {
@@ -636,6 +754,91 @@ mod tests {
             Value::Simple("3".to_owned()),
         ));
         packet
+    }
+
+    /// A thumbnail's structure of `fields`, each an `xmpGImg` name and its
+    /// value.
+    fn thumbnail(fields: Vec<(&str, Value)>) -> Value {
+        Value::Structure(
+            fields
+                .into_iter()
+                .map(|(local, value)| Property::new(XMP_GRAPHICS_IMAGE, local, value))
+                .collect(),
+        )
+    }
+
+    /// A packet whose `xmp:Thumbnails` is `value`.
+    fn thumbnails(value: Value) -> Packet {
+        let mut packet = Packet::default();
+        packet.set(Property::new(XMP, "Thumbnails", value));
+        packet
+    }
+
+    /// Verifies: REQ-METADATA-17. Technique: partition. Oracle: specification.
+    /// XMP Part 2's Thumbnail type and RFC 2045 (6.8): a thumbnail's image is read from its base64, line breaks passed over,
+    /// in an alternative or a structure of its own; one that does not
+    /// decode is given as its text. Replaced, each image is written anew,
+    /// a structure without an image kept, and one whose image does not
+    /// decode or is given nothing taken out, with the property once empty.
+    #[test]
+    fn thumbnails_are_read_from_base64_and_replaced_or_taken_out() {
+        let image = |text: &str| ("image", Value::Simple(text.to_owned()));
+        let format = ("format", Value::Simple("JPEG".to_owned()));
+        let item = |value: Value| Item {
+            value,
+            language: None,
+            qualifiers: Vec::new(),
+        };
+        let mut packet = thumbnails(Value::Array(Array {
+            kind: ArrayKind::Alt,
+            items: vec![
+                item(thumbnail(vec![format.clone(), image("YWJj\nZGVm")])),
+                item(thumbnail(vec![format.clone()])),
+                item(thumbnail(vec![image("not base64")])),
+                // An image of another value than text is no image.
+                item(thumbnail(vec![("image", Value::Structure(Vec::new()))])),
+                item(Value::Simple("no structure".to_owned())),
+            ],
+        }));
+        assert_eq!(
+            packet.thumbnails(),
+            [
+                Thumbnail::Decoded(b"abcdef".to_vec()),
+                Thumbnail::Undecoded("not base64")
+            ]
+        );
+        packet.replace_thumbnails(|bytes| Some([bytes, b"!"].concat()));
+        assert_eq!(
+            packet.thumbnails(),
+            [Thumbnail::Decoded(b"abcdef!".to_vec())]
+        );
+        let items = |packet: &Packet| {
+            packet
+                .property(XMP, "Thumbnails")
+                .and_then(|thumbnails| thumbnails.value.array())
+                .map(|array| array.items.len())
+        };
+        assert_eq!(items(&packet), Some(4));
+        packet.replace_thumbnails(|_| None);
+        assert_eq!(items(&packet), Some(3));
+        // A structure of its own, not in an alternative.
+        let mut packet = thumbnails(thumbnail(vec![image("YWJj")]));
+        assert_eq!(packet.thumbnails(), [Thumbnail::Decoded(b"abc".to_vec())]);
+        packet.replace_thumbnails(|bytes| Some(bytes.to_vec()));
+        assert_eq!(packet.thumbnails(), [Thumbnail::Decoded(b"abc".to_vec())]);
+        packet.replace_thumbnails(|_| None);
+        assert_eq!(packet.property(XMP, "Thumbnails"), None);
+        // An alternative left empty goes with its property, and a packet
+        // without thumbnails has none to give or replace.
+        let mut packet = thumbnails(Value::Array(Array {
+            kind: ArrayKind::Alt,
+            items: vec![item(thumbnail(vec![image("####")]))],
+        }));
+        packet.replace_thumbnails(|bytes| Some(bytes.to_vec()));
+        assert_eq!(packet, Packet::default());
+        assert_eq!(packet.thumbnails(), []);
+        packet.replace_thumbnails(|bytes| Some(bytes.to_vec()));
+        assert_eq!(packet, Packet::default());
     }
 
     /// Verifies: REQ-METADATA-11. Technique: scenario. Oracle: specification.

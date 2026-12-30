@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-METADATA-20, REQ-METADATA-13. Technique: fuzz. Oracle: invariant.
+//! Verifies: REQ-METADATA-20, REQ-METADATA-13, REQ-METADATA-17. Technique: fuzz. Oracle: invariant.
 //! A photo's IPTC, read by `atomos-metadata` from a JPEG's `APP13` a
 //! person opens, which anyone may have written (section 7: every parser
 //! boundary): the bytes read as a section of Photoshop image resource
@@ -9,11 +9,18 @@
 //! ends in a value or a refusal, never in a panic. Through the one public
 //! way to write a model -- a record stripped of no class, which writes
 //! every model anew -- a stream read is written again and reads back as
-//! itself, with a digest that matches it, beside the section's other
-//! blocks as they were; and a text set in it by an edit reads back as
-//! set, the stream then marked UTF-8, and is written again as itself. Its
-//! seeds are a section with an IIM and its digest, a stream of Latin-1
-//! text unmarked, and a stream with an extended dataset.
+//! itself, with a digest that matches it, beside the section's blocks
+//! that show the content as they were but their names; and no block no
+//! model reads stays, since a strip of any class takes those out
+//! (REQ-METADATA-17), Photoshop's copies of EXIF and XMP among them. A
+//! text set in the stream by an edit reads back as set, the stream then
+//! marked UTF-8, and is written again as itself. Its seeds are a section
+//! with an IIM and its digest, a stream of Latin-1 text unmarked, a
+//! stream with an extended dataset, and the regression cases of
+//! metadatastripped (2026-12-29): a section with Photoshop's copy of XMP,
+//! which this target once demanded a section written keep, though a strip
+//! takes it out (REQ-METADATA-17); and a thumbnail resource of raw pixels
+//! whose width and height make a size past 64 bits.
 //!
 //! Checksums: none: the reader keeps resource 1061's MD5 as data and checks
 //! it against nothing; whether it matches is asked apart, and the record
@@ -21,7 +28,7 @@
 
 use atomos_metadata::container::jpeg;
 use atomos_metadata::iptc::{self, resources};
-use atomos_metadata::semantic::{Property, Value};
+use atomos_metadata::semantic::{Form, Property, Value};
 use atomos_metadata::{Record, edit, strip};
 
 /// One run: the bytes as a section of image resources, and as an IIM
@@ -81,9 +88,47 @@ fn is_empty(iim: &iptc::Iim) -> bool {
         .all(|dataset| dataset.tag.record == 1 || dataset.tag == iptc::RECORD_VERSION)
 }
 
+/// Whether `block` is a thumbnail resource, a form of the thumbnails.
+fn is_thumbnail(block: &resources::Block) -> bool {
+    Property::Thumbnails
+        .forms()
+        .contains(&Form::Resource(block.id))
+}
+
+/// Whether a strip of no class keeps `block` as it was but its name, which
+/// no model reads and Photoshop leaves empty: a resource that shows the
+/// content, or a thumbnail resource of raw pixels alone. A thumbnail's JPEG
+/// is stripped as a record of its own, and every other block but the IIM
+/// and its digest is one no model reads, which a strip takes out.
+fn kept_as_it_was(block: &resources::Block) -> bool {
+    resources::shows_the_content(block)
+        || (is_thumbnail(block) && resources::is_raw_thumbnail(&block.data))
+}
+
+/// Whether a section written holds only blocks a model reads, each without
+/// a name: one IIM and one digest at most, each of Photoshop's signature,
+/// the resources that show the content, and thumbnails of a JPEG or of raw
+/// pixels alone.
+fn holds_only_what_is_read(section: &resources::Section) -> bool {
+    let of = |id: u16| section.blocks.iter().filter(move |block| block.id == id);
+    section.blocks.iter().all(|block| {
+        block.name.is_empty()
+            && (matches!(block.id, resources::IPTC | resources::IPTC_DIGEST)
+                || resources::shows_the_content(block)
+                || (is_thumbnail(block)
+                    && (resources::thumbnail(&block.data).is_some()
+                        || resources::is_raw_thumbnail(&block.data))))
+    }) && [resources::IPTC, resources::IPTC_DIGEST]
+        .into_iter()
+        .all(|id| {
+            of(id).count() <= 1 && of(id).all(|block| block.signature == resources::PHOTOSHOP)
+        })
+}
+
 /// The bytes as a section: it reads as the section a record holds; written
-/// again, its IIM reads back as itself with a digest that matches it, and
-/// every other block stays as it was.
+/// again, its IIM reads back as itself with a digest that matches it, the
+/// blocks that show the content stay as they were, and none stays that no
+/// model reads.
 fn section(data: &[u8]) {
     let read = resources::read(data);
     let Some(record) = record(data) else {
@@ -101,18 +146,25 @@ fn section(data: &[u8]) {
     let Some(again) = rewritten(&record) else {
         return;
     };
-    let others = |section: &resources::Section| -> Vec<resources::Block> {
+    let kept = |section: &resources::Section| -> Vec<resources::Block> {
         section
             .blocks
             .iter()
-            .filter(|block| !matches!(block.id, resources::IPTC | resources::IPTC_DIGEST))
-            .cloned()
+            .filter(|block| kept_as_it_was(block))
+            .map(|block| resources::Block {
+                name: Vec::new(),
+                ..block.clone()
+            })
             .collect()
     };
     assert_eq!(
-        again.resources().map(others).unwrap_or_default(),
-        others(section),
-        "a section written keeps its other blocks as they were"
+        again.resources().map(kept).unwrap_or_default(),
+        kept(section),
+        "a section written keeps the blocks that show the content as they were, but their names"
+    );
+    assert!(
+        again.resources().is_none_or(holds_only_what_is_read),
+        "a section written keeps no block no model reads"
     );
     match record.iim() {
         Some(iim) if !is_empty(iim) => {
