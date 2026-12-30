@@ -2033,13 +2033,12 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 /// the one loader of the enforced profiles and the unit started again; and
 /// the unit is claimed ordered after that loader, broken by a copy of the
 /// unit without that order laid above the image's. The loader is held
-/// under its ceiling, and a machine with no enforced unit claims none of
-/// it.
+/// under its ceiling, and a machine without the unit claims none of it
+/// ([`a_machine_without_a_pool_claims_the_waiter_s_profile_alone`]).
 #[test]
 fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
-    use atomos_config::expectations::{
-        ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
-    };
+    use atomos_config::expectations::{ENFORCED, UNPROFILED, UnitHolding, enforced_on, holding};
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
     let pooled = indoc! {"
         pools:
           - name: data
@@ -2109,7 +2108,11 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     // nothing and may sleep (decision 0400).
     assert_eq!(
         enforced_on(&config),
-        ["atomos-resident.service", "atomos-zfs-arc.service"]
+        [
+            SYNCHRONISED_WAITER_UNIT,
+            "atomos-resident.service",
+            "atomos-zfs-arc.service"
+        ]
     );
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
@@ -2138,13 +2141,38 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
             row.decision
         );
     }
-    // A machine without a pool that never sleeps runs no enforced unit,
-    // and claims none.
-    assert!(claims("sleep: never\n").iter().all(|claim| {
-        !claim.id.starts_with("hardening:apparmor/enforced/")
-            && !claim.id.starts_with("hardening:apparmor/loaded_before/")
-            && claim.id != PARSER_RUN_BY_THE_LOADER_ALONE
-    }),);
+}
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition -- a
+/// machine without a pool that never sleeps. Oracle: specification (the
+/// coordinator's ruling D-20261230-0038-3: a new unit brings its own
+/// profile, enforced).
+///
+/// A machine without a pool that never sleeps runs the waiter of the clock
+/// synchronised enforced and nothing else, as every machine does, and
+/// claims its profile, its order and the parser's runners alone.
+#[test]
+fn a_machine_without_a_pool_claims_the_waiter_s_profile_alone() {
+    use atomos_config::expectations::PARSER_RUN_BY_THE_LOADER_ALONE;
+    let unpooled = claims("sleep: never\n");
+    let mut asked: Vec<&str> = unpooled
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| {
+            id.starts_with("hardening:apparmor/enforced/")
+                || id.starts_with("hardening:apparmor/loaded_before/")
+                || *id == PARSER_RUN_BY_THE_LOADER_ALONE
+        })
+        .collect();
+    asked.sort_unstable();
+    assert_eq!(
+        asked,
+        [
+            "hardening:apparmor/enforced/atomos-time-synchronised",
+            "hardening:apparmor/loaded_before/atomos-time-synchronised.service",
+            PARSER_RUN_BY_THE_LOADER_ALONE,
+        ]
+    );
 }
 
 /// Verifies: M4.9, D-20261225-0413-3. Technique: partition -- an encrypted
@@ -2178,6 +2206,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     assert_eq!(
         enforced_on(&config),
         [
+            atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT,
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-pcrphase-pools.service",
@@ -2249,15 +2278,20 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
 /// row).
 ///
 /// Where the way to sleep and back is held in memory, its holder is
-/// enforced, claimed with its loader; a virtual machine holds no way, and
-/// enforces nothing for it.
+/// enforced, claimed with its loader, after the waiter of the clock
+/// synchronised that every machine runs; a virtual machine holds no way,
+/// and enforces nothing for it.
 #[test]
 fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
     use atomos_config::expectations::{UnitHolding, enforced_on, holding};
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
     let sleeps = "sleep: allowed\n";
     let config =
         alone(sleeps).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-resident.service"]);
+    assert_eq!(
+        enforced_on(&config),
+        [SYNCHRONISED_WAITER_UNIT, "atomos-resident.service"]
+    );
     let expectations = claims(sleeps);
     claim(&expectations, "hardening:apparmor/enforced/atomos-resident");
     claim(
@@ -2270,7 +2304,7 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
     );
     let virtual_machine = alone("sleep: allowed\ntarget: vm\n")
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&virtual_machine), Vec::<String>::new());
+    assert_eq!(enforced_on(&virtual_machine), [SYNCHRONISED_WAITER_UNIT]);
 }
 
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition by the
@@ -2283,13 +2317,14 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
 /// enforced -- claimed loaded and enforcing, the unit claimed after its
 /// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
-/// enforces nothing.
+/// enforces nothing of it, the waiter of the clock synchronised alone.
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
     use atomos_config::expectations::{
         PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
     };
     use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
     let router = |subsystem| {
         let mut config = atomos_config::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
@@ -2303,7 +2338,10 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         config
     };
     let previewed = router(Subsystem::AtomosNetworkManager);
-    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT]);
+    assert_eq!(
+        enforced_on(&previewed),
+        [SYNCHRONISED_WAITER_UNIT, NETWORK_MANAGER_UNIT]
+    );
     let expectations = atomos_config::expectations::derive(&previewed);
     let enforced = claim(
         &expectations,
@@ -2336,9 +2374,10 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         }),
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
-    // NetworkManager owning the same router's links: nothing is enforced.
+    // NetworkManager owning the same router's links: nothing is enforced
+    // but the waiter of the clock synchronised, which every machine runs.
     let shipped = router(Subsystem::NetworkManager);
-    assert_eq!(enforced_on(&shipped), Vec::<String>::new());
+    assert_eq!(enforced_on(&shipped), [SYNCHRONISED_WAITER_UNIT]);
 }
 
 /// Verifies: M4.9, REQ-BOOT-226. Technique: partition -- a member of a
@@ -2405,18 +2444,20 @@ fn the_watch_of_a_member_s_pods_tasks_is_enforced_and_claimed_with_its_loader() 
 /// the `Wants=` taken, the profile in complain mode), and none starting,
 /// stopping or restarting the wait. It is held under its ceiling by a
 /// claim of its own, never claimed running, and it is no debt; where no
-/// administrator signs versions, nothing is enforced.
+/// administrator signs versions, nothing of the updater's is enforced --
+/// the time service's waiter alone, as on every machine.
 #[test]
 fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed() {
     use atomos_config::expectations::{
         PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
     };
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
     use atomos_config::schema::update::RESTARTER;
     // A machine that never sleeps, so the resident's own enforced unit
     // stays out of what the wait's partition counts.
     let unsigned = alone("sleep: never\n")
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&unsigned), Vec::<String>::new());
+    assert_eq!(enforced_on(&unsigned), [SYNCHRONISED_WAITER_UNIT]);
     let mut signed = unsigned;
     signed.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
@@ -2425,7 +2466,7 @@ fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed(
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });
-    assert_eq!(enforced_on(&signed), [RESTARTER]);
+    assert_eq!(enforced_on(&signed), [SYNCHRONISED_WAITER_UNIT, RESTARTER]);
     let expectations = atomos_config::expectations::derive(&signed);
     // Each part's script, and the breaker that names what it takes away.
     let part = |id: &str, said: &[&str], breaks: &str| {
@@ -2553,11 +2594,13 @@ fn the_parser_is_claimed_run_by_the_one_loader_alone() {
 ///
 /// `AppArmor`'s parser is in the image of every member of a cluster, for
 /// k3s's containerd, and of every machine with an enforced unit, for its
-/// loader -- and on no other; where it is, the claim that names its two
-/// runners is made.
+/// loader -- which every machine is, as each runs the waiter of the clock
+/// synchronised under its profile, enforced (D-20261230-0038-3); where it
+/// is, the claim that names its two runners is made.
 #[test]
 fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     use atomos_config::expectations::{PARSER_RUN_BY_THE_LOADER_ALONE, enforced_on, parser_on};
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
     let member = super::common::configurations()
         .into_iter()
         .map(|(_, config)| config)
@@ -2579,7 +2622,7 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
         (&member, true),
         (&pooled, true),
         (&sleeping, true),
-        (&neither, false),
+        (&neither, true),
     ] {
         let name = config.name.value.host_name();
         assert_eq!(parser_on(config), on, "{name}");
@@ -2593,10 +2636,17 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     }
     assert_eq!(
         enforced_on(&pooled),
-        ["atomos-resident.service", "atomos-zfs-arc.service"]
+        [
+            SYNCHRONISED_WAITER_UNIT,
+            "atomos-resident.service",
+            "atomos-zfs-arc.service"
+        ]
     );
-    assert_eq!(enforced_on(&sleeping), ["atomos-resident.service"]);
-    assert_eq!(enforced_on(&neither), Vec::<String>::new());
+    assert_eq!(
+        enforced_on(&sleeping),
+        [SYNCHRONISED_WAITER_UNIT, "atomos-resident.service"]
+    );
+    assert_eq!(enforced_on(&neither), [SYNCHRONISED_WAITER_UNIT]);
 }
 
 // --- the ptrace scope, from what the image contains (Q-577) ------------
