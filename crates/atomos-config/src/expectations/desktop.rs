@@ -363,14 +363,7 @@ fn session_runs(origin: Origin) -> Expectation {
         id: "desktop:session".to_owned(),
         level: Level::Three,
         origin,
-        // `ActiveState=active` rather than `is-active` and "active": the
-        // word is inside "inactive".
-        check: Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=ActiveState", unit.as_str()]
-                .map(str::to_owned)
-                .to_vec(),
-            needle: "ActiveState=active".to_owned(),
-        },
+        check: Check::UnitActive { unit },
     }
 }
 

@@ -340,10 +340,10 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
 /// claimed (decision 0224, roadmap M22.96). Technique: equivalence
 /// partitioning, a machine that runs it and one that does not; the two
 /// properties of its socket, each its own claim. Oracle: the one check of a
-/// unit's written ceiling ([`under_its_ceiling`]), and the
-/// `Listen=` and `ActiveState=` systemd shows of a socket unit (systemd
-/// 257: `<path> (Stream)`, and `active` while it listens or the unit it
-/// started runs).
+/// unit's written ceiling ([`under_its_ceiling`]), the `Listen=` systemd
+/// shows of a socket unit (systemd 257: `<path> (Stream)`), and the one
+/// check of a unit its manager says `active` -- a socket unit while it
+/// listens or the unit it started runs.
 #[test]
 fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
     assert_eq!(scan_service(false), None);
@@ -367,16 +367,8 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     let listening = claim("hardening:listening/atomos-scand.socket");
     assert_eq!(
         listening.check,
-        Check::CommandOutputContains {
-            argv: [
-                "systemctl",
-                "show",
-                "--property=ActiveState",
-                "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            needle: "ActiveState=active".to_owned(),
+        Check::UnitActive {
+            unit: "atomos-scand.socket".to_owned(),
         }
     );
     assert_eq!(
@@ -408,14 +400,13 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
         "{breaks}"
     );
     assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");
-    // Neither claim of the socket is a shell's.
-    for claim in [listening, at] {
-        assert!(
-            matches!(&claim.check, Check::CommandOutputContains { argv, .. } if argv[0] == "systemctl"),
-            "{}",
-            claim.id
-        );
-    }
+    // Neither claim of the socket is a shell's: its state read of its
+    // manager (above), where it listens of `systemctl`.
+    assert!(
+        matches!(&at.check, Check::CommandOutputContains { argv, .. } if argv[0] == "systemctl"),
+        "{}",
+        at.id
+    );
 }
 
 /// Requirement: the enforced units a machine runs are those of the daemons

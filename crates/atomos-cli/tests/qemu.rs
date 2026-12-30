@@ -143,6 +143,11 @@ mod covered;
 // §9, roadmap M3.155).
 #[path = "qemu/measured.rs"]
 mod measured;
+// A developer's program that restarts, listens elsewhere or ends at its
+// start, each failing saying why in its own words; the right one steady and
+// listening through the whole run (realuse-r4-2).
+#[path = "qemu/witnessed.rs"]
+mod witnessed;
 // A test's steps, each test in a world of its own, every act settled
 // (decision 0277 §3, roadmap M3.152).
 #[path = "qemu/stepped.rs"]

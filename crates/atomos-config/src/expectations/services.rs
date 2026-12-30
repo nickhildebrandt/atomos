@@ -2,9 +2,11 @@
 
 //! Expectations derived from the `services` block (M3.22).
 //!
-//! A service declared is a unit that starts at every boot and runs, the
+//! A service declared is a unit that starts at every boot and runs, and
+//! keeps running with no start of its manager's after a failure, the
 //! program the file names, from the package it names, confined under its
-//! ceiling, reading what it says it reads -- and, the half that gives
+//! ceiling, reading what it says it reads, listening where `speaks` says
+//! -- and, the half that gives
 //! `reachable_from` its content, answering on its ports from the networks it
 //! names and from no other. Its openings in the firewall, their per-client
 //! ceilings and the narrowing to a subnet on a network the internet is behind
@@ -24,6 +26,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for service in &config.services {
         out.extend(unit(service));
+        out.extend(listens(service));
         out.extend(package(service));
         out.extend(reads(service));
         out.extend(devices(service));
@@ -119,15 +122,19 @@ fn unit(service: &Service) -> Vec<Expectation> {
             id: format!("services:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    unit.clone(),
-                ],
-                needle: "ActiveState=active".to_owned(),
-            },
+            check: Check::UnitActive { unit: unit.clone() },
+        },
+        // Running at every ask is not running steadily: a program that ends
+        // three seconds after each start is active at most of them
+        // (realuse-r4-2). Its manager's count of the starts it made by
+        // itself is the witness. Broken by the daemon's own drop-in, which
+        // ends each run after a moment ([`Breaker::OfItsKind`]).
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("services:steady/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::UnitSteady { unit: unit.clone() },
         },
         Expectation {
             // Another program, in a drop-in systemd reads at once.
@@ -159,6 +166,30 @@ fn unit(service: &Service) -> Vec<Expectation> {
             check: super::hardening::under_its_ceiling(&unit),
         },
     ]
+}
+
+/// Each port of each entry of `speaks`, listened at by a socket of the unit
+/// -- on every machine, whether the network it is reached from is one the
+/// machine serves or one it joins: the half of `reachable_from` the
+/// machine itself answers, which names the port the program does listen
+/// at where it is another (realuse-r4-2). Broken by the unit stopped and
+/// held so, which leaves no socket of its own.
+fn listens(service: &Service) -> Vec<Expectation> {
+    let unit = service.unit();
+    service
+        .ports()
+        .map(|(port, written)| Expectation {
+            breaker: super::stopped(unit.clone()),
+            id: format!("services:listens/{}/{}", service.name.value, port.written()),
+            level: Level::Three,
+            origin: Origin::placed("services.speaks", written),
+            check: Check::UnitListens {
+                unit: unit.clone(),
+                port,
+                declared: written.value.to_string(),
+            },
+        })
+        .collect()
 }
 
 /// The package the program comes from, installed.

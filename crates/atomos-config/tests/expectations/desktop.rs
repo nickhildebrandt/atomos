@@ -548,19 +548,12 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
         .iter()
         .find(|claim| claim.id == "desktop:session")
         .expect("the session claimed");
-    let Check::CommandOutputContains { argv, needle } = &session.check else {
-        panic!("a command's output: {:?}", session.check);
-    };
     assert_eq!(
-        argv,
-        &[
-            "systemctl",
-            "show",
-            "--property=ActiveState",
-            "atomos-desktop.service"
-        ]
+        session.check,
+        Check::UnitActive {
+            unit: "atomos-desktop.service".to_owned()
+        }
     );
-    assert_eq!(needle, "ActiveState=active");
     assert!(
         matches!(&session.breaker, Breaker::Commands { breaks, mends }
             if breaks == "systemctl stop atomos-desktop.service"

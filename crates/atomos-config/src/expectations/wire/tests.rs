@@ -1805,6 +1805,41 @@ fn the_sockets_claims_are_their_tunnels_and_networks_with_their_ports() {
     );
 }
 
+/// Verifies: REQ-SERVICES-35, REQ-SERVICES-36, REQ-SERVICES-37. Technique:
+/// partition. Oracle: specification. The claims of a unit's run are written
+/// as the daemon reads them (docs/boot/testd.md, `unit-active`,
+/// `unit-inactive`, `unit-steady`, `unit-listens`): the unit; and for
+/// `unit-listens` the port as its transport and number, and the entry of
+/// `speaks` it follows from, as the file writes it.
+#[test]
+fn the_claims_of_a_unit_s_run_are_its_unit_and_where_it_is_to_listen() {
+    let unit = || "greeter.service".to_owned();
+    let written = write(&[claim(Check::UnitActive { unit: unit() })]);
+    assert!(
+        written.ends_with("\tunit-active\tgreeter.service\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::UnitInactive { unit: unit() })]);
+    assert!(
+        written.ends_with("\tunit-inactive\tgreeter.service\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::UnitSteady { unit: unit() })]);
+    assert!(
+        written.ends_with("\tunit-steady\tgreeter.service\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::UnitListens {
+        unit: unit(),
+        port: crate::schema::firewall::Port::udp(5683),
+        declared: "coap".to_owned(),
+    })]);
+    assert!(
+        written.ends_with("\tunit-listens\tgreeter.service\tudp/5683\tcoap\n"),
+        "{written}"
+    );
+}
+
 #[test]
 fn the_three_characters_that_would_break_a_line_are_escaped() {
     let written = write(&[claim(Check::FileEquals {

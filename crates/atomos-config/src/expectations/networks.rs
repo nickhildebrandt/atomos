@@ -216,16 +216,8 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
-            // `ActiveState=active` rather than `is-active` and "active": the
-            // word is inside "inactive", so a stopped unit would pass.
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    BACKEND_UNIT.to_owned(),
-                ],
-                needle: "ActiveState=active".to_owned(),
+            check: Check::UnitActive {
+                unit: BACKEND_UNIT.to_owned(),
             },
         });
         // And only root drives it (the networkmanager module's page): asked

@@ -119,6 +119,7 @@ mod tls;
 mod tracked;
 mod transcript;
 mod translated;
+mod units;
 mod unsynchronised;
 mod usurped;
 mod way;
@@ -293,6 +294,7 @@ fn main() -> ExitCode {
             |unit| alone::ordered_after(&alone::MACHINE, unit),
             attacks.asking(asked),
         ),
+        units::in_full,
         (under_test && !deferred).then_some(&measuring),
         &say,
     );
@@ -392,6 +394,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 (&[], line.failing, false),
                 (&Monotonic, taken::Watch::machine()),
                 asked,
+                units::in_full,
                 None,
                 &|said: &str| line.transcript.say(said),
             );
@@ -843,6 +846,7 @@ fn first_round(
     (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
     (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
+    in_full: InFull,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
@@ -855,10 +859,17 @@ fn first_round(
         (unreadable, failing, attacking),
         (clock, watch),
         ask,
+        in_full,
         measuring,
         say,
     )
 }
+
+/// A final answer as it is told, where it is told with more than its asks
+/// read -- what a unit said, with a failure of its run
+/// ([`units::in_full`]), a test's in tests --: none where it is told as it
+/// is.
+type InFull = fn(&claim::Claim, &answer::Answer) -> Option<answer::Answer>;
 
 /// Answer every claim, a line each and a summary -- asking again what the
 /// machine does, while it fails, until it has settled ([`settling`]) -- with
@@ -867,7 +878,8 @@ fn first_round(
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask`, within the round's one asking, and
 /// settles by `clock`: its own [`answer::asked`] and [`Monotonic`], a
-/// test's in tests. The attacks are a
+/// test's in tests. A final answer is told as `in_full` tells it, once:
+/// what is read only for a final answer is read once, never at each ask. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. What the machine's host took
 /// while each was asked is read by `watch`, and said first where it failed
@@ -881,6 +893,7 @@ fn round(
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
+    in_full: InFull,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
@@ -925,7 +938,7 @@ fn round(
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
         let (took, hosted) = took.borrow().get(&index).cloned().unwrap_or_default();
-        say(&told(claim, answer, (took, &hosted)));
+        say(&told(claim, answer, (took, &hosted), in_full));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -1033,7 +1046,12 @@ fn asked_once(
     match claim::by_id(claims, id) {
         Some(claim) => {
             let (answer, timed) = taken::timed(|| fixtures::ask_since(claim, marked));
-            transcript.say(&told(claim, &answer, (timed.took, &timed.hosted)));
+            transcript.say(&told(
+                claim,
+                &answer,
+                (timed.took, &timed.hosted),
+                units::in_full,
+            ));
         }
         None => transcript.say(
             &atomos_test_world::answer::Answer {
@@ -1051,16 +1069,19 @@ fn asked_once(
     }
 }
 
-/// One claim's answer, as the daemon says it, asking it having taken
-/// `took` and the machine's host having taken `hosted` meanwhile. The origin
-/// travels with the answer: a claim that failed is a line somebody wrote,
-/// and the first question is always which one (§6).
+/// One claim's answer, final, as the daemon says it, asking it having taken
+/// `took` and the machine's host having taken `hosted` meanwhile, and told as
+/// `in_full` tells it. The origin travels with the answer: a claim that
+/// failed is a line somebody wrote, and the first question is always which
+/// one (§6).
 fn told(
     claim: &claim::Claim,
     answer: &answer::Answer,
     (took, hosted): (std::time::Duration, &taken::Hosted),
+    in_full: InFull,
 ) -> String {
-    answer.line(
+    let full = in_full(claim, answer);
+    full.as_ref().unwrap_or(answer).line(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took, crate::answer::now()),
@@ -1428,6 +1449,11 @@ mod tests {
         crate::taken::Watch::own_hardware()
     }
 
+    /// Every final answer told as it is: what the round's tests tell.
+    fn as_it_is(_: &crate::claim::Claim, _: &Answer) -> Option<Answer> {
+        None
+    }
+
     /// A round over `claims`, each answered by `answers` from its id and how
     /// often it was asked before, on a clock that only the round's pauses
     /// and `answers` move: which held, how many failed, the ids in the
@@ -1453,6 +1479,7 @@ mod tests {
             (&unreadable, failing, attacking),
             (&clock, &own_hardware()),
             ask,
+            as_it_is,
             None,
             &|_: &str| {},
         );
@@ -1485,6 +1512,7 @@ mod tests {
             (&[], "", false),
             (&clock, &own_hardware()),
             ask,
+            as_it_is,
             None,
             &say,
         );
@@ -1528,6 +1556,7 @@ mod tests {
                 "a:held" => Answer::Ok(crate::answer::content("")),
                 _ => Answer::Failed("why".to_owned()),
             },
+            as_it_is,
             None,
             &say,
         );
@@ -1583,6 +1612,7 @@ mod tests {
             (&unreadable, "", false),
             (&clock, &own_hardware()),
             |_: &crate::claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
+            as_it_is,
             Some(&measuring),
             &say,
         );
@@ -1725,6 +1755,7 @@ mod tests {
                 (&unreadable, "", true, unasked),
                 (&clock, &own_hardware()),
                 ask,
+                as_it_is,
                 None,
                 &say,
             );
@@ -1826,6 +1857,7 @@ mod tests {
             (&[], "", false),
             (&clock, &own_hardware()),
             ask,
+            as_it_is,
             None,
             &|_: &str| {},
         );
@@ -1838,6 +1870,7 @@ mod tests {
             (&[], "", false),
             (&clock, &own_hardware()),
             ask,
+            as_it_is,
             None,
             &|_: &str| {},
         );

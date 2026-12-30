@@ -486,7 +486,7 @@ level is the one the code assigns:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive" |
+| `networks:backend` | L3 | its manager says `NetworkManager.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) |
 | `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
 | `networks:not_shipped/NetworkManager-dispatcher.service` | L3 | `systemctl show --property=LoadState NetworkManager-dispatcher.service` says `LoadState=not-found`: NetworkManager's script runner is not in the image, and systemd finds no file of it anywhere it reads units. Broken by a unit of the name written to `/etc/systemd/system` and systemd reloaded |
 | `networks:unknown_to_the_bus/org.freedesktop.nm_dispatcher` | L3 | A message to `org.freedesktop.nm_dispatcher` that lets the bus start its owner, as NetworkManager's call does (`busctl --system --timeout=5 call org.freedesktop.nm_dispatcher / org.freedesktop.DBus.Peer Ping`), is refused by the bus itself within five seconds: `Call failed: The name org.freedesktop.nm_dispatcher was not provided by any .service files`, on its standard error. Broken by a file of the bus's for the name in `/run/atomos-broken-services`, added to the bus's directories by a policy in `/etc/dbus-1/system.d` that lets root call the name, and the bus reloaded: the bus then asks systemd, and the answer is systemd's that no unit of the name is there |

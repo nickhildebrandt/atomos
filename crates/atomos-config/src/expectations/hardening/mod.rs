@@ -1699,14 +1699,8 @@ pub fn under_its_ceiling(unit: &str) -> Check {
 
 /// That `unit` is running.
 fn running(unit: &str) -> Check {
-    Check::CommandOutputContains {
-        argv: vec![
-            "systemctl".to_owned(),
-            "show".to_owned(),
-            "--property=ActiveState".to_owned(),
-            unit.to_owned(),
-        ],
-        needle: "ActiveState=active".to_owned(),
+    Check::UnitActive {
+        unit: unit.to_owned(),
     }
 }
 

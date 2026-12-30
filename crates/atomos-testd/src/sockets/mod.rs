@@ -513,6 +513,53 @@ pub(crate) fn inventory(facts: &Facts, tunnels: &BTreeMap<u16, String>) -> Inven
     Inventory { sockets, names }
 }
 
+/// A listener of TCP or UDP that a unit listens at ([`listeners_of`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Held {
+    /// Its port, as a claim writes one: `tcp/8080`, `udp/53`.
+    pub(crate) port: String,
+    /// Where it listens.
+    pub(crate) local: SocketAddr,
+    /// The socket unit that holds it for the unit and starts the unit by it
+    /// (rule 3), where one does: none for a socket of the unit's own.
+    pub(crate) by: Option<String>,
+}
+
+/// Each listener of TCP or UDP of `inventory` that is `unit`'s -- made in
+/// its group or held by its processes (rules 1 and 2) -- or that a socket
+/// unit holds and starts `unit` by (rule 3): where a service listens,
+/// whether it opens its sockets itself or is handed them by its socket.
+/// A listener is a TCP socket in `LISTEN` and a UDP socket bound and not
+/// connected ([`kind`]).
+pub(crate) fn listeners_of(inventory: &Inventory, unit: &str) -> Vec<Held> {
+    inventory
+        .sockets
+        .iter()
+        .filter(|recorded| recorded.kind == Kind::Listener)
+        .filter_map(|recorded| {
+            let (transport, inet) = match &recorded.socket {
+                KernelSocket::Inet(Transport::Tcp, inet) => ("tcp", inet),
+                KernelSocket::Inet(Transport::Udp, inet) => ("udp", inet),
+                _ => return None,
+            };
+            let by = match &recorded.owner {
+                Owner::Units(units) if units.contains(unit) => None,
+                Owner::Activated { socket, activates }
+                    if activates.iter().any(|activated| activated == unit) =>
+                {
+                    Some(socket.clone())
+                }
+                _ => return None,
+            };
+            Some(Held {
+                port: format!("{transport}/{}", inet.local.port()),
+                local: inet.local,
+                by,
+            })
+        })
+        .collect()
+}
+
 /// Whether `listener` takes what is sent to `address` at its port: bound
 /// there, to its family's wildcard, or -- an IPv6 socket at `::` that is
 /// not IPv6's alone -- to IPv4's too; an IPv4 address mapped into IPv6 read
@@ -1230,9 +1277,9 @@ mod tests {
     };
 
     use super::{
-        BusName, Facts, Holder, Inventory, Kind, Listening, Networks, Owner, Recorded, about,
-        about_read, attributed, declared, inventory, key, key_said, kind, lines, networks, owner,
-        said, said_of, tunnels,
+        BusName, Facts, Held, Holder, Inventory, Kind, Listening, Networks, Owner, Recorded, about,
+        about_read, attributed, declared, inventory, key, key_said, kind, lines, listeners_of,
+        networks, owner, said, said_of, tunnels,
     };
     use crate::answer::Answer;
     use crate::claim::Claim;
@@ -2433,5 +2480,61 @@ mod tests {
                 proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > room));
             }
         }
+    }
+
+    /// Verifies: REQ-SERVICES-36. Technique: partition. Oracle: specification.
+    /// A service listens where its own sockets listen and where its socket unit
+    /// listens for it, and nowhere else (the module's rules 1 to 4): a TCP and
+    /// a UDP listener of the unit's group, a connection of it, a listener of
+    /// PID 1's that a socket unit holds for it, one of another unit's, one of
+    /// the harness's and a Unix listener.
+    #[test]
+    fn a_unit_listens_where_its_own_sockets_and_its_socket_unit_s_listen_and_nowhere_else() {
+        let mut machine = facts(&[], &[("greeter.socket", "[::]:8080")]);
+        machine.sockets = vec![
+            inet(Transport::Tcp, "0.0.0.0:22", super::LISTEN, Some(3), 70),
+            inet(Transport::Udp, "0.0.0.0:5353", super::CLOSE, Some(3), 71),
+            inet(Transport::Tcp, "10.0.0.1:22", 1, Some(3), 72),
+            inet(Transport::Tcp, "[::]:8080", super::LISTEN, Some(4), 73),
+            inet(Transport::Tcp, "0.0.0.0:67", super::LISTEN, Some(6), 74),
+            inet(Transport::Tcp, "0.0.0.0:9", super::LISTEN, Some(5), 75),
+            unix(
+                1,
+                Some(UnixName::Path(b"/run/sshd.sock".to_vec())),
+                super::LISTEN,
+                76,
+            ),
+        ];
+        machine.holders.insert(
+            76,
+            vec![Holder {
+                pid: 7,
+                group: "/system.slice/sshd.service".to_owned(),
+            }],
+        );
+        let recorded = inventory(&machine, &BTreeMap::new());
+        let held = |port: &str, local: &str, by: Option<&str>| Held {
+            port: port.to_owned(),
+            local: address(local),
+            by: by.map(str::to_owned),
+        };
+        // Its Unix listener is no port of the internet's.
+        assert_eq!(
+            listeners_of(&recorded, "sshd.service"),
+            [
+                held("tcp/22", "0.0.0.0:22", None),
+                held("udp/5353", "0.0.0.0:5353", None),
+            ]
+        );
+        assert_eq!(
+            listeners_of(&recorded, "greeter.service"),
+            [held("tcp/8080", "[::]:8080", Some("greeter.socket"))]
+        );
+        assert_eq!(
+            listeners_of(&recorded, "kea.service"),
+            [held("tcp/67", "0.0.0.0:67", None)]
+        );
+        assert_eq!(listeners_of(&recorded, "atomos-testd.service"), []);
+        assert_eq!(listeners_of(&recorded, "nobody.service"), []);
     }
 }

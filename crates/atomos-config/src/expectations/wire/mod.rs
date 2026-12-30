@@ -575,6 +575,14 @@ fn check(check: &Check) -> Vec<String> {
                 [network.clone(), role.to_owned(), ports]
             }))
             .collect(),
+        Check::UnitActive { unit } => vec!["unit-active".to_owned(), unit.clone()],
+        Check::UnitInactive { unit } => vec!["unit-inactive".to_owned(), unit.clone()],
+        Check::UnitSteady { unit } => vec!["unit-steady".to_owned(), unit.clone()],
+        Check::UnitListens {
+            unit,
+            port,
+            declared,
+        } => three("unit-listens", unit, &port.written(), declared),
         Check::UdfMountedReadOnly { directory } => {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }

@@ -65,11 +65,9 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             // Active: listening while nothing asks, running while the unit
-            // it started serves. `ActiveState=active` rather than
-            // `is-active`: the word is inside "inactive".
-            check: Check::CommandOutputContains {
-                argv: shown("ActiveState"),
-                needle: "ActiveState=active".to_owned(),
+            // it started serves.
+            check: Check::UnitActive {
+                unit: socket.clone(),
             },
         },
         Expectation {
