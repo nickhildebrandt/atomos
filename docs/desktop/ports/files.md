@@ -533,7 +533,7 @@ build side's backup and the target's share (CONTRIBUTING.md §5).
 Open: local snapshots are taken only where the machine's backup goes to
 a hub, so a machine without one offers no versions (Q-697); a pool
 dataset at a person's home is given to its person at every start
-(`HOMES_OWNED`, block homedataset, 2026-12-26) where its pool is not
+(`HOMES_MADE`, block homedataset, 2026-12-26) where its pool is not
 encrypted -- an encrypted pool's dataset is mounted once the vault gives
 its key, after that start's rules, and stays root's, the finding
 `unbuilt-encrypted-home`, until M6.39's open item -- so its versions are
