@@ -62,6 +62,8 @@ build:
 inputs:
   - link: libdrm
     verified_in: ["meson.build:87-88"]
+  - run: ninja
+    verified_in: ["meson.build:8-11"]
 profile:
   # Tuning row (M24.55): meson's release configuration, the plan's
   # buildtype release; basebuildplan section 5.2 names no measurement for

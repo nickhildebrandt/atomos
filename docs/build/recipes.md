@@ -1026,7 +1026,14 @@ inputs:
 
 A tool the build runs from the build environment -- a compiler, `make`,
 Python -- is no input: the environment is keyed as a whole, by its output
-and description digests ([its key](#its-key)).
+and description digests ([its key](#its-key)). meson's ninja is the one
+build tool of the line's own: ninja 1.13.2 is a `run` input of every meson
+recipe, and the plan names it to meson by `NINJA`
+(`/inputs/ninja/usr/bin/ninja`; meson runs that one and no other), so that
+a meson build takes its jobs from the run's job server, as ninja does from
+1.13 where the environment's 1.12.1 takes none, and a meson recipe that
+does not declare it fails at its setup (the coordinator, 2026-12-30 16:50;
+roadmap M15.122; [the build sandbox](sandbox.md)).
 
 - **`link`**: compiled and linked against, never run. The sandbox lays it
   where nothing runs (`noexec`), and the key holds its **interface**
