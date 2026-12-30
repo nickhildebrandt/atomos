@@ -13,8 +13,10 @@
 //! counts the `atomos` of a checkout's `target/release`, built as a release
 //! builds it, over a copy of that checkout's reference -- the command
 //! writes nothing into the checkout -- and judges the count by the
-//! checkout's own row; the `bench` stage of the release tier asks it of the
-//! candidate.
+//! checkout's own row -- within its bound, or within its cell's number, a
+//! decided trade (`atomos_conformance::budgets::Accepted`, rule 45) said
+//! with the cell where it was needed; the `bench` stage of the release tier
+//! asks it of the candidate.
 //!
 //! Beside the whole count and its verdict, both callers say the count's
 //! **own part** in one fixed line, [`Own::said`]: the instructions the
@@ -74,7 +76,8 @@ use std::ffi::OsStr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use atomos_conformance::budgets::{self, Bound, Gate, Unit};
+use atomos_conformance::Day;
+use atomos_conformance::budgets::{self, Beyond, Bound, Budget, Gate, Unit};
 use atomos_text_location::{Lines, Location};
 
 use super::{Error, copied, file, prepared};
@@ -123,42 +126,51 @@ pub const LIBRARY: &str = "libc.so.6";
 /// (crates/atomos-cli/build.rs, decision 0020).
 pub const ALLOCATOR: &str = "libjemalloc.so.2";
 
-/// A count, and the bound its row holds it to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A count, and the row that holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Counted {
     /// The instructions counted.
     pub count: u64,
-    /// The most its row allows.
-    pub bound: u64,
+    /// Its row, [`ROW`]: its bound, and its cell where it has one.
+    pub row: Budget,
+    /// The day it was counted on, which its cell is judged on: past the
+    /// cell's last day it accepts nothing.
+    pub today: Day,
 }
 
 impl Counted {
-    /// Whether the count is within its bound.
+    /// The verdict over the count by its row: within its bound or its
+    /// cell's number while the cell holds, said, or beyond both
+    /// (`atomos_conformance::budgets::Budget::held_by`).
+    fn verdict(&self) -> Result<String, Beyond> {
+        self.row.held_by(self.today, |most| {
+            u128::from(self.count) * 1000 <= u128::from(most.thousandths())
+        })
+    }
+
+    /// Whether the count is within its bound, or its row's cell's number.
     #[must_use]
-    pub fn held(self) -> bool {
-        self.count <= self.bound
+    pub fn held(&self) -> bool {
+        self.verdict().is_ok()
     }
 
     /// The count and its verdict, as the bench says them.
     #[must_use]
-    pub fn said(self) -> String {
+    pub fn said(&self) -> String {
+        let verdict = self
+            .verdict()
+            .unwrap_or_else(|beyond| atomos_error::said(&beyond));
         format!(
-            "atomos validate {PROJECT}: {} instructions, {} {} (ci/budgets.tsv, {ROW})\n",
-            self.count,
-            if self.held() {
-                "within its bound of"
-            } else {
-                "more than its bound of"
-            },
-            self.bound
+            "atomos validate {PROJECT}: {} instructions, ci/budgets.tsv's row {ROW}: {verdict}\n",
+            self.count
         )
     }
 }
 
 /// The `atomos` of `checkout` run under `valgrind`'s callgrind over a copy
 /// of its reference project made in `into`, a directory not there yet, where
-/// callgrind's file stays: its count, and the bound the checkout's own row
-/// gives it.
+/// callgrind's file stays: its count, and the checkout's own row that
+/// holds it.
 ///
 /// # Errors
 ///
@@ -175,11 +187,15 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
             path: atomos,
         });
     }
-    let bound = bound(&checkout.join(budgets::LIST))?;
+    let row = row(&checkout.join(budgets::LIST))?;
     let project = into.join(REFERENCE);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
     let count = count(valgrind, &atomos, &project, &into.join(FILE))?;
-    Ok(Counted { count, bound })
+    Ok(Counted {
+        count,
+        row,
+        today: crate::verdict::today(),
+    })
 }
 
 /// The instructions `atomos validate` executes over `project`, run by
@@ -213,26 +229,25 @@ fn summary(text: &str) -> Option<u64> {
         .and_then(|count| count.trim().parse().ok())
 }
 
-/// The bound of [`ROW`] in the table at `table`: a count gate of
-/// instructions, held at most to a whole number.
+/// The row [`ROW`] of the table at `table`: a count gate of instructions,
+/// held at most to a whole number, its cell beside it where it has one.
 ///
 /// # Errors
 ///
 /// [`Error::Prepared`]: the table unread, or [`ROW`] not there or not of
 /// that form.
-pub fn bound(table: &Path) -> Result<u64, Error> {
+pub fn row(table: &Path) -> Result<Budget, Error> {
     let text = std::fs::read_to_string(table).map_err(file(table, "read"))?;
     budgets::read(&text)
         .into_iter()
         .flatten()
         .find(|budget| budget.id == ROW)
-        .and_then(|budget| match (budget.gate, budget.unit, budget.bound) {
-            (Gate::Count, Unit::Instructions, Bound::AtMost(most))
-                if most.thousandths() % 1000 == 0 =>
-            {
-                Some(most.thousandths() / 1000)
-            }
-            _ => None,
+        .filter(|budget| {
+            matches!(
+                (budget.gate, budget.unit, budget.bound),
+                (Gate::Count, Unit::Instructions, Bound::AtMost(most))
+                    if most.thousandths() % 1000 == 0
+            )
         })
         .ok_or_else(|| Error::Prepared {
             said: format!("reading {}", table.display()),
@@ -827,8 +842,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Counted, Error, FILE, MANY, MANY_FILE, Many, Own, PROJECT, Profile, ROW, Refused, Unread,
-        Why, bound, counted, read, report, summary,
+        Counted, Day, Error, FILE, MANY, MANY_FILE, Many, Own, PROJECT, Profile, ROW, Refused,
+        Unread, Why, budgets, counted, read, report, summary,
     };
 
     /// A stand-in for Valgrind in `root`: it writes `said` into the file
@@ -886,7 +901,7 @@ mod tests {
     }
 
     /// The row of the count with the bound `bound`.
-    fn row(bound: &str) -> String {
+    fn line(bound: &str) -> String {
         format!(
             "{ROW}\tinstructions\tinstructions\tproject:reference\tcount-gate\t{bound}\tnone\t\
              crates/atomos-ci/src/bench/instructions.rs::counted\t0492\tSTD-PERF-03\t\
@@ -921,7 +936,7 @@ mod tests {
     #[test]
     fn a_validate_counting_more_instructions_than_its_bound_fails_the_gate() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1000"));
+        let checkout = checkout(root.path(), &line("<= 1000"));
         let at = valgrind(root.path(), "events: Ir\\nsummary: 1000\\ntotals: 1000", 0);
         let past = root.path().join("past");
         std::fs::create_dir_all(&past).expect("made");
@@ -935,26 +950,25 @@ mod tests {
             ExitCode::FAILURE
         );
         let counted = counted(&at, &checkout, &root.path().join("again")).expect("counted again");
-        assert_eq!(
-            counted,
-            Counted {
-                count: 1000,
-                bound: 1000
-            }
-        );
+        assert_eq!(counted.count, 1000);
+        assert!(counted.held());
         assert_eq!(
             counted.said(),
             format!(
-                "atomos validate {PROJECT}: 1000 instructions, within its bound of 1000 (ci/budgets.tsv, {ROW})\n"
+                "atomos validate {PROJECT}: 1000 instructions, ci/budgets.tsv's row {ROW}: within \
+                 its bound, <= 1000\n"
             )
         );
+        let past = Counted {
+            count: 1001,
+            ..counted.clone()
+        };
+        assert!(!past.held());
         assert!(
-            Counted {
-                count: 1001,
-                bound: 1000
-            }
-            .said()
-            .contains("1001 instructions, more than its bound of 1000")
+            past.said()
+                .ends_with("1001 instructions, ci/budgets.tsv's row validate-instructions-reference: above its bound, <= 1000\n"),
+            "{}",
+            past.said()
         );
         // The run asked: callgrind, over the copy, in it.
         let copy = root.path().join("again/reference");
@@ -970,6 +984,62 @@ mod tests {
         assert!(copy.join("atomos.project.yaml").is_file());
     }
 
+    /// Verifies: REQ-CI-6135. Technique: boundary -- a count above its
+    /// row's bound at its cell's number and one past it. Oracle: rule 45,
+    /// the row's cell accepts a decided trade beside the bound, and the
+    /// verdict names it where it was needed.
+    #[test]
+    fn a_count_above_its_bound_is_held_by_its_row_s_cell_and_names_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let cell = "accepted: <= 1100 by Q-900 for M0.1 until 2027-01-12";
+        let checkout = checkout(
+            root.path(),
+            &line("<= 1000").replace("\tcounted", &format!("\t{cell}\tcounted")),
+        );
+        let at = valgrind(root.path(), "summary: 1100", 0);
+        let day = |written: &str| Day::written(written).expect("a day");
+        // Judged on the cell's last day, whatever day the test runs on.
+        let counted = Counted {
+            today: day("2027-01-12"),
+            ..counted(&at, &checkout, &root.path().join("at")).expect("counted")
+        };
+        assert!(counted.held());
+        assert_eq!(
+            counted.said(),
+            format!(
+                "atomos validate {PROJECT}: 1100 instructions, ci/budgets.tsv's row {ROW}: above \
+                 its bound, <= 1000, and accepted by its row's cell, {cell}\n"
+            )
+        );
+        let past = Counted {
+            count: 1101,
+            ..counted.clone()
+        };
+        assert!(!past.held());
+        assert!(
+            past.said().ends_with(&format!(
+                "above its bound, <= 1000, and its row's cell, {cell}, too\n"
+            )),
+            "{}",
+            past.said()
+        );
+        // The day after, the cell accepts nothing.
+        let lapsed = Counted {
+            today: day("2027-01-13"),
+            ..counted
+        };
+        assert!(!lapsed.held());
+        assert!(
+            lapsed.said().ends_with(&format!(
+                "above its bound, <= 1000, and its row's cell, {cell}, is past its last day, it \
+                 is 2027-01-13, and accepts nothing: {}\n",
+                budgets::RENEWED
+            )),
+            "{}",
+            lapsed.said()
+        );
+    }
+
     /// Technique: fault injection -- a directory there already, an
     /// `atomos` not built, a table without the row or with it out of its
     /// form, a run that fails, one that says no count. Oracle: §6a, each
@@ -977,7 +1047,7 @@ mod tests {
     #[test]
     fn a_count_not_made_or_not_judged_is_said_and_fails() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1000"));
+        let checkout = checkout(root.path(), &line("<= 1000"));
         let good = valgrind(root.path(), "summary: 5", 0);
         // What a failure says; nothing where it counted.
         let said = |result: Result<Counted, Error>| {
@@ -1010,9 +1080,9 @@ mod tests {
             ExitCode::FAILURE
         );
         for (name, row) in [
-            ("fraction", row("<= 1000.5")),
-            ("shift", row("level")),
-            ("other", row("<= 1000").replacen(ROW, "another-count", 1)),
+            ("fraction", line("<= 1000.5")),
+            ("shift", line("level")),
+            ("other", line("<= 1000").replacen(ROW, "another-count", 1)),
         ] {
             let checkout = self::checkout(&root.path().join(name), &row);
             assert!(
@@ -1025,10 +1095,8 @@ mod tests {
                 "{name}"
             );
         }
-        assert!(
-            said(bound(&root.path().join("nothing.tsv")).map(|bound| Counted { count: 0, bound }))
-                .contains("could not be read")
-        );
+        let unread = super::row(&root.path().join("nothing.tsv")).expect_err("no table");
+        assert!(said(Err(unread)).contains("could not be read"));
     }
 
     /// Technique: example-based, the repository's own table. Oracle: the
@@ -1037,7 +1105,7 @@ mod tests {
     #[test]
     fn the_repository_s_row_is_a_count_the_bench_can_judge() {
         let table = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv");
-        assert!(bound(Path::new(table)).is_ok_and(|bound| bound > 0));
+        assert!(super::row(Path::new(table)).is_ok_and(|row| row.bound.number().is_some()));
         assert_eq!(summary("events: Ir\nsummary: 12\n"), Some(12));
         assert_eq!(summary("summary: twelve\n"), None);
     }
@@ -1543,7 +1611,7 @@ fn=(11)
     #[test]
     fn the_count_says_its_own_part_beside_its_verdict() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 2000"));
+        let checkout = checkout(root.path(), &line("<= 2000"));
         let resolved =
             std::fs::canonicalize(checkout.join("target/release/atomos")).expect("resolved");
         let text = profiled(1675, PROFILE)
@@ -1556,8 +1624,8 @@ fn=(11)
         assert_eq!(
             answered,
             format!(
-                "atomos validate {PROJECT}: 1675 instructions, within its bound of 2000 \
-                 (ci/budgets.tsv, {ROW})\nown: atomos 130 instructions; memcpy 5 calls; \
+                "atomos validate {PROJECT}: 1675 instructions, ci/budgets.tsv's row {ROW}: \
+                 within its bound, <= 2000\nown: atomos 130 instructions; memcpy 5 calls; \
                  malloc 2, calloc 0, realloc 0, free 2 calls\nmany: not said: {} is not grown \
                  by the desks the count of many machines adds: its `machines:` lists no \
                  machine `desk`\n",
@@ -1571,10 +1639,7 @@ fn=(11)
         let summed = valgrind(&summed, "events: Ir\\nsummary: 1610\\n", 0);
         let alone = root.path().join("alone");
         assert_eq!(asked(&summed, &checkout, &alone).0, ExitCode::SUCCESS);
-        let counted = Counted {
-            count: 1610,
-            bound: 2000,
-        };
+        let counted = counted(&summed, &checkout, &root.path().join("recounted")).expect("counted");
         assert_eq!(
             report(&counted, &checkout, &alone),
             format!(
@@ -1633,7 +1698,7 @@ fn=(11)
     #[test]
     fn the_count_says_the_reference_grown_by_desks_beside_it() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1000"));
+        let checkout = checkout(root.path(), &line("<= 1000"));
         let listing = "name: r\nmachines:\n  - name: gw\n  - name: desk\n    instances: many\n";
         let file = checkout.join(PROJECT).join("atomos.project.yaml");
         std::fs::write(&file, listing).expect("written");
@@ -1649,8 +1714,8 @@ fn=(11)
         assert_eq!(
             answered,
             format!(
-                "atomos validate {PROJECT}: 1000 instructions, within its bound of 1000 \
-                 (ci/budgets.tsv, {ROW})\nown: not said: {} does not say the count's own \
+                "atomos validate {PROJECT}: 1000 instructions, ci/budgets.tsv's row {ROW}: \
+                 within its bound, <= 1000\nown: not said: {} does not say the count's own \
                  part: its objects' own instructions add up to 0, where its summary says \
                  1000\nmany: 1675 instructions at 66 machines; 10 a machine\nown: atomos 130 \
                  instructions; memcpy 5 calls; malloc 2, calloc 0, realloc 0, free 2 calls\n",
