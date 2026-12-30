@@ -82,8 +82,8 @@ pub struct Opening {
     /// as its own driver plans them ([`crate::plan::plan`]): what a verdict
     /// over runs of its tree holds their jobs to.
     pub planned: Vec<String>,
-    /// The arguments its stage was handed (`commit <range>`): a check told
-    /// what to look at.
+    /// The arguments its stage was handed (`test commit --commits
+    /// <range>`): a check told what to look at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arguments: Vec<String>,
     /// The inputs its jobs were handed ([`crate::inputs::INPUTS`]), each

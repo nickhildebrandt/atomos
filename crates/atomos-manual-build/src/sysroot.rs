@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask sysroot`: atomos's sysroot, laid from the build facility's
-//! own results and pinned by them (`atomos-sysroot`, roadmap M24.8).
+//! `cargo xtask build sysroot` and `cargo xtask sysroot update`: atomos's
+//! sysroot, laid from the build facility's own results and pinned by them
+//! (`atomos-sysroot`, roadmap M24.8).
 //!
-//! - **Laid** (`cargo xtask sysroot lay`, which `cargo xtask setup`, every run
+//! - **Laid** (`cargo xtask build sysroot`, which `cargo xtask setup`, every run
 //!   of the CI's driver and every release build run before they compile, where
 //!   the program `atomos-sysroot-check` found the sysroot not its pins): a
 //!   sysroot that is every component's pin already is left as it is, and that
@@ -25,7 +26,7 @@
 //!   pin's bytes kept under the pin's key never stand in for it. What is
 //!   not asked of the facility at all is a component already laid as its
 //!   pin: the sysroot's own files, carried over or left as they are.
-//! - **Pinned** (`cargo xtask sysroot pin`): every component built against
+//! - **Pinned** (`cargo xtask sysroot update`): every component built against
 //!   the lock list's state of the archive -- the archive as it is now where
 //!   the list has none, or a component no environment of it -- and the lock
 //!   list and every component's pin written from what was laid and made,
@@ -87,7 +88,7 @@ pub(crate) enum Error {
     /// A pin names another release than the recipe builds.
     #[error(
         "the pin of {component} is of {pinned}, and its recipe builds {built}: `cargo xtask \
-         sysroot pin` pins what it builds"
+         sysroot update` pins what it builds"
     )]
     Release {
         /// The component.

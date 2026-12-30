@@ -12,8 +12,8 @@
 # - by the graph: each library, the foreign crates the owner implements it
 #   with, is refused by cargo-deny to every crate but its owner, and each
 #   replaced package, a foreign package that implements the technology
-#   beside the owner, to every crate of the workspace -- `cargo xtask ci
-#   --fix` writes each into deny.toml's `[bans] deny`, its `wrappers` the
+#   beside the owner, to every crate of the workspace -- `cargo xtask
+#   format` writes each into deny.toml's `[bans] deny`, its `wrappers` the
 #   owner (for a library), the users, the foreign crates that build on it
 #   (`foreign:`, a dependency's own concern), the crates whose tests take it
 #   as their reference and the fuzz project where its row's targets use it

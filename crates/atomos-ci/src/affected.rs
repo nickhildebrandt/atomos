@@ -70,6 +70,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{Command, Invocation};
 use atomos_cargo_workspace::document::Unread;
 use atomos_graph::Relation;
 use atomos_output::Output;
@@ -79,10 +80,20 @@ use crate::deps::closure;
 use crate::deps::metadata::{self, Metadata, Whole};
 use crate::process::Program;
 use crate::repository;
+use crate::task::{Misread, grammar, optional};
 use crate::verdict::base::{LAID_WITHIN, Place, moved_maker};
 
-/// The task: `cargo xtask affected [<root>]`.
-pub const TASK: &str = "affected";
+/// `__affected`: the crates the change reaches, as the affected stage
+/// selects them -- a step a gate or a lane asks, which no person types.
+pub static AFFECTED: Command = Command {
+    shown: false,
+    description: "Says the crates the change since its base reaches, a name a line, * alone for \
+                  every crate and nothing for none, the base resolved as every run resolves it \
+                  (ATOMOS_AFFECTED_BASE first); or why they could not be said.",
+    flags: &[&grammar::REPOSITORY],
+    exits: grammar::TASK_EXITS,
+    ..Command::named("__affected", "Name the crates the change reaches")
+};
 
 /// The lock, whose change is judged by the graphs.
 pub const LOCK: &str = "Cargo.lock";
@@ -1066,33 +1077,25 @@ fn unrooted(read: (Reads, Vec<String>)) -> Result<Reads, Error> {
     }
 }
 
-/// `cargo xtask affected [<root>]`: the crates the change since its base
-/// reaches in the repository at `<root>` -- the working directory where
-/// none is given -- the base resolved as every run resolves it
+/// `cargo xtask __affected [--repository <DIRECTORY>]`: the crates the
+/// change since its base reaches in the repository named -- the working
+/// directory's where none is -- the base resolved as every run resolves it
 /// ([`base::resolved`], `ATOMOS_AFFECTED_BASE` first): on standard output,
 /// a crate's name a line, `*` alone for every crate, nothing for none,
 /// and why each is taken as notes ([`told`]); or why they could not be
 /// said, and 1. The base's tree is laid out beneath `<root>/target`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let Some(root) = root_of(arguments) else {
-        output.error("affected takes the repository at most: cargo xtask affected [<root>]");
-        return ExitCode::from(crate::task::USAGE);
-    };
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let root = optional::<PathBuf>(invocation, &grammar::REPOSITORY)?
+        .unwrap_or_else(|| PathBuf::from("."));
     let named = std::env::var(base::VARIABLE).ok();
-    answered(root, named.as_deref(), &Program::cargo(), output)
+    Ok(answered(&root, named.as_deref(), &Program::cargo(), output))
 }
 
-/// The repository `arguments` name: the working directory where they
-/// name none; none where they name more than one.
-fn root_of(arguments: &[String]) -> Option<&Path> {
-    match arguments {
-        [] => Some(Path::new(".")),
-        [root] => Some(Path::new(root)),
-        _ => None,
-    }
-}
-
-/// [`main`]'s answer for the repository at `root`, its base the one
+/// [`run`]'s answer for the repository at `root`, its base the one
 /// `named` names, else Git's history's, its crates said by `cargo`.
 fn answered(root: &Path, named: Option<&str>, cargo: &Program, output: &Output) -> ExitCode {
     let selection = base::resolved(root, named)
@@ -1121,7 +1124,7 @@ fn answered(root: &Path, named: Option<&str>, cargo: &Program, output: &Output) 
     }
 }
 
-/// `selection` as `cargo xtask affected` says it: a crate a line, `*`
+/// `selection` as `cargo xtask __affected` says it: a crate a line, `*`
 /// alone for every crate.
 #[must_use]
 pub fn said(selection: &Selection) -> String {
@@ -2082,18 +2085,18 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-484. Technique: equivalence partitioning of the
-    /// task's arguments -- none, one, two -- and of its answer: a base had
-    /// and cargo not started, no repository, a change of every crate.
-    /// Oracle: the task's usage -- the working directory where none is
-    /// named, a repository at most -- its failure, said, with 1, and its
+    /// task's arguments -- a repository named, an operand -- and of its
+    /// answer: a base had and cargo not started, no repository, a change of
+    /// every crate. Oracle: the task's usage -- a repository by
+    /// `--repository`, no operand -- its failure, said, with 1, and its
     /// answer, `*` for every crate.
     #[test]
     fn the_task_reads_one_repository_at_most_and_fails_where_cargo_cannot_say_its_crates() {
-        use std::path::Path;
-
-        assert_eq!(super::root_of(&[]), Some(Path::new(".")));
-        assert_eq!(super::root_of(&["r".to_owned()]), Some(Path::new("r")));
-        assert_eq!(super::root_of(&["r".to_owned(), "s".to_owned()]), None);
+        let dispatched = |words: &[&str], output: &atomos_output::Output| {
+            let mut line = vec![std::ffi::OsString::from("cargo xtask"), "__affected".into()];
+            line.extend(words.iter().map(std::ffi::OsString::from));
+            crate::task::dispatch(line, output)
+        };
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         atomos_testkit::repository::made(directory.path(), &["-b", "develop"]);
         let (output, kept) = atomos_output::Output::kept(false);
@@ -2116,21 +2119,18 @@ mod tests {
         let code = |code: std::process::ExitCode| format!("{code:?}");
         let (output, kept) = atomos_output::Output::kept(false);
         assert_eq!(
-            code(super::main(&["r".to_owned(), "s".to_owned()], &output)),
+            code(dispatched(&["r"], &output)),
             code(std::process::ExitCode::from(crate::task::USAGE))
         );
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
         let outside = elsewhere.path().display().to_string();
         assert_eq!(
-            code(super::main(&[outside], &output)),
+            code(dispatched(&["--repository", &outside], &output)),
             code(std::process::ExitCode::FAILURE)
         );
         assert!(
             kept.status()
-                .contains("affected takes the repository at most")
-                && kept
-                    .status()
-                    .contains("the change has no base to compare with"),
+                .contains("the change has no base to compare with"),
             "{}",
             kept.status()
         );

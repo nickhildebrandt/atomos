@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The list of what `cargo xtask bless` wrote, as `bless --verify` reads it
-//! where the files arrived (decision 0252): whoever brought it wrote it.
+//! The list of what `cargo xtask build golden` wrote, as `validate golden`
+//! reads it where the files arrived (decision 0252): whoever brought it
+//! wrote it.
 //! Whatever it is, it is read or refused, and a path read is one of the
 //! tree's -- never absolute, never above the root.
 //!

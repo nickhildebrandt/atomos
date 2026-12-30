@@ -39,7 +39,7 @@ fn the_tests_job_builds_once_runs_each_program_and_says_it_as_an_event() {
         ("RUSTFLAGS", ""),
         ("CARGO_ENCODED_RUSTFLAGS", "-C\u{1f}target-cpu=x86-64-v3"),
     ];
-    let said = fixture.xtask(&["ci", "affected"], &environment);
+    let said = fixture.xtask(&["test", "affected"], &environment);
     let all = said.all();
     assert_eq!(said.code, Some(0), "{all}");
     assert!(all.contains("L1-L2 tests passed (1 tests in "), "{all}");
@@ -68,7 +68,7 @@ fn the_tests_job_builds_once_runs_each_program_and_says_it_as_an_event() {
     );
     fixture.write(library, &tested("3"));
     fixture.git(&["add", "."]);
-    let said = fixture.xtask(&["ci", "affected"], &environment);
+    let said = fixture.xtask(&["test", "affected"], &environment);
     let all = said.all();
     assert_eq!(said.code, Some(1), "{all}");
     assert!(all.contains("L1-L2 tests failed"), "{all}");
