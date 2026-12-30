@@ -10,7 +10,8 @@
 //! sections 8.6.5.2 to 8.6.5.4), mapped into sRGB by the standard's own
 //! formulas: a colour to CIE XYZ relative to the space's white point,
 //! the white point carried to sRGB's D65 by the Bradford transform, and
-//! XYZ to sRGB by IEC 61966-2-1.
+//! XYZ to sRGB by IEC 61966-2-1 -- both by atomos-colour's one
+//! adaptation, `Primaries::from_xyz_under`.
 //!
 //! Upstream took `CalRGB`'s conversion from pdf.js and `Lab` through an
 //! ICC profile of its assets; here both are the formulas the standard
@@ -19,70 +20,43 @@
 //! compensation a reader's choice, and the formulas without it are the
 //! spaces' definition.
 
+use atomos_colour::gamut::{Chromaticity, Matrix, Primaries, apply};
 use atomos_paint::list::colour::{Colour, Mapping};
 use atomos_pdf_syntax::object::Dictionary;
 
-/// The Bradford transform's matrix from CIE XYZ into its cone responses.
-const BRADFORD: [[f64; 3]; 3] = [
-    [0.8951, 0.2664, -0.1614],
-    [-0.7502, 1.7135, 0.0367],
-    [0.0389, -0.0685, 1.0296],
-];
-
-/// The inverse of [`BRADFORD`].
-const BRADFORD_INVERSE: [[f64; 3]; 3] = [
-    [0.986_992_9, -0.147_054_3, 0.159_962_7],
-    [0.432_305_3, 0.518_360_3, 0.049_291_2],
-    [-0.008_528_7, 0.040_042_8, 0.968_486_7],
-];
-
-/// sRGB's white, D65, in CIE XYZ (IEC 61966-2-1).
-const D65: [f64; 3] = [0.950_47, 1.0, 1.088_83];
-
-/// CIE XYZ relative to D65 into linear sRGB (IEC 61966-2-1).
-const XYZ_TO_SRGB: [[f64; 3]; 3] = [
-    [3.240_454_2, -1.537_138_5, -0.498_531_4],
-    [-0.969_266_0, 1.876_010_8, 0.041_556_0],
-    [0.055_643_4, -0.204_025_9, 1.057_225_2],
-];
-
-/// `matrix` times `vector`.
-fn product(matrix: &[[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
-    matrix.map(|row| row[0] * vector[0] + row[1] * vector[1] + row[2] * vector[2])
-}
-
 /// A space's white point, read from `/WhitePoint`, which section 8.6.5.2
 /// requires with `Y` one and `X` and `Z` positive and finite; a missing or
-/// broken one is read as D65, sRGB's own, so that the colour is not adapted.
+/// broken one is read as sRGB's own, D65, so that the colour is not
+/// adapted.
 fn white_point(dictionary: &Dictionary<'_>) -> [f64; 3] {
     dictionary
         .get::<[f64; 3]>(b"WhitePoint")
         .filter(|[x, y, z]| {
             x.is_finite() && z.is_finite() && *x > 0.0 && (*y - 1.0).abs() < 1e-9 && *z > 0.0
         })
-        .unwrap_or(D65)
+        .unwrap_or_else(|| Primaries::SRGB.white.xyz())
 }
 
-/// `xyz`, relative to the white point `white`, in sRGB: red, green and
-/// blue from nought to one.
+/// The matrix of XYZ relative to the white point `white` to linear sRGB:
+/// the white carried to sRGB's by the Bradford transform, by atomos's one
+/// adaptation ([`Primaries::from_xyz_under`]). A white that leaves no
+/// number -- a cone response of nought -- is not adapted.
+fn to_srgb(white: [f64; 3]) -> Matrix {
+    let srgb = Primaries::SRGB;
+    Chromaticity::of_xyz(white)
+        .and_then(|white| srgb.from_xyz_under(white).ok())
+        .or_else(|| srgb.from_xyz_under(srgb.white).ok())
+        .unwrap_or_default()
+}
+
+/// `xyz`, mixed into linear sRGB by `to_srgb` ([`to_srgb`]), in sRGB: red,
+/// green and blue from nought to one.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a component held to nought and one, which an f32 holds"
 )]
-pub(crate) fn srgb(white: [f64; 3], xyz: [f64; 3]) -> [f32; 3] {
-    let cone = product(&BRADFORD, xyz);
-    let from = product(&BRADFORD, white);
-    let to = product(&BRADFORD, D65);
-    // A white whose cone response is nought on an axis is not adapted on
-    // it: a ratio that is no number is one.
-    let adapted = [0, 1, 2].map(|axis| {
-        cone[axis]
-            * Some(to[axis] / from[axis])
-                .filter(|ratio| ratio.is_finite())
-                .unwrap_or(1.0)
-    });
-    let linear = product(&XYZ_TO_SRGB, product(&BRADFORD_INVERSE, adapted));
-    linear.map(|value| {
+fn srgb(to_srgb: &Matrix, xyz: [f64; 3]) -> [f32; 3] {
+    apply(to_srgb, xyz).map(|value| {
         let value = if value.is_nan() {
             0.0
         } else {
@@ -111,6 +85,8 @@ fn unit(value: f32) -> f64 {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CalGrey {
     white: [f64; 3],
+    /// Its XYZ to linear sRGB ([`to_srgb`]).
+    to_srgb: Matrix,
     gamma: f64,
 }
 
@@ -118,8 +94,10 @@ impl CalGrey {
     /// The space `dictionary` describes; a gamma that is not positive is
     /// one, the standard's default.
     pub(crate) fn read(dictionary: &Dictionary<'_>) -> Self {
+        let white = white_point(dictionary);
         Self {
-            white: white_point(dictionary),
+            white,
+            to_srgb: to_srgb(white),
             gamma: dictionary
                 .get::<f64>(b"Gamma")
                 .filter(|gamma| *gamma > 0.0 && gamma.is_finite())
@@ -135,7 +113,7 @@ impl Mapping for CalGrey {
 
     fn mapped(&self, components: &[f32]) -> Colour {
         let luminance = unit(components.first().copied().unwrap_or(0.0)).powf(self.gamma);
-        let [red, green, blue] = srgb(self.white, self.white.map(|axis| axis * luminance));
+        let [red, green, blue] = srgb(&self.to_srgb, self.white.map(|axis| axis * luminance));
         Colour::rgb(red, green, blue)
     }
 }
@@ -144,7 +122,8 @@ impl Mapping for CalGrey {
 /// mixed into XYZ by the matrix.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CalRgb {
-    white: [f64; 3],
+    /// Its XYZ to linear sRGB ([`to_srgb`]).
+    to_srgb: Matrix,
     gamma: [f64; 3],
     /// `[XA YA ZA XB YB ZB XC YC ZC]`.
     matrix: [f64; 9],
@@ -163,7 +142,7 @@ impl CalRgb {
             .filter(|matrix| matrix.iter().all(|value| value.is_finite()))
             .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
         Self {
-            white: white_point(dictionary),
+            to_srgb: to_srgb(white_point(dictionary)),
             gamma,
             matrix,
         }
@@ -185,7 +164,7 @@ impl Mapping for CalRgb {
             m[1] * powered[0] + m[4] * powered[1] + m[7] * powered[2],
             m[2] * powered[0] + m[5] * powered[1] + m[8] * powered[2],
         ];
-        let [red, green, blue] = srgb(self.white, xyz);
+        let [red, green, blue] = srgb(&self.to_srgb, xyz);
         Colour::rgb(red, green, blue)
     }
 }
@@ -196,6 +175,8 @@ impl Mapping for CalRgb {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Lab {
     white: [f64; 3],
+    /// Its XYZ to linear sRGB ([`to_srgb`]).
+    to_srgb: Matrix,
     /// `[amin amax bmin bmax]`.
     range: [f64; 4],
 }
@@ -210,8 +191,10 @@ impl Lab {
                 a0 < a1 && b0 < b1 && [a0, a1, b0, b1].iter().all(|v| v.is_finite())
             })
             .unwrap_or([-100.0, 100.0, -100.0, 100.0]);
+        let white = white_point(dictionary);
         Self {
-            white: white_point(dictionary),
+            white,
+            to_srgb: to_srgb(white),
             range,
         }
     }
@@ -256,7 +239,7 @@ impl Mapping for Lab {
             self.white[1] * inverse(fy),
             self.white[2] * inverse(fz),
         ];
-        let [red, green, blue] = srgb(self.white, xyz);
+        let [red, green, blue] = srgb(&self.to_srgb, xyz);
         Colour::rgb(red, green, blue)
     }
 }

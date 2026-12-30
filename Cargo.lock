@@ -3538,6 +3538,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-checksum",
+ "atomos-colour",
  "atomos-error",
  "atomos-paint",
  "atomos-pdf-font",
