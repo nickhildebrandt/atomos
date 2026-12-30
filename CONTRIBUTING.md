@@ -10455,7 +10455,17 @@ grammar
 
 ## §7 Tests
 
-**No module without tests. No merge without a green pipeline. No exceptions.**
+**No module without tests. No merge without a green pipeline.** Until 1.0 a
+red may stand on develop only where it is not the change's own and has a dated
+row with an owner in the list of open reds (D-20261229-0221); a release never
+stands on one. Never on develop, with a row or without: a change that does not
+build or start; one that loses or damages a person's data; one that weakens a
+security property or brings a security red develop does not already carry
+with its row -- but for a red whose row is marked SECURITY and whose ruling
+shows that no property is weakened and names its condition, that condition
+met, its row open until the mend stands on develop; a red that would make
+other changes' runs red; a secret, since develop is public; a check weakened
+to pass; a grant only the owner gives that they have not given.
 
 ### The level hierarchy
 
