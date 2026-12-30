@@ -9,9 +9,11 @@
 //!   `yml`, a fence that names nothing, a block indented and not fenced --
 //!   would be checked by nothing, and is refused.
 //! - **A configuration** (`yaml`) is one `{{#include}}` of a whole file in
-//!   `manual/listings/`, read as `atomos validate` reads it: a machine's file
-//!   as a machine of its project; and `yaml refused <field>` is refused at
-//!   that field.
+//!   `manual/listings/`, read as `atomos validate` reads it in its reader's
+//!   project -- the listing's project file with the administrator and the
+//!   recovery key `atomos init` wrote after its lines, which no listing
+//!   shows: a machine's file as a machine of its project; and `yaml refused
+//!   <field>` is refused at that field.
 //! - **A transcript** (`console`) shows a command and its output as trycmd
 //!   writes one: `$ ` before each command, `? failed` or `? <status>` after
 //!   it where it does not succeed, then what it prints -- standard output
@@ -42,7 +44,8 @@ use atomos_terminal_text::transcript::Status;
 use atomos_testkit::timeout::Timeout;
 
 use common::manual::{
-    Block, LANGUAGES, MANUAL, STAGE_3, blocks, blocks_of, listing_fault, pages, prepared, reader,
+    Block, LANGUAGES, MANUAL, PASSPHRASE, STAGE_3, blocks, blocks_of, listing_fault, pages,
+    prepared, reader, readers_own,
 };
 use common::transcript::{SAID_LINES, Shown, held, said_on, shown};
 
@@ -68,7 +71,21 @@ fn shape_faults(block: &Block) -> Vec<String> {
         )];
     }
     if !block.is_transcript() {
-        return Vec::new();
+        // A command is shown in a transcript, which a stage runs: never in a
+        // block that nobody runs, where it goes stale unseen.
+        return block
+            .text
+            .lines()
+            .position(|line| line.trim_start().starts_with("$ "))
+            .map(|line| {
+                format!(
+                    "{at}: line {} shows a command, `$ `, in a `{language}` block that nothing \
+                     runs: a command is shown in a `console` transcript, run here or in stage 3",
+                    line + 1
+                )
+            })
+            .into_iter()
+            .collect();
     }
     let mut faults = Vec::new();
     let commands = block.shown();
@@ -131,8 +148,11 @@ fn shape_faults(block: &Block) -> Vec<String> {
 }
 
 /// What is wrong with one configuration the manual shows: anything but a
-/// single `{{#include}}` of a listing's file that is what the fence says.
-fn configuration_fault(block: &Block) -> Option<String> {
+/// single `{{#include}}` of a listing's file that is what the fence says,
+/// read in the reader's project: its project file the listing's, `own` --
+/// the reader's administrator and recovery key, [`own_of_a_reader`] --
+/// after it.
+fn configuration_fault(block: &Block, own: &str) -> Option<String> {
     let at = &block.at;
     let refused = match block.info.get(1..) {
         Some([word, field]) if word == "refused" => Some(field.as_str()),
@@ -172,11 +192,20 @@ fn configuration_fault(block: &Block) -> Option<String> {
     let directory = file.parent().unwrap_or(&listings);
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let text = std::fs::read_to_string(&file).expect("readable");
+    if let Some(machine) = name.strip_suffix(SETTINGS) {
+        return settings_fault(
+            at,
+            (included, machine),
+            (directory, &text),
+            refused.is_some(),
+        );
+    }
     let checked = if name == project::FILE {
-        project::read(at, &text).map(drop)
+        project::read(at, &format!("{text}\n{own}")).map(drop)
     } else {
-        let source = std::fs::read_to_string(directory.join(project::FILE))
+        let listed = std::fs::read_to_string(directory.join(project::FILE))
             .unwrap_or_else(|_| panic!("{at}: {included} is in no project"));
+        let source = format!("{listed}\n{own}");
         let read = project::read(project::FILE, &source).unwrap_or_else(|error| {
             panic!(
                 "{at}: the project of {included}: {}",
@@ -212,6 +241,69 @@ fn configuration_fault(block: &Block) -> Option<String> {
     }
 }
 
+/// The ending of a machine's settings file, `<machine>.settings.yaml`.
+const SETTINGS: &str = ".settings.yaml";
+
+/// What is wrong with the settings file `included` of the machine
+/// `machine`, its `text` in the listing's `directory`: read as the
+/// installer reads a single machine's settings, which name it, and a
+/// machine of the listing's project. Settings are shown as they work: a
+/// fence that marks them refused is a fault of its own.
+fn settings_fault(
+    at: &str,
+    (included, machine): (&str, &str),
+    (directory, text): (&Path, &str),
+    marked_refused: bool,
+) -> Option<String> {
+    if marked_refused {
+        return Some(format!(
+            "{at}: a machine's settings are shown as they work, never refused"
+        ));
+    }
+    let listed = std::fs::read_to_string(directory.join(project::FILE))
+        .unwrap_or_else(|_| panic!("{at}: {included} is in no project"));
+    let read = project::read(project::FILE, &listed).unwrap_or_else(|error| {
+        panic!(
+            "{at}: the project of {included}: {}",
+            atomos_error::said(&error)
+        )
+    });
+    if !read
+        .machines
+        .iter()
+        .any(|entry| entry.name.value.host_name() == machine)
+    {
+        return Some(format!(
+            "{at}: includes {included}, the settings of a machine its project names not"
+        ));
+    }
+    match atomos_settings::Settings::read_for(text, atomos_settings::Naming::Itself) {
+        Ok(settings) if settings.hostname.as_deref() == Some(machine) => None,
+        Ok(settings) => Some(format!(
+            "{at}: {included} names the machine {:?}, and its file is {machine}'s",
+            settings.hostname
+        )),
+        Err(error) => Some(format!(
+            "{at}: does not check out: {}",
+            atomos_error::said(&error)
+        )),
+    }
+}
+
+/// What `atomos init` writes into a reader's project file after its own
+/// lines -- the reader's administrator and the recovery key -- made once,
+/// as a reader of the manual makes a project.
+fn own_of_a_reader() -> String {
+    let directory =
+        atomos_testkit::shallow::directory("manual").expect("a directory of the test's own");
+    let home = directory.path().join("home");
+    std::fs::create_dir(&home).expect("a home of the reader's own");
+    let project = prepared("get-started/first-image", directory.path(), &home);
+    let written =
+        std::fs::read_to_string(project.join(project::FILE)).expect("the reader's project");
+    readers_own(&written).to_owned()
+}
+
 /// What is wrong with running one transcript, a line each: in a project
 /// made as its reader makes it, every command as the page writes it.
 fn run(block: &Block) -> Vec<String> {
@@ -239,9 +331,18 @@ fn run(block: &Block) -> Vec<String> {
             ));
             continue;
         }
-        let ran = reader(common::released::alone(), &project, &home)
+        // What the reader types where a command asks: the passphrase of
+        // their administrator key, which init made under it, and the words
+        // of a recovery key the command makes, back from their paper.
+        let mut command = reader(common::released::alone(), &project, &home)
             .args(arguments)
-            .timeout(Timeout::Start)
+            .stdin(format!("{PASSPHRASE}\n"))
+            .timeout(Timeout::Start);
+        let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        if let Some(typing_back) = common::recovery::typing_back(&project, &words) {
+            command = command.answering(typing_back);
+        }
+        let ran = command
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         wrong.extend(held(&block.at, &shown, &ran));
@@ -253,6 +354,7 @@ fn run(block: &Block) -> Vec<String> {
 fn every_block_the_manual_shows_is_run_or_read() {
     let mut wrong = Vec::new();
     let (mut run_here, mut read, mut elsewhere) = (0, 0, Vec::new());
+    let own = own_of_a_reader();
     for page in pages() {
         for block in blocks(&page) {
             let faults = shape_faults(&block);
@@ -262,7 +364,7 @@ fn every_block_the_manual_shows_is_run_or_read() {
             }
             if block.language() == Some("yaml") {
                 read += 1;
-                wrong.extend(configuration_fault(&block));
+                wrong.extend(configuration_fault(&block, &own));
             } else if block.run_here() {
                 run_here += 1;
                 wrong.extend(run(&block));
@@ -352,6 +454,144 @@ fn a_block_of_no_language_it_checks_is_refused() {
         "{faults:?}"
     );
     assert!(faults[4].is_empty(), "{faults:?}");
+}
+
+#[test]
+fn a_command_outside_a_transcript_is_refused() {
+    let found = read_as_a_page(
+        "# A page\n\n```text\nshown as it is\n  $ atomos build\n```\n\n\
+         ```text\nA price of $ 5 is no command.\n```\n",
+    );
+    assert_eq!(
+        shape_faults(&found[0]),
+        [
+            "test/page.md:3: line 2 shows a command, `$ `, in a `text` block that nothing runs: \
+             a command is shown in a `console` transcript, run here or in stage 3"
+        ]
+    );
+    assert_eq!(shape_faults(&found[1]), Vec::<String>::new());
+}
+
+#[test]
+fn a_configuration_is_read_in_its_reader_s_project_with_their_administrator() {
+    // The intranet server of the office's project says where a version
+    // pushed to it arrives from, which only a project that admits an
+    // administrator says: the reader's, whom init admitted.
+    // The page sits in a directory of the manual's, as an include is
+    // resolved from where it is.
+    let block = blocks_of(
+        &Path::new(MANUAL).join("src/get-started/page.md"),
+        "# A page\n\n```yaml\n{{#include ../../listings/projects/office-machines/intranet.atomos.yaml}}\n```\n",
+    )
+    .remove(0);
+    assert_eq!(configuration_fault(&block, &own_of_a_reader()), None);
+    let alone = configuration_fault(&block, "").expect("refused without an administrator");
+    assert!(
+        alone.contains("updates: how versions reach a machine no version is pushed to"),
+        "{alone}"
+    );
+}
+
+#[test]
+fn a_machine_s_settings_are_read_as_the_installer_reads_them_for_a_machine_of_the_project() {
+    let shown = |fence: &str| {
+        blocks_of(
+            &Path::new(MANUAL).join("src/guides/networking/page.md"),
+            &format!(
+                "# A page\n\n```{fence}\n{{{{#include \
+                 ../../../listings/networking/office-networks/gw.settings.yaml}}}}\n```\n"
+            ),
+        )
+        .remove(0)
+    };
+    assert_eq!(
+        configuration_fault(&shown("yaml"), &own_of_a_reader()),
+        None
+    );
+    assert_eq!(
+        configuration_fault(&shown("yaml refused hostname"), &own_of_a_reader()).as_deref(),
+        Some(
+            "guides/networking/page.md:3: a machine's settings are shown as they work, never \
+             refused"
+        )
+    );
+    let directory = Path::new(MANUAL).join("listings/networking/office-networks");
+    let at = ("at", "gw.settings.yaml");
+    assert_eq!(
+        settings_fault(
+            at.0,
+            (at.1, "gw"),
+            (&directory, "hostname: intranet\n"),
+            false
+        ),
+        Some(
+            "at: gw.settings.yaml names the machine Some(\"intranet\"), and its file is gw's"
+                .to_owned()
+        )
+    );
+    assert!(
+        settings_fault(
+            at.0,
+            (at.1, "gw"),
+            (&directory, "hostname: gw\nnetworks: 3\n"),
+            false
+        )
+        .is_some_and(|fault| fault.starts_with("at: does not check out: ")),
+    );
+    assert_eq!(
+        settings_fault(
+            at.0,
+            ("lab.settings.yaml", "lab"),
+            (&directory, "hostname: lab\n"),
+            false
+        ),
+        Some(
+            "at: includes lab.settings.yaml, the settings of a machine its project names not"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn an_administrator_s_first_tasks_are_written_each_with_blocks_that_are_run_or_read() {
+    // What an administrator asks the manual first -- a person and their
+    // key, a network and a static address, a service, a
+    // warning, a build that failed -- is written, never a planned page:
+    // each task page shows blocks the test above runs or reads; the
+    // service's page, prose since a service's `package` was struck
+    // (2026-12-24) and its example with it, the overviews and the
+    // explanation they lead through are written too. That the first page
+    // reaches each is the manual's build's to refuse.
+    let tasks = [
+        "get-started/network-and-service.md",
+        "guides/projects/create-a-project.md",
+        "guides/projects/acknowledge-a-warning.md",
+        "guides/users/add-users-and-ssh-keys.md",
+        "guides/users/manage-administrators.md",
+        "guides/networking/define-networks-and-vlans.md",
+        "guides/building/troubleshoot-a-build.md",
+    ];
+    let between = [
+        "guides/services/expose-a-service.md",
+        "guides/projects/index.md",
+        "guides/users/index.md",
+        "guides/networking/index.md",
+        "guides/services/index.md",
+        "concepts/closed-by-default.md",
+    ];
+    for page in tasks.iter().chain(&between) {
+        let path = Path::new(MANUAL).join("src").join(page);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{page}: {}", atomos_error::said(&error)));
+        let front = text.split("---\n").nth(1).unwrap_or_default();
+        assert!(
+            front.contains("type: ") && !front.contains("status: planned"),
+            "{page} is written: {front}"
+        );
+        if tasks.contains(page) {
+            assert!(!blocks_of(&path, &text).is_empty(), "{page} shows a block");
+        }
+    }
 }
 
 #[test]
@@ -619,7 +859,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     ];
     let ran = reader(common::released::alone(), &project, directory.path())
         .args(arguments)
-        .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
+        .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
         .answering(
             common::recovery::typing_back(&project, &arguments)
                 .expect("init makes the project's recovery key"),

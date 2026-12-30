@@ -1,0 +1,44 @@
+# office -- what the project's machines share: who the project is of, where
+# its machines stand, the networks they are on, and which machines there are.
+
+name: office
+
+# The organisation the project is of, its title and its language: what the
+# document of every release says first.
+organisation: Example Workshop
+title: The workshop's office
+language: en
+
+# The one name the machines answer to, inside and out.
+domain: office.example.org
+
+# Where the machines are: their clocks are the site's.
+sites:
+  - name: office
+    timezone: Europe/London
+    people: 8
+
+# Every network once, with what is the network's own. A machine says only
+# that it is on one, and what it is there.
+networks:
+  - name: staff
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.199
+  - name: admin
+    range: 192.168.11.0/28
+    vlan: 11
+  - name: uplink
+    internet: exposed
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+# Each machine once: its name is its host name, and its file is named after
+# it, gw.atomos.yaml and intranet.atomos.yaml.
+machines:
+  - name: gw
+    instances: one
+  - name: intranet
+    instances: one
