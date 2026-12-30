@@ -2944,6 +2944,9 @@ fn the_project_s_db_key_never_ships_in_an_image_and_its_certificate_does() {
 #[path = "audit/ending.rs"]
 mod ending;
 
+#[path = "audit/accounts.rs"]
+mod accounts;
+
 /// A command a drop-in empties: never asked of the unit it empties it in.
 #[path = "audit/drop_ins.rs"]
 mod drop_ins;
