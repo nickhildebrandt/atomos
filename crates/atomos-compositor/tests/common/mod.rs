@@ -17,6 +17,7 @@ pub(crate) mod gestures;
 pub(crate) mod globals;
 pub(crate) mod input_method;
 pub(crate) mod keyboard;
+pub(crate) mod launcher;
 pub(crate) mod lock;
 pub(crate) mod logind;
 pub(crate) mod manager;

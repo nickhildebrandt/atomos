@@ -877,7 +877,8 @@ fn an_absolute_pointer_reaches_every_monitor() {
 fn passage_drawn(at: (f64, f64), to: (f64, f64)) -> ([Vec<i64>; 2], [f64; 2]) {
     let mut world = pair();
     world.point(at.0, at.1);
-    let _window = world.shown(40, 30, 0xff00_00ff);
+    // The passage takes every window shown, focused or not.
+    let _window = world.unasked(40, 30, 0xff00_00ff);
     world.point(to.0, to.1);
     let at_us = world.now_us();
     for pressed in [true, false] {
