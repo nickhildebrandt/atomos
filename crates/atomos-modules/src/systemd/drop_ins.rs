@@ -788,8 +788,8 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
 /// What this image changes of a unit a package ships, beside its conditions
 /// ([`Conditions`]): what systemd calls it, what it needs, is bound to and
 /// starts after, what runs before its command, the command it runs, what
-/// runs once that has or once it reloaded, and the credentials
-/// systemd gives it as it starts — in a drop-in of this project's own, the package's unit as it
+/// runs once that has or once it reloaded, what its stop runs, and the
+/// credentials systemd gives it as it starts — in a drop-in of this project's own, the package's unit as it
 /// was shipped (§12a).
 ///
 /// A closed set of directives rather than lines a caller writes: the words of
@@ -837,6 +837,13 @@ pub struct Changed<'a> {
     pub start: &'a [&'a str],
     /// What runs once the command has, in order, each word by word.
     pub then: &'a [&'a [&'a str]],
+    /// The commands that take the place of the package's stop, in order,
+    /// each word by word (`ExecStop=`, the package's reset first, since a
+    /// drop-in's commands are otherwise added after the unit's): each runs
+    /// to completion before the next, and a command that fails or outlasts
+    /// the unit's stop timeout ends the stop's commands there. Empty keeps
+    /// the package's.
+    pub stop: &'a [&'a [&'a str]],
     /// What systemd reads into the unit's own credential directory as it
     /// starts it: the credential's name, and where it is read from — a file,
     /// or a socket that answers with it. One the keyring gives makes the
@@ -927,6 +934,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             credentials: &[],
             environment: &[],
             groups: &[],
+            stop: &[],
             reloaded: &[],
         },
     )
@@ -959,6 +967,7 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         .filter(|start| !start.is_empty())
         .chain(changed.start_before.iter().copied())
         .chain(changed.then.iter().copied())
+        .chain(changed.stop.iter().copied())
         .chain(changed.reloaded.iter().copied());
     for command in commands {
         if let Some(problem) = not_by_its_path(command) {
@@ -1263,7 +1272,9 @@ pub fn for_root(rootfs: &mut Rootfs, socket: &str, because: &[&str]) -> Result<(
 /// Whether a package's unit under `changed` waits for the vault (Q-499), by
 /// the one rule of the units written here: it is given a secret of the
 /// vault, or hands the keyring something to keep -- a package's unit is
-/// given no credential it starts without.
+/// given no credential it starts without. What it runs once reloaded and
+/// what its stop runs are not asked: the vault's gate is one of its start,
+/// passed or not before either can run.
 fn needs_the_vault(changed: &Changed<'_>) -> bool {
     let optional: [&str; 0] = [];
     super::needs_the_vault(
@@ -1334,8 +1345,8 @@ fn unit_section(changed: &Changed<'_>) -> Option<Part> {
 /// project's own.
 ///
 /// A command is replaced by resetting the package's first: an empty
-/// `ExecStart=` and then this one, since a drop-in's commands are otherwise
-/// added to the unit's.
+/// `ExecStart=` and then this one -- an empty `ExecStop=` and then the stop's
+/// -- since a drop-in's commands are otherwise added to the unit's.
 ///
 /// # Errors
 ///
@@ -1370,6 +1381,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.start.is_empty()
         || !changed.start_before.is_empty()
         || !changed.then.is_empty()
+        || !changed.stop.is_empty()
         || !changed.credentials.is_empty()
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
@@ -1392,6 +1404,12 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         for then in changed.then {
             service.directive("ExecStartPost", command(then));
         }
+        if !changed.stop.is_empty() {
+            service.directive("ExecStop", "");
+            for stop in changed.stop {
+                service.directive("ExecStop", command(stop));
+            }
+        }
         for (name, source) in changed.credentials {
             service.directive("LoadCredential", format!("{name}:{}", literal(source)));
         }
@@ -1406,6 +1424,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.start_before.is_empty()
             || !changed.then.is_empty()
+            || !changed.stop.is_empty()
             || !changed.reloaded.is_empty()
         {
             // Each command it adds ends by itself, and systemd gives the

@@ -179,6 +179,8 @@ crates/atomos-node-health/tests/program.rs	Duration::from_mins(1)	the period the
 crates/atomos-node-health/tests/program.rs	Duration::from_secs(180)	the watchdog's time the test's systemd names to the watch
 crates/atomos-node-health/tests/program.rs	Duration::from_secs(90)	half the watchdog's time, which the watch hands each wait and the test reads back
 crates/atomos-testd/src/woken.rs	Duration::from_secs(600)	the span the line asks for, which the test reads back as the pause the daemon takes
+crates/atomos-cli/tests/qemu/stop_kept.rs	Duration::from_secs(90)	the claim: the flush unit's stop timeout as the package ships it (TimeoutSec=90s), which bounds the synchronisation of a journald that never answers, read from systemd's own count of the stop job on the console
+crates/atomos-cli/tests/qemu/stop_kept.rs	Duration::from_secs(2)	the claim's tolerance: systemd counts the stop job's time in whole seconds on the console, redrawn about twice a second
 crates/atomos-cli/tests/qemu/woken.rs	Duration::from_mins(30)	the span of the machine's own time the measurement counts the watch's wakes over
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers

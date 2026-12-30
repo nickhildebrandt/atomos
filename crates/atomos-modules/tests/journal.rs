@@ -28,6 +28,8 @@ const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
 const MOUNT: &str = "/etc/systemd/system/var-log-journal.mount";
 const RETENTION: &str = "/etc/systemd/system/atomos-time-retain-journal.service";
 const RETAINED_EVERY: &str = "/etc/systemd/system/atomos-time-retain-journal.timer";
+const SYNCHRONISED: &str =
+    "/etc/systemd/system/systemd-journal-flush.service.d/20-atomos-synchronised.conf";
 
 /// The journal kept for `days` by `atomos-time retain-journal` (decision
 /// 0295), told what keeps the machine's clock, `keeper`, and the
@@ -223,6 +225,67 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
         assert!(mount.contains(line), "{line:?} in:\n{mount}");
     }
     assert!(image.exists("/etc/systemd/system/local-fs.target.wants/var-log-journal.mount"));
+}
+
+/// Verifies: REQ-OBSERVE-391. Technique: decision-table. Oracle: specification.
+///
+/// The table is where the journal is kept. The specification is
+/// systemd.service(5), `ExecStop=` (an empty assignment resets the list;
+/// the commands run one after the other, a failing one ending the list)
+/// and journalctl(1), `--sync` (returns once every record sent before it
+/// is written). On a pool, the flush unit's
+/// stop has journald synchronise and then leave the pool, as the package
+/// asks it, nothing else of the package's unit changed; in memory, where
+/// journald leaves nothing, the package's stop stands as shipped.
+#[test]
+fn journald_is_synchronised_before_it_leaves_the_pool_as_the_machine_stops() {
+    let pooled = build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing);
+    assert_eq!(
+        settings(&text(&pooled, SYNCHRONISED)),
+        [
+            "[Service]",
+            "ExecStop=",
+            "ExecStop=/usr/bin/journalctl --sync",
+            "ExecStop=/usr/bin/journalctl --smart-relinquish-var",
+            "UnsetEnvironment=JOURNAL_STREAM",
+        ]
+    );
+    assert!(
+        !build("", &Nothing).exists(SYNCHRONISED),
+        "in memory: nothing to leave, the flush unit as shipped"
+    );
+}
+
+/// Verifies: REQ-OBSERVE-391. Technique: differential. Oracle: relation.
+///
+/// The module's drop-in against the claim that asks it of the machine,
+/// both made from one configuration with a pool: the stop the image writes
+/// is the stop the machine is asked to run, command for command and in
+/// order, with the package's own after it as the claim reads the package's
+/// unit. A change of either that the other does not follow fails here,
+/// never on every machine.
+#[test]
+fn the_stop_the_module_writes_is_the_stop_the_claim_asks() {
+    let config = on(EVIDENCE_30_DAYS, WITH_A_POOL);
+    let image = build_config(&config, &Nothing);
+    let written = text(&image, SYNCHRONISED);
+    let stop: Vec<&str> = written
+        .lines()
+        .filter_map(|line| line.strip_prefix("ExecStop="))
+        .filter(|command| !command.is_empty())
+        .collect();
+    let claim = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "journal:synchronised_at_stop")
+        .expect("the claim of a machine with a pool");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    let asked = format!("test \"$stop\" = '{}'", stop.join("\n"));
+    assert!(argv[2].contains(&asked), "{asked} in:\n{}", argv[2]);
+    let relinquish = stop.last().expect("a stop").rsplit(' ').next();
+    let shipped = format!(" = 'journalctl {}'", relinquish.unwrap_or_default());
+    assert!(argv[2].ends_with(&shipped), "{shipped} in:\n{}", argv[2]);
 }
 
 #[test]
