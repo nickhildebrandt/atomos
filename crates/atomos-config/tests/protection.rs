@@ -577,7 +577,7 @@ fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_a
                 }
             }
         }
-        let raised = atomos_config::warnings::of_the_configuration(&config);
+        let raised = atomos_config::warnings::of_the_configuration(&config.clone().into());
         for (flow, layer, weakening) in held.gaps() {
             assert!(
                 raised
@@ -756,7 +756,7 @@ fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a
             );
             // The finding the gap names is said by the machine.
             assert!(
-                atomos_config::warnings::of_the_configuration(config)
+                atomos_config::warnings::of_the_configuration(&config.clone().into())
                     .iter()
                     .any(|finding| finding.id() == AT_THE_SWITCH),
                 "{topology}"
@@ -1216,7 +1216,7 @@ proptest! {
                 }
             }
             // (1) every gap traces to a finding the project raises.
-            let raised = atomos_config::warnings::of_the_configuration(&config);
+            let raised = atomos_config::warnings::of_the_configuration(&config.clone().into());
             for (flow, layer, weakening) in held.gaps() {
                 prop_assert!(
                     raised.iter().any(|finding| finding.id() == weakening.entry.id

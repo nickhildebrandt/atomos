@@ -87,7 +87,7 @@ fn the_plain_package_builds() -> ExitCode {
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
         (
-            &config,
+            &config.clone().into(),
             &registry,
             &atomos_modulekit::sources::Sources::new("."),
         ),
