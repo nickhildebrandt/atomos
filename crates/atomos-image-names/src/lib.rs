@@ -96,7 +96,7 @@ pub const HARNESS_CONSOLE: &str = "console=ttyS1";
 /// built with, `AppArmor` first, until `SELinux` enforces on every image and
 /// takes `AppArmor`'s place in the order itself (brief selinuxenforce), which
 /// ends this word.
-pub const SELINUX_FIRST: &str = "lsm=landlock,lockdown,yama,selinux,bpf";
+pub const SELINUX_FIRST: &str = "lsm=landlock,lockdown,yama,selinux,ipe,bpf";
 
 /// The device of the line [`HARNESS_CONSOLE`] names, which a test image
 /// has journald forward the journal to by name (`TTYPath=`,

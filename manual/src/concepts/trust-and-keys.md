@@ -249,6 +249,17 @@ project:
   the policy the machine's secrets are sealed to, as the preceding section
   says.
 
+Planned besides: the db key signs a policy for the kernel's Integrity
+Policy Enforcement (IPE), in the same step as the image, on every machine
+whose configuration runs nothing beyond its image -- no desktop session,
+no member of a cluster, no kiosk that shows a web page. Under that policy
+the kernel runs programs, kernel modules and firmware only from the image
+the machine started from, and refuses a program written after the start,
+to a disk or into memory. The kernel trusts the policy because the
+firmware's db holds the db certificate, which the kernel reads at every
+start. It never trusts the db key for a kernel module: only the release's
+own key signs those.
+
 What a build signs with each key, and what it refuses, [The keys of a
 build](the-keys-of-a-build.md) explains.
 
@@ -483,6 +494,14 @@ decision that keeps it. The table is written from the register.
   history is the record of which copy is current.
 - **Every image signed for a machine opens its seals**, an older one too,
   until atomos keeps the lowest version a machine accepts in the TPM itself.
+- **Any key in a machine's firmware db can replace its IPE policy.** The
+  kernel trusts a policy signed by any certificate in the firmware's db:
+  the project's, and on a computer that keeps Windows or its maker's keys,
+  Microsoft's and the maker's. Until SELinux guards the policy, which is
+  planned, anyone who holds one of those keys and is already root on the
+  machine can load a policy that lets everything run, at once and without
+  a restart. A key in the db can already start any system on that machine;
+  the policy adds that it works while the machine runs.
 - **The TPM alone does not protect a machine stolen whole**: it starts, and
   opens its vault, wherever it is plugged in. Where a machine is not physically
   secured, a PIN at start closes that gap; it is planned.

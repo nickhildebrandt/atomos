@@ -151,10 +151,10 @@ on every image the line's kernel builds it beside AppArmor, which stays the
 exclusive module its order starts (`LSM`, `linux.yaml`). The SELinux blocks'
 guests develop the policy before that: a test image that asks for it
 (`TestFitting::exclusive_module`, the fitting `SelinuxFirst`) carries
-`lsm=landlock,lockdown,yama,selinux,bpf` on its own line -- the line kernel's
-order with `selinux` in `apparmor`'s place, every other module kept, held to
-the recipe by atomos-base-line's tests -- so that its kernel starts SELinux
-and not AppArmor. It is a word of the test image's signed line, so
+`lsm=landlock,lockdown,yama,selinux,ipe,bpf` on its own line -- the line
+kernel's order with `selinux` in `apparmor`'s place, every other module kept,
+held to the recipe by atomos-base-line's tests -- so that its kernel starts
+SELinux and not AppArmor. It is a word of the test image's signed line, so
 `atomos-init` holds the kernel to it as to every word (decision 0102), and no
 image that ships names `lsm=` (REQ-TESTIMAGE-15). Such a test image runs without AppArmor: the
 claims that read AppArmor -- its profiles, `hardening:apparmor/nothing_denied`,
