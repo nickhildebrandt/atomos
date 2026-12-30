@@ -560,7 +560,8 @@ contract needs, and let their key expire when the contract ends.
   enrolment and lock command.
 - `diagnostics` admits an administrator to the machine's attested report,
   read from afar over atomos's own TLS; the report arrives with the
-  Management Server's fleet view and `atomos status`.
+  Management Server's fleet view, and is to arrive with a status command
+  atomos does not have yet.
 - The vault has one group of recipients. When a scoped right first needs a
   secret, each distinct scope gets a compartment of its own, sealed to its
   holders and the owners.

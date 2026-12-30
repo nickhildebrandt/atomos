@@ -47,9 +47,9 @@ measured. These drills are planned.
 ## The honest limit: a service that runs once
 
 A service with one instance cannot be in two places at once, so it pauses
-while it moves. atomos keeps the pause as short as it can, and `atomos
-plan` and the drain name every service that pauses, and for about how
-long, before anything starts.
+while it moves. atomos keeps the pause as short as it can, and the drain
+-- and a plan command atomos does not have yet -- name every service that
+pauses, and for about how long, before anything starts.
 
 - **A volume atomos replicates** moves by a handover that loses nothing.
   The workload stops; its machine snapshots what was written since the
@@ -107,14 +107,14 @@ administrator's command moves a service.
 
 ## A machine that does not return
 
-`atomos machine out-of-service` is the administrators' signed statement
-that a machine is off and does not return as it was. It lets Kubernetes
-start the machine's ordinal members and virtual machines elsewhere, which
-it never does while it cannot know that the machine is off. A wrong
-statement would run them twice, so it is an act of an administrator who
-holds `full`, counted by the velocity brake, and the command says it
-cannot check the machine itself. Lost hardware is then replaced one for
-one by a new machine.
+The administrators state that a machine is out of service -- off, and not
+returning as it was -- in a signed statement, by a command atomos does not
+have yet. The statement lets Kubernetes start the machine's ordinal
+members and virtual machines elsewhere, which it never does while it
+cannot know that the machine is off. A wrong statement would run them
+twice, so it is an act of an administrator who holds `full`, counted by
+the velocity brake, and the command is to say it cannot check the machine
+itself. Lost hardware is then replaced one for one by a new machine.
 
 ## Smaller only by moving
 
