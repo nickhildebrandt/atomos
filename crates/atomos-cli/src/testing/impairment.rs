@@ -43,7 +43,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::random::Seeded;
+use atomos_syscall_process::random::Seeded;
 
 /// What a degraded link does to each frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

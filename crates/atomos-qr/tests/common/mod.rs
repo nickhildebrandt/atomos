@@ -332,19 +332,6 @@ pub(crate) fn blurred(pixels: &mut [u8], width: usize, height: usize, sigma: f64
     pixels.copy_from_slice(&both);
 }
 
-/// The numbers of the xorshift generator from `seed`, made odd (Marsaglia,
-/// "Xorshift RNGs", 2003: its shifts 13, 7 and 17 of 64 bits): what the
-/// tests draw a payload's characters from, the same for the same seed.
-pub(crate) fn xorshift(seed: u64) -> impl Iterator<Item = u64> {
-    let mut state = seed | 1;
-    std::iter::repeat_with(move || {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        state
-    })
-}
-
 /// A coordinate or a count as a whole number of pixels, rounded down:
 /// every one here is small and not negative.
 #[expect(

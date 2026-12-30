@@ -247,6 +247,8 @@ fn shrunk(plane: &mut [f32], width: usize, height: usize, deviation: f32, streng
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::random::Seeded;
+
     use super::{estimated, reach, shrunk};
     use crate::edit::Noise;
     use crate::picture::Picture;
@@ -271,11 +273,11 @@ mod tests {
         }))
         .expect("a reach");
         let (width, centre) = (2 * far + 21, far + 10);
-        let mut state = 11_u32;
+        let mut stream = Seeded::new(11);
         let base: Vec<f32> = (0..width)
             .map(|_| {
-                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                0.3 + f32::from(u16::try_from(state >> 16).expect("16 bits")) / 65_536.0 * 0.4
+                0.3 + f32::from(u16::try_from(stream.draw() >> 48).expect("16 bits")) / 65_536.0
+                    * 0.4
             })
             .collect();
         // The centre's value with the pixel at `changed` raised, if any:
@@ -298,13 +300,13 @@ mod tests {
     }
 
     /// A grey picture of `width` by `height` with grain of up to `grain`
-    /// steps either way, from a fixed sequence.
+    /// steps either way, drawn from the workspace's seeded stream.
     fn grainy(width: u32, height: u32, grain: u32) -> Picture {
-        let mut state = 7_u32;
+        let mut stream = Seeded::new(7);
         let mut pixels = Vec::new();
         for _ in 0..width * height {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let offset = (state >> 16) % (2 * grain + 1);
+            let offset =
+                u32::try_from(stream.up_to(u64::from(2 * grain))).expect("at most twice the grain");
             let value = u8::try_from(128 + offset - grain).expect("a byte");
             pixels.extend_from_slice(&[value, value, value, 255]);
         }

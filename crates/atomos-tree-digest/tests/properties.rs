@@ -62,6 +62,15 @@ fn listing() -> impl Strategy<Value = BTreeMap<Vec<u8>, Entry>> {
     )
 }
 
+/// Any listing, and the positions of its entries in any order, which
+/// proptest shuffles them into.
+fn listing_and_an_order() -> impl Strategy<Value = (BTreeMap<Vec<u8>, Entry>, Vec<usize>)> {
+    listing().prop_flat_map(|listing| {
+        let forwards: Vec<usize> = (0..listing.len()).collect();
+        (Just(listing), Just(forwards).prop_shuffle())
+    })
+}
+
 /// The tree of `listing`, its entries inserted in `order`.
 fn read(listing: &BTreeMap<Vec<u8>, Entry>, order: &[usize]) -> Tree {
     let entries: Vec<(&Vec<u8>, &Entry)> = listing.iter().collect();
@@ -129,18 +138,9 @@ proptest! {
     /// digests).
     #[test]
     fn the_order_a_tree_is_read_in_never_reaches_its_digest(
-        listing in listing(),
-        seed in any::<u64>(),
+        (listing, shuffled) in listing_and_an_order(),
     ) {
         let forwards: Vec<usize> = (0..listing.len()).collect();
-        let mut shuffled = forwards.clone();
-        // A Fisher-Yates shuffle by the seed's bits: any permutation.
-        let mut state = seed;
-        for index in (1..shuffled.len()).rev() {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            let other = usize::try_from(state >> 33).unwrap_or(0) % (index + 1);
-            shuffled.swap(index, other);
-        }
         prop_assert_eq!(read(&listing, &forwards).digest(), read(&listing, &shuffled).digest());
     }
 

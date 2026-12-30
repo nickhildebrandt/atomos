@@ -171,6 +171,7 @@ use atomos_image::uki::{self, Payload, Section};
 use atomos_oci::digest::{Digest, verified};
 use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};
+use atomos_syscall_process::random::Seeded;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::evidence::{Phase, phase};
 use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, plain, workspace};
@@ -738,15 +739,17 @@ fn the_kernel_booted_is_the_one_the_metapackage_names_without_its_version() {
     assert_eq!(kernel_named(&depends("firmware-linux-free (>= 1)")), None);
 }
 
-/// Noise that does not compress, so the block handling is exercised on its own
-/// terms rather than on how well a repeated byte squeezes.
+/// Noise that does not compress, drawn from the workspace's seeded stream,
+/// so the block handling is exercised on its own terms rather than on how
+/// well a repeated byte squeezes.
 fn noise(len: usize) -> Vec<u8> {
-    (0..len)
-        .map(|index| {
-            let scrambled = (index as u64).wrapping_mul(2_654_435_761) >> 11;
-            u8::try_from(scrambled & 0xFF).unwrap()
-        })
-        .collect()
+    let mut stream = Seeded::new(0);
+    let mut bytes = Vec::with_capacity(len + 8);
+    while bytes.len() < len {
+        bytes.extend_from_slice(&stream.draw().to_le_bytes());
+    }
+    bytes.truncate(len);
+    bytes
 }
 
 /// A root filesystem with one of everything the writer can produce.

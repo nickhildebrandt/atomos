@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use atomos_arguments::{Item, Letter, Named, Order, Refused, Switch, Takes, scan};
+use atomos_syscall_process::random::Seeded;
 
 use common::quoted;
 
@@ -61,25 +62,15 @@ const PIECES: &[&[u8]] = &[
     b"-W",
 ];
 
-/// A small deterministic generator, splitmix64: a case is its index.
-struct Draw(u64);
+/// A number below `bound`, which is not nought, drawn from `draw`.
+fn below(draw: &mut Seeded, bound: usize) -> usize {
+    let most = u64::try_from(bound - 1).unwrap_or(u64::MAX);
+    usize::try_from(draw.up_to(most)).unwrap_or(0)
+}
 
-impl Draw {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ (mixed >> 31)
-    }
-
-    fn below(&mut self, bound: usize) -> usize {
-        usize::try_from(self.next() % u64::try_from(bound).unwrap_or(1)).unwrap_or(0)
-    }
-
-    fn takes(&mut self) -> Takes {
-        [Takes::Nothing, Takes::Required, Takes::Optional][self.below(3)]
-    }
+/// What a switch takes, drawn from `draw`.
+fn takes_drawn(draw: &mut Seeded) -> Takes {
+    [Takes::Nothing, Takes::Required, Takes::Optional][below(draw, 3)]
 }
 
 /// One case: a table, an order, and the words.
@@ -90,13 +81,15 @@ struct Case {
     words: Vec<OsString>,
 }
 
+/// The case of `index`: drawn from the workspace's seeded stream that the
+/// index begins, so that a case is its index.
 fn case(index: usize) -> Case {
-    let mut draw = Draw(u64::try_from(index).unwrap_or(0));
+    let mut draw = Seeded::new(u64::try_from(index).unwrap_or(0));
     let mut table = Vec::new();
     let mut letters: Vec<u8> = LETTERS.to_vec();
-    for _ in 0..draw.below(5) {
-        let letter = letters.remove(draw.below(letters.len()));
-        let takes = draw.takes();
+    for _ in 0..below(&mut draw, 5) {
+        let letter = letters.remove(below(&mut draw, letters.len()));
+        let takes = takes_drawn(&mut draw);
         table.push(Switch {
             short: Some(Letter::new(letter)),
             long: None,
@@ -105,9 +98,9 @@ fn case(index: usize) -> Case {
         });
     }
     let mut names: Vec<&'static str> = NAMES.to_vec();
-    for _ in 0..draw.below(6) {
-        let name = names.remove(draw.below(names.len()));
-        let takes = draw.takes();
+    for _ in 0..below(&mut draw, 6) {
+        let name = names.remove(below(&mut draw, names.len()));
+        let takes = takes_drawn(&mut draw);
         table.push(Switch {
             short: None,
             long: Some(name),
@@ -115,34 +108,34 @@ fn case(index: usize) -> Case {
             key: table.len(),
         });
     }
-    let order = if draw.below(4) == 0 {
+    let order = if below(&mut draw, 4) == 0 {
         Order::RequireOrder
     } else {
         Order::Permute
     };
-    let posixly_correct = draw.below(8) == 0;
+    let posixly_correct = below(&mut draw, 8) == 0;
     let mut words = Vec::new();
-    for _ in 0..draw.below(7) {
-        let word: Vec<u8> = match draw.below(6) {
-            0 => PIECES[draw.below(PIECES.len())].to_vec(),
+    for _ in 0..below(&mut draw, 7) {
+        let word: Vec<u8> = match below(&mut draw, 6) {
+            0 => PIECES[below(&mut draw, PIECES.len())].to_vec(),
             1 | 2 => {
                 let mut word = b"-".to_vec();
-                for _ in 0..=draw.below(3) {
-                    word.push(LETTERS[draw.below(LETTERS.len())]);
+                for _ in 0..=below(&mut draw, 3) {
+                    word.push(LETTERS[below(&mut draw, LETTERS.len())]);
                 }
                 word
             }
             3 | 4 => {
-                let name = NAMES[draw.below(NAMES.len())];
-                let cut = 1 + draw.below(name.len());
+                let name = NAMES[below(&mut draw, NAMES.len())];
+                let cut = 1 + below(&mut draw, name.len());
                 let mut word = b"--".to_vec();
                 word.extend_from_slice(&name.as_bytes()[..cut]);
-                if draw.below(3) == 0 {
+                if below(&mut draw, 3) == 0 {
                     word.extend_from_slice(b"=v");
                 }
                 word
             }
-            _ => format!("w{}", draw.below(10)).into_bytes(),
+            _ => format!("w{}", below(&mut draw, 10)).into_bytes(),
         };
         words.push(OsStr::from_bytes(&word).to_os_string());
     }

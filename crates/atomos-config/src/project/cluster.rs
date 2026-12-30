@@ -281,7 +281,7 @@ pub const MOST_VOTERS: usize = 7;
 /// Whether a cluster of `count` servers is one atomos runs: one, or three
 /// to [`MOST_VOTERS`] (roadmap M5.14).
 #[must_use]
-pub fn runs(count: usize) -> bool {
+fn runs(count: usize) -> bool {
     count == 1 || (3..=MOST_VOTERS).contains(&count)
 }
 

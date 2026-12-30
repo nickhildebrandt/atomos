@@ -42,7 +42,8 @@ atomos-search-feed-interface = { workspace = true }
 # openat2, getdents, statx, fstatfs, name_to_handle_at and fanotify's
 # events (decision 0125).
 atomos-syscall = { workspace = true }
-# The error number a call fails with (decision 0200).
+# The error number a call fails with (decision 0200); and the workspace's
+# one seeded stream, which a test's tree is drawn from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 # A result's identifier, its file's URI, written and read by the one
 # `file` URI codec, as Files writes one (decision 0366).

@@ -582,13 +582,6 @@ type	libadwaita::ViewStack	crates/atomos-archive-manager/src/window/imp.rs,crate
 # which makes a digest only by the constructor of what it is of (decision
 # 0159, Left).
 type	atomos_openssl::sha::Sha256	crates/atomos-cryptography/src/digest.rs,crates/atomos-openssl/tests/core.rs	where-depended	a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)
-# A draw from a seed is atomos_cryptography::random::Seeded's (roadmap
-# M3.186, M3.248). The flakes' own generator stood on develop when the
-# one-technology rule came: refused to every new user, its two files
-# granted until M3.248 moves their draws onto Seeded, a dated debt by the
-# owner's grant of the doubles (Q-715, D-20261226-2249) that ends as a
-# whole with the type.
-type	atomos_ci::flakes::conditions::Draw	crates/atomos-ci/src/flakes/conditions.rs,crates/atomos-ci/src/flakes/rounds.rs	where-depended	until: 2027-01-31	row: M3.248	granted: Q-715	a draw from a seed is atomos_cryptography::random::Seeded's; Draw, the flakes' own generator, is a double that stood on develop, granted to its two files until M3.248 moves them onto Seeded (Q-715)
 # A warning of atomos's own is an entry of the warnings catalogue, returned
 # to the command and said once at the end (decision 0042, CONTRIBUTING
 # §6a); a warning logged where it happens would not be in that overview.

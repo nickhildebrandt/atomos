@@ -22,6 +22,9 @@ atomos-clubcard = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The workspace's one seeded stream, which the tests draw their filters and
+# keys from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

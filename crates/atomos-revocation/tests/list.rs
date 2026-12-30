@@ -63,7 +63,7 @@ fn a_list_written_reads_back_and_finds_onecrl_s_entries_in_either_table() {
     ] {
         assert_eq!(list.onecrl(&asked), listed, "{asked:?}");
     }
-    let item = &items([1; 32], 1, &mut Draws(1))[0];
+    let item = &items([1; 32], 1, &mut Draws::new(1))[0];
     assert_eq!(
         list.crlite(&item.leaf(&[(LOG, 1)])),
         None,
@@ -100,7 +100,7 @@ fn filter(issuer: [u8; 32], revoked: &[Item], good: &[Item]) -> Vec<u8> {
         rank: 1,
         inverted: false,
     };
-    build(vec![(LOG, 0, 10)], &[set], &mut Draws(2)).encoding_3()
+    build(vec![(LOG, 0, 10)], &[set], &mut Draws::new(2)).encoding_3()
 }
 
 /// Verifies: REQ-REVOCATION-11. Technique: decision-table. Oracle:
@@ -111,7 +111,7 @@ fn filter(issuer: [u8; 32], revoked: &[Item], good: &[Item]) -> Vec<u8> {
 /// enrolled, not covered, in either order of the filters.
 #[test]
 fn the_filters_answers_combine_revoked_first_then_good_then_not_enrolled() {
-    let key = &items([1; 32], 1, &mut Draws(3))[0];
+    let key = &items([1; 32], 1, &mut Draws::new(3))[0];
     let revoking = filter([1; 32], std::slice::from_ref(key), &[]);
     let clearing = filter([1; 32], &[], std::slice::from_ref(key));
     let other = filter([2; 32], &[], &[]);
@@ -123,7 +123,7 @@ fn the_filters_answers_combine_revoked_first_then_good_then_not_enrolled() {
             rank: 0,
             inverted: false,
         };
-        build(vec![([0x4d; 32], 0, 10)], &[set], &mut Draws(4)).encoding_3()
+        build(vec![([0x4d; 32], 0, 10)], &[set], &mut Draws::new(4)).encoding_3()
     };
     let rows: [(&[u8], &[u8], Status); 7] = [
         (&revoking, &clearing, Status::Revoked),
@@ -213,7 +213,7 @@ fn each_fault_of_a_list_is_refused_at_its_byte() {
     for (bytes, refused) in cases {
         assert_eq!(List::read(bytes.as_slice()).unwrap_err(), refused);
     }
-    let empty = build(Vec::new(), &[], &mut Draws(9)).encoding_3();
+    let empty = build(Vec::new(), &[], &mut Draws::new(9)).encoding_3();
     for (count, refused) in [
         (1_024, None),
         (

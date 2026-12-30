@@ -51,8 +51,7 @@
 //!    predicate beside them.
 //! 8. **In time** ([`schedule`]): the plan laid back from the deadline
 //!    under the budgets (Q-607), a shortage explained; each instance's
-//!    range and its source ([`cost`]); each service's impact ([`impact`]);
-//!    a re-plan held to the approved plan ([`replan`], Q-604).
+//!    range and its source ([`cost`]); each service's impact ([`impact`]).
 //!
 //! The ledger per machine, whose hops are the costs' first source, is
 //! `atomos-machine-ledger`'s ([`cost::Estimate::isolated`]).
@@ -64,7 +63,6 @@ mod fleet;
 pub mod impact;
 pub mod path;
 pub mod plan;
-pub mod replan;
 pub mod schedule;
 
 use std::collections::{BTreeMap, BTreeSet};

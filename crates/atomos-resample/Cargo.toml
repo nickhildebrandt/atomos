@@ -18,6 +18,9 @@ kind = "own"
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The workspace's one seeded stream, which a raster's pixels are drawn
+# from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The one configuration every property test runs by: its cases, its seed
 # and where it keeps a failing case (§5d rule 51).
 atomos-testkit = { workspace = true }

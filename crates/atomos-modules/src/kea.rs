@@ -92,10 +92,6 @@ use crate::unbound;
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("kea");
 
-/// Where a served network's part of it goes, which the configuration
-/// includes by name.
-pub const SUBNETS: &str = atomos_config::expectations::KEA_SUBNETS;
-
 /// Where what a network's leases may be named is kept, a file per network:
 /// the network, the domain its leases are named under, the labels never
 /// given there, the names the network publishes already, and the names of
@@ -608,8 +604,9 @@ impl Failover {
 }
 
 /// The configuration of the Kea of `network`: its interface alone, its
-/// lease file, and its part ([`SUBNETS`]), included -- and, on a member of a
-/// router pair, the failover with its partner.
+/// lease file, and its part
+/// ([`atomos_config::expectations::KEA_SUBNETS`]), included -- and, on a
+/// member of a router pair, the failover with its partner.
 fn configuration(network: &str, failover: Option<&Failover>) -> String {
     let leases = atomos_ingress_definition::leases::of(std::path::Path::new(STATE), network);
     let hooks = failover.map_or_else(String::new, Failover::hooks);

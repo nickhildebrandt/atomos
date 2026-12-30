@@ -736,7 +736,7 @@ mod tests {
         /// stream: every block another, so that a digest written to another
         /// block's place changes the tree.
         fn drawn(blocks: usize, seed: u64) -> Vec<u8> {
-            let mut stream = atomos_cryptography::random::Seeded::new(seed);
+            let mut stream = atomos_syscall_process::random::Seeded::new(seed);
             let mut image = Vec::with_capacity(blocks * BLOCK);
             while image.len() < blocks * BLOCK {
                 image.extend_from_slice(&stream.draw().to_le_bytes());

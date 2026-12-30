@@ -272,6 +272,7 @@ mod tests {
     //! The comparison held to the textbook's tables and to its own
     //! invariants (roadmap M15.49).
 
+    use atomos_syscall_process::random::Seeded;
     use atomos_testkit::floats;
     use proptest::prelude::{prop, proptest};
 
@@ -447,20 +448,12 @@ mod tests {
     /// noise of 1 %.
     #[test]
     fn the_same_version_twice_is_judged_different_as_seldom_as_the_interval_says() {
-        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
-        let mut uniform = || {
-            // xorshift64* (Vigna, 2016): 53 bits of it, in [0, 1).
-            state ^= state >> 12;
-            state ^= state << 25;
-            state ^= state >> 27;
-            let drawn = state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11;
-            #[expect(clippy::cast_precision_loss, reason = "53 bits, exact in f64")]
-            let drawn = drawn as f64;
-            drawn / 9_007_199_254_740_992.0
-        };
+        let mut stream = Seeded::new(0x9E37_79B9_7F4A_7C15);
         let mut told = 0;
         for _ in 0..4000 {
-            let times: Vec<f64> = (0..10).map(|_| 60.0 * (1.0 + 0.01 * uniform())).collect();
+            let times: Vec<f64> = (0..10)
+                .map(|_| 60.0 * (1.0 + 0.01 * stream.unit()))
+                .collect();
             let shift = compared(&times[..5], &times[5..], NINETY_NINE).expect("times");
             if matches!(shift.verdict(0.0), Verdict::Slower | Verdict::Faster) {
                 told += 1;

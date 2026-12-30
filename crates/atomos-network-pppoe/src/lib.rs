@@ -984,23 +984,23 @@ mod tests {
     use atomos_pppoe::negotiation::{Event, Negotiator, Options, Output, State};
     use atomos_pppoe::ppp::lcp::{DEFAULT_MRU, LEAST_MRU, PPPOE_MRU};
     use atomos_pppoe::ppp::{Method, control};
+    use atomos_syscall_process::random::Seeded;
     use proptest::sample::{select, subsequence};
     use proptest::strategy::Strategy as _;
 
     use crate::authentication::Policy;
     use crate::{Randomness, drawn, ipcp, lcp};
 
-    /// Randomness the same every run: a counter stirred.
-    struct Seeded(u64);
+    /// Randomness the same every run: the workspace's one seeded stream,
+    /// eight bytes a draw.
+    struct SeededRandomness(Seeded);
 
-    impl Randomness for Seeded {
+    impl Randomness for SeededRandomness {
         fn fill(&mut self, bytes: &mut [u8]) {
-            for byte in bytes {
-                self.0 = self
-                    .0
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1);
-                *byte = self.0.to_be_bytes()[0];
+            for chunk in bytes.chunks_mut(8) {
+                for (byte, drawn) in chunk.iter_mut().zip(self.0.draw().to_be_bytes()) {
+                    *byte = drawn;
+                }
             }
         }
     }
@@ -1085,7 +1085,7 @@ mod tests {
             // the concentrator's line carries it: the client's limit is
             // never more than the line's.
             let limit = limit.min(payload);
-            let mut random = Seeded(seed);
+            let mut random = SeededRandomness(Seeded::new(seed));
             let mut concentrator = Negotiator::new(LinkOptions::new(Link {
                 method: asked,
                 verified: verified.clone(),

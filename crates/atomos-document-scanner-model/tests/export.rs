@@ -22,6 +22,7 @@ use atomos_archive_methods::Zlib;
 use atomos_document_scanner_model::export::{self, Created, Error, JpegEncoder, Kind, Saving};
 use atomos_document_scanner_model::page::{CropChoice, Page};
 use atomos_document_scanner_model::pixels::{Colour, Format, Pixels, Undecodable};
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::{prop_assert_eq, proptest};
 
 use common::pages::{GREY_JPEG, RGB_JPEG, jpeg_page, page_of, pattern};
@@ -101,16 +102,12 @@ fn saving() -> Saving {
     }
 }
 
-/// Noise no deflate makes smaller than a small JPEG.
+/// Noise no deflate makes smaller than a small JPEG: each sample the top
+/// byte of a draw of the workspace's seeded stream.
 fn noise(width: u32, height: u32) -> Pixels {
-    let mut state = 0x2545_f491_u32;
+    let mut stream = Seeded::new(0x2545_f491);
     let samples = (0..width * height * 3)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            state.to_le_bytes()[0]
-        })
+        .map(|_| stream.draw().to_be_bytes()[0])
         .collect();
     Pixels {
         width,

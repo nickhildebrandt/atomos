@@ -762,12 +762,12 @@ dependencies = [
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
  "atomos-ip-address",
  "atomos-packet",
  "atomos-publicsuffix",
+ "atomos-syscall-process",
  "atomos-uri",
  "thiserror",
 ]
@@ -1995,6 +1995,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-migrate",
  "atomos-modulekit",
+ "atomos-syscall-process",
  "hex",
 ]
 
@@ -2139,7 +2140,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-archive-decoder",
- "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-cryptography",
  "atomos-error",
@@ -2679,6 +2679,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-syscall-process",
  "bytes",
  "hex",
  "slab",
@@ -2728,7 +2729,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
- "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-cargo",
  "atomos-cryptography",
@@ -3195,6 +3195,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-png",
  "atomos-pulseaudio",
+ "atomos-syscall-process",
  "serde",
  "thiserror",
 ]

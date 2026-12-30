@@ -356,12 +356,6 @@ impl Duration {
     pub fn seconds(&self) -> u64 {
         self.milliseconds.div_ceil(1_000)
     }
-
-    /// As a standard library duration.
-    #[must_use]
-    pub fn as_std(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(self.milliseconds)
-    }
 }
 
 impl FromStr for Duration {

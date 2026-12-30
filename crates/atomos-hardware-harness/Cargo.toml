@@ -120,7 +120,9 @@ atomos-statistics = { workspace = true }
 # inotify, which wakes the harness when journald writes, and the boot's
 # clock its word is read from.
 atomos-syscall = { workspace = true }
-# The error number a call fails with (decision 0200).
+# The error number a call fails with (decision 0200), and the workspace's
+# one seeded stream, which the restore claim draws its files from
+# (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

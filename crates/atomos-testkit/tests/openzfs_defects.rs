@@ -39,6 +39,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::run::command;
 
 /// The variable a machine's dataset is handed in by: the parent each test
@@ -69,24 +70,15 @@ fn lasting() -> Duration {
         .map_or(CONTROL, Duration::from_secs)
 }
 
-/// The next of a sequence of pseudo-random numbers, `SplitMix64`'s: the same
-/// seed gives the same sequence, so what a load wrote is written again to
-/// compare with what is read.
-fn split_mix(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    let mut mixed = *state;
-    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    mixed ^ (mixed >> 31)
-}
-
-/// `length` bytes of the sequence `seed` begins: content that does not
-/// compress, as LZ4 would otherwise make most of it nothing to write.
+/// `length` bytes of the workspace's seeded stream that `seed` begins:
+/// content that does not compress, as LZ4 would otherwise make most of it
+/// nothing to write, and that the same seed gives again, so that what a
+/// load wrote is written again to compare with what is read.
 fn seeded_bytes(seed: u64, length: usize) -> Vec<u8> {
-    let mut state = seed;
+    let mut stream = Seeded::new(seed);
     let mut bytes = Vec::with_capacity(length + 8);
     while bytes.len() < length {
-        bytes.extend_from_slice(&split_mix(&mut state).to_le_bytes());
+        bytes.extend_from_slice(&stream.draw().to_le_bytes());
     }
     bytes.truncate(length);
     bytes
@@ -353,18 +345,18 @@ fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_
             let (failures, writes) = (&failures, &writes);
             let file = &files[usize::try_from(writer % 4).unwrap_or_default()];
             scope.spawn(move || {
-                let mut state = writer;
+                let mut stream = Seeded::new(writer);
                 // Each file has two writers of each kind: writers 0 to 3
                 // truncate, 4 to 7 write in place, and so on.
                 let truncating = (writer / 4) % 2 == 0;
                 while failures.going(until) {
-                    let length = 512 + usize::try_from(split_mix(&mut state) % 7681).unwrap_or(0);
-                    let mut content = format!("/*{}*/", split_mix(&mut state) >> 34).into_bytes();
+                    let length = 512 + usize::try_from(stream.up_to(7680)).unwrap_or(0);
+                    let mut content = format!("/*{}*/", stream.draw() >> 34).into_bytes();
                     content.resize(content.len() + length, b'x');
                     let place = if truncating {
                         0
                     } else {
-                        split_mix(&mut state) % u64::try_from(SMALL - content.len()).unwrap_or(1)
+                        stream.up_to(u64::try_from(SMALL - content.len() - 1).unwrap_or(0))
                     };
                     let written = OpenOptions::new()
                         .write(true)
@@ -530,7 +522,7 @@ fn written_into_the_clone(
     failures: &Failures,
 ) -> Vec<Option<u64>> {
     let mut last = vec![None; blocks];
-    let mut state = (round << 8) | writer as u64;
+    let mut stream = Seeded::new((round << 8) | writer as u64);
     let until = Instant::now() + RANDOM_ROUND;
     let mut made = 0_u32;
     let mut block = 0;
@@ -540,7 +532,7 @@ fn written_into_the_clone(
         block < blocks
     } {
         let target = if random {
-            usize::try_from(split_mix(&mut state)).unwrap_or(0) % blocks
+            usize::try_from(stream.up_to(blocks as u64 - 1)).unwrap_or(0)
         } else {
             block
         };
@@ -613,11 +605,11 @@ fn blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written() {
         for reader in 0..readers {
             let (failures, bytes, read) = (&failures, &bytes, &read);
             scope.spawn(move || {
-                let mut state = 19_643 + reader as u64;
+                let mut stream = Seeded::new(19_643 + reader as u64);
                 while failures.going(until) {
-                    let first = usize::try_from(split_mix(&mut state)).unwrap_or(0) % blocks;
-                    let count = (1 + usize::try_from(split_mix(&mut state) % 8).unwrap_or(0))
-                        .min(blocks - first);
+                    let first = usize::try_from(stream.up_to(blocks as u64 - 1)).unwrap_or(0);
+                    let count =
+                        (1 + usize::try_from(stream.up_to(7)).unwrap_or(0)).min(blocks - first);
                     let mut buffer = vec![0_u8; count * VOLUME_BLOCK];
                     if let Err(error) =
                         read.read_exact_at(&mut buffer, (first * VOLUME_BLOCK) as u64)

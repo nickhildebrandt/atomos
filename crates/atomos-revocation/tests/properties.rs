@@ -61,7 +61,7 @@ proptest! {
         seed in any::<u64>(),
         shapes in proptest::collection::vec((0_usize..30, 0_usize..120, 0_u64..4, any::<bool>()), 1..4),
     ) {
-        let mut draws = Draws(seed);
+        let mut draws = Draws::new(seed);
         let sets: Vec<Set> = shapes
             .iter()
             .enumerate()
@@ -96,7 +96,7 @@ proptest! {
         good in 0_usize..10,
         rank in 0_u64..3,
     ) {
-        let mut draws = Draws(seed);
+        let mut draws = Draws::new(seed);
         let sets = [set(7, revoked, good, rank, true, &mut draws)];
         let bytes = build(coverage(), &sets, &mut draws).encoding_3();
         let filter = Filter::read(&bytes).unwrap();
@@ -121,7 +121,7 @@ proptest! {
         deltas in 1_usize..4,
         universe in 20_usize..80,
     ) {
-        let mut draws = Draws(seed);
+        let mut draws = Draws::new(seed);
         let issuer = [9; 32];
         let keys = items(issuer, universe, &mut draws);
         // Each filter revokes its own slice of the universe; the rest stays
@@ -164,7 +164,7 @@ proptest! {
         low in 1_u64..u64::MAX / 2,
         span in 0_u64..1_000_000,
     ) {
-        let mut draws = Draws(seed);
+        let mut draws = Draws::new(seed);
         let high = low + span;
         let sets = [set(3, 4, 4, 1, false, &mut draws)];
         let bytes = build(vec![(LOG, low, high)], &sets, &mut draws).encoding_3();

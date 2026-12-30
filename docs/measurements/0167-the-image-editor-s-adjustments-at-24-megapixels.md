@@ -35,7 +35,9 @@ once per opened photo.
   the workspace's release profile.
 - **Input:** `crates/atomos-image-viewer-model/tests/common/photo.rs`'s
   synthetic photograph at 6000 by 4000 pixels, made the same on every
-  machine by a fixed linear congruential generator: a sky and a ground in
+  machine by a fixed linear congruential generator (since 2026-12-29 the
+  workspace's one seeded stream, `Seeded`, roadmap M3.248; the grain's
+  values changed, its bound and the timings' work did not): a sky and a ground in
   gradients, a face with red pupils, the eight hues of the colour mix, a
   grey ramp, a fine checker, and a grain of up to six 8-bit steps on every
   channel. Nothing is read from disk.

@@ -71,6 +71,8 @@ atomos-shell-interface = { workspace = true }
 # place holds no worker (`O_NONBLOCK`, which the standard library does not
 # name).
 atomos-syscall = { workspace = true }
+# The workspace's one seeded stream, which a test's large file is drawn
+# from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
 # The model: the settings a document discovers, the session, drafts and
 # recent documents, without a screen.

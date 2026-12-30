@@ -38,9 +38,9 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::random::Seeded;
 use atomos_syscall::fs::OFlags;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::random::Seeded;
 
 use crate::command::Settings;
 use crate::machine::Machine;

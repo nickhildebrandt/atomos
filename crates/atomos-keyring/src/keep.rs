@@ -80,10 +80,11 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal
         reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
-    serve_from(
+    crate::serving::serve(
         listener
             .incoming()
             .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
+        SOCKET,
         |mut stream| answer(&mut stream, keeper, &mut **journal.borrow_mut()),
         std::thread::sleep,
         &journal,
@@ -172,23 +173,6 @@ fn refused<S: std::io::Read + std::io::Write>(stream: &mut S, why: &str) {
     );
     let _ = stream
         .write_all(format!("refused: the vault is not open at this start: {why}\n").as_bytes());
-}
-
-/// [`serve`]: each of `connections` answered by `answer`, and one that could
-/// not be accepted waited out by `pause` and said in `journal`.
-fn serve_from<S>(
-    connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
-    answer: impl FnMut(S),
-    pause: impl FnMut(Duration),
-    journal: &RefCell<&mut dyn Journal>,
-) {
-    atomos_serving::accepting::serve(
-        connections,
-        SOCKET,
-        answer,
-        pause,
-        |priority, message, line| journal.borrow_mut().say(priority, message, line),
-    );
 }
 
 /// What `stream` is answered: kept, or refused and why -- said in
@@ -419,7 +403,6 @@ fn handed_over(
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::io::ErrorKind;
     use std::net::Shutdown;
     use std::os::fd::OwnedFd;
@@ -427,11 +410,11 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
-    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
+    use atomos_journal::Recording;
+    use atomos_journal::message::journal::SOCKET_SHUT;
     use atomos_journal::message::keyring::KEYRING_REFUSING_ENDED;
-    use atomos_journal::{Journal, Recording};
 
-    use super::{handed_over, refuse, refusing, serve_from};
+    use super::{handed_over, refuse, refusing};
 
     /// Requirement: Q-499 and M7.34 -- a keyring whose vault did not open
     /// answers a hand-over with a typed refusal that says why, never a hang
@@ -525,39 +508,5 @@ mod tests {
         assert_eq!(unanswered.kind(), ErrorKind::TimedOut);
         assert_eq!(unanswered.to_string(), "nothing arrived within 50ms");
         drop(keyring);
-    }
-
-    #[test]
-    fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
-        // Out of descriptors twice, then a connection, then once more: each
-        // failure waited out, twice as long as the one before, a run begun
-        // again after the connection between -- and the connection answered.
-        let connections = vec![
-            Err(std::io::Error::from_raw_os_error(24)),
-            Err(std::io::Error::from_raw_os_error(24)),
-            Ok("asked"),
-            Err(std::io::Error::from_raw_os_error(24)),
-        ];
-        let (mut answered, mut paused) = (Vec::new(), Vec::new());
-        let mut said = Recording::default();
-        serve_from(
-            connections,
-            |stream| answered.push(stream),
-            |pause: std::time::Duration| paused.push(pause.as_millis()),
-            &RefCell::new(&mut said as &mut dyn Journal),
-        );
-        assert_eq!(answered, ["asked"]);
-        assert_eq!(paused, [10, 20, 10]);
-        // Each failure of a run said at its first and second, the run's end
-        // when the connection came, each by its message.
-        assert_eq!(
-            said.said(),
-            [
-                CONNECTION_NOT_ACCEPTED.name,
-                CONNECTION_NOT_ACCEPTED.name,
-                ACCEPTING_AGAIN.name,
-                CONNECTION_NOT_ACCEPTED.name
-            ]
-        );
     }
 }

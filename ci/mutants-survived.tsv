@@ -306,7 +306,6 @@ crates/atomos-config/src/schema/units.rs	replace <impl fmt::Display for Limit>::
 crates/atomos-config/src/schema/units.rs	replace <impl fmt::Display for Memory>::fmt -> fmt::Result with Ok(Default::default())	1	227:9	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace <impl fmt::Display for Share>::fmt -> fmt::Result with Ok(Default::default())	1	190:9	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace <impl fmt::Display for Speed>::fmt -> fmt::Result with Ok(Default::default())	1	486:9	2026-12-10	560e8004
-crates/atomos-config/src/schema/units.rs	replace Duration::as_std -> std::time::Duration with Default::default()	1	298:9	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace Per::seconds -> u64 with 0	1	380:9	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace Per::seconds -> u64 with 1	1	380:9	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace name_expected -> String with "xyzzy".into()	1	642:5	2026-12-10	560e8004
@@ -486,7 +485,6 @@ crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<
 crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![0])	1	168:9	2026-12-11	e2f31700
 crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![1])	1	168:9	2026-12-11	e2f31700
 crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/snapshot.rs	replace << with >>	1	104:33	2026-12-11	e2f31700
 crates/atomos-engine/src/upstream.rs	replace == with != in Established::keep	1	418:71	2026-12-11	b511eb01
 crates/atomos-engine/src/upstream.rs	replace > with >= in one	2	902:27 931:13	2026-12-11	b511eb01
 crates/atomos-engine/src/watchdog.rs	delete ! in Watch<'_>::keep	2	268:19 278:29	2026-12-11	b511eb01

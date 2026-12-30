@@ -32,10 +32,6 @@ atomos-accounts = { workspace = true }
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
 atomos-archive-decoder = { features = ["xz", "zstd"], workspace = true }
-# Each request coded by the one encoder, the method named by its type, so
-# that the shipper links zlib's and libzstd's encoders and no other
-# (decision 0039, roadmap M7.72).
-atomos-archive-encoder = { features = ["deflate", "zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
@@ -103,9 +99,11 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# Fields compressed as journald compresses them, with XZ and Zstandard, by
-# the one encoder (C-FORMATS-1).
-atomos-archive-encoder = { features = ["xz", "zstd"], workspace = true }
+# Fields compressed as journald compresses them, with XZ and Zstandard, and
+# the tests' requests coded with Deflate, by the one encoder (C-FORMATS-1).
+# The shipper's own coding is atomos-http's, which links zlib's and
+# libzstd's encoders alone (decision 0039, roadmap M7.72).
+atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

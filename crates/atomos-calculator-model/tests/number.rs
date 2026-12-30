@@ -23,7 +23,7 @@ use std::f64::consts::{E, PI};
 
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::error::{Error, Kind};
-use atomos_calculator_model::number::{AngleUnit, Number, literal};
+use atomos_calculator_model::number::{AngleUnit, Number, RandomStream, literal};
 use atomos_calculator_model::text::{self, Text};
 use atomos_gettext::Message;
 use atomos_multiprecision::Rational;
@@ -1264,8 +1264,59 @@ fn succeeded<T>(result: Result<T, Error>) -> Result<T, TestCaseError> {
     result.map_err(|error| TestCaseError::fail(atomos_error::said(&error)))
 }
 
+/// Verifies: REQ-CRYPTO-222 (the Calculator's `rand` drawn from the one
+/// seeded generator). Technique: known-answer test. Oracle: `Seeded`'s
+/// published sequence for seed 0 -- `SplitMix64`'s first draws, each a
+/// double of its 53 high bits -- and a second stream of the same seed.
+#[test]
+fn a_seeded_rand_stream_draws_seeded_s_published_sequence() {
+    let mut stream = RandomStream::seeded(0);
+    assert_eq!(
+        [
+            stream.next_unit(),
+            stream.next_unit(),
+            stream.next_unit(),
+            stream.next_unit()
+        ],
+        [
+            0.883_310_808_213_642_6,
+            0.431_527_997_048_509_97,
+            0.026_433_771_592_597_743,
+            0.970_881_978_153_828_5
+        ]
+    );
+    let (mut one, mut two) = (RandomStream::seeded(42), RandomStream::seeded(42));
+    assert!(
+        (0..64).all(|_| one.next_unit().to_bits() == two.next_unit().to_bits()),
+        "equal seeds give equal streams"
+    );
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-CRYPTO-222 (`rand` uniform over the unit interval).
+    /// Technique: property test over every seed. Oracle: the uniform
+    /// distribution -- 10,000 draws in ten equal bins, each bin's count
+    /// binomial (10,000, 1/10), within six standard deviations of 1,000
+    /// (sqrt(10,000 * 1/10 * 9/10) = 30), and every draw in `[0, 1)`.
+    #[test]
+    fn rand_stays_uniform_over_the_unit_interval_from_every_seed(seed in any::<u64>()) {
+        let mut stream = RandomStream::seeded(seed);
+        let mut bins = [0_u32; 10];
+        for _ in 0..10_000 {
+            let draw = stream.next_unit();
+            prop_assert!((0.0..1.0).contains(&draw), "{}", draw);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a draw of [0, 1) times ten is a bin of 0..10"
+            )]
+            let bin = (draw * 10.0) as usize;
+            bins[bin] += 1;
+        }
+        prop_assert!(bins.iter().all(|count| count.abs_diff(1_000) <= 6 * 30), "{:?}", bins);
+    }
+
     /// Adding a fraction and subtracting it again gives back the exact
     /// rational: addition and subtraction of exact numbers are inverse.
     #[test]

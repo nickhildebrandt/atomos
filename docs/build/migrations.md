@@ -336,11 +336,13 @@ as a replaced instance, has no rejoin.
 | VM with a zvol | `move` | it runs on the target | -- |
 
 The executor admits a unit and runs these isolations (M16.7); the isolations
-themselves are roadmap M16.9's. Today only the test component
-`atomos-test-generation` declares a row: its replicas are drained, and they
-count again once they roll under load with no failed request. The modules
-that will hold the other roles (k3s, CloudNativePG, the S3 store) declare
-theirs as they are built.
+themselves are roadmap M16.9's. The test component
+`atomos-test-generation`, whose replicas are drained and count again once
+they roll under load with no failed request, comes with its first caller,
+the rehearsal of M16.3 (it left atomos-modules on 2026-12-29, having none;
+its text is kept as a patch the rehearsal's brief names). The
+modules that will hold the roles (k3s, CloudNativePG, the S3 store)
+declare theirs as they are built.
 
 ## Phases against finalisation
 
@@ -573,10 +575,13 @@ every outage counted.
 
 ### Re-planning
 
-`replan::compare` holds a re-plan to the approved plan's impacts (Q-604):
-where any service's class got worse, or a new outage appears, the rollout
-holds for a new approval; reordering within the same class goes on. The
-hold is the executor's.
+A re-plan is to be held to the approved plan's impacts (Q-604): where
+any service's class got worse, or a new outage appears, the rollout holds
+for a new approval; reordering within the same class goes on. The
+comparison and the hold are the executor's (M16.7): the comparison was
+built ahead of it and, having no caller, left the planner on 2026-12-29;
+it comes back with the executor from a patch the executor's brief
+names.
 
 ### The ledger per machine
 

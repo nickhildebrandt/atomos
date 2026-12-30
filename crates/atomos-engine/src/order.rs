@@ -574,6 +574,21 @@ mod tests {
             )
         }
 
+        /// A step drawn: its module, what it reads, what it writes, what it
+        /// takes over, and whether a line asked for it ([`step`]).
+        type Step = (usize, Places, Places, bool, bool);
+
+        /// Up to eleven steps, and their positions in an order proptest
+        /// shuffles them into.
+        fn steps_and_an_order() -> impl Strategy<Value = (Vec<Step>, Vec<usize>)> {
+            (0..12_usize).prop_flat_map(|count| {
+                (
+                    proptest::collection::vec(step(), count),
+                    Just((0..count).collect::<Vec<_>>()).prop_shuffle(),
+                )
+            })
+        }
+
         /// Steps, numbered within their module in the order they were made.
         fn nodes<'a>(
             steps: &'a [(usize, Places, Places, bool, bool)],
@@ -623,9 +638,8 @@ mod tests {
 
             #[test]
             fn the_order_keeps_every_edge_puts_programs_first_and_is_the_same_every_time(
-                steps in proptest::collection::vec(step(), 0..12),
+                (steps, shuffled) in steps_and_an_order(),
                 later_modules_after in proptest::collection::vec(any::<bool>(), MODULES.len()),
-                shuffle in any::<u64>(),
             ) {
                 let taken = ["/etc/one".to_owned()];
                 let nodes = nodes(&steps, &taken);
@@ -673,13 +687,6 @@ mod tests {
                         }
                         // The same steps given in another order: the same order
                         // of steps, by what each is.
-                        let mut shuffled: Vec<usize> = (0..nodes.len()).collect();
-                        let mut seed = shuffle;
-                        for at in (1..shuffled.len()).rev() {
-                            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                            let other = usize::try_from(seed >> 33).unwrap_or_default() % (at + 1);
-                            shuffled.swap(at, other);
-                        }
                         let given: Vec<Node<'_>> = shuffled.iter().map(|&step| nodes[step].clone()).collect();
                         let again = crate::order::order(&given, &after).map_err(|circle| TestCaseError::fail(format!("{circle:?}")))?;
                         let identity = |nodes: &[Node<'_>], order: &[usize]| -> Vec<(ModuleId, usize)> {

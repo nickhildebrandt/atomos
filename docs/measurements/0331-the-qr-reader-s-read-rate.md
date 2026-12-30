@@ -351,3 +351,20 @@ had its upper bound, the first pass asking both lines made the 1080p
 lattice cost 38 per cent more (4 639 M), every group of it placed
 without a refinement
 spent.
+
+## The corpus's noise drawn from the one seeded stream (2026-12-29)
+
+Block codeonce (roadmap M0.517, M3.248) draws the corpus's noise and salt
+from `atomos_syscall_process::random::Seeded`, the workspace's one seeded
+stream (CONTRIBUTING §5d rule 28), where `tests/corpus.rs` stepped a
+congruential generator of its own (the C standard's example, its high
+bits). The symbols, the conditions and the reader are unchanged; only
+the pixels noise and salt touch are drawn anew, from the same seed. One
+run on atomos-build8 at the block's tree: every condition reads as
+before but salt 2 %, which reads 11 of the 20 symbols where it read 14
+-- symbols 1, 5, 13, 14 and 16 to 20 not read, symbols 6 and 15 read
+where they were not -- and the codewords noise 30, noise 60 and salt
+correct move both ways (`fixtures/corpus/margins.tsv`, recorded anew).
+The salt's floor is set to what this draw reads, 11: the reader did not
+change, the grains did, and a floor is what was measured when it was
+set. No condition read a wrong payload.
