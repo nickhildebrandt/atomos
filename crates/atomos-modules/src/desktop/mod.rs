@@ -188,6 +188,7 @@
 //! from `/etc/default/keyboard`; the language is the machine's locale, which
 //! every app reads; the person is a person `users` declares, with a home.
 
+mod consoles;
 mod scans;
 
 use std::num::NonZeroU8;
@@ -195,8 +196,7 @@ use std::num::NonZeroU8;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_UNIT, CONSOLES_WORD,
-    RESCUE_UNITS, SCHEMAS,
+    ALARMS_BUS_NAME, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_UNIT, SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -208,10 +208,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
-    PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
-    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen,
-    Session, SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
+    Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, PersonBus, PersonsOwn,
+    ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS,
+    SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session,
+    SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -221,8 +221,10 @@ use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
+use consoles::{consoles_first, consoles_laid};
 use scans::{scans_laid, scans_step};
 
+pub use consoles::{CONSOLES_DROP_IN, consoles, consoles_halted};
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
 
 /// The name the configuration and the build log use.
@@ -1073,6 +1075,7 @@ fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
         .collect();
     places.extend(units(programs).iter().flat_map(person::written_by));
     places.extend(systemd::written_by(&consoles()));
+    places.extend(systemd::written_by(&consoles_halted()));
     places.extend(consoles_first().iter().map(|unit| {
         Place::path(format!(
             "{}/{unit}.d/{CONSOLES_DROP_IN}.conf",
@@ -1080,91 +1083,6 @@ fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
         ))
     }));
     places
-}
-
-/// The drop-in over each unit the consoles' unit is started before --
-/// [`RESCUE_UNITS`] and atomos Setup's -- without `.conf`.
-pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
-
-/// The units [`consoles`]'s unit is started before, by the drop-in
-/// [`CONSOLES_DROP_IN`] over each, so that every word they say is read on
-/// the screen (decision 0269 point 3): what emergency and rescue mode say
-/// ([`RESCUE_UNITS`]), and atomos Setup's install program's service, which
-/// is no failure, and whose every line -- each disk it writes over, why it
-/// stops and the way out -- would otherwise go to no screen (the point as
-/// amended 2026-12-28, the coordinator's ruling C27-b).
-fn consoles_first() -> Vec<String> {
-    RESCUE_UNITS
-        .iter()
-        .map(|unit| (*unit).to_owned())
-        .chain([format!("{}.service", crate::setup::SERVICE)])
-        .collect()
-}
-
-/// The unit that puts every console back on the screen of a desktop
-/// machine, whose kernel line keeps them off it until the compositor shows
-/// the session (decision 0269): `atomos-init`'s one word, run once as root
-/// with no capability and the first framebuffer alone of the devices
-/// ([`Root::Consoles`]), what it says on the console as well, and none of
-/// systemd's default dependencies -- emergency mode, which runs where the
-/// boot's own units failed, starts it all the same. What starts it is a
-/// failure -- emergency and rescue mode ([`RESCUE_UNITS`]) and the session
-/// once it failed for good -- and atomos Setup's start, by the drop-in
-/// [`CONSOLES_DROP_IN`].
-#[must_use]
-pub fn consoles() -> Service {
-    let mut service = Service::declared(ProgramManifest {
-        kind: Kind::Oneshot,
-        user: User::Root(Root::Consoles),
-        restart: Restart::Never,
-        devices: vec![Device::Framebuffer],
-        standard_error: Output::JournalAndConsole,
-        ..ProgramManifest::new(
-            CONSOLES_UNIT.trim_end_matches(".service"),
-            "Put every console back on the screen",
-        )
-        .program(&atomos_programs::INIT, &[CONSOLES_WORD])
-    });
-    service.ordering = systemd::Ordering::Early;
-    service
-}
-
-/// [`consoles`]'s unit, and over each of [`consoles_first`] the drop-in
-/// that starts it before them: before what emergency and rescue mode say
-/// (the `hardening` module's `MESSAGE_DROP_IN`) and before atomos Setup's
-/// first line, so that every word they say, and every word before it, is
-/// read on the screen.
-fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
-    systemd::install(image, ID, &consoles())?;
-    for unit in &consoles_first() {
-        systemd::change(
-            image,
-            &systemd::Changed {
-                unit,
-                slice: None,
-                name: CONSOLES_DROP_IN,
-                because: &[
-                    "The consoles on the screen first (decision 0269): every word said",
-                    "here -- what the mode says, atomos Setup's lines -- is read there.",
-                ],
-                description: None,
-                requires: &[],
-                after: &[CONSOLES_UNIT],
-                bound_to: &[],
-                wants: &[CONSOLES_UNIT],
-                part_of: &[],
-                start_before: &[],
-                start: &[],
-                then: &[],
-                credentials: &[],
-                environment: &[],
-                groups: &[],
-                stop: &[],
-                reloaded: &[],
-            },
-        )?;
-    }
-    Ok(())
 }
 
 /// The defaults: every type a page is, opened in the browser.

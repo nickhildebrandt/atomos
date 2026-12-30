@@ -228,8 +228,11 @@ and a service placed in `base-network.slice`.
 every service of every golden case -- a unit atomos writes, a package's
 daemon it confines, and a package's unit only placed, sshd and nftables in a
 `40-atomos-layer.conf` of their own -- to the one `Slice=` of the layer the
-decision assigns it, by an oracle written from the decision, and every
-layer to a service some case places in it; the keyring's and the updater's
+decision assigns it, by an oracle written from the decision -- the
+services a shutdown waits for, `atomos-consoles-halted.service` and the
+loader of its `AppArmor` profile, to systemd's own `system.slice` (§2 as
+amended 2026-12-28, and for the loader 2026-12-30, the coordinator's ruling of 2026-12-30 14:45) -- and every layer to a service
+some case places in it; the keyring's and the updater's
 own tests hold theirs; and
 `the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices`
 runs the claims' arithmetic beside the rule's one home,

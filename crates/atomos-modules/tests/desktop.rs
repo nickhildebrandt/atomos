@@ -965,33 +965,57 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
 
 #[test]
 fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts_it() {
-    use atomos_config::schema::desktop::{CONSOLES_UNIT, RESCUE_UNITS};
+    use atomos_config::schema::desktop::{CONSOLES_HALTED_UNIT, CONSOLES_UNIT, RESCUE_UNITS};
     use atomos_modules::desktop::CONSOLES_DROP_IN;
 
     // Decision 0269: a desktop machine's kernel line keeps the consoles off
-    // the screen; the unit puts them back, once, as root with no capability
-    // and the first framebuffer alone of the devices, without the default
-    // dependencies that would keep it from running in emergency mode.
+    // the screen; each unit puts them back, once, as root with no
+    // capability and the first framebuffer alone of the devices, without
+    // the default dependencies that would keep it from running in
+    // emergency mode -- one for a failure, one for a failure that halts.
     let image = build(&desktop(""), &Recording::default());
     let unit = text(&image, &format!("/etc/systemd/system/{CONSOLES_UNIT}"));
-    for line in [
-        "Description=Put every console back on the screen\n",
-        "DefaultDependencies=no\n",
-        "ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen\n",
-        "Type=oneshot\n",
-        "User=root\n",
-        "PrivatePIDs=yes\n",
-        "StandardError=journal+console\n",
-        "CapabilityBoundingSet=\n",
-        "NoNewPrivileges=yes\n",
-        "DevicePolicy=closed\n",
-        "DeviceAllow=/dev/fb0 w\n",
-        "ProtectSystem=strict\n",
-    ] {
+    let halted = text(
+        &image,
+        &format!("/etc/systemd/system/{CONSOLES_HALTED_UNIT}"),
+    );
+    for (unit, line) in [&unit, &halted].into_iter().flat_map(|unit| {
+        [
+            "Description=Put every console back on the screen\n",
+            "DefaultDependencies=no\n",
+            "ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen\n",
+            "Type=oneshot\n",
+            "User=root\n",
+            "PrivatePIDs=yes\n",
+            "StandardError=journal+console\n",
+            "CapabilityBoundingSet=\n",
+            "NoNewPrivileges=yes\n",
+            "DevicePolicy=closed\n",
+            "DeviceAllow=/dev/fb0 w\n",
+            "ProtectSystem=strict\n",
+        ]
+        .map(|line| (unit, line))
+    }) {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
-    // Nothing starts it but a failure: no target wants it.
-    assert!(!unit.contains("WantedBy="), "{unit}");
+    // Nothing starts either but a failure: no target wants it.
+    for unit in [&unit, &halted] {
+        assert!(!unit.contains("WantedBy="), "{unit}");
+    }
+    // A shutdown ends the one a failed session starts, as every unit of the
+    // boot's: a session that fails as an ordinary power-off stops it puts
+    // nothing on the screen.
+    assert!(unit.contains("\nConflicts=shutdown.target\n"), "{unit}");
+    assert!(!unit.contains("\nSlice=system.slice\n"), "{unit}");
+    // A shutdown waits for the one a unit whose failure halts the machine
+    // starts, and never cancels it: that unit queues its start before the
+    // halt (decision 0269 point 3). In systemd's own slice, which no
+    // shutdown stops: the stop of a layer's slice would cancel that start
+    // too (decision 0152 point 2).
+    for line in ["\nBefore=shutdown.target\n", "\nSlice=system.slice\n"] {
+        assert!(halted.contains(line), "{line:?} in {halted}");
+    }
+    assert!(!halted.contains("Conflicts="), "{halted}");
     // Emergency and rescue mode each start it before their shell.
     for rescue in RESCUE_UNITS {
         let drop_in = text(
@@ -1007,7 +1031,9 @@ fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts
     }
     // A machine without a desktop session carries none of it.
     let bare = build("", &Recording::default());
-    assert!(!bare.exists(&format!("/etc/systemd/system/{CONSOLES_UNIT}")));
+    for unit in [CONSOLES_UNIT, CONSOLES_HALTED_UNIT] {
+        assert!(!bare.exists(&format!("/etc/systemd/system/{unit}")));
+    }
     for rescue in RESCUE_UNITS {
         assert!(!bare.exists(&format!(
             "/etc/systemd/system/{rescue}.d/{CONSOLES_DROP_IN}.conf"

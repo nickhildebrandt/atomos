@@ -104,6 +104,17 @@ pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 /// `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
 pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 
+/// The unit that runs it, as root, where a unit whose failure halts the
+/// machine fails (`OnFailure=`, decision 0269 point 3): the same program
+/// and word as [`CONSOLES_UNIT`], started for that one reason, so that its
+/// start says why and nothing is asked of systemd's manager. A shutdown
+/// waits for it, where it ends [`CONSOLES_UNIT`], whose start a failed
+/// session queues as an ordinary power-off stops it: the consoles go on
+/// the screen before a halt, and never on the way of a power-off. Held
+/// under an exposure ceiling of its own, claimed of its file alone: no
+/// claim asks it running, for it runs only as a failure halts the machine.
+pub const CONSOLES_HALTED_UNIT: &str = "atomos-consoles-halted.service";
+
 /// How long the atomos Desktop's compositor may go without telling systemd
 /// it is alive (`WatchdogSec=`) -- a person's session's and a graphical
 /// kiosk's alike, one program with one loop: past it, systemd takes it for
