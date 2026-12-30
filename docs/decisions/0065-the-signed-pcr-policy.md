@@ -66,14 +66,24 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   and the roles keep the device to the units that need it.
 > - **Who opens `/dev/tpmrm0` is a closed list of roles**,
 >   `atomos_modules::systemd::TpmRole`: the device signer
->   (`atomos-device-signer`, M4.69), the early vault opener (M8.4) and
->   atomos Setup's NV writer (M8.21). A role grants the device and the
->   group `tss`; whether a program may hold one stays the program
->   manifest's to say. Today the signer's unit and the keyring's opener of
->   the vault's passphrase are written through their roles; the units
->   that still open the TPM without one -- the keyring's seal and mark of
->   the vault's passphrase, SSH's sealing units, the update floor's and
->   brake's -- go with the blocks that replace them.
+>   (`atomos-device-signer`, M4.69), the early vault opener (M8.4), atomos
+>   Setup's NV writer (M8.21) and -- amended 2026-12-29 (roadmap M5.179, the
+>   block clockfloor) -- the time service's steerer (`ClockFloor`), which
+>   reads and writes the record of the latest time the machine vouches for
+>   ([decision 0207](0207-the-time-service.md)). The steerer starts on the
+>   synchronising process's first request, after `sysinit.target`, when the
+>   moment is closed; what it can do with the device beyond its record --
+>   count a counter of atomos's, as any member of `tss` can while the
+>   owner's authorization is empty -- is the price of keeping the TPM from
+>   the process that talks to the network. That any member of `tss` can so
+>   count the minimum version's counter ahead is older than this role and a
+>   finding of its own, not closed here. A role grants the device and the
+>   group `tss`; whether a program may hold one stays the program manifest's
+>   to say. Today the signer's unit and the keyring's opener of the vault's
+>   passphrase are written through their roles; the units that still open
+>   the TPM without one -- the keyring's seal and mark of the vault's
+>   passphrase, SSH's sealing units, the update floor's and brake's -- go
+>   with the blocks that replace them.
 
 > **Amended 2026-12-23** (D-20261223-0242, by
 > [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as

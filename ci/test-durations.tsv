@@ -76,6 +76,9 @@ crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(7 * 24)	the fault i
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(24)	the fault injected: the time saved a day ahead of the true time, the real-time clock dead, which one step back corrects
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(3)	the claim: the step at most this long after the last keys agreed before it, by the console's monotonic times, which the clock is set within where two operators answer (M5.197)
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(48)	the least the time saved lies after the image's date, which the world is dated by so that a raise is told from PID 1's start
+crates/atomos-cli/tests/qemu/clocked_floor.rs	Duration::from_hours(45 * 24)	the fault injected: the world of the first start 45 days ahead of the host's, past the end of the certificates the second start's world makes for thirty days from the host's time, so that the time the machine vouched for lies after their end
+crates/atomos-cli/tests/qemu/clocked_floor.rs	Duration::from_hours(1)	the hour the clock stays synchronised without a break before the steerer is asked to keep the time (decision 0207), which the first start waits through
+crates/atomos-cli/tests/qemu/clocked_floor.rs	Duration::from_hours(24)	the claim: the breaker's step goes back past the time vouched for, by more than those 45 days less a day, the time between the two starts left as margin
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
 crates/atomos-cryptography/src/tls/mod.rs	Duration::from_millis(200)	the stream's bound under test, which a peer that never answers outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte

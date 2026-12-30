@@ -10,8 +10,9 @@ use super::seeded;
 
 /// The TPM of the machine started in `at` ([`seeded`]) as atomos Setup
 /// leaves it, its minimum version counted to the day of `version`, before
-/// the machine first starts: the minimum's counter and the brake's anchor
-/// and the record of its begin defined, each of the attributes atomos
+/// the machine first starts: the minimum's counter, the brake's anchor and
+/// the record of its begin, and the record of the latest time the machine
+/// vouches for defined, each of the attributes atomos
 /// defines it with, and the counter counted to the day. The record of the
 /// last version marked good, whose write policy holds the Secure Boot
 /// state the machine measures -- which the host's emulator, measuring
@@ -26,6 +27,7 @@ pub(super) fn minimum_kept(at: &Path, version: &str) {
         NvIndex::Minimum,
         NvIndex::LedgerAnchor,
         NvIndex::AnchorBegun,
+        NvIndex::Vouched,
     ]
     .into_iter()
     .map(|index| {

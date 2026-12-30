@@ -700,7 +700,10 @@ fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
     // start a boot -- its socket's next connection starts no second one.
     // Decision 0295 as amended 2026-12-26: an account of its own, numbered
     // by its name, whose number the retention takes its records by -- with
-    // every wall `DynamicUser=` gave it written out.
+    // every wall `DynamicUser=` gave it written out. Decision 0207 as
+    // amended 2026-12-29: the TPM's resource manager the one device it
+    // reaches, in the TPM's group, after the TPM's target -- the record of
+    // the latest time the machine vouches for is its alone.
     let image = common::build_case(LAPTOP, &Recording::default());
     let steering = text(&image, &unit(STEERER_UNIT));
     for line in [
@@ -718,7 +721,9 @@ fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
         "CapabilityBoundingSet=CAP_SYS_TIME",
         "AmbientCapabilities=CAP_SYS_TIME",
         "SystemCallFilter=@clock",
-        "PrivateDevices=yes",
+        "DeviceAllow=/dev/tpmrm0 rw",
+        "SupplementaryGroups=tss",
+        "After=tpm2.target",
         "ReadOnlyPaths=/etc/atomos/time.yaml",
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
@@ -739,6 +744,15 @@ fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
         "the steerer's account, at the number its name leads to"
     );
     assert!(!steering.contains("ProtectClock=yes"), "{steering}");
+    assert!(!steering.contains("PrivateDevices=yes"), "{steering}");
+    // The synchronising process reaches no TPM.
+    let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
+    for granted in ["/dev/tpmrm0", "SupplementaryGroups=tss"] {
+        assert!(
+            !synchronising.contains(granted),
+            "{granted}: {synchronising}"
+        );
+    }
     assert!(
         steering.contains("# ProtectClock= left out: setting the clock is what this unit is for"),
         "{steering}"

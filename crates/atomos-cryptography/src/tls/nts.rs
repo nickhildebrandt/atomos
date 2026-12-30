@@ -77,13 +77,15 @@ const VERSION: SslVersion = match policy::NTS.version {
 
 /// The time a server's certificate is judged at, and how, for a clock that
 /// may not be set yet (Q-244, decision 0207): the chain is verified at the
-/// later of the machine's clock and `epoch`, the image's date, before which
-/// no clock of it can be right. While the clock is `unsynchronised`, two
-/// verdicts of the date are not final:
+/// later of the machine's clock and its `floor`, the latest time the
+/// machine vouches for -- the image's date, or the last time its clock was
+/// kept synchronised where that is later -- before which no clock of it
+/// can be right. While the clock is `unsynchronised`, two verdicts of the
+/// date are not final:
 ///
 /// - a certificate not valid yet is taken -- a clock far behind at boot
 ///   finds every certificate so, and would never be set;
-/// - a certificate that ended *after the image's date* is taken as
+/// - a certificate that ended *after the floor* is taken as
 ///   [`Validity::Lapsed`] -- a clock far ahead, a battery-backed clock that
 ///   failed forward or one set years ahead by hand, finds every certificate
 ///   ended, and would never be set either (the owner's rule of 2026-12-22).
@@ -92,36 +94,37 @@ const VERSION: SslVersion = match policy::NTS.version {
 ///
 /// Whatever the verdict, a chain judged while the clock is not set was
 /// judged at a moment that may not be the time: a certificate valid at
-/// the image's date may have ended since. So every such chain carries its
+/// the floor may have ended since. So every such chain carries its
 /// [`Window`], the times all of its certificates are valid at, and the
 /// caller counts its server only for a time it gives inside it -- a time
 /// past a certificate's end is one no key of it may vouch for (the
 /// coordinator's narrowing of 2026-12-22) -- and asks it again once the
 /// clock is set.
 ///
-/// A certificate that ended before the image's date is refused whatever
-/// the clock says: no clock of the image's was ever at a time it was
-/// valid.
+/// A certificate that ended before the floor is refused whatever the
+/// clock says: no clock of the machine's was ever at a time it was valid
+/// that it may still go back to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dates {
-    /// The image's date, in seconds since 1970: the earliest time it can
-    /// be.
-    pub epoch: i64,
+    /// The floor: the latest time the machine vouches for, in seconds since
+    /// 1970 -- the image's date, or the last time its clock was kept
+    /// synchronised where that is later -- the earliest time it can be.
+    pub floor: i64,
     /// Whether the machine's clock is not set yet.
     pub unsynchronised: bool,
 }
 
 impl Dates {
-    /// The moment a chain is verified at: the later of `now` and the epoch.
+    /// The moment a chain is verified at: the later of `now` and the floor.
     fn moment(self, now: i64) -> i64 {
-        now.max(self.epoch)
+        now.max(self.floor)
     }
 
     /// Whether OpenSSL's verdict on the certificate `context` stands at,
     /// by these dates, while the clock is not set -- the one time this is
     /// asked: a verdict that passed stands, and so does one of a
     /// certificate not valid yet, and one of a certificate that ended after
-    /// the image's date, which `judged` keeps as lapsed; nothing else does.
+    /// the floor, which `judged` keeps as lapsed; nothing else does.
     /// Every certificate's dates are kept in `judged` on the way, whatever
     /// the verdict: the chain's window.
     fn stands(self, verified: bool, context: &X509StoreContextRef, judged: &Judged) -> bool {
@@ -132,7 +135,7 @@ impl Dates {
         match context.error().as_raw() {
             NOT_YET_VALID => true,
             HAS_EXPIRED => {
-                let taken = self.ended_since_the_image(context).is_some();
+                let taken = self.ended_since_the_floor(context).is_some();
                 if taken {
                     judged.lapsed.store(true, atomic::Ordering::SeqCst);
                 }
@@ -144,12 +147,12 @@ impl Dates {
 
     /// When the certificate `context` is at -- OpenSSL names the one its
     /// verdict is on with the verdict -- ended, in seconds since 1970,
-    /// where that is no earlier than the image's date.
-    fn ended_since_the_image(self, context: &X509StoreContextRef) -> Option<i64> {
+    /// where that is no earlier than the floor.
+    fn ended_since_the_floor(self, context: &X509StoreContextRef) -> Option<i64> {
         context
             .current_cert()
             .and_then(|certificate| unix_seconds(certificate.not_after()))
-            .filter(|&ended| ended >= self.epoch)
+            .filter(|&ended| ended >= self.floor)
     }
 }
 
@@ -193,14 +196,14 @@ pub enum Validity {
     /// moment it was judged at, or valid but for a start the unset clock is
     /// behind: the caller counts its server only for a time it gives
     /// inside `window`, as the moment it was judged at may not be the time
-    /// -- a certificate valid at the image's date may have ended since --
+    /// -- a certificate valid at the floor may have ended since --
     /// and asks it again once the clock is set (decision 0207).
     Within {
         /// The times the chain is valid at.
         window: Window,
     },
     /// Judged while the clock is not set, ended at the moment it was
-    /// judged at, after the image's date, and taken for it ([`Dates`]):
+    /// judged at, after the floor, and taken for it ([`Dates`]):
     /// the caller counts its server only for a time it gives inside
     /// `window`, which ends before that moment, only where a second,
     /// independent operator agrees, and asks it again once the clock is
@@ -892,11 +895,12 @@ pub(crate) mod tests {
         NtsClient::trusting_only(&certificate.to_pem().expect("its PEM")).expect("a client")
     }
 
-    /// The dates of a machine whose image is `epoch` and whose clock is
-    /// set, or not.
-    fn dates(epoch: i64, unsynchronised: bool) -> Dates {
+    /// The dates of a machine whose floor is `floor` -- its image's date,
+    /// in these tests, or a later time it vouches for -- and whose clock
+    /// is set, or not.
+    fn dates(floor: i64, unsynchronised: bool) -> Dates {
         Dates {
-            epoch,
+            floor,
             unsynchronised,
         }
     }
@@ -1060,6 +1064,35 @@ pub(crate) mod tests {
             .expect_err("refused")
             .to_string();
         assert!(said.contains("certificate verify failed"), "{said}");
+    }
+
+    /// Verifies: REQ-TIME-258. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_key_retired_before_the_time_vouched_for_is_refused_while_the_clock_is_not_set() {
+        // The residual risk of the owner's rule (decision 0207): a key
+        // whose certificate ended after the image's date. The machine
+        // vouched for its clock half a day ago, the time kept in its TPM:
+        // that time is its floor, and the certificate, ended a day ago, is
+        // refused though the clock is not set.
+        let today = now();
+        let image = today - 30 * DAY;
+        let kept = today - DAY / 2;
+        let (certificate, key) = certified("time.test", today - 3 * DAY, today - DAY);
+        let (port, _server) = served(&certificate, &key, Answer::Agreeing, ("x", Vec::new(), 1));
+        let said = client(&certificate)
+            .connect("time.test", connected(port), dates(kept.max(image), true))
+            .map(|_| ())
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("certificate has expired"), "{said}");
+        // The breaker: the image's date alone, and the same key is taken,
+        // lapsed.
+        let (port, _server) = served(&certificate, &key, Answer::Agreeing, ("x", Vec::new(), 1));
+        let (stream, validity) = client(&certificate)
+            .connect("time.test", connected(port), dates(image, true))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        stream.close();
+        assert!(matches!(validity, Validity::Lapsed { .. }), "{validity:?}");
     }
 
     #[test]
@@ -1305,7 +1338,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_chain_is_judged_at_the_epoch_where_the_clock_is_behind_it() {
+    fn a_chain_is_judged_at_the_floor_where_the_clock_is_behind_it() {
         // A clock a day behind a certificate's start, which an image a day
         // newer says is impossible: judged at the image's date, the
         // certificate is valid, and no tolerance was asked for.
@@ -1321,7 +1354,7 @@ pub(crate) mod tests {
             )
             .expect("connected");
         stream.close();
-        // And one that ended before the epoch stays ended, however far
+        // And one that ended before the floor stays ended, however far
         // behind the clock, while it is not set too.
         let (certificate, key) = certified("time.test", today - 3 * DAY, today - DAY);
         let (port, _server) = served(&certificate, &key, Answer::Agreeing, ("x", Vec::new(), 1));
