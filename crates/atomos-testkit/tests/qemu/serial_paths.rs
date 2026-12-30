@@ -624,14 +624,11 @@ fn serial_paths_installers_find(
         "hostname: gw\npools:\n  - pool: data\n    disks: [{}]\n",
         disks.join(", ")
     );
-    let settings = installation::settings_parsed(
-        installation::Settings {
-            at: Path::new("/settings.yml"),
-            text: &text,
-        },
-        None,
-    )
-    .map_err(|error| said(&error))?;
+    let written = installation::Settings {
+        at: Path::new("/settings.yml"),
+        text: &text,
+    };
+    let settings = installation::settings_parsed(written, None).map_err(|error| said(&error))?;
     let here = installation::Here {
         root: Path::new("/"),
         processor: atomos_hardware::cpuid::Processor {
@@ -643,7 +640,7 @@ fn serial_paths_installers_find(
         mounts: Path::new("/nowhere"),
     };
     let located = installation::located(
-        &settings,
+        (written, &settings),
         (&here, sources, &std::collections::BTreeMap::new()),
         &mut SerialPathsFront,
         &atomos_output::Output::new(false),

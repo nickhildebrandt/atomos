@@ -166,7 +166,15 @@ gives the disk, such as `/dev/sdb`:
 names them pool by pool: by udev's link in `/dev/disk/by-id/` that names
 the serial of a whole disk, exactly. A disk that is not attached yet is
 looked for again each time the kernel or udev reports a block device, for
-up to 60 seconds, and the command says so before it waits. `--disk
+up to 60 seconds, and the command says so before it waits. A serial no
+disk has by then -- mistyped, say -- is refused, nothing written, with the
+place the settings file names it at, `settings.yml:13:13`, and every disk
+attached that udev names by a serial, each with its size and serial: free
+to be written over -- the one meant shows the serial to write there --,
+named for another serial, or in use (opened for the installer alone, as
+it opens a disk it writes, the kernel refuses it: a file system mounted,
+LUKS, LVM, a RAID or a ZFS pool on it). atomos Setup says the same
+sentence. `--disk
 <serial>=<path>` names a disk that is not attached: a device, or a file of
 the disk's size that you make that size first, for example with
 `truncate`. A pipeline uses such a file to install for a disk it does not

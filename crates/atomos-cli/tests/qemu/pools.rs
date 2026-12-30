@@ -13,8 +13,10 @@
 //! on the pool across a restart of journald (Q-136); and a router's kept
 //! places, its leases and its threat zones, through a reboot; and each
 //! kind of call the backup's programs make of `zfs` answered by its OpenZFS
-//! as recorded (Q-454). And block cloning off, blocks cloned before still
-//! read and freed (Q-510, as amended on 2026-12-24). And the server's
+//! as recorded (Q-454). And a disk of a pool imported said in use by
+//! the refusal of a serial no disk has (M8.64). And block cloning off,
+//! blocks cloned before still read and freed (Q-510, as amended on
+//! 2026-12-24). And the server's
 //! attack round, on a start of its own (decision 0152). And, measured on
 //! demand, OpenZFS's open defects met by the loads that reproduce them
 //! (measurement 0250), and what a copy costs with cloning off (0348).
@@ -42,8 +44,9 @@ use crate::acceptance::pooled::{
     ATTACKED, LOADED, ORDINARY, a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
     copies_measured, imports_its_own_pool_after_its_power_is_cut,
-    its_pool_created_during_a_stop_is_whole_or_made_anew, journal_at_its_largest_measured,
-    journal_rooms_measured, keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
+    installer_s_refusal_held_where_zfs_is, its_pool_created_during_a_stop_is_whole_or_made_anew,
+    journal_at_its_largest_measured, journal_rooms_measured,
+    keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_through_a_flood_on_a_full_pool, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
@@ -230,6 +233,19 @@ fn a_move_onto_a_place_another_writer_filled_is_refused_on_a_machine_s_pool() {
     // taken, as a person's replace says it, whatever rename(2) answers.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     a_move_s_place_taken_between_is_refused_on_openzfs(&workspace());
+}
+
+/// Verifies: M8.64. Technique: example. Oracle: observation.
+#[test]
+fn a_disk_of_a_pool_imported_is_said_in_use_by_the_refusal_of_a_serial_no_disk_has() {
+    // Roadmap M8.64, the setupserials review's finding 1 and the
+    // coordinator's ruling 1 (a): the refusal of a serial no disk has
+    // offers only a disk the admission would write over, as its exclusive
+    // open finds it -- a disk of a ZFS pool imported, which no mount table
+    // names, said in use; a disk beside it, free. The installer's own test,
+    // handed to the pooled machine and run there as root.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
+    installer_s_refusal_held_where_zfs_is(&workspace());
 }
 
 #[test]
