@@ -2217,6 +2217,11 @@ mod tests {
             "crates/atomos-json/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",
+            // The content digest of a tree, which the rule's half of the
+            // register's file reaches -- a record's lines held to the bytes
+            // they name -- and the register's reading never does: a leaf
+            // beneath the driver.
+            "crates/atomos-tree-digest/",
             "crates/atomos-tsv/",
         ];
         let named = |file: &str| {
