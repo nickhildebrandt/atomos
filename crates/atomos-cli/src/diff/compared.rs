@@ -21,6 +21,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::expectations::{Check, Level, Origin};
+use atomos_engine::miss::Miss;
 use serde::Serialize;
 
 /// Where a thing is written: a field of the machine's file or of the
@@ -411,15 +412,20 @@ impl std::fmt::Display for Anew {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Added => formatter.write_str("a new step"),
-            Self::Changed => formatter.write_str("the step changed"),
+            // In the words a build says why a step ran: one wording.
+            Self::Changed => write!(formatter, "{}", Miss::StepChanged),
             Self::BuiltOn { on: None } => {
                 formatter.write_str("built on the steps before it, in another order")
             }
             Self::BuiltOn { on: Some(cause) } => match cause.change {
                 Change::Added => write!(formatter, "built on {:?}, which is new", cause.summary),
-                Change::Changed => {
-                    write!(formatter, "built on {:?}, which changed", cause.summary)
-                }
+                Change::Changed => write!(
+                    formatter,
+                    "{}",
+                    Miss::BuiltOnChanged {
+                        step: cause.summary.clone()
+                    }
+                ),
                 Change::Removed => write!(
                     formatter,
                     "built where {:?} was, which is gone",
@@ -954,7 +960,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Anew, Cause, Change, Claim, Image, Noted, Open, Package, RiskChange, Step, Written,
+        Anew, Cause, Change, Claim, Image, Miss, Noted, Open, Package, RiskChange, Step, Written,
         compared, once_each,
     };
 
@@ -1007,6 +1013,28 @@ mod tests {
             risk: Some("low"),
             ..Image::default()
         }
+    }
+
+    /// Verifies: REQ-BUILD-16, REQ-BUILD-383. Technique: the two causes a
+    /// diff and a build both say. Oracle: one wording -- a diff says a step
+    /// changed, or is built on one that did, in the words a build says why
+    /// it ran one ([`Miss`]).
+    #[test]
+    fn a_cause_a_build_says_too_is_said_in_its_words() {
+        assert_eq!(Anew::Changed.to_string(), Miss::StepChanged.to_string());
+        let on = Anew::BuiltOn {
+            on: Some(Cause {
+                summary: "Add users".to_owned(),
+                change: Change::Changed,
+            }),
+        };
+        assert_eq!(
+            on.to_string(),
+            Miss::BuiltOnChanged {
+                step: "Add users".to_owned()
+            }
+            .to_string()
+        );
     }
 
     /// Verifies: REQ-BUILD-16. Technique: one plan of every case -- kept, changed, built on it,

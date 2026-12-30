@@ -118,6 +118,10 @@ impl fmt::Display for Declaration {
     }
 }
 
+/// One part of a module's epoch: its name and its SHA-256
+/// (`atomos_epoch::Derived::parts`).
+pub type Part = (&'static str, [u8; 32]);
+
 /// What the standard library works out of a module from its sources,
 /// never written by the module (§13, Q-082).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +130,11 @@ pub struct Derived {
     /// changes whenever the module's source, a module it reaches or a
     /// crate underneath does (§13, decision 0007).
     pub epoch: [u8; 32],
+    /// What the epoch is made of, part by part, in their order: what a
+    /// build's record keeps, so that the next build that runs the module's
+    /// steps again says which part moved. None where nothing worked it
+    /// out of the module's sources -- a test's module.
+    pub parts: &'static [&'static Part],
     /// Whether the module's steps can install packages: the results of
     /// every step from the first such one on are kept under the state of
     /// the archive as well, so that a security update reaches them (Q-082).
@@ -133,10 +142,21 @@ pub struct Derived {
 }
 
 impl Derived {
-    /// What was worked out: its `epoch`, and whether it `installs`.
+    /// What was worked out: its `epoch`, and whether it `installs`, of
+    /// parts not said.
     #[must_use]
     pub const fn new(epoch: [u8; 32], installs: bool) -> Self {
-        Self { epoch, installs }
+        Self {
+            epoch,
+            parts: &[],
+            installs,
+        }
+    }
+
+    /// The same, its epoch made of `parts`.
+    #[must_use]
+    pub const fn of_parts(self, parts: &'static [&'static Part]) -> Self {
+        Self { parts, ..self }
     }
 }
 
