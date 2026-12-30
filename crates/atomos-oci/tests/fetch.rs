@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use atomos_oci::fetch::controller::MOST;
 use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
-use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -67,8 +66,7 @@ fn wanted(sources: &[String], cache: &Path, content: &[u8]) -> Wanted {
 /// once the transfers of cuts superseded, which may still be in flight when
 /// a build has its file, have ended and taken their names with them.
 fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
-    let names = WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::MOVED_TO;
-    let _ = atomos_testkit::watched::until(cache, names, Timeout::Answer.duration(), || {
+    let _ = atomos_testkit::watched::until(cache, Timeout::Answer.duration(), || {
         !listed(cache).iter().any(|(name, _)| name.starts_with('.'))
     });
     listed(cache)
@@ -78,8 +76,7 @@ fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
 /// at as its directory is written in.
 fn grown(path: &Path, least: u64, within: Timeout) -> bool {
     let directory = path.parent().expect("a directory");
-    let writes = WatchFlags::MODIFY | WatchFlags::CREATE | WatchFlags::MOVED_TO;
-    atomos_testkit::watched::until(directory, writes, within.duration(), || {
+    atomos_testkit::watched::until(directory, within.duration(), || {
         std::fs::metadata(path).map_or(0, |metadata| metadata.len()) >= least
     })
 }

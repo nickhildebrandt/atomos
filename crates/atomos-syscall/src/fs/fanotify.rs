@@ -484,11 +484,16 @@ mod tests {
     /// that reports identifiers, its handles `name_to_handle_at(2)`'s and
     /// its file system statfs(2)'s.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call's own tests make its group (ci/owners.tsv)"
+    )]
     fn a_marked_directory_tells_a_name_made_renamed_and_removed_by_its_handle() {
         let directory = tempfile::tempdir().expect("a directory");
-        let fanotify =
-            super::init(InitFlags::NONBLOCK | InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME)
-                .expect("a group, unprivileged");
+        let fanotify = crate::fs::fanotify::init(
+            InitFlags::NONBLOCK | InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME,
+        )
+        .expect("a group, unprivileged");
         let marked = opened(directory.path());
         super::mark(
             &fanotify,
@@ -580,11 +585,16 @@ mod tests {
     /// its own (the kernel tells such a group of others' acts with no
     /// process).
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call's own tests make its group (ci/owners.tsv)"
+    )]
     fn a_marked_file_s_opening_and_reading_are_told_with_this_process() {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("read");
         std::fs::write(&file, b"x").expect("written");
-        let fanotify = super::init(InitFlags::NONBLOCK).expect("a group, unprivileged");
+        let fanotify =
+            crate::fs::fanotify::init(InitFlags::NONBLOCK).expect("a group, unprivileged");
         let marked = crate::fs::open(&file, OFlags::RDONLY, Mode::empty()).expect("opened");
         super::mark(
             &fanotify,
@@ -631,10 +641,15 @@ mod tests {
     /// specification -- `fanotify_mark(2)`: `FAN_MARK_FILESYSTEM` needs
     /// `CAP_SYS_ADMIN`, `EPERM` without it.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call's own tests make its group (ci/owners.tsv)"
+    )]
     fn a_file_system_s_mark_is_refused_without_the_capability() {
         let directory = tempfile::tempdir().expect("a directory");
         let fanotify =
-            super::init(InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME).expect("a group");
+            crate::fs::fanotify::init(InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME)
+                .expect("a group");
         let refused = super::mark(
             &fanotify,
             MarkFlags::ADD | MarkFlags::FILESYSTEM,

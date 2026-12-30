@@ -49,7 +49,6 @@ use atomos_config::schema::backup::{
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_qemu::machine::{self, Forward, Network};
-use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
     Machine, Said, Workspace, asked, bench, booted_from, card, credential, described, enclosing,
@@ -618,12 +617,9 @@ impl Site {
                 .flat_map(|(_, message)| [message.as_str(), "\n"])
                 .collect()
         };
-        atomos_testkit::watched::until(
-            &self.keeper_run,
-            WatchFlags::MODIFY | WatchFlags::CLOSE_WRITE,
-            Timeout::Start.duration(),
-            || enough(&read()),
-        );
+        atomos_testkit::watched::until(&self.keeper_run, Timeout::Start.duration(), || {
+            enough(&read())
+        });
         read()
     }
 

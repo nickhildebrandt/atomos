@@ -905,4 +905,104 @@ mod tests {
         assert!(took < Timeout::Answer.duration(), "{took:?}");
         assert_eq!(found.len(), 10_000);
     }
+
+    /// Verifies: M22.622. Technique: decision table over the repository's
+    /// own table. Oracle: decision 0149 as amended 2026-12-27 and decision
+    /// 0205 -- the door to an inotify instance and to a fanotify group, and
+    /// the C library's calls beneath them, are rows that `clippy.toml`
+    /// refuses: inside a lift, the file a row grants calls its door, and a
+    /// file it does not -- the installer's watch and a test's wait for a
+    /// file, which moved onto the one watch, among them -- is found calling
+    /// it;
+    /// the C library's call without flags, and rustix's, are granted to
+    /// none; and the type of what a watch is told is named where the door
+    /// is granted and in the loop's watch, which chooses it, alone.
+    #[test]
+    fn the_file_system_s_watches_are_called_where_their_rows_grant_alone() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let clippy = crate::owners::clippy_entries(&table);
+        let raw = "crates/atomos-syscall/src/raw/fs.rs";
+        let watch = "crates/atomos-event-loop/src/watch/instance.rs";
+        let moved = [
+            "crates/atomos-installer/src/attached.rs",
+            "crates/atomos-oci/tests/fetch.rs",
+        ];
+        for (kind, door, granted, refused) in [
+            (
+                Kind::Method,
+                "atomos_syscall::fs::inotify::init",
+                Some(watch),
+                moved,
+            ),
+            (
+                Kind::Type,
+                "atomos_syscall::fs::inotify::WatchFlags",
+                Some("crates/atomos-event-loop/src/watch/files.rs"),
+                moved,
+            ),
+            (
+                Kind::Method,
+                "atomos_syscall::fs::fanotify::init",
+                Some("crates/atomos-search-feed/src/service.rs"),
+                [watch, "crates/atomos-search-feed/src/grant.rs"],
+            ),
+            (
+                Kind::Method,
+                "libc::inotify_init1",
+                Some(raw),
+                [watch, "crates/atomos-syscall/src/fs/inotify.rs"],
+            ),
+            (
+                Kind::Method,
+                "libc::fanotify_init",
+                Some(raw),
+                [watch, "crates/atomos-syscall/src/fs/fanotify.rs"],
+            ),
+            (Kind::Method, "libc::inotify_init", None, [raw, watch]),
+            (
+                Kind::Method,
+                "rustix::fs::inotify::init",
+                None,
+                [raw, watch],
+            ),
+        ] {
+            let row = table
+                .rows
+                .iter()
+                .find(|row| row.kind == kind && row.item == door)
+                .expect(door);
+            assert_eq!(row.owners.is_empty(), granted.is_none(), "{door}");
+            assert!(
+                clippy.contains(&format!(
+                    "{{ path = \"{door}\", reason = \"{}\", allow-invalid = true }}",
+                    row.reason
+                )),
+                "Clippy refuses {door} with its row's reason"
+            );
+            // A type is named by a path that goes on to one of its items.
+            let (lint, named) = if kind == Kind::Type {
+                ("disallowed_types", format!("{door}::CREATE"))
+            } else {
+                ("disallowed_methods", door.to_owned())
+            };
+            let file = format!(
+                "#[expect(clippy::{lint}, reason = \"x\")]\nfn f() {{\n    let _ = {named};\n}}\n"
+            );
+            let found = |path: &str| {
+                covered(path, file.as_bytes(), &table, kind, &Renames::new())
+                    .findings
+                    .len()
+            };
+            if let Some(granted) = granted {
+                assert_eq!(found(granted), 0, "{door} in {granted}");
+            }
+            for refused in refused {
+                assert_eq!(found(refused), 1, "{door} in {refused}");
+            }
+        }
+    }
 }

@@ -17,6 +17,11 @@
 //! send as another pod of the same member; binding each pod's interface to
 //! its own address is roadmap M5.157.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of a pod's directory, its mask named until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::io::Write as _;
 use std::net::Ipv4Addr;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -273,6 +278,10 @@ impl Watch {
         let directory = path.parent().unwrap_or(Path::new("/"));
         let shown = directory.display().to_string();
         let failed = watching(&shown);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of a pod's directory, granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let descriptor = inotify::init(CreateFlags::NONBLOCK).map_err(failed)?;
         let told = WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE;
         match inotify::add_watch(&descriptor, directory, told) {

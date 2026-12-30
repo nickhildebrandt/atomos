@@ -32,6 +32,10 @@ use common::opened;
 
 /// A group as the service's, marking the directory `directory`.
 fn group(directory: &std::path::Path) -> OwnedFd {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a group as the feed's service makes, the feed's own test (decision 0205, ci/owners.tsv)"
+    )]
     let group = fanotify::init(InitFlags::NONBLOCK | REPORTS).expect("a group");
     fanotify::mark(&group, MarkFlags::ADD, EVENTS, opened(directory)).expect("marked");
     group

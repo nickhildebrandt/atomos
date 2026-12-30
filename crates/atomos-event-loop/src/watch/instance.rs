@@ -21,6 +21,11 @@
 //! the watches of its directory, and wakes them by their [`Ping`]. An
 //! overflow of the queue is every watch's.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the one watch of the file system adds each watch to its thread's instance (decision 0149, ci/owners.tsv)"
+)]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
@@ -97,6 +102,10 @@ impl Instance {
         if let Some(held) = INSTANCE.with_borrow(Weak::upgrade) {
             return Ok(held);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the one watch of the file system makes its thread's one inotify instance (decision 0149, roadmap M22.622)"
+        )]
         let made = Rc::new(Self {
             inotify: inotify::init(CreateFlags::NONBLOCK)
                 .map_err(Error::kernel("inotify_init1"))?,

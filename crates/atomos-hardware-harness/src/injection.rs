@@ -68,6 +68,11 @@
 //! they measure is what a person gets, the interrupt turned on again by
 //! the first frame after a rest included.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of a device's node opened and closed, its mask named until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -1051,6 +1056,10 @@ where
     fn watch(&mut self, folder: &Path) -> Result<(), Error> {
         let path = self.machine.path(&folder.to_string_lossy());
         let failed = watched(&path);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of a device's node opened and closed, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let inotify = inotify::init(CreateFlags::NONBLOCK).map_err(&failed)?;
         inotify::add_watch(
             &inotify,

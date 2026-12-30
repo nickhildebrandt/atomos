@@ -1507,21 +1507,16 @@ fn a_lease_that_cannot_be_made_leaves_nothing_and_what_is_no_lease_holds_nothing
     assert!(unopened.exists());
 }
 
-/// Whether `path` is gone within `within`: looked at each time the kernel
-/// says a name was taken from its directory or moved out of it (inotify),
-/// never after a pause. The directory is watched before the first look, so
-/// that nothing taken after it goes unsaid; a directory taken away whole
-/// takes the name with it (`atomos_testkit::watched`).
+/// Whether `path` is gone within `within`: looked at each time the watch
+/// of its directory tells a change there -- a name taken from it or moved
+/// out of it among them --, never after a pause. The directory is watched
+/// before the first look, so that nothing taken after it goes unsaid; a
+/// directory taken away whole takes the name with it
+/// (`atomos_testkit::watched`).
 fn taken(path: &Path, within: atomos_testkit::timeout::Timeout) -> bool {
-    use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_testkit::watched::until;
     let directory = path.parent().expect("a directory");
-    until(
-        directory,
-        WatchFlags::DELETE | WatchFlags::MOVED_FROM,
-        within.duration(),
-        || !path.exists(),
-    )
+    until(directory, within.duration(), || !path.exists())
 }
 
 #[test]

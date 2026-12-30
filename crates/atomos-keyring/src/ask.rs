@@ -136,7 +136,6 @@ pub(crate) mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
 
-    use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_testkit::timeout::Timeout;
     use atomos_testkit::watched::until;
     use atomos_vault::passphrase_question;
@@ -172,19 +171,14 @@ pub(crate) mod tests {
             // Looked in again each time a name is put in place or a file
             // written there, never after a pause.
             let mut question = None;
-            let asked = until(
-                &questions,
-                WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
-                Timeout::Answer.duration(),
-                || {
-                    question = fs::read_dir(&questions)
-                        .expect("the questions' directory")
-                        .filter_map(Result::ok)
-                        .find(|entry| entry.file_name().to_string_lossy().starts_with("ask."))
-                        .map(|found| fs::read_to_string(found.path()).expect("the question"));
-                    question.is_some()
-                },
-            );
+            let asked = until(&questions, Timeout::Answer.duration(), || {
+                question = fs::read_dir(&questions)
+                    .expect("the questions' directory")
+                    .filter_map(Result::ok)
+                    .find(|entry| entry.file_name().to_string_lossy().starts_with("ask."))
+                    .map(|found| fs::read_to_string(found.path()).expect("the question"));
+                question.is_some()
+            });
             assert!(asked, "no question within {:?}", Timeout::Answer.duration());
             let question = question.expect("found");
             let socket = question
