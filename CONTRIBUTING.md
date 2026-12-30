@@ -14510,6 +14510,15 @@ and cert-manager are the ACME client once they are built
   machine name, and the client checks the CA and the name (M18.32). The
   certificate the receiver shows today is made over the key as it starts
   and says nothing a client reads.
+  **Amended 2026-12-24** by
+  [decision 0291](docs/decisions/0291-one-device-identity-admitted-once-proven-at-every-contact.md)
+  (recorded 2026-12-30): the receiver's vault key and its pin go, and
+  `atomos publish` judges the machine by its device proof, not by a pin or
+  a CA certificate, which an image project could not have (Q-621); since
+  the coordinator's D-20261230-0028 no machine listens for updates -- the
+  command line reaches it over SSH, or it fetches -- and on SSH the proof
+  is bound to the host key the command line demanded for the connection
+  (decision 0291 §3; what travels under fetch is 00-updatepathrecord's).
 - Tests never reach a real ACME server; the keyring's expiry watch speaks
   before the root runs out.
 

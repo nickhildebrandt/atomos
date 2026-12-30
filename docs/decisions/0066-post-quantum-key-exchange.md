@@ -22,7 +22,10 @@ level everywhere, anything older only by a named, acknowledged exception
 the owner's answer of 2026-12-29 to he-1 -- what atomos itself fetches is
 approved in the product, no exception, and a category none of whose
 recommended servers has the strict level has a minimum of its own
-([amendment of 2026-12-29](#amendment-2026-12-29-block-highestexchange-what-atomos-itself-fetches-approved-in-the-product))
+([amendment of 2026-12-29](#amendment-2026-12-29-block-highestexchange-what-atomos-itself-fetches-approved-in-the-product));
+[0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, D-20261224-1337, recorded 2026-12-30:
+a second named TLS profile, the link profile, for the link between two
+atomos devices alone)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. Its two rows below -- the NTS key exchange held to X25519 and the NTS client a named exception, both for GnuTLS without ML-KEM -- end: the time service's NTS client (`tls::NtsClient`) and server (`tls::NtsServer`) are OpenSSL's, offer and agree the hybrid X25519MLKEM768 first, and `time:nts_audited` holds the server to it as every TLS server of atomos's is held. The rows stay as the record of 2026-12-13; the one exception left outside OpenSSL is the kiosk's Chromium.
 

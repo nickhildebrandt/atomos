@@ -14,6 +14,10 @@ it made) · **Amends:** Q-621 and Q-511 for the SSH host authority alone (see
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
 (its revocation part: `revoked_host_keys`, the key revocation list in every
 image, `@revoked` and `@cert-authority` lines for the project's own names)
+· **Amended by:** [0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, recorded 2026-12-30:
+admission by the console's fingerprint and `host_keys` go, a class's
+devices certified like every machine, the kept host key certified from the
+device's proof that binds it)
 
 > **Superseded in part 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
 > the coordinator's ruling D-20261225-1325): `revoked_host_keys`, the key
