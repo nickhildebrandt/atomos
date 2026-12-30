@@ -38,7 +38,7 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_dbus::message::Message;
 use atomos_peer::unit::session_part;
-use atomos_peer::{PersonService, Refusal, Roots, Rule};
+use atomos_peer::{PersonService, Refusal, Roots, Rule, SessionUnit};
 
 /// The part of the shell whose unit alone may ask the machine's actions:
 /// its top bar, whose power menu offers them
@@ -118,7 +118,7 @@ pub fn judged(
 /// the refusals of a process or a file that cannot be read.
 pub fn admitted(told: &Credentials, person: u32, roots: &Roots) -> Result<(), Refusal> {
     let panel = panel_unit();
-    let rules = [Rule::SessionUnit(&panel)];
+    let rules = [Rule::SessionUnit(SessionUnit::Own(&panel))];
     PersonService::new(person, &rules)
         .admitted_pidfd(&told.process, told.uid, roots)
         .map(drop)

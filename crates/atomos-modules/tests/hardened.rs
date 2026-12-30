@@ -387,60 +387,54 @@ fn systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive(
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
-    // Decision 0220, measurement 0157: PipeWire's three user units under
-    // their drop-ins -- each over its ceiling as Debian ships it, so that a
-    // drop-in that did not apply fails. A user unit is scored as its file
-    // merged with the drop-in, which is how systemd reads the two: `--root`
-    // reads no user units.
-    use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
+    // Decision 0220, D-20261223-0822: PipeWire's three programs, each a
+    // unit of the system's manager run as the person, scored as the
+    // machine's manager reads it -- each at the ceiling its unit says, where
+    // upstream's unit of the same program, read as a unit of the system's,
+    // is over it, so that a unit written without its confinement fails.
+    use atomos_config::media::SOUND_UNITS;
+    use atomos_modules::systemd::exposure::said;
 
-    let image = common::build("hardware: [audio]\n", &Nothing);
-    for unit in SOUND_UNITS {
-        let shipped = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join(format!("tests/fixtures/units/{unit}")),
-        )
-        .expect("Debian's unit");
-        let drop_in = text(
-            &image,
-            &format!("/usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf"),
-        );
-        let scored = |text: &str| {
-            let directory = tempfile::Builder::new()
-                .prefix(&format!("atomos-hardened-{unit}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own");
-            let file = directory.path().join(unit);
-            std::fs::write(&file, text).expect("written");
-            let out = atomos_testkit::run::pinned("systemd-analyze")
-                .args(["security", "--offline=true"])
-                .arg(format!("--threshold={SOUND_EXPOSURE}"))
-                .arg(&file)
-                .output()
-                .expect("unshare runs");
-            let said = String::from_utf8_lossy(&out.stdout).into_owned();
-            let score = said
-                .lines()
-                .find(|line| line.contains("Overall exposure level"))
-                .unwrap_or_default()
-                .to_owned();
-            (out.status.success(), score, said)
-        };
-        let (bare_passes, bare_score, _) = scored(&shipped);
-        let (passes, score, said) = scored(&format!("{shipped}\n{drop_in}"));
+    let source = "hardware: [audio]\nusers:\n  - name: ada\n    service: false\n";
+    let image = common::build(source, &Nothing);
+    let config = common::on("", source);
+    let uid = atomos_config::accounts::id(
+        config
+            .users
+            .iter()
+            .find(|user| user.name.value == "ada")
+            .expect("ada is a person of the machine"),
+    );
+    for (service, unit) in SOUND_UNITS
+        .map(atomos_peer::unit::SessionService::word)
+        .into_iter()
+        .zip(atomos_config::media::sound_units(uid))
+    {
+        let written = text(&image, &format!("/etc/systemd/system/{unit}"));
+        let ceiling = said(&written).expect("a ceiling").0;
+        let shipped = tree(service, None);
+        let (bare_passes, bare_score, _) = analysed(shipped.path(), service, ceiling);
+        let own = tempfile::Builder::new()
+            .prefix("atomos-hardened-sound-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let path = own.path().join(format!("etc/systemd/system/{unit}"));
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(&path, &written).expect("written");
+        let (passes, score, said) = analysed(own.path(), &unit, ceiling);
+        eprintln!("{unit}: {bare_score} / {score}");
         assert!(
             !said.contains("System call deny list defined"),
             "{unit} runs on a deny list:\n{said}"
         );
         assert!(
             !bare_passes,
-            "Debian's {unit} alone is under the ceiling: {bare_score}"
+            "upstream's {service} alone is under the ceiling: {bare_score}"
         );
         assert!(
             passes,
-            "{unit} is over its ceiling of {SOUND_EXPOSURE}: {score}"
+            "{unit} is over its ceiling of {ceiling}: {score}\n{said}"
         );
-        eprintln!("{unit}: {bare_score} / {score}");
     }
 }
 

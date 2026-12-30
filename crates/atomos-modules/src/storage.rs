@@ -84,10 +84,11 @@
 //!
 //! **And the places of a person's home their session's programs see**
 //! (the coordinator's ruling (b) of 2026-12-23): each place the shell's parts and the
-//! compositor read or write ([`atomos_programs::SESSION_HOME_PLACES`]), and
-//! each directory of the base it is below, made for each person of the
-//! desktop at every start, before the
-//! session -- the person's, `0700`, and only where it is not there: what is
+//! compositor read or write ([`atomos_programs::SESSION_HOME_PLACES`]) for
+//! each person of the desktop, and the sound stack's
+//! ([`atomos_programs::SOUND_HOME_PLACES`]) for each person it runs for,
+//! and each directory of the base it is below, made at every start, before
+//! the person's session -- the person's, `0700`, and only where it is not there: what is
 //! there is the person's own, kept as the person left it. They are made by
 //! the person's own unit, as the person, holding no right, once the home's
 //! filesystem is mounted (D-20261226-1659): so a link the person put in its
@@ -717,33 +718,71 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
 
-/// The step that makes the places of each desktop person's home the
-/// session's programs see ([`SESSION_PLACES`]): each place and each
-/// directory of its base's path, the person's -- the inputs sorted by path,
-/// a directory before what is below it -- and each person's unit that
+/// The step that makes the places of each person's home their session's
+/// programs see ([`SESSION_PLACES`]): the session's parts' for each desktop
+/// person, the sound stack's for each person it runs for -- each place and
+/// each directory of its base's path, the person's, the inputs sorted by
+/// path, a directory before what is below it -- and each person's unit that
 /// makes them ([`places_made`]).
 fn places(config: &Config) -> Option<Step> {
-    let desktop = config.desktop.as_ref()?;
-    let mut step = Step::new(
+    let session: Vec<(String, &[atomos_programs::HomePlace])> =
+        config.desktop.as_ref().map_or_else(Vec::new, |desktop| {
+            desktop
+                .value
+                .users
+                .iter()
+                .flat_map(|person| {
+                    atomos_programs::SESSION_HOME_PLACES
+                        .into_iter()
+                        .map(|places| (person.value.clone(), places))
+                })
+                .collect()
+        });
+    let sound: Vec<(String, &[atomos_programs::HomePlace])> =
+        atomos_config::media::sound_persons(config)
+            .into_iter()
+            .map(|(person, _)| (person, &atomos_programs::SOUND_HOME_PLACES[..]))
+            .collect();
+    let seen: Vec<(String, &[atomos_programs::HomePlace])> =
+        session.into_iter().chain(sound).collect();
+    if seen.is_empty() {
+        return None;
+    }
+    let step = Step::new(
         ID,
-        "Make the places of each desktop person's home their session sees",
+        "Make the places of each person's home their session sees",
         crate::limits::WRITES,
     )
     .reads_nothing()
-    .declared("desktop.users", at(desktop))
     .writes(Place::path(SESSION_PLACES));
-    for person in &desktop.value.users {
-        for written in systemd::written_by(&places_made(&person.value)) {
+    // The line that brought the places: the desktop's persons, or, without
+    // a desktop, the sound card the sound stack runs for each person with.
+    let mut step = if let Some(desktop) = &config.desktop {
+        step.declared("desktop.users", at(desktop))
+    } else {
+        let brought = atomos_config::media::sound(config)?;
+        step.declared(brought.field(), brought.at())
+    };
+    let mut persons: Vec<&str> = Vec::new();
+    for (person, _) in &seen {
+        if !persons.contains(&person.as_str()) {
+            persons.push(person);
+        }
+    }
+    for person in persons {
+        for written in systemd::written_by(&places_made(person)) {
             step = step.writes(written);
         }
         // Enabled at boot: what the preset enables it by.
-        for read in systemd::presets::read_to_enable(&places_unit(&person.value)) {
+        for read in systemd::presets::read_to_enable(&places_unit(person)) {
             step = step.reads(read);
         }
-        let home = home_of(&person.value);
-        for place in atomos_programs::SESSION_HOME_PLACES.into_iter().flatten() {
+    }
+    for (person, places) in &seen {
+        let home = home_of(person);
+        for place in *places {
             for path in place.made(&home) {
-                step = step.with(format!("{PLACE}{path}"), person.value.clone());
+                step = step.with(format!("{PLACE}{path}"), person.clone());
             }
         }
     }

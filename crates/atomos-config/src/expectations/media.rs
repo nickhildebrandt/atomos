@@ -3,22 +3,16 @@
 //! The media stack, claimed on the running machine
 //! ([decision 0220](../../../../docs/decisions/0220-the-media-stack-is-a-module-of-its-own.md)).
 //!
-//! **The sound server starts for a person who logs in**: PipeWire's socket
-//! is among what each person's service manager starts, the link Debian's
-//! package makes, which atomos keeps.
-//!
-//! **Each sound service is confined**: `systemd-analyze security` scores
-//! PipeWire's, WirePlumber's and the PulseAudio server's user units, as a
-//! person's service manager reads them with the drop-in beside each, under
-//! their ceiling ([`SOUND_EXPOSURE`]). Offline: no person need be logged in.
-//!
-//! **No system account runs the sound stack**: the drop-ins hold the
-//! sound services and their socket units to the people's accounts, a
-//! negated `ConditionUser=` for each kind of account that is no person's
-//! ([`NO_PERSON`]). Asked of an account of each kind, in a session
-//! `runuser -l` opens for it as the memory module's login claims open theirs: the
-//! account's own service manager reaches the state `running` -- no unit of
-//! it failed -- with each of the sound stack's units inactive.
+//! **The sound stack starts for each person who logs in**: PipeWire's
+//! unit of the person, `pipewire@<uid>.service` -- a unit of the system's
+//! manager in the person's session slice (D-20261223-0822) -- is wanted by
+//! the unit logind starts at the person's first login,
+//! `user-runtime-dir@<uid>.service`; WirePlumber's and the PulseAudio
+//! server's are bound to it. How each is confined is the hardening's
+//! claim of every unit (`hardening:confined/<unit>`), each under the
+//! ceiling its unit says; and each unit hides the person's own
+//! service manager from itself ([`crate::media::hidden_manager`]), said by
+//! the unit as written.
 //!
 //! **The graph's clock is the media module's** (roadmap M22.86, measurement
 //! 0447): PipeWire's own reader of its configuration, `pw-config`, merges
@@ -38,81 +32,19 @@
 //! the QEMU test of the media stack: no claim at boot has a person's
 //! session to ask.
 
-use super::{
-    Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, PERSON_UNITS, PathKind,
-};
-use crate::accounts::NO_PERSON;
+use atomos_peer::unit::PIPEWIRE;
+
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::media::{
-    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN,
-    SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, consented_codecs,
-    framework, sound,
+    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
+    SUSPENDED_AFTER, clock_as_merged, consented_codecs, framework, hidden_manager, sound,
+    sound_persons,
 };
 use crate::schema::Config;
 
-/// `systemd-analyze security`'s offline measure of the person's unit
-/// `unit`, held under its ceiling: read as a person's service manager reads
-/// it, which looks up a runtime directory of its own -- one made for the
-/// claim, as the daemon asking it is nobody's session, and removed after.
-fn scored(unit: &str) -> String {
-    format!(
-        "runtime=$(mktemp -d) && XDG_RUNTIME_DIR=$runtime systemd-analyze security \
-         --offline=true --user --threshold={SOUND_EXPOSURE} {unit}; scored=$?; \
-         rm -rf \"$runtime\"; exit $scored"
-    )
-}
-
-/// What a session of a system account's asks of its own service manager:
-/// that it came up -- `is-system-running --wait` answers once it is past
-/// starting, and nothing on its standard output before its socket is there,
-/// asked again for up to 20 s -- with no unit failed, and that it runs none
-/// of the sound stack's units. The runtime directory named, as
-/// `pam_systemd` names none for a session root opens for another account.
-fn for_people_only() -> String {
-    let units = SOUND_UNITS
-        .iter()
-        .chain(&SOUND_SOCKETS)
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ");
-    format!(
-        "export XDG_RUNTIME_DIR=/run/user/$(id -u); asked=0; \
-         until state=$(systemctl --user is-system-running --wait 2>/dev/null); \
-         [ \"$state\" = running ] || [ \"$state\" = degraded ] || [ $asked -ge 100 ]; \
-         do asked=$((asked + 1)); sleep 0.2; done; \
-         if [ \"$state\" != running ]; then echo \"the service manager of $(id -un) is \
-         ${{state:-unreachable}}\"; systemctl --user --failed --no-legend --plain; exit 1; fi; \
-         for unit in {units}; do active=$(systemctl --user show -P ActiveState \"$unit\"); \
-         [ \"$active\" = inactive ] || {{ echo \"$unit is ${{active:-unknown}} for $(id -un)\"; \
-         exit 1; }}; done"
-    )
-}
-
-/// The breaker of [`for_people_only`] for the accounts `condition` names,
-/// asked of `account`: that condition's line taken out of every drop-in --
-/// each kept aside in `/run` -- or put back, and the account's service
-/// manager stopped, so that its next session's starts again -- the
-/// session's scope wants it -- and reads the drop-ins as they are.
-fn conditions(condition: &str, account: &str, breaking: bool) -> String {
-    let stopped = format!("systemctl stop user@$(id -u {account}).service");
-    let each: Vec<String> = SOUND_UNITS
-        .iter()
-        .chain(&SOUND_SOCKETS)
-        .map(|unit| {
-            let drop_in = format!("{PERSON_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
-            let aside = format!("/run/atomos-conditioned-{account}-{unit}.conf");
-            if breaking {
-                format!(
-                    "cp {drop_in} {aside} && sed -i '/^ConditionUser=!{condition}$/d' {drop_in}"
-                )
-            } else {
-                // Each put back where it was taken aside: a breaking that
-                // failed partway mended all the same.
-                format!("{{ test ! -e {aside} || mv {aside} {drop_in}; }}")
-            }
-        })
-        .collect();
-    format!("{} && {stopped}", each.join(" && "))
-}
+/// Where systemd looks for what a unit of the machine's wants: the units
+/// atomos writes.
+const SYSTEM_UNITS: &str = "/etc/systemd/system";
 
 /// The graph's clock, each of its settings as PipeWire merges its
 /// configuration, and WirePlumber's seconds of silence, claimed at `origin`.
@@ -171,48 +103,38 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         Some(brought @ Brought::Desktop(desktop)) => Origin::placed(brought.field(), desktop),
         Some(brought @ Brought::Card(card)) => Origin::placed(brought.field(), card),
     };
-    let mut out = vec![Expectation {
-        breaker: Breaker::OfItsKind,
-        id: "media:sound/starts_for_a_person".to_owned(),
-        level: Level::One,
-        origin: origin.clone(),
-        // The media module's link, beside the unit (decision 0219): the one
-        // `pipewire`'s script made under `/etc/systemd/user` is taken back
-        // as every package's is (Q-398).
-        check: Check::SymlinkTargetEndsWith {
-            path: format!("{PERSON_UNITS}/sockets.target.wants/pipewire.socket"),
-            suffix: "pipewire.socket".to_owned(),
-        },
-    }];
-    for unit in SOUND_UNITS {
-        let drop_in = format!("{PERSON_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
-        let aside = format!("/run/atomos-broken-{unit}.conf");
-        out.push(Expectation {
-            // The drop-in moved aside: Debian's unit alone, scored over the
-            // ceiling.
-            breaker: Breaker::Commands {
-                breaks: format!("mv {drop_in} {aside}"),
-                mends: format!("mv {aside} {drop_in}"),
-            },
-            id: format!("media:sound/confined/{unit}"),
-            level: Level::Three,
-            origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), scored(unit)],
-            },
-        });
-    }
-    out.extend(NO_PERSON.iter().map(|(condition, account)| Expectation {
-        breaker: Breaker::Commands {
-            breaks: conditions(condition, account, true),
-            mends: conditions(condition, account, false),
-        },
-        id: format!("media:sound/not_for_system_accounts/{account}"),
-        level: Level::Three,
-        origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: super::memory::in_a_login(account, for_people_only()),
-        },
+    let mut out: Vec<Expectation> = sound_persons(config)
+        .into_iter()
+        .map(|(person, uid)| {
+            let pipewire = PIPEWIRE.instance(uid);
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("media:sound/starts_for_a_person/{person}"),
+                level: Level::One,
+                origin: origin.clone(),
+                check: Check::SymlinkTargetEndsWith {
+                    path: format!("{SYSTEM_UNITS}/user-runtime-dir@{uid}.service.wants/{pipewire}"),
+                    suffix: pipewire,
+                },
+            }
+        })
+        .collect();
+    // Each sound unit of a person's hides that person's own service
+    // manager from itself (`hidden_manager`): said by its unit, as written.
+    out.extend(sound_persons(config).into_iter().flat_map(|(_, uid)| {
+        SOUND_UNITS.map(|service| {
+            let unit = service.instance(uid);
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("media:sound/manager_hidden/{unit}"),
+                level: Level::One,
+                origin: origin.clone(),
+                check: Check::FileContains {
+                    path: format!("{SYSTEM_UNITS}/{unit}"),
+                    needle: format!("\nInaccessiblePaths=-{}\n", hidden_manager(service, uid)),
+                },
+            }
+        })
     }));
     out.extend(clock_and_silence(&origin));
     // The free plugins at the desktop session's line; the consented ones at

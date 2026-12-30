@@ -316,10 +316,10 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
 /// Oracle: the one check of a unit's written ceiling ([`under_its_ceiling`]).
 #[test]
 fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
-    let claims = confinement_of(vec![
-        GREETER_SESSION_UNIT.to_owned(),
-        GREETER_UNIT.to_owned(),
-    ]);
+    let claims = confinement_of(
+        vec![GREETER_SESSION_UNIT.to_owned(), GREETER_UNIT.to_owned()],
+        &[],
+    );
     let checks: Vec<(&str, &Check)> = claims
         .iter()
         .map(|claim| (claim.id.as_str(), &claim.check))
@@ -353,7 +353,7 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
 #[test]
 fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
     assert_eq!(scan_service(false), None);
-    let claims = confinement_of(scan_service(true).into_iter().collect());
+    let claims = confinement_of(scan_service(true).into_iter().collect(), &[]);
     let claim = |id: &str| {
         claims
             .iter()
@@ -446,5 +446,31 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
             "{source}"
         );
         assert_eq!(enforced.len(), count, "{source}");
+    }
+}
+
+/// Requirement: each unit of the sound stack cites its research by the row
+/// that names its template (decision 0220; the review of 01-sessionunits,
+/// round 2, beside its finding 4): the rows are patterns written by hand,
+/// so a rename of a session service that left its row behind would leave
+/// its person's instance with none. Technique: every sound service, at the
+/// smallest and the largest user ID. Oracle: the media module's names,
+/// `crate::media::SOUND_UNITS`, and `media.md`, the page each row cites.
+#[test]
+fn every_unit_of_the_sound_stack_cites_its_research_by_its_template_s_row() {
+    for service in crate::media::SOUND_UNITS {
+        for uid in [0, u32::MAX] {
+            let unit = service.instance(uid);
+            let row =
+                super::researched(&unit).unwrap_or_else(|| panic!("{unit} cites no research"));
+            assert_eq!(
+                (row.unit, row.page),
+                (
+                    format!("{}@*.service", service.word().trim_end_matches(".service")).as_str(),
+                    "docs/modules/media.md"
+                ),
+                "{unit}"
+            );
+        }
     }
 }

@@ -32,7 +32,7 @@
 
 use std::time::{Duration, Instant};
 
-use atomos_config::media::{DEFAULT_QUANTUM, GRAPH_RATE, SOUND_EXPOSURE, SOUND_UNITS};
+use atomos_config::media::{DEFAULT_QUANTUM, GRAPH_RATE, sound_units};
 use atomos_modules::media::NEVER_PLAYED_BY;
 use atomos_statistics::Sample;
 use atomos_testkit::timeout::Timeout;
@@ -190,9 +190,9 @@ pub(crate) fn the_card_is_the_default(desktop: &Desktop) -> String {
             Instant::now() < until,
             "the card's sink never became the default:\n{sink}\n{}\n{}\n{}",
             desktop.as_ada("wpctl status 2>&1 || true"),
-            desktop.as_ada(&format!(
-                "systemctl --user status --no-pager -l pipewire.socket {} 2>&1 || true",
-                SOUND_UNITS.join(" ")
+            desktop.as_root(&format!(
+                "systemctl status --no-pager -l {} 2>&1 || true",
+                ada_s_sound_units(desktop).join(" ")
             )),
             the_sound_services_journal(desktop)
         );
@@ -876,32 +876,245 @@ impl std::fmt::Display for Milliseconds {
     }
 }
 
-/// Each sound service under the confinement its drop-in says: as the
-/// person's service manager applied it, scored live under its ceiling, and
-/// as the kernel holds the process to it -- no new privileges, a system
-/// call filter, no capability, a user namespace that maps nobody but the
-/// person, a read-only root and runtime directory but for the PulseAudio
-/// server's own, the person's service manager's socket hidden, System V's
-/// IPC of its own and, but for WirePlumber, a network of its own, and no
-/// thread at a realtime policy but what the grant gives (none takes one;
+/// The person `ada`'s units of the sound stack, as the media module writes
+/// them for her user ID: `pipewire@<uid>.service` and its two clients. Her
+/// user ID asked of her own login: a login of root's, root's only session,
+/// ends with root's manager stopped and its records removed by logind some
+/// ten seconds after it -- within a window that counts WirePlumber's wakes,
+/// which logind's every change of them wakes.
+pub(crate) fn ada_s_sound_units(desktop: &Desktop) -> Vec<String> {
+    let uid: u32 = desktop
+        .as_ada("id -u")
+        .trim()
+        .parse()
+        .expect("ada's user ID");
+    sound_units(uid)
+}
+
+/// The margin the session's one start of an app's sound rests on
+/// (measurement 0232, amended 2026-12-27; review of 01-sessionunits, round
+/// 2, finding 3): no socket unit holds the PulseAudio server's socket
+/// before the server runs any more, so an app's device provider, refused
+/// within 16 ms once where it finds no socket, finds it only if the
+/// server bound it before. Read on the booted session, before anything
+/// restarts a sound unit: the server's start (`ExecMainStartTimestamp`),
+/// when its socket `pulse/native` was bound (the socket's modification
+/// time, set as `bind` makes it), the compositor's start -- the session's
+/// unit's main process, which the server's start orders -- and the start
+/// of the compositor's first clients: the first of the shell's parts,
+/// units of the system's in her session slice, and the first of her apps,
+/// in her own manager's `app.slice`, where one started by then
+/// (measurement 0398: the session's apps start during her login; on this
+/// tree none does). Each on the monotonic clock: a
+/// unit's start as systemd keeps both clocks of it, the socket's by the
+/// server's pair, a process's by its start in clock ticks since the boot.
+/// The socket is bound before the first of them starts.
+pub(crate) fn her_pulse_server_listens_before_her_session_s_first_client(desktop: &Desktop) {
+    let units = ada_s_sound_units(desktop);
+    let session = format!("{}.service", atomos_modules::desktop::SESSION);
+    let read = desktop.as_root(&format!(
+        "uid=$(id -u ada)\n\
+         stamps() {{ path=$(busctl call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+         org.freedesktop.systemd1.Manager GetUnit s \"$1\" | cut -d'\"' -f2); echo \"unit $1\" \
+         $(for property in ExecMainStartTimestamp ExecMainStartTimestampMonotonic MainPID; do \
+         busctl get-property org.freedesktop.systemd1 \"$path\" org.freedesktop.systemd1.Service \
+         \"$property\" | cut -d' ' -f2; done); }}\n\
+         stamps {pulse}; stamps {session}\n\
+         echo \"bound $(find /run/user/$uid/pulse/native -printf '%T@')\"\n\
+         echo \"ticks $(getconf CLK_TCK)\"\n\
+         journalctl -b -o short-monotonic _PID=1 | grep 'Time has been changed' \
+         | sed 's/^/stepped /'\n\
+         systemctl show {listed} -p Id -p NRestarts\n\
+         for process in /proc/[0-9]*; do test \"$(stat -c %u \"$process\" 2>/dev/null)\" = \"$uid\" \
+         || continue; stat=$(cat \"$process/stat\" 2>/dev/null) || continue; \
+         echo \"process $stat cgroup $(cut -d: -f3 \"$process/cgroup\" 2>/dev/null)\"; done",
+        pulse = units[2],
+        listed = units.join(" "),
+    ));
+    println!("{MEASURED} the PulseAudio server's socket and the session's first client\n{read}");
+    let stamp = |unit: &str| -> (i64, i64, u32) {
+        read.lines()
+            .find_map(|line| line.strip_prefix(&format!("unit {unit} ")))
+            .and_then(|rest| {
+                let mut words = rest.split_whitespace();
+                Some((
+                    words.next()?.parse().ok()?,
+                    words.next()?.parse().ok()?,
+                    words.next()?.parse().ok()?,
+                ))
+            })
+            .unwrap_or_else(|| panic!("{unit}'s start was not read:\n{read}"))
+    };
+    let (pulse_real, pulse_started, _) = stamp(&units[2]);
+    let (_, compositor_started, _) = stamp(&session);
+    let bound_real = read
+        .lines()
+        .find_map(|line| line.strip_prefix("bound "))
+        .and_then(microseconds)
+        .unwrap_or_else(|| panic!("the socket's time was not read:\n{read}"));
+    // The server's start on both clocks names the one between them, where
+    // the wall clock was not stepped between its start and the bind.
+    let bound = bound_real - (pulse_real - pulse_started);
+    let stepped: Vec<i64> = read
+        .lines()
+        .filter_map(|line| line.strip_prefix("stepped ["))
+        .filter_map(|line| microseconds(line.split_once(']')?.0))
+        .collect();
+    assert!(
+        !stepped
+            .iter()
+            .any(|at| (pulse_started..=bound).contains(at)),
+        "the wall clock was stepped between the server's start and its socket's bind:\n{read}"
+    );
+    let ticks: i64 = read
+        .lines()
+        .find_map(|line| line.strip_prefix("ticks "))
+        .and_then(|ticks| ticks.trim().parse().ok())
+        .unwrap_or_else(|| panic!("the clock's ticks were not read:\n{read}"));
+    let uid: u32 = desktop
+        .as_root("id -u ada")
+        .trim()
+        .parse()
+        .expect("ada's user ID");
+    let (shell, app) = the_compositor_s_clients(&read, uid, ticks);
+    let first = |clients: &[Started], of: &str| {
+        clients
+            .iter()
+            .min()
+            .cloned()
+            .unwrap_or_else(|| panic!("no {of} of her session was read:\n{read}"))
+    };
+    let (first_part, which_part) = first(&shell, "part of the shell");
+    // Her apps where one started by then: an app started later finds the
+    // socket bound all the more.
+    let first_app = app.iter().min().cloned();
+    println!(
+        "{MEASURED} 0232: the server's start to its socket {}; its socket to the compositor's \
+         start {}; to the first of the shell's parts {} ({which_part}, of {}); to the first \
+         app {}; a process's start to 1/{ticks} s",
+        span_in_ms(pulse_started, bound),
+        span_in_ms(bound, compositor_started),
+        span_in_ms(bound, first_part),
+        shell.len(),
+        first_app.as_ref().map_or_else(
+            || "none started yet".to_owned(),
+            |(at, which)| format!("{} ({which}, of {})", span_in_ms(bound, *at), app.len())
+        ),
+    );
+    let first = first_app.map_or(first_part, |(at, _)| first_part.min(at));
+    assert!(
+        pulse_started <= bound && bound < first,
+        "the PulseAudio server's socket was not bound before her session's first client \
+         started:\n{read}"
+    );
+}
+
+/// A process's start on the monotonic clock, in microseconds, and what the
+/// process is.
+type Started = (i64, String);
+
+/// The compositor's clients among the processes `read` lists of user `uid`,
+/// each by its start on the monotonic clock, in microseconds, and what it
+/// is: the shell's parts, each a unit of the system's in her session
+/// slice, and her apps, in her own manager's `app.slice`. A process's start
+/// is the 22nd field of its `stat`, in `ticks` a second since the boot.
+fn the_compositor_s_clients(read: &str, uid: u32, ticks: i64) -> (Vec<Started>, Vec<Started>) {
+    let apps = format!("/user@{uid}.service/app.slice/");
+    let parts: Vec<String> = atomos_programs::SHELL_PARTS
+        .iter()
+        .map(|part| {
+            format!(
+                "/{}",
+                atomos_peer::unit::session_part(atomos_programs::SHELL.name, part)
+            )
+        })
+        .collect();
+    let (mut shell, mut app) = (Vec::new(), Vec::new());
+    for line in read
+        .lines()
+        .filter_map(|line| line.strip_prefix("process "))
+    {
+        let Some((stat, group)) = line.rsplit_once(" cgroup ") else {
+            continue;
+        };
+        let Some((head, rest)) = stat.rsplit_once(") ") else {
+            continue;
+        };
+        // Fields from the state on: the start is the stat's 22nd.
+        let Some(started) = rest
+            .split_whitespace()
+            .nth(19)
+            .and_then(|ticked| ticked.parse::<i64>().ok())
+        else {
+            continue;
+        };
+        let client = (started * 1_000_000 / ticks, format!("{head}) in {group}"));
+        if parts.iter().any(|part| group.ends_with(part.as_str())) {
+            shell.push(client);
+        } else if group.contains(&apps) {
+            app.push(client);
+        }
+    }
+    (shell, app)
+}
+
+/// `time`, seconds with a fraction as `12.345678`, in microseconds.
+fn microseconds(time: &str) -> Option<i64> {
+    let (seconds, fraction) = time.trim().split_once('.')?;
+    let micros: String = fraction
+        .chars()
+        .chain(std::iter::repeat('0'))
+        .take(6)
+        .collect();
+    Some(seconds.parse::<i64>().ok()? * 1_000_000 + micros.parse::<i64>().ok()?)
+}
+
+/// The time from `from` to `to`, both in microseconds, said in
+/// milliseconds to the microsecond.
+fn span_in_ms(from: i64, to: i64) -> String {
+    let micros = to - from;
+    let sign = if micros < 0 { "-" } else { "" };
+    format!(
+        "{sign}{}.{:03} ms",
+        micros.abs() / 1000,
+        micros.abs() % 1000
+    )
+}
+
+/// Each sound service a unit of the system's manager run as the person in
+/// her session slice (D-20261223-0822), under the baseline: as the manager
+/// applied it, scored live under its ceiling, and as the kernel holds the
+/// process to it -- no new privileges, a system call filter, no capability,
+/// the person's user, a read-only root with the person's runtime directory
+/// bound in writable, and, but for WirePlumber, a network of its own, and
+/// no thread at a realtime policy but what the grant gives (none takes one;
 /// `atomos-realtime` grants PipeWire's and its PulseAudio server's data
-/// loops `SCHED_RR`, decision 0253, and WirePlumber nothing); PipeWire's
-/// locks made by its socket unit, as it cannot make them. Nothing in their journal, read by root, says the confinement
+/// loops `SCHED_RR`, decision 0253, and WirePlumber nothing). Its group is
+/// root's, in the person's session slice, and a process of the person's
+/// that writes itself into it is refused (`EACCES`): no process of hers can
+/// pass as the sound server. PipeWire's socket of the session is the
+/// system unit's -- for a session of class `user`, whose person's own
+/// manager runs none of the sound stack -- and its locks are PipeWire's
+/// own. Nothing in their journal, read by root, says the confinement
 /// refused them anything.
 pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
-    let units = SOUND_UNITS.join(" ");
-    let shown = desktop.as_ada(&format!(
-        "systemctl --user show {units} -p Id -p ActiveState -p MainPID -p PrivateUsers \
-         -p ProtectSystem -p ProtectHome -p RestrictRealtime -p PrivateIPC -p PrivateNetwork"
+    let units = ada_s_sound_units(desktop);
+    let listed = units.join(" ");
+    let shown = desktop.as_root(&format!(
+        "systemctl show {listed} -p Id -p ActiveState -p MainPID -p User -p Slice \
+         -p ProtectSystem -p ProtectHome -p RestrictRealtime -p PrivateNetwork -p ControlGroup"
     ));
     println!("{MEASURED} applied\n{shown}");
+    let person = desktop.as_root("id -u ada");
+    let person = person.trim();
+    let session_slice = format!("Slice=user-{person}-session.slice");
     for (property, units) in [
         ("ActiveState=active", 3),
-        ("PrivateUsers=yes", 3),
+        ("User=ada", 3),
+        (session_slice.as_str(), 3),
         ("ProtectSystem=strict", 3),
-        ("ProtectHome=read-only", 3),
+        ("ProtectHome=yes", 3),
         ("RestrictRealtime=yes", 3),
-        ("PrivateIPC=yes", 3),
         ("PrivateNetwork=yes", 2),
     ] {
         assert_eq!(
@@ -910,62 +1123,59 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             "{property} on {units} of the sound services:\n{shown}"
         );
     }
-    // Exits with a failure, which fails the step, where one is over.
-    let scored = desktop.as_ada(&format!(
-        "systemd-analyze --user security --no-pager --threshold={SOUND_EXPOSURE} {units}"
+    for unit in &units {
+        assert!(
+            shown.lines().any(|line| line
+                == format!(
+                    "ControlGroup=/user.slice/user-{person}.slice/user-{person}-session.slice/{unit}"
+                )),
+            "{unit}'s group:\n{shown}"
+        );
+    }
+    // Each under the ceiling its unit says (`X-AtomosExposure=`, in tenths
+    // for `--threshold=`): exits with a failure, which fails the step, where
+    // one is over.
+    let scored = desktop.as_root(&format!(
+        "for unit in {listed}; do\n\
+         \x20 ceiling=$(systemctl cat $unit | sed -n 's/^X-AtomosExposure=//p' | tail -n 1 | sed 's/\\.//; s/^0*\\(.\\)/\\1/')\n\
+         \x20 systemd-analyze security --no-pager --threshold=$ceiling $unit || exit 1\n\
+         done"
     ));
     println!("{MEASURED} scored live\n{scored}");
 
-    let person = desktop.as_root("id -u ada");
-    let person = person.trim();
     let held = desktop.as_root(&format!(
-        "for unit in {units}; do\n\
-         \x20 pid=$(systemctl --user -M ada@ show -p MainPID --value $unit)\n\
+        "for unit in {listed}; do\n\
+         \x20 pid=$(systemctl show -p MainPID --value $unit)\n\
          \x20 status=/proc/$pid/status\n\
          \x20 echo \"$unit\" \\\n\
          \x20   \"nnp=$(awk '/^NoNewPrivs:/ {{print $2}}' $status)\" \\\n\
          \x20   \"seccomp=$(awk '/^Seccomp:/ {{print $2}}' $status)\" \\\n\
          \x20   \"bounding=$(awk '/^CapBnd:/ {{print $2}}' $status)\" \\\n\
          \x20   \"effective=$(awk '/^CapEff:/ {{print $2}}' $status)\" \\\n\
-         \x20   \"users=$(awk '{{print $1 \"-\" $2 \"-\" $3}}' /proc/$pid/uid_map | paste -sd ,)\" \\\n\
+         \x20   \"uid=$(awk '/^Uid:/ {{print $2}}' $status)\" \\\n\
          \x20   \"root=$(awk '$5 == \"/\" {{print $6}}' /proc/$pid/mountinfo | tail -n 1)\" \\\n\
-         \x20   \"runtime=$(awk '$5 == \"/run/user/{person}\" {{print $6}}' /proc/$pid/mountinfo | tail -n 1 | cut -d , -f 1)\" \\\n\
-         \x20   \"pulse=$(awk '$5 == \"/run/user/{person}/pulse\" {{print $6}}' /proc/$pid/mountinfo | tail -n 1 | cut -d , -f 1)\" \\\n\
-         \x20   \"manager=$(awk '$5 == \"/run/user/{person}/systemd\"' /proc/$pid/mountinfo | grep -q . && echo hidden || echo open)\" \\\n\
-         \x20   \"ipc=$(test \"$(readlink /proc/$pid/ns/ipc)\" = \"$(readlink /proc/1/ns/ipc)\" && echo host || echo own)\" \\\n\
+         \x20   \"runtime=$(awk -v at=\"/run/$(echo ${{unit%.service}} | tr @ -)/runtime\" '$5 == at {{print $6}}' /proc/$pid/mountinfo | tail -n 1 | cut -d , -f 1)\" \\\n\
          \x20   \"net=$(test \"$(readlink /proc/$pid/ns/net)\" = \"$(readlink /proc/1/ns/net)\" && echo host || echo own)\" \\\n\
          \x20   \"policies=$(for task in /proc/$pid/task/*; do sed 's/.*) //' $task/stat | cut -d ' ' -f 39; done | sort -u | paste -sd ,)\"\n\
          done"
     ));
     println!("{MEASURED} held by the kernel\n{held}");
-    for unit in SOUND_UNITS {
+    for unit in &units {
         let line = held
             .lines()
-            .find(|line| line.split(' ').next() == Some(unit))
+            .find(|line| line.split(' ').next() == Some(unit.as_str()))
             .unwrap_or_else(|| panic!("{unit} not read:\n{held}"));
-        let network = if unit == "wireplumber.service" {
-            "net=host"
-        } else {
-            "net=own"
-        };
-        // Of the person's runtime directory, the PulseAudio server's own
-        // directory alone writable, and to it alone; the person's service
-        // manager's socket hidden from all three.
-        let pulse = if unit == "pipewire-pulse.service" {
-            "pulse=rw"
-        } else {
-            "pulse="
-        };
+        let wireplumber = unit.starts_with("wireplumber@");
+        let network = if wireplumber { "net=host" } else { "net=own" };
+        let uid = format!("uid={person}");
         for said in [
             "nnp=1",
             "seccomp=2",
             "bounding=0000000000000000",
             "effective=0000000000000000",
-            "ipc=own",
             network,
-            "runtime=ro",
-            pulse,
-            "manager=hidden",
+            "runtime=rw",
+            uid.as_str(),
         ] {
             assert!(
                 line.split(' ').any(|word| word == said),
@@ -981,7 +1191,7 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
         // (2) where the grant gives it: never `SCHED_FIFO` or a policy
         // taken by the service itself. That PipeWire's data loops are
         // granted is the grant's own claim (`acceptance::realtime`).
-        let policies: &[&str] = if unit == "wireplumber.service" {
+        let policies: &[&str] = if wireplumber {
             &["policies=0"]
         } else {
             &["policies=0", "policies=0,2"]
@@ -990,34 +1200,70 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             line.split(' ').any(|word| policies.contains(&word)),
             "{unit}'s scheduling policies, of {policies:?}: {line}"
         );
-        // The person's user mapped to itself, and nobody else: not root,
-        // not the host's whole range.
+        // Its group root's: a process of the person's that writes itself
+        // into it is refused with EACCES -- the shell says the error's text,
+        // strerror's "Permission denied", where EPERM would be "Operation
+        // not permitted" -- and stays where it was.
+        let joined = desktop.as_ada(&format!(
+            "if said=$( (echo $$ > /sys/fs/cgroup/user.slice/user-{person}.slice/\
+             user-{person}-session.slice/{unit}/cgroup.procs) 2>&1 ); then echo joined; \
+             else echo \"refused: $said\"; fi\n\
+             echo \"group: $(cat /proc/$$/cgroup)\""
+        ));
+        println!("{MEASURED} {unit} joined by the person\n{joined}");
+        let group = joined
+            .lines()
+            .find_map(|line| line.strip_prefix("group: "))
+            .unwrap_or_else(|| panic!("the person's group was not read: {joined}"));
         assert!(
-            line.split(' ')
-                .any(|word| word == format!("users={person}-{person}-1")),
-            "{unit} maps more than {person}: {line}"
+            joined
+                .lines()
+                .any(|line| line.starts_with("refused: ") && line.ends_with("Permission denied"))
+                && !group.ends_with(&format!("/{unit}")),
+            "a process of the person's joined {unit}: {joined}"
         );
     }
 
-    // PipeWire's locks, made by its socket unit before it started: it runs
-    // above under a read-only runtime directory, locking them there.
-    let locks = desktop.as_ada(
-        "cd \"$XDG_RUNTIME_DIR\" && stat -c '%n %F' pipewire-0.lock pipewire-0-manager.lock",
+    // The session's socket is the system unit's PipeWire's, whose locks
+    // beside it are its own: no unit of the person's own manager took it
+    // first (systemd263-report.md:446-449, under a session of class
+    // `user`). PipeWire listens in a network of its own, so its listening
+    // socket is read there; that the file it bound in its runtime directory
+    // is the session's is said by both names of the one file, the device
+    // and inode its own mount namespace and the machine's give.
+    let pipewire = &units[0];
+    let main = desktop.as_root(&format!("systemctl show -p MainPID --value {pipewire}"));
+    let main = main.trim();
+    // Its own runtime directory, named without the instance's `@`.
+    let instance = pipewire.trim_end_matches(".service").replacen('@', "-", 1);
+    let listening = desktop.as_root(&format!(
+        "nsenter -t {main} -n ss -xlpn\n\
+         echo \"bound: $(stat -L -c '%d:%i' /proc/{main}/root/run/{instance}/runtime/pipewire-0)\"\n\
+         echo \"session's: $(stat -c '%d:%i' /run/user/{person}/pipewire-0)\"\n\
+         cd /run/user/{person} && stat -c '%n %F %U' pipewire-0 pipewire-0.lock"
+    ));
+    println!("{MEASURED} the session's socket\n{listening}");
+    let named = |prefix: &str| {
+        listening
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .map(str::to_owned)
+    };
+    assert!(
+        listening.lines().any(|line| line
+            .contains(&format!("/run/{instance}/runtime/pipewire-0 "))
+            && line.contains(&format!("pid={main},")))
+            && named("bound: ").is_some_and(|bound| bound.contains(':'))
+            && named("bound: ") == named("session's: ")
+            && listening.contains("pipewire-0 socket ada")
+            && listening.contains("pipewire-0.lock regular empty file ada"),
+        "the session's socket is not {pipewire}'s:\n{listening}"
     );
-    println!("{MEASURED} locks\n{locks}");
-    for lock in ["pipewire-0.lock", "pipewire-0-manager.lock"] {
-        assert!(
-            locks
-                .lines()
-                .any(|line| line == format!("{lock} regular empty file")),
-            "{lock}: {locks}"
-        );
-    }
 
     let journal = the_sound_services_journal(desktop);
     println!("{MEASURED} journal\n{journal}");
-    // Read at all: the person's manager says it started each.
-    for unit in SOUND_UNITS {
+    // Read at all: the system's manager says it started each.
+    for unit in &units {
         assert!(
             journal.contains(&format!("Started {unit}")),
             "the journal of {unit} was not read:\n{journal}"
@@ -1042,47 +1288,308 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
     );
 }
 
-/// PipeWire killed by `SIGKILL` under the person's session: started again
-/// -- by its unit's `Restart=on-failure`, or by its socket at the next
-/// client -- a new process, with its session manager, and the tone plays
-/// through the card again.
+/// PipeWire and WirePlumber, each killed by `SIGKILL` while a player of
+/// the person's plays the tone through the card: the player goes on --
+/// it plays the tone to its end, unasked -- or ends and says why; it
+/// neither hangs to its bound nor ends silent. The killed service is
+/// started again by its unit's `Restart=always`, a new process, the
+/// clients bound to PipeWire started again with it, all three serving,
+/// and the tone plays through the card again (the coordinator, 2026-12-27:
+/// the crash case proven on a machine). The kill is the person's own: the
+/// service runs as her, as a crash of its own would end it.
 pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
-    let process = "systemctl --user show -p MainPID --value pipewire.service";
-    let before = desktop.as_ada(process);
-    desktop.as_ada("systemctl --user kill -s KILL pipewire.service");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): PipeWire killed and two seconds let pass before the card is asked for again; the event it should wait on instead: the unit's restart as ada's service manager says it, the JobRemoved signal on her session bus"
-    )]
-    std::thread::sleep(Duration::from_secs(2));
-    the_card_is_the_default(desktop);
-    let after = desktop.as_ada(process);
-    println!(
-        "{MEASURED} after the kill: {} became {}\n{}",
-        before.trim(),
-        after.trim(),
-        desktop.as_ada(
-            "systemctl --user show pipewire.service wireplumber.service \
-             -p Id -p NRestarts -p ActiveState"
-        )
+    let units = ada_s_sound_units(desktop);
+    let tenths = Timeout::Answer.duration().as_millis() / 100;
+    for unit in [&units[0], &units[1]] {
+        let process = format!("systemctl show -p MainPID --value {unit}");
+        let before = desktop.as_root(&process);
+        the_idle_graph_suspends(desktop);
+        let from = desktop.machine.said().len();
+        let played = desktop.as_ada(&format!(
+            "started=$(date +%s%N)\n\
+             timeout {} pw-play {TONE_FILE} > player.log 2>&1 & playing=$!\n\
+             {}\n\
+             grep -q 'state: RUNNING' {PLAYBACK} && echo 'was playing'\n\
+             main=$({process})\n\
+             test \"$main\" -gt 0 && kill -KILL \"$main\" && echo \"killed $main\"\n\
+             wait $playing; echo \"player exited $? after $(( ($(date +%s%N) - started) / 1000000 )) ms\"\n\
+             cat player.log",
+            bounded(),
+            until_running(PLAYBACK, tenths),
+        ));
+        println!("{MEASURED} {unit} killed under a player\n{played}");
+        let (exited, after) = played
+            .lines()
+            .find_map(|line| line.strip_prefix("player exited "))
+            .and_then(|rest| rest.split_once(" after "))
+            .unwrap_or_else(|| panic!("the player's end was not read:\n{played}"));
+        let lasted: u64 = after
+            .trim_end_matches(" ms")
+            .parse()
+            .unwrap_or_else(|_| panic!("the player's time was not read:\n{played}"));
+        let said = played
+            .lines()
+            .skip_while(|line| !line.starts_with("player exited "))
+            .skip(1)
+            .any(|line| !line.trim().is_empty());
+        // Went on: the whole tone played; said so: it ended before the
+        // bound and said why.
+        let went_on = exited == "0" && lasted >= u64::from(SECONDS) * 1000;
+        let said_so = exited != "124" && said;
+        assert!(
+            played.lines().any(|line| line == "was playing")
+                && played.lines().any(|line| line.starts_with("killed "))
+                && (went_on || said_so),
+            "the player neither went on nor said why it ended, when {unit} was killed:\n{played}"
+        );
+        // The system's manager's word of the unit started again -- its
+        // `Restart=always` -- which the journal carries to the console:
+        // waited for as QEMU writes the serial line.
+        let started = format!("Started {unit}");
+        let _ = desktop.machine.waiting_for(
+            &format!("{started:?} after the kill: the system's manager started {unit} again"),
+            Timeout::Start.duration(),
+            |said| {
+                said.get(said.floor_char_boundary(from)..)
+                    .is_some_and(|since| since.contains(&started))
+            },
+        );
+        the_card_is_the_default(desktop);
+        let after = desktop.as_root(&process);
+        let shown = desktop.as_root(&format!(
+            "systemctl show {} -p Id -p NRestarts -p ActiveState -p MainPID",
+            units.join(" ")
+        ));
+        println!(
+            "{MEASURED} {unit} after the kill: {} became {}\n{shown}",
+            before.trim(),
+            after.trim(),
+        );
+        assert!(
+            after.trim() != before.trim() && after.trim() != "0",
+            "{unit} was not started again: {before} then {after}"
+        );
+        assert_eq!(
+            shown
+                .lines()
+                .filter(|line| *line == "ActiveState=active")
+                .count(),
+            units.len(),
+            "not every sound unit serves after {unit} was killed:\n{shown}"
+        );
+        a_tone_plays_through_the_card(desktop);
+    }
+}
+
+/// PipeWire ended by the person herself with `SIGTERM` -- `pkill
+/// pipewire`, the usual first remedy for broken sound -- which PipeWire
+/// answers by exiting cleanly: its unit starts it again all the same, a
+/// new process, its clients bound to it stopped and started with it, all
+/// three serving, and the tone plays through the card again. A clean exit
+/// is no failure, and nothing else would start it: no socket unit is left
+/// to start it at the next client, and the person may not restart a unit
+/// of the system's (`Restart=always`; review of 01-sessionunits, round 2,
+/// finding 1). The manager's own lines of the unit since the signal are
+/// said beside the verdict: that it ended successfully, and that it was
+/// scheduled to start again.
+pub(crate) fn a_sound_server_its_person_ended_comes_back(desktop: &Desktop) {
+    let units = ada_s_sound_units(desktop);
+    let server = &units[0];
+    let tenths = Timeout::Answer.duration().as_millis() / 100;
+    let process = format!("systemctl show -p MainPID --value {server}");
+    let before = desktop.as_root(&process);
+    let since = desktop.as_root("date +%s");
+    let ended = desktop.as_ada(&format!(
+        "main=$({process})\n\
+         test \"$main\" -gt 0 && kill -TERM \"$main\" && echo \"ended $main\""
+    ));
+    let back = desktop.as_root(&format!(
+        "for _ in $(seq {tenths}); do now=$({process}); \
+         test \"$now\" -gt 0 && test \"$now\" != {main} \
+         && test \"$(systemctl is-active {listed} | grep -cx active)\" = {count} \
+         && echo \"started again as $now\" && break; sleep 0.1; done\n\
+         systemctl show {listed} -p Id -p ActiveState -p NRestarts -p MainPID\n\
+         echo journal; journalctl -b -o cat -u {server} --since @{since}",
+        main = before.trim(),
+        listed = units.join(" "),
+        count = units.len(),
+        since = since.trim(),
+    ));
+    println!("{MEASURED} {server} ended by its person with SIGTERM\n{ended}\n{back}");
+    assert_eq!(
+        back.lines()
+            .filter(|line| *line == "ActiveState=active")
+            .count(),
+        units.len(),
+        "not every sound unit serves after its person ended {server}:\n{back}"
     );
     assert!(
-        after.trim() != before.trim() && after.trim() != "0",
-        "PipeWire was not started again: {before} then {after}"
+        ended.lines().any(|line| line.starts_with("ended "))
+            && back
+                .lines()
+                .any(|line| line.starts_with("started again as ")),
+        "{server} was not ended by its person and started again:\n{ended}\n{back}"
     );
+    let journal: Vec<&str> = back.lines().skip_while(|line| *line != "journal").collect();
+    assert!(
+        journal
+            .iter()
+            .any(|line| line.contains("Deactivated successfully"))
+            && journal
+                .iter()
+                .any(|line| line.contains("Scheduled restart job")),
+        "{server}'s clean exit and its restart are not in its journal:\n{back}"
+    );
+    the_card_is_the_default(desktop);
     a_tone_plays_through_the_card(desktop);
 }
 
-/// The decoders R22.18 never lets play ranked NONE in the environment the
-/// person's service manager hands every app of her session, so that no
-/// player of hers autoplugs one: as the manager holds it, not only as the
-/// image's file says.
-pub(crate) fn no_player_autoplugs_the_refused_decoders(desktop: &Desktop) {
-    let said = desktop.as_ada("systemctl --user show-environment");
-    let ranks = said
+/// Her shared memory outlives a crash of her sound server while the sound
+/// services are her only units of the session: her session's unit and its
+/// session manager stopped, her login held open beside them. A file of hers
+/// is made in the machine's own `/dev/shm` -- in the service manager's mount
+/// namespace, as a program of hers would make it: her logins over SSH see
+/// `sshd`'s own, which the baseline gives every service
+/// (`TemporaryFileSystem=`). PipeWire is then killed by SIGKILL and started
+/// again as a new process, its clients stopped and started with it, each
+/// through `service_enter_dead`. The file is still there afterwards: every
+/// unit with `RemoveIPC=yes` -- each of hers has it -- marks her user, and
+/// systemd removes the user's IPC once no unit refers to it any more
+/// (`manager_unref_uid`), which her own manager, `user@<uid>.service`, a
+/// unit run as her for as long as she is logged in, never lets happen
+/// (review of 01-sessionunits, finding 2, measured not to hold). systemd's
+/// and logind's own lines of what they removed are said beside the
+/// verdict, read at the debug level.
+pub(crate) fn her_shared_memory_outlives_a_crashed_sound_server(desktop: &Desktop) {
+    let units = ada_s_sound_units(desktop);
+    let server = &units[0];
+    let tenths = Timeout::Answer.duration().as_millis() / 100;
+    let kept = "/dev/shm/atomos-ipc-kept";
+    let stopped = desktop.as_root(&format!(
+        "systemd-analyze log-level debug; systemctl service-log-level systemd-logind debug\n\
+         systemctl stop {session}.service {manager}.service\n\
+         systemctl show {} -p Id -p ActiveState",
+        units.join(" "),
+        session = atomos_modules::desktop::SESSION,
+        manager = atomos_modules::desktop::SESSION_MANAGER,
+    ));
+    assert_eq!(
+        stopped
+            .lines()
+            .filter(|line| *line == "ActiveState=active")
+            .count(),
+        units.len(),
+        "the sound units did not outlive her session's unit while her login held:\n{stopped}"
+    );
+    let crashed = desktop.as_root(&format!(
+        "started=$(date +%s)\n\
+         nsenter -t 1 -m -S \"$(id -u ada)\" -G \"$(id -g ada)\" touch {kept}\n\
+         nsenter -t 1 -m stat -c 'made: %U %n' {kept}\n\
+         main=$(systemctl show -p MainPID --value {server})\n\
+         test \"$main\" -gt 0 && kill -KILL \"$main\" && echo \"killed $main\"\n\
+         for _ in $(seq {tenths}); do now=$(systemctl show -p MainPID --value {server}); \
+         test \"$now\" -gt 0 && test \"$now\" != \"$main\" \
+         && test \"$(systemctl show -p ActiveState --value {server})\" = active \
+         && echo \"started again as $now\" && break; sleep 0.1; done\n\
+         nsenter -t 1 -m test -e {kept} && echo kept || echo gone\n\
+         systemctl show {} -p Id -p ActiveState -p NRestarts\n\
+         systemd-analyze log-level info; systemctl service-log-level systemd-logind info\n\
+         echo journal; journalctl -b -o short-monotonic --since \"@$started\" _PID=1 + \
+         _COMM=systemd-logind | grep -i -e ipc -e referenced | tail -n 30\n\
+         echo sessions; loginctl list-sessions --no-legend\n\
+         echo marked; for unit in $(systemctl list-units --type=service --all --plain \
+         --no-legend | cut -d' ' -f1); do echo \"$unit $(systemctl show -p User -p RemoveIPC \
+         \"$unit\" | tr '\\n' ' ')\"; done | grep 'User=ada' || true",
+        units.join(" "),
+    ));
+    println!("{MEASURED} her shared memory through {server}'s crash\n{crashed}");
+    assert!(
+        crashed.lines().any(|line| line.starts_with("made: ada "))
+            && crashed.lines().any(|line| line.starts_with("killed "))
+            && crashed
+                .lines()
+                .any(|line| line.starts_with("started again as ")),
+        "her file was not made, or {server} was not killed and started again:\n{crashed}"
+    );
+    assert!(
+        crashed.lines().any(|line| line == "kept"),
+        "her shared memory was removed when {server} crashed:\n{crashed}"
+    );
+}
+
+/// The session's unit stopped, and the login that held ada's session
+/// open beside it ended, its program hung up with its terminal: her
+/// runtime directory's unit stopped within a minute -- what a program's
+/// stop takes, past logind's ten seconds before it stops a person's own
+/// manager once her last session has ended (`UserStopDelaySec=`,
+/// logind's default) --, and then no process of hers is left, the sound
+/// stack's units among them, whose `BindsTo=` on that unit ends them (the
+/// coordinator, 2026-12-27: the ending proven on a machine). The last step
+/// of the session's test: the desktop is gone after it.
+pub(crate) fn the_person_s_processes_end_with_her_session(desktop: &mut Desktop) {
+    let units = ada_s_sound_units(desktop);
+    let person = desktop.as_root("id -u ada");
+    let person = person.trim().to_owned();
+    let tenths = Timeout::Start.duration().as_millis() / 100;
+    let runtime = format!("user-runtime-dir@{person}.service");
+    // Asked every tenth of a second, as the card's stream is
+    // ([`until_running`]).
+    let script = format!(
+        "started=$(date +%s%N)\n\
+         systemctl stop {session}.service\n\
+         echo sessions; loginctl list-sessions --no-legend\n\
+         for _ in $(seq {tenths}); do \
+         test \"$(systemctl show -p ActiveState --value {runtime})\" = inactive \
+         && echo 'runtime stopped' && break; sleep 0.1; done\n\
+         echo \"ended after $(( ($(date +%s%N) - started) / 1000000 )) ms\"\n\
+         echo left; ps -o pid=,user=,comm= -u {person} || true\n\
+         systemctl show {} -p Id -p ActiveState",
+        units.join(" "),
+        session = atomos_modules::desktop::SESSION,
+    );
+    desktop.ended_her_held_login();
+    let ended = desktop.as_root(&script);
+    println!("{MEASURED} the session's unit stopped\n{ended}");
+    let left: Vec<&str> = ended
         .lines()
-        .find_map(|line| line.strip_prefix("GST_PLUGIN_FEATURE_RANK="))
-        .unwrap_or_else(|| panic!("no rank in the manager's environment:\n{said}"));
+        .skip_while(|line| *line != "left")
+        .skip(1)
+        .take_while(|line| !line.starts_with("Id="))
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert!(
+        ended.lines().any(|line| line == "runtime stopped") && left.is_empty(),
+        "processes of ada's outlived her session:\n{ended}"
+    );
+    assert_eq!(
+        ended
+            .lines()
+            .filter(|line| *line == "ActiveState=inactive")
+            .count(),
+        units.len(),
+        "a sound unit outlived her session:\n{ended}"
+    );
+}
+
+/// The decoders R22.18 never lets play ranked NONE in the environment
+/// every app of her session is started with -- the session's one list, as
+/// each app's unit says it to its manager -- so that no player of hers
+/// autoplugs one: as the manager holds it, not only as the image's file
+/// says.
+pub(crate) fn no_player_autoplugs_the_refused_decoders(desktop: &Desktop) {
+    let app = atomos_programs::desktop()
+        .into_iter()
+        .find(|program| program.role == atomos_programs::Role::App)
+        .and_then(|program| program.identifier)
+        .expect("an app of the kit");
+    let said = desktop.as_ada(&format!(
+        "systemctl --user show -p Environment {}",
+        atomos_peer::unit::app_unit(app.word())
+    ));
+    let ranks = said
+        .split([' ', '\n'])
+        .find_map(|word| word.strip_prefix("GST_PLUGIN_FEATURE_RANK="))
+        .unwrap_or_else(|| panic!("no rank in the app's environment:\n{said}"));
     println!("{MEASURED} the session's GStreamer ranks: {ranks}");
     for element in NEVER_PLAYED_BY {
         assert!(
@@ -1168,19 +1675,14 @@ pub(crate) fn the_sound_stack_s_account(desktop: &Desktop, log: &str) -> String 
     )
 }
 
-/// What the sound services and the person's manager about them wrote to
+/// What the sound services and the system's manager about them wrote to
 /// the journal since the boot, read by root.
 pub(crate) fn the_sound_services_journal(desktop: &Desktop) -> String {
     desktop.as_root(&format!(
-        "uid=$(id -u ada); journalctl -b -q --no-pager {}",
-        SOUND_UNITS
+        "journalctl -b -q --no-pager {}",
+        ada_s_sound_units(desktop)
             .iter()
-            .flat_map(|unit| {
-                [
-                    format!("_UID=$uid _SYSTEMD_USER_UNIT={unit}"),
-                    format!("_UID=$uid USER_UNIT={unit}"),
-                ]
-            })
+            .flat_map(|unit| [format!("_SYSTEMD_UNIT={unit}"), format!("UNIT={unit}")])
             .collect::<Vec<_>>()
             .join(" + ")
     ))

@@ -184,6 +184,9 @@ atomos-packet = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# The one writer of a person's units' names (D-20261223-0822): the sound
+# stack's instances the claims name, as the media module writes them.
+atomos-peer = { workspace = true }
 # A PPPoE session's frame and the PPP packet in it, read as far as a
 # capture kept them by the one codec of PPPoE and PPP (decision 0145): a
 # leaf.

@@ -14,57 +14,49 @@
 //!   frames (R22.47).
 //!   It is granted priority 1 at most ([`COMPOSITOR_PRIORITY`], R22.47):
 //!   a frame waits on no sound.
-//! - **The sound server** of the person in front: a process of
-//!   `pipewire.service` or of `pipewire-pulse.service` -- PipeWire, and
-//!   its server of PulseAudio's protocol, whose data threads carry the
-//!   sound of every PulseAudio program -- in `session.slice` of the
-//!   person's own service manager, while a session of theirs, whichever,
-//!   is in front of the machine: in the foreground of a seat, opened at
-//!   the machine ([`Rule::ActiveLocalUser`]). A text console's counts as
-//!   the desktop's: it is the same person at the same machine, and a sound
-//!   server that asked while they were at the console would run without
-//!   its priority once they return (decision 0253, as the coordinator ruled
-//!   on 2026-12-28). Its data threads move the sound (M22.150), at up to
+//! - **The sound server** of the person in front: a process of PipeWire's
+//!   unit or of its server of PulseAudio's protocol -- PipeWire, and the
+//!   server whose data threads carry the sound of every PulseAudio program
+//!   -- each the person's instance of its session service, a unit of the
+//!   system's manager run as the person directly in the person's session
+//!   slice (`pipewire@<uid>.service`, `pipewire-pulse@<uid>.service` in
+//!   `user-<uid>-session.slice`, the media module's), while a session of
+//!   theirs, whichever, is in front of the machine: in the foreground of a
+//!   seat, opened at the machine ([`Rule::ActiveLocalUser`]). A text
+//!   console's counts as the desktop's: it is the same person at the same
+//!   machine, and a sound server that asked while they were at the console
+//!   would run without its priority once they return (decision 0253, as the
+//!   coordinator ruled on 2026-12-28). Its data threads move the sound
+//!   (M22.150), at up to
 //!   [`crate::grant::MOST_PRIORITY`]. WirePlumber, which asks as well,
 //!   decides where sound goes and moves none: it is refused.
 //!
 //! A login over SSH is at no seat, and neither its processes nor its
 //! person's sound server, if that person is at no screen, are granted. The
-//! sound server's unit is a hurdle within its person's processes, not a
-//! boundary (atomos-peer, "What it holds"): any process of the person may
-//! move itself into its group, and pass as it. What it gains is what the
-//! person's sound server is given, bounded alike; the boundary is the
-//! person at the screen.
+//! sound server's group is root's, in a slice of root's: no process of the
+//! person's can join it (cgroups(7): moving a process takes write access
+//! to the target's `cgroup.procs`), so a process that passes as the sound
+//! server is one the system's manager started as it.
 
 use std::os::fd::AsFd;
 
-use atomos_peer::{Refusal as Judged, Roots, Rule, SessionKind, UserUnit};
+use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE};
+use atomos_peer::{DESKTOP_SESSION, Refusal as Judged, Roots, Rule, SessionUnit};
 
-/// The desktop's sessions, as the desktop module's session unit opens them
-/// (its PAM service) and the login daemon judges them.
-pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
-};
+/// The sound server: the person's instance of PipeWire's session service
+/// in the person's session slice, by the one name of it the media module
+/// writes its unit by ([`PIPEWIRE`]).
+pub const SOUND_SERVER: SessionUnit<'static> = SessionUnit::Person(PIPEWIRE);
 
-/// The sound server, PipeWire's own unit as Debian installs it.
-pub const SOUND_SERVER: UserUnit<'static> = UserUnit {
-    slice: "session.slice",
-    name: "pipewire.service",
-};
-
-/// PipeWire's server of PulseAudio's protocol, its unit as Debian installs
-/// it.
-pub const PULSE_SERVER: UserUnit<'static> = UserUnit {
-    slice: "session.slice",
-    name: "pipewire-pulse.service",
-};
+/// PipeWire's server of PulseAudio's protocol: the person's instance of
+/// its session service in the person's session slice ([`PIPEWIRE_PULSE`]).
+pub const PULSE_SERVER: SessionUnit<'static> = SessionUnit::Person(PIPEWIRE_PULSE);
 
 /// The sound server's units, PipeWire's and its server of PulseAudio's
 /// protocol.
 pub const SOUND_SERVERS: [Rule<'static>; 2] = [
-    Rule::PersonUnit(SOUND_SERVER),
-    Rule::PersonUnit(PULSE_SERVER),
+    Rule::SessionUnit(SOUND_SERVER),
+    Rule::SessionUnit(PULSE_SERVER),
 ];
 
 /// The process of the person in front of the machine: the one rule of

@@ -15,6 +15,7 @@
 //! - **The codecs under patent pools** -- GStreamer's "bad", "ugly" and
 //!   libav sets -- with the project's consent alone ([`crate::proprietary`]).
 
+use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
 use atomos_yaml::Spanned;
 
 use crate::error::Location;
@@ -116,26 +117,70 @@ pub fn consented_codecs(config: &Config) -> bool {
     framework(config) && crate::proprietary::parts(config).codecs
 }
 
-/// The sound stack's services, each a unit of the person's own service
-/// manager as PipeWire's packages ship them: the server, its session
-/// manager, and its PulseAudio server.
-pub const SOUND_UNITS: [&str; 3] = [
-    "pipewire.service",
-    "wireplumber.service",
-    "pipewire-pulse.service",
-];
+/// The sound stack's session services, as upstream names them: the
+/// server, its session manager, and its PulseAudio server. Each runs for a
+/// person as the person's instance of it, `<name>@<uid>.service`, a unit of
+/// the system's service manager in the person's session slice
+/// (D-20261223-0822; the media module's `sound_units`): a name each a
+/// person's instance can be named of for every user, which the build
+/// checks as it makes each constant ([`SessionService::named`]), the
+/// realtime grant's caller judging by the same constants.
+pub const SOUND_UNITS: [SessionService; 3] = [PIPEWIRE, WIREPLUMBER, PIPEWIRE_PULSE];
 
-/// The socket units that start two of [`SOUND_UNITS`], PipeWire and its
-/// PulseAudio server, by the services' own names: each held to the people's
-/// accounts as its service is.
-pub const SOUND_SOCKETS: [&str; 2] = ["pipewire.socket", "pipewire-pulse.socket"];
+/// The units of the sound stack for user `uid`: the person's instance of
+/// each of [`SOUND_UNITS`], `<name>@<uid>.service`, by the one writer of
+/// a person's instance's name, as the media module writes them.
+#[must_use]
+pub fn sound_units(uid: u32) -> Vec<String> {
+    SOUND_UNITS
+        .iter()
+        .map(|service| service.instance(uid))
+        .collect()
+}
 
-/// The ceiling for each of [`SOUND_UNITS`] confined, in tenths, as
-/// `systemd-analyze security --offline=true --user` scores it: Debian's
-/// units score 6.9 to 7.6; confined, 1.5 to 2.0 (measurement 0157).
-/// 2.5 leaves the room a systemd update moving a weight needs, and is far
-/// under Debian's own, so a drop-in that did not apply fails.
-pub const SOUND_EXPOSURE: u32 = 25;
+/// The runtime directory of user `uid`'s instance of `service`, below
+/// `/run`: named without the instance's `@`, which the person's bus's
+/// address below it would have to escape -- `pipewire-1000` -- and the
+/// person's own runtime directory bound in below it, at `runtime`.
+#[must_use]
+pub fn own_runtime(service: SessionService, uid: u32) -> String {
+    service.instance_stem(uid).replacen('@', "-", 1)
+}
+
+/// Where the sockets of the person's own service manager lie as user
+/// `uid`'s instance of `service` would see them, below the person's
+/// runtime directory bound in ([`own_runtime`]): hidden from it, as the
+/// hardening of the person's manager's units hid them before -- a sound
+/// service has no business with that manager, which would start a
+/// program of the person's unconfined.
+#[must_use]
+pub fn hidden_manager(service: SessionService, uid: u32) -> String {
+    format!("/run/{}/runtime/systemd", own_runtime(service, uid))
+}
+
+/// The PulseAudio server of user `uid`, `pipewire-pulse@<uid>.service`,
+/// whose socket the apps' sound libraries look for once, as they start:
+/// what a session whose apps play starts after.
+#[must_use]
+pub fn pulse_server(uid: u32) -> String {
+    PIPEWIRE_PULSE.instance(uid)
+}
+
+/// The persons the sound stack runs for on a machine of `config` that
+/// carries it ([`sound`]): every account it declares that is no
+/// service's, with its user ID -- its entry's own ([`crate::accounts::id`]).
+#[must_use]
+pub fn sound_persons(config: &Config) -> Vec<(String, u32)> {
+    if sound(config).is_none() {
+        return Vec::new();
+    }
+    config
+        .users
+        .iter()
+        .filter(|user| !user.service.value)
+        .map(|user| (user.name.value.clone(), crate::accounts::id(user)))
+        .collect()
+}
 
 /// PipeWire's drop-in of the media stack: the graph's clock
 /// ([`GRAPH_RATE`], [`ALLOWED_RATES`], [`DEFAULT_QUANTUM`]), merged into

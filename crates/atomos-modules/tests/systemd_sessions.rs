@@ -813,9 +813,11 @@ fn a_program_that_does_not_see_the_person_s_runtime_is_bound_its_places_alone() 
 
 /// Requirement: a program of a person's session is said one way only: as
 /// the person, below one runtime directory of its own, told what it sees
-/// by the writer alone. Technique: equivalence partitioning of the ways it
-/// could be written otherwise. Oracle: the refusal names the service and
-/// what it is to be.
+/// by the writer alone, the bus's address below its runtime directory
+/// whole. Technique: equivalence partitioning of the ways it could be
+/// written otherwise. Oracle: the refusal names the service and what it is
+/// to be; the D-Bus Specification's "Server Addresses" for the bytes an
+/// address carries unescaped.
 #[test]
 fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() {
     // In its layer's slice, since a slice of the account's is refused for a
@@ -830,6 +832,14 @@ fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() 
     let mut set = of_the_person_s_session();
     set.environment
         .insert(variable("XDG_CONFIG_HOME"), "/x".to_owned());
+    // An instance's name, whose `@` the person's bus's address below it
+    // would have to escape.
+    let mut escaped = of_the_person_s_session();
+    escaped.directories.runtime = vec!["thing@1000".to_owned()];
+    // A backslash, which the address escapes as well: the boundary of the
+    // bytes it carries unescaped.
+    let mut backslash = of_the_person_s_session();
+    backslash.directories.runtime = vec!["thing\\1000".to_owned()];
     for (service, said) in [
         (
             dynamic,
@@ -846,6 +856,16 @@ fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() 
         (
             set,
             "thing sets XDG_CONFIG_HOME, which it is told as it sees a person's own: said once",
+        ),
+        (
+            escaped,
+            "thing sees a person's own below its runtime directory thing@1000, whose name a \
+             D-Bus address must escape: name it of letters, digits and `-_/.*` alone",
+        ),
+        (
+            backslash,
+            "thing sees a person's own below its runtime directory thing\\1000, whose name a \
+             D-Bus address must escape: name it of letters, digits and `-_/.*` alone",
         ),
     ] {
         let error = systemd::install(

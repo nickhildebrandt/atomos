@@ -49,9 +49,10 @@
 //!   compositor serves -- the compositor, its session's display server,
 //!   starts the session's target on the session bus, which binds
 //!   `graphical-session.target`, as its end stops the graphical session
-//!   (roadmap M0.203) -- with the compositor's socket ([`SOCKET`]) and the
-//!   kit's settings schemas in the
-//!   service manager's environment ([`ENVIRONMENT`]); and each app's file
+//!   (roadmap M0.203) -- each told the session's environment by its unit,
+//!   the compositor's socket ([`SOCKET`]) and the kit's settings schemas
+//!   among it, from the one list every unit of the session is written with
+//!   ([`session_environment`]); and each app's file
 //!   of the session bus ([`bus_file`]), by which the bus starts the app's
 //!   unit for a launcher -- Files, and the dock and the shell when they come
 //!   -- that asks it to show itself or open files by D-Bus activation
@@ -109,7 +110,7 @@
 //!   OpenSSL, which it links.
 //! - **The apps' inhibitions and the session's end** (decision 0209,
 //!   roadmap M22.94): atomos's own session manager, a unit of the system
-//!   manager run as the person in their account's slice, holding
+//!   manager run as the person in their session slice, holding
 //!   `org.gnome.SessionManager` on their bus before the session starts
 //!   ([`SESSION_MANAGER`]).
 //! - **The person's search of their files' names** (decision 0205, roadmap
@@ -210,7 +211,7 @@ use atomos_program_manifest::{
     Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
     PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
     SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen,
-    Session, Slice, User, WAYLAND_DISPLAY,
+    Session, SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -247,11 +248,10 @@ pub const DRAWING: &str = atomos_config::accounts::DRAWING.name;
 /// software -- nothing else.
 pub const DRAWING_FILE: &str = "/run/atomos-drawing/drawing.env";
 
-/// The PAM service the session is opened through, and its file.
-const PAM: &str = "atomos-desktop";
-
-/// Where it is.
-const PAM_FILE: &str = "/etc/pam.d/atomos-desktop";
+/// The PAM service the session is opened through, named as the desktop's
+/// session is known by every service that judges its caller, and its file
+/// in `/etc/pam.d`.
+const PAM: &str = atomos_peer::DESKTOP_SESSION.service;
 
 /// The console the session is on.
 const CONSOLE: u8 = 1;
@@ -326,10 +326,6 @@ const GREETER_STARTS: Starts = Starts::AtMost {
     starts: 3,
     seconds: 60,
 };
-
-/// The person's service manager's environment, from the image: what every
-/// app started in it reads.
-pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 
 /// The name of the person's session's target, which binds
 /// `graphical-session.target` -- and so starts the session's
@@ -676,7 +672,7 @@ impl Legacy for Desktop {
         // JSON, which takes no comment at all.
         systemfile::install_value(build.image, &crate::browser::policy())?;
         for unit in units(&programs) {
-            person::install(build.image, person, &unit)?;
+            person::install(build.image, person, &unit, &session_environment())?;
         }
         consoles_laid(build.image)
     }
@@ -1043,16 +1039,9 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
             because: "what a page opens in on the desktop session (desktop)".to_owned(),
         },
         SystemFile {
-            path: PAM_FILE.to_owned(),
+            path: format!("/etc/pam.d/{PAM}"),
             contents: pam(),
             because: "the desktop's session, opened at boot for its person (desktop.users)"
-                .to_owned(),
-        },
-        SystemFile {
-            path: ENVIRONMENT.to_owned(),
-            contents: environment(),
-            because: "what the desktop's apps find the compositor and their settings by \
-                      (desktop)"
                 .to_owned(),
         },
     ];
@@ -1480,7 +1469,7 @@ pub fn secrets_bus_file() -> String {
 /// The Secret Service's unit and its bus file laid into the image: a unit
 /// of `person`'s service manager.
 fn secrets_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    person::install(build.image, person, &secrets_unit())?;
+    person::install(build.image, person, &secrets_unit(), &session_environment())?;
     systemfile::install(
         build.image,
         &SystemFile {
@@ -1497,7 +1486,7 @@ fn secrets_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
 /// manager.
 fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
     systemd::install(build.image, ID, &broker())?;
-    person::install(build.image, person, &alarms_unit())?;
+    person::install(build.image, person, &alarms_unit(), &session_environment())?;
     for (path, contents, because) in [
         (
             ALARMS_BUS_FILE,
@@ -1645,7 +1634,7 @@ fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         &Account::service(&atomos_config::accounts::SEARCH_FEED),
     )?;
     systemd::install(build.image, ID, &search_feed())?;
-    person::install(build.image, person, &search_unit())?;
+    person::install(build.image, person, &search_unit(), &session_environment())?;
     for (path, contents, because) in [
         (
             SEARCH_BUS_FILE,
@@ -1682,14 +1671,17 @@ fn pam() -> String {
         .to_owned()
 }
 
-/// The person's service manager's environment: the compositor's socket,
-/// by its path, and the kit's settings schemas beside Debian's.
-fn environment() -> String {
-    format!(
-        "WAYLAND_DISPLAY={SOCKET}\n\
-         XDG_SESSION_TYPE=wayland\n\
-         GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
-    )
+/// What every program of the session is told of it: the compositor's
+/// socket, by its path, the kit's settings schemas beside Debian's, and the
+/// decoders no player may autoplug (R22.18) -- the one list every unit of
+/// the session is written with.
+#[must_use]
+pub fn session_environment() -> SessionEnvironment {
+    SessionEnvironment {
+        display: SOCKET.to_owned(),
+        schemas: SCHEMAS.to_owned(),
+        decoder_ranks: crate::media::decoder_ranks(),
+    }
 }
 
 /// The apps of `programs`, in the table's order: each a unit the bus starts
@@ -1799,7 +1791,9 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
     program.restart = Restart::Recovering(SHELL_RECOVERY);
-    program.environment = [(WAYLAND_DISPLAY, SOCKET.to_owned())].into_iter().collect();
+    // Told the session's environment, as every unit of the session is: the
+    // compositor's socket among it.
+    program.environment = session_environment().variables().into_iter().collect();
     program.limits.unswapped = true;
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
@@ -1847,14 +1841,7 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     program.directories.alone.runtime = true;
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
-    program.environment = [
-        (WAYLAND_DISPLAY, SOCKET),
-        (SESSION_TYPE, "wayland"),
-        (SCHEMA_DIRECTORY, SCHEMAS),
-    ]
-    .into_iter()
-    .map(|(variable, value)| (variable, value.to_owned()))
-    .collect();
+    program.environment = session_environment().variables().into_iter().collect();
     // How it draws, as the machine draws: the file as it stands at each of
     // its starts -- one alone after it ended by itself among them -- which
     // the drawing unit wrote before the compositor started.
@@ -1999,8 +1986,9 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // (`atomos_program_manifest::MESA_ENVIRONMENT`).
     program.environment = [
         // A person's session on the seat, which logind starts the person's
-        // own service manager beside.
-        (SESSION_CLASS, "user"),
+        // own service manager beside: of the class every service that
+        // judges a desktop's caller reads it by.
+        (SESSION_CLASS, atomos_peer::DESKTOP_SESSION.class),
         (SESSION_TYPE, "wayland"),
         (SESSION_DESKTOP, "atomos"),
         // glibc's own first threshold for serving an allocation by mmap(2),
@@ -2061,6 +2049,11 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         .iter()
         .map(|part| format!("{}.service", part.program.name))
         .collect();
+    // The person's PulseAudio server started before the compositor, which
+    // starts every app only once it serves.
+    if let Some(uid) = uid {
+        crate::media::after_the_sound_server(&mut service, uid);
+    }
     service
 }
 
@@ -2270,7 +2263,7 @@ fn drawing_unit() -> Service {
 
 /// The session manager's unit, for `person` of user `uid` where it is
 /// known (decision 0209, roadmap M22.94): a unit of the system manager that
-/// runs as the person in their account's slice, as the owner decided a
+/// runs as the person in their session slice, as the owner decided a
 /// person's session's programs run (2026-12-23, 07:20 and 08:22), bound to
 /// their runtime directory and shown their session bus alone of it.
 ///
@@ -2296,11 +2289,16 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
         .directories
         .runtime
         .push(SESSION_MANAGER_RUNTIME.to_owned());
-    program.environment = [(SESSION_BUS, format!("unix:path={SESSION_MANAGER_BUS}"))]
-        .into_iter()
-        .collect();
+    // Told the session's environment, as every unit of the session is,
+    // and its bus.
+    program.environment = session_environment().variables().into_iter().collect();
+    program
+        .environment
+        .insert(SESSION_BUS, format!("unix:path={SESSION_MANAGER_BUS}"));
     if let Some(uid) = uid {
-        program.slice = Slice::Account(uid);
+        // A program of the person's session, in the person's session slice
+        // with the shell's parts (D-20261223-0720-3, D-20261223-0822).
+        program.slice = Slice::Session(uid);
         program.person_bus = Some(PersonBus {
             uid,
             at: SESSION_MANAGER_BUS.to_owned(),
@@ -2312,6 +2310,9 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     );
     service.before = vec![format!("{SESSION}.service")];
     if let Some(uid) = uid {
+        // The person's bus is the person's own manager's until the bus
+        // leaves it with the apps (01-sessionunits2): it holds its name
+        // there, so it waits for that manager.
         let manager = format!("user@{uid}.service");
         let runtime = format!("user-runtime-dir@{uid}.service");
         service.wants = vec![manager.clone()];

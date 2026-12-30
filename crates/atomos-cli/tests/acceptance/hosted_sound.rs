@@ -10,7 +10,7 @@
 //!
 //! - ALSA's enumerator (`api.alsa.enum.udev`) hosted in the daemon through
 //!   `spa-device-factory`, no card's device made by hand, under the image's
-//!   confinement of `pipewire.service` and with netlink allowed by a
+//!   confinement of `pipewire@<uid>.service` and with netlink allowed by a
 //!   drop-in of the test's own: whether the daemon makes the cards'
 //!   devices and their nodes of it by itself, and what it says;
 //! - the card hosted in the daemon through `spa-device-factory`
@@ -509,7 +509,7 @@ impl Drop for PwCli {
 fn memory(desktop: &Desktop, units: &[&str]) -> Vec<(String, u64, u64)> {
     let said = desktop.as_root(&format!(
         "for unit in {}; do\n\
-         \x20 pid=$(systemctl --user -M ada@ show -p MainPID --value $unit)\n\
+         \x20 pid=$(systemctl show -p MainPID --value $unit)\n\
          \x20 echo \"$unit $(awk '/^Pss:/ {{p=$2}} /^Rss:/ {{r=$2}} END {{print p, r}}' /proc/$pid/smaps_rollup)\"\n\
          done",
         units.join(" ")
@@ -563,15 +563,16 @@ context.objects = [ { factory = metadata args = { metadata.name = default } } ]
 /// [`DAEMON_CONFIGURATION`] laid, and the sound services started again on
 /// it.
 fn the_daemon_configured(desktop: &Desktop) {
-    desktop.as_ada("mkdir -p .config/pipewire/pipewire.conf.d");
-    desktop.write_as_ada(
-        ".config/pipewire/pipewire.conf.d/80-atomos-hosted.conf",
-        DAEMON_CONFIGURATION.as_bytes(),
-    );
-    let said = desktop.as_ada(
-        "systemctl --user restart pipewire.service wireplumber.service pipewire-pulse.service 2>&1 && \
-         systemctl --user show -p ActiveState --value pipewire.service wireplumber.service",
-    );
+    // Where the person's daemon, a unit of the system's manager that sees
+    // nothing of the person's home but its runtime directory, reads its
+    // configuration: the system's, on this machine of the test's alone.
+    let [pipewire, wireplumber, pulse] = sound_units(desktop);
+    let said = desktop.as_root(&format!(
+        "mkdir -p {DAEMON_DROP_INS} && cat > {DAEMON_DROP_INS}/80-atomos-hosted.conf <<'EOF'\n\
+         {DAEMON_CONFIGURATION}EOF\n\
+         systemctl restart {pipewire} {wireplumber} {pulse} 2>&1 && \
+         systemctl show -p ActiveState --value {pipewire} {wireplumber}"
+    ));
     println!(
         "{MEASURED} the daemon configured as minimal.conf hosts devices:\n{DAEMON_CONFIGURATION}{said}"
     );
@@ -602,7 +603,8 @@ pub(crate) fn hosted_by_pipewire_s_own_daemon(desktop: &Desktop, at: &Path) {
     let profile = acp_chose(desktop, &mut graph, device);
     let sink = linked_and_moved(desktop, &mut graph, device, profile);
     the_default_written(desktop, &mut graph, sink);
-    let after = memory(desktop, &["pipewire.service"]);
+    let [pipewire, ..] = sound_units(desktop);
+    let after = memory(desktop, &[pipewire.as_str()]);
     let together: u64 = before.iter().map(|(_, pss, _)| pss).sum();
     println!(
         "{MEASURED} memory before (WirePlumber hosting the card): {before:?}, Pss together \
@@ -637,7 +639,8 @@ fn under_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u
         (Some("WirePlumber [export]"), Some("client-device")),
         "the card's device is not WirePlumber's export"
     );
-    let memory = memory(desktop, &["pipewire.service", "wireplumber.service"]);
+    let [pipewire, wireplumber, _] = sound_units(desktop);
+    let memory = memory(desktop, &[pipewire.as_str(), wireplumber.as_str()]);
     println!("{MEASURED} memory under WirePlumber (unit, Pss KiB, Rss KiB): {memory:?}");
     memory
 }
@@ -645,11 +648,18 @@ fn under_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u
 /// WirePlumber stopped for the session, kept from starting again: the
 /// card's device and its nodes, WirePlumber's, go with it.
 fn without_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) {
-    let said = desktop.as_ada(
-        "systemctl --user mask --runtime wireplumber.service 2>&1 && \
-         systemctl --user stop wireplumber.service 2>&1; \
-         systemctl --user show -p ActiveState --value wireplumber.service",
-    );
+    // Held by a drop-in of the test's own whose condition never holds: a
+    // mask under /run would lie beneath the instance's own unit file, which
+    // the media module writes under /etc, and PipeWire's start would start
+    // it again with the next reload; every directory's drop-ins are read.
+    let [_, wireplumber, _] = sound_units(desktop);
+    let said = desktop.as_root(&format!(
+        "mkdir -p /run/systemd/system/{wireplumber}.d && \
+         printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \
+         > /run/systemd/system/{wireplumber}.d/95-atomos-test-held.conf && \
+         systemctl daemon-reload 2>&1 && systemctl stop {wireplumber} 2>&1; \
+         systemctl show -p ActiveState --value {wireplumber}"
+    ));
     println!("{MEASURED} WirePlumber stopped: {said}");
     assert!(said.contains("inactive"), "WirePlumber still runs: {said}");
     graph.until(
@@ -674,10 +684,24 @@ fn without_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) {
     println!("{MEASURED} metadata left without WirePlumber: {defaults:?}");
 }
 
-/// The test's own drop-in of `pipewire.service`, beside the image's
-/// `90-atomos-hardening.conf` and after it: laid by root under `/run`, so
-/// that it is gone with the boot, and read by `ada`'s service manager.
-const TEST_DROP_IN: &str = "/run/systemd/user/pipewire.service.d/95-atomos-test-confinement.conf";
+/// The test's own drop-in of the person's `pipewire@<uid>.service`, over
+/// the unit's own confinement: laid by root under `/run`, so that it is
+/// gone with the boot, and read by the system's service manager.
+fn test_drop_in(pipewire: &str) -> String {
+    format!("/run/systemd/system/{pipewire}.d/95-atomos-test-confinement.conf")
+}
+
+/// Where PipeWire's daemon reads the system's additions to its
+/// configuration, which the person's unit sees.
+const DAEMON_DROP_INS: &str = "/etc/pipewire/pipewire.conf.d";
+
+/// The person `ada`'s sound units, in [`atomos_config::media::sound_units`]'s
+/// order: PipeWire's, WirePlumber's and the PulseAudio server's.
+fn sound_units(desktop: &Desktop) -> [String; 3] {
+    crate::acceptance::media::ada_s_sound_units(desktop)
+        .try_into()
+        .expect("three sound units")
+}
 
 /// What the daemon made of the card's objects of ALSA's enumerator by
 /// itself.
@@ -713,8 +737,8 @@ struct Enumerated {
     headset: Headset,
 }
 
-/// Each confinement of `pipewire.service` ALSA's enumerator is hosted
-/// under -- what the drop-in [`TEST_DROP_IN`] says, nothing for the image's
+/// Each confinement of `pipewire@<uid>.service` ALSA's enumerator is hosted
+/// under -- what the drop-in [`test_drop_in`] says, nothing for the image's
 /// own -- with what the runs found the daemon make of it.
 const CONFINEMENTS: [(&str, &str, Enumerated); 3] = [
     // The image's: `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`.
@@ -797,24 +821,26 @@ fn enumerated_under_each_confinement(desktop: &Desktop) {
     );
 }
 
-/// `pipewire.service` confined by the image's drop-ins and `drop_in` --
+/// `pipewire@<uid>.service` confined by its unit and `drop_in` --
 /// none where it is empty -- and started again on it, with the PulseAudio
 /// server, WirePlumber still masked: said, as systemd holds the unit.
 fn confined(desktop: &Desktop, what: &str, drop_in: &str) {
+    let [pipewire, wireplumber, pulse] = sound_units(desktop);
+    let drop_in_path = test_drop_in(&pipewire);
     let laid = if drop_in.is_empty() {
-        desktop.as_root(&format!("rm -f {TEST_DROP_IN} && echo none laid"))
+        desktop.as_root(&format!("rm -f {drop_in_path} && echo none laid"))
     } else {
         desktop.as_root(&format!(
-            "mkdir -p $(dirname {TEST_DROP_IN}) && printf '{drop_in}' > {TEST_DROP_IN} && cat {TEST_DROP_IN}"
+            "mkdir -p $(dirname {drop_in_path}) && printf '{drop_in}' > {drop_in_path} && cat {drop_in_path}"
         ))
     };
-    let said = desktop.as_ada(
-        "systemctl --user daemon-reload 2>&1 && \
-         systemctl --user restart pipewire.service pipewire-pulse.service 2>&1 && \
-         systemctl --user show -p ActiveState -p RestrictAddressFamilies -p PrivateNetwork \
-         pipewire.service && systemctl --user show -p ActiveState --value wireplumber.service",
-    );
-    println!("{MEASURED} {what}: the drop-in laid:\n{laid}\npipewire.service:\n{said}");
+    let said = desktop.as_root(&format!(
+        "systemctl daemon-reload 2>&1 && \
+         systemctl restart {pipewire} {pulse} 2>&1 && \
+         systemctl show -p ActiveState -p RestrictAddressFamilies -p PrivateNetwork \
+         {pipewire} && systemctl show -p ActiveState --value {wireplumber}"
+    ));
+    println!("{MEASURED} {what}: the drop-in laid:\n{laid}\n{pipewire}:\n{said}");
     assert!(
         said.contains("ActiveState=active") && said.lines().last() == Some("inactive"),
         "{what}: PipeWire did not start again alone: {said}"
@@ -1756,22 +1782,30 @@ fn journal_refuses_nothing(desktop: &Desktop, from: usize) {
 
 /// `ada`'s PipeWire started alone, WirePlumber kept from starting, and the
 /// first controller's service UUIDs read: the control -- none of PipeWire's
-/// Bluetooth endpoints.
+/// Bluetooth endpoints. Run by root: her sound stack's units are the
+/// system's manager's, and WirePlumber's is held by a drop-in of the
+/// test's own whose condition never holds, as [`without_wireplumber`]
+/// holds it -- a mask under /run would lie beneath the unit's own file
+/// under /etc.
 const PIPEWIRE_ALONE: &str = "\
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-systemctl --user mask --runtime wireplumber.service 2>&1
-systemctl --user stop wireplumber.service 2>&1
-systemctl --user start pipewire.socket pipewire.service 2>&1
-echo pipewire: $(systemctl --user show -P ActiveState pipewire.service)
-echo wireplumber: $(systemctl --user show -P ActiveState wireplumber.service)
+uid=$(id -u ada)
+mkdir -p /run/systemd/system/wireplumber@$uid.service.d
+printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \\
+  > /run/systemd/system/wireplumber@$uid.service.d/95-atomos-test-held.conf
+systemctl daemon-reload 2>&1
+systemctl stop wireplumber@$uid.service 2>&1
+systemctl start pipewire@$uid.service 2>&1
+echo pipewire: $(systemctl show -P ActiveState pipewire@$uid.service)
+echo wireplumber: $(systemctl show -P ActiveState wireplumber@$uid.service)
 echo uuids: $(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
 ";
 
-/// The sound services' states, once PipeWire's endpoints are awaited
-/// ([`ENDPOINTS_AWAITED`], as `bluetooth.rs` awaits them).
+/// The sound services' states -- ada's units of the system's manager --,
+/// once PipeWire's endpoints are awaited ([`ENDPOINTS_AWAITED`], as
+/// `bluetooth.rs` awaits them).
 const STATES: &str = "\
-echo pipewire: $(systemctl --user show -P ActiveState pipewire.service)
-echo wireplumber: $(systemctl --user show -P ActiveState wireplumber.service)
+echo pipewire: $(systemctl show -P ActiveState pipewire@$(id -u).service)
+echo wireplumber: $(systemctl show -P ActiveState wireplumber@$(id -u).service)
 ";
 
 /// The UUIDs of the services PipeWire's endpoints give the controller,
@@ -1795,7 +1829,7 @@ const ENDPOINT_UUIDS: [(&str, &str); 3] = [
 /// which BlueZ's emulator is not: that is the test laptop's.
 fn the_bluetooth_enumerator_hosted_by_the_daemon(port: u16, ada: &Path, root: &Path) {
     let held = HeldLogin::opened("ada", port, ada);
-    let (ran, alone) = logged_in_as("ada", port, ada, PIPEWIRE_ALONE);
+    let (ran, alone) = logged_in_as("root", port, root, PIPEWIRE_ALONE);
     println!("{MEASURED} PipeWire alone:\n{alone}");
     assert!(ran, "PipeWire did not start alone: {alone}");
     assert!(alone.contains("pipewire: active"), "{alone}");

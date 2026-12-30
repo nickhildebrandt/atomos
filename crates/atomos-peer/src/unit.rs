@@ -119,7 +119,7 @@ pub const TERMINAL_PREFIX: &str = "app-atomos-console-shell-";
 /// every group of that manager that delegates nothing (decisions
 /// D-20261223-0720-3, the person's session in the person's slice, and
 /// D-20261223-0822, the main manager starts a person's programs). The one
-/// writer of the name and its one reader ([`Placement::in_session`]).
+/// writer of the name, which [`session_slices`] places.
 #[must_use]
 pub fn session_slice(uid: u32) -> String {
     format!("user-{uid}-session.slice")
@@ -129,7 +129,8 @@ pub fn session_slice(uid: u32) -> String {
 /// directly in: `user.slice`, `user-<uid>.slice`, then
 /// [`session_slice`]. What [`session_group`] writes and
 /// [`Placement::in_session`] reads.
-fn session_slices(uid: u32) -> [String; 3] {
+#[must_use]
+pub fn session_slices(uid: u32) -> [String; 3] {
     [
         "user.slice".to_owned(),
         format!("user-{uid}.slice"),
@@ -306,12 +307,8 @@ pub fn app_unit_for(id: &str, uid: u32) -> String {
 /// or its person's instance would be longer than a unit's name may be.
 pub fn person_instance(service: &str, uid: u32) -> Result<String, Error> {
     let refused = || Error::NoSessionService(service.to_owned());
-    let stem = service.strip_suffix(".service").ok_or_else(refused)?;
-    if stem.is_empty()
-        || !stem
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b":-_.\\".contains(&byte))
-    {
+    let stem = service.strip_suffix(SERVICE).ok_or_else(refused)?;
+    if !session_stem(stem.as_bytes()) {
         return Err(refused());
     }
     Some(instance(stem, uid))
@@ -320,10 +317,18 @@ pub fn person_instance(service: &str, uid: u32) -> Result<String, Error> {
 }
 
 /// The instance of the service template `<stem>@.service` for user ID
-/// `uid`: the one writer of a person's instance's name, which
-/// [`app_unit_for`] and [`person_instance`] both name by.
+/// `uid`: the one writer of a person's instance's unit, which
+/// [`app_unit_for`], [`person_instance`] and [`SessionService`] name by.
 fn instance(stem: &str, uid: u32) -> String {
-    format!("{stem}@{uid}.service")
+    format!("{}{SERVICE}", instance_stem(stem, uid))
+}
+
+/// The instance of the template `<stem>@` for user ID `uid` without
+/// `.service`, `<stem>@<uid>`: the one writer of a person's instance's
+/// name, which a program's manifest gives its unit
+/// ([`SessionService::instance_stem`]).
+fn instance_stem(stem: &str, uid: u32) -> String {
+    format!("{stem}@{uid}")
 }
 
 /// `part` escaped as systemd escapes a part of a unit's name
@@ -444,6 +449,112 @@ fn unescaped(escaped: &str) -> Option<String> {
     }
     String::from_utf8(bytes).ok()
 }
+
+/// What a service unit's name ends with.
+const SERVICE: &str = ".service";
+
+/// What the instance of the largest user ID adds to a template's stem:
+/// `@4294967295.service`.
+const LONGEST_INSTANCE: usize = "@4294967295.service".len();
+
+/// Whether `stem` is a session service's name without `.service`, as
+/// [`person_instance`] takes it: not empty, of ASCII letters, digits and
+/// `:-_.\` alone -- no `@`, as an instance is the person's bus's to name.
+const fn session_stem(stem: &[u8]) -> bool {
+    let mut rest = stem;
+    while let [byte, after @ ..] = rest {
+        if !(byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_' | b'.' | b'\\')) {
+            return false;
+        }
+        rest = after;
+    }
+    !stem.is_empty()
+}
+
+/// Whether `bytes` end with `end`.
+const fn ends_with(bytes: &[u8], end: &[u8]) -> bool {
+    let (mut bytes, mut end) = (bytes, end);
+    while let ([before @ .., last], [end_before @ .., end_last]) = (bytes, end) {
+        if *last != *end_last {
+            return false;
+        }
+        (bytes, end) = (before, end_before);
+    }
+    end.is_empty()
+}
+
+/// A session service a person's instance can be named of for every user
+/// ID, as `pipewire.service`: its name checked once, as it is made
+/// ([`SessionService::named`]), so that naming an instance of it cannot
+/// fail. A constant is made as it compiles, where a name it refuses fails
+/// the build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionService {
+    /// Its name, as `pipewire.service`.
+    name: &'static str,
+    /// Its name without `.service`, the template's stem.
+    stem: &'static str,
+}
+
+impl SessionService {
+    /// `name` as a session service; `None` where [`person_instance`] would
+    /// refuse it for some user ID: no `.service`, a byte of its stem no
+    /// session service's name holds, an `@`, or a stem too long for the
+    /// instance of the largest user ID.
+    #[must_use]
+    pub const fn named(name: &'static str) -> Option<Self> {
+        let stem = match name.split_at_checked(name.len().saturating_sub(SERVICE.len())) {
+            Some((stem, end)) if ends_with(end.as_bytes(), SERVICE.as_bytes()) => stem,
+            _ => return None,
+        };
+        if !session_stem(stem.as_bytes()) || stem.len().saturating_add(LONGEST_INSTANCE) > UNIT_NAME
+        {
+            return None;
+        }
+        Some(Self { name, stem })
+    }
+
+    /// Its name, as `pipewire.service`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        self.name
+    }
+
+    /// The person's instance of it for user `uid`, as
+    /// `pipewire@1000.service`: [`person_instance`]'s, which cannot fail
+    /// here.
+    #[must_use]
+    pub fn instance(self, uid: u32) -> String {
+        instance(self.stem, uid)
+    }
+
+    /// The person's instance of it for user `uid` without `.service`, as
+    /// `pipewire@1000`: the name a program's manifest gives its unit.
+    #[must_use]
+    pub fn instance_stem(self, uid: u32) -> String {
+        instance_stem(self.stem, uid)
+    }
+}
+
+/// PipeWire's session service, the sound server, as upstream names it:
+/// the one name of it that the media module's units and the realtime
+/// grant's caller both take.
+pub const PIPEWIRE: SessionService = match SessionService::named("pipewire.service") {
+    Some(service) => service,
+    None => panic!("PipeWire's is a session service"),
+};
+
+/// WirePlumber's session service, PipeWire's session manager.
+pub const WIREPLUMBER: SessionService = match SessionService::named("wireplumber.service") {
+    Some(service) => service,
+    None => panic!("WirePlumber's is a session service"),
+};
+
+/// The session service of PipeWire's server of PulseAudio's protocol.
+pub const PIPEWIRE_PULSE: SessionService = match SessionService::named("pipewire-pulse.service") {
+    Some(service) => service,
+    None => panic!("PipeWire's PulseAudio server's is a session service"),
+};
 
 /// Whether `unit` is the unit of a shell a terminal started: [`TERMINAL_PREFIX`],
 /// 32 lowercase hexadecimal digits and `.service`.
@@ -930,9 +1041,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, AppId, Claim, Error, Placement, Principal, TERMINAL_PREFIX, app_named, app_of,
-        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read, system_group,
-        terminal_tab,
+        APP_SLICE, AppId, Claim, Error, Placement, Principal, SessionService, TERMINAL_PREFIX,
+        app_named, app_of, app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read,
+        system_group, terminal_tab,
     };
     use crate::Refusal;
 
@@ -2009,6 +2120,61 @@ mod tests {
                 Err(error) => prop_assert_eq!(error, Error::NoSessionService(service)),
             }
         }
+
+        /// Requirement: a session service checked once names every
+        /// person's instance [`person_instance`] names of it, and is
+        /// refused where that refuses it for some user (review of
+        /// 01-sessionunits, finding 7). Technique: property over arbitrary
+        /// text, against the largest user ID. Oracle: [`person_instance`].
+        #[test]
+        fn a_session_service_is_named_where_every_person_s_instance_is(
+            service in prop_oneof!["\\PC{0,80}", "[A-Za-z0-9:_.\\\\@-]{0,240}\\.service"],
+            uid in any::<u32>(),
+        ) {
+            let name: &'static str = Box::leak(service.clone().into_boxed_str());
+            match (SessionService::named(name), super::person_instance(&service, u32::MAX)) {
+                (Some(named), Ok(_)) => {
+                    prop_assert_eq!(named.word(), name);
+                    prop_assert_eq!(Ok(named.instance(uid)), super::person_instance(&service, uid));
+                    prop_assert_eq!(format!("{}.service", named.instance_stem(uid)), named.instance(uid));
+                }
+                (None, Err(_)) => {}
+                (named, longest) => prop_assert!(false, "{named:?} beside {longest:?}"),
+            }
+        }
+    }
+
+    /// Requirement: a session service checked once is refused at the
+    /// boundaries [`person_instance`] refuses for the largest user ID, and
+    /// named at those it names (review of 01-sessionunits, finding 7).
+    /// Technique: boundary-value analysis -- the stem's length at systemd's
+    /// bound for the instance of `u32::MAX`, and the stems that are none.
+    /// Oracle: systemd's `UNIT_NAME_MAX`, less `@4294967295.service`.
+    #[test]
+    fn a_session_service_is_refused_at_the_boundaries_of_its_name() {
+        let longest: &'static str =
+            Box::leak(format!("{}.service", "a".repeat(236)).into_boxed_str());
+        let over: &'static str = Box::leak(format!("{}.service", "a".repeat(237)).into_boxed_str());
+        let named = SessionService::named(longest).expect("the longest stem");
+        assert_eq!(named.instance(u32::MAX).len(), 255);
+        assert_eq!(SessionService::named(over), None);
+        for refused in [
+            ".service",
+            "a@b.service",
+            "pipewire",
+            "pipewire.socket",
+            "a b.service",
+            "service",
+            // `.service`'s length back from the end falls inside a letter.
+            "\u{e9}.servic",
+            "",
+        ] {
+            assert_eq!(SessionService::named(refused), None, "{refused:?}");
+        }
+        let pipewire = SessionService::named("pipewire.service").expect("PipeWire's");
+        assert_eq!(pipewire.word(), "pipewire.service");
+        assert_eq!(pipewire.instance(1000), "pipewire@1000.service");
+        assert_eq!(pipewire.instance_stem(1000), "pipewire@1000");
     }
 
     /// Requirement: a session's activatable name is started as the

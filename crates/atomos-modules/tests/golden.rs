@@ -942,9 +942,11 @@ fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() 
 
 #[test]
 fn media_writes_its_goldens() {
-    // Decision 0220: the drop-ins confining PipeWire's three user units --
-    // the same for a sound card as for a desktop session.
-    built("hardware: [audio]\n").golden("media", "media/a-sound-card");
+    // Decision 0220, D-20261223-0822: PipeWire's three programs, each a
+    // unit of the system's manager run as the person -- the same for a
+    // sound card as for a desktop session.
+    built("hardware: [audio]\nusers:\n  - name: ada\n    service: false\n")
+        .golden("media", "media/a-sound-card");
 }
 
 #[test]

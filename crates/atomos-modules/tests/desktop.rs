@@ -590,14 +590,29 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
     use atomos_config::schema::desktop::SCHEMAS;
 
     let image = build(&desktop(""), &Recording::default());
-    let environment = text(&image, "/etc/environment.d/60-atomos-desktop.conf");
-    assert!(
-        environment.ends_with(&format!(
-            "WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1\nXDG_SESSION_TYPE=wayland\n\
-             GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
-        )),
-        "{environment}"
+    // Each app is told the session's environment by its own unit, from the
+    // session's one list (item 4 of 01-sessionunits): no file of the
+    // person's manager's says it beside them.
+    let told = format!(
+        "Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1\n\
+         Environment=XDG_SESSION_TYPE=wayland\nEnvironment=GSETTINGS_SCHEMA_DIR={SCHEMAS}\n\
+         Environment=GST_PLUGIN_FEATURE_RANK={}\n",
+        atomos_modules::media::decoder_ranks()
     );
+    for app in atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+    {
+        let identifier = app.identifier.expect("an identifier");
+        let unit = text(
+            &image,
+            &format!(
+                "/usr/lib/systemd/user/{}",
+                atomos_peer::unit::app_unit(identifier.word())
+            ),
+        );
+        assert!(unit.contains(&told), "{identifier}:\n{unit}");
+    }
     // The compositor starts the session's target once it serves, as its
     // session's display server (roadmap M0.203): its unit tells it which.
     let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
@@ -738,7 +753,7 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_by_her_before_her_session
         text(&image, atomos_modules::systemd::presets::PRESET)
     );
     assert!(
-        rules.ends_with(
+        rules.contains(
             "d /home/ada/.config :0700 :ada :ada -
 \
              d /home/ada/.config/dconf :0700 :ada :ada -
@@ -1569,6 +1584,10 @@ After=graphical-session.target\n\
 Type=dbus\n\
 BusName=de.ts13.atomos.Search\n\
 ExecStart=/usr/lib/atomos/atomos-search serve\n\
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1\n\
+Environment=XDG_SESSION_TYPE=wayland\n\
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas\n\
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE\n\
 # The session's infrastructure: the person's index of names, and the\n\
 # desktop shell's provider of file names (decision 0205, roadmap M22.48).\n\
 Slice=session.slice\n\
