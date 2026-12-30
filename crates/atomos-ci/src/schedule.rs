@@ -171,7 +171,8 @@ pub enum Work {
     Looks,
     /// The upstreams the checkout the job runs in follows, and the crates
     /// its locks pin, read for newer releases, each a dated work item
-    /// ([`crate::watch`]): the items said, and every source not read.
+    /// (`atomos-watch`, a program of its own the job builds and starts
+    /// with `cargo run`): the items said, and every source not read.
     Watch,
     /// Every absolute budget of the checkout the job runs in found judged
     /// in the last run of stage 3's `budgets` step, by the record the step
@@ -712,16 +713,14 @@ pub enum Failed {
     /// within 48 hours.
     #[error(transparent)]
     Unguarded(#[from] crate::steps::Unguarded),
-    /// The upstream watch could not run.
-    #[error("the upstream watch could not run")]
-    Unwatched(#[source] crate::watch::Error),
-    /// Sources of the upstream watch could not be read.
+    /// The upstream watch, a program of its own, ended in failure: it
+    /// could not run, or sources of it could not be read.
     #[error(
-        "{count} source(s) of the upstream watch could not be read, each said above with the day it was last read (decision 0147)"
+        "the upstream watch (`atomos-watch`) ended with status {status}: why it said above, each source not read with the day it was last read (decision 0147)"
     )]
-    SourcesUnread {
-        /// How many.
-        count: usize,
+    Unwatched {
+        /// Its exit status, which the job's is.
+        status: i32,
     },
     /// Absolute budgets are not found judged in the last run of stage 3's
     /// `budgets` step.
@@ -1000,8 +999,18 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {
             output.error(&atomos_error::said(&failed));
-            ExitCode::FAILURE
+            handed_on(&failed)
         }
+    }
+}
+
+/// The status a job's run ends with where `failed`: the upstream watch's
+/// own, handed on, so that whatever starts the job sees the program's;
+/// otherwise a failure.
+fn handed_on(failed: &Failed) -> ExitCode {
+    match failed {
+        Failed::Unwatched { status } => ExitCode::from(u8::try_from(*status).unwrap_or(u8::MAX)),
+        _ => ExitCode::FAILURE,
     }
 }
 
@@ -1032,7 +1041,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             place: job.place.said(),
         }),
         Work::Looks => looks(Path::new("."), crate::rules::today(), output),
-        Work::Watch => watched(Path::new("."), places.home.as_deref(), output),
+        Work::Watch => watched(Program::cargo(), Path::new("."), places.home.as_deref()),
         Work::Judged => budgets_judged(
             crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
             output,
@@ -1192,35 +1201,29 @@ fn staged(
 }
 
 /// The upstream watch over the checkout at `root`, its state beneath
-/// `home`: each change of an item said, and each source not read; failed
-/// where one was not.
-fn watched(root: &Path, home: Option<&Path>, output: &Output) -> Result<(), Failed> {
+/// `home`: the program of its own that reads upstreams' archives,
+/// `atomos-watch`, built from the checkout by `cargo` and started there
+/// with `home`, its status the job's. Apart, since it reads a `.crate`'s
+/// gzip through Debian's zlib: the build program links no C library but
+/// OpenSSL (decision 0200), and builds the watch only where it runs.
+fn watched(cargo: Program, root: &Path, home: Option<&Path>) -> Result<(), Failed> {
     let home = home.ok_or(Failed::Homeless)?;
-    let report =
-        crate::watch::run(root, home, crate::toolchain::today()).map_err(Failed::Unwatched)?;
-    told(&report, output)
-}
-
-/// What a run of the upstream watch said, said: each change of an item and
-/// each source not read, a line each, and how many are open; failed where
-/// a source was not read.
-fn told(report: &crate::watch::Report, output: &Output) -> Result<(), Failed> {
-    for line in report.lines() {
-        output.note(&line);
-    }
-    output.note(&format!(
-        "{} change(s) of the upstream watch's items said, {} open",
-        report.said.len(),
-        report.open
-    ));
-    if report.whole() {
+    let ran = cargo
+        .args(["run", "--quiet", "--locked", "--package", WATCH, "--"])
+        .arg(home)
+        .current_dir(root)
+        .run_in_place()?;
+    if ran.success() {
         Ok(())
     } else {
-        Err(Failed::SourcesUnread {
-            count: report.readings.len(),
+        Err(Failed::Unwatched {
+            status: ran.status(),
         })
     }
 }
+
+/// The upstream watch's program, its package's name.
+const WATCH: &str = "atomos-watch";
 
 /// The looks of the register of technology choices in the commit the
 /// checkout at `root` holds: each row looked at more than
@@ -1608,6 +1611,7 @@ mod tests {
         Command, JOBS, Job, Misused, Place, Schedule, Work, installed, named, of, read, service,
         table, timer,
     };
+    use crate::process::Program;
     use crate::snapshot::adopted::Given;
     use crate::snapshot::{Kind, Places};
 
@@ -2457,11 +2461,6 @@ mod tests {
             "crates/atomos-ci/src/json",
             "crates/atomos-ci/src/repository",
             "crates/atomos-ci/src/rules",
-            // The upstream watch runs where its checkout is, from a program
-            // built from that checkout (`cargo xtask schedule run
-            // upstream-watch` on the router's VM): no installed program
-            // reads a checkout with another line's watch.
-            "crates/atomos-ci/src/watch",
             // So does the check of the absolute budgets' record (`cargo
             // xtask schedule run budgets-judged` on the release VM).
             "crates/atomos-ci/src/budgets",
@@ -2767,11 +2766,11 @@ mod tests {
 
     /// Verifies: REQ-DEP-269, REQ-DEP-274. Technique: scenario -- the
     /// upstream watch's job as its definition, its units and the table say
-    /// it; run over a checkout that follows nothing, it reads nothing and
-    /// passes; a run without a home has no state; a report with a source
-    /// not read fails, one without passes. Oracle: specification (decision
-    /// 0125 section 6, decision 0147: never a silent pass on a source not
-    /// read).
+    /// it; a run without a home has no state; the watch, a program of its
+    /// own, started by cargo in the checkout with the home, its status the
+    /// job's. Oracle: specification (decision 0125 section 6, decision
+    /// 0147: never a silent pass on a source not read; decision 0200 as
+    /// amended 2026-12-30).
     #[test]
     fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read() {
         let job = &super::UPSTREAM_WATCH;
@@ -2813,44 +2812,46 @@ mod tests {
             timer.contains(&format!("\nOnCalendar={calendar}\n")),
             "{timer}"
         );
-        let (output, _kept) = Output::kept(false);
+        // The watch is a program of its own, started by cargo in the
+        // checkout with the home: a stand-in of cargo says what it was
+        // asked, and its status is the job's.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let root = directory.path().join("checkout");
-        std::fs::create_dir_all(root.join("crates")).expect("made");
-        std::fs::create_dir_all(root.join("fuzz")).expect("made");
-        std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::write(root.join("ci/generated.tsv"), "").expect("written");
-        for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
-            std::fs::write(root.join(lock), "version = 4\n").expect("written");
-        }
+        let root = directory.path().to_owned();
+        let cargo = root.join("cargo");
+        let ending = |status: u8| {
+            atomos_testkit::executable::write(
+                &cargo,
+                format!("#!/bin/sh\necho \"$* in $PWD\" > asked\nexit {status}\n"),
+                0o755,
+            );
+        };
+        ending(0);
         assert!(matches!(
-            super::watched(&root, None, &output),
+            super::watched(Program::new(&cargo), &root, None),
             Err(super::Failed::Homeless)
         ));
-        let home = directory.path().join("home");
-        super::watched(&root, Some(&home), &output).expect("nothing to read, nothing unread");
-        assert!(
-            home.join(crate::watch::STATE)
-                .join(crate::watch::ITEMS)
-                .exists()
+        let home = root.join("home");
+        super::watched(Program::new(&cargo), &root, Some(&home)).expect("watched");
+        assert_eq!(
+            std::fs::read_to_string(root.join("asked")).expect("asked"),
+            format!(
+                "run --quiet --locked --package atomos-watch -- {} in {}\n",
+                home.display(),
+                root.display()
+            )
         );
-        assert!(matches!(
-            super::watched(&directory.path().join("none"), Some(&home), &output),
-            Err(super::Failed::Unwatched(_))
-        ));
-        let unread = crate::watch::Report {
-            said: Vec::new(),
-            readings: vec![crate::watch::items::Reading::Unread {
-                source: "crates.io lib".to_owned(),
-                why: "lib could not be read: timed out".to_owned(),
-                last: None,
-            }],
-            open: 0,
-        };
-        assert!(matches!(
-            super::told(&unread, &output),
-            Err(super::Failed::SourcesUnread { count: 1 })
-        ));
+        ending(1);
+        let failed = super::watched(Program::new(&cargo), &root, Some(&home)).expect_err("failed");
+        assert!(matches!(failed, super::Failed::Unwatched { status: 1 }));
+        assert_eq!(super::handed_on(&failed), std::process::ExitCode::FAILURE);
+        assert_eq!(
+            super::handed_on(&super::Failed::Unwatched { status: 3 }),
+            std::process::ExitCode::from(3)
+        );
+        assert_eq!(
+            super::handed_on(&super::Failed::Homeless),
+            std::process::ExitCode::FAILURE
+        );
     }
 
     /// Verifies: REQ-CI-6118. Technique: state transition over a stage's

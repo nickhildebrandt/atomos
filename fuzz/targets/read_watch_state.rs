@@ -2,7 +2,7 @@
 
 //! The upstream watch's own state, its open work items and the days it
 //! read its sources, as it reads them back at its next run
-//! (`atomos_ci::watch::items::read` and `read_readings`; roadmap M24.9;
+//! (`atomos_watch::items::read` and `read_readings`; roadmap M24.9;
 //! §7: every parser boundary): a file another run, or a person, wrote.
 //!
 //! Each reader answers or refuses, never panics, and stops. What it answers,
@@ -12,7 +12,7 @@
 //!
 //! Checksums: none.
 
-use atomos_ci::watch::items::{read, read_readings, written, written_readings};
+use atomos_watch::items::{read, read_readings, written, written_readings};
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

@@ -253,10 +253,13 @@ impl Stage {
         self.tiers().contains(&tier)
     }
 
-    /// Whether the stage compiles anything: what stage 1 never does.
+    /// Whether the stage compiles anything: what stage 1 never does, nor
+    /// the formal models' proof, which `ProVerif` makes of the models as
+    /// written -- so that setting a machine up to compile asks for neither
+    /// `ProVerif` nor the `OCaml` it is built with.
     #[must_use]
     pub fn compiles(self) -> bool {
-        !self.runs_in(Tier::Commit)
+        !self.runs_in(Tier::Commit) && !matches!(self, Self::Models)
     }
 
     /// What the stage's work is counted in, where its work is the change's

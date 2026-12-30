@@ -46,7 +46,7 @@ D-20261222-1358: no check that something is not so).
 On `develop` (80b8f1d13a8, re-read on 342d21d3e4d) one engine exists: the
 intake rule (`atomos-intake`: a release taken a week after it came out,
 56 days for a new series, at once for a severe fix) and the daily job
-`upstream-watch` (`crates/atomos-ci/src/watch/`, decision 0125's
+`upstream-watch` (`crates/atomos-watch/src/`, decision 0125's
 amendment of 2026-12-26), which reads the upstreams of adopted and
 generated crates and both locks, and the dated-row grammar of the CI's
 lists (C-LISTS-1, C-LISTS-2). The recipes' `watch:` entries, the base

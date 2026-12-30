@@ -546,7 +546,7 @@ in Rust), and every kind of upstream a manifest declares is watched:
 
 - **One watcher, `upstream-watch`.** `ci/adopted.py` is deleted, and with
   it `cargo xtask adopted register`, whose only reader it was. The
-  scheduled job `upstream-watch` (`crates/atomos-ci/src/watch/`,
+  scheduled job `upstream-watch` (`crates/atomos-watch/src/`,
   `ci/jobs/atomos-upstream-watch.{service,timer}`) runs daily on the
   router's VM, in the checkout of `develop` the technology choices' job
   keeps, and reads what that checkout's manifests declare -- each upstream

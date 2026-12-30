@@ -44,6 +44,7 @@
 //!   cargo-audit over the same snapshot, and cargo-machete.
 
 pub mod development;
+pub mod driver;
 pub mod licences;
 pub mod metadata;
 pub mod sources;
@@ -82,6 +83,8 @@ const GRAPH_PLACES: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
     "fuzz/Cargo.toml",
+    "README.md",
+    "ci/tools.tsv",
     ":(glob)LICENSES/*.txt",
     ":(glob)crates/**/ATTRIBUTION.md",
     ":(glob)crates/**/Cargo.toml",
@@ -89,6 +92,7 @@ const GRAPH_PLACES: &[&str] = &[
     ":(glob)**/.cargo/config.toml",
     ":(glob)**/rust-toolchain",
     ":(glob)**/rust-toolchain.toml",
+    crate::release::set::PATH,
 ];
 
 /// A job of the deps stage's own, beside its rules: each the driver's own
@@ -557,9 +561,51 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     published(&tree, &root, &graphs, &mut said);
     if let Some((_, workspace)) = graphs.iter().find(|(name, _)| *name == "workspace") {
         debian(&tree, workspace, &mut said);
-        unshipped(workspace, &mut said);
+        unshipped(&tree, workspace, &mut said);
+        if let Some(Exported { cargo, .. }) = &files {
+            driven(&tree, &root, workspace, cargo, &mut said);
+        }
     }
     said.outcome(log, "the dependency graph")
+}
+
+/// The C libraries the build program links in the repository written out
+/// at `root`, held to README's first step and ci/tools.tsv as the index
+/// `tree` holds them, each package's `links` key as the `workspace`'s
+/// metadata says it ([`driver`]), into `said`.
+fn driven(tree: &Tree, root: &Path, workspace: &Metadata, cargo: &Program, said: &mut Said) {
+    let text = |path: &str| {
+        tree.file(path)
+            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+    };
+    let (Some(readme), Some(tools)) = (text("README.md"), text("ci/tools.tsv")) else {
+        said.fail(
+            "the build program's C libraries: README.md and ci/tools.tsv, which say what may be \
+             linked, are not both in the index",
+        );
+        return;
+    };
+    let keys: BTreeMap<String, String> = workspace
+        .packages
+        .iter()
+        .filter_map(|package| Some((package.name.clone(), package.links.clone()?)))
+        .collect();
+    let read = driver::Read {
+        readme: &readme,
+        tools: &tools,
+        keys: &keys,
+    };
+    match driver::judged(root, cargo, read) {
+        Ok((found, _)) if !found.is_empty() => found.into_iter().for_each(|one| said.fail(one)),
+        Ok((_, linked)) => said.note(format!(
+            "the build program links {linked} C librar{} and each is installed by README's first step",
+            if linked == 1 { "y" } else { "ies" }
+        )),
+        Err(error) => said.fail(format!(
+            "the build program's C libraries: {}",
+            atomos_error::said(&error)
+        )),
+    }
 }
 
 /// The licence rule (§11; decision 0103; D-20261223-0809-6,
@@ -740,11 +786,16 @@ fn published(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut S
     }
 }
 
-/// `tempfile` built into no member but the test kits, the CI's driver and
-/// the manual's build (REQ-DEP-11, decision 0052), into `said`.
-fn unshipped(workspace: &Metadata, said: &mut Said) {
+/// `tempfile` built into no member but the test kits, the CI's driver, its
+/// upstream watch and the manual's build, and none of them shipped by the
+/// release set the index `tree` holds (REQ-DEP-11, decision 0052), into
+/// `said`.
+fn unshipped(tree: &Tree, workspace: &Metadata, said: &mut Said) {
     let package = development::DEVELOPMENT_ONLY;
-    let findings = development::carried(workspace, package).findings(package);
+    let mut findings = development::carried(workspace, package).findings(package);
+    if let Some(set) = tree.file(crate::release::set::PATH) {
+        findings.extend(development::released(&String::from_utf8_lossy(set)));
+    }
     let clean = findings.is_empty();
     for finding in findings {
         said.fail(finding);

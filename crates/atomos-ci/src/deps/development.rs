@@ -2,31 +2,38 @@
 
 //! What only a test may build in (REQ-DEP-11): `tempfile`, a test's
 //! directory (decision 0052), is a development dependency, or a dependency
-//! of the test kits, the CI's driver and the manual's build, which no image
-//! ships. A program's own temporary directory and every file it replaces
-//! are `atomos_syscall_process`'s (CONTRIBUTING §5d rule 52).
+//! of the test kits, the CI's driver and its upstream watch and the
+//! manual's build, which no image ships. A program's own temporary
+//! directory and every file it replaces are `atomos_syscall_process`'s
+//! (CONTRIBUTING §5d rule 52).
 //!
 //! Held over what Cargo resolved, every feature on: a member that builds
 //! `tempfile` in -- through a dependency of its own, a member in between, a
 //! build script -- is found however it is reached, and a development
-//! dependency, which only the member's tests build, is not.
+//! dependency, which only the member's tests build, is not. And the
+//! members that may build it in are never shipped: the release set names
+//! none of them but as a tool the release is made with.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::metadata::{Metadata, Node};
+use crate::release::set::RELEASE_TOOL;
 
 /// The package only a test may build in.
 pub const DEVELOPMENT_ONLY: &str = "tempfile";
 
 /// The members that may build it in: the test kits, which every crate has
-/// as a development dependency alone, the CI's driver and the program that
-/// runs it, and the manual's build, whose mdBook driver builds it in --
-/// none of them in an image (CONTRIBUTING §5's table: "never shipped").
-pub const UNSHIPPED: [&str; 5] = [
+/// as a development dependency alone, the CI's driver, the program that
+/// runs it and the upstream watch it starts, which links the driver's
+/// library, and the manual's build, whose mdBook driver builds it in --
+/// none of them in an image (CONTRIBUTING §5's table: "never shipped"),
+/// which the release set is held to ([`released`]).
+pub const UNSHIPPED: [&str; 6] = [
     "atomos-ci",
     "atomos-desktop-testkit",
     "atomos-manual-build",
     "atomos-testkit",
+    "atomos-watch",
     "atomos-xtask",
 ];
 
@@ -97,6 +104,29 @@ pub fn carried(metadata: &Metadata, package: &str) -> Carried {
     }
 }
 
+/// What the written release set `set` ([`crate::release::set::PATH`])
+/// ships of [`UNSHIPPED`]: each program of a row but a
+/// tool's the release is made with, whose package is one of them -- a
+/// finding each, in the set's order. A line is a comment (`#`) or a row of
+/// tab-separated words, the program, its package and its kind first; a
+/// line of fewer words names nothing, and the `deps` stage's job `derived`
+/// holds the set's form.
+#[must_use]
+pub fn released(set: &str) -> Vec<String> {
+    set.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut words = line.split('\t');
+            let (program, package, kind) = (words.next()?, words.next()?, words.next()?);
+            (kind != RELEASE_TOOL && UNSHIPPED.contains(&package)).then(|| {
+                format!(
+                    "the release set ships {program} of {package}, a member that may build {DEVELOPMENT_ONLY} in because no image carries it (decision 0052, REQ-DEP-11): it is the CI's, a test kit or the manual's build, never shipped (CONTRIBUTING §5's table)"
+                )
+            })
+        })
+        .collect()
+}
+
 /// The names of the packages `root` builds in, itself not among them
 /// unless an edge leads back to it.
 fn built_in<'a>(
@@ -123,7 +153,7 @@ fn built_in<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Carried, DEVELOPMENT_ONLY, carried};
+    use super::{Carried, DEVELOPMENT_ONLY, carried, released};
     use crate::deps::metadata::read;
 
     /// A graph of `members` and `tempfile`, its edges `edges`: from, to,
@@ -276,6 +306,31 @@ mod tests {
         }
         assert_eq!(
             Carried::default().findings(DEVELOPMENT_ONLY),
+            Vec::<String>::new()
+        );
+    }
+
+    /// Verifies: REQ-DEP-11. Technique: equivalence partitioning over a
+    /// row of the release set -- a shipped program of a member that may
+    /// not build the package in, of one that may (the upstream watch), a
+    /// tool the release is made with of one that may, a comment and a
+    /// line of too few words. Oracle: specification -- a member that may
+    /// build the package in is shipped by no row but a tool's.
+    #[test]
+    fn the_release_set_ships_no_member_that_may_build_the_package_in() {
+        let set = "# the release set\n\
+                   atomos\tatomos-cli\tcommand-line\trelease\t-\tusr/lib/atomos\n\
+                   atomos-manual-build\tatomos-manual-build\trelease-tool\trelease\t-\t-\n\
+                   atomos-watch\tatomos-watch\tbeside\trelease\t-\tusr/lib/atomos\n\
+                   atomos-watch\n";
+        assert_eq!(
+            released(set),
+            [format!(
+                "the release set ships atomos-watch of atomos-watch, a member that may build {DEVELOPMENT_ONLY} in because no image carries it (decision 0052, REQ-DEP-11): it is the CI's, a test kit or the manual's build, never shipped (CONTRIBUTING §5's table)"
+            )]
+        );
+        assert_eq!(
+            released(&set.replace("atomos-watch\tbeside", "atomos-watch\trelease-tool")),
             Vec::<String>::new()
         );
     }

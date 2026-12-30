@@ -70,7 +70,7 @@ written").
 One watch, the scheduled job `upstream-watch` ([scheduled
 jobs](../ci.md#scheduled-jobs); decision 0125 §6 as amended), turns what
 it finds into **dated work items** -- today the watch's own
-(`atomos_ci::watch::items`), and once the block watchall lands one type
+(`atomos_watch::items`), and once the block watchall lands one type
 for every kind, the intake's (`atomos_intake::item`):
 
 - **a newer version** -- due by the intake's one rule, `atomos_intake::rule`:

@@ -370,10 +370,6 @@ name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
- "atomos-archive",
- "atomos-archive-decoder",
- "atomos-archive-methods",
- "atomos-archive-read",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
@@ -400,7 +396,6 @@ dependencies = [
  "atomos-statistics",
  "atomos-synthetic",
  "atomos-syscall-process",
- "atomos-terminal-text",
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
@@ -1460,6 +1455,7 @@ dependencies = [
  "atomos-varlink",
  "atomos-vault",
  "atomos-wake-interface",
+ "atomos-watch",
  "atomos-wayland",
  "atomos-wayland-protocols",
  "atomos-wayland-scanner",
@@ -3436,6 +3432,15 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-test-handed"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-harness"
 version = "0.1.0"
 dependencies = [
@@ -3448,8 +3453,6 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
- "atomos-archive-methods",
  "atomos-hexadecimal",
  "thiserror",
 ]
@@ -3506,6 +3509,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-test-handed",
  "atomos-test-world",
  "atomos-time-record",
  "atomos-uri",
@@ -3804,6 +3808,30 @@ name = "atomos-wake-interface"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-watch"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-cargo",
+ "atomos-cargo-workspace",
+ "atomos-ci",
+ "atomos-conformance",
+ "atomos-error",
+ "atomos-intake",
+ "atomos-json",
+ "atomos-output",
+ "atomos-syscall-process",
+ "atomos-terminal-text",
+ "jiff",
+ "serde",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]

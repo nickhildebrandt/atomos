@@ -2911,7 +2911,7 @@ Every upstream the code of `develop` follows or is generated from, and
 every crate its locks pin, is watched by the job `upstream-watch`, daily on
 the router's VM in the same checkout and from the same bundle as the
 technology choices' job ([decision 0125](decisions/0125-atomos-syscall.md)
-§6, roadmap M24.9; `crates/atomos-ci/src/watch/`). It reads what the
+§6, roadmap M24.9; `crates/atomos-watch/src/`). It reads what the
 manifests declare, each upstream once however many crates follow it, by
 its kind: a crates.io release through the sparse index and its `.crate`,
 held to its checksum, and the default branch of the repository it names

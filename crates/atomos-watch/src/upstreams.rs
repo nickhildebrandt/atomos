@@ -7,10 +7,10 @@
 //! bare clone of Git's own between runs, and an archive read in memory by
 //! atomos's own tar reader within its bounds and never unpacked
 //! ([`super::archive`]); every file's SHA-256 atomos's one, taken in the
-//! driver ([`crate::digest`]) of the bytes the archive held, in the form
+//! driver ([`atomos_ci::digest`]) of the bytes the archive held, in the form
 //! `ci/adopted/` keeps them in, nothing of an archive written to disk.
 //! The driver starts each program through its one module that starts
-//! programs ([`crate::process`]) and links no network client of its own
+//! programs ([`atomos_ci::process`]) and links no network client of its own
 //! (decision 0200): until a fetch of the product's own reaches the driver
 //! (decision 0200's bridge, block cirust7), these are its fetches.
 
@@ -19,9 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_ci::process::Program;
+use atomos_syscall_process::temporary::TemporaryDirectory;
+
 use super::archive::{self, Contents, Packing};
 use super::feeds::{self, Commit, Entry, Tag};
-use crate::process::Program;
 
 /// The client name the watch asks with: nothing of the person running it
 /// goes out.
@@ -148,7 +150,7 @@ pub struct Network {
     index: String,
     downloads: String,
     repositories: PathBuf,
-    scratch: tempfile::TempDir,
+    scratch: TemporaryDirectory,
     fetched: RefCell<BTreeSet<String>>,
     made: Cell<usize>,
 }
@@ -162,11 +164,8 @@ impl Network {
     /// [`Unread`]: `repositories` could not be made, or no scratch
     /// directory in it.
     pub fn new(index: &str, downloads: &str, repositories: &Path) -> Result<Self, Unread> {
-        let made = std::fs::create_dir_all(repositories).and_then(|()| {
-            tempfile::Builder::new()
-                .prefix(".scratch-")
-                .tempdir_in(repositories)
-        });
+        let made = std::fs::create_dir_all(repositories)
+            .and_then(|()| TemporaryDirectory::new_in(repositories, ".scratch-"));
         let scratch = made.map_err(|error| {
             Unread::new(
                 format!("the place {}", repositories.display()),
@@ -298,7 +297,7 @@ impl Upstreams for Network {
         }
         // No larger than a feed: what `curl` fetches no more of.
         let packed = held(&to, feeds::MAX_FEED as u64, &url)?;
-        if crate::digest::of_bytes(&packed) != checksum {
+        if atomos_ci::digest::of_bytes(&packed) != checksum {
             return Err(Unread::new(
                 &url,
                 format!("it is not the file of SHA-256 {checksum}"),
@@ -442,7 +441,7 @@ fn git(
 
 /// What a program that ran said on its standard output, where it ended
 /// well; otherwise why not, of `what`.
-fn succeeded(said: crate::process::Said, what: &str) -> Result<Vec<u8>, Unread> {
+fn succeeded(said: atomos_ci::process::Said, what: &str) -> Result<Vec<u8>, Unread> {
     if said.exit.success() {
         Ok(said.output)
     } else {
@@ -473,14 +472,14 @@ fn held(path: &Path, most: u64, what: &str) -> Result<Vec<u8>, Unread> {
 }
 
 /// Each file of `contents` with the SHA-256 of its bytes, atomos's one
-/// ([`crate::digest`]): taken in the driver's own process of the bytes the
+/// ([`atomos_ci::digest`]): taken in the driver's own process of the bytes the
 /// archive held, so that nothing of an archive is written to disk and no
 /// program is started for a file.
 fn digested(contents: Contents) -> Files {
     contents
         .into_iter()
         .map(|(path, bytes)| {
-            let digest = crate::digest::of_bytes(&bytes);
+            let digest = atomos_ci::digest::of_bytes(&bytes);
             (path, File { digest, bytes })
         })
         .collect()
@@ -540,11 +539,11 @@ mod tests {
     use std::path::Path;
 
     use atomos_archive::tar::Header;
+    use atomos_ci::process::Program;
 
-    use super::super::archive::Contents;
-    use super::super::archive::tests::{file, gzip, tar};
     use super::{Files, Network, Upstreams, clone_name, digested, held, index_path, wanted};
-    use crate::process::Program;
+    use crate::archive::Contents;
+    use crate::archive::tests::{file, gzip, tar};
 
     /// A program run to its end in `directory`, its output.
     fn ran(directory: &Path, program: &str, arguments: &[&str]) -> Vec<u8> {
@@ -601,7 +600,7 @@ mod tests {
     /// encoder -- and its SHA-256.
     fn packed(members: &[(Header<'_>, &[u8])]) -> (Vec<u8>, String) {
         let bytes = gzip(&tar(members));
-        let digest = crate::digest::of_bytes(&bytes);
+        let digest = atomos_ci::digest::of_bytes(&bytes);
         (bytes, digest)
     }
 
@@ -695,7 +694,7 @@ mod tests {
         );
         // The file served is the one its SHA-256 names, and no archive: it
         // passes the checksum and is refused as it is read.
-        let no_archive = crate::digest::of_bytes(b"no archive");
+        let no_archive = atomos_ci::digest::of_bytes(b"no archive");
         let refused = network
             .release("lib", "3.0.0", &no_archive)
             .expect_err("unread");

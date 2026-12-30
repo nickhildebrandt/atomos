@@ -1294,9 +1294,9 @@ mod tests {
         Evidence, Watched, changed_lines, due_of, is_changelog, marked_lines, reached, release_of,
         speaks_of_security, survey,
     };
-    use crate::watch::feeds::{Commit, Entry, Tag};
-    use crate::watch::items::{Found, Urgency};
-    use crate::watch::upstreams::{File, Files, Unread, Upstreams};
+    use crate::feeds::{Commit, Entry, Tag};
+    use crate::items::{Found, Urgency};
+    use crate::upstreams::{File, Files, Unread, Upstreams};
 
     const TODAY: Date = date(2099, 2, 1);
     const URL: &str = "https://git.example/up/project";
@@ -1386,7 +1386,7 @@ mod tests {
                 .ok_or_else(|| unread(revision))?;
             Ok(tree
                 .iter()
-                .filter(|(path, _)| crate::watch::upstreams::wanted(path, units))
+                .filter(|(path, _)| crate::upstreams::wanted(path, units))
                 .map(|(path, file)| (path.clone(), file.clone()))
                 .collect())
         }

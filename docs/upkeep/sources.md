@@ -244,7 +244,7 @@ second key, and the way is quick (D-20261222-2237).
 2. **Urgent item**: a fix of a severe advisory is due at once (the
    intake's rule 2, `atomos_intake::rule`), and an item that speaks of
    security has its deadline two days after it is due (`URGENT_DAYS` of
-   `atomos_ci::watch::items`).
+   `atomos_watch::items`).
 3. **Not affected?** A statement that atomos is not affected is written as
    a VEX statement (decision 0281); a supplier's "not affected" only
    proposes it, and a person confirms it with one line (D-20261222-2027;
@@ -341,7 +341,7 @@ migrations](../build/migrations.md)).
   after it opened; a fix of a severe advisory: due at once
   (`atomos_intake::rule`).
 - An item's deadline: 14 days after it is due, 2 where it speaks of
-  security (`atomos_ci::watch::items`).
+  security (`atomos_watch::items`).
 - The Rust toolchain: a week after its release, judged at the landing and
   in the release tier (CONTRIBUTING §2).
 - A series' end: its date item opens a year ahead.

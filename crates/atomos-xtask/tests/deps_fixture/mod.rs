@@ -204,6 +204,14 @@ pub(crate) fn workspace(root: &Path) {
              atomos-wayland\ta leaf\natomos-wayland-server\ta leaf\n\
              atomos-xtask\ta leaf\n",
         ),
+        // The README's first step, which says, with ci/tools.tsv, which C
+        // libraries the build program may link: Git, a C toolchain and
+        // rustup, as the README's own.
+        (
+            "README.md",
+            "# atomos\n\n<!-- debian-13: source -->\n```sh\nsudo apt install git \
+             build-essential rustup\n```\n",
+        ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
         (

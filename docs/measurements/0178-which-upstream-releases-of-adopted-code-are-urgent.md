@@ -56,7 +56,7 @@ last commit that held it, `git show fc5877507d:ci/adopted.py >
 adopted.py`, so that the measurement runs again as it ran. The watch that
 replaced it, the scheduled job `upstream-watch`, decides the same column
 **urgent** by `survey::speaks_of_security` over `survey::changed_lines`
-(`crates/atomos-ci/src/watch/survey.rs`), the predicate ported with this
+(`crates/atomos-watch/src/survey.rs`), the predicate ported with this
 measurement's cases as its tests, and with one change found on the real
 network since: a name of code joined by `_` is one word, so MiniJinja's
 `undefined_behavior()` no longer reads as "undefined behaviour". Its
