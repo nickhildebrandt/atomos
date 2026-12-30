@@ -1481,9 +1481,27 @@ mod tests {
             ("effect", 19),
             ("provenance", 29),
             ("read", 16),
-            ("resource", 917),
+            ("resource", 913),
         ];
         assert_eq!(kinds, counted.into_iter().collect());
+    }
+
+    /// Verifies: REQ-RESOURCE-13. Technique: error guessing -- the terms
+    /// the writer before serde wrote with a quote in a download's URL, which
+    /// the corpus above held until atomos-uri's one reader of URI references
+    /// read every https URL (block uriref). Oracle: specification (RFC 3986
+    /// section 2: a quote is no character of a URI), the refusal said.
+    #[test]
+    fn a_download_whose_url_holds_a_quote_is_refused_as_no_uri() {
+        for name in ["a", "b", "kea", "root"] {
+            let written = format!(r#"(download {name} "https://a/\"b\"")"#);
+            let refusal = crate::Resource::read(&written).expect_err("a quote is no URI's");
+            assert_eq!(
+                refusal.why,
+                r#""https://a/\"b\"" is no https URL: it is no URI by RFC 3986's grammar"#,
+                "{written}"
+            );
+        }
     }
 
     /// The refusal of `written` read as a `T`.
