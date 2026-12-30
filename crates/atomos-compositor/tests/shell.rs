@@ -34,7 +34,7 @@ use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
 
-use common::desktop::{active, held};
+use common::desktop::{active, active_title, held, titled};
 use common::globals;
 use common::world::{Guest, Window, World, background, told_shell};
 
@@ -858,8 +858,8 @@ fn bound_component(
 /// in order -- the protocol's own meaning of each event.
 #[derive(Debug, PartialEq, Eq, Default)]
 struct View {
-    /// Each window told and not told closed: its application, title and
-    /// workspace.
+    /// Each window told and not told closed: its application -- the app of
+    /// its client's unit --, title and workspace.
     windows: std::collections::BTreeMap<u32, String>,
     /// How many workspaces, and the active one.
     workspaces: Option<(u32, u32)>,
@@ -918,7 +918,7 @@ fn view(world: &World) -> View {
                     window.number.0,
                     format!(
                         "{:?} {:?} {}{}",
-                        window.toplevel.app_id().unwrap_or_default(),
+                        window.app.as_ref().map_or_default(ToString::to_string),
                         window.toplevel.title().unwrap_or_default(),
                         window.workspace,
                         if window.attention { " attention" } else { "" }
@@ -958,12 +958,11 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
     // component is told the whole state closed by one `done`; each change
     // after is told and closed by `done`; each request is the window
     // manager's own act; a value out of range is `invalid_value`.
-    let mut world = World::new(60_000);
+    // The application's client runs in its app's own unit, which names
+    // the app each of its windows is told as.
+    let (mut world, _first) = World::of_app(60_000, "org.example.First");
     let (_seat, _keyboard, _pointer) = world.seat();
     let application = world.window();
-    application
-        .toplevel
-        .set_app_id(common::wire("org.example.First"));
     application.toplevel.set_title(common::wire("One"));
     world.show(&application.surface, 100, 80, 0xffff_0000);
     let (mut panel, shell, told) = bound_component(&mut world, ShellRole::Panel);
@@ -984,9 +983,13 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
         told_shell(&mut world, &mut panel),
         ["window 1 \"org.example.First\" \"Two\" 0 attention", "done"]
     );
-    // A second window shown, then gone: told, then told closed.
+    // A second window of the application shown, then gone: told, then
+    // told closed.
     let second = world.shown(60, 40, 0xff00_ff00);
-    assert!(told_shell(&mut world, &mut panel).contains(&"window 2 \"\" \"\" 0".to_owned()));
+    assert!(
+        told_shell(&mut world, &mut panel)
+            .contains(&"window 2 \"org.example.First\" \"\" 0".to_owned())
+    );
     second.toplevel.destroy();
     second.surface.destroy();
     world.pump();
@@ -1080,9 +1083,6 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
     // reads it, against what each component's lines leave it knowing.
     let mut world = World::new(60_000);
     let application = world.window();
-    application
-        .toplevel
-        .set_app_id(common::wire("org.example.First"));
     application.toplevel.set_title(common::wire("Before"));
     world.show(&application.surface, 100, 80, 0xffff_0000);
     let (mut first, _first_shell, mut first_told) =
@@ -1128,9 +1128,7 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
     application.toplevel.set_title(common::wire("Unseen"));
     application.surface.commit();
     let other = world.window();
-    other
-        .toplevel
-        .set_app_id(common::wire("org.example.Second"));
+    other.toplevel.set_title(common::wire("Other"));
     world.show(&other.surface, 60, 40, 0xff00_ff00);
     application.toplevel.destroy();
     application.surface.destroy();
@@ -1141,9 +1139,7 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
     let known = fold(&third_told);
     assert_eq!(known, view(&world));
     assert!(
-        !third_told
-            .iter()
-            .any(|line| line.contains("org.example.First")),
+        !third_told.iter().any(|line| line.contains("\"Unseen\"")),
         "{third_told:?}"
     );
 }
@@ -1164,11 +1160,21 @@ fn told_until_known(world: &mut World, guest: &mut Guest, lines: &mut Vec<String
     );
 }
 
+/// The longest app's ID there is: every name of its unit a unit's name.
+fn longest_app_id() -> String {
+    (2..=atomos_wayland::shell::APP_ID_BYTES)
+        .rev()
+        .map(|bytes| format!("a.{}", "a".repeat(bytes - 2)))
+        .find(|id| id.parse::<atomos_peer::unit::AppId>().is_ok())
+        .expect("an app's ID")
+}
+
 #[test]
 fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_window() {
     // Boundary of what is told against what a connection holds: an
-    // application's two hundred windows, each of the longest identifier,
-    // given the longest title in dispatches of a hundred while the top bar
+    // application's two hundred windows, each told as of the longest app's
+    // ID a unit names, given the longest title in dispatches of a hundred
+    // while the top bar
     // reads nothing -- some 260 KB of the shell's events, where a
     // component's socket holds some 200 KB and the backend 4 KB more,
     // which, told as they came, ended the component. The top bar is told
@@ -1184,19 +1190,17 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
     // was ended in two runs of some eighty.)
     const FLOOD: usize = 200;
     const CHUNK: usize = 100;
-    let mut world = World::new(60_000);
+    let (mut world, _other) = World::of_app(60_000, "org.example.Other");
     let (_seat, _keyboard, _pointer) = world.seat();
     let other = world.window();
-    other.toplevel.set_app_id(common::wire("org.example.Other"));
     world.show(&other.surface, 60, 40, 0xff00_ff00);
     let (mut panel, _panel_shell, mut panel_told) = bound_component(&mut world, ShellRole::Panel);
-    let mut flooding = world.guest();
-    let app_id = "a".repeat(atomos_wayland::shell::APP_ID_BYTES);
+    let longest = longest_app_id();
+    let (mut flooding, _flooding_process) = world.app_guest(&longest);
     let windows: Vec<Window> = world.as_guest(&mut flooding, |world| {
         let windows: Vec<Window> = (0..FLOOD)
             .map(|_| {
                 let window = world.window();
-                window.toplevel.set_app_id(common::wire(&app_id));
                 let buffer = world.buffer(16, 16, 0xff00_00ff);
                 window.surface.attach(Some(&buffer), 0, 0);
                 window.surface.commit();
@@ -1242,20 +1246,27 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
         }
     });
     let later = world.window();
-    later.toplevel.set_app_id(common::wire("org.example.Later"));
     world.show(&later.surface, 60, 40, 0xff00_ff00);
     told_until_known(&mut world, &mut panel, &mut panel_told);
     assert!(!world.as_guest(&mut panel, |world| world.told.ended));
     let known = fold(&panel_told);
-    for application in ["\"org.example.Other\"", "\"org.example.Later\""] {
-        assert!(
-            known
-                .windows
-                .values()
-                .any(|told| told.starts_with(application)),
-            "{application} {known:?}"
-        );
-    }
+    assert_eq!(
+        known
+            .windows
+            .values()
+            .filter(|told| told.starts_with("\"org.example.Other\""))
+            .count(),
+        2,
+        "{known:?}"
+    );
+    assert_eq!(
+        known
+            .windows
+            .values()
+            .filter(|told| told.starts_with(&format!("{longest:?}")))
+            .count(),
+        FLOOD
+    );
     assert_eq!(known.windows.len(), FLOOD + 2);
     assert_eq!(
         known
@@ -1434,7 +1445,8 @@ fn workspace_index(index: Index, seen: &Seen, count: usize) -> u32 {
     }
 }
 
-/// The number of the desktop's window of the application `app_id`.
+/// The number of the desktop's window of the application `app_id`, as its
+/// client's unit names it.
 fn number_of(world: &World, app_id: &str) -> u32 {
     world
         .session
@@ -1443,12 +1455,28 @@ fn number_of(world: &World, app_id: &str) -> u32 {
         .iter()
         .find(|window| {
             window
-                .toplevel
-                .app_id()
-                .is_some_and(|known| known == app_id)
+                .app
+                .as_ref()
+                .is_some_and(|app| app.as_str() == app_id)
         })
         .map(|window| window.number.0)
         .expect("the application's window")
+}
+
+/// A window of `guest`'s client, `width` x `height`, every pixel `pixel`,
+/// shown, which sets the app ID `app_id`.
+fn shown_by(
+    world: &mut World,
+    guest: &mut Guest,
+    app_id: &str,
+    (width, height, pixel): (i32, i32, u32),
+) -> Window {
+    world.as_guest(guest, |world| {
+        let window = world.window();
+        window.toplevel.set_app_id(common::wire(app_id));
+        world.show(&window.surface, width, height, pixel);
+        window
+    })
 }
 
 /// What the table reads of `world`, `second` the second window's number
@@ -1579,31 +1607,45 @@ fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specificatio
     // protocol's XML, written out in `specified`: refused requests end the
     // component with invalid_value and change nothing, obeyed ones do what
     // their description says, ignored ones change nothing at all.
-    let mut world = World::new(60_000);
+    // Each application's client runs in its app's own unit, which names
+    // the app its windows are of; the world's own client is the second's,
+    // whose windows the rows ask to close.
+    let (mut world, _second_app) = World::of_app(60_000, "org.example.Second");
     let (_seat, _keyboard, _pointer) = world.seat();
-    let first = world.window();
-    first.toplevel.set_app_id(common::wire("org.example.First"));
-    world.show(&first.surface, 100, 80, 0xffff_0000);
+    let (mut first_app, _first_process) = world.app_guest("org.example.First");
+    let _first = shown_by(
+        &mut world,
+        &mut first_app,
+        "org.example.First",
+        (100, 80, 0xffff_0000),
+    );
     let second = world.window();
     second
         .toplevel
         .set_app_id(common::wire("org.example.Second"));
     world.show(&second.surface, 90, 70, 0xff00_ff00);
-    // A window whose application identifier is empty, set so: an empty
-    // identifier asked for names no application, this window's neither.
-    let plain = world.window();
-    plain.toplevel.set_app_id(common::wire(""));
-    world.show(&plain.surface, 80, 60, 0xff00_00ff);
-    let gone = world.window();
-    gone.toplevel.set_app_id(common::wire("org.example.Gone"));
-    world.show(&gone.surface, 70, 50, 0xff80_8080);
+    // A window of no application's unit, whose identifier is empty, set
+    // so: an empty identifier asked for names no application, this
+    // window's neither.
+    let mut plain_program = world.guest();
+    let _plain = shown_by(&mut world, &mut plain_program, "", (80, 60, 0xff00_00ff));
+    let (mut gone_app, _gone_process) = world.app_guest("org.example.Gone");
+    let gone = shown_by(
+        &mut world,
+        &mut gone_app,
+        "org.example.Gone",
+        (70, 50, 0xff80_8080),
+    );
     let table = Table {
         first: number_of(&world, "org.example.First"),
         second: number_of(&world, "org.example.Second"),
         gone: number_of(&world, "org.example.Gone"),
     };
-    gone.toplevel.destroy();
-    gone.surface.destroy();
+    world.as_guest(&mut gone_app, |world| {
+        gone.toplevel.destroy();
+        gone.surface.destroy();
+        world.pump();
+    });
     world.pump();
     let last = world.session.desktop().workspaces().count() - 1;
     world
@@ -1798,25 +1840,31 @@ fn row(
 /// the compositor's one model.
 #[test]
 fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_raises_one() {
-    let mut world = World::new(60_000);
+    // Each application's client runs in its app's own unit, which names
+    // the app its windows are of: the world's own client is Text's.
+    let (mut world, _text) = World::of_app(60_000, "org.example.Text");
     let (_seat, _keyboard, _pointer) = world.seat();
-    let first = world.window();
-    first.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&first.surface);
-    world.show(&first.surface, 100, 80, 0xffff_0000);
-    let second = world.window();
-    second.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&second.surface);
-    world.show(&second.surface, 90, 70, 0xff00_00ff);
-    let other = world.window();
-    other.toplevel.set_app_id(common::wire("org.example.Other"));
-    world.launch(&other.surface);
-    world.show(&other.surface, 80, 60, 0xff00_ff00);
-    let number = |world: &World, window: &Window| held(world, window).number.0;
+    for (title, (width, height, pixel)) in [
+        ("first", (100, 80, 0xffff_0000)),
+        ("second", (90, 70, 0xff00_00ff)),
+    ] {
+        let window = world.window();
+        window.toplevel.set_title(common::wire(title));
+        world.launch(&window.surface);
+        world.show(&window.surface, width, height, pixel);
+    }
+    let (mut other_app, _other_process) = world.app_guest("org.example.Other");
+    world.as_guest(&mut other_app, |world| {
+        let window = world.window();
+        window.toplevel.set_title(common::wire("other"));
+        world.launch(&window.surface);
+        world.show(&window.surface, 80, 60, 0xff00_ff00);
+    });
+    let number = |world: &World, title: &str| titled(world, title).number.0;
     let (first_number, second_number, other_number) = (
-        number(&world, &first),
-        number(&world, &second),
-        number(&world, &other),
+        number(&world, "first"),
+        number(&world, "second"),
+        number(&world, "other"),
     );
     let (mut guest, shell, _told) = bound_component(&mut world, ShellRole::Switcher);
     let mut click =
@@ -1836,7 +1884,6 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
             "the switcher's list",
         );
     };
-    let other_id = other.surface.id().protocol_id();
 
     // Alt+Tab onto the Text application, of two windows. A click on its
     // entry -- told by its most recently used window -- shows its windows
@@ -1858,7 +1905,7 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
         (view.application, view.window, view.marked),
         (1, None, None)
     );
-    assert_eq!(active(&world), Some(other_id));
+    assert_eq!(active_title(&world).as_deref(), Some("other"));
     click(&mut world, &|shell| {
         shell.click_switcher_application(second_number);
     });
@@ -1871,23 +1918,23 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
         (view.application, view.window, view.marked),
         (1, Some(0), Some(0))
     );
-    assert_eq!(active(&world), Some(other_id));
+    assert_eq!(active_title(&world).as_deref(), Some("other"));
     // A window of another application is none of the list's: ignored.
     click(&mut world, &|shell| {
         shell.click_switcher_window(other_number);
     });
     assert!(world.session.desktop().switcher().is_some());
-    assert_eq!(active(&world), Some(other_id));
+    assert_eq!(active_title(&world).as_deref(), Some("other"));
     // A click on its other window raises that one, and ends the switch;
     // letting Alt go after it raises nothing else.
     click(&mut world, &|shell| {
         shell.click_switcher_window(first_number);
     });
-    assert_eq!(active(&world), Some(first.surface.id().protocol_id()));
+    assert_eq!(active_title(&world).as_deref(), Some("first"));
     assert_eq!(world.session.desktop().switcher(), None);
     world.key(KEY_LEFTALT, false);
     assert!(!world.session.input_state().is_switching());
-    assert_eq!(active(&world), Some(first.surface.id().protocol_id()));
+    assert_eq!(active_title(&world).as_deref(), Some("first"));
 
     // The Other application, of one window: a click on its entry raises
     // it at once.
@@ -1897,10 +1944,10 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
     click(&mut world, &|shell| {
         shell.click_switcher_application(other_number);
     });
-    assert_eq!(active(&world), Some(other_id));
+    assert_eq!(active_title(&world).as_deref(), Some("other"));
     assert_eq!(world.session.desktop().switcher(), None);
     world.key(KEY_LEFTALT, false);
-    assert_eq!(active(&world), Some(other_id));
+    assert_eq!(active_title(&world).as_deref(), Some("other"));
 }
 
 /// Steps `world`'s clock until nothing moves -- at most ten of the
