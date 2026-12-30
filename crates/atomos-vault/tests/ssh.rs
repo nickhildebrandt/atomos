@@ -9,8 +9,14 @@
 //! one an image installs, Debian's, pinned and laid over the machine's own in
 //! a namespace of the test's own -- never the machine's (decision 0077).
 
+use std::io::Read as _;
+use std::net::TcpStream;
 use std::path::Path;
-use std::process::Output;
+use std::process::{Child, Output};
+use std::time::Duration;
+
+use atomos_testkit::processes::{self, Followed};
+use atomos_testkit::timeout::Timeout;
 
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, revocation_list};
@@ -175,13 +181,8 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
 
 /// The pinned `sshd` on a port proven its own, its host key `key` and,
 /// where named, its certificate `certificate`, as atomos's fragment names
-/// both, and what the pinned `ssh -v` said, connecting as `gw01` with
-/// `known_hosts` and the revocation list `revoked` where one is given.
-fn connected(
-    at: &Path,
-    (key, certificate): (&str, Option<&str>),
-    revoked: Option<&Path>,
-) -> String {
+/// both: the server and its port.
+fn serving(at: &Path, (key, certificate): (&str, Option<&str>)) -> (Child, u16) {
     use atomos_testkit::listening::{self, Transport};
     let file = at.join("sshd_config");
     let log = at.join("sshd.log");
@@ -209,7 +210,33 @@ fn connected(
         },
         std::process::Child::id,
     );
-    let (mut sshd, port) = sshd.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    sshd.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `sshd` ended, and every process it started awaited to its end, each
+/// taken while it is the server's: a session of a connection,
+/// `sshd-session`, outlives the listener it came from -- killed, the
+/// listener ends no session -- and ends at its connection's end. What
+/// still runs `within` after the listener ended, by its ID.
+fn ended(mut sshd: Child, within: Duration) -> Vec<(u32, Followed)> {
+    let started: Vec<(u32, Followed)> = processes::descendants(sshd.id())
+        .into_iter()
+        .map(|process| (process, Followed::of(process).expect("the server's process taken")))
+        .collect();
+    let _ = sshd.kill();
+    let _ = sshd.wait();
+    started
+        .into_iter()
+        .filter(|(_, followed)| !followed.ended_within(within).expect("its end waited for"))
+        .collect()
+}
+
+/// What the pinned `ssh -v` said, connecting as `gw01` to [`serving`]'s
+/// `sshd` with `known_hosts` and the revocation list `revoked` where one is
+/// given; every process of the server ended before it is answered, the
+/// client's end the connection's.
+fn connected(at: &Path, host: (&str, Option<&str>), revoked: Option<&Path>) -> String {
+    let (sshd, port) = serving(at, host);
     let mut ssh = atomos_testkit::run::pinned("ssh");
     ssh.args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
@@ -238,9 +265,50 @@ fn connected(
         .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
         .output()
         .expect("unshare runs");
-    let _ = sshd.kill();
-    let _ = sshd.wait();
+    let outlived = ended(sshd, Timeout::Answer.duration());
+    assert!(
+        outlived.is_empty(),
+        "the server's processes outlived the connection, its client ended: {:?}\n{}",
+        outlived.iter().map(|(process, _)| process).collect::<Vec<_>>(),
+        said(&output)
+    );
     said(&output)
+}
+
+/// A session `sshd` started outlives its listener while its connection is
+/// held, and ends at the connection's end: the reason [`connected`] awaits
+/// every process of the server, not the listener alone.
+///
+/// Technique: breaker of the oracle's own end. Oracle: `sshd(8)` of
+/// OpenSSH 10 -- each connection served by an `sshd-session` of its own,
+/// which the listener's end does not end.
+#[test]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
+fn openssh_s_session_outlives_its_listener_until_its_connection_ends() {
+    let temporary = atomos_testkit::shallow::directory("ssh-session")
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    host_key(at, "held");
+    let (sshd, port) = serving(at, ("held", None));
+    let mut held = TcpStream::connect(("127.0.0.1", port)).expect("connected");
+    // The server's banner read: a session of sshd's serves the connection.
+    let mut banner = [0_u8; 4];
+    held.read_exact(&mut banner).expect("its banner");
+    assert_eq!(&banner, b"SSH-");
+    let outlived = ended(sshd, Duration::ZERO);
+    assert!(
+        !outlived.is_empty(),
+        "no process of the server outlived its listener while a connection was held"
+    );
+    drop(held);
+    for (process, followed) in outlived {
+        assert!(
+            followed
+                .ended_within(Timeout::Answer.duration())
+                .expect("its end waited for"),
+            "process {process} of the server outlived its connection's end"
+        );
+    }
 }
 
 #[test]
