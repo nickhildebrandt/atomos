@@ -52,7 +52,7 @@ fn provided(
     keeper: &atomos_config::expectations::wire::Keeper,
     shadow: Option<&Shadow>,
     display: &str,
-) -> Result<atomos_engine::world::Provided, Error> {
+) -> Result<atomos_test_image::world::Provided, Error> {
     let Some(shadow) = shadow else {
         bail!(
             "{display} keeps {} with a provider whose secret is in a vault the test does not \
@@ -72,7 +72,7 @@ fn provided(
             return Err(why.into());
         }
     }
-    Ok(atomos_engine::world::provided(
+    Ok(atomos_test_image::world::provided(
         keeper,
         secret.expose_secret(),
     )?)
@@ -119,7 +119,7 @@ fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Opti
 #[derive(Debug)]
 pub(super) struct Stood {
     /// The provider the domain is kept with.
-    pub(super) provided: Option<atomos_engine::world::Provided>,
+    pub(super) provided: Option<atomos_test_image::world::Provided>,
     /// The DNS threat feeds it fetches, a `page` line each ([`fed`]).
     pub(super) fed: Option<String>,
 }
@@ -508,10 +508,11 @@ pub(super) fn vault_handed<'a>(
 /// The files the prober is handed: the claims it asks -- the image's, or
 /// none -- the image's networks and world, which of its cards is on which
 /// wire, and the world's names, signed for the run with a key of its own
-/// (Q-151), and its clock, certified for the run for every time server the
-/// image keeps time from (Q-150), the provider of its domain (Q-135) and
-/// the pages its project's tests ask it for (M1.7): the prober serves them
-/// and holds no key but the clock's -- and, standing
+/// (Q-151), and the certificate its servers present and its key, two files,
+/// certified for the run for every time server the image keeps time from
+/// (Q-150), the provider of its domain (Q-135) and the pages its project's
+/// tests ask it for (M1.7), and handed none where it serves none: the
+/// prober serves them and holds no key but the certificate's -- and, standing
 /// for that provider, the secret the machine keeps its domain with, in the
 /// run's directory, which only this user reads -- each packed, as the
 /// prober reads what it is handed ([`atomos_test_world::handed`]).
@@ -544,7 +545,7 @@ pub(super) fn handed(
         format!("{own}{}", keys.besides.map_or_default(theirs))
     };
     let beyond = beside(&carried.world, |besides| &besides.world) + fed.unwrap_or_default();
-    let world = atomos_engine::world::signed_naming(
+    let world = atomos_test_image::world::signed_naming(
         std::time::SystemTime::now(),
         &served,
         &carried.names,
@@ -565,9 +566,14 @@ pub(super) fn handed(
             }),
         ),
         ("zone", world.zone),
-        ("clock", world.clock),
     ]
     .into_iter()
+    .chain(world.certified.into_iter().flat_map(|certified| {
+        [
+            ("certificate", certified.certificate),
+            ("certificate-key", certified.key.expose_secret().to_owned()),
+        ]
+    }))
     .chain(keys.authority.map(|root| ("authority", root.to_owned())))
     .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
     .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
@@ -780,7 +786,8 @@ mod tests {
                 "world",
                 "wires",
                 "zone",
-                "clock",
+                "certificate",
+                "certificate-key",
                 "authority",
                 "devices",
                 "logins",
@@ -813,6 +820,7 @@ mod tests {
             "asked a claim at a time, as the breaking run asks it\n"
         );
         assert_eq!(holds("provided"), "lan\tgw\n");
+        apart(&holds("certificate"), &holds("certificate-key"));
         // The world's certificate is for the provider's host, the
         // neighbours' and the feed's: each a name the zone signs.
         let zone = holds("zone");
@@ -823,6 +831,21 @@ mod tests {
         ] {
             assert!(zone.contains(host), "{host}: {zone}");
         }
+    }
+
+    /// That `certificate` and `key`, the world's certificate and its key
+    /// as the prober is handed them, are each alone in its file.
+    fn apart(certificate: &str, key: &str) {
+        assert!(
+            certificate.starts_with("-----BEGIN CERTIFICATE-----\n")
+                && certificate.matches("-----BEGIN ").count() == 1,
+            "{certificate}"
+        );
+        assert!(
+            key.starts_with("-----BEGIN PRIVATE KEY-----\n")
+                && key.matches("-----BEGIN ").count() == 1,
+            "the key alone"
+        );
     }
 
     /// What `copied` refused with, said; a copy where it was to refuse is

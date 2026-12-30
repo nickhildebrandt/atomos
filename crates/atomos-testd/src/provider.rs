@@ -872,7 +872,7 @@ pub(crate) mod tests {
 
     /// The terms `atomos test` hands for `protocol`, written into `at`.
     fn handed(at: &Path, protocol: Protocol, server: &str, secret: &str) -> Terms {
-        let provided = atomos_engine::world::provided(
+        let provided = atomos_test_image::world::provided(
             &Keeper {
                 protocol,
                 server: server.to_owned(),
@@ -1070,16 +1070,14 @@ pub(crate) mod tests {
     /// The world's certificate for `host` and its key, written into `at`
     /// as the prober writes them, and the world's authority, PEM.
     pub(crate) fn certified(at: &Path, host: &str) -> String {
-        let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
-            .expect("the world");
-        let key_at = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("a key");
-        std::fs::write(at.join(crate::probe::CERTIFICATE), &world.clock[..key_at])
+        let world =
+            atomos_test_image::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
+                .expect("the world");
+        let certified = world.certified.expect("certified");
+        std::fs::write(at.join(crate::probe::CERTIFICATE), &certified.certificate)
             .expect("written");
-        std::fs::write(at.join(crate::probe::KEY), &world.clock[key_at..]).expect("written");
-        atomos_engine::world::authority().expect("the world's authority")
+        std::fs::write(at.join(crate::probe::KEY), certified.key.expose_secret()).expect("written");
+        atomos_test_image::world::authority().expect("the world's authority")
     }
 
     /// `request` asked of `server`, serving on a thread of its own, as a

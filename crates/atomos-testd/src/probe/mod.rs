@@ -66,7 +66,7 @@ use crate::claim::Claim;
 use crate::settling;
 use crate::taken::Timed;
 
-pub(crate) use self::world::{CERTIFICATE, KEY};
+pub(crate) use self::world::{CERTIFICATE, Certified, KEY};
 
 /// Where QEMU's firmware configuration device puts what it is given.
 const HANDED: &str = concat!(
@@ -276,9 +276,10 @@ pub(crate) struct Handed {
     pub(crate) networks: String,
     pub(crate) world: String,
     pub(crate) wires: String,
-    /// The world's clock: the certificate for every time server the machine
-    /// keeps time from, and its key.
-    pub(crate) clock: String,
+    /// The certificate the world's servers present -- every time server the
+    /// machine keeps time from, its provider's hosts, its pages and the
+    /// names its resolvers prove -- and its key, handed apart.
+    pub(crate) certified: Certified,
     /// The instance's root, as the operator gives it to the devices: from
     /// the keys directory (Q-198), and empty where the test had none.
     pub(crate) authority: String,
@@ -309,10 +310,10 @@ pub(crate) struct Handed {
     pub(crate) written: Result<(), String>,
 }
 
-/// Everything but what holds a secret -- the clock's key, the devices'
-/// private halves, the provider's secret, the hub's keys and the accounts'
-/// SSH keys -- which a failed test or a log line would print (CONTRIBUTING
-/// §5d rule 48).
+/// Everything but what holds a secret -- the certificate's key, which
+/// [`Certified`] shows nothing of, the devices' private halves, the
+/// provider's secret, the hub's keys and the accounts' SSH keys -- which a
+/// failed test or a log line would print (CONTRIBUTING §5d rule 48).
 impl std::fmt::Debug for Handed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -321,6 +322,7 @@ impl std::fmt::Debug for Handed {
             .field("networks", &self.networks)
             .field("world", &self.world)
             .field("wires", &self.wires)
+            .field("certified", &self.certified)
             .field("authority", &self.authority)
             .field("left_out", &self.left_out)
             .field("provided", &self.provided)
@@ -392,7 +394,10 @@ fn read_handed(
         networks,
         world: read("world")?.unwrap_or_default(),
         wires,
-        clock: read("clock")?.unwrap_or_default(),
+        certified: Certified {
+            certificate: read("certificate")?.unwrap_or_default(),
+            key: read("certificate-key")?.unwrap_or_default(),
+        },
         authority: read("authority")?.unwrap_or_default(),
         devices: read("devices")?.unwrap_or_default(),
         provider: read("provider")?.unwrap_or_default(),
@@ -1453,7 +1458,7 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
                 &every,
                 &beyond,
                 (
-                    &handed.clock,
+                    &handed.certified,
                     &handed.authority,
                     &handed.provider,
                     &handed.logins,
@@ -2541,6 +2546,16 @@ mod tests {
         hand("logins", "a login");
         hand("unasked", "");
         hand("zone", "the zone");
+        // Where the world serves nothing over TLS, no certificate is
+        // handed, and none is read.
+        let handed = read_handed(&from, &run).expect("read").expect("handed");
+        assert!(
+            handed.certified.certificate.is_empty() && handed.certified.key.is_empty(),
+            "{:?}",
+            handed.certified
+        );
+        hand("certificate", "the certificate");
+        hand("certificate-key", "its key");
         let handed = read_handed(&from, &run).expect("read").expect("handed");
         assert_eq!(
             (
@@ -2552,10 +2567,22 @@ mod tests {
         );
         assert_eq!(handed.logins, "a login");
         assert_eq!((handed.world.as_str(), handed.unasked), ("", true));
-        // A login's key is never printed with the rest (§5d rule 48).
+        // The certificate and its key each from its own file.
+        assert_eq!(
+            (
+                handed.certified.certificate.as_str(),
+                handed.certified.key.as_str()
+            ),
+            ("the certificate", "its key")
+        );
+        // A login's key and the certificate's are never printed with the
+        // rest (§5d rule 48).
         let printed = format!("{handed:?}");
         assert!(
-            printed.contains("\"the claims\"") && !printed.contains("a login"),
+            printed.contains("\"the claims\"")
+                && printed.contains("\"the certificate\"")
+                && !printed.contains("a login")
+                && !printed.contains("its key"),
             "{printed}"
         );
         assert_eq!(handed.written, Ok(()));

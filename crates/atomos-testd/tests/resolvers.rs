@@ -110,20 +110,17 @@ fn the_machine() -> (String, Reaches) {
 /// prove, as `atomos test` hands it to the prober: its zone, its
 /// certificate and its key, each a file in `at`.
 fn handed(at: &Path) {
-    let signed = atomos_engine::world::signed_naming(
+    let signed = atomos_test_image::world::signed_naming(
         std::time::SystemTime::now(),
         &[],
         &[],
         &[PROVEN.to_owned()],
     )
     .expect("the world, signed");
-    let key_at = signed
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("the key after the certificate");
+    let certified = signed.certified.as_ref().expect("certified");
     std::fs::write(at.join("zone"), &signed.zone).expect("written");
-    std::fs::write(at.join("certificate.pem"), &signed.clock[..key_at]).expect("written");
-    std::fs::write(at.join("key.pem"), &signed.clock[key_at..]).expect("written");
+    std::fs::write(at.join("certificate.pem"), &certified.certificate).expect("written");
+    std::fs::write(at.join("key.pem"), certified.key.expose_secret()).expect("written");
 }
 
 /// The image's layer, in `layer`: Unbound's configuration as its module
@@ -393,20 +390,17 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
-    let signed = atomos_engine::world::signed_naming(
+    let signed = atomos_test_image::world::signed_naming(
         std::time::SystemTime::now(),
         &[],
         &[(PROJECT_NAME.to_owned(), PROJECT_S.parse().ok())],
         &[PROVEN.to_owned()],
     )
     .expect("the world, signed");
-    let key_at = signed
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("the key after the certificate");
+    let certified = signed.certified.as_ref().expect("certified");
     std::fs::write(at.join("zone"), &signed.zone).expect("written");
-    std::fs::write(at.join("certificate.pem"), &signed.clock[..key_at]).expect("written");
-    std::fs::write(at.join("key.pem"), &signed.clock[key_at..]).expect("written");
+    std::fs::write(at.join("certificate.pem"), &certified.certificate).expect("written");
+    std::fs::write(at.join("key.pem"), certified.key.expose_secret()).expect("written");
     let layer = at.join("layer");
     let (resolver_s, _) = layered_asking(&layer, world, upstream);
     let script = format!(

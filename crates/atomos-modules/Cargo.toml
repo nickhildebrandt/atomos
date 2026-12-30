@@ -378,6 +378,10 @@ atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
+# The test world as `atomos test` signs it and a test image trusts it: its
+# key's anchor, its authority and a page's certificate, for the oracles
+# that ask the world as a machine under test does.
+atomos-test-image = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

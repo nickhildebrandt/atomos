@@ -635,7 +635,7 @@ fn journal_rule() -> &'static str {
 /// [`crate::Error::World`] where OpenSSL could not make the world's
 /// authority.
 pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::Error> {
-    let authority = atomos_engine::world::authority()?;
+    let authority = crate::world::authority()?;
     let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
     let over_tls = read
         .resolvers
@@ -643,7 +643,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
         .any(|resolver| resolver.proven.is_some());
     let mut resolver = format!(
         "# Written by atomos for a test: the key of the world the prober serves.\n{}",
-        atomos_engine::world::ANCHOR
+        crate::world::ANCHOR
     );
     if over_tls {
         resolver.push_str(
@@ -717,10 +717,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
     }
     if keeps || ships || clocked || !asked.is_empty() || !read.feeds.is_empty() {
         out.push((
-            format!(
-                "{directory}/{}",
-                atomos_engine::world::authority_looked_up_as()?
-            ),
+            format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),
         ));
         out.push((CERTIFICATES_AUTHORITY.to_owned(), authority));

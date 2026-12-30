@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use atomos_dns::name::Name;
 
-use super::world::{certified_apart, on_the_loopback, the_world_s_zone, where_the_world_has};
+use super::world::{
+    Certified, certified_apart, on_the_loopback, the_world_s_zone, where_the_world_has,
+};
 use super::{KEEPING, Prober, RUN};
 use crate::answer::{Answer, start, value};
 
@@ -24,7 +26,7 @@ impl Prober {
     /// TLS (RFC 7858) under the same certificate, which it reads beside the
     /// terms. What it was told is kept in its directory, which the claim
     /// that the record is kept asks.
-    pub(super) fn provide(&mut self, handed: &str, certified: &str) -> Result<(), String> {
+    pub(super) fn provide(&mut self, handed: &str, certified: &Certified) -> Result<(), String> {
         if handed.is_empty() {
             return Ok(());
         }
