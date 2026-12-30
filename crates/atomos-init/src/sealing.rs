@@ -850,9 +850,9 @@ mod tests {
     #[test]
     fn the_running_machine_s_places_are_the_esp_s_and_the_handed_policy_s() {
         let places = Places::running();
-        assert_eq!(places.sealed, Path::new("/efi/EFI/atomos/ssh/host.tpm"));
-        assert_eq!(places.record, Path::new("/efi/EFI/atomos/ssh/host.rec"));
-        assert_eq!(places.mark, Path::new("/efi/EFI/atomos/ssh/host.new"));
+        assert_eq!(places.sealed, Path::new("/efi/EFI/ATOMOS/ssh/host.tpm"));
+        assert_eq!(places.record, Path::new("/efi/EFI/ATOMOS/ssh/host.rec"));
+        assert_eq!(places.mark, Path::new("/efi/EFI/ATOMOS/ssh/host.new"));
         assert_eq!(places.pcr_7, Path::new("/sys/class/tpm/tpm0/pcr-sha256/7"));
         assert_eq!(
             places.storage_key,

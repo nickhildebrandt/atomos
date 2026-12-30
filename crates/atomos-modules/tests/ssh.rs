@@ -1075,7 +1075,7 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
         "\nRemainAfterExit=yes\n",
         "\nRuntimeDirectory=atomos-ssh-host-key-seal\n",
         // Its own directory of the ESP alone, never the machine ID beside it.
-        "\nReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh\n",
+        "\nReadWritePaths=/etc/ssh /efi/EFI/ATOMOS/ssh\n",
         "\nWantedBy=ssh.service\n",
     ] {
         assert!(seal.contains(line), "{line:?}: {seal}");
@@ -1121,9 +1121,9 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
     // machine ID beside it.
     let directory = text(&image, DIRECTORY);
     for line in [
-        "\nConditionPathIsDirectory=!/efi/EFI/atomos/ssh\n",
-        "\nExecStart=/usr/bin/mkdir /efi/EFI/atomos/ssh\n",
-        "\nReadWritePaths=/efi/EFI/atomos\n",
+        "\nConditionPathIsDirectory=!/efi/EFI/ATOMOS/ssh\n",
+        "\nExecStart=/usr/bin/mkdir /efi/EFI/ATOMOS/ssh\n",
+        "\nReadWritePaths=/efi/EFI/ATOMOS\n",
         "\nUser=root\n",
         "\nDevicePolicy=closed\n",
         "\nCapabilityBoundingSet=\n",

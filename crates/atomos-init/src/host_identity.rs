@@ -43,7 +43,7 @@ use crate::sealed_key::Refusal;
 /// Where the record of the sealed key lies on the ESP, below where the
 /// running machine mounts it, beside [`crate::sealed_key::HOST_KEY`]'s
 /// sealed key: an eight-and-three name.
-pub const RECORD: &str = "EFI/atomos/ssh/host.rec";
+pub const RECORD: &str = "EFI/ATOMOS/ssh/host.rec";
 
 /// PCR 7 as the kernel reads it: Secure Boot's state, its keys, db and dbx.
 pub const PCR_7: &str = "/sys/class/tpm/tpm0/pcr-sha256/7";
@@ -567,7 +567,7 @@ impl Missing {
     #[must_use]
     pub fn next_step() -> String {
         format!(
-            "Where a copy of the sealed key this machine wrote at EFI/atomos/ssh/host.tpm on its \
+            "Where a copy of the sealed key this machine wrote at EFI/ATOMOS/ssh/host.tpm on its \
              ESP is kept, put it back and start the machine again: a start that opens it serves \
              it again; atomos keeps none. Where none is kept, {INSTALL_ANEW}."
         )

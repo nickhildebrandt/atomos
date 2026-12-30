@@ -52,6 +52,36 @@ fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> 
     )
 }
 
+/// Requirement: every place on the running machine's ESP that a unit is
+/// written from names atomos's directory by its one spelling, byte for
+/// byte -- the constants of atomos-config, which owns no spelling of its
+/// own, held to the owner's, which PID 1 names the directory by. Technique:
+/// exhaustive over the constants. Oracle: systemd 257, which leaves a
+/// unit's place read-only where it differs from the kernel's name of the
+/// directory by a byte (the `EROFS` of `atomos-pool-create-data` on
+/// d28b778dd4c).
+#[test]
+fn every_place_on_the_esp_spells_atomos_s_directory_as_its_owner() {
+    let directory = format!(
+        "{}/{}/",
+        atomos_init::esp::RUNNING_AT,
+        atomos_init::esp::DIRECTORY
+    );
+    let ssh = format!("{}/", atomos_config::expectations::SSH_HOST_KEY_DIRECTORY);
+    for place in [
+        atomos_config::schema::storage::RECORD,
+        atomos_config::schema::vault::SEALED,
+        atomos_config::schema::vault::WRAPPED,
+        atomos_config::expectations::SSH_HOST_KEY_SEALED,
+        ssh.as_str(),
+    ] {
+        assert!(
+            place.starts_with(&directory),
+            "{place} is not in {directory}"
+        );
+    }
+}
+
 #[test]
 fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     let image = build(INSTALLED, &Recording::default());
@@ -381,7 +411,7 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
         // GUID off is unmounted then -- and only once it has ended.
         "Conflicts=shutdown.target\n",
         "Before=shutdown.target\n",
-        "RequiresMountsFor=/efi/EFI/atomos\n",
+        "RequiresMountsFor=/efi/EFI/ATOMOS\n",
         "Type=oneshot\n",
         "RemainAfterExit=yes\n",
         "Restart=no\n",
@@ -490,7 +520,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         // the pool as a power cut leaves it.
         "Conflicts=shutdown.target\n",
         "Before=shutdown.target\n",
-        "RequiresMountsFor=/efi/EFI/atomos\n",
+        "RequiresMountsFor=/efi/EFI/ATOMOS\n",
         "Type=oneshot\n",
         "RemainAfterExit=yes\n",
         "Restart=no\n",
@@ -509,13 +539,15 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         "DeviceAllow=/dev/zfs rw\n",
         "DeviceAllow=block-sd rw\n",
         "DevicePolicy=closed\n",
-        // The directory on the ESP the GUID is kept in, alone writable.
-        "ReadWritePaths=-/efi/EFI/atomos\n",
+        // The directory on the ESP the GUID is kept in, alone writable, and
+        // never `-`: a unit that must write there fails at its start where
+        // it is not.
+        "ReadWritePaths=/efi/EFI/ATOMOS\n",
         "WantedBy=local-fs.target\n",
     ] {
         assert!(create.contains(line), "{line:?} in:\n{create}");
     }
-    for line in ["DynamicUser=", "CAP_DAC_OVERRIDE"] {
+    for line in ["DynamicUser=", "CAP_DAC_OVERRIDE", "ReadWritePaths=-"] {
         assert!(!create.contains(line), "{line:?} in:\n{create}");
     }
     // One argument vector, no shell (the owner's of 2026-12-22, evening

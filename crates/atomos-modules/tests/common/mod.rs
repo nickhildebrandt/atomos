@@ -1001,6 +1001,15 @@ impl Built {
         self.units_are_the_builders();
         let written = self.written_by(module);
         assert!(!written.is_empty(), "{module} wrote nothing for {case}");
+        // atomos's directory on the ESP named as the kernel names it, which
+        // systemd compares a unit's places with byte for byte.
+        assert_eq!(
+            atomos_init::esp::named_otherwise(&written),
+            None,
+            "{module} names atomos's directory on the ESP otherwise than {}/{} for {case}",
+            atomos_init::esp::RUNNING_AT,
+            atomos_init::esp::DIRECTORY
+        );
         golden_text(case, &written);
     }
 

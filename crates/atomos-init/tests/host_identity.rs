@@ -567,7 +567,7 @@ fn a_key_gone_from_the_esp_is_said_with_the_key_the_record_names_and_none_is_mad
             "no sealed SSH host key is on the ESP, and no installation's mark says one is to be \
              made at this start: no key is made, as one made would be another identity, and this \
              start offers no SSH. The record beside its place names {}, which the machine had. \
-             Where a copy of the sealed key this machine wrote at EFI/atomos/ssh/host.tpm on its \
+             Where a copy of the sealed key this machine wrote at EFI/ATOMOS/ssh/host.tpm on its \
              ESP is kept, put it back and start the machine again: a start that opens it serves \
              it again; atomos keeps none. Where none is kept, the machine makes no other key by \
              itself: installing it anew, the owner's act, is what makes one, sealed at its first \
@@ -587,7 +587,7 @@ fn a_key_gone_from_the_esp_is_said_with_the_key_the_record_names_and_none_is_mad
 
 #[test]
 fn the_record_s_places_are_the_esp_s_and_pid_1_s() {
-    assert_eq!(RECORD, "EFI/atomos/ssh/host.rec");
+    assert_eq!(RECORD, "EFI/ATOMOS/ssh/host.rec");
     assert_eq!(
         Path::new(RECORD).parent(),
         Path::new(atomos_init::sealed_key::HOST_KEY.sealed).parent()

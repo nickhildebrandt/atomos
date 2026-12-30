@@ -253,8 +253,8 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
         vec![
             "-D".to_owned(),
             "s".to_owned(),
-            "::/EFI/atomos".to_owned(),
-            "::/EFI/atomos/ssh".to_owned(),
+            "::/EFI/ATOMOS".to_owned(),
+            "::/EFI/ATOMOS/ssh".to_owned(),
         ],
     );
     on_the_esp(

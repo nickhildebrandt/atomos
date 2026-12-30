@@ -494,11 +494,11 @@ same ceiling.
 atomos Setup seals the vault's unlock key K once, at installation -- 32
 bytes, from which the vault's wrapping key and the early key are derived by
 HKDF, so that no start derives anything from a passphrase (decision 0258 as
-amended 2026-12-23) -- on every ESP of the boot set, as `EFI/atomos/vault/vault.tpm`
+amended 2026-12-23) -- on every ESP of the boot set, as `EFI/ATOMOS/vault/vault.tpm`
 ([what atomos keeps in the TPM](tpm.md#the-vaults-seal)); nothing on the
 machine seals it again. The keyring's unit, and the early unit where the first
 pool is encrypted, each open it themselves: the seal read from the ESP
-(`/efi/EFI/atomos/vault/vault.tpm`), loaded under the TPM's storage key, held
+(`/efi/EFI/ATOMOS/vault/vault.tpm`), loaded under the TPM's storage key, held
 to the vault's seal -- its kind, its attributes, its policy for this start --
 and unsealed in a policy session with the image's signature of PCR 11
 (`/run/systemd/tpm2-pcr-signature.json`) and its public key
@@ -511,7 +511,7 @@ carries it, and no unit hands it to another.
 **K is the device's own** (decision 0258 as amended 2026-12-24): Setup makes
 it at random as it installs the machine, from the kernel's and the TPM's
 random bytes, and wraps the image's vault's master key under it, beside the
-seal, as `EFI/atomos/vault/master`. Beside the seal it opened, the keyring
+seal, as `EFI/ATOMOS/vault/master`. Beside the seal it opened, the keyring
 reads that wrap -- 0 to 108 bytes of text, a place without one, or with one
 that does not read, refused as no master wrap with the reason -- and opens
 the vault the image carries with the master key from it; the device
@@ -524,7 +524,7 @@ hold under the wrap's master key -- one made anew -- is said as sealed under
 another master key than the one this device keeps, its way back installing
 the machine again, and the vault's gate fails, so that a version on trial
 falls back. Setup also escrows K to the project's
-recovery key beside the seal (`EFI/atomos/vault/escrow`), which the keyring
+recovery key beside the seal (`EFI/ATOMOS/vault/escrow`), which the keyring
 never reads: it is for recovery without the TPM.
 
 The signed value of PCR 11 holds only until `systemd-pcrphase-sysinit`
@@ -548,7 +548,7 @@ machine's measured state changed -- and said as that.
 **K is the device's own on this way too** (decision 0258 as amended
 2026-12-27): the installation makes it as the TPM's way does, and keeps it
 on every ESP of the boot set beside the master wrap and the escrow, as
-`EFI/atomos/vault/unlock` -- the key wrap: K sealed under a key derived by
+`EFI/ATOMOS/vault/unlock` -- the key wrap: K sealed under a key derived by
 HKDF-SHA256 from the image's unlock key, under the label `atomos device
 key wrapping`. The passphrase -- typed, or the hypervisor's credential -- is
 derived once by Argon2id at the cost and salt of the vault's header to the
@@ -635,7 +635,7 @@ mechanism stage.
 | `vault:serves_without/<unit>` | L2 | What needs no secret runs whether the vault opened or not (Q-499): the network's backend and `nftables.service` where the machine has networks, `unbound.service` where it serves one -- `systemctl show --property=Requires --property=After` names no `atomos-vault-opened.service`; broken by a drop-in that puts the unit behind it |
 | `vault:asked_on_the_serial_line/passphrase` | L3 | On a machine a person opens by its passphrase whose kernel's console is its screen -- every target but a virtual machine, whose console is the serial line (Q-075) -- the path unit `atomos-ask-password-serial.path`, which starts systemd's agent of the first serial line while a question is there, watches for the keyring's question for as long as the machine runs: `systemctl show --property=ActiveState` says `ActiveState=active` -- or, where the machine has no first serial line, `/dev/ttyS0` absent, the path unit was skipped by its own condition (`ConditionResult=no`, the condition evaluated: `ConditionTimestamp=` set); skipped although the line is there, or never tried, fails ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md), Q-115). A test asks it of the machine as it ships, its first serial line its own (archreview-r9 item 3), and types the passphrase there. Broken by stopping the path unit |
 | `vault:ordered_after_the_bus` | L2 | Where the vault is not the TPM's: `systemctl show --property=After atomos-keyring.service` holds `dbus.service`: the order in force as the machine's systemd loaded the unit, so that the keyring stops before the bus. Not broken: a drop-in adds to `After=` and takes nothing from it |
-| `vault:sealed/tpm` | L3 | Where the TPM opens the vault: the ESP the machine started from keeps the vault's seal, not empty (`test -s /efi/EFI/atomos/vault/vault.tpm`), which the keyring opened the vault from ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23). Broken by setting the seal aside |
+| `vault:sealed/tpm` | L3 | Where the TPM opens the vault: the ESP the machine started from keeps the vault's seal, not empty (`test -s /efi/EFI/ATOMOS/vault/vault.tpm`), which the keyring opened the vault from ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23). Broken by setting the seal aside |
 | `vault:sealed_moment_closed` | L3 | Where the TPM opens the vault and no sealed SSH host key claims it already: decision 0065's barrier taken by systemd's manager as written |
 | `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
 | `vault:holds_only` | L1 | For a machine of a project, whose vault is its own: the entries it holds are those it refers to and no other -- no other machine's secret is in it. Broken by adding one |

@@ -81,11 +81,11 @@ pub struct Kept {
 /// `SSH_HOST_KEY_SEALED` and its neighbours.
 pub const HOST_KEY: Kept = Kept {
     what: "SSH host key",
-    sealed: "EFI/atomos/ssh/host.tpm",
+    sealed: "EFI/ATOMOS/ssh/host.tpm",
     handed: "run/atomos-init/ssh-host-key.tpm",
     refused: "run/atomos-init/ssh-host-key-refused",
     to_make: "run/atomos-init/ssh-host-key-to-make",
-    mark: "EFI/atomos/ssh/host.new",
+    mark: "EFI/ATOMOS/ssh/host.new",
 };
 
 /// The largest credential read: a sealed host key is a kibibyte and a half

@@ -128,6 +128,16 @@
 //! `/proc/<pid>`, and a password agent, which asks whether the process
 //! behind a question is still there.
 //!
+//! **A place on the ESP spelt otherwise** (the `EROFS` of
+//! `atomos-pool-create-data` on d28b778dd4c). The kernel's FAT driver finds
+//! atomos's directory on the ESP in any case, but names it -- in
+//! the kernel's mount table and to `AppArmor` -- as PID 1 looked it up, by its
+//! one spelling ([`atomos_init::esp::DIRECTORY`]); systemd compares a unit's
+//! `ReadWritePaths=` with that name byte for byte and leaves a place spelt
+//! otherwise read-only. So no unit file or drop-in in systemd's directories
+//! and no `AppArmor` profile -- of any writer's -- names the directory in
+//! another case ([`every_esp_place_is_spelt_as_its_owner`]).
+//!
 //! **State nobody said where it is kept** (decision 0094). The writable
 //! layer is memory, so a unit's `StateDirectory=` is lost at every start
 //! unless the state model keeps it: every state directory a service unit
@@ -539,6 +549,23 @@ pub enum Carries {
         signal: String,
     },
 
+    /// A unit or a profile that names atomos's directory on the ESP
+    /// otherwise than by its one spelling.
+    #[error(
+        "{path} in the finished image names atomos's directory on the ESP {named}, which the \
+         kernel names {}/{} as PID 1 looked it up: systemd compares a unit's places with that \
+         name byte for byte, so a place spelt otherwise is left read-only and every write there \
+         fails as on a read-only file system; spell it as atomos_init::esp::DIRECTORY does",
+        atomos_init::esp::RUNNING_AT,
+        atomos_init::esp::DIRECTORY
+    )]
+    EspPlaceMisspelt {
+        /// The file, from the root.
+        path: String,
+        /// The directory, as it names it.
+        named: String,
+    },
+
     /// A unit written for the machine that keeps the baseline and sees the
     /// whole of `/proc`, and says nothing of why.
     #[error(
@@ -866,7 +893,40 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_credential_after_its_giver(image)?;
     every_stop_reaches_its_service(image)?;
     every_ending_program_keeps_its_unit(image)?;
+    every_esp_place_is_spelt_as_its_owner(image)?;
     no_boot_target_waits_for_the_network(image)
+}
+
+/// Where `AppArmor`'s profiles are, which name the paths a service may reach
+/// as the kernel names them.
+const PROFILES: &str = "etc/apparmor.d/";
+
+/// The rule of a place on the ESP, alone: no unit file or drop-in in
+/// systemd's directories, and no `AppArmor` profile, names atomos's
+/// directory on the running machine's ESP otherwise than by its one
+/// spelling ([`atomos_init::esp::named_otherwise`]). What [`fit_to_ship`]
+/// asks of the finished image.
+///
+/// # Errors
+///
+/// [`Carries::EspPlaceMisspelt`], naming the first such file in the order
+/// of their paths.
+pub fn every_esp_place_is_spelt_as_its_owner(image: &Rootfs) -> Result<(), Carries> {
+    for (path, entry) in image.entries() {
+        if !(atomos_config::schema::in_systemd_s_directories(path) || path.starts_with(PROFILES)) {
+            continue;
+        }
+        let Content::File(contents) = &entry.content else {
+            continue;
+        };
+        if let Some(named) = atomos_init::esp::named_otherwise(&String::from_utf8_lossy(contents)) {
+            return Err(Carries::EspPlaceMisspelt {
+                path: format!("/{path}"),
+                named,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The rule of a boot that waits for the network, alone: no target the

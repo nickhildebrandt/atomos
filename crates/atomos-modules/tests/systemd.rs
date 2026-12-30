@@ -1346,7 +1346,7 @@ fn root_shapes() -> Vec<Service> {
                 user: User::Root(case),
                 capabilities: vec![Capability::Administer],
                 devices: vec![Device::Zfs, Device::Disks],
-                writable: vec!["-/efi/EFI/atomos".to_owned()],
+                writable: vec!["-/efi/EFI/ATOMOS".to_owned()],
                 kind: Kind::Standing,
                 ..ProgramManifest::new(format!("root{n}"), "One shape")
                     .running(&["/usr/bin/true", "-x"])

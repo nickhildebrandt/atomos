@@ -874,7 +874,7 @@ pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
 
 /// Where a machine keeps the GUID of each pool it created, on its ESP as
 /// mtools names it (`atomos_pools_model::record::FILE` under `/efi`).
-const RECORD_ON_THE_ESP: &str = "::/EFI/atomos/pools.id";
+const RECORD_ON_THE_ESP: &str = "::/EFI/ATOMOS/pools.id";
 
 /// The member the creating line in `said` names: its last word.
 fn member_created_on(said: &str) -> String {
@@ -989,7 +989,7 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
     nothing_failed_to_start(&said);
     root_logs_in(&machine, port, &root);
     assert_eq!(
-        as_root(port, &root, "cat /efi/EFI/atomos/pools.id")
+        as_root(port, &root, "cat /efi/EFI/ATOMOS/pools.id")
             .lines()
             .filter(|line| line.starts_with("data "))
             .count(),

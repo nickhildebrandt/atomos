@@ -32,7 +32,7 @@ use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
 /// Where the running machine keeps the record: on the ESP `atomos-init`
 /// mounts at `/efi`, an eight-and-three name beside the machine's ID.
-pub const FILE: &str = "/efi/EFI/atomos/pools.id";
+pub const FILE: &str = "/efi/EFI/ATOMOS/pools.id";
 
 /// A whole line of the record that is no pool and its GUID, or a pool's
 /// second.
@@ -60,6 +60,21 @@ pub enum Unrecorded {
         path: PathBuf,
         /// What the system said.
         source: std::io::Error,
+    },
+    /// The record could not be written as on a read-only file system, the
+    /// kernel naming its directory otherwise than the unit's place
+    /// ([`atomos_init::esp::spelt_otherwise`]).
+    #[error(
+        "{} is refused as on a read-only file system, because {misspelt}",
+        path.display()
+    )]
+    Misspelt {
+        /// The record.
+        path: PathBuf,
+        /// What the system said.
+        source: std::io::Error,
+        /// The directory as the kernel names it.
+        misspelt: atomos_init::esp::Misspelt,
     },
     /// A line of the record is no pool's and its GUID.
     #[error(
@@ -128,6 +143,41 @@ fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Unrecorded + '_ {
         path: path.to_owned(),
         source,
     }
+}
+
+/// `path`'s error as it was written: refused as on a read-only file
+/// system where the kernel names atomos's directory otherwise than its
+/// one spelling, by the mount points `mounts` gives -- the process's own,
+/// asked only then -- [`Unrecorded::Misspelt`], which says so; else
+/// [`Unrecorded::Unread`].
+fn unwritten(
+    path: &Path,
+    mounts: impl FnOnce() -> Option<Vec<PathBuf>>,
+) -> impl FnOnce(std::io::Error) -> Unrecorded {
+    move |source| {
+        let misspelt = (source.kind() == std::io::ErrorKind::ReadOnlyFilesystem)
+            .then(mounts)
+            .flatten()
+            .and_then(|points| {
+                atomos_init::esp::spelt_otherwise(points.iter().map(PathBuf::as_path))
+            });
+        match misspelt {
+            Some(misspelt) => Unrecorded::Misspelt {
+                path: path.to_owned(),
+                source,
+                misspelt,
+            },
+            None => unread(path)(source),
+        }
+    }
+}
+
+/// The mount points of this process, as the kernel names them: nothing
+/// where its table does not read, and the refusal is said as it is.
+fn own_mounts() -> Option<Vec<PathBuf>> {
+    atomos_mounts::table()
+        .ok()
+        .map(|table| table.into_iter().map(|mount| mount.point).collect())
 }
 
 /// The directory `path` is in, which is there where the ESP is.
@@ -243,7 +293,7 @@ pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
             Ok(()) => return Ok(()),
             // The first record, named by another meanwhile: read again.
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(unread(path)(error)),
+            Err(error) => return Err(unwritten(path, own_mounts)(error)),
         }
     }
 }
@@ -265,19 +315,72 @@ fn current(path: &Path, file: File) -> Result<Option<Locked>, Unrecorded> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE, Malformed, Unrecorded, current, read, record, recorded};
+    use super::{FILE, Malformed, Unrecorded, current, read, record, recorded, unwritten};
 
     #[test]
     fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
-            .rsplit_once('/')
-            .expect("a directory");
-        // In the ID's directory as FAT names one: in whichever case.
-        let beside = format!("{}/{directory}/pools.id", atomos_init::esp::RUNNING_AT);
-        assert!(FILE.eq_ignore_ascii_case(&beside), "{FILE} is not {beside}");
+        // In the ID's directory, byte for byte as its one spelling has it:
+        // the unit that reaches it is let write there only where its place
+        // is spelt as the kernel names the directory (atomos_init::esp::DIRECTORY).
+        let beside = format!(
+            "{}/{}/pools.id",
+            atomos_init::esp::RUNNING_AT,
+            atomos_init::esp::DIRECTORY
+        );
+        assert_eq!(FILE, beside);
         let name = FILE.rsplit('/').next().expect("a name");
         let (stem, extension) = name.split_once('.').expect("eight and three");
         assert!(stem.len() <= 8 && extension.len() <= 3, "{name}");
+    }
+
+    /// Requirement: a record refused as on a read-only file system says
+    /// why where the kernel names its directory otherwise than the unit's
+    /// place, and asks the mounts only then. Technique: decision table --
+    /// read-only or another refusal, the directory named otherwise, as
+    /// spelt, the mounts unread. Oracle: the unit
+    /// `atomos-pool-create-data` on d28b778dd4c, whose mount
+    /// `/efi/EFI/atomos` the kernel named so against its place
+    /// `/efi/EFI/ATOMOS` (qemu run diag1).
+    #[test]
+    fn a_record_refused_as_read_only_says_the_directory_s_two_spellings() {
+        let path = std::path::Path::new(FILE);
+        let mounts = |point: &str| {
+            Some(vec![
+                std::path::PathBuf::from("/efi"),
+                std::path::PathBuf::from(point),
+            ])
+        };
+        let refused = || std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem);
+        let misspelt = unwritten(path, || mounts("/efi/EFI/atomos"))(refused());
+        assert!(
+            matches!(&misspelt, Unrecorded::Misspelt { misspelt, .. } if misspelt.named == "/efi/EFI/atomos"),
+            "{misspelt:?}"
+        );
+        assert!(
+            atomos_error::said(&misspelt).starts_with(&format!(
+                "{FILE} is refused as on a read-only file system, because the kernel names \
+                 atomos's directory on the ESP /efi/EFI/atomos, and every unit /efi/EFI/ATOMOS"
+            )),
+            "{}",
+            atomos_error::said(&misspelt)
+        );
+        for (error, points) in [
+            (refused(), mounts("/efi/EFI/ATOMOS")),
+            (refused(), None),
+            (
+                std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                mounts("/efi/EFI/atomos"),
+            ),
+        ] {
+            let said = unwritten(path, || points)(error);
+            assert!(matches!(said, Unrecorded::Unread { .. }), "{said:?}");
+        }
+        let asked = std::cell::Cell::new(false);
+        let _ = unwritten(path, || {
+            asked.set(true);
+            None
+        })(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        assert!(!asked.get(), "the mounts were read for another refusal");
     }
 
     #[test]
@@ -446,7 +549,7 @@ mod tests {
     #[test]
     fn without_the_esp_nothing_is_read_or_recorded() {
         let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("EFI/atomos/pools.id");
+        let file = directory.path().join("EFI/ATOMOS/pools.id");
         for error in [
             recorded(&file, "data").expect_err("no ESP"),
             record(&file, "data", 1).expect_err("no ESP"),
