@@ -1640,13 +1640,24 @@ fn differing(texts: &[&str], checks: &BTreeMap<String, Option<u64>>) -> String {
 /// running machine's differs in `PrivateMounts` and in what of
 /// `IPAddressAllow=` is the loopback's, which the derivation's own tests
 /// hold to systemd's measured answers and its source, and the test above
-/// holds the ceiling each unit says to the running reading.
+/// holds the ceiling each unit says to the running reading. With breakers
+/// ([`broken_of`]): the observer of the networks kept apart and a desktop
+/// person's unit of their home's places, whose oracles of their own the
+/// derivation took the place of, are among the units scored, and each, its
+/// baseline's [`WALL`] taken away, is scored higher by systemd and as the
+/// derivation reads it -- a wall gone is seen (the coordinator's ruling of
+/// 2026-12-29 on M4.116).
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn systemd_scores_every_unit_of_every_example_as_the_derivation_does() {
     let mut differ = Vec::new();
+    let (mut observers, mut places) = (0, 0);
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (config, image) = common::example_in(machine, with_the_packages_groups());
         let held = ceilinged(&image);
         // A template is scored by an instance of it.
         let asked: Vec<String> = held
@@ -1665,8 +1676,91 @@ fn systemd_scores_every_unit_of_every_example_as_the_derivation_does() {
                 ));
             }
         }
+        // The breakers: each such unit of this machine's, its wall taken away.
+        let named = broken_of(&config);
+        if named.is_empty() {
+            continue;
+        }
+        let mut broken = Rootfs::seeded(image.entries().clone()).expect("the image's tree");
+        let mut texts = BTreeMap::new();
+        for unit in &named {
+            let path = format!("/{WRITTEN}/{unit}");
+            let text = contents(&image, &path).unwrap_or_else(|| panic!("{machine}: no {unit}"));
+            assert!(
+                text.lines().any(|line| line == WALL),
+                "{machine}: {unit} holds no {WALL}:\n{text}"
+            );
+            let without =
+                text.lines()
+                    .filter(|line| *line != WALL)
+                    .fold(String::new(), |mut out, line| {
+                        out.push_str(line);
+                        out.push('\n');
+                        out
+                    });
+            broken
+                .place_unit(
+                    &path,
+                    atomos_modulekit::rootfs::Entry::file(without.clone().into_bytes(), 0o644),
+                    common::granted(),
+                )
+                .expect("placed");
+            texts.insert(unit.clone(), without);
+        }
+        let scores_broken = scored(&broken, &named);
+        for unit in &named {
+            let without = [texts[unit].as_str()];
+            let derived = exposure_read(&without, Reading::Offline);
+            let intact = &scores
+                .get(unit)
+                .unwrap_or_else(|| panic!("{machine}: {unit} is not among the units scored"))
+                .0;
+            let (systemd, checks) = &scores_broken[unit];
+            let checks_differing = differing(&without, checks);
+            if systemd <= intact || *systemd != derived || !checks_differing.is_empty() {
+                differ.push(format!(
+                    "{machine}: {unit} without {WALL} derives {derived}, systemd scores \
+                     {systemd}, and {intact} with it:{checks_differing}"
+                ));
+            }
+        }
+        let observer = named
+            .iter()
+            .filter(|unit| *unit == atomos_config::schema::networks::OBSERVER_UNIT)
+            .count();
+        observers += observer;
+        places += named.len() - observer;
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
+    // Not vacuous: the examples hold both.
+    assert!(observers > 0 && places > 0, "{observers} {places}");
+}
+
+/// The baseline's wall the breakers of the oracle above take away: a line
+/// of every unit of atomos's (`atomos_program_manifest::BASELINE`) that
+/// systemd's check weighs at 1000, and that nothing else a unit says
+/// implies -- `DynamicUser=`, which the observer's says, implies
+/// `ProtectSystem=strict` among others (`unit_patch_contexts`), so a
+/// unit without that line scores as it did.
+const WALL: &str = "ProtectKernelTunables=yes";
+
+/// The units of `config`'s machine whose scores the oracle above breaks:
+/// the observer of the networks kept apart it is a client of, where there
+/// is one, and each desktop person's unit of the places of their home --
+/// the units of atomos's that held oracles of their own before their
+/// ceilings were derived (roadmap M4.116), named as the claims name them
+/// (`atomos_config::expectations::hardening`).
+fn broken_of(config: &atomos_config::schema::Config) -> Vec<String> {
+    let observer = (!config.observed_apart().is_empty())
+        .then(|| atomos_config::schema::networks::OBSERVER_UNIT.to_owned());
+    let places = config.desktop.iter().flat_map(|desktop| {
+        desktop
+            .value
+            .users
+            .iter()
+            .map(|person| atomos_config::schema::desktop::places_unit(&person.value))
+    });
+    observer.into_iter().chain(places).collect()
 }
 
 /// Units no image carries, each holding a class of a setting a check of
