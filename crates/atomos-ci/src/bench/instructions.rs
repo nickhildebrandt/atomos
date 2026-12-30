@@ -216,7 +216,7 @@ mod tests {
                 words(into),
             ],
             &output,
-            valgrind,
+            (valgrind, crate::bench::clocked),
         )
     }
 
