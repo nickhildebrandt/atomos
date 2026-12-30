@@ -68,7 +68,6 @@ use atomos_program_manifest::{
     User,
 };
 
-use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile;
@@ -228,22 +227,19 @@ pub fn unit() -> Service {
 }
 
 /// The atomos Network Manager made the owner of the machine's links: its
-/// account, its unit, which every boot needs as it needs NetworkManager on
+/// unit (its account the accounts' composer's, which the networks module
+/// declares), which every boot needs as it needs NetworkManager on
 /// a machine that has it, and the bonding driver's option. The program is
 /// the build's to put into the image, beside the plan its binding wrote.
 ///
 /// # Errors
 ///
-/// What writing the account, the unit or the option said.
+/// What writing the unit or the option said.
 pub(crate) fn own_the_interfaces(
     build: &mut Build<'_>,
     failed: systemd::Failed,
 ) -> Result<(), Error> {
     apt::install(build, &Request::of(PACKAGES)?)?;
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::NETWORK_MANAGER),
-    )?;
     systemd::install(build.image, crate::networks::ID, &unit())?;
     systemd::boot_check(build.image, crate::networks::ID, &CHECKED, failed)?;
     no_bond_of_its_own(build)

@@ -29,7 +29,7 @@
 //! thousand, and both dot-file answers are wrong often enough that neither can
 //! be the quiet one. The schema refuses one without the other.
 
-use atomos_accounts::{group, passwd};
+use atomos_accounts::tables::Tables;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -39,6 +39,7 @@ use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_modulekit::sources::{self, Kind, Need, Source};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
+use atomos_objects::Name;
 
 use crate::account;
 
@@ -61,23 +62,28 @@ impl Module for Files {
 
 impl Legacy for Files {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(config
+        config
             .files
             .iter()
-            .map(|file| {
+            .map(|file| -> Result<Step, Error> {
                 let from = file.from.value.as_str();
                 let to = file.to.value.as_str();
                 let dot_files = file.dot_files.as_ref().is_some_and(|answer| answer.value);
+                let owner = Name::read(file.owner_or_default())
+                    .map_err(Error::vocabulary(ID, "the copy's owner"))?;
+                let group = Name::read(file.group_or_default())
+                    .map_err(Error::vocabulary(ID, "the copy's group"))?;
 
-                // The accounts, for who the copy belongs to, and the place it
-                // goes -- with everything below it, for a tree.
+                // The identifiers of the account and the group the copy
+                // belongs to, and the place it goes -- with everything below
+                // it, for a tree.
                 let step = Step::new(
                     ID,
                     format!("Copy file: {from} to {to}"),
                     crate::limits::WRITES,
                 )
-                .reads(Place::path(account::PASSWD))
-                .reads(Place::path(account::GROUP))
+                .reading_account(&owner)
+                .reading_group(&group)
                 .writes(if file.is_recursive() {
                     Place::under(to)
                 } else {
@@ -129,14 +135,14 @@ impl Legacy for Files {
                 // Without this the step would cache on the file's *name* and
                 // editing the file would leave the build serving what the last
                 // one produced.
-                if file.is_recursive() {
+                Ok(if file.is_recursive() {
                     step.with("dot files", dot_files.to_string())
                         .reading(Need::tree(from, dot_files))
                 } else {
                     step.reading(Need::file(from))
-                }
+                })
             })
-            .collect())
+            .collect()
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -161,10 +167,14 @@ impl Legacy for Files {
             .needs
             .first()
             .ok_or_else(|| missing("source to read"))?;
-        let owner = owner_of(image, step)?;
+        let accounts = image.accounts().map_err(|unread| Error::Accounts {
+            module: ID,
+            source: Box::new(unread),
+        })?;
+        let owner = owner_of(&accounts, step)?;
         let home = step.inputs.get("home").map(String::as_str);
         if home.is_some() {
-            let person = own_of(image, step)?;
+            let person = own_of(&accounts, step)?;
             for directory in on_the_way(to, home) {
                 image
                     .directory(&directory, 0o700, person)
@@ -296,26 +306,26 @@ fn on_the_way(to: &str, home: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Who the copy belongs to, resolved against the image's own accounts.
+/// Who the copy belongs to, resolved against `accounts`, the image's own.
 ///
 /// A name rather than a number is the usual case and the readable one, and it
 /// is resolved **in the image** rather than on the build machine: `www-data`
 /// is 33 in a Debian image and something else entirely on the machine
 /// somebody happens to be building from.
-fn owner_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
+fn owner_of(accounts: &Tables, step: &Step) -> Result<Owner, Error> {
     let named = |what: &str| step.inputs.get(what).map_or("root", String::as_str);
-    let uid = resolve(image, Id::User, named("owner"), "account")?;
-    let gid = resolve(image, Id::Group, named("group"), "group")?;
+    let uid = resolve(accounts, Id::User, named("owner"), "account")?;
+    let gid = resolve(accounts, Id::Group, named("group"), "group")?;
     Ok(Owner::user(uid, gid))
 }
 
-/// The copy's owner with their own group, as the image's account database
-/// gives it: what the directories made in the owner's home belong to, as
-/// the home itself does, whatever group the copy is given.
-fn own_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
+/// The copy's owner with their own group, as `accounts`, the image's, give
+/// it: what the directories made in the owner's home belong to, as the home
+/// itself does, whatever group the copy is given.
+fn own_of(accounts: &Tables, step: &Step) -> Result<Owner, Error> {
     let name = step.inputs.get("owner").map_or("root", String::as_str);
-    let uid = resolve(image, Id::User, name, "account")?;
-    let gid = resolve(image, Id::OwnGroup, name, "account")?;
+    let uid = resolve(accounts, Id::User, name, "account")?;
+    let gid = resolve(accounts, Id::OwnGroup, name, "account")?;
     Ok(Owner::user(uid, gid))
 }
 
@@ -330,25 +340,14 @@ enum Id {
     OwnGroup,
 }
 
-/// One name, as the image's id `id` for it, read from its entry in the
-/// image's `/etc/passwd` or `/etc/group` (`atomos_accounts`): the
-/// configuration names every account (C-4, Q-337).
-fn resolve(image: &Rootfs, id: Id, name: &str, what: &str) -> Result<u32, Error> {
-    let file = match id {
-        Id::User | Id::OwnGroup => account::PASSWD,
-        Id::Group => account::GROUP,
-    };
-    let text = String::from_utf8_lossy(image.read(file).unwrap_or_default());
+/// One name, as the image's id `id` for it, read from its entry in
+/// `accounts`, the image's databases as their one reader reads them
+/// (decision 0290): the configuration names every account (C-4, Q-337).
+fn resolve(accounts: &Tables, id: Id, name: &str, what: &str) -> Result<u32, Error> {
     let found = match id {
-        Id::User => passwd::entries(&text)
-            .find(|entry| entry.name == name)
-            .map(|entry| entry.uid),
-        Id::OwnGroup => passwd::entries(&text)
-            .find(|entry| entry.name == name)
-            .map(|entry| entry.gid),
-        Id::Group => group::entries(&text)
-            .find(|entry| entry.name == name)
-            .map(|entry| entry.gid),
+        Id::User => accounts.user(name).map(|entry| entry.uid),
+        Id::OwnGroup => accounts.user(name).map(|entry| entry.gid),
+        Id::Group => accounts.group(name).map(|entry| entry.gid),
     };
 
     found.ok_or_else(|| Error::Unsupported {

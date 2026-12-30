@@ -15631,7 +15631,7 @@ thing everywhere in this project, made the way Debian makes one:
 
 **An account logged in at by keys alone takes its one program as its
 shell**, and that is the one case of a shell: the git-shell pattern
-(`Account::restricted_to`, `Shell::Restricted`). OpenSSH runs a key's forced
+(`account::restricted`). OpenSSH runs a key's forced
 command through the account's shell, so the shell is the last word on what a
 login may run; a program that answers a fixed set of requests and refuses
 everything else, never an interpreter, makes it so whatever the server's
@@ -15641,7 +15641,7 @@ It has no password and no home, like every other.
 
 **It is one line to ask for.** The point of the pattern is that nobody assembles
 those six properties by hand — not in the standard library, where
-`Account::service` is the whole of it, and not in a configuration, where the
+`account::service` declares the whole of it, and not in a configuration, where the
 same account is one declaration rather than six. Where that declaration sits in
 the schema is [Q-058](docs/QUESTIONS.md).
 

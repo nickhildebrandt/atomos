@@ -12,7 +12,8 @@
 //! The real thing is pulled and packed by the network test in `atomos-engine`.
 //! What this is for is the hundred tests that should not need a registry.
 //!
-//! Then the ways a test builds a configuration on it, the sandboxes it builds
+//! Then the ways a test builds a configuration on it, the accounts its
+//! modules declare composed onto it ([`accounts`]), the sandboxes it builds
 //! with ([`sandboxes`]), reading the files back ([`files`]), and the units
 //! the unit module renders ([`units`]), an administrator admitted to
 //! a fixture of atomos-cli's as its tests admit one ([`administrators`]),
@@ -24,6 +25,7 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod accounts;
 pub(crate) mod administrators;
 pub(crate) mod debian;
 pub(crate) mod files;
@@ -486,7 +488,15 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
 /// one in process has none of: a backup's refuses a key it was not given,
 /// the hub's for the machines it pulls as each machine's for its hub.
 pub(crate) fn assembled_as_built(example: &str) -> (atomos_config::schema::Config, Sources) {
-    let (mut config, sources) = assembled(example);
+    let (config, sources) = assembled(example);
+    (with_the_keys_beside(config), sources)
+}
+
+/// `config` with the keys a build reads from beside the project
+/// ([`assembled_as_built`]).
+fn with_the_keys_beside(
+    mut config: atomos_config::schema::Config,
+) -> atomos_config::schema::Config {
     if let Some(backup) = config.backup.as_mut() {
         if let Some(hub) = backup.to.as_mut() {
             hub.key = Some(BESIDE_THE_PROJECT.to_owned());
@@ -500,7 +510,19 @@ pub(crate) fn assembled_as_built(example: &str) -> (atomos_config::schema::Confi
             }
         }
     }
-    (config, sources)
+    config
+}
+
+/// A configuration of [`projects::every_configuration`], found at `from`,
+/// built as [`built`] builds a case: with the keys a build reads from beside
+/// the project, and what it copies read from beside its file where it is
+/// one -- a variant of the pairwise table copies nothing.
+pub(crate) fn built_as_found(from: &str, config: atomos_config::schema::Config) -> Built {
+    let sources = std::path::Path::new(from)
+        .parent()
+        .filter(|_| from.ends_with(".atomos.yaml"))
+        .map_or_else(nothing_to_read, Sources::new);
+    built_config(with_the_keys_beside(config), &sources)
 }
 
 /// The plan the build of one of the examples runs, as [`example`] derives

@@ -16,35 +16,50 @@
 //! identifier given ([`Kept`]), and an allocation takes, in this order:
 //!
 //! 1. the identifier the lock list keeps for the name;
-//! 2. the one Q-125 derives from the name ([`derived`]), where it is free;
-//! 3. the next free one after it in the account's range, round to the
-//!    range's start -- and a range with none free is an error naming the
-//!    range ([`Unallocated::Full`]), never an endless probe.
+//! 2. the one the name leads to ([`own`]), where it is free;
+//! 3. the next free one after it in the range atomos hands out
+//!    ([`Class::handed`]), round to that range's start -- and a range with
+//!    none free is an error naming the range ([`Unallocated::Full`]), never
+//!    an endless probe.
 //!
-//! The base's fixed table is the one the accounts' owner carries
-//! ([`crate::accounts_owner::owner`]): [`allocate`] reads it from the
-//! owner, so that the identifiers and the databases are of one table.
+//! The base is what the tree's four databases hold before the accounts'
+//! composer adds to them ([`atomos_accounts::tables::Tables`]): Debian's
+//! base, every account a package's maintainer script made, or what layer
+//! zero wrote from its recipes' declarations -- the identifiers and the
+//! databases are of one table.
 //!
-//! What is taken is everything the base's fixed table holds, every number
+//! What is taken is everything the base holds, every number
 //! the lock list keeps -- for accounts this machine no longer has too: an
 //! account removed keeps its number reserved until the project drops its
 //! line -- and every fixed identifier a contribution declares. The ranges
 //! are Debian's, inclusive (Debian policy 9.2.2): 100 to 999 for what runs,
 //! 1000 to 59999 for people ([`Class::range`]).
+//!
+//! **What atomos hands out itself starts at 200** ([`HANDED_FROM`], the
+//! coordinator's ruling of 2026-12-30): a package's maintainer script takes
+//! the lowest free number from 100 (`adduser`, `systemd-sysusers`), so the
+//! packages' accounts and atomos's own meet only after a hundred of the
+//! former -- and a number the lock list keeps that a package's account has
+//! come to hold is refused, naming the remedy ([`Unallocated::Packaged`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::RangeInclusive;
 
 use atomos_accounts::sysusers;
+use atomos_accounts::tables::Tables;
 use atomos_objects::Name;
 
-use crate::accounts_owner::{Untabled, table};
 use crate::realise::Identifiers;
-use crate::resource::{Account, Class, Group, Identifier, Owns};
+use crate::resource::{Account, Class, Group, Identifier};
 
-/// The range of the groups a module contributes: they are the system's.
-pub const GROUPS: RangeInclusive<u32> = Class::System.range();
+/// The first number atomos hands out itself to a service's account or a
+/// group: below it, from 100, are the packages' accounts'.
+pub const HANDED_FROM: u32 = 200;
+
+/// The range the groups a module contributes are given numbers in: the
+/// system's, from [`HANDED_FROM`].
+pub const GROUPS: RangeInclusive<u32> = Class::System.handed();
 
 impl Class {
     /// The identifiers an account of the class is given from: 100 to 999
@@ -57,6 +72,34 @@ impl Class {
             Self::System => 100..=999,
             Self::Person => 1000..=59_999,
         }
+    }
+
+    /// The identifiers atomos hands out itself to an account of the class:
+    /// a person's whole range, and a service's from [`HANDED_FROM`] to
+    /// 999 -- the numbers below it are the packages'.
+    #[must_use]
+    pub const fn handed(self) -> RangeInclusive<u32> {
+        match self {
+            Self::System => HANDED_FROM..=999,
+            Self::Person => self.range(),
+        }
+    }
+}
+
+/// The number `name` leads to as an account or a group of `class` (Q-125):
+/// the one it is derived ([`derived`]) in the class's range where that is
+/// one atomos hands out ([`Class::handed`]), else the one it is derived in
+/// the range handed out -- so a name keeps the number it had before
+/// atomos's own started at [`HANDED_FROM`] wherever that number lies above
+/// it, and no other name's number moves.
+#[must_use]
+pub fn own(name: &str, class: Class) -> u32 {
+    let (range, handed) = (class.range(), class.handed());
+    let derived_in_range = derived(name, &range);
+    if handed.contains(&derived_in_range) {
+        derived_in_range
+    } else {
+        derived(name, &handed)
     }
 }
 
@@ -229,6 +272,63 @@ impl Kept {
     }
 }
 
+/// A line that says no identifier kept ([`Kept::with_line`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unkept {
+    /// A line that is none.
+    #[error(
+        "{0:?} is no identifier the lock list keeps: `account <name> <uid> <gid>` or `group \
+         <name> <gid>`"
+    )]
+    Line(String),
+    /// One number kept for two names.
+    #[error("the identifiers kept do not hold together")]
+    Doubled(#[source] Doubled),
+}
+
+impl Kept {
+    /// Each identifier it keeps as one line: every account's,
+    /// `account <name> <uid> <gid>`, then every group's,
+    /// `group <name> <gid>`, each in the order of the names.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        self.accounts
+            .iter()
+            .map(|(name, Identifiers { uid, gid })| format!("account {name} {uid} {gid}"))
+            .chain(
+                self.groups
+                    .iter()
+                    .map(|(name, gid)| format!("group {name} {gid}")),
+            )
+            .collect()
+    }
+
+    /// The same, keeping what `line`, as [`Kept::lines`] writes it, says
+    /// as well.
+    ///
+    /// # Errors
+    ///
+    /// [`Unkept::Line`] for a line that is none, [`Unkept::Doubled`] for a
+    /// number it keeps for another name.
+    pub fn with_line(self, line: &str) -> Result<Self, Unkept> {
+        let unread = || Unkept::Line(line.to_owned());
+        let name = |text: &str| Name::read(text).map_err(|_| unread());
+        let number = |text: &str| text.parse::<u32>().map_err(|_| unread());
+        match line.split(' ').collect::<Vec<_>>()[..] {
+            ["account", account, uid, gid] => self.account(
+                name(account)?,
+                Identifiers {
+                    uid: number(uid)?,
+                    gid: number(gid)?,
+                },
+            ),
+            ["group", group, gid] => self.group(name(group)?, number(gid)?),
+            _ => return Err(unread()),
+        }
+        .map_err(Unkept::Doubled)
+    }
+}
+
 /// The refusal of keeping `identifier` for `name` where `holder` has it.
 fn doubled(what: &'static str, name: &Name, holder: &Name, identifier: u32) -> Doubled {
     Doubled {
@@ -252,8 +352,8 @@ pub struct Displaced {
     pub derived: u32,
     /// The number it was given.
     pub given: u32,
-    /// Who has the derived one: an entry of the base's fixed table, a name
-    /// the lock list keeps it for, or another contribution.
+    /// Who has the derived one: an account or a group the image has, a
+    /// name the lock list keeps it for, or another contribution.
     pub holder: String,
 }
 
@@ -285,15 +385,17 @@ pub enum Unallocated {
         /// The account or group that gets none.
         name: Name,
     },
-    /// A name the base's fixed table makes, contributed again.
+    /// A name the image has already, contributed again: an account or a
+    /// group of its base or of a package.
     #[error(
-        "{name} is made by the base's fixed table, at {identifier}: a module needs it rather \
+        "the image already has an account or a group called {name}, with id {identifier}: two \
+         of one name are the same only by coincidence, so a module needs the one there rather \
          than making it again"
     )]
     Made {
         /// The name.
         name: Name,
-        /// Its identifier in the table.
+        /// Its identifier in the image.
         identifier: u32,
     },
     /// A name contributed as an account and as a group: the account's own
@@ -325,9 +427,6 @@ pub enum Unallocated {
     /// A number the lock list would keep for two names.
     #[error("the identifiers given cannot all be kept")]
     Kept(#[source] Doubled),
-    /// The owner's table, unread.
-    #[error("the accounts' owner carries no table to give identifiers around")]
-    Table(#[source] Untabled),
     /// A name, or a fixed identifier, no account database holds.
     #[error("{name} cannot be written into the account databases")]
     Unwritable {
@@ -345,6 +444,25 @@ pub enum Unallocated {
         /// The name.
         name: Name,
     },
+    /// A number the lock list keeps for a name that an account or a group
+    /// of the image's -- one a package's maintainer script made -- has come
+    /// to hold.
+    #[error(
+        "the project's lock list keeps the {what} identifier {identifier} for {name}, and the \
+         image's {holder} has it now, which a package made: drop the lock list's line of {name} \
+         so that it is given another, and give that one the files its old number owns on each \
+         machine"
+    )]
+    Packaged {
+        /// `user` or `group`.
+        what: &'static str,
+        /// The account or group the lock list keeps it for.
+        name: Name,
+        /// The identifier.
+        identifier: u32,
+        /// The image's account or group that has it.
+        holder: String,
+    },
     /// A fixed identifier that is another's already.
     #[error("{name} is to have the {what} identifier {identifier}, which {holder} has")]
     Taken {
@@ -354,8 +472,8 @@ pub enum Unallocated {
         name: Name,
         /// The identifier.
         identifier: u32,
-        /// Who has it: an entry of the base's fixed table, a name the lock
-        /// list keeps it for, or another contribution.
+        /// Who has it: an account or a group the image has, a name the
+        /// lock list keeps it for, or another contribution.
         holder: String,
     },
 }
@@ -383,6 +501,8 @@ struct Holders {
     what: &'static str,
     /// Each number taken, with who has it.
     by: BTreeMap<u32, String>,
+    /// Each number the image's databases hold, with the name holding it.
+    image: BTreeMap<u32, String>,
 }
 
 impl Holders {
@@ -391,6 +511,31 @@ impl Holders {
         Self {
             what,
             by: BTreeMap::new(),
+            image: BTreeMap::new(),
+        }
+    }
+
+    /// Hold `identifier` for the image's `holder`, an account or a group
+    /// its databases have.
+    fn hold_the_image_s(&mut self, identifier: u32, holder: &str) {
+        self.hold(identifier, &format!("the image's {holder}"));
+        self.image
+            .entry(identifier)
+            .or_insert_with(|| holder.to_owned());
+    }
+
+    /// Take `identifier`, which the lock list keeps for `name`: refused,
+    /// naming the remedy, where the image's databases hold it
+    /// ([`Unallocated::Packaged`]).
+    fn keep(&mut self, identifier: u32, name: &Name) -> Result<(), Unallocated> {
+        match self.image.get(&identifier) {
+            Some(holder) => Err(Unallocated::Packaged {
+                what: self.what,
+                name: name.clone(),
+                identifier,
+                holder: holder.clone(),
+            }),
+            None => self.take(identifier, name),
         }
     }
 
@@ -448,11 +593,11 @@ impl Holders {
 }
 
 /// The identifiers of every account and group of `accounts` and `groups`
-/// -- the contributions to the accounts' aggregate -- around the base's
-/// fixed table the accounts' owner `owner` carries and what the project's
-/// lock list keeps, `kept`.
+/// -- the contributions to the accounts' aggregate -- around what the
+/// image's databases hold before them, `base`, and what the project's lock
+/// list keeps, `kept`.
 ///
-/// The same contributions, table and lock list give the same identifiers,
+/// The same contributions, base and lock list give the same identifiers,
 /// in whatever order the contributions come -- a contribution made twice
 /// alike is one: what the lock list keeps and
 /// what contributions fix first, then the accounts and then the groups in
@@ -462,26 +607,24 @@ impl Holders {
 ///
 /// # Errors
 ///
-/// [`Unallocated::Table`] for an owner whose table does not read,
 /// [`Unallocated::Twice`] for a name contributed twice differently,
 /// [`Unallocated::Unwritable`] for a name or a fixed identifier the
-/// databases cannot hold, [`Unallocated::Made`] for a name the base's table
-/// makes,
+/// databases cannot hold, [`Unallocated::Made`] for a name the base has
+/// as an account or a group,
 /// [`Unallocated::Own`] for a name contributed as an account and a group,
 /// [`Unallocated::Taken`] for a fixed identifier another has,
 /// [`Unallocated::Changed`] for one other than the lock list keeps, and
 /// [`Unallocated::Full`] for a range with no identifier left.
 pub fn allocate<'a>(
-    owner: &Owns,
+    base: &Tables,
     kept: &Kept,
     accounts: impl IntoIterator<Item = &'a Account>,
     groups: impl IntoIterator<Item = &'a Group>,
 ) -> Result<Allocation, Unallocated> {
-    let (_, fixed) = table(owner).map_err(Unallocated::Table)?;
     let accounts = once(accounts.into_iter().collect(), |account| &account.name)?;
     let groups = once(groups.into_iter().collect(), |group| &group.name)?;
-    unmade(&fixed, &accounts, &groups)?;
-    let mut numbers = Numbers::taken(&fixed, kept);
+    unmade(base, &accounts, &groups)?;
+    let mut numbers = Numbers::taken(base, kept);
     for account in &accounts {
         if let Identifier::Fixed(uid) = account.uid {
             numbers.uids.take(uid, &account.name)?;
@@ -533,20 +676,23 @@ fn once<T: Ord>(
     }
 }
 
-/// Refuse a contribution of a name the databases cannot hold or the base's
-/// table makes, of a fixed identifier Linux reserves, or of one name as an
-/// account and as a group.
-fn unmade(
-    fixed: &sysusers::Accounts,
-    accounts: &[&Account],
-    groups: &[&Group],
-) -> Result<(), Unallocated> {
-    let made = |name: &Name, identifier: Option<u32>| match identifier {
-        Some(identifier) => Err(Unallocated::Made {
-            name: name.clone(),
-            identifier,
-        }),
-        None => Ok(()),
+/// Refuse a contribution of a name the databases cannot hold or the base
+/// has as an account or a group -- an account's own group takes its name
+/// --, of a fixed identifier Linux reserves, or of one name as an account
+/// and as a group.
+fn unmade(base: &Tables, accounts: &[&Account], groups: &[&Group]) -> Result<(), Unallocated> {
+    let made = |name: &Name| {
+        let had = base
+            .user(name.text())
+            .map(|entry| entry.uid)
+            .or_else(|| base.group(name.text()).map(|entry| entry.gid));
+        match had {
+            Some(identifier) => Err(Unallocated::Made {
+                name: name.clone(),
+                identifier,
+            }),
+            None => Ok(()),
+        }
     };
     let unwritable = |name: &Name, error| Unallocated::Unwritable {
         name: name.clone(),
@@ -563,8 +709,7 @@ fn unmade(
     };
     for account in accounts {
         written(&account.name, account.uid)?;
-        made(&account.name, fixed.uid(account.name.text()))?;
-        made(&account.name, fixed.gid(account.name.text()))?;
+        made(&account.name)?;
         if groups.iter().any(|group| group.name == account.name) {
             return Err(Unallocated::Own {
                 name: account.name.clone(),
@@ -573,7 +718,7 @@ fn unmade(
     }
     for group in groups {
         written(&group.name, group.gid)?;
-        made(&group.name, fixed.gid(group.name.text()))?;
+        made(&group.name)?;
     }
     Ok(())
 }
@@ -587,19 +732,17 @@ struct Numbers {
 }
 
 impl Numbers {
-    /// What the base's table `fixed` holds and what the lock list keeps,
-    /// `kept` -- an identifier it keeps is its name's, whether the machine
-    /// has the name or not: one removed keeps it reserved.
-    fn taken(fixed: &sysusers::Accounts, kept: &Kept) -> Self {
+    /// What the image's databases hold before the contributions, `base`,
+    /// and what the lock list keeps, `kept` -- an identifier it keeps is
+    /// its name's, whether the machine has the name or not: one removed
+    /// keeps it reserved.
+    fn taken(base: &Tables, kept: &Kept) -> Self {
         let (mut uids, mut gids) = (Holders::of("user"), Holders::of("group"));
-        for user in fixed.users() {
-            uids.hold(user.id, &format!("{} of the base's fixed table", user.name));
+        for user in base.users() {
+            uids.hold_the_image_s(user.uid, user.name);
         }
-        for group in fixed.groups() {
-            gids.hold(
-                group.id,
-                &format!("{} of the base's fixed table", group.name),
-            );
+        for group in base.groups() {
+            gids.hold_the_image_s(group.gid, group.name);
         }
         for (name, identifiers) in &kept.accounts {
             uids.hold(identifiers.uid, name.text());
@@ -622,22 +765,22 @@ impl Numbers {
         kept: Option<&Identifiers>,
     ) -> Result<Identifiers, Unallocated> {
         let name = &account.name;
-        let range = account.class.range();
+        let range = account.class.handed();
         let identifiers = match (kept, account.uid) {
             (Some(kept), Identifier::Fixed(uid)) if kept.uid != uid => {
                 return Err(changed("user", name, uid, kept.uid));
             }
-            // What the lock list keeps is the name's, unless the base's
-            // table has come to hold it since.
+            // What the lock list keeps is the name's, unless the base has
+            // come to hold it since -- a package's account made after it.
             (Some(kept), _) => {
-                self.uids.take(kept.uid, name)?;
-                self.gids.take(kept.gid, name)?;
+                self.uids.keep(kept.uid, name)?;
+                self.gids.keep(kept.gid, name)?;
                 *kept
             }
             (None, uid) => {
                 let uid = match uid {
                     Identifier::Fixed(uid) => uid,
-                    Identifier::Allocated => self.allocated(true, name, &range)?,
+                    Identifier::Allocated => self.allocated(true, name, account.class)?,
                 };
                 let gid = if self.gids.free(uid) {
                     uid
@@ -652,18 +795,14 @@ impl Numbers {
         Ok(identifiers)
     }
 
-    /// The number `name`'s own leads to in `range`, among the user
-    /// identifiers where `user` and the group identifiers otherwise, where it
-    /// is free, and the next free one otherwise -- which is said.
-    fn allocated(
-        &mut self,
-        user: bool,
-        name: &Name,
-        range: &RangeInclusive<u32>,
-    ) -> Result<u32, Unallocated> {
+    /// The number `name` leads to as one of `class` ([`own`]), among the
+    /// user identifiers where `user` and the group identifiers otherwise,
+    /// where it is free, and the next free one the class is handed
+    /// otherwise -- which is said.
+    fn allocated(&mut self, user: bool, name: &Name, class: Class) -> Result<u32, Unallocated> {
         let holders = if user { &self.uids } else { &self.gids };
-        let own = derived(name.text(), range);
-        let given = holders.first_free(range, own, name)?;
+        let own = own(name.text(), class);
+        let given = holders.first_free(&class.handed(), own, name)?;
         if given != own {
             self.displaced.push(Displaced {
                 what: holders.what,
@@ -684,11 +823,11 @@ impl Numbers {
                 return Err(changed("group", name, gid, kept));
             }
             (Some(kept), _) => {
-                self.gids.take(kept, name)?;
+                self.gids.keep(kept, name)?;
                 kept
             }
             (None, Identifier::Fixed(gid)) => gid,
-            (None, Identifier::Allocated) => self.allocated(false, name, &GROUPS)?,
+            (None, Identifier::Allocated) => self.allocated(false, name, Class::System)?,
         };
         self.gids.hold(gid, name.text());
         Ok(gid)

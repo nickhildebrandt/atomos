@@ -57,6 +57,11 @@ impl View for World {
         (!self.bare).then_some([1; 32])
     }
 
+    fn entry(&mut self, _: &NormalPath) -> Option<atomos_composition::realise::Entry> {
+        self.asked += 1;
+        None
+    }
+
     fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
         self.asked += 1;
         (!self.bare).then(|| vec!["a".to_owned()])

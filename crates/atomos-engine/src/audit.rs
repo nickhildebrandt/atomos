@@ -251,7 +251,7 @@
 //! package the project alone adds -- is told instead, as the journal's
 //! rule tells it.
 
-use atomos_accounts::{Database, passwd};
+use atomos_accounts::tables::Tables;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
 use atomos_config::expectations::{
     CONSOLES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind, console_session,
@@ -457,6 +457,21 @@ pub enum Carries {
         id: u32,
         /// `passwd` or `group`.
         table: &'static str,
+    },
+
+    /// The image's account databases, which a rule reads, do not read.
+    #[error(
+        "the finished image's account databases do not read as passwd(5), group(5) and \
+         gshadow(5) write them: the C library reads past a line that is no entry, so whatever \
+         it names is in the image unseen. An account or a group comes from a package's script, \
+         or from a module, which writes none such"
+    )]
+    Accounts {
+        /// The file, its line and why it is no entry: boxed, as the rarest
+        /// of what an audit answers is no reason to make every answer
+        /// larger.
+        #[source]
+        why: Box<atomos_accounts::tables::Unread>,
     },
 
     /// A user of the moment that may leave something behind it.
@@ -1015,8 +1030,8 @@ pub fn laid_after_fits(
     image: &Rootfs,
     paths: &std::collections::BTreeSet<String>,
 ) -> Result<(), Carries> {
-    let users = defined(image, Database::Passwd);
-    let groups = defined(image, Database::Group);
+    let accounts = accounts(image)?;
+    let (users, groups) = defined(&accounts);
     for path in paths {
         let Some(entry) = image.entries().get(path) else {
             continue;
@@ -1511,9 +1526,10 @@ const SYSTEMD: &str = "/usr/lib/systemd/systemd";
 /// [`Carries::Undeclared`], naming the first other such unit in the order
 /// of their names; [`Carries::ConsoleChanged`], naming the first declared
 /// one that runs something else; [`Carries::GreeterLogsIn`], naming the
-/// login screen's session where it could log somebody in; or
-/// [`Carries::ConsoleMissing`], naming the first of systemd's declared ones
-/// the image lacks.
+/// login screen's session where it could log somebody in, or
+/// [`Carries::Accounts`] where the image's account databases, which say
+/// its account, do not read; or [`Carries::ConsoleMissing`], naming the
+/// first of systemd's declared ones the image lacks.
 pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
     let holding: Vec<Loaded> = services(image)
         .into_iter()
@@ -1596,13 +1612,9 @@ fn the_login_screen_s_logs_nobody_in(image: &Rootfs, unit: &Loaded) -> Result<()
         ));
     }
     let user = unit.service.last("User").unwrap_or("root").trim();
-    let shell = table(image, Database::Passwd).and_then(|text| {
-        passwd::entries(&text)
-            .find(|entry| entry.name == user)
-            .map(|entry| (entry.uid, entry.shell.to_owned()))
-    });
-    match shell {
-        Some((uid, shell)) if uid != 0 && NO_SHELL.contains(&shell.as_str()) => {}
+    let accounts = accounts(image)?;
+    match accounts.user(user).map(|entry| (entry.uid, entry.shell)) {
+        Some((uid, shell)) if uid != 0 && NO_SHELL.contains(&shell) => {}
         Some((uid, shell)) => {
             return refused(format!(
                 "its account {user}, id {uid}, has the shell {shell:?}: it must be an account of \
@@ -1758,18 +1770,22 @@ fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
 /// # Errors
 ///
 /// [`Carries::BusPolicy`], naming the bus and saying the compiler's
-/// refusal whole: the first file that does not compile, the place and why.
+/// refusal whole: the first file that does not compile, the place and why;
+/// [`Carries::Accounts`] where the image's account databases do not read.
 pub fn every_bus_policy_compiles(image: &Rootfs) -> Result<(), Carries> {
     use atomos_bus_policy::{Accounts, Scope, compile};
 
+    // The accounts by the one reader of the image's databases, which refuses
+    // a line that is no entry rather than naming nobody by it.
+    let tables = accounts(image)?;
+    let [(_, passwd), (_, group), ..] = tables.files();
+    let accounts = Accounts::of(passwd, group);
     let sources = BusPolicyFiles(image);
     for scope in [Scope::System, Scope::Session] {
-        let refused = |error: atomos_bus_policy::Error| Carries::BusPolicy {
+        compile(scope, &sources, &accounts).map_err(|error| Carries::BusPolicy {
             bus: scope.word(),
             why: atomos_error::said(&error),
-        };
-        let accounts = Accounts::read(&sources).map_err(refused)?;
-        compile(scope, &sources, &accounts).map_err(refused)?;
+        })?;
     }
     Ok(())
 }
@@ -1816,7 +1832,9 @@ impl atomos_bus_policy::Sources for BusPolicyFiles<'_> {
 /// # Errors
 ///
 /// [`Carries::Unclassified`] or [`Carries::Unkept`], naming the first such
-/// unit in the order of their names.
+/// unit in the order of their names; [`Carries::Accounts`] where the
+/// image's account databases, which say a kept place's user's own group, do
+/// not read.
 pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
     use atomos_config::state::{OPERATOR_SERVICE, PLACES, Reach, class_in};
     for unit in &services(image) {
@@ -1858,13 +1876,10 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
             .filter(|user| !user.is_empty())
             .unwrap_or("root");
         // No group said: the user's own, as systemd takes it.
-        let group = unit
-            .service
-            .last("Group")
-            .filter(|group| !group.is_empty())
-            .map(str::to_owned)
-            .or_else(|| primary_group(image, user))
-            .unwrap_or_default();
+        let group = match unit.service.last("Group").filter(|group| !group.is_empty()) {
+            Some(group) => group.to_owned(),
+            None => primary_group(&accounts(image)?, user).unwrap_or_default(),
+        };
         let mode = unit
             .service
             .last("StateDirectoryMode")
@@ -1950,16 +1965,11 @@ pub fn every_stop_reaches_its_service(image: &Rootfs) -> Result<(), Carries> {
     Ok(())
 }
 
-/// The name of the group `user` is a member of by `etc/passwd` in `image`:
-/// none where either table does not say.
-fn primary_group(image: &Rootfs, user: &str) -> Option<String> {
-    let gid = passwd::entries(&table(image, Database::Passwd)?)
-        .find(|entry| entry.name == user)?
-        .gid;
-    Database::Group
-        .identities(&table(image, Database::Group)?)
-        .find(|identity| identity.id == gid)
-        .map(|identity| identity.name.to_owned())
+/// The name of the group `user` is a member of by its entry in `accounts`,
+/// the image's: none where either table does not say.
+fn primary_group(accounts: &Tables, user: &str) -> Option<String> {
+    let gid = accounts.user(user)?.gid;
+    accounts.group_of(gid).map(|entry| entry.name.to_owned())
 }
 
 /// The two rules of who a service runs as, alone (§12b): no user of the
@@ -2051,34 +2061,33 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
     })
 }
 
-/// The ids the image's file of `database` -- `etc/passwd`, `etc/group` --
-/// defines: the own id of each line that is an entry of it.
-fn defined(image: &Rootfs, database: Database) -> std::collections::BTreeSet<u32> {
-    table(image, database).map_or_default(|text| {
-        database
-            .identities(&text)
-            .map(|identity| identity.id)
-            .collect()
-    })
+/// The image's account databases, by their one reader (decision 0290): an
+/// empty one for a file the image has not got.
+fn accounts(image: &Rootfs) -> Result<Tables, Carries> {
+    image
+        .accounts()
+        .map_err(|why| Carries::Accounts { why: Box::new(why) })
 }
 
-/// The text of the image's file of `database` -- `etc/passwd`, `etc/group`,
-/// its path without the leading slash, as the tree names its entries --
-/// from the entries as they are: an audit is not a step, and what it reads
-/// is no step's input. None where it is no file.
-fn table(image: &Rootfs, database: Database) -> Option<String> {
-    let name = database.path().trim_start_matches('/');
-    match image.entries().get(name).map(|entry| &entry.content) {
-        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
-        _ => None,
-    }
+/// The ids `accounts` define: every account's user id, and every group's
+/// id.
+fn defined(
+    accounts: &Tables,
+) -> (
+    std::collections::BTreeSet<u32>,
+    std::collections::BTreeSet<u32>,
+) {
+    (
+        accounts.users().map(|entry| entry.uid).collect(),
+        accounts.groups().map(|entry| entry.gid).collect(),
+    )
 }
 
 /// The integrity rule after the build's runs (M15.6): every owner a file
 /// carries is root or an account or group the image defines.
 fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
-    let users = defined(image, Database::Passwd);
-    let groups = defined(image, Database::Group);
+    let accounts = accounts(image)?;
+    let (users, groups) = defined(&accounts);
     for (path, entry) in image.entries() {
         owned(path, entry, (&users, &groups))?;
     }
