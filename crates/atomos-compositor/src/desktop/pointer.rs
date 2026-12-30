@@ -42,6 +42,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use atomos_wayland_server::Resource;
 use atomos_wayland_server::{ClientId, ObjectId};
 
+use super::dock::DockPress;
 use super::outputs::centred;
 use super::prompt::takes_pointer;
 use super::responsiveness::Awaited;
@@ -796,7 +797,7 @@ impl Desktop {
         }
         if pressed {
             self.pointer.buttons.push(button);
-            if self.pointer.buttons.len() == 1 && self.first_press(button, logo) {
+            if self.pointer.buttons.len() == 1 && self.first_press(time, button, logo) {
                 self.pointer.swallowed.push(button);
                 return;
             }
@@ -926,9 +927,9 @@ impl Desktop {
         self.seat.set_pointer_focus(None, 0);
     }
 
-    /// What the first of the buttons pressed does before its client hears
-    /// of it; whether the press is the compositor's alone.
-    fn first_press(&mut self, button: u32, logo: bool) -> bool {
+    /// What the first of the buttons pressed at `time` does before its
+    /// client hears of it; whether the press is the compositor's alone.
+    fn first_press(&mut self, time: u32, button: u32, logo: bool) -> bool {
         if self.awaits_overview_component() {
             // The overview asked for and not yet seen (`ready`): the press
             // is the compositor's, and nothing beneath hears of it.
@@ -955,10 +956,25 @@ impl Desktop {
             self.dismiss_popups();
             return true;
         }
-        if picked.is_none() && self.management.overview.shown {
-            // Nothing of the shell's under it: the overview's own.
-            self.overview_press(self.pointer.x, self.pointer.y);
-            return true;
+        if picked.is_none() {
+            // The overview's dock moving under it (`dock`): on its way in,
+            // the press is the component's where the dock comes to rest,
+            // told it entered there with the press; on its way out, no one's.
+            match self.dock_press(self.pointer.x, self.pointer.y) {
+                Some(DockPress::Arriving(target)) => {
+                    self.seat
+                        .set_pointer_focus(Some((&target.0, target.1, target.2)), time);
+                    self.pointer.focus = Some(target);
+                    self.show(Shown::Theme);
+                }
+                Some(DockPress::Leaving) => return true,
+                None if self.management.overview.shown => {
+                    // Nothing of the shell's under it: the overview's own.
+                    self.overview_press(self.pointer.x, self.pointer.y);
+                    return true;
+                }
+                None => {}
+            }
         }
         let window = picked
             .as_ref()
@@ -1102,7 +1118,9 @@ impl Desktop {
     /// The topmost surface shown whose input region holds `x`, `y`, and
     /// where on it the point is; a popup takes it only inside the geometry
     /// it was configured with. While a question of the protected dialog is
-    /// shown, only its surfaces are picked (`prompt::takes_pointer`). None
+    /// shown, only its surfaces are picked (`prompt::takes_pointer`); the
+    /// overview's dock moving, or the overview left, none of its component
+    /// (`Desktop::is_out_of_reach`). None
     /// where the overview's highlighted title holds it above every surface
     /// there: the title is its window's, and a banner, the switcher or a
     /// popup above it takes the point first.
@@ -1124,7 +1142,7 @@ impl Desktop {
                     clip,
                     into: None,
                     ..
-                } if takes_pointer(prompting, &root) => {
+                } if takes_pointer(prompting, &root) && !self.is_out_of_reach(&root, at) => {
                     self.pick_in(&root, at, clip, x, y).map(Some)
                 }
                 Placed::Surface { .. }
@@ -1139,7 +1157,7 @@ impl Desktop {
     /// corner at `at` and taking input only within `clip` where it has
     /// one, whose input region holds `x`, `y`, topmost first, and where on
     /// it the point is.
-    fn pick_in(
+    pub(super) fn pick_in(
         &self,
         root: &WlSurface,
         at: Point<Logical>,

@@ -65,8 +65,9 @@ pub struct Overview {
     pub(super) handed: RefCell<std::collections::BTreeMap<u32, super::Drawn>>,
     /// The input region last set.
     pub(super) region: RefCell<Vec<Area>>,
-    /// The areas last told the compositor.
-    pub(super) areas: Cell<Option<(Area, Area)>>,
+    /// The areas last told the compositor: the windows', the strip's and
+    /// the dock's.
+    pub(super) areas: Cell<Option<(Area, Area, Area)>>,
     /// The size the dash's icons are drawn at, by its `icons-*` class; the
     /// stylesheet's own, 64, before a layout set one.
     pub(super) dash_icons: Cell<i32>,
@@ -286,15 +287,15 @@ impl WidgetImpl for Overview {
         } else {
             Area::default()
         };
-        let areas = (windows, strip);
+        // The dash, kept in its place while the search shows its results:
+        // the compositor moves it out below and back (`set_overview_areas`).
+        let dock = bounds(&obj, &*self.dash);
+        let areas = (windows, strip, dock);
         if self.areas.replace(Some(areas)) != Some(areas) {
-            obj.state().request(&Request::OverviewAreas(windows, strip));
+            obj.state()
+                .request(&Request::OverviewAreas(windows, strip, dock));
         }
-        let mut region = vec![
-            bounds(&obj, &*self.search),
-            strip,
-            bounds(&obj, &*self.dash),
-        ];
+        let mut region = vec![bounds(&obj, &*self.search), strip, dock];
         if self.results_box.is_visible() {
             region.push(bounds(&obj, &*self.results_box));
         }
