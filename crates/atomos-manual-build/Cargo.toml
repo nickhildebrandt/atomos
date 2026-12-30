@@ -75,6 +75,9 @@ atomos-error = { workspace = true }
 # The desktop's message catalogues, read and written as MO files, and
 # merged into each app's desktop entry, as msgfmt would (decision 0105).
 atomos-gettext = { workspace = true }
+# The ET Open set's rules read into their one typed form for the traffic
+# generator's corpus (decision 0402).
+atomos-intrusion-rules = { workspace = true }
 # The website's pages, rendered from their templates by the template engine
 # atomos renders with everywhere (decision 0030).
 atomos-jinja = { workspace = true }
@@ -126,6 +129,9 @@ atomos-sysroot = { workspace = true }
 # Every transcript of a page shown to its reader as the terminal showed it,
 # by the notation's one rendering (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
+# The corpus of traffic with known answers for the pinned set, made by
+# atomos's own generator (roadmap M5.255).
+atomos-traffic-synthesis = { workspace = true }
 # The pinned ET Open set's pin written in the form its header declares, a
 # key and its value, by the one reader and writer of the workspace's
 # tables (decision 0200, roadmap M0.296).
