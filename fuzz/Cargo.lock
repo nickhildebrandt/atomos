@@ -3250,6 +3250,7 @@ dependencies = [
  "atomos-error",
  "atomos-http",
  "atomos-image",
+ "atomos-image-names",
  "atomos-intake",
  "atomos-journal",
  "atomos-namespace",

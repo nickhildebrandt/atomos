@@ -1554,7 +1554,7 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         "a program besides the init"
     );
     assert!(
-        file("atomos/test/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
+        file("atomos/measured/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
             .contains("Where=/run/atomos-measurement\n")
     );
     // Each atomos unit told its record, system and user, and the host key's
@@ -1565,7 +1565,7 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
     for units in ["system", "user"] {
         assert!(
             file(&format!(
-                "atomos/test/usr/lib/systemd/{units}/atomos-.service.d/atomos-measurement.conf"
+                "atomos/measured/usr/lib/systemd/{units}/atomos-.service.d/atomos-measurement.conf"
             ))
             .contains("Environment=LLVM_PROFILE_FILE="),
             "{units}"
@@ -1579,16 +1579,16 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
     assert_eq!(
         drop_ins,
         [
-            "atomos/test/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf",
-            "atomos/test/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf",
-            "atomos/test/usr/lib/systemd/system/sshd-keygen.service.d/atomos-measurement.conf",
-            "atomos/test/usr/lib/systemd/system/atomos-guarded.service.d/\
+            "atomos/measured/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf",
+            "atomos/measured/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf",
+            "atomos/measured/usr/lib/systemd/system/sshd-keygen.service.d/atomos-measurement.conf",
+            "atomos/measured/usr/lib/systemd/system/atomos-guarded.service.d/\
              atomos-measurement-share.conf",
         ]
     );
     assert!(
         file(
-            "atomos/test/usr/lib/systemd/system/atomos-guarded.service.d/\
+            "atomos/measured/usr/lib/systemd/system/atomos-guarded.service.d/\
              atomos-measurement-share.conf"
         )
         .contains("\nBindPaths=-/run/atomos-measurement\n")
@@ -1636,7 +1636,7 @@ fn an_init_built_for_measuring_on_a_kernel_with_the_share_s_drivers_built_in_is_
         "a driver of the share or a program besides the init"
     );
     assert!(entries.iter().any(|(path, _)| {
-        path == "atomos/test/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf"
+        path == "atomos/measured/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf"
     }));
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
         .expect("text")
@@ -1655,6 +1655,7 @@ fn an_init_built_to_ship_makes_an_image_with_nothing_of_a_measurement() {
         entries
             .iter()
             .all(|(path, _)| !path.starts_with("atomos/test/")
+                && !path.starts_with("atomos/measured/")
                 && !path.starts_with("modules/kernel/drivers/nvdimm/")),
         "{:?}",
         entries.iter().map(|(path, _)| path).collect::<Vec<_>>()
@@ -1688,4 +1689,81 @@ fn a_measured_image_whose_kernel_lacks_a_driver_of_its_share_is_refused_by_name(
         said.contains("atomos-init") && said.contains("section headers"),
         "{said}"
     );
+}
+
+/// Verifies: REQ-BOOT-256. Technique: boundary values -- a stub of systemd
+/// 257 (develop's), of 260 (the last that refuses a registered initrd), of
+/// 261 (the first that takes one) and of 263, and one whose `.sdmagic` names
+/// no release. Oracle: systemd's NEWS (261's section) and source
+/// (`acquire_previous_initrd`, src/boot/stub.c:511@v261, :515-528@v263;
+/// `initrd_register`, src/boot/initrd.c:84-91@v257.13 and @v260): only a
+/// stub that refuses a registered initrd is built on, and the refusal names
+/// the stub.
+#[test]
+fn an_image_is_built_only_on_a_stub_that_refuses_an_initrd_a_boot_loader_registered() {
+    for (magic, named) in [
+        (
+            b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####".as_slice(),
+            None,
+        ),
+        (b"#### LoaderInfo: systemd-stub 260.1 ####", None),
+        (
+            b"#### LoaderInfo: systemd-stub 261 ####",
+            Some("systemd-stub 261"),
+        ),
+        (
+            b"#### LoaderInfo: systemd-stub 263 ####",
+            Some("systemd-stub 263"),
+        ),
+        (
+            b"#### LoaderInfo: systemd-boot 263 ####",
+            Some("a stub whose .sdmagic names no release of systemd-stub"),
+        ),
+    ] {
+        let stub = common::stub_naming(magic);
+        match (deliver::stub_held(&stub), named) {
+            (Ok(()), None) => {}
+            (Err(error @ deliver::Error::TakesARegisteredInitrd { .. }), Some(named)) => {
+                let said = error.to_string();
+                assert!(
+                    said.starts_with(&format!("the image's stub is {named}: "))
+                        && said.contains("earlier than systemd 261"),
+                    "{said}"
+                );
+            }
+            (held, named) => panic!("{named:?}: {held:?}"),
+        }
+    }
+    assert!(matches!(
+        deliver::stub_held(b"no stub"),
+        Err(deliver::Error::Uki(_))
+    ));
+}
+
+/// Verifies: REQ-BOOT-256. Technique: exhaustive -- every profile of the
+/// UKI of hardware and of a virtual machine. Oracle: the keys of the UKI
+/// specification's `.profile` that atomos writes, `ID=` and `TITLE=`, read
+/// back from the finished file: the system's says its ID, atomos Setup's its
+/// ID and its title, and neither says anything else -- no `TOFU=` token, for
+/// which systemd 263's stub trusts an unsigned add-on on first use
+/// (src/boot/tofu.c:79, src/boot/stub.c:1608@v263).
+#[test]
+fn every_profile_of_an_image_s_uki_says_its_id_and_title_and_nothing_more() {
+    for virtual_machine in [false, true] {
+        let made = uki(&bootable(CAPABLE), b"x", virtual_machine).expect("an image");
+        let said: Vec<&[u8]> = (0..atomos_image::uki::profiles(&made).expect("its profiles"))
+            .map(|profile| {
+                atomos_image::uki::carried_in(&made, Section::Profile, profile)
+                    .expect("its .profile")
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                b"ID=system\n".as_slice(),
+                b"ID=setup\nTITLE=atomos Setup\n".as_slice()
+            ],
+            "{virtual_machine}"
+        );
+    }
 }

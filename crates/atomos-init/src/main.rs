@@ -97,11 +97,7 @@ fn main() {
         // counted.
         let setup = wants_setup();
         let trial = !setup && on_trial();
-        let next = boot::NextStep::after(
-            setup,
-            trial.then(boot::Again::of_pid_1),
-            problem.of_the_start,
-        );
+        let next = boot::NextStep::after(setup, trial.then(boot::Again::of_pid_1), problem.cause);
         setup_try::kept(setup, setup_try::counted, last_words);
         // The sentence last, under nothing else said.
         report(&problem, &next);
@@ -526,8 +522,8 @@ struct Failure {
     /// What went wrong.
     because: String,
     /// Whether the cause is how the machine was started rather than the
-    /// version ([`boot::Error::of_the_start`]).
-    of_the_start: bool,
+    /// version, and what of it ([`boot::Error::cause`]).
+    cause: boot::Cause,
 }
 
 impl Failure {
@@ -535,7 +531,7 @@ impl Failure {
         Self {
             doing: doing.into(),
             because: because.to_string(),
-            of_the_start: false,
+            cause: boot::Cause::Version,
         }
     }
 }
@@ -627,20 +623,33 @@ fn run() -> Result<(), Failure> {
     // The kernel's line held to the image's before anything is started of
     // the system: a kernel without the image's hardening never runs it
     // (decision 0102). The root and the options are the image's line's.
-    let options = boot::read(&image, &cmdline).map_err(|problem| {
+    let held = |problem: boot::Error| {
         let doing = match problem {
             boot::Error::Departed(_) => "holding the kernel's command line to the image's own",
             boot::Error::Unsized { .. } => "reading its own parameters",
+            boot::Error::Planted => "holding the initramfs to the image's own",
         };
         Failure {
-            of_the_start: problem.of_the_start(),
+            cause: problem.cause(),
             ..Failure::new(doing, &problem)
         }
-    })?;
+    };
+    let options = boot::read(&image, &cmdline).map_err(held)?;
+    // A test's parts, before anything is started of the system: laid only
+    // under a test image's own line, and anywhere else an archive the image
+    // does not carry, which stops the boot (decision 0062, Q-184).
+    let tested = options.laid(found(Path::new(TEST_LAYER))).map_err(held)?;
 
     load_drivers()?;
     let slot = mount_root(&image, options.upper_size)?;
-    let tested = lay_over_a_test()?;
+    if tested {
+        lay_over_a_test()?;
+    }
+    // A measured image's parts for systemd, wherever it boots: only a build
+    // for measuring reads them (`cargo llvm-cov` builds with
+    // `--cfg=coverage`), and none that ships carries them.
+    #[cfg(coverage)]
+    lay_the_measured_parts()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
     // where the tmpfs systemd mounts would hide it.
@@ -1064,23 +1073,45 @@ fn mapped(name: &str) -> Option<PathBuf> {
         })
 }
 
-/// A test's parts over the root, where the image is fitted for a test: each
-/// written through the stack of the two, so that it lands in the writable
-/// layer and the image beneath stays as it ships (Q-184). An image without
-/// them -- every image that ships -- has nothing here. Whether a test was
-/// laid.
-fn lay_over_a_test() -> Result<bool, Failure> {
-    let layer = Path::new(TEST_LAYER);
-    if !layer.is_dir() {
-        return Ok(false);
-    }
-    let laid = lay(layer, Path::new(MERGED))
+/// Whether anything is at `path`, a link not followed: what the initramfs
+/// holds there, whatever it is.
+fn found(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
+}
+
+/// A test's parts over the root, where the image is fitted for a test
+/// ([`boot::Options::laid`]): each written through the stack of the two, so
+/// that it lands in the writable layer and the image beneath stays as it
+/// ships (Q-184). An image that ships has none, and lays none.
+fn lay_over_a_test() -> Result<(), Failure> {
+    let laid = lay(Path::new(TEST_LAYER), Path::new(MERGED))
         .map_err(|error| Failure::new("laying a test's parts over the root", error))?;
     say(
         Priority::Info,
-        &format!("atomos-init: a test's parts are laid over the root: {laid} of them\n"),
+        &format!("atomos-init: {} {laid} of them\n", boot::TEST_LAID),
     );
-    Ok(true)
+    Ok(())
+}
+
+/// A measured image's parts over the root, where its initramfs carries them
+/// ([`atomos_init::measurement::LAID_OVER`]): written through the stack as
+/// a test's are, on every start of the image, as it ships or fitted for a
+/// test.
+#[cfg(coverage)]
+fn lay_the_measured_parts() -> Result<(), Failure> {
+    let layer = Path::new(atomos_init::measurement::LAID_OVER);
+    if !layer.is_dir() {
+        return Ok(());
+    }
+    let laid = lay(layer, Path::new(MERGED))
+        .map_err(|error| Failure::new("laying a measured image's parts over the root", error))?;
+    say(
+        Priority::Info,
+        &format!(
+            "atomos-measurement: a measured image's parts are laid over the root: {laid} of them\n"
+        ),
+    );
+    Ok(())
 }
 
 /// The bits of a file's mode that raise the privilege of whoever runs it --
