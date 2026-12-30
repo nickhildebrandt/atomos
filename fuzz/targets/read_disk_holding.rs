@@ -25,9 +25,9 @@
 
 use std::cell::RefCell;
 
+use atomos_fat::medium::{Medium, Source};
 use atomos_image::gpt::{Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
-use atomos_init::esp::medium::Medium;
 use atomos_installer::contents::{self, Holds};
 
 /// How large the disk the reading is told of is, whatever its table says.
@@ -45,7 +45,7 @@ struct Laid {
     stretches: RefCell<Vec<(u64, Vec<u8>)>>,
 }
 
-impl Medium for Laid {
+impl Source for Laid {
     fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
         bytes.fill(0);
         for (from, stretch) in self.stretches.borrow().iter() {
@@ -61,7 +61,9 @@ impl Medium for Laid {
         }
         Ok(())
     }
+}
 
+impl Medium for Laid {
     fn store(&self, _: &[u8], _: u64) -> std::io::Result<()> {
         Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
     }
