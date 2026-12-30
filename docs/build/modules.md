@@ -249,11 +249,13 @@ Every row builds. Two levels the schema refuses together — a pool of two
 disks on a virtual machine, a vault a TPM opens on a machine nothing installs
 — are *apart*: in no row, and each pair tried in a variant of its own, which
 has to be refused saying what the table says it does
-(`tests/golden/pairwise/apart.txt`). Pairs apart that leave a factor no
-level to stand beside a row's other levels are the table's to mend, not the
-generator's to guess: the variant table names the factor and the levels it
-found none beside (`atomos_testkit::pairwise::Unfitted`), and the pair they
-imply goes in its list of pairs apart. A level brings what it names and no other
+(`tests/golden/pairwise/apart.txt`). The generator grows a row only by a
+level that leaves it a whole row with no pair apart, so it makes rows
+wherever some can hold every pair not apart. Pairs apart that leave a pair
+in no such row — most often two that imply a third — are the table's to
+mend, not the generator's to guess: the variant table names every such
+pair (`atomos_testkit::pairwise::Unfitted`), and each goes in its list of
+pairs apart. A level brings what it names and no other
 level has to: a site the network it is reached from, a secret the vault it is
 in, a pool on a virtual machine its size. A level that acknowledges a warning
 its row does not raise fails the test.
