@@ -327,12 +327,13 @@ impl Repository {
     }
 }
 
-/// Crates standing in for clap, `clap_builder`, regex, tss-esapi and loom,
-/// by path, so that the real cargo-deny resolves their features and their
-/// graph offline: clap's `color` on by default and handed to
-/// `clap_builder`'s, as the real crates have it, and tss-esapi depending on
-/// regex, as the real one does. Out of the workspace's members, as a crate
-/// of the registry is: cargo-deny turns on every feature of every member.
+/// Crates standing in for clap, `clap_builder`, regex, a foreign crate
+/// built on regex, `searcher`, and loom, by path, so that the real
+/// cargo-deny resolves their features and their graph offline: clap's
+/// `color` on by default and handed to `clap_builder`'s, as the real crates
+/// have it, and `searcher` depending on regex, as tss-esapi did before
+/// M3.309 took it out. Out of the workspace's members, as a crate of the
+/// registry is: cargo-deny turns on every feature of every member.
 pub(crate) const STAND_INS: [(&str, &str); 10] = [
     (
         "stand-ins/clap_builder/Cargo.toml",
@@ -347,13 +348,13 @@ pub(crate) const STAND_INS: [(&str, &str); 10] = [
         "[package]\nname = \"regex\"\nversion = \"1.13.2\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n",
     ),
     (
-        "stand-ins/tss-esapi/Cargo.toml",
-        "[package]\nname = \"tss-esapi\"\nversion = \"7.7.0\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nregex = { path = \"../regex\" }\n",
+        "stand-ins/searcher/Cargo.toml",
+        "[package]\nname = \"searcher\"\nversion = \"1.0.0\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nregex = { path = \"../regex\" }\n",
     ),
     ("stand-ins/clap_builder/src/lib.rs", ""),
     ("stand-ins/clap/src/lib.rs", ""),
     ("stand-ins/regex/src/lib.rs", ""),
-    ("stand-ins/tss-esapi/src/lib.rs", ""),
+    ("stand-ins/searcher/src/lib.rs", ""),
     (
         "stand-ins/loom/Cargo.toml",
         "[package]\nname = \"loom\"\nversion = \"0.7.3\"\nedition = \"2024\"\nlicense = \"MIT\"\npublish = false\n",
@@ -374,7 +375,7 @@ const STANDING_IN: &str = "\n[workspace.dependencies]\n\
      clap = { path = \"stand-ins/clap\", default-features = false }\n\
      loom = { path = \"stand-ins/loom\" }\n\
      regex = { path = \"stand-ins/regex\" }\n\
-     tss-esapi = { path = \"stand-ins/tss-esapi\" }\n";
+     searcher = { path = \"stand-ins/searcher\" }\n";
 
 impl Repository {
     /// The repository with the stand-ins ([`STAND_INS`]), held by the
