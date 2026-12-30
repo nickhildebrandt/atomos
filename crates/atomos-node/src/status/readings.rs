@@ -2,8 +2,9 @@
 
 //! What the agent reads for a machine's status, each source by the one
 //! reader atomos has of it -- never a second (decision 0302, "one
-//! source"): the clock by the time service's own record and its reader
-//! (`atomos-time-record`), the power supplies by the power service's one
+//! source"): the clock by the time service's own interface and its one
+//! client (`atomos-time-interface`), followed as the service says it
+//! ([`followed`]), the power supplies by the power service's one
 //! reader of them (`atomos-power`), the room of the machine's own state by
 //! the kernel's `statvfs(3)` (`atomos-syscall`), and the machine's name by
 //! `uname(2)`'s.
@@ -18,21 +19,23 @@
 //! A source that cannot be read is said with why, as its reader says it;
 //! nothing here judges.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
+use atomos_time_interface::Synchronisation;
+use atomos_time_interface::client::ANSWERED_WITHIN;
 
-/// The longest time record read: the record of a clock with many sources
-/// is a few kibibytes.
-pub const RECORD: u64 = 64 * 1024;
+/// What the time service said last: how the clock stands, or why it said
+/// nothing -- a socket away, no answer within [`ANSWERED_WITHIN`], a
+/// connection ended -- as its client says it.
+pub type Said = Result<Synchronisation, String>;
 
 /// Where the sources are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
     /// The kernel's sysfs, where the power supplies are.
     pub sysfs: PathBuf,
-    /// The time service's record.
+    /// The time service's interface, its socket.
     pub time: PathBuf,
     /// Where the machine's own state is: the root, whose writable layer
     /// holds what changed on the image (decision 0094).
@@ -45,20 +48,22 @@ impl Places {
     pub fn machine() -> Self {
         Self {
             sysfs: PathBuf::from("/sys"),
-            time: PathBuf::from(atomos_time_record::FILE),
+            time: PathBuf::from(atomos_time_interface::SOCKET),
             state: PathBuf::from("/"),
         }
     }
 
-    /// What the agent opens to read: the directory of the time service's
-    /// record, which it watches and reads the record in, and the kernel's
-    /// list of power supplies. The root's room is asked by `statfs(2)`,
-    /// which opens nothing. The unit says them as the paths it reads, and
-    /// its profile is compiled from them (decision 0411).
+    /// What the agent opens: the time service's socket, which it connects
+    /// to and opens nothing else of the service's -- its directory, whose
+    /// changes its client waits on while the socket is away, is only
+    /// watched -- and the kernel's list of power supplies. The root's room
+    /// is asked by `statfs(2)`, which opens nothing. The unit says them as
+    /// the paths it reads, and its profile is compiled from them (decision
+    /// 0411).
     #[must_use]
     pub fn read(&self) -> [PathBuf; 2] {
         [
-            self.time.parent().unwrap_or(&self.time).to_path_buf(),
+            self.time.clone(),
             self.sysfs.join(atomos_power::supply::CLASS),
         ]
     }
@@ -83,15 +88,12 @@ pub enum Unread {
     /// The name it said is no text.
     #[error("the machine's name is not text")]
     NameNotText,
-    /// The time service's record could not be read.
-    #[error("{} could not be read", .0.display())]
-    Record(PathBuf, #[source] std::io::Error),
-    /// It is longer than any record.
-    #[error("{} is longer than {RECORD} bytes, which no record is", .0.display())]
-    Long(PathBuf),
-    /// It is no record.
-    #[error("{} is no record", .0.display())]
-    Malformed(PathBuf, #[source] atomos_time_record::Malformed),
+    /// The time service has said nothing yet since the agent started.
+    #[error("the time service at {} has not answered yet", .0.display())]
+    Unanswered(PathBuf),
+    /// It said no clock, as its client says why.
+    #[error("the time service at {} says no clock: {}", .0.display(), .1)]
+    Time(PathBuf, String),
     /// The kernel did not say a file system's room.
     #[error("the room at {} could not be asked", .0.display())]
     Room(PathBuf, #[source] Errno),
@@ -105,23 +107,36 @@ pub enum Unread {
 pub struct Readings {
     /// The machine's name.
     pub machine: Result<String, Unread>,
-    /// The time service's record.
-    pub clock: Result<atomos_time_record::Status, Unread>,
+    /// What the time service said last.
+    pub clock: Result<Synchronisation, Unread>,
     /// The room of the machine's own state.
     pub state: Result<Room, Unread>,
     /// What powers the machine.
     pub supply: Result<atomos_power::supply::Supply, Unread>,
 }
 
-/// Every source at `places` read, now.
+/// Every source at `places` read, now -- the clock as the time service
+/// said it last, `heard` ([`followed`]), none where it said nothing yet.
 #[must_use]
-pub fn read(places: &Places) -> Readings {
+pub fn read(places: &Places, heard: Option<&Said>) -> Readings {
     Readings {
         machine: name(),
-        clock: clock(&places.time),
+        clock: clock(&places.time, heard),
         state: room(&places.state),
         supply: supply(&places.sysfs),
     }
+}
+
+/// The time service at `socket` followed, each word it says handed to
+/// `told` as it says it -- a synchronisation, or why there is none --
+/// until `told` answers `false`: its one client's follower
+/// ([`atomos_time_interface::client::followed`]), each first answer due
+/// within [`ANSWERED_WITHIN`], so that a service that does not answer is
+/// said so within it and the clock is unknown, never fine.
+pub fn followed(socket: &Path, mut told: impl FnMut(Said) -> bool) {
+    atomos_time_interface::client::followed(socket, ANSWERED_WITHIN, &mut |said| {
+        told(said.cloned().map_err(|error| atomos_error::said(error)))
+    });
 }
 
 /// The machine's name, as the kernel holds it.
@@ -130,17 +145,13 @@ fn name() -> Result<String, Unread> {
     String::from_utf8(name).map_err(|_| Unread::NameNotText)
 }
 
-/// The time service's record at `file`, at most [`RECORD`] bytes.
-fn clock(file: &Path) -> Result<atomos_time_record::Status, Unread> {
-    let mut text = String::new();
-    std::fs::File::open(file)
-        .and_then(|file| file.take(RECORD + 1).read_to_string(&mut text))
-        .map_err(|error| Unread::Record(file.to_owned(), error))?;
-    if text.len() as u64 > RECORD {
-        return Err(Unread::Long(file.to_owned()));
+/// The clock as the time service at `socket` said it last, `heard`.
+fn clock(socket: &Path, heard: Option<&Said>) -> Result<Synchronisation, Unread> {
+    match heard {
+        None => Err(Unread::Unanswered(socket.to_owned())),
+        Some(Ok(said)) => Ok(said.clone()),
+        Some(Err(why)) => Err(Unread::Time(socket.to_owned(), why.clone())),
     }
-    atomos_time_record::Status::read(&text)
-        .map_err(|malformed| Unread::Malformed(file.to_owned(), malformed))
 }
 
 /// The room of the file system `place` is on.
@@ -168,34 +179,34 @@ mod tests {
     use std::path::Path;
 
     use atomos_error::said;
+    use atomos_time_interface::{Standing, Synchronisation};
 
-    use super::{Places, RECORD, Room, clock, read, room, supply};
+    use super::{Places, Room, clock, read, room, supply};
 
-    /// A record of a synchronised clock, 2 ms behind, as the time service
-    /// writes it.
-    fn record() -> String {
-        atomos_time_record::Status {
-            synchronised: true,
+    /// A synchronised clock, 2 ms behind, as the time service says it.
+    fn synchronised() -> Synchronisation {
+        Synchronisation {
+            standing: Standing::Synchronised,
             offset: Some(2_000_000),
-            ..atomos_time_record::Status::default()
+            ..Synchronisation::default()
         }
-        .written()
     }
 
-    /// Verifies: REQ-STATUS-18. Technique: partition. Oracle: the time
-    /// service's own writer.
+    /// Verifies: REQ-STATUS-18. Technique: partition -- nothing said yet,
+    /// a synchronisation said, why none was said. Oracle: the time
+    /// service's interface, as its client says it.
     #[test]
-    fn the_clock_is_read_from_the_time_service_s_record_and_said_where_it_is_not() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("status");
-        assert!(said(&clock(&file).expect_err("no record")).contains("could not be read"));
-        std::fs::write(&file, record()).expect("the record");
-        assert_eq!(clock(&file).expect("the record").offset, Some(2_000_000));
-        std::fs::write(&file, "a line of no record\n").expect("the file");
-        assert!(said(&clock(&file).expect_err("no record")).contains("is no record"));
-        let long = usize::try_from(RECORD).expect("a size") + 1;
-        std::fs::write(&file, "x".repeat(long)).expect("the file");
-        assert!(said(&clock(&file).expect_err("too long")).contains("longer than"));
+    fn the_clock_is_what_the_time_service_said_last_and_said_where_it_said_none() {
+        let socket = Path::new("/run/atomos-time/de.ts13.atomos.Time");
+        let unanswered = said(&clock(socket, None).expect_err("nothing said"));
+        assert!(unanswered.contains("has not answered yet"), "{unanswered}");
+        assert_eq!(
+            clock(socket, Some(&Ok(synchronised()))).expect("said"),
+            synchronised()
+        );
+        let away =
+            said(&clock(socket, Some(&Err("the socket is away".to_owned()))).expect_err("away"));
+        assert!(away.contains("says no clock: the socket is away"), "{away}");
     }
 
     /// Verifies: REQ-STATUS-18. Technique: partition. Oracle: the kernel,
@@ -240,13 +251,12 @@ mod tests {
     #[test]
     fn every_source_is_read_at_its_place() {
         let directory = tempfile::tempdir().expect("a directory");
-        std::fs::write(directory.path().join("status"), record()).expect("the record");
         let places = Places {
             sysfs: directory.path().to_owned(),
-            time: directory.path().join("status"),
+            time: directory.path().join("de.ts13.atomos.Time"),
             state: directory.path().to_owned(),
         };
-        let readings = read(&places);
+        let readings = read(&places, Some(&Ok(synchronised())));
         assert!(readings.machine.is_ok_and(|name| !name.is_empty()));
         assert!(readings.clock.is_ok());
         assert!(readings.state.is_ok());
@@ -258,7 +268,7 @@ mod tests {
         assert_eq!(
             Places::machine().read(),
             [
-                std::path::PathBuf::from("/run/atomos-time"),
+                std::path::PathBuf::from("/run/atomos-time/de.ts13.atomos.Time"),
                 std::path::PathBuf::from("/sys/class/power_supply")
             ]
         );

@@ -243,8 +243,9 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // back until its ruleset is loaded (O3) and the memory module keeps
     // (the review's finding 1), and the profiles the one loader loads: the
     // atomos Network Manager's, enforced (roadmap M4.9), beside the status
-    // agent's, which every machine runs enforced (decision 0302). Oracle:
-    // the relation itself, and the decision's words for what differs.
+    // agent's (decision 0302) and the waiter of the clock synchronised's
+    // (D-20261230-0038-3), which every machine runs enforced. Oracle: the
+    // relation itself, and the decision's words for what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -261,22 +262,27 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // under the preview, its step otherwise today's; and the one loader
     // loads its enforced profile under the preview alone, beside the
     // profile of the resolver's front of DNS over TLS, which the gateway
-    // serves either way, and the status agent's, which it loads on both, as
-    // the parser that loads them is installed.
+    // serves either way, and the status agent's and the waiter's, which it
+    // loads on both, as the parser that loads them is installed.
     assert_eq!(
         (named, previewed_named),
         (
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
                 ("hardening", APPARMOR.to_owned()),
-                ("loader", format!("atomos-node-status {FRONT}")),
+                (
+                    "loader",
+                    format!("atomos-node-status {FRONT} atomos-time-synchronised")
+                ),
             ]),
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
                 (
                     "loader",
-                    format!("atomos-network-manager atomos-node-status {FRONT}")
+                    format!(
+                        "atomos-network-manager atomos-node-status {FRONT} atomos-time-synchronised"
+                    )
                 ),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
@@ -526,12 +532,13 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
     let both = format!(
         "/usr/sbin/apparmor_parser --replace --skip-cache -- \
          /etc/apparmor.d/atomos-network-manager /etc/apparmor.d/atomos-node-status \
-         /etc/apparmor.d/{FRONT}"
+         /etc/apparmor.d/{FRONT} \
+         /etc/apparmor.d/atomos-time-synchronised"
     );
     assert_eq!(loading.get("ExecStart"), Some(&both));
     // Where NetworkManager owns the links, the one loader loads the
-    // front's profile and the status agent's, which every machine runs
-    // enforced (decision 0302).
+    // front's profile, the status agent's and the waiter's, which every
+    // machine runs enforced (decision 0302, D-20261230-0038-3).
     let mut shipped = common::image();
     common::build_into(
         &mut shipped,
@@ -541,7 +548,8 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
     let loading = directives(&text(&shipped, &format!("/etc/systemd/system/{loader}")));
     let front = format!(
         "/usr/sbin/apparmor_parser --replace --skip-cache -- \
-         /etc/apparmor.d/atomos-node-status /etc/apparmor.d/{FRONT}"
+         /etc/apparmor.d/atomos-node-status /etc/apparmor.d/{FRONT} \
+         /etc/apparmor.d/atomos-time-synchronised"
     );
     assert_eq!(loading.get("ExecStart"), Some(&front));
 }

@@ -7,11 +7,12 @@
 use std::fmt::Display;
 
 use atomos_journal::message::time::{
-    CLOCK_STATE_UNREADABLE, HYPERVISOR_CLOCK_UNREAD, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD,
-    NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED,
-    SAVED_TIME_FAILED, STEERING_REQUEST_FAILED, TIME_CLOCK_JUMPED, TIME_CONFIGURATION_UNREADABLE,
+    CLOCK_NOT_SYNCHRONISED, CLOCK_STATE_UNREADABLE, CLOCK_SYNCHRONISED, HYPERVISOR_CLOCK_UNREAD,
+    JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED,
+    RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED, SAVED_TIME_FAILED, STEERING_REQUEST_FAILED,
+    TIME_CLOCK_JUMPED, TIME_CONFIGURATION_UNREADABLE, TIME_MEMORY_UNWRITTEN,
     TIME_SERVER_CERTIFICATE_UNFOLLOWED, TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED,
-    TIME_SERVING_STARTED, TIME_STATUS_UNWRITTEN,
+    TIME_SERVING_STARTED,
 };
 use atomos_journal::{Journal, Priority};
 
@@ -115,13 +116,6 @@ pub fn hypervisor_clock_unread(journal: &mut dyn Journal, why: impl Display) {
     journal.say(Priority::Warning, &HYPERVISOR_CLOCK_UNREAD, why);
 }
 
-/// Says that the status record, or a marker beside it, could not be
-/// written, `why`.
-#[track_caller]
-pub fn status_unwritten(journal: &mut dyn Journal, why: impl Display) {
-    journal.say(Priority::Warning, &TIME_STATUS_UNWRITTEN, why);
-}
-
 /// Says that the clock ran ahead of the time since this boot's last trusted
 /// moment, `what`, a warning: as the synchroniser first finds it, and as a
 /// role that destroys by the clock asks.
@@ -135,4 +129,25 @@ pub fn clock_jumped(journal: &mut dyn Journal, what: impl Display) {
 #[track_caller]
 pub fn saved_time_failed(journal: &mut dyn Journal, why: impl Display) {
     journal.say(Priority::Warning, &SAVED_TIME_FAILED, why);
+}
+
+/// Says that the clock is synchronised, `how`: a wait for it that ended
+/// well, bounded or not.
+#[track_caller]
+pub fn clock_synchronised(journal: &mut dyn Journal, how: impl Display) {
+    journal.say(Priority::Info, &CLOCK_SYNCHRONISED, how);
+}
+
+/// Says that a wait for the clock ended with it not synchronised, `why`, a
+/// warning: the time ran out, or nothing can set it.
+#[track_caller]
+pub fn clock_not_synchronised(journal: &mut dyn Journal, why: impl Display) {
+    journal.say(Priority::Warning, &CLOCK_NOT_SYNCHRONISED, why);
+}
+
+/// Says that what the synchronising process keeps of the boot in its
+/// runtime directory could not be written, `why`, a warning.
+#[track_caller]
+pub fn memory_unwritten(journal: &mut dyn Journal, why: impl Display) {
+    journal.say(Priority::Warning, &TIME_MEMORY_UNWRITTEN, why);
 }

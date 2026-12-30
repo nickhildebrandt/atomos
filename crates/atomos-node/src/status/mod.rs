@@ -20,10 +20,12 @@
 //! with the item that reads it.
 //!
 //! It evaluates every [`ROUND`], at root's check and as soon as the time
-//! service's record is written; between, every call is answered from the
-//! last evaluation. A power supply's change waits for the next round: the
-//! kernel announces it only in the host's network namespace, which the
-//! agent, on no network and with Unix sockets alone, never joins.
+//! service says how the clock stands -- followed over its interface on a
+//! thread of its own ([`readings::followed`]), each word handed to the
+//! loop; between, every call is answered from the last evaluation. A power
+//! supply's change waits for the next round: the kernel announces it only
+//! in the host's network namespace, which the agent, on no network and
+//! with Unix sockets alone, never joins.
 //!
 //! Root's `Check` evaluates anew what the agent reads; it starts nothing.
 //! Starting what is due of the root oneshots and the claims runner over
@@ -38,17 +40,15 @@ pub mod server;
 pub mod tier;
 
 use std::convert::Infallible;
-use std::ffi::OsStr;
 use std::io;
+use std::num::NonZeroUsize;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_event_loop::{
-    FileChange, FileWatch, Generic, LoopHandle, PostAction, Readiness, RegistrationToken,
-};
+use atomos_event_loop::{Generic, LoopHandle, PostAction, Readiness, Received, Refused};
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority, Said};
 use atomos_serving::Service;
@@ -87,10 +87,22 @@ pub enum Error {
     /// The serving loop failed.
     #[error("the socket and its connections could not be waited for")]
     Loop(#[from] atomos_serving::Error),
+    /// No thread could be started to follow the time service on.
+    #[error("the time service could not be followed on a thread of its own")]
+    Followed(#[source] io::Error),
 }
 
+/// How many words of the time service the loop holds before it reads
+/// them: more than a service says between two turns of the loop, which
+/// reads every one at once -- one said past them is left out, and the next
+/// one it says handed over.
+const HEARD: NonZeroUsize = match NonZeroUsize::new(16) {
+    Some(heard) => heard,
+    None => NonZeroUsize::MIN,
+};
+
 /// What the agent waits for of the kernel's beside its socket, its
-/// connections and the time service's record, each a source of the one
+/// connections and what the time service says, each a source of the one
 /// serving loop, `atomos_serving::Service` (the coordinator's ruling of
 /// 2026-12-28), as atomos-power's service waits: a timer of the boot clock,
 /// which counts the time the machine was suspended, as the loop's own
@@ -170,77 +182,6 @@ impl Clock for SystemClock {
     }
 }
 
-/// What the agent watches of the time service's record, so that a record
-/// written is judged at once rather than at the next round -- at boot, the
-/// first record the synchroniser writes: the record's directory, or, until
-/// the time service has made it, the directory it is made in -- by the one
-/// watch of the file system, `atomos_event_loop::FileWatch` (decision 0149
-/// as amended 2026-12-27), which tells the loop's data
-/// ([`Agent::recorded`]).
-#[derive(Debug)]
-struct Recorded {
-    /// Its source in the loop.
-    token: RegistrationToken,
-}
-
-impl Recorded {
-    /// `record`'s directory watched, a source of `handle`'s loop: told a
-    /// record written, renamed into it or out of it, or taken away, and the
-    /// directory's own end -- and, where it is not there, the directory
-    /// above it, told the record's directory made there or moved in. Each
-    /// such change tells the agent ([`Agent::recorded`]); a write still
-    /// under way waits for its close. Where it cannot be watched, said,
-    /// and the record read each round alone.
-    fn watched(
-        record: &Path,
-        handle: &LoopHandle<Agent>,
-        journal: &mut dyn Journal,
-    ) -> Option<Self> {
-        let directory = record.parent().unwrap_or(record);
-        let inserted = match FileWatch::directory(directory) {
-            Ok(watch) => handle.insert_source(watch, |change, agent: &mut Agent| {
-                agent.recorded |= !matches!(
-                    change,
-                    FileChange::Changed(_) | FileChange::MetadataChanged(_)
-                );
-            }),
-            Err(atomos_event_loop::Error::Kernel {
-                errno: Errno::NOENT,
-                ..
-            }) => {
-                let made = directory.file_name().map(OsStr::to_os_string);
-                FileWatch::directory(directory.parent().unwrap_or(directory)).and_then(|watch| {
-                    handle.insert_source(watch, move |change, agent: &mut Agent| {
-                        agent.recorded |= match &change {
-                            FileChange::Created(name) | FileChange::Moved { to: name, .. } => {
-                                made.as_ref() == Some(name)
-                            }
-                            FileChange::Lost | FileChange::Ended => true,
-                            _ => false,
-                        };
-                    })
-                })
-            }
-            Err(refused) => Err(refused),
-        };
-        match inserted {
-            Ok(token) => Some(Self { token }),
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format!(
-                        "the time service's record cannot be watched, and is read each round \
-                         alone: {}",
-                        said(&error)
-                    ),
-                );
-                None
-            }
-        }
-    }
-}
-
 /// What the loop's sources hand the agent between two rounds.
 #[derive(Debug, Default)]
 struct Agent {
@@ -252,9 +193,11 @@ struct Agent {
     said: Vec<Said>,
     /// What ended the run, where it cannot go on.
     failed: Option<Error>,
-    /// Whether the watch of the time service's record ([`Recorded`]) told
-    /// a change since the last round.
-    recorded: bool,
+    /// What the time service said last ([`readings::followed`]): none
+    /// until it says something.
+    clock: Option<readings::Said>,
+    /// Whether it said something since the last round.
+    told: bool,
 }
 
 /// A source that only wakes the loop: the round after it reads what it
@@ -273,7 +216,8 @@ fn woken(_: Readiness, _: &mut Agent) -> Result<PostAction, Infallible> {
 /// own --, `socket` -- what systemd handed it -- taken, the machine at
 /// `places` evaluated and `supervisor` told it is ready; then each call
 /// answered, the machine evaluated again every [`ROUND`] on the boot clock,
-/// at root's check and as soon as the time service's record changes, and
+/// at root's check and as soon as the time service says how the clock
+/// stands, and
 /// `supervisor` told it is alive at each half of its watchdog's time, where
 /// it watches, and that it stops -- all on the one serving loop,
 /// `atomos_serving::Service`. The exit status: 0 once systemd asked it to
@@ -337,10 +281,42 @@ pub fn serve(
     }
 }
 
+/// The time service at `socket` followed on a thread of its own, each word
+/// it says handed to `handle`'s loop, which judges the clock at once
+/// ([`Agent::clock`]); the thread ends as the loop is gone and its next
+/// word has nobody to go to.
+///
+/// # Errors
+///
+/// [`Error`], where the channel cannot be put into the loop or no thread
+/// can be started.
+fn followed(socket: &Path, handle: &LoopHandle<Agent>) -> Result<(), Error> {
+    let (telling, heard) =
+        atomos_event_loop::channel(HEARD).map_err(atomos_serving::Error::from)?;
+    handle
+        .insert_source(heard, |received, agent: &mut Agent| {
+            if let Received::Value(said) = received {
+                agent.clock = Some(said);
+                agent.told = true;
+            }
+        })
+        .map_err(atomos_serving::Error::from)?;
+    let socket = socket.to_owned();
+    std::thread::Builder::new()
+        .name("time followed".to_owned())
+        .spawn(move || {
+            readings::followed(&socket, |said| {
+                !matches!(telling.send(said), Err(Refused::Closed(_)))
+            });
+        })
+        .map_err(Error::Followed)?;
+    Ok(())
+}
+
 /// The machine at `places` served on `serving`, its loop: `listener`'s
 /// connections accepted by the loop's one accepting path, and each a
-/// source of it, beside `kernel`'s timer and word to stop and the time
-/// service's record, until a stop signal or the word to stop comes.
+/// source of it, beside `kernel`'s timer and word to stop and what the time
+/// service says, until a stop signal or the word to stop comes.
 ///
 /// # Errors
 ///
@@ -387,22 +363,15 @@ fn served(
             })
             .map_err(atomos_serving::Error::from)?;
     }
+    followed(&places.time, &handle)?;
     let mut agent = Agent::default();
-    let mut recorded = Recorded::watched(&places.time, &handle, journal);
     let mut evaluator = Evaluator::new();
-    let mut status = evaluator.evaluate(&readings::read(places), clock.now(), journal);
+    let mut status = evaluator.evaluate(&readings::read(places, None), clock.now(), journal);
     // The run ends by a stop signal, the word to stop said on its
     // descriptor, or a failure, which is said.
     serving.serve(&mut agent, supervisor, |agent| {
-        // The record written since the last look, and its directory
-        // watched anew: one the time service made since, or took away and
-        // made again, is watched as it is now. Watched anew before it is
-        // read, so that no record written between is missed.
-        let written = std::mem::take(&mut agent.recorded);
-        if written && let Some(old) = recorded.take() {
-            let _ = handle.remove(old.token);
-            recorded = Recorded::watched(&places.time, &handle, journal);
-        }
+        // What the time service said since the last look.
+        let told = std::mem::take(&mut agent.told);
         // The connections taken at `now`, each a source of the loop.
         let now = clock.now();
         for stream in std::mem::take(&mut agent.accepted) {
@@ -416,14 +385,15 @@ fn served(
                 }
             }
         }
-        // A record written, or a round due, is evaluated before the calls
-        // that came are answered; root's check that came, after.
+        // A word of the time service's, or a round due, is evaluated before
+        // the calls that came are answered; root's check that came, after.
         let due = now.duration_since(status.at).unsigned_abs() >= ROUND;
-        if written || due {
-            status = evaluated(&mut evaluator, &mut agent.server, places, clock, journal);
+        let read = (places, agent.clock.as_ref());
+        if told || due {
+            status = evaluated(&mut evaluator, &mut agent.server, read, clock, journal);
         }
         if agent.server.serve(&status, now) {
-            status = evaluated(&mut evaluator, &mut agent.server, places, clock, journal);
+            status = evaluated(&mut evaluator, &mut agent.server, read, clock, journal);
         }
         agent.server.flush();
         for (priority, message, line) in agent.said.drain(..) {
@@ -466,18 +436,19 @@ fn served(
     Ok(())
 }
 
-/// The machine at `places` evaluated anew at `clock`'s now, told to
-/// `server`'s callers, and what the socket made the agent say since the
-/// last said -- at each evaluation alone, so that no caller's connections
-/// make it say more than its bound a round.
+/// The machine at `places` evaluated anew at `clock`'s now -- the clock as
+/// the time service said it last, `heard` -- told to `server`'s callers,
+/// and what the socket made the agent say since the last said -- at each
+/// evaluation alone, so that no caller's connections make it say more than
+/// its bound a round.
 fn evaluated(
     evaluator: &mut Evaluator,
     server: &mut Server,
-    places: &Places,
+    (places, heard): (&Places, Option<&readings::Said>),
     clock: &dyn Clock,
     journal: &mut dyn Journal,
 ) -> atomos_status::Status {
-    let status = evaluator.evaluate(&readings::read(places), clock.now(), journal);
+    let status = evaluator.evaluate(&readings::read(places, heard), clock.now(), journal);
     server.evaluated(&status);
     for (priority, note) in server.notes() {
         say(journal, priority, note);
