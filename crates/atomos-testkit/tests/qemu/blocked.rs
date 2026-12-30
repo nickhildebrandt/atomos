@@ -17,12 +17,9 @@
 //! line hardens the kernel with).
 
 use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
-use atomos_image::initramfs::Content as Entry;
-use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit::qemu::workspace;
 
-use super::{Parts, disk_guest, firmware, reported, uki_of, vm_disk};
+use super::{Parts, busybox_guest_said, reported};
 
 /// What PID 1 does: says the list the kernel was booted with, loads the
 /// blocked module and the control by hand, each with what `insmod` ended
@@ -45,56 +42,17 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// What the guest of [`GUEST`] said, booted with `words` after the serial
-/// console's and its level, in a workspace of its own below `at`.
-#[expect(
-    clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
+/// What the guest of [`GUEST`] said, booted with `words`, in a workspace
+/// of its own below `at`, carrying the blocked module and the control.
 fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
-    let mut fs = disk_guest(parts, GUEST);
-    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
-        .unwrap();
-    for (relative, name) in [
+    let modules = [
         ("fs/minix/minix.ko.xz", "minix.ko.xz"),
         ("fs/fat/fat.ko.xz", "fat.ko.xz"),
-    ] {
-        fs.add(
-            &format!("modules/{name}"),
-            0o644,
-            Entry::File(parts.module(relative)),
-        )
-        .unwrap();
-    }
-    // The console told the kernel's notices too, the level its audit
-    // records are printed at, so that the serial line judges the boot
-    // (roadmap M4.97); the guest's lines are read as whole lines, and what
-    // the kernel says of the module is read back from its log.
-    let line = format!(
-        "console=ttyS0 panic=1 {} loglevel=6 {}",
-        atomos_testkit::qemu::FITTING,
-        words.join(" ")
-    );
-    let uki = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
-    std::fs::create_dir_all(at).expect("a directory for the boot");
-    let disk = vm_disk(at, &uki, Vec::new());
-    let mut machine = Machine::start(
-        &firmware(at),
-        at,
-        &machine::Machine {
-            memory: machine::mebibytes(1024),
-            disks: vec![booted_from(&disk)],
-            ..described(at)
-        },
-    );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
-    // The whole console, kept in the run's log as its evidence.
-    eprintln!("the guest booted with {line}:\n{said}");
-    assert!(
-        said.contains("PROBE done"),
-        "the guest did not reach the end of its script:\n{said}"
-    );
-    said
+    ]
+    .into_iter()
+    .map(|(relative, name)| (format!("modules/{name}"), parts.module(relative)))
+    .collect();
+    busybox_guest_said(parts, at, GUEST, modules, words)
 }
 
 #[test]

@@ -1559,7 +1559,10 @@ switch CONFIG_SECURITY_YAMA=y -- security/yama/Kconfig:2@v7.3.10 -- row M24.13 -
 switch CONFIG_SECURITY_APPARMOR=y -- security/apparmor/Kconfig:2@v7.3.10 -- decision 0300 -- held: CONFIG_SECURITY_APPARMOR=y
 switch CONFIG_BPF_LSM=y -- kernel/bpf/Kconfig:92@v7.3.10 -- row M24.13 -- held: CONFIG_BPF_LSM=y
 switch CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf" -- security/Kconfig:268@v7.3.10 -- decision 0300 -- held: CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
-switch # CONFIG_SECURITY_SELINUX is not set -- security/selinux/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SELINUX is not set
+switch CONFIG_SECURITY_SELINUX=y -- security/selinux/Kconfig:2@v7.3.10 -- decision D-20261229-2247 -- held: CONFIG_SECURITY_SELINUX=y
+switch # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set -- security/selinux/Kconfig:12@v7.3.10 -- decision D-20261229-2247 -- held: # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
+switch # CONFIG_SECURITY_SELINUX_DEVELOP is not set -- security/selinux/Kconfig:26@v7.3.10 -- decision D-20261229-2247 -- held: # CONFIG_SECURITY_SELINUX_DEVELOP is not set
+switch # CONFIG_SECURITY_SELINUX_AVC_STATS is not set -- security/selinux/Kconfig:40@v7.3.10 -- decision D-20261229-2247 -- held: # CONFIG_SECURITY_SELINUX_AVC_STATS is not set
 switch # CONFIG_SECURITY_TOMOYO is not set -- security/tomoyo/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_TOMOYO is not set
 switch # CONFIG_SECURITY_SMACK is not set -- security/smack/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SMACK is not set
 switch # CONFIG_SECURITY_LOADPIN is not set -- security/loadpin/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_LOADPIN is not set
@@ -1767,7 +1770,10 @@ write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (
     CONFIG_SECURITY_APPARMOR=y
     CONFIG_BPF_LSM=y
     CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
-    # CONFIG_SECURITY_SELINUX is not set
+    CONFIG_SECURITY_SELINUX=y
+    # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
+    # CONFIG_SECURITY_SELINUX_DEVELOP is not set
+    # CONFIG_SECURITY_SELINUX_AVC_STATS is not set
     # CONFIG_SECURITY_TOMOYO is not set
     # CONFIG_SECURITY_SMACK is not set
     # CONFIG_SECURITY_LOADPIN is not set
@@ -1969,7 +1975,10 @@ hold /source/.config, the kernel's .config, to the switches asked, and keep what
     CONFIG_SECURITY_APPARMOR=y
     CONFIG_BPF_LSM=y
     CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
-    # CONFIG_SECURITY_SELINUX is not set
+    CONFIG_SECURITY_SELINUX=y
+    # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
+    # CONFIG_SECURITY_SELINUX_DEVELOP is not set
+    # CONFIG_SECURITY_SELINUX_AVC_STATS is not set
     # CONFIG_SECURITY_TOMOYO is not set
     # CONFIG_SECURITY_SMACK is not set
     # CONFIG_SECURITY_LOADPIN is not set

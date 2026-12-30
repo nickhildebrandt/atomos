@@ -216,7 +216,8 @@ atomos-fat = { workspace = true }
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
 # Where the initramfs carries the image's own command line, as the build
-# writes it and atomos-init reads it (decision 0102).
+# writes it and atomos-init reads it (decision 0102); and the word a test
+# image starts SELinux first by (roadmap M24.103).
 atomos-image-names = { workspace = true }
 # What PID 1 loads and reads, named once on both sides: the modules a
 # guest's initramfs carries, the parameter atomos Setup starts by, the

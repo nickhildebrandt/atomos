@@ -141,6 +141,28 @@ under Secure Boot, and signs the test image with a key of the run's own, which
 only that run's firmware trusts ([decision
 0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md)).
 
+**SELinux first, a development switch until SELinux enforces.** atomos's
+mandatory access control is SELinux (D-20261229-2247), and until it enforces
+on every image the line's kernel builds it beside AppArmor, which stays the
+exclusive module its order starts (`LSM`, `linux.yaml`). The SELinux blocks'
+guests develop the policy before that: a test image that asks for it
+(`TestFitting::exclusive_module`, the fitting `SelinuxFirst`) carries
+`lsm=landlock,lockdown,yama,selinux,bpf` on its own line -- the line kernel's
+order with `selinux` in `apparmor`'s place, every other module kept, held to
+the recipe by atomos-base-line's tests -- so that its kernel starts SELinux
+and not AppArmor. It is a word of the test image's signed line, so
+`atomos-init` holds the kernel to it as to every word (decision 0102), and no
+image that ships names `lsm=` (REQ-TESTIMAGE-15). Such a test image runs without AppArmor: the
+claims that read AppArmor -- its profiles, `hardening:apparmor/nothing_denied`,
+which reads AppArmor's audit mode -- cannot hold there, so a guest that starts
+SELinux first asks the claims of SELinux's blocks, not AppArmor's. The line's
+kernel has no permissive mode (`SECURITY_SELINUX_DEVELOP` off): a guest that
+traces a program makes that one domain permissive in its own policy, never
+the machine. Until test images boot the line's kernel they boot Debian's,
+whose SELinux keeps the permissive mode the line's lacks. The switch ends
+with the block that makes SELinux enforce (brief selinuxenforce), which puts
+`selinux` in `apparmor`'s place in the order itself (roadmap M24.103).
+
 ## Why we write the PE ourselves
 
 [§3](../../CONTRIBUTING.md) forbids invoking an external command on any build

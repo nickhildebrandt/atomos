@@ -88,11 +88,32 @@ build:
         verified_in: [security/Kconfig:268]
         reason: {decision: "0300"}
 
+      # SELinux, atomos's mandatory access control as strict as it can be
+      # (D-20261229-2247), built beside AppArmor, which stays first in the
+      # order above, the exclusive module the kernel starts, until SELinux
+      # enforces on every image and takes its place in `LSM` (brief
+      # selinuxenforce); until then only a test image's own line names it
+      # (`lsm=`, the test fitting's `SelinuxFirst`). No switch of SELinux's at
+      # run time: without DEVELOP the kernel has no permissive mode (no
+      # `enforcing=`, no write to `enforce`), without BOOTPARAM no `selinux=`
+      # (the selinuxhardening study, section 2). No statistics of its access
+      # vector cache: no program reads them, the denial reader reads the
+      # audit records.
+      - enable: SECURITY_SELINUX
+        verified_in: [security/selinux/Kconfig:2]
+        reason: {decision: D-20261229-2247}
+      - disable: SECURITY_SELINUX_BOOTPARAM
+        verified_in: [security/selinux/Kconfig:12]
+        reason: {decision: D-20261229-2247}
+      - disable: SECURITY_SELINUX_DEVELOP
+        verified_in: [security/selinux/Kconfig:26]
+        reason: {decision: D-20261229-2247}
+      - disable: SECURITY_SELINUX_AVC_STATS
+        verified_in: [security/selinux/Kconfig:40]
+        reason: {decision: D-20261229-2247}
+
       # No other security module is built: each would be code in the kernel that
       # no machine starts.
-      - disable: SECURITY_SELINUX
-        verified_in: [security/selinux/Kconfig:2]
-        reason: {row: M24.13}
       - disable: SECURITY_TOMOYO
         verified_in: [security/tomoyo/Kconfig:2]
         reason: {row: M24.13}

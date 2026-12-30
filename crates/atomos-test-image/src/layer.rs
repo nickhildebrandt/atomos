@@ -1183,6 +1183,7 @@ mod tests {
             daemon: b"the daemon",
             fixtures: Vec::new(),
             breaking: false,
+            exclusive_module: crate::fitting::ExclusiveModule::AsShipped,
             short_periods: false,
             vault: None,
             signers: None,
