@@ -16,7 +16,8 @@ use crate::shared::ConnectionId;
 
 /// A generator under the key of 32 times `byte`.
 fn generator(byte: u8) -> ConnectionIdGenerator {
-    let key = mac::Key::new(&atomos_secret::bytes(&[byte; 32])).expect("the key is made");
+    let key =
+        mac::Key::new(&atomos_secret::Key::new(Box::new([byte; 32]))).expect("the key is made");
     ConnectionIdGenerator::new(Arc::new(key), None)
 }
 
@@ -102,7 +103,7 @@ fn an_id_of_eight_bytes_and_their_hmac_computed_apart_is_taken() {
 /// key: whoever holds the key makes IDs the endpoint takes for its own.
 #[test]
 fn a_generators_debug_form_shows_its_lifetime_and_withholds_its_key() {
-    let key = mac::Key::new(&atomos_secret::bytes(&[1; 32])).expect("the key is made");
+    let key = mac::Key::new(&atomos_secret::Key::new(Box::new([1; 32]))).expect("the key is made");
     let generator = ConnectionIdGenerator::new(Arc::new(key), Some(crate::Duration::from_secs(9)));
     assert_eq!(
         format!("{generator:?}"),

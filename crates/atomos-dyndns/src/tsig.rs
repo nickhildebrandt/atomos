@@ -8,6 +8,7 @@
 //! support and the one `tsig-keygen` makes by default -- the policy's MAC
 //! (decision 0074).
 
+use atomos_cryptography::digest::Sha2;
 use atomos_cryptography::mac;
 use atomos_dns::name::Name;
 use atomos_dns::tsig::{self as framing, BADKEY, BADSIG, BADTIME, Signature, hmac_sha256};
@@ -51,12 +52,15 @@ pub enum Unkeyed {
 }
 
 impl Key {
-    /// The key `name`, from the secret's bytes.
+    /// The key `name`, from the secret's bytes: the provider's, of the
+    /// length it gave them, which is not atomos's to fix -- a key whose
+    /// length a protocol's peer fixes (EX-5), taken by
+    /// [`mac::Key::over`] and named in the policy's row of the MAC.
     ///
     /// # Errors
     ///
     /// [`Unkeyed`], with why, where the name is none or the root, or the
-    /// secret could not be held as a key.
+    /// secret could not be held as a key: one of no bytes.
     pub fn new(name: &str, secret: &atomos_secret::Bytes) -> Result<Self, Unkeyed> {
         let name = name.parse::<Name>()?;
         if name.is_root() {
@@ -64,7 +68,8 @@ impl Key {
         }
         Ok(Self {
             name: name.lowercased(),
-            secret: mac::Key::new(secret).map_err(|why| Unkeyed::Secret { why })?,
+            secret: mac::Key::over(Sha2::Sha256, secret.expose_secret())
+                .map_err(|why| Unkeyed::Secret { why })?,
         })
     }
 }
@@ -236,6 +241,31 @@ mod tests {
             Err(Unkeyed::Name(_))
         ));
         assert!(Key::new("Office-Update.Example.net.", &secret).is_ok());
+    }
+
+    /// Verifies: REQ-CRYPTO-17, REQ-CRYPTO-281. Technique: boundary. Oracle: specification.
+    ///
+    /// A provider's secret is taken at the length the provider gave it,
+    /// not atomos's own 256 bits: one of 16 bytes, and of one, keys and
+    /// signs an update with HMAC-SHA256 (RFC 8945 section 6), and one of
+    /// no bytes, which authenticates nothing, is refused as a key.
+    #[test]
+    fn a_provider_s_secret_is_taken_at_its_length_and_one_of_no_bytes_is_not() {
+        let message = update::message(
+            1,
+            "example.com",
+            "office.example.com",
+            std::net::Ipv4Addr::new(203, 0, 113, 7),
+        )
+        .expect("a message");
+        for secret in [&b"0123456789abcdef"[..], b"0"] {
+            let key = Key::new("office-update.example.net", &atomos_secret::bytes(secret))
+                .expect("a provider's key");
+            let (_, mac) = sign(&message, &key, 1_760_000_000).expect("signed");
+            assert_eq!(mac.len(), 32);
+        }
+        let refused = Key::new("office-update.example.net", &atomos_secret::bytes(&[]));
+        assert!(matches!(refused, Err(Unkeyed::Secret { .. })));
     }
 
     #[test]
