@@ -128,6 +128,9 @@ atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = tru
 # journalctl's export the shipper's reader is held to, read by the one
 # reader of the Journal Export Format (roadmap M7.114).
 atomos-journal-export = { workspace = true }
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+atomos-json = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

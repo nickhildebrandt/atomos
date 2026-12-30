@@ -128,10 +128,11 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health -- the grant of realtime scheduling among it, whose
-    // canary guards the processors against realtime threads --, its
-    // updates, its backups, its domain, the feeds it fetches, and atomos
-    // Setup's install program and the restart after it (roadmap M8.29).
+    // security events' shipping, the machine's health -- the grant of
+    // realtime scheduling among it, whose canary guards the processors
+    // against realtime threads --, its updates, its backups, its domain,
+    // the feeds it fetches, and atomos Setup's install program and the
+    // restart after it (roadmap M8.29).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -139,6 +140,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
+    ("atomos-node-security.service", true, Layer::Agent),
     ("atomos-node-health.service", true, Layer::Agent),
     ("atomos-realtime.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
