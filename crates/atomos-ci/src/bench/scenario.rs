@@ -103,13 +103,15 @@ pub enum Measured {
     },
 }
 
-/// How many runs a version a scenario takes: the gate's rounds, or the
-/// warm rounds of a scenario short enough to afford more.
+/// How many runs a version a scenario takes first: the gate's rounds, or
+/// the warm rounds of a scenario short enough to afford more -- and more
+/// where its wall time's noise asks for them, up to fifty (the bench's
+/// second stage).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rounds {
-    /// The rounds asked for (`--rounds`, five by default).
+    /// The rounds asked for (`--rounds`, six by default).
     Asked,
-    /// The warm rounds (`--warm-rounds`, ten by default).
+    /// The warm rounds (`--warm-rounds`, twelve by default).
     Warm,
 }
 
