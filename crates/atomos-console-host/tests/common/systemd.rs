@@ -35,7 +35,7 @@ use atomos_testkit::timeout::Timeout;
 
 /// systemd's names on the bus, as `org.freedesktop.systemd1(5)` gives them:
 /// the test's own, held against the client's.
-const SYSTEMD: &str = "org.freedesktop.systemd1";
+pub(crate) const SYSTEMD: &str = "org.freedesktop.systemd1";
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
@@ -135,6 +135,8 @@ pub(crate) enum Fault {
     Silent,
     /// It leaves `Subscribe` unanswered.
     Deaf,
+    /// It refuses `Subscribe`.
+    Unsubscribing,
     /// It lets go of its name before it answers `Subscribe`, as a manager
     /// leaving the bus does: the answer comes, and nobody holds the name
     /// any more.
@@ -165,8 +167,10 @@ pub(crate) enum Fault {
 
 /// The manager, answering until it is dropped.
 pub(crate) struct Systemd {
-    stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    /// Set to have its thread end.
+    pub(crate) stop: Arc<AtomicBool>,
+    /// Its thread, until it is joined.
+    pub(crate) thread: Option<JoinHandle<()>>,
     /// What it holds and was asked.
     pub(crate) state: Arc<Mutex<State>>,
 }
@@ -175,51 +179,61 @@ impl Systemd {
     /// The manager on the bus at `address`, its name taken once this
     /// returns.
     pub(crate) fn start(address: &str, state: State) -> Self {
-        let mut connection =
-            Connection::open(address, Timeout::Answer.duration()).expect("a connection");
-        assert_eq!(
-            connection
-                .request_name(
-                    const { ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD) },
-                    4,
-                    Timeout::Answer.duration(),
-                )
-                .expect("the name"),
-            1
-        );
-        let stop = Arc::new(AtomicBool::new(false));
         let state = Arc::new(Mutex::new(state));
-        let thread = std::thread::spawn({
-            let stop = Arc::clone(&stop);
-            let state = Arc::clone(&state);
-            move || {
-                while !stop.load(Ordering::Relaxed) {
-                    match connection.receive(Duration::from_millis(20)) {
-                        Ok(Some(message)) if message.kind() == Kind::MethodCall => {
-                            answer(&mut connection, &state, &message);
-                        }
-                        Ok(_) => {}
-                        Err(_) => return,
-                    }
-                    for (name, code, status) in ended(&state) {
-                        let _: Result<_, connection::Error> = connection
-                            .send(&main_ended(&name, code, status), Timeout::Answer.duration());
-                    }
-                    if state.lock().expect("the state").fault == Fault::Chatty {
-                        let _: Result<_, connection::Error> = connection.send(
-                            &main_ended("unrelated.service", 1, 0),
-                            Timeout::Answer.duration(),
-                        );
-                    }
-                }
-            }
-        });
+        let (stop, thread) = serving(address, &state);
         Self {
             stop,
             thread: Some(thread),
             state,
         }
     }
+}
+
+/// A connection to the bus at `address` holding systemd's name, answering
+/// as `state` says on a thread until it is told to stop.
+pub(crate) fn serving(
+    address: &str,
+    state: &Arc<Mutex<State>>,
+) -> (Arc<AtomicBool>, JoinHandle<()>) {
+    let mut connection =
+        Connection::open(address, Timeout::Answer.duration()).expect("a connection");
+    assert_eq!(
+        connection
+            .request_name(
+                const { ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD) },
+                4,
+                Timeout::Answer.duration(),
+            )
+            .expect("the name"),
+        1
+    );
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread = std::thread::spawn({
+        let stop = Arc::clone(&stop);
+        let state = Arc::clone(state);
+        move || {
+            while !stop.load(Ordering::Relaxed) {
+                match connection.receive(Duration::from_millis(20)) {
+                    Ok(Some(message)) if message.kind() == Kind::MethodCall => {
+                        answer(&mut connection, &state, &message);
+                    }
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+                for (name, code, status) in ended(&state) {
+                    let _: Result<_, connection::Error> = connection
+                        .send(&main_ended(&name, code, status), Timeout::Answer.duration());
+                }
+                if state.lock().expect("the state").fault == Fault::Chatty {
+                    let _: Result<_, connection::Error> = connection.send(
+                        &main_ended("unrelated.service", 1, 0),
+                        Timeout::Answer.duration(),
+                    );
+                }
+            }
+        }
+    });
+    (stop, thread)
 }
 
 impl Drop for Systemd {
@@ -350,6 +364,9 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
             late = true;
         }
         match member.as_str() {
+            "Subscribe" if state.fault == Fault::Unsubscribing => {
+                Message::error(call, ACCESS_DENIED, "not subscribed")
+            }
             "Subscribe" => Message::method_return(call),
             "GetUnit" => get_unit(call, &body, &mut state),
             "Get" => get(call, &body, &state),

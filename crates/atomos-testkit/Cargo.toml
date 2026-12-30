@@ -175,6 +175,10 @@ atomos-syscall = { workspace = true }
 # itself (the descriptors module), and the workspace's one seeded stream,
 # which the evidence's and the tests' noise is drawn from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# A person's manager anchored as the programs that ask hers anchor it, and
+# the system's manager that names her manager's process, played for a test
+# (the user_manager module, attack-r19-1).
+atomos-systemd-client = { workspace = true }
 # The documentation's transcript notation, its markers read where its
 # rendering for readers reads them (the transcript module, CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }

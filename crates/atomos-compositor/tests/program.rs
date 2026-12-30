@@ -38,12 +38,13 @@ use atomos_serving::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::bus::Bus;
+use atomos_testkit::bus::{Bus, SYSTEM_BUS};
 use atomos_testkit::own_time;
 use atomos_testkit::retained::descriptors::{self, Descriptor};
 use atomos_testkit::retained::{self, Memcheck};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};
 
@@ -1354,7 +1355,12 @@ fn a_client_the_protocol_ends_is_said_with_the_error_s_name_and_the_others_go_on
 #[test]
 fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let bus = Bus::start("compositor-interfaces");
-    let mut program = started_on(&["--bus".as_ref(), OsStr::new(bus.address())], &[]);
+    // The system bus, where the person's manager is anchored.
+    let system = SystemManager::played("compositor-interfaces");
+    let mut program = started_on(
+        &["--bus".as_ref(), OsStr::new(bus.address())],
+        &[(SYSTEM_BUS, OsStr::new(system.address()))],
+    );
     let served = opening(Priority::Info, &COMPOSITOR_INTERFACES_SERVED);
     let line = line_after(&mut program.lines, &served);
     assert_eq!(

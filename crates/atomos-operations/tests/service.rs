@@ -35,12 +35,11 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Kind as MessageKind, Message};
-use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH};
-use atomos_dbus::value::{Array, Value};
+use atomos_dbus::value::Value;
 use atomos_event_loop::{EventLoop, Ping, Signals, make_ping};
 use atomos_journal::message::operations::OPERATIONS_WORK_FOUND;
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_operations::copying::{self, Task};
 use atomos_operations::interface::{self, CHANGED, INTERFACE, NAME, PATH, REMOVED};
 use atomos_operations::journal::{Boot, Identity, Outcome, Owner, Record};
@@ -53,12 +52,13 @@ use atomos_operations::serving;
 use atomos_operations::storage::{Anchored, Copied, Entry, Rename, Storage};
 use atomos_operations::work::{Conflict, Work};
 use atomos_syscall::net::RecvFlags;
-use atomos_systemd_client::unit::UnitPath;
-use atomos_testkit::bus::{Bus, Service as StandIn};
+use atomos_testkit::bus::Bus;
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 use tempfile::TempDir;
 
+use common::manager::{Loaded, manager};
 use common::places::{directory, opened, proven};
 
 const APP: &str = "de.ts13.atomos.Files";
@@ -2165,14 +2165,30 @@ fn a_service_manager_that_keeps_nothing_is_said_and_the_work_runs_on() {
 }
 
 /// The service served on `connection` to `bus` in a thread of its own,
-/// at `place`, as user `uid`: once its name has an owner. Its thread ends
-/// with the bus, with what it said.
+/// at `place`, as user `uid`, the system's manager played on a system bus
+/// of its own naming the test's process the person's manager: once its
+/// name has an owner. Its thread ends with the bus, with what it said.
 fn served(
     bus: &Bus,
-    mut connection: Connection,
+    connection: Connection,
     place: &Place,
     uid: u32,
     runner: &Arc<Gated>,
+) -> JoinHandle<String> {
+    let system = SystemManager::played("operations-system");
+    served_anchored_by(bus, connection, (place, uid), runner, system)
+}
+
+/// The service served on `connection` to `bus` in a thread of its own,
+/// at `place`, as user `uid`, the person's manager anchored by `system`,
+/// the system's manager as the test plays it: once its name has an owner.
+/// Its thread ends with the bus, with what it said.
+fn served_anchored_by(
+    bus: &Bus,
+    mut connection: Connection,
+    (place, uid): (&Place, u32),
+    runner: &Arc<Gated>,
+    system: SystemManager,
 ) -> JoinHandle<String> {
     let places = Places {
         journals: place.journals(),
@@ -2195,11 +2211,12 @@ fn served(
         let mut out: Vec<u8> = Vec::new();
         let served = serving::serve(
             &mut service,
-            &mut connection,
+            (&mut connection, system.address()),
             (signals, ended),
             Vec::new(),
             &mut out,
         );
+        drop(system);
         let mut said = String::from_utf8(out).expect("text");
         if let Err(error) = served {
             said = format!("{said}<3>ended: {}\n", atomos_error::said(&error));
@@ -2232,106 +2249,6 @@ fn call(
 fn ended(mut bus: Bus, thread: JoinHandle<String>) -> String {
     bus.stop();
     thread.join().expect("the service's thread")
-}
-
-/// systemd's name on the bus, which the person's service manager takes.
-const SYSTEMD: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1");
-
-/// Where the image installs a person's own manager's units.
-const USER_UNITS: &str = "/usr/lib/systemd/user";
-
-/// A unit the person's service manager has loaded, as a test's manager
-/// says it: its name, the group it runs it in and the file it was loaded
-/// from.
-struct Loaded {
-    /// Its name.
-    unit: String,
-    /// Its group, from the hierarchy's root (`ControlGroup`).
-    group: String,
-    /// Its file (`FragmentPath`).
-    fragment: String,
-}
-
-impl Loaded {
-    /// The unit `unit` of the person's apps' slice, as the image installs
-    /// it, run where its name says.
-    fn installed(unit: &str) -> Self {
-        let uid = uid();
-        Self {
-            unit: unit.to_owned(),
-            group: format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit}"),
-            fragment: format!("{USER_UNITS}/{unit}"),
-        }
-    }
-}
-
-/// The person's service manager on `bus`, as systemd's user instance
-/// answers the questions that prove a caller's unit: `GetUnit`, the unit's
-/// `ControlGroup` and its `Unit` interface whole; `loaded` its one unit,
-/// where it has one, and every other name not loaded.
-fn manager(bus: &Bus, loaded: Option<Loaded>) -> StandIn {
-    StandIn::start(bus, &[SYSTEMD], move |call| {
-        vec![answered(call, loaded.as_ref()).expect("an answer")]
-    })
-}
-
-/// The manager's answer to `call`, `loaded` its one unit.
-fn answered(
-    call: &Message,
-    loaded: Option<&Loaded>,
-) -> Result<Message, atomos_dbus::message::Error> {
-    let member = call.member().map_or_else(String::new, ToString::to_string);
-    let body = call.body().expect("a body").to_vec();
-    let path = call.path().map_or_else(String::new, ToString::to_string);
-    let ours = |unit: &Loaded| path == UnitPath::of(&unit.unit).as_ref();
-    match (member.as_str(), loaded) {
-        ("GetUnit", Some(unit)) if body[0].string() == Some(unit.unit.as_str()) => {
-            let object = atomos_dbus::names::ObjectPath::read(UnitPath::of(&unit.unit).as_ref())
-                .expect("a path");
-            Message::method_return(call)
-                .and_then(|answer| answer.with_body(vec![Value::ObjectPath(object)]))
-        }
-        ("Get", Some(unit)) if ours(unit) && body[1].string() == Some("ControlGroup") => {
-            Message::method_return(call).and_then(|answer| {
-                answer.with_body(vec![Value::Variant(Box::new(unit.group.as_str().into()))])
-            })
-        }
-        ("GetAll", Some(unit)) if ours(unit) => {
-            let text = |value: &str| Value::Variant(Box::new(value.into()));
-            let properties = Array::dictionary(
-                Type::String,
-                Type::Variant,
-                vec![
-                    ("Id".into(), text(&unit.unit)),
-                    ("LoadState".into(), text("loaded")),
-                    ("ActiveState".into(), text("active")),
-                    ("SubState".into(), text("running")),
-                    ("Transient".into(), Value::Variant(Box::new(false.into()))),
-                    ("FragmentPath".into(), text(&unit.fragment)),
-                    (
-                        "DropInPaths".into(),
-                        Value::Variant(Box::new(Value::Array(
-                            Array::new(Type::String, Vec::new()).expect("as"),
-                        ))),
-                    ),
-                ],
-            )
-            .expect("a{sv}");
-            Message::method_return(call)
-                .and_then(|answer| answer.with_body(vec![Value::Array(properties)]))
-        }
-        _ => Message::error(
-            call,
-            const {
-                ReverseDomainName::standard(
-                    Standard::FreeDesktop,
-                    "org.freedesktop.systemd1.NoSuchUnit",
-                )
-            },
-            "not loaded",
-        ),
-    }
 }
 
 /// Verifies: REQ-OPS-13. Technique: partition (a terminal's shell, a
@@ -2467,6 +2384,58 @@ fn judged(group: &str, uid: u32, loaded: Option<Loaded>, refusal: Option<&str>) 
         lines.next().is_some_and(|line| line.starts_with("<3>")),
         "{said}"
     );
+}
+
+/// Verifies: REQ-PERM-98, REQ-OPS-13, decision 0216 as amended
+/// 2026-12-30. Technique: decision table -- the holder of systemd's name on
+/// the session bus the process PID 1 names as the person's manager,
+/// another process (PID 1's own number), no main process, her manager not
+/// loaded. Oracle: specification -- an app's claim is proven only by the
+/// manager PID 1 names hers (attack-r19-1): a holder it does not name is
+/// asked nothing, and the app is refused with the anchoring's refusal.
+#[test]
+fn an_app_s_claim_is_asked_only_of_the_manager_pid_1_names_hers() {
+    let photos = "app-de.ts13.atomos.Photos.service";
+    let rows = [
+        (std::process::id(), true, None),
+        (1, true, Some("is not process 1")),
+        (0, true, Some("runs no main process")),
+        (std::process::id(), false, Some("has no user@")),
+    ];
+    for (main, loaded, refusal) in rows {
+        let place = Place::new(HOST);
+        place.running_in(&format!("app.slice/{photos}"));
+        let bus = Bus::start("operations");
+        let mut systemd = manager(&bus, Some(Loaded::installed(photos)));
+        let system = SystemManager::played("operations-anchored");
+        system.names(main);
+        system.loads(loaded);
+        let runner = Arc::new(Gated::default());
+        let thread = served_anchored_by(&bus, bus.connect(), (&place, uid()), &runner, system);
+        let mut caller = bus.connect();
+        let answer = call(&mut caller, "List", Vec::new(), Vec::new());
+        match (answer, refusal) {
+            (Ok(body), None) => {
+                assert_eq!(read_list(&body[0]), Vec::new());
+                assert!(!systemd.calls().is_empty(), "her manager was asked");
+            }
+            (Err(connection::Error::Refused { name, text }), Some(refusal)) => {
+                assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+                assert!(
+                    text.contains("the person's service manager was not anchored")
+                        && text.contains(refusal),
+                    "{text}"
+                );
+                assert!(
+                    systemd.calls().is_empty(),
+                    "a holder PID 1 does not name was asked: {refusal}"
+                );
+            }
+            (answer, refusal) => panic!("{answer:?}, not {refusal:?}"),
+        }
+        systemd.stop();
+        let _said = ended(bus, thread);
+    }
 }
 
 /// Verifies: REQ-OPS-13. Technique: scenario (a connection refused three
@@ -2729,9 +2698,10 @@ fn a_service_whose_name_another_holds_ends_saying_so() {
     let signals = Signals::new(&[]).expect("a source of no signals");
     let mut connection = bus.connect();
     let mut out: Vec<u8> = Vec::new();
+    // Its name another's, it judges no caller: no system bus is asked.
     let served = serving::serve(
         &mut service,
-        &mut connection,
+        (&mut connection, "unix:path=/nonexistent"),
         (signals, ended),
         Vec::new(),
         &mut out,

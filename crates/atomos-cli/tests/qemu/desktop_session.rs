@@ -1473,7 +1473,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop_chromium::chromium_keeps_its_app_identity(port, &key);
     acceptance::desktop::a_command_is_found_by_its_name_and_run(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
-    only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
+    only_the_portal_takes_a_picture(&machine, port, (&key, &root), (&at, &pictures));
     the_settings_show_the_sound_card(&machine, port, (&key, &root));
     // The rule that lets an NVIDIA card sleep, as udev reads it, leaving
     // the machine's own card as the kernel has it (decision 0407).

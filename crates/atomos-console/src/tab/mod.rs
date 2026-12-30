@@ -34,10 +34,11 @@ use atomos_console_model::status::Status;
 use atomos_console_model::{paste, quoting, search, title};
 use atomos_desktop_kit::{file_manager, label};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
 use atomos_journal::message::console::{
     CONSOLE_CLIPBOARD_UNREAD, CONSOLE_LAUNCH_FAILED, CONSOLE_LINK_PATTERN_REFUSED,
     CONSOLE_SEARCH_REFUSED, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_INSPECTED,
-    CONSOLE_SHELL_NOT_STARTED,
+    CONSOLE_SHELL_NOT_STARTED, REFUSAL,
 };
 use vte4::prelude::*;
 
@@ -174,7 +175,7 @@ impl Tab {
                 };
                 let owner = match host::owner(&connection).await {
                     Ok(owner) => owner,
-                    Err(error) => return tab.failed(&error),
+                    Err(error) => return tab.failed(&error, error.word()),
                 };
                 // A tab closed while its service was checked asks for no
                 // shell, which would start for nobody.
@@ -185,7 +186,7 @@ impl Tab {
                 tab.listen(&connection);
                 match host::open(&connection, &owner, &request).await {
                     Ok(opened) => tab.attach(&connection, opened),
-                    Err(error) => tab.failed(&error),
+                    Err(error) => tab.failed(&error, error.word()),
                 }
             }
         ));
@@ -287,7 +288,7 @@ impl Tab {
                     self.ended_by(connection, sender, *code, *status);
                 }
             }
-            Err(error) => self.failed(&error),
+            Err(error) => self.failed(&error, None),
         }
     }
 
@@ -309,12 +310,18 @@ impl Tab {
         }
     }
 
-    /// Ends the tab where its shell could not be started, with the reason.
-    fn failed(&self, error: &(dyn std::error::Error + 'static)) {
-        atomos_journal::say(
-            Priority::Warning,
-            &CONSOLE_SHELL_NOT_STARTED,
-            atomos_desktop_kit::journal::said(error),
+    /// Ends the tab where its shell could not be started, with the reason,
+    /// and the anchoring's `word` where the person's manager was not
+    /// anchored ([`host::Error::word`]).
+    fn failed(&self, error: &(dyn std::error::Error + 'static), word: Option<&'static str>) {
+        let word: Vec<_> = word.map(|word| (REFUSAL, word)).into_iter().collect();
+        atomos_journal::record(
+            &Entry::new(
+                Priority::Warning,
+                &CONSOLE_SHELL_NOT_STARTED,
+                &atomos_desktop_kit::journal::said(error),
+            )
+            .with(&word),
         );
         // A tab that never ran its shell stays to say why, as upstream's.
         self.imp().closes_on_exit.set(false);

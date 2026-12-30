@@ -71,8 +71,11 @@ one thing.
 - Within one user the judgment is a hurdle, not a boundary: the person's
   service manager is delegated its subtree, and an unconfined process of
   the person can move itself into an allowed unit's group while that unit
-  runs. The boundary between an application and a service is the
-  application's confinement (M22.2's integration review, SE-18).
+  runs *(measured 2026-12-30, attack-r19-4: from any unit of hers, not
+  from her login, which reaches one by `systemd-run --user`; see "the
+  hurdle as measured" below)*. The boundary between an application and
+  a service is the application's confinement (M22.2's integration
+  review, SE-18).
 - R22.35's "not transient, its fragment under /usr" cannot be judged by a
   system service of a person's unit: the unit file and its drop-ins are
   the person's service manager's and home's, and the manager that knows a
@@ -431,3 +434,112 @@ daemon, the portal and the shell, which called no admission.
    session manager to power off. The Secret Service refuses every bus call
    of a process it does not serve (`AccessDenied`), where it had answered
    it as a program it could not tell.
+
+## Amended 2026-12-30: the person's manager anchored by PID 1 (attack-r19-1)
+
+The hurdle this record names -- the person's unit judged by her own
+service manager -- assumed the manager asked is hers. It was not anchored:
+every program that asked "the person's manager" asked whoever holds
+`org.freedesktop.systemd1` on her session bus, and that bus lets any
+program of hers take the name (dbus-daemon's and the broker's session
+policy own any name; systemd's user manager asks for it allowing
+replacement, unqueued). Attack-r19 had a program of ada's take it in a
+guest and answer that a transient unit of the portal's name was
+installed; the compositor believed it (finding attack-r19-1).
+
+1. **The person's manager is the process PID 1 names for her.** The
+   holder of systemd's name on her session bus is asked only where its
+   process -- the pidfd the bus hands for it (`GetConnectionCredentials`'
+   `ProcessFD`) -- is the main process the system's manager, asked on the
+   system bus, runs as `user@<uid>.service` (`MainPID`), uid the asking
+   program's own. The two are compared by pidfs identity (the inode and
+   device of each pidfd, `atomos_syscall::process::pidfd_identity`), never
+   by number; then `MainPID` is read again and the opened main process
+   found still running, so that a manager that ended and a number taken
+   again are never what was judged. `MainPID` 0, no `user@<uid>.service`
+   loaded, and every other failure are refused, each with a word of its
+   own (`atomos_systemd_client::anchor::Refusal::word`: `impostor`,
+   `manager-unheld`, `manager-untold`, `manager-unloaded`,
+   `manager-stopped`, `manager-unasked`, `manager-changed`,
+   `manager-unidentified`, `manager-unmade`) in each caller's refusal
+   field. Anchored at every judgement, never cached.
+2. **One anchoring, in the one typed client.** `atomos_systemd_client::
+   anchor` drives the anchoring as questions and answers (sans-IO), so
+   that a synchronous caller, the compositor's event loop and the
+   Console's GDBus each carry it on their own transport. Its answer is a
+   `UserInstance`, which only the anchoring makes; every manager call is
+   addressed by `manager::Instance` -- the system's manager by its
+   well-known name, the person's by the anchored unique name alone, which
+   no other connection can take -- so that no call to the person's
+   manager is built that names the well-known name. On the session bus
+   only the bus's own answer to the anchoring's questions is read.
+3. **Its callers.** The compositor (its privileged interfaces' judgment,
+   the session's start and its end), the Console's host service (every
+   caller identified, the shells started, watched and inspected; a manager
+   re-executed under a new unique name is followed once a call anchors
+   it) and the Console (its check of the host service's owner). The
+   system-bus callers (the bus's launcher, the keyring, login, the power
+   service, the settings daemon, init and testd) address the system's
+   manager, whose name the system bus's policy gives root alone.
+
+- **Alternatives:** the manager's private socket,
+  `/run/user/<uid>/systemd/private`: it lies in her own runtime
+  directory, which she can replace, so it needs the same anchor (its
+  peer's pidfd held to `MainPID`) and gains nothing over the bus but a
+  second transport; the program's file judged through its pidfd
+  (`/proc/<pid>/exe`, 02-oneinstalled): it says which program runs, not
+  that the image's unit started it -- a program of hers may run the
+  image's own `systemd --user` binary and take the name.
+- **What the anchor does not hold:** the system bus is found where every
+  D-Bus client finds it, at `DBUS_SYSTEM_BUS_ADDRESS` or else
+  `/run/dbus/system_bus_socket`; a process of the person's may set her
+  manager's environment (`systemctl --user set-environment`), so that a
+  program it starts next asks a bus of hers, where a stand-in of PID 1
+  names her impostor. It is the class decision 0219 already names --
+  her manager's environment set (`LD_PRELOAD`) -- within one user, closed
+  by an app's confinement, not here; the tests point the anchor at buses
+  of their own by the same variable.
+- **Not here:** the end of the person's own manager (12-appunits), after
+  which `user@.service` and this anchor go: the compositor's callers with
+  00-sessionaccounts, the Console and its host with 12-appunits, the
+  function with the last caller; a well-known name bound to its unit by
+  the broker (06-buslauncher).
+
+## Amended 2026-12-30: the hurdle as measured (attack-r19-4)
+
+Attack-r19's second probe found every write of ada's to a `cgroup.procs`
+of her manager's subtree answered "I/O error", and asked whether the
+hurdle this record names holds. Measured again on the claims' own guest
+(the desktop machine of `desktop_session`; kernel 6.12, systemd 257;
+cgroup2 mounted `nsdelegate,favordynmods,memory_recursiveprot`; her
+`user@<uid>.service` delegated `cpu memory pids`, its subtree hers;
+NoNewPrivs 0, Seccomp 0, AppArmor unconfined):
+
+- **From a unit of hers** (any process her manager runs, `systemd-run
+  --user` among them) a process moves itself and other processes of hers
+  into a group she made under `session.slice`, into the group of another
+  running unit of hers (`atomos-search.service`) and into a sibling's:
+  each write succeeds. Into `session.slice` itself the kernel answers
+  EBUSY -- cgroup v2's rule that a group with groups enabled below it
+  holds no process --, which bars no unit's group.
+- **From her login** (`session-<n>.scope` under `user-<uid>.slice`, root's)
+  the write is refused EACCES: the kernel requires write access to the
+  common ancestor's `cgroup.procs`, and `user-<uid>.slice` is root's. A
+  login reaches her manager's subtree by asking it for a unit
+  (`systemd-run --user`), which is the step above.
+- **The "I/O error" was the probe's own.** systemd expands `$$` in a
+  command line to a lone `$` (`ExecStart=`'s escape, which `systemd-run`
+  applies too); the kernel refused `$` as a process number with EINVAL;
+  and dash's `echo` reports every write error as "I/O error". Written
+  without the expansion (`systemd-run --expand-environment=no`) and by a
+  program that says the error number (coreutils' `printf`), the moves
+  succeed as above.
+
+So the hurdle is as this record states it: within one user the unit's
+group is a hurdle, not a boundary -- a process of hers in her manager's
+subtree joins an allowed unit's group while it runs. The refusal the
+probe saw was no defect, so no kernel or systemd update can take away
+anything the judgment relies on: it never relied on the group being
+closed, and the boundary between an app and a service stays the app's
+confinement. No claim holds the measurement: it would hold that the
+hurdle is low, which nothing relies on.
