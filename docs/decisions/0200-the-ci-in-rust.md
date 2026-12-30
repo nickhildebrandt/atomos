@@ -78,7 +78,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-uri`; `thiserror`, `toml` |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-ecmascript-pattern`, `atomos-error`, `atomos-gettext`, `atomos-hexadecimal`, `atomos-lexical-path`, `atomos-namespace`, `atomos-openapi`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-ecmascript-pattern`, `atomos-error`, `atomos-gettext`, `atomos-hexadecimal`, `atomos-lexical-path`, `atomos-manual-pictures`, `atomos-namespace`, `atomos-openapi`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-diff` | the difference of two sequences and the unified format of two texts' ([decision 0387](0387-one-difference-of-sequences-atomos-diff.md)), by whose longest common subsequence a fold's merge matches each side's rows to the base's | nothing |
 | `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
@@ -106,6 +106,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` here | `thiserror` |
 | `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
+| `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
+| `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-unit-file` | systemd's unit files read and written once, by whose reader the hardening rules find a unit's sections in a string of the product's code (amendment of 2026-12-28, roadmap M3.340) | `atomos-text-location`; `thiserror` |
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-synthetic` reads the machines of the schema's reference it grows by desks for the bench's count (amendment of 2026-12-31) | `atomos-text-location`; `serde`, `thiserror` |
@@ -234,6 +236,15 @@ linked in -- the line, the list and the links held to each other. The
 first `cargo xtask` on a new machine compiles 86 crates where it compiled
 100, in 75 s and 77 s where it took 82 s and 89 s (a cold build of the
 tooling profile on a build VM, two rounds each).
+
+*Amended 2026-12-30 (block picturerule; the coordinator's ask of
+2026-12-30):* the repository's rules hold each picture of the manual to
+the bytes its words were read against (C-PICTURES-1), and read the list
+and the lock by `atomos-manual-pictures`, their one definition, which the
+manual's build writes the lock by: a leaf on `atomos-cryptography`, whose
+SHA-256 the driver links already, `atomos-hexadecimal`, the one codec it
+writes a digest by, and `atomos-yaml`, atomos's own YAML reader, which no
+C library is beneath.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts

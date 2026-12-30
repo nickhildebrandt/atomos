@@ -95,6 +95,10 @@ atomos-jinja = { workspace = true }
 atomos-journal = { workspace = true }
 # A Wayland project's releases, as freedesktop.org's GitLab lists them.
 atomos-json = { workspace = true }
+# The manual's pictures and their pins, read and written by their one
+# definition, which the repository's rule holds the sources to
+# (C-PICTURES-1).
+atomos-manual-pictures = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 # An app's identifier, a name within the namespace, read as the text the
