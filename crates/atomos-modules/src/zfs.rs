@@ -50,16 +50,17 @@
 //!    commands, no shell, over the environment read-only, in a namespace of
 //!    the builder's own id: unpack the release in the source directory,
 //!    `configure` with the same switches -- its run-state directory `zed`'s
-//!    runtime directory ([`ZED_RUNTIME`]) -- and the half's `--with-config`,
-//!    `make`, `make install-strip` into the destination directory; for the
-//!    modules then `strip --strip-debug` of `zfs.ko` and `spl.ko`, taken
-//!    from the build tree -- never through `modules_install`, whose signing
-//!    with a key that is not there fails and goes on. Only the output
-//!    directory leaves the sandbox, every path in it root's: OpenZFS
-//!    installs nothing set-ID and gives nothing away. The results are kept
-//!    under their keys: a second build builds nothing, and another kernel
-//!    builds the modules alone. A path both halves made otherwise is a
-//!    refusal, never one written over the other.
+//!    runtime directory ([`ZED_RUNTIME`]), and `TEST_JOBS`, the count of
+//!    jobs `make` is given, for the kernel-interface checks it compiles --
+//!    and the half's `--with-config`, `make`, `make install-strip` into the
+//!    destination directory; for the modules then `strip --strip-debug` of
+//!    `zfs.ko` and `spl.ko`, taken from the build tree -- never through
+//!    `modules_install`, whose signing with a key that is not there fails
+//!    and goes on. Only the output directory leaves the sandbox, every path
+//!    in it root's: OpenZFS installs nothing set-ID and gives nothing away.
+//!    The results are kept under their keys: a second build builds
+//!    nothing, and another kernel builds the modules alone. A path both
+//!    halves made otherwise is a refusal, never one written over the other.
 //! 5. **Outside the sandbox**: each module signed with the db key, then
 //!    compressed as Debian's are -- the kernel checks the signature over
 //!    what it decompressed -- and with the programs, the libraries, the
