@@ -1415,9 +1415,9 @@ const FLOODING: &str = "ATOMOS_COMPOSITOR_TEST_FLOODING";
 const FLOOD_TEST: &str = "a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on";
 
 /// Where this is the flooding child: a surface, and a region of a thousand
-/// rectangles set as its opaque region without end -- each request makes
-/// the compositor copy the region, which costs it far more than writing
-/// the request costs the client, so the socket never runs empty. None is
+/// rectangles set as its opaque region without end, written on the same
+/// machine far faster than the compositor handles the requests, so the
+/// socket rarely runs empty and its dispatches use their window. None is
 /// ever answered. Its process said first; written until the compositor
 /// closes the connection, which the write's `EPIPE` or `ECONNRESET` says.
 #[expect(clippy::disallowed_methods, reason = "the test's output: no state")]
