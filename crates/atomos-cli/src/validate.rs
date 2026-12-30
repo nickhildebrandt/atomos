@@ -129,6 +129,9 @@ pub(crate) fn every(
         .transpose()?
         .unwrap_or_default();
     platform_said(&platform, output);
+    // How old each value the build made for a workload is: no build
+    // rotates one by itself (roadmap M5.37).
+    crate::generations::said_of_age(project.as_deref(), crate::generations::now(), output);
     let (of_the_project, answered_here) = atomos_config::warnings::said_of_the_project(
         &acknowledged.acknowledge,
         platform.shown.findings,

@@ -1531,11 +1531,74 @@ of its facts:
 [`local-state`](../warnings/local-state.md),
 [`database-migrates-at-start`](../warnings/database-migrates-at-start.md),
 [`database-password`](../warnings/database-password.md),
-[`not-backed-up`](../warnings/not-backed-up.md) -- and, while what runs
+[`not-backed-up`](../warnings/not-backed-up.md),
+[`secret-in-environment`](../warnings/secret-in-environment.md),
+[`secret-in-public-variable`](../warnings/secret-in-public-variable.md) -- and, while what runs
 them is not all built, [`unbuilt-workloads`](../warnings/unbuilt-workloads.md). An entry's
 size, the study's `size`, is not read yet: the word is the project cache's
 already, of another kind, which the one-kind rule refuses until the
 language decides it ([S-WORD-4](rules.md#words)).
+
+### A workload's secrets
+
+A workload names each secret it reads once, where it reads it, each an
+entry of the project's vault by `vault:<entry>` (roadmap M5.37):
+
+```yaml
+workloads:
+  - name: shop
+    image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
+    minimum_replicas: 2
+    maximum_replicas: 4
+    memory: 1GiB
+    environment:
+      - { name: STRIPE_SECRET_KEY_FILE, secret_file: vault:stripe-key }
+      - { name: SECRET_KEY_BASE, secret: vault:shop-key-base }
+    secret_files: [vault:shop-signing-certificate]
+    generated: [vault:shop-key-base]
+```
+
+- **A file, by default.** The workload's secrets are one Kubernetes Secret,
+  `atomos-workload-secrets`, mounted whole at `/run/secrets` -- read-only,
+  each file mode `0440`, owned by root and readable by the pod's group
+  (`fsGroup` 2000), never one file by `subPath`, which a changed Secret
+  never reaches. A variable's `secret_file` is the absolute path of its
+  file, named by the variable -- `/run/secrets/STRIPE_SECRET_KEY_FILE` --
+  so that a program finds one path on a server and in a development
+  environment; `secret_files` are files with no variable, each named by
+  its entry. Two variables of one name, or a file of a variable's name, are
+  refused at their line.
+- **One source per variable.** A variable is an entry of `environment`, its
+  `name` first, and exactly one of `secret_file` or `secret` beside it; two,
+  or none, are refused by validation, at its line. A variable's plain value and the
+  references to the workload's entries come with the projection of
+  `/bindings` (roadmap M5.89).
+- **The value in a variable is a weakening.** `secret` gives the value
+  itself, which every child process inherits and many error pages print:
+  [`secret-in-environment`](../warnings/secret-in-environment.md), held
+  until acknowledged. The operator writes the workload's lines and can
+  choose the file; a development environment gives a program's variables
+  as the program asks, because there atomos does not change a program's
+  configuration.
+- **No secret under a public name.** A secret under a variable whose prefix
+  a web framework copies into the pages it serves -- `VITE_`,
+  `NEXT_PUBLIC_`, `REACT_APP_`, `PUBLIC_`, `NUXT_PUBLIC_`, `EXPO_PUBLIC_`
+  -- is [`secret-in-public-variable`](../warnings/secret-in-public-variable.md).
+- **Generated, never typed.** An entry `generated` names is made by the
+  build into the project's vault -- 256 random bits, nobody's choice -- and
+  changes by overlapping generations when an operator asks, `atomos key
+  rotate workload-secret --of <entry>`: the next generation staged and
+  published beside the active one, then made active once every member of
+  the cluster runs an image built with it, so that the pods roll onto it,
+  and the old one retired once every member runs an image that presents
+  the new one -- a phase at each build of a member. No age rotates it by
+  itself; `atomos validate` says how old it is. A person's `atomos vault
+  set`, `rename` or `delete` of a generated entry is refused. A generated entry is the workload's own key, which no outside
+  counterpart checks; a database's credentials are its certificate's
+  (decision 0230), never a password through these files.
+- **Each change rolls the pods.** The pod template carries the generation
+  of every entry it reads, `atomos.ts13.de/generations`: a new generation
+  is a new template, and Kubernetes replaces the copies one by one.
 
 ### What a machine gives its workloads
 

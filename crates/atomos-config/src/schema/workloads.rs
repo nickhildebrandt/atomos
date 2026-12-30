@@ -16,6 +16,8 @@
 //!     buckets: [shop-media]
 //!     uses:
 //!       - { workload: search, restore: together }
+//!     environment:
+//!       - { name: STRIPE_API_KEY_FILE, secret_file: vault:stripe-key }
 //!   - name: search
 //!     image: docker.io/getmeili/meilisearch@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
 //!     memory: 2GiB
@@ -40,8 +42,10 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::derived::{Availability, Derivation, Derived};
+use super::environment::EnvironmentVariable;
 use super::observation::Metrics;
 use super::units::{Duration, Program, Share, Size, named};
+use super::vault_ref::VaultRef;
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
@@ -93,6 +97,20 @@ pub struct Workload {
     /// The other workloads it calls.
     #[serde(default)]
     pub uses: Vec<WorkloadUse>,
+    /// The variables it is given that take a secret of the project's
+    /// vault, each by its name, each from one source (roadmap M5.37,
+    /// [`super::environment`]).
+    #[serde(default)]
+    pub environment: Vec<EnvironmentVariable>,
+    /// The secrets it reads as files under `/run/secrets/` with no
+    /// variable, each named by its entry.
+    #[serde(default)]
+    pub secret_files: Vec<Spanned<VaultRef>>,
+    /// The entries of the project's vault the build makes for it, and
+    /// changes by overlapping generations when an operator asks: never a
+    /// person's ([`super::environment`]).
+    #[serde(default)]
+    pub generated: Vec<Spanned<VaultRef>>,
     /// Whether it keeps access rules of its own (per-service restore
     /// §5.2.5): refused wherever it is written until the per-service restore
     /// reads it ([`super::removed::OwnAccess`]).
@@ -256,6 +274,9 @@ impl Described for Workload {
             buckets,
             mounts,
             uses,
+            environment,
+            secret_files,
+            generated,
             own_access,
             metrics,
             dashboards,
@@ -282,6 +303,9 @@ impl Described for Workload {
                 buckets,
                 mounts,
                 uses,
+                environment,
+                secret_files,
+                generated,
                 own_access,
                 metrics,
                 dashboards,
@@ -307,6 +331,9 @@ impl Described for Workload {
                 Some(buckets),
                 Some(mounts),
                 Some(uses),
+                Some(environment),
+                Some(secret_files),
+                Some(generated),
                 Some(own_access),
                 Some(metrics),
                 Some(dashboards),
@@ -322,7 +349,7 @@ impl Described for Workload {
             ),
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -442,6 +469,34 @@ impl Described for Workload {
                     Kind::List,
                     Absence::Nothing("none: it calls no other workload"),
                     "The other workloads it calls.",
+                ),
+                Field::of(
+                    environment,
+                    "environment",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: no variable of its environment takes a secret of the project's \
+                            vault",
+                    ),
+                    "The variables it is given that take a secret of the project's vault, each \
+                        by its name, each from one source.",
+                ),
+                Field::of(
+                    secret_files,
+                    "secret_files",
+                    Kind::Fact,
+                    Absence::Nothing("none: it reads no secret as a file without a variable"),
+                    "The secrets it reads as files under `/run/secrets/` with no variable, each \
+                        named by its entry.",
+                ),
+                Field::of(
+                    generated,
+                    "generated",
+                    Kind::Fact,
+                    Absence::Nothing("none: the build makes no entry of the vault for it"),
+                    "The entries of the project's vault the build makes for it -- 256 random \
+                        bits nobody chose -- and changes by overlapping generations when an \
+                        operator asks: never a person's.",
                 ),
                 Field::of(
                     own_access,
@@ -841,6 +896,12 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
             &workload.dashboards,
         )?;
         within_tolerable_downtime(path, workload)?;
+        super::environment::validate(
+            path,
+            &workload.environment,
+            &workload.secret_files,
+            &workload.generated,
+        )?;
         if let Some(availability) = &workload.availability {
             return Err(refused(
                 path,

@@ -950,6 +950,7 @@ pub(crate) fn set(
 ) -> Result<(), Error> {
     let path = &existing(config)?;
     ours(entry)?;
+    unmade(path, entry)?;
     // Typed: only where a person is at the terminal to type it.
     anyhow::ensure!(
         !matches!(given, Given::Typed) || (std::io::stdin().is_terminal() && !asking.yes()),
@@ -1073,6 +1074,35 @@ fn ours(entry: &str) -> Result<(), Error> {
     )
 }
 
+/// An entry of the vault at `path` that atomos did not make for a
+/// workload: one it made for a workload's `generated` (roadmap M5.37) --
+/// atomos's, whose generation keeps the instant it was made, as no value
+/// `--generate` drew does -- is never a person's to set, to rename or to
+/// remove: removed, the build would make it again at generation 1, and a
+/// number its workload's copies had seen would come back (Q-383). Read in
+/// the clear, before anything is asked.
+///
+/// # Errors
+///
+/// An entry atomos made for a workload, said with what changes it; a vault
+/// that does not read.
+fn unmade(path: &Path, entry: &str) -> Result<(), Error> {
+    let written = read_vault(path)?;
+    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
+    let for_a_workload = sealed.is_generated(entry)
+        && sealed
+            .generations(entry)
+            .is_some_and(|generations| generations.active().since.is_some());
+    anyhow::ensure!(
+        !for_a_workload,
+        "atomos made {entry:?}, and nobody sets, renames or removes it by hand: a value nobody \
+         chose is one nobody typed, and its generations only rise -- removed, it would be made \
+         again at generation 1. `atomos key rotate workload-secret --of {entry}` makes its next \
+         generation, and a workload that is to read another entry names it in its `generated`"
+    );
+    Ok(())
+}
+
 /// Give the entry `from` the name `to`. What references `from` has to say
 /// `to` afterwards: said where the configuration does.
 ///
@@ -1089,6 +1119,7 @@ pub(crate) fn rename(
     let path = &existing(config)?;
     ours(from)?;
     ours(to)?;
+    unmade(path, from)?;
     let held = names(path)?;
     if !held.iter().any(|name| name == from) {
         anyhow::bail!(
@@ -1280,11 +1311,13 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Destroy an entry and the secret it holds.
+/// Destroy an entry and the secret it holds: never one atomos made for a
+/// workload ([`unmade`]).
 ///
 /// # Errors
 ///
-/// If the vault cannot be opened or written, or there is no such entry.
+/// If the vault cannot be opened or written, there is no such entry, or
+/// atomos made it for a workload.
 pub(crate) fn delete(
     config: &Path,
     entry: &str,
@@ -1292,6 +1325,7 @@ pub(crate) fn delete(
     output: &Output,
 ) -> Result<(), Error> {
     let path = &existing(config)?;
+    unmade(path, entry)?;
     asked_for_opening(config, asking)?;
 
     let route = output.route(format!("Delete {entry} from {}", path.display()));
@@ -1358,6 +1392,27 @@ pub(crate) fn names(path: &Path) -> Result<Vec<String>, Error> {
     let written = read_vault(path)?;
     let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
     Ok(sealed.names().map(str::to_owned).collect())
+}
+
+/// The generations of each entry of the project's vault at `path`,
+/// read in the clear as its names are (decision 0060 as amended
+/// 2026-12-30): none where there is no vault.
+///
+/// # Errors
+///
+/// If the file is there and cannot be read or is not a project's vault.
+pub(crate) fn generations(
+    path: &Path,
+) -> Result<atomos_config::workload::projection::Generations, Error> {
+    if !path.exists() {
+        return Ok(atomos_config::workload::projection::Generations::new());
+    }
+    let written = read_vault(path)?;
+    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
+    Ok(sealed
+        .names()
+        .filter_map(|name| sealed.generations(name).map(|kept| (name.to_owned(), kept)))
+        .collect())
 }
 
 /// The text of the vault at `path`.
@@ -1457,9 +1512,10 @@ mod tests {
     use atomos_vault::{DeviceVault, Vault, project};
 
     use super::{
-        Asking, MACHINE_VAULT, Reason, anchor_now, beside, existing, held_to, key_file_from,
-        locked, made_by, names, of_the_machine, opened, opened_as_read, paired_as_kept,
-        passphrase_of, read_secret, shadow, strong, write, write_project,
+        Asking, Given, MACHINE_VAULT, Reason, anchor_now, beside, delete, existing, generations,
+        held_to, key_file_from, locked, made_by, names, of_the_machine, opened, opened_as_read,
+        paired_as_kept, passphrase_of, read_secret, rename, set, shadow, strong, write,
+        write_project,
     };
     use crate::material::tests::LettingGo;
 
@@ -1582,6 +1638,60 @@ mod tests {
     /// The project whose file is `file`, as a command reads it.
     fn as_read(file: &Path) -> std::sync::Arc<crate::reading::Resolution> {
         crate::reading::resolution(file).expect("the project")
+    }
+
+    /// Verifies: REQ-CLUSTER-141. Technique: partition of an entry's maker
+    /// (a person, `--generate`, the build for a workload). Oracle: Do 4's "never by a person" -- an
+    /// entry made for a workload is neither set nor renamed by hand, and
+    /// says what changes it; the others are a person's to change, and
+    /// each entry's active generation is read in the clear.
+    #[test]
+    fn an_entry_made_for_a_workload_is_never_set_renamed_or_removed_by_hand() {
+        let (_at, project, asking, key) = a_project_s_vault();
+        let mut vault = the_project_s(&project, &key);
+        vault
+            .put_generated("drawn", &secret("random"))
+            .expect("put");
+        vault
+            .put_made("shop-key", &secret("made"), 60)
+            .expect("made");
+        write_project(&beside(&project), &vault).expect("written");
+        let output = atomos_output::Output::new(false);
+        let given = || Given::File(Path::new("/nonexistent/secret"));
+        for refused in [
+            set(&project, "shop-key", given(), &asking, &output).expect_err("made for a workload"),
+            rename(&project, ("shop-key", "other"), &asking, &output)
+                .expect_err("made for a workload"),
+            delete(&project, "shop-key", &asking, &output).expect_err("made for a workload"),
+        ] {
+            let said = atomos_error::said(refused.as_ref());
+            assert!(
+                said.contains(
+                    "atomos made \"shop-key\", and nobody sets, renames or removes it by hand"
+                ) && said.contains("`atomos key rotate workload-secret --of shop-key`"),
+                "{said}"
+            );
+        }
+        // A person's and a drawn value pass the check, to fail on the file
+        // named, which is no file.
+        for entry in ["pppoe-isp", "drawn"] {
+            let refused =
+                set(&project, entry, given(), &asking, &output).expect_err("no such file");
+            let said = atomos_error::said(refused.as_ref());
+            assert!(said.contains("/nonexistent/secret"), "{said}");
+        }
+        // Nothing was removed: the entry is there, at its generation.
+        let held = generations(&beside(&project)).expect("read");
+        assert_eq!(
+            held.get("shop-key").map(|kept| kept.active().generation),
+            Some(atomos_vault::generation::Generation::FIRST)
+        );
+        assert_eq!(held.len(), 5);
+        assert!(
+            generations(Path::new("/nonexistent/atomos.project.vault"))
+                .expect("none")
+                .is_empty()
+        );
     }
 
     /// Verifies: REQ-BUILD-696. Technique: state transition -- the project
