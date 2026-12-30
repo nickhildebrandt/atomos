@@ -51,8 +51,8 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         assert_eq!(out.status.code(), Some(2), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
-             observe-overlap | cluster-authorities | cluster-join \
+            "usage: atomos-node ship-journal | ship-security | ship-metrics | \
+             observe-isolation | observe-overlap | cluster-authorities | cluster-join \
              founder|member <address>... | cluster-pods <range> <seconds>\n"
         );
     }
@@ -60,7 +60,7 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
 
 #[test]
 fn a_shipper_its_unit_gave_nothing_does_not_start_and_says_why() {
-    for command in ["ship-journal", "ship-metrics"] {
+    for command in ["ship-journal", "ship-security", "ship-metrics"] {
         let out = run(&[command]);
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         let said = String::from_utf8_lossy(&out.stderr);

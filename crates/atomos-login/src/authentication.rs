@@ -365,7 +365,9 @@ mod tests {
     use atomos_pam::{Conversation as _, Message, Status, Style};
     use atomos_secret::SecretString;
 
-    use super::{Authentication, Bridge, Event, Outcome, Silent, said, same_account, silent_said};
+    use super::{
+        Authentication, Bridge, Event, Outcome, SERVICE, Silent, said, same_account, silent_said,
+    };
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
     fn message(style: Style, text: &str) -> Message {
@@ -592,6 +594,21 @@ mod tests {
         assert_eq!(
             silent_said(Silent::Gone, Duration::from_millis(10)),
             "failed closed (the transaction's thread is gone)"
+        );
+    }
+
+    #[test]
+    fn the_unit_a_siem_takes_its_outcomes_from_is_named_as_the_program() {
+        // Decision 0356: a security receiver takes the outcomes only where
+        // journald says this unit wrote them; the daemon's unit is named
+        // as its program, `atomos-login`, as its PAM service is.
+        assert_eq!(
+            atomos_journal::message::login::UNIT,
+            format!("{}.service", env!("CARGO_PKG_NAME"))
+        );
+        assert_eq!(
+            atomos_journal::message::login::UNIT,
+            format!("{SERVICE}.service")
         );
     }
 

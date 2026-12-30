@@ -22,10 +22,16 @@ profile "atomos-node-journal" {
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-node-journal.service/ r,
   /run/credentials/atomos-node-journal.service/* r,
-  # ReadOnlyPaths=/var/log/journal
+  # ReadOnlyPaths=/var/log/journal /etc/atomos/telemetry /etc/atomos/telemetry-authority.pem
   /var/log/journal r,
   /var/log/journal/ r,
   /var/log/journal/** r,
+  /etc/atomos/telemetry r,
+  /etc/atomos/telemetry/ r,
+  /etc/atomos/telemetry/** r,
+  /etc/atomos/telemetry-authority.pem r,
+  /etc/atomos/telemetry-authority.pem/ r,
+  /etc/atomos/telemetry-authority.pem/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -51,14 +57,23 @@ profile "atomos-node-journal" {
   signal (send, receive) peer="atomos-node-journal",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  "/usr/local/share/ca-certificates/**" r,
+  /etc/host.conf r,
+  /etc/hosts r,
+  /etc/machine-id r,
+  /etc/nsswitch.conf r,
+  /etc/ssl/openssl.cnf r,
+  /run/NetworkManager/resolv.conf r,
+  /usr/share/zoneinfo/Etc/UTC r,
 }
 == /etc/atomos/credentials.d/telemetry  file, 0600, 0:0
 # Written by atomos: atomos-node is given the machine's certificate for
-# the telemetry receiver, its chain and its key, the machine's own entry
-# of the project's vault (roadmap M7.5, M7.2).
+# the telemetry receivers, its chain and its key, the machine's own entry
+# of the project's vault (roadmap M7.5, M7.55, M7.2).
 give	atomos-node-journal.service	telemetry-client	telemetry_gw
 == /etc/atomos/telemetry  file, 0644, 0:0
-# Written by atomos: where atomos-node ships the journal to, and where it reads it (telemetry).
+# Written by atomos: where atomos-node ships the journal to, and where it reads the journal (telemetry.to).
 # Changes here are replaced on the next build; change the configuration instead.
 to https://telemetry.office.example.com:4318
 root /usr/local/share/ca-certificates/atomos-instance.crt
@@ -134,7 +149,7 @@ Group=atomos-node
 SupplementaryGroups=systemd-journal
 LoadCredential=telemetry-client:/run/atomos-keyring/give
 StateDirectory=atomos-node
-ReadOnlyPaths=/var/log/journal
+ReadOnlyPaths=/var/log/journal /etc/atomos/telemetry -/etc/atomos/telemetry-authority.pem
 MemoryMax=352M
 
 # Decided by atomos, not by the service (§12).

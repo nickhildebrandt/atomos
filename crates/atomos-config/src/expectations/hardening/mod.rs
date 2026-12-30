@@ -229,8 +229,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
-/// vault's two units (D-20261225-0413-3), the observer of overlaps, a
-/// unit that came after the rule that a new unit brings its own profile
+/// vault's two units (D-20261225-0413-3), the observer of overlaps and
+/// the shipper of the security events (decision 0356), units that came
+/// after the rule that a new unit brings its own profile
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
@@ -253,16 +254,19 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    crate::schema::telemetry::SECURITY_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
-/// every machine's claims and its hardening module's packages ask this of.
+/// unit comes from -- the device vault's, the shipper of the security
+/// events, the observer of overlaps, what owns the links and the sizing
+/// units -- and not the whole list, which every machine's claims and its
+/// hardening module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
+    units.extend(shippers(config).into_iter().map(str::to_owned));
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
@@ -1801,6 +1805,25 @@ fn ingress(config: &Config) -> Vec<String> {
     held
 }
 
+/// The units of atomos-node a machine runs (roadmap M7.5, M7.55): the
+/// journal's shipper where the journal is shipped, and beside it the unit
+/// that sends the security events where the project names a security
+/// receiver -- the same program, under the same hardening.
+fn shippers(config: &Config) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if config.ships_its_journal() {
+        out.push(crate::schema::telemetry::UNIT);
+        if config
+            .telemetry
+            .as_ref()
+            .is_some_and(|telemetry| telemetry.value.security.is_some())
+        {
+            out.push(crate::schema::telemetry::SECURITY_UNIT);
+        }
+    }
+    out
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
 /// the time service's units ([`timekeeping`]) --, the disks' watch and the
@@ -1972,15 +1995,13 @@ fn radios(config: &Config) -> Vec<String> {
     daemons
 }
 
-/// The shipper of the journal, where it is shipped, and of the metrics of
-/// atomos's own programs, where one reports them, each with its ceiling.
+/// The shipper of the journal, where it is shipped, of the security events
+/// ([`shippers`]), and of the metrics of atomos's own programs, where one
+/// reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<String> {
-    let mut daemons = Vec::new();
-    if config.ships_its_journal() {
-        daemons.push(crate::schema::telemetry::UNIT.to_owned());
-        if !crate::schema::telemetry::providers(config).is_empty() {
-            daemons.push(crate::schema::telemetry::METRICS_UNIT.to_owned());
-        }
+    let mut daemons: Vec<String> = shippers(config).into_iter().map(str::to_owned).collect();
+    if config.ships_its_journal() && !crate::schema::telemetry::providers(config).is_empty() {
+        daemons.push(crate::schema::telemetry::METRICS_UNIT.to_owned());
     }
     daemons
 }

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
-//! ship-journal` ships the machine's journal ([`atomos_node::program`]) and
-//! `atomos-node ship-metrics` the metrics of atomos's own programs
-//! ([`atomos_node::sampling`]), each as its unit runs it;
-//! `atomos-node observe-isolation` observes the networks the machine is a
-//! client of whose provider keeps their clients apart, as its unit runs it
-//! ([`atomos_node::isolation::program`]), and `atomos-node observe-overlap`
-//! the ways out a lease numbers into what a tunnel carries
+//! ship-journal` ships the machine's journal, and `atomos-node
+//! ship-security` its security events to the project's security receiver
+//! ([`atomos_node::program`]), and `atomos-node ship-metrics` the metrics
+//! of atomos's own programs ([`atomos_node::sampling`]), each as its unit
+//! runs it; `atomos-node observe-isolation` observes the networks the
+//! machine is a client of whose provider keeps their clients apart, as its
+//! unit runs it ([`atomos_node::isolation::program`]), and `atomos-node
+//! observe-overlap` the ways out a lease numbers into what a tunnel carries
 //! ([`atomos_node::overlap::program`]); on a member of a site's cluster,
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
 //! and `atomos-node cluster-join` says how k3s joins
@@ -24,13 +25,12 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     match words.as_slice() {
-        [command] if command == "ship-journal" => atomos_node::program::ship_journal(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
+        // The metrics go where the journal goes: its receiver, its
+        // settings.
         [command] if command == "ship-metrics" => atomos_node::sampling::ship_metrics(
-            &atomos_node::program::Context::of_the_process(),
+            &atomos_node::program::Context::of_the_process(
+                atomos_node::selection::Selection::Journal,
+            ),
             &mut atomos_journal::Process,
             None,
         ),
@@ -66,6 +66,14 @@ fn main() -> ExitCode {
                 None => usage(),
             }
         }
+        [command] => match atomos_node::selection::Selection::commanded(command) {
+            Some(selection) => atomos_node::program::ship(
+                &atomos_node::program::Context::of_the_process(selection),
+                &mut atomos_journal::Process,
+                None,
+            ),
+            None => usage(),
+        },
         _ => usage(),
     }
 }
@@ -77,7 +85,7 @@ fn main() -> ExitCode {
 )]
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
+        "usage: atomos-node ship-journal | ship-security | ship-metrics | observe-isolation | \
          observe-overlap | cluster-authorities | cluster-join \
          founder|member <address>... | cluster-pods <range> <seconds>"
     );
