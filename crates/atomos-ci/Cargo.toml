@@ -129,6 +129,10 @@ atomos-synthetic = { workspace = true }
 # (decisions 0059 and 0200); and the machine's memory, read by the one
 # parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# Where a QEMU test's workspaces lie, said to a script by `cargo xtask
+# workspaces` from the one place the harness makes them by (roadmap
+# M0.550): a leaf on atomos-checksum.
+atomos-test-workspaces = { workspace = true }
 # A test daemon's transcript, read by its one definition: the bench's
 # readings. A leaf on nothing of this workspace, so that the driver still
 # builds while the product does not, and links no C library for it.

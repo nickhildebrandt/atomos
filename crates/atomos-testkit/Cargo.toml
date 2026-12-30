@@ -62,7 +62,7 @@ atomos-archive-methods = { workspace = true }
 atomos-bus = { workspace = true }
 # The policy that test's broker judges by.
 atomos-bus-policy = { workspace = true }
-# The workspace's one FNV-1a, a test's directory named by it (roadmap
+# The workspace's one FNV-1a, a simulation's seed of its commit (roadmap
 # M0.296): a leaf.
 atomos-checksum = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
@@ -186,6 +186,9 @@ atomos-terminal-text = { workspace = true }
 # their own, which the program's main thread enters before any thread is
 # made; and a performance budget's trial.
 atomos-test-harness = { workspace = true }
+# Where a QEMU test's workspace lies, said once for the harness and the
+# CI's command that tells a script (roadmap M0.550): a leaf.
+atomos-test-workspaces = { workspace = true }
 # The answer line every test daemon and prober says of a claim, read by its
 # one definition: what a QEMU test's record keeps of its machines' answers
 # (the evidence module's claims, roadmap M0.268); and the kernel's audit
