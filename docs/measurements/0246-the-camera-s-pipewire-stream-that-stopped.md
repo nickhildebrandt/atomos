@@ -12,7 +12,8 @@ pipeline or by the Camera, and can a person's camera stall this way?
 `pipewiresink` in `provide` mode, at the first turn of its ring of 16
 buffers, in every stall; a camera's own node does not stall so, and
 whether it writes into a frame the Camera still holds is not shown here
-(point 4). Driven by
+(point 4; answered on 2026-12-29 in section 5: it does, and the Camera
+keeps copies since). Driven by
 the daemon's driver, the test's camera passed 450 of 450 runs under the
 same load. A second defect of the same sink crashed the test's process as
 the Camera's stream left it (corrects measurement 0210's reading of that
@@ -187,3 +188,74 @@ Without `retire` taking the stall check away, the last test failed 3 of
 first form, which asserted the page left by the unplugging, passed 3 of
 3 so: a failure moves no state from `Absent`, which is why it was
 rewritten.
+
+## 5. Point 4 answered: a camera's node writes into a frame the Camera holds (2026-12-29)
+
+On the test laptop (HP, image 20261228T2118Z, the UVC "HP HD Camera"
+0408:534c through PipeWire 1.4.2's V4L2 node, WirePlumber 0.5.8), in the
+person's session, QA ran `tests/held_frame.rs` built at cameraheldframe's
+tree (sha256 `f71d9419...`, its stream declared as the Camera's,
+`devices::declared`; the tree it was built from is commit `f7975220e7de`,
+`refs/qa/cameraheldframe-heldframe1-f7975220e`, git tree `26c86bfc2c93`
+on base `246ed522347`): "a frame of 219875 bytes held across 150 frames,
+150 of them unlike it: 178927 of its bytes changed", exit 101 in 5.75 s
+(`~/tcc/offload-logs/camera-laptop/heldframe-run3-cameraheldframe.txt`).
+A frame held by reference, as the Camera held a picture's frame and the
+first frame the viewfinder showed, is written into.
+
+**The cause, in PipeWire 1.4.2's sources** (Debian's
+`pipewire_1.4.2.orig.tar.bz2`; excerpts kept in
+`~/tcc/offload-logs/camera-laptop/pipewire-1.4.2-buffer-recycling.txt`):
+
+- The client gives nothing back early: `pipewiresrc` wraps each
+  `pw_buffer`, shares its memory into the buffer it pushes and holds the
+  wrapper as that buffer's parent, and queues the `pw_buffer` back only
+  when the last reference goes (`src/gst/gstpipewiresrc.c` 468-503,
+  `buffer_recycle`; 686-706, `gst_memory_share` and
+  `gst_buffer_add_parent_buffer_meta`).
+- The daemon gives it back regardless: the output port's mixer copies the
+  node's `io` to each link and sets its status to `NEED_DATA`, leaving the
+  buffer's id in it (`src/pipewire/impl-port.c` 263-280, `tee_process`);
+  at its next cycle the V4L2 node queues the buffer that `io` names to the
+  driver again (`spa/plugins/v4l2/v4l2-source.c` 930-935,
+  `impl_node_process`; `spa/plugins/v4l2/v4l2-utils.c` 1536-1539,
+  `v4l2_on_fd_events`), and the device writes a later picture into it. No
+  `SPA_META_Busy` is read anywhere on that way.
+- The ring sets only how soon, never whether: the V4L2 node offers
+  `SPA_MIN(4, max)` buffers (`v4l2-source.c` 600, `MAX_BUFFERS` 32) and
+  `pipewiresrc` asks for 16 at least 8; on the test's own daemon the link
+  of SPA's test pattern, which offers 2, had 16 (its frames lay in 16
+  places), and the held frame was written into all the same; the
+  laptop's link had 16 as well (below).
+
+**The mend (roadmap M22.347):** what holds a frame past its passing holds
+a copy made at once behind the source, on its streaming thread, before any
+queue (`pipeline::Owned`); the viewfinder alone shows the camera's own
+buffers. SPA's own test pattern (`spa/plugins/videotestsrc`, two buffers,
+`impl_node_process` 793-796) lends as the V4L2 node does, so a window test
+holds the same proof without a camera, on the test's own PipeWire daemon.
+Both hold what a copy as the Camera makes one keeps; that the Camera's
+pipeline holds no lent frame but such a copy -- no queue but the
+viewfinder's takes a frame in the memory it passed the tee in -- is held
+by a capture test of the window's own pipeline
+(`a_raw_camera_s_lent_frames_enter_no_queue_but_the_viewfinder_s`), and
+the picture's copy by the pipeline's unit tests.
+
+**With the mend, on the laptop** (2026-12-30 00:07, QA, image
+20261228T2118Z, the same camera; `tests/held_frame.rs` built at
+cameraheldframe's tree, sha256 `23c534ee...` -- a staged tree of
+2026-12-29 about 23:55 whose id was not taken before it changed: it can
+no longer be named, and no ref stands for it. Its measurement held the
+frame both ways, by reference and as `pipeline::Owned` copies it, and
+said the ring and a frame's age beside the verdict (the age since
+removed); the tree named above held it by reference alone;
+`~/tcc/offload-logs/camera-laptop/heldframe-run4-cameraheldframe3.txt`):
+"a frame of 195718 bytes held across 150 frames, 150 of them unlike it; a
+ring of 16 buffers; held by reference, as lent, 175506 of its bytes
+changed; kept as the Camera keeps it, 0 changed", exit 0 in 5.73 s. The
+ring was 16, not the V4L2 node's 4. The frames' time is not on the
+monotonic clock as `pipewiresrc` hands it on: the "age" the run printed,
+68 s, was about the machine's time since its boot, so a frame's time is
+near nought there and says nothing of its lateness; a rule for a frame
+copied too late (roadmap M22.752) cannot be set from it.
+

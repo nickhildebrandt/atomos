@@ -14,11 +14,12 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
-use atomos_camera::pipeline::Pipeline;
+use atomos_camera::pipeline::{Pipeline, roots};
 use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::mode::{Choice, Encoding, Rate};
@@ -139,6 +140,10 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new(
             "a_pipeline_let_go_before_its_start_began_never_plays",
             let_go_before_its_start,
+        ),
+        Test::new(
+            "a_raw_camera_s_lent_frames_enter_no_queue_but_the_viewfinder_s",
+            lent_frames_queued,
         ),
     ];
     tests.extend(failure_tests());
@@ -2104,4 +2109,147 @@ fn shutter() {
     refused.switch_camera();
     assert_eq!(refused.state(), State::Refused);
     closed(&refused);
+}
+
+/// The name of `element`'s factory.
+fn factory_of(element: &gstreamer::Element) -> String {
+    element
+        .factory()
+        .map_or_else(String::new, |factory| factory.name().to_string())
+}
+
+/// The element `pad` is linked to.
+fn linked_to(pad: Option<gstreamer::Pad>) -> gstreamer::Element {
+    pad.and_then(|pad| pad.peer())
+        .and_then(|peer| peer.parent_element())
+        .unwrap_or_else(|| panic!("the pad is linked to an element"))
+}
+
+/// The camera's tee in `window`'s pipeline: the element of `tee`'s factory
+/// the viewfinder's way begins at.
+fn tee_of(window: &window::Window) -> gstreamer::Element {
+    let mut at = window.pipeline().map_or_else(
+        || panic!("the camera shows"),
+        |pipeline| pipeline.viewfinder().clone(),
+    );
+    while factory_of(&at) != "tee" {
+        at = linked_to(at.sink_pads().into_iter().next());
+    }
+    at
+}
+
+/// The first queue at `element` or behind it.
+fn queue_from(mut element: gstreamer::Element) -> gstreamer::Element {
+    while factory_of(&element) != "queue" {
+        element = linked_to(element.static_pad("src"));
+    }
+    element
+}
+
+/// The places in memory ([`roots`]) of every frame that passes `pad` from
+/// now on.
+fn places_passing(pad: &gstreamer::Pad) -> Arc<Mutex<Vec<usize>>> {
+    let places = Arc::new(Mutex::new(Vec::new()));
+    let gathered = Arc::clone(&places);
+    pad.add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+        if let Some(frame) = info.buffer() {
+            let mut gathered = gathered.lock().unwrap_or_else(PoisonError::into_inner);
+            for place in roots(frame) {
+                if !gathered.contains(&place) {
+                    gathered.push(place);
+                }
+            }
+        }
+        gstreamer::PadProbeReturn::Ok
+    });
+    places
+}
+
+/// The frames that enter `queue` from now on: how many, and how many of
+/// them lie in memory a frame passing the tee lay in, among `lent`.
+fn entering(
+    queue: &gstreamer::Element,
+    lent: &Arc<Mutex<Vec<usize>>>,
+) -> Arc<Mutex<(usize, usize)>> {
+    let counted = Arc::new(Mutex::new((0, 0)));
+    let (counting, lent) = (Arc::clone(&counted), Arc::clone(lent));
+    queue
+        .static_pad("sink")
+        .unwrap_or_else(|| panic!("a queue has its sink"))
+        .add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+            if let Some(frame) = info.buffer() {
+                let shared = {
+                    let lent = lent.lock().unwrap_or_else(PoisonError::into_inner);
+                    roots(frame).iter().any(|place| lent.contains(place))
+                };
+                let mut counted = counting.lock().unwrap_or_else(PoisonError::into_inner);
+                counted.0 += 1;
+                counted.1 += usize::from(shared);
+            }
+            gstreamer::PadProbeReturn::Ok
+        });
+    counted
+}
+
+/// How many frames entered a queue, and how many of them lent.
+fn taken(counted: &Mutex<(usize, usize)>) -> (usize, usize) {
+    *counted.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Verifies: M22.347. Technique: scenario. Oracle: specification -- a
+/// frame is held past its passing only as a copy of its own. Escape: ESC-18.
+///
+/// A raw camera's frames are lent: no queue of the Camera's pipeline but
+/// the viewfinder's takes one in the memory it passed the camera's tee
+/// in. While codes are read, the codes' queue takes copies; while a video
+/// records, the recording's queue takes copies too, its conversion behind
+/// it. Without the copies either queue takes the tee's own frames.
+fn lent_frames_queued() {
+    let root = scratch("lent-");
+    let window = opened(places(root.path()), &[FRONT]);
+    act(&window, "win.mode", Some(&"qr-detection".to_variant()));
+    let lent = places_passing(
+        &tee_of(&window)
+            .static_pad("sink")
+            .unwrap_or_else(|| panic!("the tee has its sink")),
+    );
+    let graph = shown_graph(&window);
+    let valve = graph
+        .iterate_recurse()
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|element| factory_of(element) == "valve")
+        .unwrap_or_else(|| panic!("the codes' branch has its valve"));
+    let codes = entering(&queue_from(linked_to(valve.static_pad("src"))), &lent);
+    until("frames are read for codes", || taken(&codes).0 >= 5);
+    assert_eq!(taken(&codes).1, 0, "{:?} frames, lent", taken(&codes));
+    started(&window);
+    let lent = places_passing(
+        &tee_of(&window)
+            .static_pad("sink")
+            .unwrap_or_else(|| panic!("the tee has its sink")),
+    );
+    let branch = shown_graph(&window)
+        .by_name("recording")
+        .and_then(|branch| branch.downcast::<gstreamer::Bin>().ok())
+        .unwrap_or_else(|| panic!("a video records"));
+    let entry = branch
+        .sink_pads()
+        .into_iter()
+        .next()
+        .and_then(|ghost| ghost.downcast::<gstreamer::GhostPad>().ok())
+        .and_then(|ghost| ghost.target())
+        .and_then(|target| target.parent_element())
+        .unwrap_or_else(|| panic!("the recording's branch has its entry"));
+    let recording = entering(&queue_from(entry), &lent);
+    until("frames are recorded", || taken(&recording).0 >= 10);
+    assert_eq!(
+        taken(&recording).1,
+        0,
+        "{:?} frames, lent",
+        taken(&recording)
+    );
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    closed(&window);
 }
