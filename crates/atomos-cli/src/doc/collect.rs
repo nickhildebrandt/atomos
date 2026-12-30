@@ -785,8 +785,8 @@ machines:
     fn a_claim_that_names_an_account_names_its_place_instead() {
         let accounts = ["anna", "builder"];
         assert_eq!(
-            pseudonymous("mounts:home/home/anna", &accounts),
-            "mounts:home/home/account-1"
+            pseudonymous("storage:owner/home/anna", &accounts),
+            "storage:owner/home/account-1"
         );
         assert_eq!(
             pseudonymous("files:owner/srv/anna.txt", &accounts),
