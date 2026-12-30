@@ -154,7 +154,7 @@ impl Module for Threats {
     /// For a machine that fetches feeds (decisions 0089 and 0092): the
     /// condition its units are written on.
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        atomos_config::threats::fetched(config).is_some()
+        atomos_config::threats::fetches(config)
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {

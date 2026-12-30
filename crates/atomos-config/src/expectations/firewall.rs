@@ -424,12 +424,13 @@ fn reputation(config: &Config) -> Vec<Expectation> {
 /// wherever a unit fills them: for a feed a route drops by, where it is
 /// said, or else for a service's countries.
 fn sets_requested(config: &Config) -> Option<Expectation> {
-    let fetched = crate::threats::fetched(config)?;
     let origin = match config.firewall.routes.first() {
-        Some(route) if !fetched.blocked.is_empty() => {
+        Some(route) if !crate::threats::blocking(config).is_empty() => {
             Origin::placed("firewall.routes", &route.from)
         }
-        _ if !fetched.countries.is_empty() => Origin::defaulted("services.countries"),
+        _ if !crate::threats::narrowings(config).is_empty() => {
+            Origin::defaulted("services.countries")
+        }
         _ => return None,
     };
     Some(request_taken(
