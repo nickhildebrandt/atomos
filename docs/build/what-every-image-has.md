@@ -54,6 +54,7 @@ made through the one account module and named in the build's decisions
 | `atomos-backup`, `atomos-snapshot`, `atomos-thin`, `atomos-restore`, and a hub's `atomos-receive-<n>` | [`backup`](../modules/backup.md) | a machine whose pools are backed up, or a hub |
 | `atomos-receive` | [`updates`](../modules/updates.md) | a machine that takes pushed versions |
 | `atomos-quorum` | [`updates`](../modules/updates.md) | a server of a site's cluster that takes pushed versions: its restarts' admission, the renewal of the cluster's turn it restarted on, and its rejoin, which ask the cluster's etcd and keep how each stands past their run |
+| `atomos-restart` | [`updates`](../modules/updates.md) | a machine an administrator signs versions for: the restart's wait, which reads logind's sessions and block inhibitors on the system bus until the moment the machine starts again into a version written (M9.63), never root's |
 | `atomos-networks` | [`updates`](../modules/updates.md) | a machine that takes pushed versions over a network it binds to a card: the check at every start that the version's own administration and update networks come up, which asks NetworkManager over the system bus -- Debian's bus refuses a user of the moment |
 | `atomos-kiosk-screen` | [`kiosk`](../modules/kiosk.md) | a graphical kiosk, its compositor |
 | `atomos-feeds`, `atomos-feeds-sets` | [`threats`](../modules/threats.md) | a machine that fetches feeds: the fetcher, and the loader of the firewall's sets |

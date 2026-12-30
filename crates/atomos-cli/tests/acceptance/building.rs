@@ -466,7 +466,12 @@ fn admits_an_administrator(source: &Path) -> bool {
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
+pub(crate) fn built_by(
+    build: Run,
+    (at, configuration): (&Path, &str),
+    test: bool,
+    typed: &[&str],
+) -> Vec<u8> {
     // Every finding it says written for code scanning as well (roadmap
     // M4.106), as a CI asks: the report of a build that went through.
     let report = at.join("findings.sarif");

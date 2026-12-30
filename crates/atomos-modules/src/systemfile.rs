@@ -456,6 +456,7 @@ mod tests {
             project: "office\n".to_owned(),
             machine: "gw".to_owned(),
             cluster: None,
+            restart: None,
         }
         .written()
         .expect_err("refused");
