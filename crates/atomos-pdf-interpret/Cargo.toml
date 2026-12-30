@@ -30,6 +30,9 @@ atomos-budget = { workspace = true }
 # FNV-1a, the workspace's one: an image's identity from its bytes and a
 # Type 3 glyph list's key from what the glyph inherits.
 atomos-checksum = { workspace = true }
+# The one adaptation of a white (decision 0149): a CIE-based space's
+# colours carried to sRGB's D65 by its Bradford transform.
+atomos-colour = { workspace = true }
 # The one display list a page is interpreted into, and its geometry
 # (decision 0254 section 3).
 atomos-paint = { workspace = true }

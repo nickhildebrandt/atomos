@@ -32,8 +32,21 @@ pub struct Chromaticity {
 }
 
 impl Chromaticity {
+    /// The chromaticity of the tristimulus values `xyz`: none where they
+    /// are no colour's -- not finite, or of no point a colour can be.
+    #[must_use]
+    pub fn of_xyz(xyz: [f64; 3]) -> Option<Self> {
+        let sum = xyz[0] + xyz[1] + xyz[2];
+        Some(Self {
+            x: xyz[0] / sum,
+            y: xyz[1] / sum,
+        })
+        .filter(|point| point.is_a_colour())
+    }
+
     /// Its tristimulus values at a luminance Y of one.
-    fn xyz(self) -> [f64; 3] {
+    #[must_use]
+    pub fn xyz(self) -> [f64; 3] {
         [self.x / self.y, 1.0, (1.0 - self.x - self.y) / self.y]
     }
 
@@ -251,14 +264,7 @@ impl Primaries {
     /// [`Implausible`] where either gamut is no display's, or the matrix
     /// between them stretches a colour past [`MOST_COEFFICIENT`].
     pub fn matrix_to(&self, target: &Self) -> Result<Matrix, Implausible> {
-        let from = self.to_xyz()?;
-        let to = inverse(&target.to_xyz()?).ok_or(Implausible::White)?;
-        let adapted = adaptation(self.white, target.white).ok_or(Implausible::White)?;
-        let matrix = product(&to, &product(&adapted, &from));
-        // A white of no cone response leaves no number.
-        if !matrix.iter().flatten().all(|value| value.is_finite()) {
-            return Err(Implausible::White);
-        }
+        let matrix = product(&target.from_xyz_under(self.white)?, &self.to_xyz()?);
         if matrix
             .iter()
             .flatten()
@@ -267,6 +273,29 @@ impl Primaries {
             return Err(Implausible::Stretched);
         }
         Ok(matrix)
+    }
+
+    /// The matrix of CIE XYZ seen under the white `white` to its linear
+    /// RGB, the white adapted to its own by the Bradford transform
+    /// (ICC.1:2022 Annex E): what is white under `white` is white here.
+    /// The one adaptation of a white in atomos (decision 0149): a display's
+    /// gamut onto another's ([`Self::matrix_to`]) and a PDF's CIE-based
+    /// colour spaces into sRGB are carried by it alike.
+    ///
+    /// # Errors
+    ///
+    /// [`Implausible`] where the gamut is no display's, or `white` has a
+    /// cone response of nought, which leaves no number.
+    pub fn from_xyz_under(&self, white: Chromaticity) -> Result<Matrix, Implausible> {
+        let to = inverse(&self.to_xyz()?).ok_or(Implausible::White)?;
+        let adapted = adaptation(white, self.white).ok_or(Implausible::White)?;
+        let matrix = product(&to, &adapted);
+        // A white of no cone response leaves no number.
+        if matrix.iter().flatten().all(|value| value.is_finite()) {
+            Ok(matrix)
+        } else {
+            Err(Implausible::White)
+        }
     }
 
     /// Whether each of its eight coordinates lies within `tolerance` of
@@ -335,7 +364,7 @@ fn inverse(matrix: &Matrix) -> Option<Matrix> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BRADFORD, Matrix, apply, inverse, product};
+    use super::{BRADFORD, Chromaticity, Matrix, Primaries, apply, inverse, product};
 
     /// Verifies: REQ-DISPLAY-13. Technique: partition. Oracle: invariant.
     /// The inverse the matrices are made with.
@@ -351,5 +380,27 @@ mod tests {
         let singular: Matrix = [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [0.0, 1.0, 1.0]];
         assert_eq!(inverse(&singular), None);
         assert_eq!(apply(&singular, [1.0, 0.0, 1.0]), [4.0, 8.0, 1.0]);
+    }
+
+    /// Verifies: REQ-DISPLAY-13. Technique: partition. Oracle: the
+    /// adaptation's definition -- a white seen under itself, carried by the
+    /// Bradford transform, is the space's own white, RGB one; a white
+    /// stays a white under any other; tristimulus values of no colour have
+    /// no chromaticity.
+    #[test]
+    fn a_white_seen_under_its_own_light_is_the_space_s_white() {
+        let srgb = Primaries::SRGB;
+        let d50 = Chromaticity::of_xyz([0.964_22, 1.0, 0.825_21]).expect("D50");
+        for white in [srgb.white, d50] {
+            let matrix = srgb.from_xyz_under(white).expect("a matrix");
+            for value in apply(&matrix, white.xyz()) {
+                assert!((value - 1.0).abs() < 1e-9, "{value}");
+            }
+        }
+        let back = Chromaticity::of_xyz(srgb.white.xyz()).expect("D65");
+        assert!((back.x - srgb.white.x).abs() < 1e-12 && (back.y - srgb.white.y).abs() < 1e-12);
+        for none in [[0.0; 3], [f64::NAN, 1.0, 1.0], [-1.0, 0.5, 0.2]] {
+            assert_eq!(Chromaticity::of_xyz(none), None);
+        }
     }
 }
