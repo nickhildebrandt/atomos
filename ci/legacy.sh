@@ -6783,8 +6783,9 @@ stage_measurements() {
     fi
     # The targets the measurements' feature runs (§5d rule 33): the driver's,
     # from cargo metadata (`cargo xtask suites measurements`), a line a
-    # crate -- the crate, its feature, the targets it turns on -- each run
-    # here and nowhere else (crates/atomos-ci/tests/checks.rs holds that).
+    # crate -- the crate, its feature, the targets it turns on that hold
+    # the module real_world -- each run here and nowhere else
+    # (crates/atomos-ci/tests/checks.rs holds that).
     local listing words crate directory feature name built binary what failed=0
     if ! listing="$("$ATOMOS_CI_DRIVER" suites measurements)"; then
         fail "the measurements: their targets could not be read; the driver said why above"
