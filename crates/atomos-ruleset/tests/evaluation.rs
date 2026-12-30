@@ -789,6 +789,23 @@ fn a_set_asked_again_on_one_path_answers_as_it_did() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, rules a
+/// chain's earlier rules split into many paths before they reach them --
+/// by address, by port, by a set asked and its negation -- each test after
+/// asked by every path the same, as it is found once and kept for the
+/// rest. Oracle: specification (the interpreter, packet by packet).
+#[test]
+fn a_rule_many_paths_reach_answers_each_as_it_would_alone() {
+    assert_eq!(RULES[14], "ip daddr 8.8.8.0/24 drop");
+    assert_eq!(RULES[3], "ip saddr != @s accept");
+    for (input, forward) in [
+        (&[14, 7, 1, 3, 2, 16, 25, 4][..], &[14, 16, 34, 38][..]),
+        (&[3, 14, 7, 20, 2, 13, 24, 8][..], &[7, 14, 3, 2, 17][..]),
+    ] {
+        agree(&ruleset(&[4, 1], input, forward, (false, true))).expect("agrees");
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: mutation of the oracle's input,
 /// one rule changed, removed or moved. Oracle: the comparison itself, which
 /// must tell each apart: a comparison that passed whatever it was given
