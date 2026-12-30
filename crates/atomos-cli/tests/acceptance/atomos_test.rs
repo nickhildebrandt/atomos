@@ -160,7 +160,9 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
     // And what recipes built, kept under keys of their inputs alone, nothing
     // of a machine's: the first test that builds a pool compiles OpenZFS for
-    // every other (docs/build/cache.md). The steps' results stay each test's.
+    // every other (docs/build/cache.md). The steps' results are shared only
+    // within a run, by the tests that ask for it ([`steps_of_the_run`],
+    // D-20261229-1656), never across runs: here, none.
     let recipes = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-recipes");
     for (kept, shared) in [
         ("blobs", downloads.join("blobs")),
@@ -190,6 +192,68 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
         std::fs::write(cache.join(atomos_engine::store::RECIPES_SERVED_ONLY), b"")
             .expect("the recipes served only");
     }
+}
+
+/// The steps' results of the run this test is part of, shared with the
+/// cache at `cache` -- or compared, by the nightly run that shares nothing
+/// -- where the runner that started the run names it
+/// ([`atomos_testkit::steps_of_the_run`], D-20261229-1656): a link in the
+/// cache to the run's directory, and the test's name, which the run's notes
+/// call its builds by. Outside such a run -- a person's `cargo test` --
+/// nothing, and every step runs in the test's own cache.
+///
+/// Called by the builders of the tests that share (`built`, `built_as`,
+/// `atomos test` through [`atomos_test_run`]); never by those whose builds
+/// are to run every step: the double builds, compared byte for byte
+/// (`built_alone`), and the examples' first builds (warmed's `built_once`),
+/// each of which holds its cache to [`its_steps_are_its_own`].
+pub(crate) fn steps_of_the_run(cache: &Path) {
+    let named = atomos_testkit::steps_of_the_run::of_this_run();
+    let Some(steps) = named.unwrap_or_else(|both| panic!("{}", atomos_error::said(&both))) else {
+        return;
+    };
+    std::fs::create_dir_all(cache).expect("a cache");
+    let (link, directory) = match steps {
+        atomos_testkit::steps_of_the_run::Steps::Shared(directory) => {
+            (atomos_engine::store::STEPS_SHARED, directory)
+        }
+        atomos_testkit::steps_of_the_run::Steps::Compared(directory) => {
+            (atomos_engine::store::STEPS_COMPARED, directory)
+        }
+    };
+    if std::fs::symlink_metadata(cache.join(link)).is_err() {
+        // The runner's, made by it; made here too where the runner named
+        // one it has not made yet, which it takes away all the same.
+        std::fs::create_dir_all(&directory).expect("the run's directory of steps");
+        std::os::unix::fs::symlink(&directory, cache.join(link))
+            .expect("the run's steps, linked in");
+    }
+    // The test's own thread, which the harness names for it; a thread the
+    // test started is unnamed, and its builds are then called by the
+    // cache's path.
+    if let Some(test) = std::thread::current().name().filter(|name| *name != "main") {
+        std::fs::write(cache.join(atomos_engine::store::STEPS_NOTED_AS), test)
+            .expect("the test's name, for the run's notes");
+    }
+}
+
+/// Whether the cache at `cache` is its own alone: it names no run's share
+/// of steps nor a run's comparison of them, so that every step of a build
+/// into it runs, whatever the run shares ([`steps_of_the_run`]).
+pub(crate) fn its_steps_are_its_own(cache: &Path) -> bool {
+    [
+        atomos_engine::store::STEPS_SHARED,
+        atomos_engine::store::STEPS_COMPARED,
+    ]
+    .iter()
+    .all(|link| std::fs::symlink_metadata(cache.join(link)).is_err())
+}
+
+/// Whether the cache at `cache` names the run's share of steps, which
+/// serves what another test of the run ran ([`steps_of_the_run`]); a run's
+/// comparison of them serves nothing.
+pub(crate) fn its_steps_are_shared(cache: &Path) -> bool {
+    std::fs::symlink_metadata(cache.join(atomos_engine::store::STEPS_SHARED)).is_ok()
 }
 
 /// The same, with more said on its command line and `typed` on its standard
@@ -253,6 +317,7 @@ pub(crate) fn atomos_test_run(
     clock: &str,
 ) -> (String, bool) {
     shared_with_every_test(&at.join("cache"));
+    steps_of_the_run(&at.join("cache"));
     keyed(image, arguments);
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.

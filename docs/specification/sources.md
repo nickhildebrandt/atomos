@@ -361,7 +361,7 @@ entered by the block that adds it.
 | Q-078 | - | superseded by Q-400 | REQ-BUILD-339 |
 | Q-079 | - | in force | REQ-BUILD-340 |
 | Q-080 | - | in force | REQ-BUILD-71 |
-| Q-081 | - | in force | REQ-TEST-225 |
+| Q-081 | amended 2026-12-29 (D-20261229-1656) | in force | REQ-TEST-225 |
 | Q-082 | - | in force | REQ-BUILD-62, REQ-BUILD-340, REQ-BUILD-341, REQ-CI-65, REQ-SIGN-1, REQ-SIGN-6 |
 | Q-061 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-404 | REQ-BOOT-154, REQ-STORAGE-92, REQ-STORAGE-93 |
 | Q-107 | - | in force | REQ-BUILD-342 |

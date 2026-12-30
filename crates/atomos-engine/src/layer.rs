@@ -458,6 +458,97 @@ pub(crate) fn read_from(from: impl Read, length: u64) -> Result<Record, Error> {
     Ok((gone, kept))
 }
 
+/// What two layers of one step say differently, a line each, in the order
+/// a layer says it: the packages atomos built it notes, the directories it
+/// made below a link, then each path, by what of it differs -- what is at
+/// it, its mode, its owner, its attributes, who wrote it -- or that only
+/// one of the two changed it. A layer holds no time of a file's, so what
+/// two such lines name is what the image itself would hold differently
+/// (D-20261229-1656's comparison). A layer that does not read is said as
+/// one line.
+#[must_use]
+pub fn differences(first: &[u8], second: &[u8]) -> Vec<String> {
+    let said = |bytes: &[u8]| {
+        read(Reader {
+            from: bytes,
+            left: bytes.len() as u64,
+        })
+    };
+    let (one, other) = match (said(first), said(second)) {
+        (Ok(one), Ok(other)) => (one, other),
+        (Err(error), _) => {
+            return vec![format!(
+                "the first does not read: {}",
+                atomos_error::said(&error)
+            )];
+        }
+        (_, Err(error)) => {
+            return vec![format!(
+                "the second does not read: {}",
+                atomos_error::said(&error)
+            )];
+        }
+    };
+    let mut lines = Vec::new();
+    if one.built != other.built {
+        lines.push("the packages atomos built that it notes".to_owned());
+    }
+    if one.implied != other.implied {
+        lines.push("the directories it made below a link".to_owned());
+    }
+    let paths = |said: &Said| -> BTreeMap<String, Option<Entry>> {
+        said.gone
+            .iter()
+            .map(|path| (path.clone(), None))
+            .chain(
+                said.kept
+                    .iter()
+                    .map(|(path, entry)| (path.clone(), Some(entry.clone()))),
+            )
+            .collect()
+    };
+    let (ones, others) = (paths(&one), paths(&other));
+    let every: BTreeSet<&String> = ones.keys().chain(others.keys()).collect();
+    for path in every {
+        let aspects = match (ones.get(path), others.get(path)) {
+            (Some(a), Some(b)) => {
+                let mut aspects = differing(a.as_ref(), b.as_ref());
+                if one.by_module.contains(path) != other.by_module.contains(path) {
+                    aspects.push("whether its module wrote it");
+                }
+                if one.placed.contains(path) != other.placed.contains(path) {
+                    aspects.push("whether the unit builder placed it");
+                }
+                aspects
+            }
+            (Some(_), None) => vec!["changed by the first alone"],
+            (None, _) => vec!["changed by the second alone"],
+        };
+        if !aspects.is_empty() {
+            lines.push(format!("/{path}: {}", aspects.join(", ")));
+        }
+    }
+    lines
+}
+
+/// What of one path two layers say differently: what is at it, its mode,
+/// its owner and its attributes, or that one removed it.
+fn differing(one: Option<&Entry>, other: Option<&Entry>) -> Vec<&'static str> {
+    match (one, other) {
+        (Some(a), Some(b)) => [
+            (a.content != b.content, "what is at it"),
+            (a.mode != b.mode, "its mode"),
+            (a.owner != b.owner, "its owner"),
+            (a.xattrs != b.xattrs, "its attributes"),
+        ]
+        .into_iter()
+        .filter_map(|(differs, aspect)| differs.then_some(aspect))
+        .collect(),
+        (None, None) => Vec::new(),
+        _ => vec!["removed by one alone"],
+    }
+}
+
 /// Everything a layer says, in the order it says it.
 struct Said {
     /// The packages atomos built that the step noted.

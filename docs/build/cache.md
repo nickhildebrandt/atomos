@@ -192,8 +192,12 @@ key changed -- an earlier step's result, the archive's state, the db key it
 signs with -- runs again and still takes the module from the store: what was
 compiled once for a kernel is compiled once, whoever signs it and whatever
 else changed in the image. The step's own result is kept under the db
-certificate's digest as well: never served to a build that signs with
-another key. Every build has one (Q-405).
+certificate's digest as well, and so is every result after it: a later step
+is made on a tree that holds what the first signed -- a copy of it, an index
+of the modules, an initramfs -- and the chain of keys is the plan's, which
+names no signer, so it is never served to a build that signs with another
+key (found by buildspeed-r2 for D-20261229-1656's share, and tested with two
+db keys in one cache). Every build has one (Q-405).
 
 **The base line's recipes are keyed by what their build reads, never by a
 module's epoch** ([the recipes](recipes.md#its-key)): the release, the
@@ -237,6 +241,58 @@ collection, which takes away a name a day old only under the same lock,
 never takes one somebody holds or waits for. Two builds that keep the same
 key at once each write aside and rename into place; what is found is the one
 or the other, whole, and checked against its seal.
+
+### The acceptance tests' steps
+
+Within one run of the QEMU acceptance tests, the tests that opt in share
+the results of steps with the same key (D-20261229-1656, amending
+[Q-081](../QUESTIONS.md)). The runner that starts `cargo test` -- the CI
+driver's effect stage, a lane's `vm-qemu.sh` -- makes a directory of the
+run's own, names it in `ATOMOS_TEST_STEPS_SHARED`, holds it while the run
+lasts, and takes it away as the run ends -- one a run left behind, killed
+before it could, is held by nobody, and the next run to make one takes it
+away: two runs, and two hosts, share nothing, and without the variable
+-- a person's plain `cargo test` -- nothing is shared. The harness's
+builders link it into a test's cache as `steps-shared`, with the test's
+name in `steps-noted-as`; the double builds and the examples' first builds
+never do, and hold their caches to naming no run. A build whose cache
+links a share is served a step's result from it where its own store does
+not hold one, keeps what it runs there rather than in its own store, and
+holds each step's key there -- `.making-<key>.lock`, the recipes' lock --
+from before it looks for the step's result until it holds the next step's,
+hand over hand -- or, where the result is there, only until it finds it,
+so that the tests behind the one that kept it are served side by side: a
+test that needs a key another test of the run holds waits, and finds the
+result kept, so every distinct step runs once a run,
+a package step's too, after which a build runs every later step itself
+(Q-082) and the tests behind it are served each. The run notes each step that ran (`ran/`) and each served
+from the share (`served/`), and the driver says the counts as the stage
+ends; a note that cannot be written is among the build's warnings, as a
+result that cannot be kept is, and never fails it.
+
+Once a night the run shares nothing and compares
+(`cargo xtask schedule run steps-compared`): the directory named in
+`ATOMOS_TEST_STEPS_COMPARED`, linked as `steps-compared`, serves nothing; a
+test keeps each step's result as its own, and holds it, byte for byte, to
+the first result the run kept under the same key. A layer holds no time of
+a file's, only what the image holds -- each path's content, mode, owner and
+attributes, and who wrote it -- so the comparison is of the raw layers'
+digests: the guard's whole run compared 5,225 later runs of steps, and
+the final tree's six unshared part runs 14,661 more, every one keeping
+the result its first kept ([measurement
+0541](../measurements/0541-the-acceptance-tests-image-steps-shared-within-a-run.md),
+which counts what sharing saves too). One that differs is written down in `differences/`, naming the
+step's summary and module, both tests, both digests and the paths whose
+entries differ, and fails the guard; one alike is noted in `alike/`, so
+that a later run of a step that is in neither -- a note that could not be
+written -- fails it too, as a run in which no step ran twice does. What a shared run no longer sees is a
+second run of an identical step: a result that is not repeatable, which
+the guard finds, and a step that fails only by chance on a later try,
+which is the flakes stage's. So the guard keeps each of its runs in the
+machine's history (`steps-compared.tsv`), and `cargo xtask schedule check
+steps-compared` is red where its last run ended more than 48 hours ago,
+did not find every repeated step alike, or is not there: a share that went
+unguarded is never silent.
 
 ## And the image it was packed into
 
@@ -320,7 +376,14 @@ merge does not pass, not a slowness somebody notices weeks later.
 
 ## Two stores, not one
 
-`steps/` holds what steps produced. `blobs/` holds what was downloaded --
+`steps/` holds what steps produced, and beside the steps' results what is
+kept under an outside's name rather than its content: the last checked
+answer about the archive (Q-277, Q-328), the mirror a race chose, a
+registry's token source, a package index's table, and the compressed
+blocks. A run of tests that shares its steps (D-20261229-1656) shares the
+steps' results alone, from a place of its own
+([below](#the-acceptance-tests-steps)): a test's answers stay its own,
+since a step's key does not name them. `blobs/` holds what was downloaded --
 what the registry served, a package index, a pinned file -- under the digest
 that names it, and every file of an artefact the base's store keeps, which a
 digest names in the same way ([the base's one store](#the-bases-one-store)).

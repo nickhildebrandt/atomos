@@ -38,6 +38,15 @@ pub enum Schedule {
         /// The hours between two runs.
         hours: u8,
     },
+    /// Once a day at `hour`:`minute`, and at once after a start that
+    /// missed one: a job whose hour is given, as the guard's of a night
+    /// whose machine starts it then.
+    Daily {
+        /// The hour of the day, 0 to 23.
+        hour: u8,
+        /// The minute of the hour, 0 to 59.
+        minute: u8,
+    },
     /// Once what it names has happened: a job of no times, which its
     /// event starts.
     Upon(&'static str),
@@ -54,6 +63,11 @@ impl Schedule {
                 self.calendar().unwrap_or_default(),
                 self.cron().unwrap_or_default()
             ),
+            Self::Daily { hour, minute } => format!(
+                "daily at {hour:02}:{minute:02}, and at once after a start that missed one (`OnCalendar={}`, cron `{}`)",
+                self.calendar().unwrap_or_default(),
+                self.cron().unwrap_or_default()
+            ),
             Self::Upon(event) => event.to_owned(),
         }
     }
@@ -64,6 +78,7 @@ impl Schedule {
         match self {
             Self::Continuous | Self::Upon(_) => None,
             Self::Every { hours } => Some(format!("00/{hours}:00")),
+            Self::Daily { hour, minute } => Some(format!("*-*-* {hour:02}:{minute:02}:00")),
         }
     }
 
@@ -73,6 +88,7 @@ impl Schedule {
         match self {
             Self::Continuous | Self::Upon(_) => None,
             Self::Every { hours } => Some(format!("0 */{hours} * * *")),
+            Self::Daily { hour, minute } => Some(format!("{minute} {hour} * * *")),
         }
     }
 }
@@ -91,6 +107,10 @@ pub enum Place {
     /// the owner looks after (D-20261223-0652-2), opened as an encrypted
     /// credential.
     TestLaptop,
+    /// QA's guard VM, `atomos-build22`: paid as it goes and never evicted,
+    /// where a night's guard waits for a queued landing row
+    /// (D-20261229-1656's release).
+    GuardVm,
 }
 
 impl Place {
@@ -104,6 +124,7 @@ impl Place {
             Self::TestLaptop => {
                 "the test laptop, which keeps the release key, a file the owner looks after"
             }
+            Self::GuardVm => "QA's guard VM, `atomos-build22`",
         }
     }
 }
@@ -133,6 +154,11 @@ pub enum Work {
     /// keeps in the machine's history ([`crate::budgets::record`]): what
     /// it finds said.
     Judged,
+    /// The effect stage run once sharing no image step, and every result of
+    /// a step more than one test ran held to the first kept under its key
+    /// ([`crate::steps`]): what differs said, and failed where anything does
+    /// or nothing was compared.
+    Compared,
 }
 
 /// A scheduled job of the CI.
@@ -159,7 +185,7 @@ impl Job {
     #[must_use]
     pub fn command(&self) -> String {
         match self.work {
-            Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged => {
+            Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged | Work::Compared => {
                 format!("cargo xtask schedule run {}", self.name)
             }
             Work::Stage(stage) => format!("cargo xtask ci {stage}"),
@@ -238,6 +264,24 @@ pub const BUDGETS_JUDGED: Job = Job {
     place: Place::ReleaseVm,
 };
 
+/// The nightly guard of repeatable image steps (D-20261229-1656): within a
+/// run the effect stage's tests share the results of steps with the same
+/// key, so that a shared run never runs a step twice to see whether its
+/// result is repeatable; once a night a run shares nothing and compares.
+pub const STEPS_COMPARED: Job = Job {
+    name: "steps-compared",
+    title: "Steps compared",
+    does: "the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656)",
+    work: Work::Compared,
+    // The hour the release names: build22 starts it at 23:30.
+    schedule: Schedule::Daily {
+        hour: 23,
+        minute: 30,
+    },
+    needs: "a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install",
+    place: Place::GuardVm,
+};
+
 /// The advisory snapshot (Q-625).
 pub const ADVISORY_SNAPSHOT: Job = Job {
     name: "advisory-snapshot",
@@ -312,12 +356,13 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 11] = [
+pub const JOBS: [Job; 12] = [
     FUZZING,
     MUTATION,
     COVERAGE,
     SANITIZERS,
     BUDGETS_JUDGED,
+    STEPS_COMPARED,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     TECHNOLOGY_CHOICES,
@@ -514,6 +559,10 @@ pub enum Command {
     Run(&'static Job, Given),
     /// A snapshot judged: whether it is current.
     Check(Kind),
+    /// The guard of repeatable image steps judged by the record it keeps:
+    /// whether its last run compared every repeated step alike within 48
+    /// hours.
+    CheckGuard,
     /// The advisory snapshot judged for a checkout: whether it is current
     /// and keeps the index entries of every version the checkout adopts.
     CheckAdopted(PathBuf),
@@ -583,6 +632,19 @@ pub enum Failed {
         /// How many.
         count: usize,
     },
+    /// The guard's directory of compared steps could not be made.
+    #[error("the directory the run's image steps are compared in could not be made")]
+    Uncompared(#[source] std::io::Error),
+    /// Image steps whose results are not repeatable, or none compared.
+    #[error(transparent)]
+    Unrepeatable(#[from] crate::steps::Unrepeatable),
+    /// The guard's run could not be kept in the machine's history.
+    #[error("the guard's run could not be kept in the machine's history")]
+    Unkept(#[source] crate::history::Error),
+    /// The guard is not found to have compared every repeated step alike
+    /// within 48 hours.
+    #[error(transparent)]
+    Unguarded(#[from] crate::steps::Unguarded),
     /// The upstream watch could not run.
     #[error("the upstream watch could not run")]
     Unwatched(#[source] crate::watch::Error),
@@ -764,6 +826,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         }
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
+            Work::Compared => Ok(Command::CheckGuard),
             Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch | Work::Judged => {
                 Err(Misused::NoSnapshot((*name).to_owned()))
             }
@@ -792,6 +855,10 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                program reads, and its timer runs a program built from this one's\n\
     \x20                schedule code, by the record the install laid beside it; exit 1 where\n\
     \x20                one is not\n\
+    \x20 check steps-compared\n\
+    \x20                whether the guard of repeatable image steps kept its last run in this\n\
+    \x20                machine's history less than 48 hours ago, and found every repeated\n\
+    \x20                step alike in it; exit 1 where it did not, or kept none\n\
     \x20 check advisory-snapshot <checkout>\n\
     \x20                the same, and whether it keeps the index entry of every release the\n\
     \x20                checkout's adopted code follows, each named; exit 1 where one is not,\n\
@@ -833,6 +900,11 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             kind,
             snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now()),
             &places,
+            output,
+        ),
+        Command::CheckGuard => guarded(
+            crate::steps::record_here()
+                .and_then(|record| crate::steps::checked(&record, std::time::SystemTime::now())),
             output,
         ),
         Command::CheckAdopted(checkout) => checked(
@@ -903,7 +975,100 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
             output,
         ),
+        Work::Compared => {
+            let directory =
+                crate::steps::Shared::compared(Path::new(".")).map_err(Failed::Uncompared)?;
+            for left in directory.left() {
+                output.note(left);
+            }
+            let stage = Program::new(std::env::current_exe().map_err(Failed::Program)?)
+                .args(["ci", "effect"]);
+            let record = crate::steps::record_here().map_err(Failed::Unguarded)?;
+            let tree = tree_named(
+                crate::repository::working_tree(
+                    Path::new("."),
+                    &atomos_directories::Directories::of_this_process(),
+                ),
+                output,
+            );
+            steps_compared(directory.path(), &stage, (&record, &tree), output)
+        }
     }
+}
+
+/// The guard of repeatable image steps: the effect stage, `stage`, run with
+/// its tests told to compare their steps in `directory`, the run's own;
+/// what differs said, a text each, and failed where anything does, nothing
+/// was compared, or the stage itself failed. Each run is kept in the record
+/// at `record`, a row on the tree named `tree`, whether its comparison
+/// found every later run of a step alike -- that of a stage that failed
+/// too, as far as it reached --, which `cargo xtask schedule check
+/// steps-compared` reads ([`crate::steps::checked`]).
+fn steps_compared(
+    directory: &Path,
+    stage: &Program,
+    (record, tree): (&Path, &str),
+    output: &Output,
+) -> Result<(), Failed> {
+    let started = std::time::Instant::now();
+    let ran = stage
+        .clone()
+        .env(crate::steps::COMPARED, directory)
+        .run_in_place()?;
+    let counted = crate::steps::Counted::of(directory);
+    for (_, text) in &counted.differences {
+        output.note(text.trim_end());
+    }
+    let judged = counted.judged();
+    let guard = crate::steps::Guard {
+        ended: std::time::SystemTime::now(),
+        took: started.elapsed(),
+        tree,
+        compared: judged.is_ok(),
+    };
+    let unkept = crate::steps::kept(record, &guard).err();
+    if let Some(error) = &unkept {
+        output.note(&format!(
+            "the run could not be kept in {}, so the check of the guard does not find it: {}",
+            record.display(),
+            atomos_error::said(error)
+        ));
+    }
+    // A stage that failed is said first: what it compared is a part of
+    // the run, and judges no step it did not reach.
+    if !ran.success() {
+        output.note(&counted.said());
+        return Err(Failed::Ended {
+            stage: "effect",
+            status: ran.status().to_string(),
+        });
+    }
+    output.note(&judged?);
+    unkept.map_or(Ok(()), |error| Err(Failed::Unkept(error)))
+}
+
+/// The name of the tree the guard runs on, as Git `named` it; where it
+/// could not, said, and kept [`crate::history::UNSAID`].
+fn tree_named(named: Result<String, crate::repository::Error>, output: &Output) -> String {
+    named.unwrap_or_else(|error| {
+        output.note(&format!(
+            "the tree the guard runs on could not be named, and is kept unsaid: {}",
+            atomos_error::said(&error)
+        ));
+        crate::history::UNSAID.to_owned()
+    })
+}
+
+/// What the check of the guard's record found
+/// ([`crate::steps::checked`]), said: its last run, or why the share is
+/// unguarded.
+fn guarded(
+    found: Result<crate::steps::Last, crate::steps::Unguarded>,
+    output: &Output,
+) -> Result<(), Failed> {
+    let last = found.map_err(Failed::Unguarded)?;
+    output.note(&last.said());
+    Ok(())
 }
 
 /// What the daily check of the absolute budgets' record `found`
@@ -2128,6 +2293,14 @@ mod tests {
             // So does the check of the absolute budgets' record (`cargo
             // xtask schedule run budgets-judged` on the release VM).
             "crates/atomos-ci/src/budgets",
+            // And the guard of repeatable image steps (`cargo xtask
+            // schedule run steps-compared` on QA's guard VM), whose
+            // checkout is brought to the newest `develop` before each run.
+            "crates/atomos-ci/src/steps",
+            // Its record is kept, and read by its check, through the one
+            // reader and writer of a machine's histories, as the budgets'
+            // record is.
+            "crates/atomos-ci/src/history",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",
@@ -2207,6 +2380,185 @@ mod tests {
         for (path, _) in super::CODE {
             assert!(in_this_workspace(path).is_file(), "{path}");
         }
+    }
+
+    /// Verifies: REQ-TEST-225. Technique: equivalence with the release --
+    /// the guard's job as its definition, its command line, the table and
+    /// its check say it. Oracle: D-20261229-1656's release (build22 starts
+    /// it at 23:30) and the coordinator's ruling on stepshare-review
+    /// finding 3: its check reads the record it keeps, and says the last
+    /// run it finds.
+    #[test]
+    fn the_guard_of_repeatable_steps_is_build22_s_at_23_30_and_checked_by_its_record() {
+        let job = &super::STEPS_COMPARED;
+        assert_eq!(job.command(), "cargo xtask schedule run steps-compared");
+        assert_eq!(
+            read(&["run".to_owned(), job.name.to_owned()]),
+            Ok(Command::Run(job, Given::Recorded))
+        );
+        assert_eq!(
+            read(&["check".to_owned(), job.name.to_owned()]),
+            Ok(Command::CheckGuard),
+            "the guard's record checked"
+        );
+        assert_eq!(
+            (job.place, job.schedule),
+            (
+                Place::GuardVm,
+                Schedule::Daily {
+                    hour: 23,
+                    minute: 30
+                }
+            )
+        );
+        assert_eq!(
+            job.schedule.calendar().as_deref(),
+            Some("*-*-* 23:30:00"),
+            "the hour build22 starts it, as the release names it"
+        );
+        assert_eq!(job.schedule.cron().as_deref(), Some("30 23 * * *"));
+        assert!(table().contains(
+            "| daily at 23:30, and at once after a start that missed one \
+             (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) |"
+        ));
+        assert_eq!(job.place.said(), "QA's guard VM, `atomos-build22`");
+        assert!(table().contains(
+            "| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run \
+             once on the newest `develop` sharing no image step"
+        ));
+        let (said, heard) = Output::kept(false);
+        let last = crate::steps::Last {
+            ended: 1,
+            age: std::time::Duration::from_hours(2),
+            tree: "a-tree".to_owned(),
+        };
+        assert!(super::guarded(Ok(last.clone()), &said).is_ok());
+        assert!(heard.status().contains(&last.said()), "{}", heard.status());
+        // The tree it ran on, by its name; one Git could not name kept
+        // unsaid, and said.
+        assert_eq!(super::tree_named(Ok("a-tree".to_owned()), &said), "a-tree");
+        let refused = crate::repository::Error::Refused {
+            asked: "git write-tree".to_owned(),
+            said: "not a git repository".to_owned(),
+        };
+        assert_eq!(super::tree_named(Err(refused), &said), "-");
+        assert!(
+            heard
+                .status()
+                .contains("the tree the guard runs on could not be named, and is kept unsaid: "),
+            "{}",
+            heard.status()
+        );
+    }
+
+    /// Verifies: REQ-TEST-225. Technique: decision table of the stage's end
+    /// (passed, failed) against what its comparison holds (equal results,
+    /// a difference, nothing), the stage a stand-in. Oracle:
+    /// D-20261229-1656: the nightly run shares nothing and compares; a step
+    /// whose result is not repeatable is red, said as written down; two
+    /// equal digests pass; a guard that compared nothing passes nothing;
+    /// each run is kept, and one that cannot be is red (stepshare-review
+    /// finding 3).
+    #[test]
+    fn the_guard_of_repeatable_steps_runs_the_effect_stage_comparing_and_fails_a_difference() {
+        use crate::process::Program;
+        use crate::steps::{ALIKE, DIFFERENCES, RAN, Unrepeatable};
+        let compared = |ran: &[&str], alike: &[&str], differences: &[&str]| {
+            let directory = tempfile::tempdir().expect("a directory");
+            for (folder, names) in [(RAN, ran), (ALIKE, alike), (DIFFERENCES, differences)] {
+                std::fs::create_dir_all(directory.path().join(folder)).expect("a folder");
+                for name in names {
+                    std::fs::write(directory.path().join(folder).join(name), "differs\n")
+                        .expect("noted");
+                }
+            }
+            directory
+        };
+        let output = Output::kept(false).0;
+        let history = tempfile::tempdir().expect("a history");
+        let record = history.path().join(crate::steps::RECORD);
+        let kept = || {
+            crate::history::read_file(&record)
+                .expect("read")
+                .kept
+                .iter()
+                .map(|row| (row.name.clone(), row.tree.clone(), row.result.clone()))
+                .collect::<Vec<_>>()
+        };
+        let (passes, fails) = (Program::new("/bin/true"), Program::new("/bin/false"));
+        let equal = compared(&["aa.1", "aa.2"], &["aa.2"], &[]);
+        assert!(super::steps_compared(equal.path(), &passes, (&record, "a-tree"), &output).is_ok());
+        assert!(matches!(
+            super::steps_compared(equal.path(), &fails, (&record, "a-tree"), &output),
+            Err(super::Failed::Ended {
+                stage: "effect",
+                ..
+            })
+        ));
+        let differing = compared(&["aa.1", "aa.2"], &[], &["aa.2"]);
+        assert!(matches!(
+            super::steps_compared(differing.path(), &passes, (&record, "a-tree"), &output),
+            Err(super::Failed::Unrepeatable(Unrepeatable::Differ {
+                count: 1
+            }))
+        ));
+        assert!(
+            matches!(
+                super::steps_compared(differing.path(), &fails, (&record, "a-tree"), &output),
+                Err(super::Failed::Ended {
+                    stage: "effect",
+                    ..
+                })
+            ),
+            "the stage's failure said first"
+        );
+        let nothing = compared(&[], &[], &[]);
+        assert!(matches!(
+            super::steps_compared(nothing.path(), &passes, (&record, "a-tree"), &output),
+            Err(super::Failed::Unrepeatable(Unrepeatable::Nothing))
+        ));
+        // Each run kept, whether its comparison found every repeated step
+        // alike -- that of a stage that failed too -- and the check reads
+        // the last.
+        let (alike, not) = (crate::steps::COMPARED_ALIKE, crate::steps::UNCOMPARED);
+        let row = |result: &str| {
+            (
+                "steps-compared".to_owned(),
+                "a-tree".to_owned(),
+                result.to_owned(),
+            )
+        };
+        assert_eq!(
+            kept(),
+            [row(alike), row(alike), row(not), row(not), row(not)]
+        );
+        assert!(matches!(
+            super::guarded(
+                crate::steps::checked(&record, std::time::SystemTime::now()),
+                &output
+            ),
+            Err(super::Failed::Unguarded(
+                crate::steps::Unguarded::Uncompared { .. }
+            ))
+        ));
+        // A run that cannot be kept is said, and fails a guard that passed.
+        let unkeepable = history
+            .path()
+            .join("no-such-directory")
+            .join("x")
+            .join(crate::steps::RECORD);
+        std::fs::write(history.path().join("no-such-directory"), "a file").expect("written");
+        assert!(matches!(
+            super::steps_compared(equal.path(), &passes, (&unkeepable, "a-tree"), &output),
+            Err(super::Failed::Unkept(_))
+        ));
+        assert!(
+            matches!(
+                super::steps_compared(equal.path(), &fails, (&unkeepable, "a-tree"), &output),
+                Err(super::Failed::Ended { .. })
+            ),
+            "the stage's failure said first"
+        );
     }
 
     /// Verifies: REQ-DEP-269, REQ-DEP-274. Technique: scenario -- the

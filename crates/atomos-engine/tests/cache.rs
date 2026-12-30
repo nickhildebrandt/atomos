@@ -81,8 +81,8 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
     assert!(cache.holds(&key()));
@@ -106,8 +106,8 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("nowhere to keep it");
     assert!(!cache.holds(&key()));
@@ -132,8 +132,8 @@ fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -165,8 +165,8 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -192,8 +192,8 @@ fn what_one_build_kept_another_build_finds() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -212,8 +212,8 @@ fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
         .keep(
             &crate_key(b"one"),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
     assert!(!restored(&cache, &crate_key(b"two"), &mut Rootfs::new()));
@@ -246,8 +246,8 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -278,8 +278,8 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -477,8 +477,8 @@ fn steps_and_blobs_do_not_share_a_key_space() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -504,16 +504,16 @@ fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
         .keep(
             &one,
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
     cache
         .keep(
             &other,
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -609,8 +609,8 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
     let bytes = b"a layer of a container image".to_vec();
@@ -849,8 +849,8 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
         .keep(
             &plan.steps[0].key,
             &kept,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -888,8 +888,8 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
         .keep(
             &key(),
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -1075,7 +1075,12 @@ fn what_a_step_used_when_it_ran_is_used_again_whenever_its_result_is_served() {
     .collect();
     let first = cache_at(&workspace);
     first
-        .keep(&key(), &image, (&changed, &changed), &used)
+        .keep(
+            &key(),
+            &image,
+            ((&changed, &changed), &used),
+            ("a step", "a module"),
+        )
         .expect("kept");
     let kept = first.used();
     assert_eq!(kept.len(), 2, "the result and its references: {kept:?}");
@@ -1099,8 +1104,8 @@ fn what_a_step_used_when_it_ran_is_used_again_whenever_its_result_is_served() {
         .keep(
             &other,
             &image,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
     assert_eq!(third.used().len(), 1, "the result alone");
@@ -1157,8 +1162,8 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
             .keep(
                 key,
                 &image,
-                (&changed, &changed),
-                &std::collections::BTreeSet::new(),
+                ((&changed, &changed), &std::collections::BTreeSet::new()),
+                ("a step", "a module"),
             )
             .expect("kept");
     };

@@ -1558,3 +1558,112 @@ fn the_budgets_judged_job_finds_each_budget_in_the_record_the_step_keeps() {
         assert!(said.all.contains(line), "{line}: {}", said.all);
     }
 }
+
+/// Verifies: REQ-TEST-225. Technique: equivalence partitions -- the guard
+/// of repeatable steps over a stage that passes comparing nothing and over
+/// one that fails, and the effect stage run alone. Oracle:
+/// D-20261229-1656: the guard runs the effect stage here with its tests
+/// told to compare, and a run that compared nothing judges nothing, a
+/// stage that failed is said as such; each run is kept in the machine's
+/// history, and its check is red where the guard kept none or its last
+/// compared nothing (the coordinator's ruling on stepshare-review finding
+/// 3); the stage alone shares in a directory of its own; each directory
+/// goes with its run, and one a killed run left behind with the next
+/// (finding 4).
+#[test]
+fn the_guard_of_repeatable_steps_runs_the_effect_stage_here_and_judges_nothing_it_did_not_compare()
+{
+    let home = Home::new();
+    let repository = home.repository();
+    let target = home.path("target");
+    let history = home.path("history");
+    let environment = [
+        ("FIXTURE_IN", repository.to_str().expect("a UTF-8 path")),
+        ("CARGO_TARGET_DIR", target.to_str().expect("a UTF-8 path")),
+        ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
+        ("ATOMOS_CI_CORES", "4"),
+    ];
+    // Before the guard ever ran, its check finds no run: red.
+    let said = home.run(&["schedule", "check", "steps-compared"], &environment, &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all
+            .contains("holds no run of the guard of repeatable image steps"),
+        "{}",
+        said.all
+    );
+    let said = home.run(&["schedule", "run", "steps-compared"], &environment, &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains("== effect") && said.all.contains("the run compared nothing"),
+        "{}",
+        said.all
+    );
+    // A comparison a killed guard left behind goes with the next.
+    let place = repository.join(atomos_ci::steps::PLACE);
+    std::fs::create_dir_all(place.join("compared-killed").join("ran")).expect("left behind");
+    let said = home.run(
+        &["schedule", "run", "steps-compared"],
+        &[
+            environment[0],
+            environment[1],
+            environment[2],
+            environment[3],
+            ("FIXTURE_FAIL", "1"),
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains("cargo xtask ci effect ended with status")
+            && said.all.contains(
+                "compared-killed, which a run left behind as it ended without taking it away \
+                 (D-20261229-1656), taken away"
+            ),
+        "{}",
+        said.all
+    );
+    // Each run kept in the machine's history; the last compared nothing,
+    // so the check of the guard is red.
+    let record = std::fs::read_to_string(history.join(atomos_ci::steps::RECORD)).expect("kept");
+    assert_eq!(
+        record
+            .lines()
+            .filter(|line| line.ends_with("\tuncompared\tsteps-compared\t-\t-\t-\t-"))
+            .count(),
+        2,
+        "{record}"
+    );
+    let said = home.run(&["schedule", "check", "steps-compared"], &environment, &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all
+            .contains("did not find every repeated step alike in its last run"),
+        "{}",
+        said.all
+    );
+    // The effect stage alone shares its steps in a directory of its own,
+    // said as its job ends and taken away -- and one a killed run left
+    // behind, which nobody holds, with it.
+    std::fs::create_dir_all(place.join("run-killed").join("ran")).expect("left behind");
+    let said = home.run(&["ci", "effect"], &environment, &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "the run's image steps (D-20261229-1656): 0 ran, 0 distinct, 0 run more than once; \
+             0 served from the run's share"
+        ),
+        "{}",
+        said.all
+    );
+    assert!(
+        said.all.contains("run-killed, which a run left behind as it ended without taking it away (D-20261229-1656), taken away"),
+        "{}",
+        said.all
+    );
+    assert_eq!(
+        std::fs::read_dir(&place).map(Iterator::count).ok(),
+        Some(0),
+        "each run's directory taken away, and nothing of the hold on the place left"
+    );
+}

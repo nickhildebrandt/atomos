@@ -11,7 +11,7 @@ use atomos_testkit::qemu::Firmware;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use super::atomos_test::shared_with_every_test;
+use super::atomos_test::{its_steps_are_shared, shared_with_every_test, steps_of_the_run};
 use super::record::{
     every_file_is_the_one_the_record_names, the_build_said_what_it_built,
     the_record_is_of_this_build, the_sbom_is_the_records,
@@ -315,6 +315,12 @@ pub(crate) fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     built(at, configuration, true, None)
 }
 
+/// [`build_from`] into a cache of its own alone, where the run shares its
+/// steps all the same: every step runs ([`built_alone`]).
+pub(crate) fn build_alone(at: &Path, configuration: &str) -> Vec<u8> {
+    built_alone(at, configuration, true)
+}
+
 /// A wire between two machines, as QEMU is told of one end: a Unix socket in
 /// `at`, which the machine that starts first listens on and the other
 /// connects to. A file in the test's own directory, where a port on the
@@ -356,6 +362,20 @@ pub(crate) fn built(
     built_answering(at, configuration, (test, settings), &[])
 }
 
+/// [`built`] into a cache of its own alone, and `test` as [`built`] says:
+/// never the run's share of steps, which the tests of the run share
+/// otherwise ([`steps_of_the_run`]) -- every step of it runs, as a build
+/// that is to be compared with another, or that holds its first build to
+/// have run its steps, needs (D-20261229-1656).
+pub(crate) fn built_alone(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
+    built_by(
+        atomos_build(at, configuration, None),
+        (at, configuration),
+        test,
+        passphrase_typed(configuration, &[]),
+    )
+}
+
 /// [`built`], from the record `record` of an earlier build
 /// (`--from-record`, Q-328): its inputs and no others.
 pub(crate) fn built_from_record(at: &Path, configuration: &str, record: &Path) -> Vec<u8> {
@@ -376,6 +396,7 @@ pub(crate) fn built_answering(
     (test, settings): (bool, Option<&Path>),
     typed: &[&str],
 ) -> Vec<u8> {
+    steps_of_the_run(&at.join("cache"));
     built_by(
         atomos_build(at, configuration, settings),
         (at, configuration),
@@ -401,6 +422,7 @@ pub(crate) fn built_for(at: &Path, configuration: &str, settings: &str) -> Vec<u
 /// however close both are and whether or not the archive moved between
 /// them (Q-325 as amended 2026-12-23: equal inputs are one version).
 pub(crate) fn built_as(at: &Path, configuration: &str, test: bool, version: &str) -> Vec<u8> {
+    steps_of_the_run(&at.join("cache"));
     let build = atomos_build(at, configuration, None).env("ATOMOS_BUILD_VERSION", version);
     built_by(
         build,
@@ -496,7 +518,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
-    the_record_is_of_this_build(&record, &said);
+    the_record_is_of_this_build(&record, &said, its_steps_are_shared(&at.join("cache")));
     super::concordance::joined_to_its_run(at, &at.join("keys"), &record);
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
@@ -1426,7 +1448,10 @@ fn laid_around(
 ///
 /// Into a cache of its own, so every step runs and the root is laid again:
 /// a build from nothing but its downloads, rather than from whatever the
-/// last one left behind. The downloads are shared across runs and tests,
+/// last one left behind -- but for the steps another test of the same run
+/// ran, where the builder that calls this shares the run's steps
+/// ([`steps_of_the_run`], D-20261229-1656): each still runs once a run,
+/// and none is ever served from an earlier run. The downloads are shared across runs and tests,
 /// under `target/` -- Debian's packages (Q-081), linked into that cache.
 /// Nothing in it can be stale -- a package is checked against the signed
 /// index -- and fetching them is proved by the network tests of the package

@@ -1290,6 +1290,201 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     assert_eq!(said(), Vec::<String>::new(), "nothing ran again");
 }
 
+/// A module that signs a kernel module with the build's db key and lays it
+/// into the image, as OpenZFS's does.
+struct Signing;
+
+impl atomos_modulekit::module::Module for Signing {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("signing")
+    }
+    fn signs_kernel_modules(&self) -> bool {
+        true
+    }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Signing {
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                atomos_modulekit::module::ModuleId::new("signing"),
+                "Sign a kernel module",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::path("/usr/lib/signed.ko"))
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
+        ])
+    }
+
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        let facility = build.sandbox.facility().expect("a facility");
+        let signed = facility.sign_module(b"\x7fELF").expect("signed");
+        build
+            .image
+            .write("/usr/lib/signed.ko", &signed, 0o644)
+            .expect("laid");
+        Ok(())
+    }
+}
+
+/// A module whose step, after [`Signing`]'s, makes something of what it
+/// signed -- a copy here; an initramfs or an index of the modules in an
+/// image.
+struct Copying;
+
+impl atomos_modulekit::module::Module for Copying {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("copying")
+    }
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        const SIGNING: &[atomos_modulekit::module::ModuleId] =
+            &[atomos_modulekit::module::ModuleId::new("signing")];
+        SIGNING
+    }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Copying {
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                atomos_modulekit::module::ModuleId::new("copying"),
+                "Copy the signed module",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads(atomos_modulekit::effects::Place::path("/usr/lib/signed.ko"))
+            .writes(atomos_modulekit::effects::Place::path("/etc/copied.ko")),
+        ])
+    }
+
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        let signed = build
+            .image
+            .read("/usr/lib/signed.ko")
+            .expect("signed before")
+            .to_vec();
+        build
+            .image
+            .write("/etc/copied.ko", &signed, 0o644)
+            .expect("copied");
+        Ok(())
+    }
+}
+
+/// Verifies: REQ-TEST-225. Technique: scenario -- one plan, whose step
+/// that signs installs packages, built in one cache with one db key, then
+/// another, then the first again. Oracle:
+/// docs/build/cache.md: a result signed with one key is never served to a
+/// build with another -- nor any result made after it, on a tree holding
+/// what it signed (buildspeed-r2's key gap, D-20261229-1656): the copy each
+/// image carries is of the module it signed itself.
+#[test]
+fn every_step_after_the_first_that_signs_is_kept_apart_by_the_key_that_signed() {
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Bench {
+        directory,
+        catalogue,
+        ..
+    } = bench();
+    let registry = atomos_modulekit::registry::Registry::new(
+        vec![Box::new(Signing), Box::new(Copying)],
+        // The step that signs installs packages, as the one that builds
+        // OpenZFS does: one that runs makes every later step run, so the
+        // gap is the build with the first key again, served its signed
+        // step and then a later one the other key's build kept.
+        |module| {
+            atomos_modulekit::registry::Derived::new(
+                [1; 32],
+                module == atomos_modulekit::module::ModuleId::new("signing"),
+            )
+        },
+    )
+    .expect("registers");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let plan =
+        atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
+            .expect("a plan");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let universe = Universe::of(&catalogue);
+    let built = |signer: &atomos_engine::secure_boot::Signer| {
+        let recipes = Recipes::new(&cache, signer, (&fetched, &fetched));
+        let mut image = Rootfs::new();
+        let report = atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut image,
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (
+                &Asked,
+                Some(&atomos_engine::run::Supplies {
+                    catalogue: &catalogue,
+                    universe: &universe,
+                    fetch: &fetched,
+                    epoch: Some(1_796_256_000),
+                    admitted: None,
+                    recipes: Some(&recipes),
+                    downloads: None,
+                    usage: cache.usage(),
+                }),
+            ),
+            (
+                &cache,
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
+            &atomos_engine::progress::Silent,
+        )
+        .expect("built");
+        let signed = image.read("/usr/lib/signed.ko").expect("signed").to_vec();
+        let copied = image.read("/etc/copied.ko").expect("copied").to_vec();
+        (report.reused.len(), signed, copied)
+    };
+    let keyed = || {
+        let (key, certificate) = db_key();
+        atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer")
+    };
+    let (one, other) = (keyed(), keyed());
+    let (served, signed, copied) = built(&one);
+    assert_eq!((served, &copied), (0, &signed), "built, its own copy");
+    let (served, signed_otherwise, copied) = built(&other);
+    assert_ne!(signed_otherwise, signed, "another key, another signature");
+    assert_eq!(
+        (served, &copied),
+        (0, &signed_otherwise),
+        "every step after the one that signs built again: the copy of its own module"
+    );
+    let (served, signed_again, copied) = built(&one);
+    assert_eq!((served, &signed_again, &copied), (2, &signed, &signed));
+}
+
 #[test]
 fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
     // The step that built from source is served from the cache and runs no
