@@ -227,6 +227,7 @@ members = [
     "crates/atomos-frametrace",
     "crates/atomos-synthetic",
     "crates/atomos-matching",
+    "crates/atomos-find",
     "crates/atomos-terminal-text",
     "crates/atomos-terminal-input",
     "crates/atomos-search",
@@ -521,6 +522,16 @@ quote = "1.0.47"
 # form (atomos-conformance, decision 0200), in place of Python's and grep's expressions, the same
 # expressions under the same engine's guarantee of linear time.
 regex = "1.13.2"
+# The one search over chunked text (decision 0453, atomos-find): the lazy
+# DFA alone, fed a chunk at a time, with the Unicode tables its classes and
+# case folding need; no meta engine, no literal prefilter of its own asking
+# (regex, beneath tss-esapi, still asks them of the release's one build of it
+# until M3.309).
+regex-automata = { version = "0.4.19", default-features = false, features = ["hybrid", "perf-inline", "std", "syntax", "unicode"] }
+# The expressions' grammar, read by atomos-find before the lazy DFA is
+# built: a refusal's place in the pattern, its smart case from the letters
+# written, its word boundaries (decision 0453).
+regex-syntax = { version = "0.8.12", default-features = false, features = ["std", "unicode"] }
 # rustix is no member's dependency (decision 0125): Wayland and tempfile
 # pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
@@ -1073,6 +1084,18 @@ opt-level = 3
 # processor time on a loaded build machine against the budget's 10.9
 # (2026-12-28).
 [profile.dev.package.atomos-intrusion-detection]
+opt-level = 3
+
+# The one search over chunked text, held by its budget to the first match
+# over a million lines within 50 ms of processor time (decision 0453,
+# atomos-find's test budgets): measured as a release builds it, its loop
+# over each chunk's bytes optimised as the lazy DFA's own is, and memchr,
+# which reads to the next place its literal's rarest character stands --
+# unoptimised its vectorised scans ran at a sixth of their speed.
+[profile.dev.package.atomos-find]
+opt-level = 3
+
+[profile.dev.package.memchr]
 opt-level = 3
 
 [profile.dev.package.atomos-budget]

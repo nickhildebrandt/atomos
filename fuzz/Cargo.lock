@@ -1085,6 +1085,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-find"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-firewall"
 version = "0.1.0"
 dependencies = [
@@ -1241,6 +1251,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-find",
  "atomos-firewall",
  "atomos-firewall-interface",
  "atomos-font",

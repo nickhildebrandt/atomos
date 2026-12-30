@@ -310,6 +310,9 @@ atomos-matching = { path = "../crates/atomos-matching" }
 # A terminal's input, read whole and in pieces by its one reader
 # (`drive_terminal_input`, roadmap M3.364).
 atomos-terminal-input = { path = "../crates/atomos-terminal-input" }
+# Find in a text held in chunks, which searches any query typed over
+# any bytes cut into any chunks (`find_in_chunks`, decision 0453).
+atomos-find = { path = "../crates/atomos-find" }
 # Another's text as a terminal is shown it: its pieces, its escaped and
 # quoted forms and its width (`escape_terminal_text`, archreview R26-9).
 atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
@@ -3652,3 +3655,7 @@ path = "targets/judge_parts_evidence.rs"
 [[bin]]
 name = "read_firewall_requests"
 path = "targets/read_firewall_requests.rs"
+
+[[bin]]
+name = "find_in_chunks"
+path = "targets/find_in_chunks.rs"

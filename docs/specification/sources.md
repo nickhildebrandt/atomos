@@ -290,6 +290,7 @@ entered by the block that adds it.
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
+| [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md) | - | in force | R23.19 |
 
 ## Settled questions
 
@@ -2536,6 +2537,7 @@ entered by the block that adds it.
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.4, R23.18 |
 | M8.65 | - | in force | REQ-DOCS-276, REQ-INSTALL-176 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
+| M22.770 | - | in force | R23.19 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 
 ## Paragraphs of CONTRIBUTING
