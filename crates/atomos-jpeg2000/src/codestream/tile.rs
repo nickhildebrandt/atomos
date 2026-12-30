@@ -11,25 +11,24 @@
 //! components and resolutions (B.5) and the precincts of each resolution
 //! (B.6).
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use super::header::{
     ComponentInfo, Header, ProgressionChange, ProgressionOrder, coc_marker, cod_marker, markers,
-    poc_marker, qcc_marker, qcd_marker, rgn_marker, scaled, skip_marker_segment,
+    poc_marker, qcc_marker, qcd_marker, rgn_marker, scaled, segment, skip_marker_segment,
 };
 use super::rectangle::Rectangle;
 use super::structure::SubBandType;
 use crate::Error;
-use crate::held::Held;
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 
 /// The tiles that tile-parts name, and where each is among them.
 #[derive(Debug)]
 pub(crate) struct Tiles<'a> {
-    tiles: Held<Tile<'a>>,
+    tiles: HeldVec<Tile<'a>>,
     /// For each tile index a tile-part can name, its place in `tiles`, or
     /// `u32::MAX` where no tile-part named it.
-    places: Held<u32>,
+    places: HeldVec<u32>,
 }
 
 impl<'a> Tiles<'a> {
@@ -41,8 +40,15 @@ impl<'a> Tiles<'a> {
 }
 
 /// Reads every tile-part after the main header, up to EOC or the end.
+/// Where the data end inside a tile-part's header, the tile-parts before
+/// stand; the decode then finds packets it was promised unread.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] where the data end before the first tile-part's
+/// data; the error of a tile-part that says what cannot be.
 pub(crate) fn read_tiles<'a>(
-    reader: &mut BitReader<'a>,
+    reader: &mut CodestreamReader<'a>,
     header: &'a Header,
     budget: &Budget,
 ) -> Result<Tiles<'a>, Error> {
@@ -50,12 +56,16 @@ pub(crate) fn read_tiles<'a>(
     // At most 65,535 (`MAX_TILES`), as the SIZ marker was read.
     let nameable = usize::try_from(count).unwrap_or(0);
     let mut tiles = Tiles {
-        tiles: Held::new(budget),
-        places: Held::filled(budget, nameable, u32::MAX)?,
+        tiles: HeldVec::new(budget),
+        places: HeldVec::filled(budget, nameable, u32::MAX)?,
     };
     let mut tile_part_index = 0;
     loop {
-        read_tile_part(reader, header, &mut tiles, tile_part_index, budget)?;
+        match read_tile_part(reader, header, &mut tiles, tile_part_index, budget) {
+            Ok(()) => {}
+            Err(Error::Truncated(_)) if tile_part_index > 0 => break,
+            Err(error) => return Err(error),
+        }
         tile_part_index += 1;
         if reader.peek_marker() != Some(markers::SOT) {
             break;
@@ -67,12 +77,12 @@ pub(crate) fn read_tiles<'a>(
 /// A tile: its tile-parts and the parameters its tile-part headers set.
 #[derive(Debug)]
 pub(crate) struct Tile<'a> {
-    pub(crate) parts: Held<TilePart<'a>>,
-    pub(crate) components: Held<ComponentInfo>,
+    pub(crate) parts: HeldVec<TilePart<'a>>,
+    pub(crate) components: HeldVec<ComponentInfo>,
     pub(crate) rectangle: Rectangle,
     pub(crate) progression_order: ProgressionOrder,
-    pub(crate) progression_changes: Held<ProgressionChange>,
-    pub(crate) layers: u8,
+    pub(crate) progression_changes: HeldVec<ProgressionChange>,
+    pub(crate) layers: u16,
     pub(crate) component_transform: bool,
 }
 
@@ -118,14 +128,14 @@ impl Tile<'_> {
                 size.reference_grid_height,
             ),
         );
-        let mut components = Held::new(budget);
-        components.extend_from_slice(budget, &header.components)?;
+        let mut components = HeldVec::new(budget);
+        components.extend_from_slice(&header.components)?;
         Ok(Tile {
-            parts: Held::new(budget),
+            parts: HeldVec::new(budget),
             components,
             rectangle,
             progression_order: header.coding_style.progression_order,
-            progression_changes: Held::new(budget),
+            progression_changes: HeldVec::new(budget),
             layers: header.coding_style.layers,
             component_transform: header.coding_style.component_transform,
         })
@@ -145,7 +155,7 @@ impl Tile<'_> {
 pub(crate) struct TilePart<'a> {
     /// The packet headers kept apart, in order; none where they are in
     /// the body.
-    pub(crate) headers: Held<&'a [u8]>,
+    pub(crate) headers: HeldVec<&'a [u8]>,
     pub(crate) body: &'a [u8],
 }
 
@@ -376,7 +386,7 @@ fn precinct_count(start: u32, end: u32, exponent: u8) -> u32 {
 
 /// Reads a tile-part: SOT, its header's markers, SOD and its bytes.
 fn read_tile_part<'a>(
-    reader: &mut BitReader<'a>,
+    reader: &mut CodestreamReader<'a>,
     header: &'a Header,
     tiles: &mut Tiles<'a>,
     tile_part_index: usize,
@@ -385,6 +395,7 @@ fn read_tile_part<'a>(
     budget.spend(1)?;
     // The main header and each tile-part before stop at an SOT.
     reader.read_marker()?;
+    reader.segment_fits("inside an SOT marker segment")?;
     let (tile_index, length) = sot_marker(reader).ok_or(Error::BrokenMarker("SOT"))?;
     let place = tiles
         .places
@@ -394,16 +405,17 @@ fn read_tile_part<'a>(
     if *place == u32::MAX {
         *place = u32::try_from(tiles.tiles.len()).map_err(|_| Error::TileIndexBeyond)?;
         let tile = Tile::new(u32::from(tile_index), header, budget)?;
-        tiles.tiles.push(budget, tile)?;
+        tiles.tiles.push(tile)?;
     }
     let tile = tiles
         .tiles
         .get_mut(usize::try_from(*place).unwrap_or(usize::MAX))
         .ok_or(Error::TileIndexBeyond)?;
 
-    // Psot counts the twelve bytes of SOT; 0 means up to the end.
+    // Psot counts the twelve bytes of SOT; 0 means up to the end of the
+    // data, which therefore end the header before its SOD as a cut.
     let data_length = if length == 0 {
-        reader.tail().map_or(0, <[u8]>::len)
+        usize::MAX
     } else {
         usize::try_from(length)
             .ok()
@@ -411,15 +423,22 @@ fn read_tile_part<'a>(
             .ok_or(Error::BrokenMarker("SOT"))?
     };
     let start = reader.offset();
-    let mut ppt_headers: Held<(u8, &[u8])> = Held::new(budget);
+    let mut ppt_headers: HeldVec<(u8, &[u8])> = HeldVec::new(budget);
 
     loop {
         // A tile-part may end without SOD; it then adds no data.
         if reader.offset() - start >= data_length {
             return Ok(());
         }
-        let Some(marker) = reader.peek_marker() else {
-            return Ok(());
+        if reader.at_end() {
+            return Err(Error::Truncated("inside a tile-part header"));
+        }
+        // Bytes that are no marker end the header: the tile-part adds no
+        // data.
+        let marker = match reader.next_marker() {
+            Ok(marker) => marker,
+            Err(Error::NoMarker) => return Ok(()),
+            Err(error) => return Err(error),
         };
         if marker == markers::EOC {
             break;
@@ -436,15 +455,12 @@ fn read_tile_part<'a>(
         return Ok(());
     };
     ppt_headers.sort_by_key(|(index, _)| *index);
-    let mut headers = Held::new(budget);
+    let mut headers = HeldVec::new(budget);
     for (_, data) in ppt_headers.iter() {
-        headers.push(budget, *data)?;
+        headers.push(*data)?;
     }
     if let Some(range) = header.ppm_packets.get(tile_part_index) {
-        headers.push(
-            budget,
-            header.ppm_data.get(range.clone()).unwrap_or_default(),
-        )?;
+        headers.push(header.ppm_data.get(range.clone()).unwrap_or_default())?;
     }
     // A Psot past the end takes what is there.
     let body = if let Some(body) = reader.read_bytes(remaining) {
@@ -454,7 +470,7 @@ fn read_tile_part<'a>(
         reader.jump_to_end();
         body
     };
-    tile.parts.push(budget, TilePart { headers, body })?;
+    tile.parts.push(TilePart { headers, body })?;
     Ok(())
 }
 
@@ -466,16 +482,19 @@ fn read_tile_part<'a>(
 /// as 65,535 components.
 fn tile_part_marker<'a>(
     marker: u8,
-    reader: &mut BitReader<'a>,
+    reader: &mut CodestreamReader<'a>,
     header: &Header,
     tile: &mut Tile<'a>,
-    ppt_headers: &mut Held<(u8, &'a [u8])>,
+    ppt_headers: &mut HeldVec<(u8, &'a [u8])>,
     budget: &Budget,
 ) -> Result<(), Error> {
     // SIZ counts its components in a u16 (T.800 A.5.1).
     let csiz = u16::try_from(tile.components.len()).unwrap_or(u16::MAX);
     let every_component = matches!(marker, markers::COD | markers::QCD);
     budget.spend(1 + if every_component { u64::from(csiz) } else { 0 })?;
+    if let Some(segment) = segment(marker) {
+        reader.segment_fits(segment)?;
+    }
     match marker {
         markers::COD => {
             let cod = cod_marker(reader).ok_or(Error::BrokenMarker("COD"))?;
@@ -513,7 +532,7 @@ fn tile_part_marker<'a>(
                 return Err(Error::PpmBesidePpt);
             }
             let ppt = ppt_marker(reader).ok_or(Error::BrokenMarker("PPT"))?;
-            ppt_headers.push(budget, ppt)?;
+            ppt_headers.push(ppt)?;
         }
         markers::RGN => {
             let (index, shift) = rgn_marker(reader, csiz).ok_or(Error::BrokenMarker("RGN"))?;
@@ -522,7 +541,7 @@ fn tile_part_marker<'a>(
                 .ok_or(Error::ComponentInvalid)?
                 .roi_shift = shift;
         }
-        markers::POC => poc_marker(reader, csiz, &mut tile.progression_changes, budget)?,
+        markers::POC => poc_marker(reader, csiz, &mut tile.progression_changes)?,
         markers::PLT => skip_marker_segment(reader).ok_or(Error::BrokenMarker("PLT"))?,
         markers::COM => skip_marker_segment(reader).ok_or(Error::BrokenMarker("COM"))?,
         // The reserved markers of T.800 A.1.4 carry no segment.
@@ -533,14 +552,14 @@ fn tile_part_marker<'a>(
 }
 
 /// Reads a PPT marker segment (T.800 A.7.5): its Zppt and its bytes.
-fn ppt_marker<'a>(reader: &mut BitReader<'a>) -> Option<(u8, &'a [u8])> {
+fn ppt_marker<'a>(reader: &mut CodestreamReader<'a>) -> Option<(u8, &'a [u8])> {
     let length = reader.read_u16()?.checked_sub(3)?;
     let index = reader.read_byte()?;
     Some((index, reader.read_bytes(usize::from(length))?))
 }
 
 /// Reads an SOT marker segment (T.800 A.4.2): Isot and Psot.
-fn sot_marker(reader: &mut BitReader<'_>) -> Option<(u16, u32)> {
+fn sot_marker(reader: &mut CodestreamReader<'_>) -> Option<(u16, u32)> {
     reader.read_u16()?;
     let tile_index = reader.read_u16()?;
     let length = reader.read_u32()?;
@@ -556,7 +575,7 @@ mod tests {
     use super::{ComponentTile, Tile};
     use crate::Settings;
     use crate::codestream::header::read_header;
-    use crate::reader::BitReader;
+    use crate::reader::CodestreamReader;
 
     /// A main header after SOC: SIZ of T.800 B.4's example, an image of
     /// 1432 by 954 with its area at (152, 234) and tiles of 396 by 297,
@@ -581,8 +600,12 @@ mod tests {
     fn the_tiles_of_t800_b4_have_the_rectangles_the_standard_gives() {
         let budget = Budget::new(Limits::UNLIMITED);
         let bytes = example_header();
-        let header = read_header(&mut BitReader::new(&bytes), &Settings::default(), &budget)
-            .expect("the header reads");
+        let header = read_header(
+            &mut CodestreamReader::new(&bytes),
+            &Settings::default(),
+            &budget,
+        )
+        .expect("the header reads");
         assert_eq!(header.size.image_width(), 1280);
         assert_eq!(header.size.image_height(), 720);
         assert_eq!(header.size.x_tile_count(), 4);

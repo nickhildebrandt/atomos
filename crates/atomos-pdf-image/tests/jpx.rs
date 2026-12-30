@@ -210,7 +210,7 @@ fn indexed_samples_are_the_indices_at_their_own_values() {
         indexed(4, 4),
         None,
     );
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageMalformed]);
     assert!(decoded.into_image().is_err());
 }
 
@@ -425,15 +425,15 @@ fn a_decode_spends_its_fuel_and_stops_at_a_stale_request() {
 }
 
 /// Verifies: REQ-PDF-19, REQ-PDF-25. Technique: fault-injection. Oracle: specification.
-/// Data that is no JPEG 2000 image, and a codestream cut inside its
-/// header, give no image, said as a broken filter.
+/// Data that is no JPEG 2000 image give no image, said as malformed
+/// data; a codestream cut inside its header gives none, said truncated.
 #[test]
 fn data_that_is_no_image_gives_none() {
     let cut = fixture("jpx/rgb.j2k")[..20].to_vec();
-    for (data, components) in [
-        (b"no image".to_vec(), None),
-        (b"no image".to_vec(), Some(3)),
-        (cut, Some(3)),
+    for (data, components, code) in [
+        (b"no image".to_vec(), None, Code::ImageMalformed),
+        (b"no image".to_vec(), Some(3), Code::ImageMalformed),
+        (cut, Some(3), Code::ImageTruncated),
     ] {
         let (decoded, codes) = decode_inline(
             &context(),
@@ -442,9 +442,45 @@ fn data_that_is_no_image_gives_none() {
             jpx_image(32, 24, components),
             None,
         );
-        assert_eq!(codes, [Code::FilterBroken], "{components:?}");
+        assert_eq!(codes, [code], "{components:?}");
         assert!(decoded.into_image().is_err());
     }
+}
+
+/// Verifies: REQ-PDF-19, REQ-PDF-25. Technique: fault-injection (a
+/// codestream cut halfway into its tile-part's data). Oracle:
+/// specification. Whole, the image is complete and nothing is said; cut,
+/// it decodes at its size from the packets that stand, is incomplete and
+/// said so, once.
+#[test]
+fn a_codestream_cut_inside_its_data_is_incomplete_and_said() {
+    let data = fixture("jpx/rgb.j2k");
+    let (whole, codes) = decode_inline(
+        &context(),
+        "/F /JPXDecode",
+        &data,
+        jpx_image(32, 24, Some(3)),
+        None,
+    );
+    assert_eq!(codes, []);
+    assert!(whole.is_complete());
+    let whole = image(whole);
+    let start = data
+        .windows(2)
+        .position(|window| window == [0xFF, 0x93])
+        .expect("an SOD marker")
+        + 2;
+    let half = start + (data.len() - start) / 2;
+    let (decoded, codes) = decode_inline(
+        &context(),
+        "/F /JPXDecode",
+        &data[..half],
+        jpx_image(32, 24, Some(3)),
+        None,
+    );
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    assert!(!decoded.is_complete());
+    assert_eq!(image(decoded).description.layout, whole.description.layout);
 }
 
 /// Verifies: REQ-PDF-19. Technique: partition. Oracle: reference.

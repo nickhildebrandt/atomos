@@ -114,7 +114,7 @@ fn k_above_0_reads_two_dimensional_coding() {
 /// Verifies: REQ-PDF-21. Technique: fault-injection. Oracle: specification.
 /// A picture whose data breaks after a row (`00000000 1`, a code in no
 /// table) keeps that row, fills the rest it states white, and is said as
-/// a broken filter, incomplete.
+/// incomplete, its row standing.
 #[test]
 fn a_picture_broken_after_a_row_keeps_it() {
     let (decoded, codes) = decode_inline(
@@ -124,7 +124,7 @@ fn a_picture_broken_after_a_row_keeps_it() {
         fax_of_height(0),
         None,
     );
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageIncomplete]);
     assert!(!decoded.is_complete());
     let image = image(decoded);
     assert!(!image.complete);
@@ -153,7 +153,8 @@ fn absent_parameters_read_table_11_s_defaults() {
 
 /// Verifies: REQ-PDF-21. Technique: partition. Oracle: specification.
 /// Data whose first code is in no table of T.4's or T.6's (`0000001`, an
-/// extension, then ones) gives no image, said as a broken filter.
+/// extension, then ones) gives no image, said as malformed, no row
+/// decoded.
 #[test]
 fn data_that_decodes_to_no_row_gives_no_image() {
     let (decoded, codes) = decode_inline(
@@ -163,7 +164,7 @@ fn data_that_decodes_to_no_row_gives_no_image() {
         fax_of_height(0),
         None,
     );
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageMalformed]);
     assert!(decoded.into_image().is_err());
 }
 
@@ -382,7 +383,7 @@ fn every_entry_of_table_11_reaches_the_decoder() {
 
 /// Verifies: REQ-PDF-21. Technique: boundary. Oracle: specification.
 /// `/DamagedRowsBeforeError` (Table 11): a stream with one row cut short
-/// between its ends of line is broken under 0, said and incomplete, and
+/// between its ends of line is broken under 0, said incomplete, and
 /// decodes whole under 1, the damaged row replaced.
 #[test]
 fn damaged_rows_before_error_decides_a_damaged_row() {
@@ -394,7 +395,7 @@ fn damaged_rows_before_error_decides_a_damaged_row() {
         picture_211_by_96(),
         None,
     );
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageIncomplete]);
     assert!(!decoded.is_complete());
 
     let (decoded, codes) = decode_inline(
@@ -408,4 +409,77 @@ fn damaged_rows_before_error_decides_a_damaged_row() {
     let image = image(decoded);
     assert!(image.complete);
     assert_eq!(image.samples.len(), 27 * 96);
+}
+
+/// Verifies: REQ-PDF-21, REQ-PDF-25. Technique: fault-injection. Oracle:
+/// reference (the whole stream's decode). A Group 4 picture whose data
+/// are cut inside its coded rows keeps the rows decoded before the cut as
+/// the whole data give them, row by row, the rest white, and is said
+/// incomplete: the decoder's own word that its data ended inside a row,
+/// never a constant.
+#[test]
+fn a_picture_cut_inside_its_rows_keeps_them_and_is_incomplete() {
+    let data = fixture("ccitt/g4_eofb.bin");
+    let entries = "/F /CCF /DP << /K -1 /Columns 211 /Rows 96 /EndOfBlock true >>";
+    let (whole, codes) = decode_inline(&context(), entries, &data, picture_211_by_96(), None);
+    assert_eq!(codes, []);
+    assert!(whole.is_complete());
+    let whole = image(whole);
+    let cut = &data[..data.len() / 2];
+    let (decoded, codes) = decode_inline(&context(), entries, cut, picture_211_by_96(), None);
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    assert!(!decoded.is_complete());
+    let part = image(decoded);
+    assert_eq!(part.description.layout, whole.description.layout);
+    // The rows the cut data gave whole: all but the one they ended in.
+    let budget = Budget::new(BudgetLimits::UNLIMITED);
+    let mut rows = PackedRows::new(211, false, &budget);
+    let parameters = Parameters {
+        columns: 211,
+        rows: Some(96),
+        coding: Coding::Group4,
+        end_of_line: false,
+        encoded_byte_align: false,
+        end_of_block: true,
+        damaged_rows_before_error: 0,
+    };
+    let extent = atomos_ccitt::decode(cut, &parameters, &mut rows, &budget).expect("lenient");
+    assert!(extent.truncated);
+    let standing = usize::try_from(extent.rows - 1).expect("rows fit");
+    assert!(standing > 0 && standing < 95, "{standing} rows");
+    let row_bytes = 211_usize.div_ceil(8);
+    for row in 0..standing {
+        let at = row * row_bytes..(row + 1) * row_bytes;
+        assert_eq!(part.samples[at.clone()], whole.samples[at], "row {row}");
+    }
+}
+
+/// Verifies: REQ-PDF-21, REQ-PDF-25. Technique: boundary value analysis
+/// (no byte; three bytes of no fax a picture's rows could be). Oracle:
+/// specification. A fax stream that decodes no row is no picture: empty
+/// data give no image, said truncated, no row decoded, never a white
+/// picture marked complete; three bytes 0xFF under the defaults' 1,728
+/// columns end inside their first row, and give none either; nor does a
+/// Group 3 stream with end-of-line codes cut inside its first row, which
+/// is cut, not damaged.
+#[test]
+fn a_fax_stream_of_no_row_is_refused() {
+    for data in [&b""[..], &[0xFF; 3][..]] {
+        let (decoded, codes) = decode_inline(&context(), "/F /CCF", data, fax_of_height(16), None);
+        assert_eq!(codes, [Code::ImageTruncated], "{data:?}");
+        assert!(!decoded.is_complete());
+        assert!(decoded.into_image().is_err());
+    }
+    // A Group 3 stream led by its end-of-line code, cut inside its first
+    // row: the data's end, not a damaged row.
+    let eol = fixture("ccitt/g3_1d_eol.bin");
+    let (decoded, codes) = decode_inline(
+        &context(),
+        "/F /CCF /DP << /K 0 /EndOfLine true /Columns 211 /Rows 96 >>",
+        &eol[..3],
+        picture_211_by_96(),
+        None,
+    );
+    assert_eq!(codes, [Code::ImageTruncated]);
+    assert!(decoded.into_image().is_err());
 }
