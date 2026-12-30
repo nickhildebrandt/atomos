@@ -17,14 +17,14 @@
 //!
 //! Checksums: none.
 
-use atomos_testkit::export::{Field, entries, text};
+use atomos_journal_export::{Exported, forwarded};
 use atomos_testkit::stops::{FINAL_TARGETS, UNSAID_TARGET, stops};
 
 /// `entries` in journald's export format, each field as it was written.
-fn written(entries: &[Vec<Field>]) -> Vec<u8> {
+fn written(entries: &[Exported]) -> Vec<u8> {
     let mut out = Vec::new();
     for entry in entries {
-        for field in entry {
+        for field in &entry.fields {
             out.extend_from_slice(&field.name);
             if field.binary {
                 out.push(b'\n');
@@ -44,12 +44,12 @@ fn written(entries: &[Vec<Field>]) -> Vec<u8> {
 /// One run: read the input's entries, write them again and read them back,
 /// and judge its stops.
 fn exercise(data: &[u8]) {
-    let read = entries(data);
-    assert_eq!(entries(&written(&read)), read, "written again");
+    let read = forwarded(data);
+    assert_eq!(forwarded(&written(&read)), read, "written again");
     for stop in stops(data) {
         assert!(
             read.iter()
-                .any(|entry| text(entry, "_BOOT_ID") == Some(stop.boot.as_str())),
+                .any(|entry| entry.text("_BOOT_ID") == Some(stop.boot.as_str())),
             "{stop:?} of a boot no entry names"
         );
         assert!(
