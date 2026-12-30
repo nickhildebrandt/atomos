@@ -250,11 +250,13 @@ fn threats(config: &Config) -> Vec<Expectation> {
 /// no run is started again.
 fn retried(config: &Config) -> Option<Expectation> {
     use atomos_feeds::program::{FIRST_RETRY, LAST_RETRY, RETRIES, RETRY};
-    let fetched = crate::threats::fetched(config)?;
+    if !crate::threats::fetches(config) {
+        return None;
+    }
     let unit = format!("{}.service", crate::threats::FETCHER);
-    let origin = if crate::threats::of(config).is_some() {
+    let origin = if crate::threats::protected(config) {
         Origin::defaulted("dns")
-    } else if fetched.blocked.is_empty() {
+    } else if crate::threats::blocking(config).is_empty() {
         Origin::defaulted("services.countries")
     } else {
         Origin::defaulted("firewall.routes")
