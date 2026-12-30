@@ -17,7 +17,9 @@
 //! **An update sets its sender's app's entry alone** (the owner, Q-629 b;
 //! rulebook R22.35). At a sender's first update the bus is asked who it is
 //! ([`atomos_desktop_kit::credentials`]): the user its process runs as and
-//! a pidfd of that process, by which `atomos-peer` reads the unit the
+//! a pidfd of that process, by which `atomos-peer` admits it -- any process
+//! of the shell's person, another user's none ([`SENDERS`], the person's-user
+//! bound) -- and reads the unit the
 //! process runs in of the person's own service manager, the process still
 //! there once read; that unit names the app by systemd's convention
 //! ([`atomos_peer::unit::app_of`], by the one reader of an app's name,
@@ -214,6 +216,11 @@ fn said(journal: &mut dyn Journal, sender: &str, merged: Result<String, Refused>
     }
 }
 
+/// Who may set a launcher entry, of the person the shell serves: any
+/// process of theirs ([`atomos_peer::PersonService`], the person's-user
+/// bound), told then as an app or none.
+pub const SENDERS: [atomos_peer::Rule<'static>; 1] = [atomos_peer::Rule::AnyUser];
+
 /// Who the bus name `sender` is, as the bus on `connection` says and the
 /// process files under `processes` tell ([`judged`]), asked within GDBus's
 /// default wait, as the shell's other questions to the bus; said to
@@ -261,7 +268,15 @@ pub fn judged(
             return Identity::Untold;
         }
     };
-    match atomos_peer::unit::app_of(&told.process, told.uid, uid, processes) {
+    // Another user's process is no app of the person's: admitted first by
+    // the person's-user bound, a rule of the user alone that reads no file.
+    if atomos_peer::PersonService::new(uid, &SENDERS)
+        .admitted_pidfd(&told.process, told.uid, &atomos_peer::Roots::machine())
+        .is_err()
+    {
+        return Identity::NoApp;
+    }
+    match atomos_peer::unit::app_of(&told.process, uid, processes) {
         Ok(Some(app)) => {
             journal.say(
                 Priority::Info,
@@ -270,7 +285,7 @@ pub fn judged(
             );
             Identity::App(app.to_string())
         }
-        Ok(None) | Err(Refusal::Stranger { .. } | Refusal::NoApp(_)) => Identity::NoApp,
+        Ok(None) | Err(Refusal::NoApp(_)) => Identity::NoApp,
         Err(refusal) => {
             journal.say(
                 Priority::Notice,
@@ -367,7 +382,7 @@ mod tests {
         processes
     }
 
-    /// Verifies: REQ-PERM-97, R22.35. Technique: partition -- an app's own unit
+    /// Verifies: REQ-PERM-97, R22.35, REQ-PERM-290. Technique: partition -- an app's own unit
     /// and an instance of it, a unit of the session's, a unit where apps run
     /// that is no app's, another user, a bus that did not say, files that do
     /// not read. Oracle: specification -- the owner's Q-629 b and decision
@@ -419,6 +434,21 @@ mod tests {
             ),
             Identity::NoApp
         );
+        // A process the bus names another user's -- another person's, or
+        // root's --, in the app's unit of the shell's own person: no app of
+        // the person's, refused by the person's-user bound before its unit
+        // is read.
+        for other in [uid().wrapping_add(1), 0] {
+            let told = Credentials {
+                uid: other,
+                ..this_process()
+            };
+            assert_eq!(
+                judged(":1.7", Ok(told), uid(), &maps, &mut journal),
+                Identity::NoApp,
+                "{other}"
+            );
+        }
         let untold = credentials::Error::NoProcessFd {
             sender: ":1.7".to_owned(),
         };

@@ -560,14 +560,26 @@ fn a_suspend_logind_refuses_is_refused_with_logind_s_own_error() {
 }
 
 /// The text a call of the machine's `action` is refused with, asked by a
-/// process in `unit` (roadmap M22.377), the caller's unique name left out.
-fn denied_in(action: &str, unit: &str) -> (String, String) {
+/// process outside the shell's top bar (roadmap M22.377), the caller's
+/// unique name left out: its start, and its end, which says why.
+fn denied(action: &str, why: &str) -> (String, String) {
     (
         format!(
             "only the shell's top bar (atomos-shell-panel.service) may ask the machine's \
              {action}: :1."
         ),
-        format!(" runs in {unit}, not in the shell's top bar's atomos-shell-panel.service"),
+        format!(" may not ask: {why}"),
+    )
+}
+
+/// Why the test's own process is admitted by none of the rules: it is in
+/// no process of the top bar's unit of its user's session slice.
+fn outside() -> String {
+    let uid = atomos_testkit::peers::own_uid();
+    format!(
+        "process {} of user {uid} is admitted by none of the rules: not in \
+         atomos-shell-panel.service of user {uid}'s session slice",
+        std::process::id()
     )
 }
 
@@ -581,7 +593,7 @@ fn the_machine_s_actions_are_taken_from_the_shell_s_top_bar_alone() {
     let mut session = Session::serving(&Said::desktop());
     // An app's process -- of a unit of the person's own manager, none of
     // the system's --: refused with the bus's word, said, logind unasked.
-    session.placed(common::APP);
+    session.placed(&common::app());
     for (member, action) in [
         ("Suspend", "suspend"),
         ("Shutdown", "power-off"),
@@ -589,7 +601,7 @@ fn the_machine_s_actions_are_taken_from_the_shell_s_top_bar_alone() {
     ] {
         let (name, text) = refused_with(session.call(member, Vec::new()));
         assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
-        let (start, end) = denied_in(action, "no unit of the system's");
+        let (start, end) = denied(action, &outside());
         assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
         session
             .journal
@@ -608,39 +620,58 @@ fn the_machine_s_actions_are_taken_from_the_shell_s_top_bar_alone() {
         .call("Logout", vec![0_u32.into()])
         .expect("logged out");
     assert_eq!(session.logind.paths("Terminate"), [SESSION]);
-    // The top bar's unit of another person's session, and one of the
+    // The top bar's unit of another user's session slice, and one of the
     // system's own slice; the session slice, which holds no unit's
-    // process; a group file that does not read, and none at all.
-    session.placed(
-        "0::/user.slice/user-1001.slice/user-1001-session.slice/atomos-shell-panel.service\n",
-    );
-    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
-    let (start, end) = denied_in("suspend", "atomos-shell-panel.service");
-    assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
-    session.placed("0::/system.slice/atomos-shell-panel.service\n");
-    let (_, text) = refused_with(session.call("Reboot", Vec::new()));
-    let (start, end) = denied_in("restart", "atomos-shell-panel.service");
-    assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
-    session.placed("0::/user.slice/user-1000.slice/user-1000-session.slice\n");
-    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
-    let (start, end) = denied_in("suspend", "no unit of the system's");
-    assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
-    session.placed("1:name=systemd:/user.slice\n");
-    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
-    assert!(text.contains("'s unit could not be told: "), "{text}");
-    std::fs::remove_file(
-        session
-            .processes
-            .path()
-            .join(std::process::id().to_string())
-            .join("cgroup"),
+    // process; and no group at all.
+    let uid = atomos_testkit::peers::own_uid();
+    let other = uid.wrapping_add(1);
+    for (group, member, action) in [
+        (
+            format!(
+                "/user.slice/user-{other}.slice/user-{other}-session.slice/atomos-shell-panel.service"
+            ),
+            "Suspend",
+            "suspend",
+        ),
+        (
+            "/system.slice/atomos-shell-panel.service".to_owned(),
+            "Reboot",
+            "restart",
+        ),
+        (
+            format!("/user.slice/user-{uid}.slice/user-{uid}-session.slice"),
+            "Suspend",
+            "suspend",
+        ),
+        ("/nowhere".to_owned(), "Suspend", "suspend"),
+    ] {
+        session.placed(&group);
+        let (_, text) = refused_with(session.call(member, Vec::new()));
+        let (start, end) = denied(action, &outside());
+        assert!(
+            text.starts_with(&start) && text.ends_with(&end),
+            "{group}: {text}"
+        );
+    }
+    // The top bar's group whose processes do not read.
+    let panel = common::panel();
+    session.placed(&panel);
+    std::fs::write(
+        common::rooted(session.roots.path())
+            .groups
+            .join(panel.trim_start_matches('/'))
+            .join("cgroup.procs"),
+        "forty-two\n",
     )
-    .expect("removed");
+    .expect("written");
     let (_, text) = refused_with(session.call("Suspend", Vec::new()));
-    assert!(text.contains("'s unit could not be told: "), "{text}");
+    assert!(
+        text.contains(" may not ask: the processes of user "),
+        "{text}"
+    );
     assert_eq!(session.logind.calls("Suspend"), Vec::<Vec<Value>>::new());
     // The top bar's process: served.
-    session.placed(common::PANEL);
+    session.placed(&panel);
     session.call("Suspend", Vec::new()).expect("suspended");
     assert_eq!(
         session.logind.calls("Suspend"),

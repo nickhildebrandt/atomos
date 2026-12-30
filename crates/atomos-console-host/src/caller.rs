@@ -13,6 +13,12 @@
 //! bus that does not is refused: a process number read from it could name
 //! another process by the time it is used.
 //!
+//! The caller is admitted first by `atomos-peer`, the one judge of who may
+//! call a service ([`CALLERS`]): any process of the person the service
+//! serves, its own user -- the person's-user bound
+//! ([`atomos_peer::PersonService`]), by the user the bus names the
+//! caller's.
+//!
 //! The unit is the one whose control group holds the process the
 //! descriptor names, as `atomos-peer` reads it for every service (decision
 //! 0216, [`atomos_peer::unit::placed`]): the process's group in the
@@ -31,10 +37,15 @@ use std::path::Path;
 use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_dbus::message::Message;
+use atomos_peer::{PersonService, Roots, Rule};
 use atomos_systemd_client::service;
 use atomos_systemd_client::unit::Unit;
 
 use crate::manager;
+
+/// Who may call the service, of the person it serves: any process of
+/// theirs, which the service then places in the Console's unit.
+pub const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 
 /// A caller, identified.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,9 +64,10 @@ pub enum Refusal {
     /// descriptor of the caller's process.
     #[error("the bus could not say who called")]
     Bus(#[from] connection::Error),
-    /// The caller runs as another user.
-    #[error("the caller runs as user {0}, not as this service's")]
-    OtherUser(u32),
+    /// The caller is not admitted: of another user than the person the
+    /// service serves.
+    #[error("the caller may not call")]
+    Unadmitted(#[source] atomos_peer::Refusal),
     /// The caller's unit is not the Console's, as the image installed it.
     #[error("the caller may not start a shell")]
     Unit(#[from] unit::Refusal),
@@ -99,8 +111,9 @@ pub fn identify(
     processes: &Path,
 ) -> Result<Caller, Refusal> {
     let sender = call.sender().ok_or(Refusal::NoSender)?.to_string();
-    let Credentials { uid: user, process } = connection.credentials(&sender, manager::PATIENCE)?;
-    same_user(user, atomos_syscall::process::getuid().as_raw())?;
+    let told = connection.credentials(&sender, manager::PATIENCE)?;
+    admitted(&told, atomos_syscall::process::getuid().as_raw())?;
+    let Credentials { uid: user, process } = told;
     let placed = atomos_peer::unit::placed(&process, user, processes)?.ok_or(Refusal::Outside)?;
     let object = manager::unit(connection, &placed.unit)?
         .ok_or_else(|| Refusal::Unloaded(placed.unit.clone()))?;
@@ -134,24 +147,52 @@ fn in_the_manager(user: u32, placed: &atomos_peer::unit::Placement) -> String {
     path
 }
 
-/// Whether `user`, the caller's, is `own`, the service's.
-fn same_user(user: u32, own: u32) -> Result<(), Refusal> {
-    (user == own).then_some(()).ok_or(Refusal::OtherUser(user))
+/// Whether the caller the bus's credentials `told` name may call the
+/// service of the person `own`, its own user ([`CALLERS`]): a rule of the
+/// user alone, which reads no file -- the machine's are never opened.
+///
+/// # Errors
+///
+/// [`Refusal::Unadmitted`] for a caller of another user than `own`.
+fn admitted(told: &Credentials, own: u32) -> Result<(), Refusal> {
+    PersonService::new(own, &CALLERS)
+        .admitted_pidfd(&told.process, told.uid, &Roots::machine())
+        .map(drop)
+        .map_err(Refusal::Unadmitted)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::same_user;
+    use atomos_dbus::connection::Credentials;
+    use atomos_error::said;
 
-    /// Verifies: R22.35. Technique: partition. Oracle: specification --
-    /// the rulebook's R22.35: only the service's own user starts a shell.
+    use super::{Refusal, admitted};
+
+    /// Verifies: R22.35, REQ-PERM-290. Technique: partition -- the person's process, and
+    /// the same process named another user's and root's by the bus.
+    /// Oracle: specification -- the rulebook's R22.35 and the person's-user
+    /// bound (coretech-r46 B1): only the service's own user starts a shell.
     #[test]
     fn a_caller_of_another_user_is_refused() {
-        assert!(same_user(1000, 1000).is_ok());
-        let other = same_user(0, 1000).expect_err("another user");
-        assert_eq!(
-            other.to_string(),
-            "the caller runs as user 0, not as this service's"
-        );
+        let told = |uid| Credentials {
+            uid,
+            process: atomos_syscall::process::pidfd_open(
+                atomos_syscall::process::getpid().expect("ours"),
+                atomos_syscall::process::PidfdFlags::empty(),
+            )
+            .expect("a pidfd"),
+        };
+        assert!(admitted(&told(1000), 1000).is_ok());
+        for (uid, kind) in [(0, "root"), (1001, "another user")] {
+            let other = admitted(&told(uid), 1000).expect_err("another user");
+            assert!(matches!(other, Refusal::Unadmitted(_)), "{other:?}");
+            assert_eq!(
+                said(&other),
+                format!(
+                    "the caller may not call: the caller rule 0 admits runs as {kind}, not as \
+                     the person the service serves"
+                )
+            );
+        }
     }
 }

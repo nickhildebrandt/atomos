@@ -781,28 +781,19 @@ pub fn placed(pidfd: &impl AsFd, uid: u32, processes: &Path) -> Result<Option<Pl
 /// files read under `processes` (`/proc` on a machine), the process still
 /// there once read: [`placed`], then [`Placement::app`] -- how a service of
 /// the person's tells which app a caller is (the portal, the notification
-/// daemon, the dock; decision 0227). `told` is the user the bus named as
-/// the process's (`GetConnectionCredentials`' `UnixUserID`): another than
-/// `uid` is refused here, before anything is read, as the manager read is
-/// `uid`'s alone and would name another user's process the host. `None`
-/// for the host: a process of the person's outside every app's unit -- a
-/// unit of the session's, a terminal's shell -- or outside the manager.
+/// daemon, the dock; decision 0227). Read of a caller its service admitted
+/// first ([`crate::PersonService`]), which refuses another user's process:
+/// the manager read is `uid`'s alone, and would name another user's
+/// process the host. `None` for the host: a process of the person's
+/// outside every app's unit -- a unit of the session's, a terminal's
+/// shell -- or outside the manager.
 ///
 /// # Errors
 ///
-/// [`Refusal::Stranger`] where `told` is not `uid`; as [`placed`]'s;
-/// [`Refusal::NoApp`] for a process where apps run that is no app's own
-/// unit's, or in an app's unit outside the apps' slice: never the host
-/// (fail closed).
-pub fn app_of(
-    pidfd: &impl AsFd,
-    told: u32,
-    uid: u32,
-    processes: &Path,
-) -> Result<Option<AppId>, Refusal> {
-    if told != uid {
-        return Err(Refusal::Stranger { uid: told });
-    }
+/// As [`placed`]'s; [`Refusal::NoApp`] for a process where apps run that
+/// is no app's own unit's, or in an app's unit outside the apps' slice:
+/// never the host (fail closed).
+pub fn app_of(pidfd: &impl AsFd, uid: u32, processes: &Path) -> Result<Option<AppId>, Refusal> {
     placed(pidfd, uid, processes)?
         .as_ref()
         .map(Placement::app)
@@ -868,10 +859,9 @@ mod tests {
     };
     use crate::Refusal;
 
-    /// Verifies: R22.35. Technique: partition -- an app's own unit, the
-    /// same process named another user's, a unit of the session's, outside
-    /// the manager, where apps run as no app, a process whose files do not
-    /// read. Oracle: specification -- decision
+    /// Verifies: R22.35. Technique: partition -- an app's own unit, a unit
+    /// of the session's, outside the manager, where apps run as no app, a
+    /// process whose files do not read. Oracle: specification -- decision
     /// 0227: an app's unit is the app, every other process of the person's
     /// the host, and what runs where apps run as no app is refused.
     #[test]
@@ -890,28 +880,20 @@ mod tests {
         };
         let person = "/user.slice/user-1000.slice/user@1000.service";
         let own = at(&format!("{person}/app.slice/app-org.x.App.service"));
-        let app = app_of(&pidfd, 1000, 1000, &own);
+        let app = app_of(&pidfd, 1000, &own);
         assert!(
             matches!(&app, Ok(Some(app)) if app.as_str() == "org.x.App"),
             "{app:?}"
-        );
-        // The same process, named by the bus as another user's: refused,
-        // never read as the person's host.
-        let stranger = app_of(&pidfd, 1001, 1000, &own);
-        assert!(
-            matches!(stranger, Err(Refusal::Stranger { uid: 1001 })),
-            "{stranger:?}"
         );
         for host in [
             format!("{person}/session.slice/atomos-clocks-alarms.service"),
             "/system.slice/cron.service".to_owned(),
         ] {
-            let told = app_of(&pidfd, 1000, 1000, &at(&host));
+            let told = app_of(&pidfd, 1000, &at(&host));
             assert!(matches!(told, Ok(None)), "{host}: {told:?}");
         }
         let refused = app_of(
             &pidfd,
-            1000,
             1000,
             &at(&format!("{person}/app.slice/run-u7.scope")),
         );
@@ -919,7 +901,7 @@ mod tests {
             matches!(refused, Err(Refusal::NoApp(Error::NoApp(_)))),
             "{refused:?}"
         );
-        let unread = app_of(&pidfd, 1000, 1000, &directory.path().join("none"));
+        let unread = app_of(&pidfd, 1000, &directory.path().join("none"));
         assert!(
             matches!(unread, Err(Refusal::Unreadable { .. })),
             "{unread:?}"

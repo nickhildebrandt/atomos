@@ -59,6 +59,16 @@
 //! read, where a rule of the user alone after it would have admitted the
 //! connection.
 //!
+//! **The person's-user bound.** A person's own service states its rules
+//! with the person it serves ([`crate::PersonService`]): once a rule admits
+//! a caller, one whose user -- the kernel's word at `connect(2)`, or the
+//! bus's for a sender -- is not that person is refused
+//! ([`Refusal::Unserved`], [`crate::PersonService::admitted`]), naming
+//! the rule and the kind of user it is. It narrows every rule of the list
+//! alike, and changes no verdict on the person's own callers: the order
+//! above holds within it. A service of the machine's states no person, and
+//! is judged by its rules alone.
+//!
 //! **The work a caller costs.** A caller whose person sits in front of no
 //! seat costs [`Rule::ActiveLocalSession`] a handful of files -- the
 //! person's sessions' scopes and logind's records of them --, however many
@@ -84,7 +94,7 @@ use std::path::Path;
 
 use crate::session::{self, Record};
 use crate::unit::{self, Group};
-use crate::{Refusal, Role, Roots, Rule, SessionKind, UserUnit};
+use crate::{Refusal, Role, Roots, Rule, SessionKind, Stranger, UserUnit};
 
 /// The groups below a person's slice read at most to find a process's
 /// session, slices and units together: far more than a desktop runs, and a
@@ -167,6 +177,33 @@ pub(crate) fn judge(
         pid,
         why: why.join("; "),
     })
+}
+
+/// The verdict of a person's own service's `rules` on a caller of user
+/// `uid` ([`judge`]), held to the person it serves, `person`: a caller a
+/// rule admits whose user is not the person is refused, by the rule that
+/// admits it.
+///
+/// # Errors
+///
+/// As [`judge`]'s; [`Refusal::Unserved`] for a caller of another user than
+/// `person` that a rule admits.
+pub(crate) fn judge_served(
+    person: u32,
+    uid: u32,
+    process: impl FnMut() -> Result<u32, Refusal>,
+    roots: &Roots,
+    rules: &[Rule<'_>],
+) -> Result<(usize, Option<u32>), Refusal> {
+    let (rule, pid) = judge(uid, process, roots, rules)?;
+    if uid == person {
+        Ok((rule, pid))
+    } else {
+        Err(Refusal::Unserved {
+            rule,
+            user: Stranger::of(uid),
+        })
+    }
 }
 
 /// A rule's answer on a caller: admitted, or why not.
@@ -472,8 +509,9 @@ mod tests {
     use atomos_error::said;
     use proptest::prelude::*;
 
-    use super::{MOST_GROUPS, Role, Rule, judge, session_of};
-    use crate::{Refusal, Roots, SessionKind, UserUnit};
+    use super::{MOST_GROUPS, Role, Rule, judge, judge_served, session_of};
+    use crate::tests::SCREEN;
+    use crate::{Refusal, Roots, SessionKind, Stranger, UserUnit};
 
     /// The person the tests judge.
     const PERSON: u32 = 1000;
@@ -1205,6 +1243,121 @@ mod tests {
         ));
     }
 
+    /// Each kind of rule, by its name, and a machine under `at` on which it
+    /// admits process [`PID`] of user `uid`: the files written there.
+    fn admitting(at: &Path, uid: u32) -> Vec<(&'static str, Rule<'static>, Roots)> {
+        let kinds: [(&str, Rule<'static>); 7] = [
+            ("any user", Rule::AnyUser),
+            ("the user", Rule::User(uid)),
+            ("a person's unit", Rule::PersonUnit(APP)),
+            ("a session", Rule::Session(DESKTOP, Role::Member)),
+            ("a session's unit", Rule::SessionUnit(SCREEN)),
+            ("the person in front", Rule::ActiveLocalSession),
+            ("the user in front", Rule::ActiveLocalUser),
+        ];
+        kinds
+            .into_iter()
+            .enumerate()
+            .map(|(index, (kind, rule))| {
+                let roots = roots(&at.join(format!("{uid}-{index}")));
+                let front = Session {
+                    uid,
+                    leader: 7,
+                    ..IN_FRONT
+                };
+                match rule {
+                    Rule::PersonUnit(unit) => {
+                        person(&roots, uid, "active", None);
+                        group(&roots, &crate::group_of(uid, &unit), &[PID]);
+                    }
+                    Rule::Session(..) => session(&roots, "c1", &front, &[PID]),
+                    Rule::SessionUnit(unit) => {
+                        group(&roots, &crate::unit::session_group(uid, unit), &[PID]);
+                    }
+                    Rule::ActiveLocalSession | Rule::ActiveLocalUser => {
+                        person(&roots, uid, "active", Some("c1"));
+                        session(&roots, "c1", &front, &[7, PID]);
+                    }
+                    Rule::AnyUser | Rule::User(_) => {}
+                }
+                (kind, rule, roots)
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-PERM-290, R22.35. Technique: decision-table -- each
+    /// kind of rule, each admitting the caller, over the caller's user and
+    /// the person the service serves. Oracle: specification -- the
+    /// person's-user bound (coretech-r46 B1): a person's own service admits
+    /// its person by whichever rule admits them, and refuses another user,
+    /// root or not, by the rule that admitted them; a service of the
+    /// machine's admits both.
+    #[test]
+    fn a_person_s_own_service_admits_its_person_and_refuses_another_by_each_rule() {
+        let at = tempfile::tempdir().expect("a directory");
+        for uid in [PERSON, 1001, 0] {
+            for (kind, rule, roots) in admitting(at.path(), uid) {
+                // The rule second, after one that admits nobody here, so
+                // that the refusal names it by its index.
+                let rules = [Rule::User(4242), rule];
+                let served = |person| judge_served(person, uid, || Ok(PID), &roots, &rules);
+                assert!(
+                    matches!(judge(uid, || Ok(PID), &roots, &rules), Ok((1, _))),
+                    "{kind}: the machine's service admits user {uid}"
+                );
+                assert!(
+                    matches!(served(uid), Ok((1, _))),
+                    "{kind}: user {uid}'s own service admits them"
+                );
+                for served_to in [PERSON, 1001, 0].into_iter().filter(|other| *other != uid) {
+                    let refused = served(served_to).expect_err("another user's");
+                    assert!(
+                        matches!(refused, Refusal::Unserved { rule: 1, user } if user == Stranger::of(uid)),
+                        "{kind}: user {uid} at {served_to}'s service: {refused:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Verifies: REQ-PERM-290. Technique: partition -- a caller no rule admits,
+    /// of the person and of another user. Oracle: specification -- the
+    /// bound narrows what the rules admit, and judges nothing they refuse:
+    /// such a caller is refused as no rule admitting it, with every rule's
+    /// reason. The refusal of the bound says the rule and the kind of user,
+    /// never the user's number.
+    #[test]
+    fn the_bound_says_the_rule_and_the_kind_of_user_and_leaves_a_refusal_of_the_rules() {
+        let at = tempfile::tempdir().expect("a directory");
+        let roots = roots(at.path());
+        for uid in [PERSON, 1001] {
+            assert_eq!(
+                judge_served(PERSON, uid, || Ok(PID), &roots, &[Rule::User(0)])
+                    .map_err(|refusal| said(&refusal)),
+                Err(format!(
+                    "a process of user {uid} is admitted by none of the rules: not user 0"
+                ))
+            );
+        }
+        assert_eq!(
+            said(&Refusal::Unserved {
+                rule: 2,
+                user: Stranger::Root
+            }),
+            "the caller rule 2 admits runs as root, not as the person the service serves"
+        );
+        assert_eq!(
+            said(&Refusal::Unserved {
+                rule: 0,
+                user: Stranger::Another
+            }),
+            "the caller rule 0 admits runs as another user, not as the person the service serves"
+        );
+        assert_eq!(Stranger::of(0), Stranger::Root);
+        assert_eq!(Stranger::of(1), Stranger::Another);
+        assert_eq!(Stranger::of(u32::MAX), Stranger::Another);
+    }
+
     /// Where the process is put in a generated machine.
     fn places() -> impl Strategy<Value = &'static str> {
         prop_oneof![
@@ -1220,6 +1373,11 @@ mod tests {
             Just("/user.slice/user-1000.slice/user@1000.service"),
             Just("/user.slice/user-1000.slice/user@1000.service/app.slice"),
             Just("/user.slice/user-1001.slice/session-c3.scope"),
+            // The login screen's unit in a session slice: the person's,
+            // another's and root's.
+            Just("/user.slice/user-1000.slice/user-1000-session.slice/atomos-greeter.service"),
+            Just("/user.slice/user-1001.slice/user-1001-session.slice/atomos-greeter.service"),
+            Just("/user.slice/user-0.slice/user-0-session.slice/atomos-greeter.service"),
             Just("/system.slice/cron.service"),
             Just("/nowhere"),
         ]
@@ -1260,6 +1418,7 @@ mod tests {
                 prop_oneof![Just(Role::Leader), Just(Role::Member)]
             )
                 .prop_map(|(kind, role)| Rule::Session(kind, role)),
+            Just(Rule::SessionUnit(SCREEN)),
             Just(Rule::ActiveLocalSession),
             Just(Rule::ActiveLocalUser),
         ]
@@ -1390,6 +1549,53 @@ mod tests {
                 verdict(PERSON, &roots, &[Rule::ActiveLocalSession]).is_ok(),
                 expected
             );
+        }
+
+        /// Verifies: REQ-PERM-290, R22.35. Technique: property, model-based.
+        /// Oracle: relation -- the person's-user bound (coretech-r46 B1)
+        /// over generated machines, rule lists, callers' users and the
+        /// person served: a person's own service's verdict is the
+        /// machine's where the caller is the person; a refusal by the
+        /// rule that admits it, of the kind of user it is, where it is
+        /// another; and the rules' own refusal where none admits it.
+        #[test]
+        fn the_bound_refuses_exactly_the_callers_of_another_user_the_rules_admit(
+            place in places(),
+            first in sessions(PERSON),
+            other in sessions(1001),
+            state in prop_oneof![Just("active"), Just("online"), Just("lingering")],
+            display in prop_oneof![Just(None), Just(Some("c1"))],
+            listed in proptest::collection::vec(rules(), 0..5),
+            uid in prop_oneof![Just(PERSON), Just(1001_u32), Just(0_u32)],
+            served_to in prop_oneof![Just(PERSON), Just(1001_u32), Just(0_u32)],
+        ) {
+            let at = tempfile::tempdir().expect("a directory");
+            let roots = roots(at.path());
+            person(&roots, PERSON, state, display);
+            session(&roots, "c1", &first, &others(first.leader));
+            session(&roots, "c3", &other, &others(other.leader));
+            group(&roots, place, &[PID]);
+            let machine = judge(uid, || Ok(PID), &roots, &listed);
+            let served = judge_served(served_to, uid, || Ok(PID), &roots, &listed);
+            match (machine, served) {
+                (Ok(admitted), Ok(served)) => {
+                    prop_assert_eq!(uid, served_to);
+                    prop_assert_eq!(admitted, served);
+                }
+                (Ok((index, _)), Err(Refusal::Unserved { rule, user })) => {
+                    prop_assert_ne!(uid, served_to);
+                    prop_assert_eq!(rule, index);
+                    prop_assert_eq!(user, Stranger::of(uid));
+                }
+                (Err(machine), Err(served)) => {
+                    prop_assert_eq!(said(&machine), said(&served));
+                }
+                (machine, served) => {
+                    return Err(TestCaseError::fail(format!(
+                        "the machine's {machine:?}, the person's {served:?}"
+                    )));
+                }
+            }
         }
     }
 }
