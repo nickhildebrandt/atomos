@@ -554,6 +554,7 @@ pub(crate) mod tests {
             uki: held,
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: "2027-01-01".parse().expect("a day"),
+            deadline: None,
             declared: Declared::administrators(administrators.to_vec()),
         }
     }

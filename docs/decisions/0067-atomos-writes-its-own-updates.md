@@ -29,7 +29,8 @@ to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
 manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
 reader, the project's side verified first too); roadmap M9.105 (2026-12-30:
 every image's system sorted by one key, and the writer's new version asked
-to rank first)
+to rank first); roadmap M9.63 (2026-12-29: the restart's wait of its own,
+the version and its deadline in its reason)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -120,6 +121,86 @@ to rank first)
 > `write` and `fetch`, which no unit started since 0098, and the
 > `Fetcher`. A Management Server's machines (M9.2, M9.22) bring a fetcher
 > back as the one way they take versions, built anew then.
+
+> **Amended 2026-12-29** (roadmap M9.63 with M4.145 and M5.244;
+> D-20261229-2152-4, the owner's answer to uo-1; the coordinator's rulings
+> of 2026-12-26 that compose them and his decision of 2026-12-29 23:12;
+> block updatedeadlines3): **a wait of its own decides when, and nothing
+> asks anybody to restart.** `atomos-update-restart.service` runs
+> `atomos-update restart`, as an account of its own (`atomos-restart`), as
+> each writer's `OnSuccess=` and on the same condition of systemd's on the
+> reasons as the reboot: for a version on trial it ends at once; for a
+> version written it waits as a person in front of the machine and
+> logind's block inhibitors decide, reading logind on the system bus, and
+> then ends in success. A person in front of it is a session of logind's
+> of the class `user`, at a seat and not remote -- a login over SSH is
+> nobody there -- and is warned a quarter of an hour of waking time ahead;
+> a machine with nobody in front of it, or with no desktop, restarts at
+> once; a block inhibitor on shutdown, whoever holds it, holds either. Its
+> waits -- the bus, the reasons' directory and a timer of the wall clock
+> that the clock's being set wakes -- are sources of the one event loop
+> (decision 0149). Its `OnSuccess=` is the reboot -- on a server of a
+> site's cluster, the cluster's admission first, whose turn is held under
+> a lease of half an hour that the wait would outlast -- and the reboot,
+> `atomos-update-reboot.service`, keeps M4.145's shape: no command,
+> `SuccessAction=reboot`. It never asks systemd's manager and never calls
+> logind's `RebootWithFlags`. Every other end -- what it decides by
+> unread, logind or the bus failing it, a crash, a kill -- is a failure,
+> which starts nothing, after which systemd starts it again while its
+> condition holds (a minute, growing to 16, never given up); a stop kills
+> it at once, no success either. **Only a version marked security-critical
+> has a deadline**: the moment of its publication and the standard frame
+> of two days, signed in its manifest, at which every inhibitor is
+> overridden. Any other version waits for the machine's next restart as
+> above, held by an inhibitor for as long as it is held. Nobody marks a
+> version by hand: the class is computed from facts the version's
+> signature covers (05-updateclass), an input of a closed type here, and
+> until that producer lands `atomos publish` signs every version with no
+> deadline (`deadline none`), so that no update's restart is enforced. A
+> project's own frame, its switch off with an acknowledgement and a
+> stricter setting come with 05-restartrule; no maintenance window is
+> built (05-updatequiet). **The version written and its deadline are in
+> its reason**: the writer leaves `written` (or `risked`) with the lines
+> `version <version>` and `deadline <moment>` or `deadline none`, the
+> moment in the version's own spelling (`20261220t1200z`), so that the
+> wait reads no ESP and no manifest; it reads them afresh before it acts.
+> It watches the reasons while it waits (atomos-event-loop's `FileWatch`),
+> and a change -- a later push's writer taking them away as it begins to
+> overwrite the version, or leaving one -- has it decide anew by the
+> version then written; where
+> none is left it waits for the one that writer leaves. **The deadline
+> belongs to the oldest version not yet run**: a later version takes it
+> over and never moves it later -- the earlier moment, and a deadline
+> where either has one -- and the warning said for the earlier version
+> stands, so that nobody is warned anew; the restart moves later than
+> that deadline only by the warning's quarter of an hour, where the
+> deadline falls inside it. A stream of pushes so never puts a restart
+> off: it comes no later than the first deadline and one warning (the
+> coordinator's ruling of 2026-12-26 on the review's seventh finding).
+> What is kept lasts as long as the run: one that fails and is started
+> again starts from the version then written, and warns anew. **Block
+> inhibitors are the one way to hold an update's restart**: a holder of a
+> delay inhibitor is not told, as logind sends `PrepareForShutdown` only
+> for the shutdowns it starts, and the restart is systemd's own (the
+> coordinator's ruling of 2026-12-26 on the review's second finding).
+> **The writer takes the reasons away only as it first changes the free
+> slot** -- after the manifest, the brake, the room and the slot held are
+> judged, before the UKI that starts the free slot is taken away -- and no
+> sooner, so that a push refused (the brake, nothing newer, a manifest
+> refused, a connection cut before a byte is written) leaves a version
+> written before and its restart alone; where they cannot be taken away it
+> changes nothing and fails. This amends the ruling of 2026-12-23 above
+> ("each run that decides first takes away every reason left before it")
+> for the writer (the coordinator's ruling of 2026-12-26 on the review's
+> first finding). The fallback takes away its own reason first (`trial`),
+> no longer every one: a version written keeps its reason while its
+> restart waits, which the fallback's timer, a trial window after the
+> boot, otherwise took away mid-wait -- and a reason `written`, even one a
+> writer cut short left, names a version written whole, as a writer leaves
+> it only then, in a `/run` no boot keeps: the restart it brings is that
+> version's, at its own moment (acknowledged by the coordinator,
+> 2026-12-26). Above, "started as their `OnSuccess=`" describes what this
+> replaced for the reboot after a write: the restart's wait is.
 
 > **Amended 2026-12-23** (the PID 1 scope, docs/boot/atomos-init.md, "What
 > PID 1 does"): **the drop-ins of a version on trial are laid by a

@@ -328,6 +328,8 @@ clap = { features = ["derive"], workspace = true }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
 clap_complete = { workspace = true }
+# The moment a version is published, its deadline counted from (M9.63).
+jiff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
 serde = { features = ["derive"], workspace = true }
