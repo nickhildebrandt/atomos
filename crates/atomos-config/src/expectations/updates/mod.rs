@@ -296,7 +296,10 @@ fn published_claims(
     // asks the kernel itself whether the clock is set, as `updates:units`
     // saw it set -- or, where nothing can set it, not.
     if pushed {
-        claims.extend(pushed::receiver_claims(&origin));
+        claims.extend(pushed::receiver_claims(
+            &origin,
+            config.device_vault_pool().is_some(),
+        ));
         claims.push(pushed::units(origin.clone(), settable));
         claims.push(anchor_indices(origin.clone()));
         claims.extend(pushed::writer_claims(&origin, settable));

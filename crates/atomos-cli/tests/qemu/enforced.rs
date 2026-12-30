@@ -279,7 +279,11 @@ fn refused_for_want_of_its_profile() -> atomos_test_world::refusal::Provoked {
 fn profiles_of(enforced: &[&str]) -> Vec<String> {
     let mut profiles: Vec<String> = enforced
         .iter()
-        .map(|unit| unit.trim_end_matches(".service").to_owned())
+        .map(|unit| {
+            unit.trim_end_matches(".service")
+                .trim_end_matches('@')
+                .to_owned()
+        })
         .collect();
     profiles.sort_unstable();
     profiles
@@ -811,6 +815,12 @@ fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
     let at = workspace();
     let own = crate::acceptance::pooled::pooled_built(&at);
     let configuration = at.join("pooled.atomos.yaml");
+    // What the one loader loads: the enforced units' profiles, and the
+    // give-up's carrier's, which no start runs, where the fixture carries
+    // it (`loaded_on`).
+    let loaded: Vec<String> =
+        atomos_config::expectations::loaded_on(&crate::acceptance::vm::assembled(&configuration));
+    let loaded = profiles_of(&loaded.iter().map(String::as_str).collect::<Vec<_>>());
     let unenforced = unenforced();
     for pair in 0..PAIRS {
         for (way, laid) in [("enforced", &[][..]), ("unenforced", &unenforced[..])] {
@@ -850,7 +860,7 @@ fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
                     (1, 1),
                     "not one loader for {enforced:?}"
                 );
-                assert_eq!(loading.loads, profiles_of(&enforced), "{enforced:?}");
+                assert_eq!(loading.loads, loaded, "{enforced:?}");
             }
             for loader in &started {
                 eprintln!(

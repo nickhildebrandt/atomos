@@ -172,8 +172,36 @@ pub const RECORD_UNIT: &str = "atomos-device-vault-record.service";
 /// and the SSH server held -- and everything else runs.
 pub const KEPT_UNIT: &str = "atomos-device-vault-kept.service";
 
-/// Where [`RECORD_UNIT`] and [`KEPT_UNIT`] ask the keyring.
+/// Where [`RECORD_UNIT`], [`KEPT_UNIT`] and [`GIVEN_UP_UNIT`] ask the keyring.
 pub const DECIDED: &str = "/run/atomos-keyring/device";
+
+/// The template that carries an administrator's give-up of the device vault
+/// to the keyring (D-20261225-0413-3, decision 0033 as amended 2026-12-28):
+/// started for each connection the machine's receiver hands it at
+/// [`GIVEN_UP_AT`] once it admitted an administrator for the machine's
+/// `vault:` principal, it asks the keyring at [`DECIDED`] what giving the
+/// device vault up loses, or gives it up -- where it is refused as lost or
+/// unmade, and nowhere else -- and the keyring, telling it by its unit,
+/// makes the device vault anew, empty, at once.
+pub const GIVEN_UP_UNIT: &str = "atomos-device-vault-given-up@.service";
+
+/// The keyring's command [`GIVEN_UP_UNIT`]'s instances run: `atomos-keyring
+/// given-up`, which carries the receiver's line to the keyring and its
+/// answer back.
+pub const CARRY: &str = "given-up";
+
+/// Where [`GIVEN_UP_UNIT`]'s socket listens: in the directory of `/run` the
+/// receiver sees (`atomos_config::schema::update::SOCKETS`), reached by the
+/// receiver's account alone.
+pub const GIVEN_UP_AT: &str = "/run/atomos-update/device-vault";
+
+/// The target reached once the device vault is open at this start --
+/// [`KEPT`]'s directory there, made by the keyring as it opens or makes it
+/// -- whatever the moment: at the keyring's start, or once an
+/// administrator's give-up made it anew. What the device vault holds back
+/// where it is refused is wanted by it, so that it starts then, and never
+/// before (the SSH server among it).
+pub const OPEN_TARGET: &str = "atomos-device-vault-open.target";
 
 /// The internal CA's root in the vault (Q-201): its certificate and key, as
 /// the build makes them where the vault lacks them (M3.5).

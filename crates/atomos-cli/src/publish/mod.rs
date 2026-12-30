@@ -46,7 +46,7 @@
 pub(crate) mod field;
 pub(crate) mod kept;
 pub(crate) mod link;
-mod receiver;
+pub(crate) mod receiver;
 pub(crate) mod store;
 
 use std::path::Path;
@@ -243,7 +243,7 @@ fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Er
 ///
 /// The machine is none a version is pushed to, or the file is not there or
 /// holds no P-384 public key.
-fn pinned(
+pub(crate) fn pinned(
     project: &reading::Resolution,
     name: &str,
     output: &Output,
@@ -276,19 +276,34 @@ fn pinned(
 /// A project that does not read, or a key [`crate::admin::authorised`]
 /// refuses.
 fn signer(project: &reading::Resolution, key: &PrivateKey) -> Result<String, Error> {
+    owner(project, key, || {
+        format!(
+            "a machine takes a version only as one of the owners of {} signed it: publishing a \
+             version is `full`'s (decision 0096), which `atomos admin add --right full` grants",
+            project.display()
+        )
+    })
+}
+
+/// The name of the owner whose key `key` is, of `project`, as [`signer`]
+/// asks it for a publication: `refused` saying why the act asks for `full`
+/// where the key is not admitted with it.
+///
+/// # Errors
+///
+/// A project that does not read, or a key [`crate::admin::authorised`]
+/// refuses, said by `refused`.
+pub(crate) fn owner(
+    project: &reading::Resolution,
+    key: &PrivateKey,
+    refused: impl FnOnce() -> String,
+) -> Result<String, Error> {
     let public = key
         .public()
         .context("the public half of the administrator's key")?;
     let admitted = project.project().admitted(project.display());
     let administrator =
-        crate::admin::authorised(&public, &admitted, (Right::Full, Day::today()), || {
-            format!(
-                "a machine takes a version only as one of the owners of {} signed it: \
-                 publishing a version is `full`'s (decision 0096), which `atomos admin add \
-                 --right full` grants",
-                project.display()
-            )
-        })?;
+        crate::admin::authorised(&public, &admitted, (Right::Full, Day::today()), refused)?;
     Ok(administrator.name.clone())
 }
 

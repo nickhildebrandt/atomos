@@ -905,6 +905,25 @@ messages! {
         finding: None,
     };
 
+    /// An administrator asked after the machine's device vault.
+    DEVICE_VAULT_ASKED = Message {
+        id: 0xb2c7_f128_6393_4602_8d76_caf4_672d_2f7e,
+        name: "receiver-device-vault-asked",
+        subject: "An administrator asked after the device vault",
+        explanation: "An administrator the image lists, admitted for the machine's vault: \
+                      principal, asked what giving its device vault up loses, or gave it \
+                      up by a request signed with their key (atomos machine forfeit). The \
+                      receiver carried the question to the keyring's unit for it, a give-up \
+                      only where its request is signed by that administrator's key and \
+                      names this machine. The entry names the administrator, the peer and \
+                      the first line of the answer: a statement's refusal and file, \
+                      given-up, or why it was refused. The keyring records a give-up itself \
+                      (keyring-device-vault-given-up).",
+        remedy: "Nothing, where an administrator meant it. Where nobody did, the key that \
+                 admitted them acted on this machine: revoke it.",
+        finding: None,
+    };
+
     /// The machine's report could not be read.
     REPORT_UNREAD = Message {
         id: 0x6d13_fc2a_26e5_4141_acc7_e165_d265_26ad,

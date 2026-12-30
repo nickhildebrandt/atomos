@@ -40,7 +40,17 @@
 //!   planned, `lost` where it holds it made --, the other is its gate
 //!   ([`Root::DeviceVault`]) -- what takes from it starts only where the
 //!   keyring holds it open, and a refusal ends the gate with the status
-//!   declared its success (D-20261225-0413-3);
+//!   declared its success (D-20261225-0413-3); and the target reached once
+//!   it is open, whatever the moment
+//!   ([`atomos_config::schema::vault::OPEN_TARGET`]), which every unit the
+//!   gate holds is wanted by (the unit module's rule);
+//! - **the give-up's carrier**, where a pool keeps the device vault and the
+//!   machine's receiver runs (decision 0033 as amended 2026-12-28): a
+//!   template started for each connection the receiver hands on once it
+//!   admitted an administrator for the machine's `vault:` principal,
+//!   which asks the keyring what giving the device vault up loses, or gives
+//!   it up by the administrator's signed request -- where it is lost or not
+//!   made, and nowhere else ([`Root::DeviceVault`]);
 //! - **the early key's**, where the first pool is encrypted (Q-399): the
 //!   vault opened the same way before the local filesystems are mounted and
 //!   the early key derived from the unlock key that opened it, kept nowhere,
@@ -71,10 +81,11 @@
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
+use atomos_config::schema::update::RECEIVE_ACCOUNT;
 use atomos_config::schema::vault::{
-    BARRIER_UNIT, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT,
-    KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, POOLS_PHASE, RECORD_UNIT,
-    Unlock,
+    BARRIER_UNIT, CARRY, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE,
+    GIVEN_UP_AT, GIVEN_UP_UNIT, KEPT_UNIT, KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED,
+    OPEN_TARGET, OPENED_UNIT, POOLS_PHASE, RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -193,6 +204,13 @@ impl Legacy for Keyring {
         );
         if let Some(pool) = device_vault {
             units = units.with(DEVICE_VAULT_POOL, pool);
+            for place in systemd::marked_by(opened_device_vault().target) {
+                units = units.writes(place);
+            }
+        }
+        let given_up = device_vault.is_some() && config.receives_pushes();
+        if given_up {
+            units = units.with(GIVEN_UP, THE_RECEIVER);
         }
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
@@ -204,7 +222,7 @@ impl Legacy for Keyring {
                 .declared("keyboard", at(&config.keyboard))
                 .with(KEYBOARD, keyboard);
         }
-        for service in services(way, device_vault, early, failed, keyboard) {
+        for service in services(way, (device_vault, given_up), early, failed, keyboard) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -268,8 +286,12 @@ impl Legacy for Keyring {
             }
             (Unlock::Hypervisor | Unlock::Tpm, _) => "",
         };
-        for service in services(way, device_vault, early, failed, keyboard) {
+        let given_up = step.inputs.get(GIVEN_UP).map(String::as_str) == Some(THE_RECEIVER);
+        for service in services(way, (device_vault, given_up), early, failed, keyboard) {
             systemd::install(build.image, ID, &service)?;
+        }
+        if device_vault.is_some() {
+            systemd::marked(build.image, ID, &opened_device_vault())?;
         }
         if way == Unlock::Passphrase {
             systemd::watch(build.image, ID, &serial_watch())?;
@@ -334,6 +356,14 @@ const DEVICE_VAULT_POOL: &str = "device vault's pool";
 /// No device vault.
 const NOT_KEPT: &str = "none";
 
+/// The input whether an administrator's give-up of the device vault reaches
+/// the machine is under (decision 0033 as amended 2026-12-28): there,
+/// [`THE_RECEIVER`].
+const GIVEN_UP: &str = "device vault given up through";
+
+/// The give-up reaches the machine through its receiver (decision 0098).
+const THE_RECEIVER: &str = "the receiver";
+
 /// The input the pool whose early key the early unit opens is under
 /// (Q-399), where the first pool is encrypted.
 const EARLY_POOL: &str = "early key of";
@@ -357,14 +387,16 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// The units that run the keyring for a vault that opens `way`: the
 /// keyring's, keeping the device vault where it is kept -- on the pool
 /// `device_vault` -- with the unit that tells the keyring what that pool's
-/// record says of it and the device vault's gate; the vault's gate, failing as
-/// `failed` says a failed check does on this machine; the early unit, where
-/// the first pool -- `early` -- is encrypted, and wherever the TPM opens the
-/// vault, which then opens its seal, before any pool is read, and hands the
-/// keyring the unlock key (REQ-VAULT-117); the barrier before the pools, on a
-/// machine with a pool (roadmap M4.60); and the serial line's password agent,
-/// where a person types the passphrase -- in the layout `keyboard`, which the
-/// question names.
+/// record says of it and the device vault's gate, and, where `given_up`
+/// says the receiver carries an administrator's give-up of it, the give-up's
+/// carrier; the vault's gate, failing as `failed` says a failed check does
+/// on this machine; the early unit, where the first pool -- `early` -- is
+/// encrypted, and wherever the TPM opens the vault, which then opens its
+/// seal, before any pool is read, and hands the keyring the unlock key
+/// (REQ-VAULT-117); the barrier before the pools, on a machine with a pool
+/// (roadmap M4.60); and the serial line's password agent, where a person
+/// types the passphrase -- in the layout `keyboard`, which the question
+/// names.
 ///
 /// None of the vault's own units starts in atomos Setup, which runs no
 /// keyring and no vault (decision 0260 point 4), nor the early unit, a unit
@@ -380,7 +412,7 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// with it every unit that requires it.
 fn services(
     way: Unlock,
-    device_vault: Option<&str>,
+    (device_vault, given_up): (Option<&str>, bool),
     early: Option<&str>,
     failed: systemd::Failed,
     keyboard: &str,
@@ -391,6 +423,9 @@ fn services(
     ];
     if let Some(pool) = device_vault {
         services.extend([record(pool), kept()]);
+        if given_up {
+            services.push(carrier());
+        }
     }
     for service in &mut services {
         service.conditions.push(systemd::outside_setup());
@@ -753,6 +788,66 @@ fn kept() -> Service {
 /// The device vault's gate's verb (`atomos_keyring::decided::KEPT`).
 const KEPT_ASKED: &str = "kept";
 
+/// The target reached once the device vault is open at this start --
+/// [`atomos_config::schema::vault::KEPT`]'s directory there, which the
+/// keyring makes as it opens or makes it -- whatever the moment: at the
+/// keyring's start, or once an administrator's give-up made it anew. Every
+/// unit the device vault's gate holds is wanted by it, by the unit
+/// module's rule where it holds it (`systemd::wanted_once_open`), so that
+/// it starts then: none is named here.
+fn opened_device_vault() -> systemd::Marked<'static> {
+    systemd::Marked {
+        target: OPEN_TARGET,
+        description: "This machine's device vault open",
+        file: atomos_config::schema::vault::KEPT,
+    }
+}
+
+/// The give-up's carrier (decision 0033 as amended 2026-12-28): `atomos-keyring
+/// given-up`, started for each connection the receiver hands on at
+/// [`GIVEN_UP_AT`] -- which the receiver's account alone reaches, once it
+/// admitted an administrator the image lists for the machine's `vault:`
+/// principal --, its standard input and output the connection: the
+/// request the receiver wrote asked of the keyring, and its answer written back.
+/// One at a time, as the receiver carries one publication at a time. As
+/// the gate ([`asking`]): root's ([`Root::DeviceVault`]) with local sockets
+/// alone, a PID namespace of its own, shown the one socket of the keyring's
+/// it asks at, no device and no capability; after the keyring, only where
+/// the vault is open; the time a device vault is made in.
+fn carrier() -> Service {
+    let mut program = ProgramManifest::new(
+        GIVEN_UP_UNIT.trim_end_matches("@.service"),
+        "Carry an administrator's give-up of this machine's device vault to the keyring",
+    )
+    .program(&atomos_programs::KEYRING, &[CARRY]);
+    // One connection's instance, carried to its end: root runs nothing
+    // that keeps running (section 12b).
+    program.kind = Kind::Oneshot;
+    program.user = User::Root(Root::DeviceVault);
+    program.restart = Restart::Never;
+    program.network = Network::Unix;
+    program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    program.own_run = Some(vec![Shown::read(DECIDED)]);
+    program.private_devices = true;
+    program.limits.time = Some(RECORD_LIMIT.to_owned());
+    // Its profile's trace is whole -- the connection it was handed and the
+    // keyring's one socket it asks at -- and each instance runs under it,
+    // never unconfined, its profile loaded at the start by the one loader
+    // of the enforced profiles (roadmap M4.9).
+    program.apparmor = Enforcement::Enforced;
+    let mut service = Service::declared(program).in_layer(Layer::Trust);
+    service.accepting = Some(systemd::Accepting {
+        at: systemd::Address::Path {
+            path: GIVEN_UP_AT.to_owned(),
+            account: RECEIVE_ACCOUNT.to_owned(),
+        },
+        connections: 1,
+        answers: systemd::Answers::OverTheConnection,
+    });
+    gated(&mut service);
+    service
+}
+
 /// What [`kept`] holds to: a oneshot that stays active, started
 /// once a boot, ending with [`DEVICE_VAULT_REFUSED`] -- declared its
 /// success -- where the keyring refuses the device vault, root's
@@ -1057,8 +1152,9 @@ mod tests {
     use atomos_program_manifest::{ProgramManifest, Root, Shown};
 
     use super::{
-        DEVICE_VAULT, EARLY_POOL, KEPT, Keyring, NOT_KEPT, UNLOCK, barrier, early_unit,
-        holding_a_key, keyring, serial_watch, services,
+        DECIDED, DEVICE_VAULT, EARLY_POOL, GIVEN_UP_AT, KEPT, Keyring, NOT_KEPT, OPEN_TARGET,
+        RECEIVE_ACCOUNT, UNLOCK, barrier, early_unit, holding_a_key, keyring, opened_device_vault,
+        serial_watch, services,
     };
 
     /// Where the unit module writes a unit.
@@ -1125,7 +1221,7 @@ mod tests {
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }
 
-    /// The units `services(way, device_vault, early, failed, LAYOUT)` names -- the
+    /// The units `services(way, (device_vault, false), early, failed, LAYOUT)` names -- the
     /// device vault, where it is kept, on the pool `data` -- installed
     /// into an empty image, and the serial line's agent's path unit where a
     /// person types the passphrase, as the step writes them: the vault's
@@ -1143,7 +1239,13 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, device_vault.then_some("data"), early, failed, LAYOUT) {
+        for service in services(
+            way,
+            (device_vault.then_some("data"), false),
+            early,
+            failed,
+            LAYOUT,
+        ) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -1826,6 +1928,113 @@ mod tests {
         }
         // The keyring's socket is the one the pools' program tells at.
         assert_eq!(decided, atomos_pools_model::datasets::things::SOCKET);
+    }
+
+    /// Verifies: D-20261225-0413-3, decision 0033 as amended 2026-12-28, REQ-VAULT-348.
+    /// Requirement: an administrator's give-up reaches the keyring through
+    /// one carrier, started for each connection the receiver's account
+    /// alone reaches, in the device vault's narrow case of root; and what
+    /// the device vault held back is wanted by a target its open state
+    /// reaches, whatever the moment. Technique: decision table over the
+    /// receiver there or not, for each way a vault opens. Oracle:
+    /// systemd.socket(5) -- `Accept=yes`, `SocketUser=`, `SocketMode=` --,
+    /// systemd.service(5), D-20261230-0038-3 (a new unit brings its own
+    /// confinement profile), and the carrier's protocol
+    /// (`atomos_vault::given_up`): the receiver hands it the connection.
+    #[test]
+    fn a_give_up_is_carried_by_a_unit_the_receiver_alone_reaches() {
+        let carrier = atomos_config::schema::vault::GIVEN_UP_UNIT;
+        let socket = "atomos-device-vault-given-up.socket";
+        for way in AT_BOOT {
+            let mut image = Rootfs::new();
+            for service in services(
+                way,
+                (Some("data"), true),
+                None,
+                crate::systemd::Failed::Said,
+                LAYOUT,
+            ) {
+                crate::systemd::install(&mut image, super::ID, &service).expect("written");
+            }
+            let unit_text = unit(&image, carrier);
+            for wanted in [
+                "ExecStart=/usr/lib/atomos/atomos-keyring given-up",
+                "Type=oneshot",
+                "StandardInput=socket",
+                "StandardOutput=socket",
+                "User=root",
+                "PrivateDevices=yes",
+                "PrivateUsers=yes",
+                "PrivatePIDs=yes",
+                "CapabilityBoundingSet=",
+                "PrivateNetwork=yes",
+                "RestrictAddressFamilies=AF_UNIX",
+                "SystemCallFilter=~@privileged",
+                "SystemCallFilter=~@resources",
+                "TimeoutStartSec=1min",
+            ] {
+                assert!(holds(&unit_text, wanted), "{wanted:?} in:\n{unit_text}");
+            }
+            // Only where the vault opened, after the keyring, and under its
+            // profile, enforced, once the one loader loaded it; the
+            // keyring's one socket it asks at, of its `/run`.
+            assert_eq!(
+                set(&unit_text, "Requires"),
+                [format!("Requires={OPENED_UNIT}")],
+                "{unit_text}"
+            );
+            runs_enforced(&unit_text, "atomos-device-vault-given-up");
+            assert!(
+                holds(&unit_text, &format!("BindReadOnlyPaths=-{DECIDED}")),
+                "{unit_text}"
+            );
+            assert!(set(&unit_text, "OnFailure").is_empty(), "{unit_text}");
+            // Its own profile, compiled from its manifest as its unit is
+            // (D-20261230-0038-3): its program, local sockets alone, and
+            // the keyring's socket it asks at.
+            let profile = String::from_utf8(
+                image
+                    .read("/etc/apparmor.d/atomos-device-vault-given-up")
+                    .expect("its profile")
+                    .to_vec(),
+            )
+            .expect("a profile is text");
+            for wanted in [
+                "profile \"atomos-device-vault-given-up\" {",
+                "/usr/lib/atomos/atomos-keyring mr,",
+                "network unix stream,",
+                &format!("{DECIDED} r,"),
+            ] {
+                assert!(profile.contains(wanted), "{wanted:?} in:\n{profile}");
+            }
+            assert!(!profile.contains("network inet"), "{profile}");
+            let listening = unit(&image, socket);
+            for wanted in [
+                format!("ListenStream={GIVEN_UP_AT}"),
+                "Accept=yes".to_owned(),
+                format!("SocketUser={RECEIVE_ACCOUNT}"),
+                "SocketMode=0600".to_owned(),
+                "MaxConnections=1".to_owned(),
+            ] {
+                assert!(holds(&listening, &wanted), "{wanted:?} in:\n{listening}");
+            }
+            // No receiver: no carrier, the device vault's other units as
+            // ever.
+            let none = installed(way, true, None);
+            assert!(!none.exists(&format!("{UNITS}/{carrier}")), "{way:?}");
+            assert!(none.exists(&format!("{UNITS}/{KEPT_UNIT}")), "{way:?}");
+        }
+        // The target its open state reaches, by the marks' directory: what
+        // it wants is laid where the gate holds a unit, none named here.
+        let mut image = Rootfs::new();
+        crate::systemd::marked(&mut image, super::ID, &opened_device_vault()).expect("written");
+        let target = unit(&image, OPEN_TARGET);
+        assert!(!target.contains("Wants="), "{target}");
+        let path = unit(&image, "atomos-device-vault-open.path");
+        assert!(
+            holds(&path, "PathExists=/run/atomos-keyring/kept"),
+            "{path}"
+        );
     }
 
     /// Requirement: Q-399 as amended 2026-12-23 and roadmap M4.60 -- the

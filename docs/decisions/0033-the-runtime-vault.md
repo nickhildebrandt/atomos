@@ -16,6 +16,13 @@ M19.69; as ported 2026-12-29 under the coordinator's rulings): the device
 vault is made once, where its pool's record holds it planned, and a missing
 one is refused and said, never made anew
 ([below](#amended-2026-12-27-d-20261225-0413-3-made-once-a-missing-one-is-a-loss))
+· **Amended 2026-12-28** (D-20261225-0413-3, roadmap M19.69; as laid
+2026-12-29 under the coordinator's word): a lost device vault is given up
+by an administrator's named act alone, through the machine's receiver, by
+a request signed for the machine and the device vault's id at this start,
+good once, recorded before anything changes; it says what is lost and
+makes it anew at once
+([below](#amended-2026-12-28-d-20261225-0413-3-given-up-by-an-administrators-named-act))
 
 > **Amended 2026-12-24** (the owner's D-20261224-0120; built by devicekey,
 > [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as
@@ -320,8 +327,9 @@ is not on a pool ... the runtime vault is then held in memory for this
 boot" below no longer holds: such a directory refuses the device vault as
 not open. A machine with no pool at all still keeps it in memory, as
 Q-114 has it, and says so (`keyring-device-vault-in-memory`). The ways back
-are named in docs/boot/atomos-keyring.md; neither the restore of the device
-vault's dataset nor a person's act that gives it up exists yet.
+are named in docs/boot/atomos-keyring.md; the restore of the device vault's
+dataset does not exist yet, and an administrator's act that gives it up is
+the amendment of 2026-12-28 below.
 
 **Reached at its console until the host key is born in the TPM.** A pooled
 machine keeps its SSH host key in the device vault alone, so one whose
@@ -330,3 +338,100 @@ machine its own unchanged key from its TPM, it is reached at its console
 and by Setup alone (the coordinator's ruling of 2026-12-27 to vaultkept).
 Every refusal says there the device vault's file or directory, that the SSH
 server is held and why, and the way back.
+
+## Amended 2026-12-28 (D-20261225-0413-3): given up by an administrator's named act
+
+As laid on 2026-12-29 under the coordinator's word of that day on the
+review of vaultgivenup: the receiver's path, with `atomos publish`'s full
+check; who gave the device vault up, and when, never silent; a request
+good once; a machine without a receiver given it up at Setup's door
+(06-setuprescue, D-20261230-2002-2), installed again until that lands.
+
+**One way out of a loss but a backup.** A device vault refused as lost --
+or as not made at the start its pool's record planned it -- is given up by
+one act alone: `atomos machine forfeit <machine> --at <address>`, run by an
+administrator of the project on their own computer. Nobody else starts it,
+and nothing starts it by itself. "Never made anew empty" holds for every
+other path: `Kept::make`, the one maker, still refuses a loss, and the act
+adds the one transition `Kept::give_up` -- refused as lost or not made, to
+undecided -- after which the one maker makes the device vault, empty, at
+once. A device vault that is open, not yet told apart at this start, not
+known, or whose directory is not on its pool -- where what it keeps may
+well be there, on the pool that is not -- is never given up, and the act
+says why; nor is one whose file is there again since the start refused it,
+put back by hand, which the next start opens -- and the maker writes over
+no file there. Nothing is left behind for a later start: no mark or flag.
+
+**How it reaches the machine: through its receiver, the coordinator's
+word, 2026-12-29.** No console login exists on a machine, and atomos Setup
+runs no keyring and opens no vault (decision 0260), so neither is a way.
+The receiver (decision 0098) is: mutual TLS under the key its project made
+for it, the administrator shown by a certificate their key issues for the
+machine's third principal, `vault:<machine>`, among the administrators the
+image lists; the command line holds the key to `full`, as `atomos publish`
+does. The receiver carries what is asked -- `statement` or `give-up` --
+with the name of the administrator it admitted, never a name the
+connection says, to a socket only its account reaches; systemd starts the
+give-up's carrier for the connection (`atomos-device-vault-given-up@.service`,
+`Root::DeviceVault` as the start's two units are), which asks the keyring
+at its peer-checked socket. A machine that runs no receiver -- one its stick
+updates, or a class's device -- is given the act at Setup's door: the same
+act, the same record and the same `Kept::make`, offered to the person at
+the machine as one row of the rescue's one table, built by 06-setuprescue
+(the coordinator's note of 2026-12-30 18:50, recorded as
+D-20261230-2002-2). Giving up a vault destroys, so it needs a person at
+the machine or the receiver's own authority; it rides no stick or link as
+a logged act (decision 0379 item 6). Until 06-setuprescue lands, such a
+machine is installed again, which its refusal and the manual say plainly.
+~~Until the signed request travels on the stick (03-vaultgivenupstick),
+such a machine is installed again~~ -- struck 2026-12-31 by
+D-20261230-2002-2: no stick carries the give-up.
+
+**A signed request, good once.** A device vault that is lost has no id of
+its own that could be read -- its file is gone, and a vault carries none
+(decision 0012) -- so the keyring gives the refusal one: 16 random bytes,
+drawn at this start the first time what giving it up loses is asked, and
+said with it. The command line signs, with the administrator's key, the
+request that names the machine and that id (an SSH signature, namespace
+`atomos-device-vault-forfeit`; `atomos_vault::given_up::Forfeit`), and the
+give-up carries it. The receiver refuses one not signed by the key the
+image lists for the administrator it admitted, or naming another machine;
+the keyring refuses one naming another id than the refusal's. The give-up
+uses the id up: the same request again -- replayed, or of another start or
+machine -- is refused, and nothing changes; a device vault refused again
+is given a new id.
+
+**Who and when, never silent.** Before anything is changed the keyring
+writes one catalogue entry, `keyring-device-vault-given-up` at the notice
+level, audited: the administrator, the device vault's id and file, its
+pool, its refusal, the fingerprint of the key that signed the request and
+the time, at UTC. It reaches the journal as every entry of the keyring's
+does, on its standard error (decision 0256 section 1); where it cannot be
+written, nothing is given up. Then the signed request itself is kept beside
+the device vault's file, `forfeit-<id>` in its dataset -- which the site's
+backup keeps with the machine's records --, never written over; where it
+cannot be kept, nothing is given up either. No case of root's is shown
+journald's native socket for it (decision 0327 as amended 2026-12-29).
+
+**In order: said, confirmed, recorded, made.** The command line asks first
+what giving it up loses, which changes nothing: the machine answers its
+refusal, its id and every entry its tables have the device vault keep, by
+name and never by value -- each made anew by the unit that makes it, the
+SSH host key among them, which SSH clients will see a new one of, and each
+router pair member's credential, issued anew. Said, it asks for the
+machine's name, typed or given as `--yes=<machine>`, and only then signs
+and sends the give-up. The keyring records the act, keeps the request,
+gives the device vault up and makes it anew, keeping in it at once the
+router pair members' certificates it issued at its start. A making that
+fails then leaves the device vault refused as it was -- a lost one lost, a
+not-made one not made, by the new cause -- with the act recorded and its
+request used up, and says so; the refusal's kind is never turned into
+another. Making it makes the directory of its marks,
+`/run/atomos-keyring/kept`, which reaches `atomos-device-vault-open.target`
+by a path unit (systemd's own facility): the target is made to want every
+unit the device vault's gate holds, by the unit module's rule where it
+holds one -- `ssh.service`, the unit that makes the host key and the agent
+that holds it --, so what was held starts at once, without a restart.
+Where the device vault is made but its marks are not, the act says that
+what was held starts at the next start. The next start opens the device
+vault made so, and makes none.

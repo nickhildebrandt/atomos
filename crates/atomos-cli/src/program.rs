@@ -18,8 +18,8 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Refusals, Report,
-    Secrets, Serving, ShellName, SshHosts, TestArguments,
+    Administrators, Admitted, Cli, Command, Devices, InitArguments, Machines, Modules, Refusals,
+    Report, Secrets, Serving, ShellName, SshHosts, TestArguments,
 };
 use crate::{
     admin, approve, assignment, brake, build, cache, derived, dns, doctor, init, install,
@@ -193,6 +193,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Key { what } => key::command(what, yes, output),
         Command::Ssh { what } => ssh_hosts(what, output),
         Command::Device { what } => devices(what, (yes, cli.yes_to()), output),
+        Command::Machine { what } => machines(what, (yes, cli.yes_to()), output),
         Command::Init(arguments) => founded(arguments, yes, output),
         Command::Coverage { what } => crate::coverage::command(what, output),
         Command::Protection { what } => crate::protection::command(what, output),
@@ -238,6 +239,9 @@ fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
             }
             | Command::Device {
                 what: Devices::Lock { .. },
+            }
+            | Command::Machine {
+                what: Machines::Forfeit { .. },
             },
         )
         | (None, _) => Ok(()),
@@ -245,6 +249,34 @@ fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
             "--yes={name} names a device to write over, a machine whose vault is deleted or an \
              infrastructure machine to lock, and this command confirms none of these: --yes \
              alone says nobody is there"
+        ),
+    }
+}
+
+/// `atomos machine <verb>`: each act on a machine of the project named or
+/// the one in the working directory; a device vault given up, confirmed by
+/// `confirming`, `--yes` and the name it was given.
+fn machines(
+    what: &Machines,
+    confirming: (bool, Option<&str>),
+    output: &Output,
+) -> Result<(), Error> {
+    match what {
+        Machines::Forfeit {
+            project,
+            rehearsal,
+            machine,
+            at,
+            port,
+        } => crate::given_up::command(
+            &crate::given_up::GivingUp {
+                project: project.as_deref(),
+                machine,
+                rehearsed: rehearsal.dry_run,
+                at: (at, *port),
+                confirming,
+            },
+            output,
         ),
     }
 }

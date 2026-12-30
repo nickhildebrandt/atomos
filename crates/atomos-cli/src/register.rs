@@ -1082,24 +1082,49 @@ fn confirmed(
             standing.join(", ")
         )
     };
+    by_name(
+        machine,
+        (&format!("locking {machine}"), "Nothing was locked"),
+        &said,
+        (yes, named),
+        output,
+    )
+}
+
+/// `act` of `machine` -- `locking gw` -- confirmed by the machine's name,
+/// once `said` is said: under `--yes`, the name given with it; at a
+/// terminal, the name typed. Every refusal says `said` and `undone`, what
+/// is left as it was.
+///
+/// # Errors
+///
+/// Under `--yes`, no name or another; at a terminal, another typed, or
+/// nobody there to type it.
+pub(crate) fn by_name(
+    machine: &str,
+    (act, undone): (&str, &str),
+    said: &str,
+    (yes, named): (bool, Option<&str>),
+    output: &Output,
+) -> Result<(), Error> {
     if yes {
         return match named {
             Some(given) if given == machine => Ok(()),
-            Some(given) => anyhow::bail!(
-                "--yes={given} names another machine than {machine}: {said} Nothing was locked"
-            ),
+            Some(given) => {
+                anyhow::bail!("--yes={given} names another machine than {machine}: {said} {undone}")
+            }
             None => anyhow::bail!(
-                "locking {machine} is confirmed by its name, under --yes as well: \
-                 --yes={machine}. {said} Nothing was locked"
+                "{act} is confirmed by its name, under --yes as well: --yes={machine}. {said} \
+                 {undone}"
             ),
         };
     }
-    let asked = output.suspended(|| atomos_tui::confirm(&said, machine));
+    let asked = output.suspended(|| atomos_tui::confirm(said, machine));
     crate::admin::confirmation(
         asked,
         format!(
-            "locking {machine} is confirmed by its name, typed on a terminal or given as \
-             --yes={machine} where nobody is asked: {said} Nothing was locked"
+            "{act} is confirmed by its name, typed on a terminal or given as --yes={machine} \
+             where nobody is asked: {said} {undone}"
         ),
     )
 }

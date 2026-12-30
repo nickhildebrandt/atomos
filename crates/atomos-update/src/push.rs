@@ -60,6 +60,14 @@ pub fn update_principal(machine: &str) -> String {
     format!("update:{machine}")
 }
 
+/// The principal an administrator's certificate names to ask `machine`'s
+/// device vault what giving it up loses, and to give it up (decision 0033
+/// as amended 2026-12-28).
+#[must_use]
+pub fn vault_principal(machine: &str) -> String {
+    format!("vault:{machine}")
+}
+
 /// The principal an administrator's certificate names to read `machine`'s
 /// report.
 #[must_use]

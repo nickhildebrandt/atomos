@@ -11,6 +11,7 @@
 //! it is in.
 
 mod cut;
+mod given_up;
 mod holding;
 mod made;
 
@@ -2625,7 +2626,7 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
         before,
         "something was written where the vault is lost"
     );
-    says_lost(&refusal, &file);
+    given_up::says_lost(&refusal, &file);
 
     // Not there, and no word at all -- the unit that reads the record
     // killed before it spoke: not known, never lost, and nothing written.
@@ -2659,22 +2660,6 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
 
     // No pool at all: in memory, as meant (Q-114).
     kept_in_memory(key(), &vault);
-}
-
-/// That `refusal`, the device vault at `file` lost, says so whole: the
-/// file, that none is made anew, what is held, the way in, and that no
-/// backup holds it.
-fn says_lost(refusal: &Refusal, file: &Path) {
-    let said = refusal.to_string();
-    for part in [
-        file.display().to_string(),
-        "no new one is made in its place (D-20261225-0413-3)".to_owned(),
-        "The SSH server and what takes its keys from the device vault are held".to_owned(),
-        "the machine is reached at its console".to_owned(),
-        "No backup puts it back; installing the machine anew makes a new one".to_owned(),
-    ] {
-        assert!(said.contains(&part), "{said}");
-    }
 }
 
 /// A machine with no pool at all: its device vault, under `key`, in memory,
@@ -2722,6 +2707,9 @@ fn a_making_never_writes_over_a_file_that_is_there() {
         kept.refusal()
             .is_some_and(|why| why.to_string().contains("the next start makes it"))
     );
+    if let Some(refusal) = kept.refusal() {
+        given_up::names_no_restore(refusal);
+    }
 
     // There and not a device vault: not opened at all, so nothing is ever
     // asked to make it, and the file is as it was.
@@ -2808,6 +2796,10 @@ fn told(socket: &UnixDatagram) -> Vec<String> {
 /// systemd is told the keyring's status anew, as `vault:device_vault_kept`
 /// reads it, once either is so, and not where nothing changed.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one keyring answers both units and every question of theirs, its decider whole"
+)]
 fn the_start_says_by_its_two_units_whether_a_device_vault_is_made_lost_or_not_known() {
     let temporary = directory("start-said");
     let at = temporary.path();
@@ -2837,6 +2829,10 @@ fn the_start_says_by_its_two_units_whether_a_device_vault_is_made_lost_or_not_kn
                 socket: Some(notify.display().to_string()),
                 watchdog: None,
             },
+            vault: Arc::new(a_vault()),
+            table: table(),
+            issued: Arc::new(RwLock::new(Issued::default())),
+            mounts: at.join("no-mounts"),
         };
         std::thread::spawn(move || {
             decided::serve(&listener, &decider, &mut Recording::default());

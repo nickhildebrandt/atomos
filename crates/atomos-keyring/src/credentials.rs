@@ -145,6 +145,15 @@ impl Table {
         self.gives.is_empty() && self.keeps.is_empty()
     }
 
+    /// Every entry some unit may keep, each with the unit that keeps it, in
+    /// the order of the unit and the entry: what the device vault keeps that
+    /// a unit makes.
+    pub fn kept(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.keeps
+            .iter()
+            .map(|(unit, entry)| (unit.as_str(), entry.as_str()))
+    }
+
     /// Every entry the table gives a unit.
     pub fn entries_given(&self) -> impl Iterator<Item = &str> {
         self.gives.values().map(String::as_str)
@@ -410,7 +419,7 @@ fn credential_name(name: &str) -> Result<(), Unnamed> {
 
 /// The template `unit` is an instance of, where it is one: `name@.service`
 /// of `name@instance.service`, an instance named by something.
-fn template_of(unit: &str) -> Option<String> {
+pub(crate) fn template_of(unit: &str) -> Option<String> {
     let (name, rest) = unit.split_once('@')?;
     let (instance, kind) = rest.rsplit_once('.')?;
     (!name.is_empty() && !instance.is_empty()).then(|| format!("{name}@.{kind}"))

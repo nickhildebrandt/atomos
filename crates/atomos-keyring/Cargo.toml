@@ -44,6 +44,10 @@ atomos-error = { workspace = true }
 # accept's pause and the early unit's deadline timers of it: nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
+# The pool a device vault given up is made anew on, read from the mount
+# table's one reader for the act's record (decision 0033 as amended
+# 2026-12-28).
+atomos-mounts = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }

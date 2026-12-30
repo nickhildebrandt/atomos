@@ -325,6 +325,7 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | `lift` | `ban`, `block` | `atomos` | -- |
 | `lift` | yes | End a `revoke`, the admission standing again | `revoke` | `unban`, `reinstate` | `atomos` | -- |
 | `wipe` | yes | Order a locked machine to destroy what it holds | -- | `erase`, `shred` | `atomos` | -- |
+| `forfeit` | yes | Give up a machine's device vault that is lost or was never made, for good, and have the machine make it anew, empty | -- | `give-up`, `abandon` | `atomos` | -- |
 
 The verbs the app commands brought (decision 0409, 2026-12-28), each
 argued against the rows above: `read` is the one verb for taking data out
@@ -456,6 +457,7 @@ generated from the API (M6.19) one mechanical step.
 | `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
 | `protection` | Each machine's protection matrix: which layer holds each flow | Q-494 (roadmap M5.69); the coordinator's ruling of 2026-12-27 on train O's move onto R |
 | `ledger` | The project ledger: the project's acts, each verified where it stands | Q-491, decision 0349 (research `project-store.md` §6.14) |
+| `machine` | A machine of the project as a whole, by its name: its device vault, forfeited where it is lost | D-20261229-2331 (the ruled tree, [below](#c4-the-tree-as-ruled)); decision 0033 as amended 2026-12-28 |
 
 `diff` (the owner, 2026-12-24 14:34 and 14:40: what a change does to each
 image is shown before the build, in one tool with who reaches what) acts
@@ -481,7 +483,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `for`, `forfeit`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
 
 ### C.2 Verbs
 
@@ -511,6 +513,24 @@ guest, a foreign device -- while `<MACHINE>` stays the object, a machine
 by its name. The flags' words came with them: `--identity`, the file of
 the public identity an admission names; `--subject`, what kind of thing it
 is; `--role`, what it serves; `--site`, where it stands.
+
+The noun `machine` and the verb `forfeit` came with the block that built
+`atomos machine forfeit` (decision 0033 as amended 2026-12-28,
+D-20261225-0413-3; spelt so by the ruled tree, D-20261229-2331), argued
+there: a machine's device vault, lost or never made, is refused at every
+start and nothing makes it anew by itself; an administrator's act gives it
+up, and the machine makes it again, empty. None of the list's verbs says
+that: `delete` destroys a thing that is there, where this one is not;
+`create` makes a thing that never was, and would hide that what the device
+vault kept -- the SSH host key, the router pair's certificates -- is lost
+for good; `restore` puts a backup's data back, which this act never does;
+and `wipe` orders a machine to destroy what it holds. A compound such as
+`give-up-vault` is no verb (CLI-010); `forfeit` is the one word for giving
+up what is lost. Its noun is `machine`, the one that holds a
+machine's vault, beside the ruled `machine recover`, and not `device`, a
+machine's standing in the admission register: this act is no act of the
+register. `machine` enters with this one verb; its other ruled verbs enter
+with the blocks the tree names for them.
 
 ### C.3 Arguments
 
@@ -696,7 +716,7 @@ lists above hold is marked built, and what it names is said there.
 | `reach` | Project | `show` | How much of the surface the project's own tests reach, the word of [decision 0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) as amended 2026-12-26 ("flows" for the protection matrix); `coverage` leaves for it | decision 0277 | train P |
 | `protection` | Project | `show` | built | Q-494 | built |
 | `installer` | Project | `write` | built | [decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | built |
-| `machine` | Fleet | `list show drain evacuate resume stop replace forfeit create set delete` *`recover setup`* | A machine of the project | M5.30; D-20261229-2331 | 47-plannedmove2 to 4, 47-sitestart, 47-machinereplace, 01-vaultgivenup, 47-assistantcommands, 05-recovervault, 07-setupoverself; `list`, `show` no brief yet |
+| `machine` | Fleet | `list show drain evacuate resume stop replace forfeit create set delete` *`recover setup`* | built | M5.30; D-20261229-2331 | built `forfeit`; 47-plannedmove2 to 4, 47-sitestart, 47-machinereplace, 47-assistantcommands, 05-recovervault, 07-setupoverself; `list`, `show` no brief yet |
 | `site` | Fleet | `list show drain evacuate resume restore choose create set delete` | A site of the project | M5.30; D-20261229-2331 | 47-sitestart, 47-plannedmove2 to 4, 47-clusterrestore, 47-assistantcommands; `list`, `show` no brief yet |
 | `device` | Fleet | `list show admit lock unlock revoke lift wipe` | built | [decision 0379](../decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md) item 15 | built but `list`, `show`: 06-assignedperson, 00-devicerightsrecord; `lock --lost` 47-lostdevice; the plane's admission 09-planekeys |
 | `disk` | Fleet; Files | the machine's `add replace repair clear remove` *`wipe`*; a person's `list mount unmount eject benchmark verify read write` | Storage attached to a machine, sticks included | D-20261229-2331 (the rulings of 2026-12-29 23:31 and 23:52) | 05-diskacts; 07-diskcommand |

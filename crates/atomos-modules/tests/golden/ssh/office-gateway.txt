@@ -121,6 +121,21 @@ HostKeyAgent /run/atomos-ssh-host-key-agent/socket
 # the end of the file.
 Match User nick
     Subsystem sftp internal-sftp
+== /etc/systemd/system/atomos-device-vault-open.target.d/wants-atomos-ssh-host-key-agent.service.conf  file, 0644, 0:0
+# Written by atomos: atomos-ssh-host-key-agent.service, held by the device vault's gate, started once the device vault is open.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Wants=atomos-ssh-host-key-agent.service
+== /etc/systemd/system/atomos-device-vault-open.target.d/wants-ssh.service.conf  file, 0644, 0:0
+# Written by atomos: ssh.service, held by the device vault's gate, started once the device vault is open.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Wants=ssh.service
+== /etc/systemd/system/atomos-device-vault-open.target.d/wants-sshd-keygen.service.conf  file, 0644, 0:0
+# Written by atomos: sshd-keygen.service, held by the device vault's gate, started once the device vault is open.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Wants=sshd-keygen.service
 == /etc/systemd/system/atomos-ssh-host-key-agent.service  file, 0644, 0:0
 # Written by atomos: the atomos-ssh-host-key-agent service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -359,6 +374,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-device-vault-kept.service
+enable atomos-device-vault-open.path
 enable atomos-device-vault-record.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service

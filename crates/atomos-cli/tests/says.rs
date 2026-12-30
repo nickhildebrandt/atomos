@@ -432,6 +432,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "ssh",
                         "module",
                         "device",
+                        "machine",
                         "protection",
                     ]
                     .contains(&words[0])
@@ -609,6 +610,18 @@ const UNATTENDED: &[&[&str]] = &[
     &["device", "revoke", "gw", "-p", "gw.atomos.yaml"],
     &["device", "lift", "gw", "-p", "gw.atomos.yaml"],
     &["device", "wipe", "gw", "-p", "gw.atomos.yaml"],
+    // Ends at the project, a machine of no project: a device vault is
+    // forfeited only on a project's machine, refused before any key is
+    // asked for or the machine reached.
+    &[
+        "machine",
+        "forfeit",
+        "gw",
+        "-p",
+        "gw.atomos.yaml",
+        "--at",
+        "gw",
+    ],
     // Ends at the project's metadata, a machine of no project: the release
     // document is of a project, whose organisation and title a machine
     // read alone has none of (Q-504).

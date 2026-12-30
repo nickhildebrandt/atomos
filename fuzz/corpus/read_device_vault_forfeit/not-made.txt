@@ -1,0 +1,2 @@
+2not-made /var/lib/atomos-keyring/vault/vault
+vault 00112233445566778899aabbccddeeff

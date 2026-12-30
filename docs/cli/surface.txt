@@ -243,6 +243,15 @@ atomos lock update
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
 
+atomos machine
+
+atomos machine forfeit
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+    --at <AT>  required
+    --port <PORT>  default 7443
+
 atomos module
 
 atomos module list

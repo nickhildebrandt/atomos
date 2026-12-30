@@ -350,6 +350,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-desktop.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts |
 | `atomos-device-errors-data.service` | the machine's | storage | by its timer |  |
 | `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
+| `atomos-device-vault-given-up@.service` | the machine's | keyring | by its socket, an instance for each connection |  |
 | `atomos-device-vault-kept.service` | the machine's | keyring | at every boot, `multi-user.target` | what takes from the device vault is held back at every start until it is kept |
 | `atomos-device-vault-record.service` | the machine's | keyring | at every boot, `multi-user.target` | the device vault's entry in its pool's record is told the keyring once a start |
 | `atomos-drawing.service` | the machine's | desktop | when another unit or a program asks for it |  |
@@ -408,6 +409,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-shell-panel.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-shell-switcher.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-ssh-host-key-agent.service` | the machine's | ssh | when another unit or a program asks for it |  |
+| `atomos-ssh-host-key-directory.service` | the machine's | ssh | when another unit or a program asks for it |  |
+| `atomos-ssh-host-key-open.service` | the machine's | ssh | at every boot, `sysinit.target` | the host key PID 1 handed on is opened before the SSH server starts |
+| `atomos-ssh-host-key-seal.service` | the machine's | ssh | with `ssh.service` | a host key made at this start is sealed as the server starts, so that every later start opens the same key |
 | `atomos-time-retain-journal.service` | the machine's | journal | by its timer |  |
 | `atomos-time-serve.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is served to the networks from the start |
 | `atomos-time-steer.service` | the machine's | time | by its socket |  |

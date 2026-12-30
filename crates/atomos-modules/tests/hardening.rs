@@ -654,7 +654,7 @@ fn the_step_says_which_of_the_two_it_is() {
 /// simpler-r31 E2). Technique: partition -- a machine with a pool, whose
 /// ARC's unit is enforced, and one without -- and every machine of every
 /// example project. Oracle: the claims' own list
-/// (`expectations::enforced_on`).
+/// (`expectations::loaded_on`).
 ///
 /// Where a unit is enforced, the module plans a step of its own that lays
 /// the one loader of the enforced profiles, naming exactly the profiles
@@ -669,9 +669,13 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
             .filter_map(|planned| planned.step.inputs.get("enforced"))
             .map(String::as_str)
             .collect();
-        let profiles: Vec<String> = expectations::enforced_on(&config)
+        let profiles: Vec<String> = expectations::loaded_on(&config)
             .iter()
-            .map(|unit| unit.trim_end_matches(".service").to_owned())
+            .map(|unit| {
+                unit.trim_end_matches(".service")
+                    .trim_end_matches('@')
+                    .to_owned()
+            })
             .collect();
         let wanted = profiles.join(" ");
         assert_eq!(
@@ -702,9 +706,13 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
                 planned.step.summary,
                 "Load the enforced AppArmor profiles at each start"
             );
-            let profiles: Vec<String> = expectations::enforced_on(config)
+            let profiles: Vec<String> = expectations::loaded_on(config)
                 .iter()
-                .map(|unit| unit.trim_end_matches(".service").to_owned())
+                .map(|unit| {
+                    unit.trim_end_matches(".service")
+                        .trim_end_matches('@')
+                        .to_owned()
+                })
                 .collect();
             assert_eq!(
                 planned.step.inputs.get("enforced"),
@@ -735,7 +743,7 @@ fn laid_of<'list>(image: &Rootfs, list: &[&'list str]) -> BTreeSet<&'list str> {
 }
 
 /// Whether every unit of `list` the machine `from` lays (`laid`) is among
-/// the units its configuration enforces (`reached`, `enforced_on`'s answer):
+/// the units its one loader loads (`reached`, `loaded_on`'s answer):
 /// the error names each missed unit and the machine.
 fn reached_where_laid(from: &str, laid: &BTreeSet<&str>, reached: &[String]) -> Result<(), String> {
     let missed: Vec<&str> = laid
@@ -747,7 +755,7 @@ fn reached_where_laid(from: &str, laid: &BTreeSet<&str>, reached: &[String]) -> 
         Ok(())
     } else {
         Err(format!(
-            "{from} lays {} of ENFORCED, which enforced_on does not reach: its profile is \
+            "{from} lays {} of ENFORCED, which loaded_on does not reach: its profile is \
              loaded by no loader",
             missed.join(", ")
         ))
@@ -777,8 +785,9 @@ fn built_everywhere() -> Vec<(String, common::Built)> {
 /// built. Oracle: the image's own laid units against
 /// [`expectations::ENFORCED`], never `enforced_on`'s own parts.
 ///
-/// Every unit of `ENFORCED` an image lays is one its configuration
-/// enforces (`enforced_on`), and the one loader of that image names its
+/// Every unit of `ENFORCED` an image lays is one its one loader loads
+/// (`loaded_on`: what its configuration enforces, and the give-up's
+/// carrier where it carries one), and the one loader of that image names its
 /// profile; a name of the list that no configuration lays is said.
 #[test]
 fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
@@ -787,7 +796,7 @@ fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
     assert!(built.len() > 1, "more than one configuration built");
     for (from, built) in &built {
         let laid = laid_of(&built.image, expectations::ENFORCED);
-        let reached = expectations::enforced_on(&built.config);
+        let reached = expectations::loaded_on(&built.config);
         assert_eq!(reached_where_laid(from, &laid, &reached), Ok(()));
         if !laid.is_empty() {
             let loader = text(
@@ -798,7 +807,10 @@ fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
                 ),
             );
             for unit in &laid {
-                let profile = format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service"));
+                let profile = format!(
+                    "/etc/apparmor.d/{}",
+                    unit.trim_end_matches(".service").trim_end_matches('@')
+                );
                 assert!(
                     loader.lines().any(|line| line.starts_with("ExecStart=")
                         && line.split_whitespace().any(|word| word == profile)),
@@ -826,7 +838,7 @@ fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
 /// own message.
 ///
 /// A unit planted in a copy of `ENFORCED` -- one the pooled machine lays,
-/// reached by none of `enforced_on`'s parts -- is missed, by its name and
+/// reached by none of `loaded_on`'s parts -- is missed, by its name and
 /// the machine's.
 #[test]
 fn a_planted_unit_laid_and_reached_by_nothing_is_missed_by_name() {
@@ -834,7 +846,7 @@ fn a_planted_unit_laid_and_reached_by_nothing_is_missed_by_name() {
         "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
          path: /srv\n",
     );
-    // A unit the pooled machine lays, which no part of `enforced_on`
+    // A unit the pooled machine lays, which no part of `loaded_on`
     // reaches: its pool's import.
     let planted = "atomos-pool-import-data.service";
     let image = built.image;
@@ -842,11 +854,11 @@ fn a_planted_unit_laid_and_reached_by_nothing_is_missed_by_name() {
     list.push(planted);
     let laid = laid_of(&image, &list);
     assert!(laid.contains(planted), "{laid:?}");
-    let reached = expectations::enforced_on(&built.config);
+    let reached = expectations::loaded_on(&built.config);
     assert_eq!(
         reached_where_laid("the pooled machine", &laid, &reached),
         Err(format!(
-            "the pooled machine lays {planted} of ENFORCED, which enforced_on does not reach: \
+            "the pooled machine lays {planted} of ENFORCED, which loaded_on does not reach: \
              its profile is loaded by no loader"
         ))
     );

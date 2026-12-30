@@ -116,6 +116,7 @@ pub const NOUNS: &[&str] = &[
     "doc",
     "protection",
     "ledger",
+    "machine",
 ];
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
@@ -228,6 +229,10 @@ pub const VERBS: &[Verb] = &[
         word: "wipe",
         changes: true,
     },
+    Verb {
+        word: "forfeit",
+        changes: true,
+    },
 ];
 
 /// What a positional may name: the verb's object, by the name of its kind
@@ -292,6 +297,7 @@ pub const WORDS: &[&str] = &[
     "file",
     "fingerprint",
     "for",
+    "forfeit",
     "fresh",
     "from",
     "generate",

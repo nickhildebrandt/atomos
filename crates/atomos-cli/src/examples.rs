@@ -109,6 +109,12 @@ const ADMITTED: &str = "it needs a machine the project's admission register admi
 /// project keeps none until `atomos admin` writes its entries.
 const LEDGER: &str = "it reads the project ledger, which no command writes yet (roadmap M9.43)";
 
+/// Why an example that forfeits a machine's device vault is not run: it
+/// needs a running machine whose device vault is lost, reached through its
+/// receiver.
+const LOST: &str = "it needs a running machine whose device vault is lost, reached through its \
+                    receiver";
+
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
@@ -574,6 +580,32 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             line: "atomos lock update",
             runs: Runs::Elsewhere(REACHES),
         }],
+    ),
+    (
+        "atomos machine",
+        &[Example {
+            does: "Say what forfeiting the lost device vault of the machine first-image \
+                   loses, and change nothing.",
+            line: "atomos machine forfeit first-image --at 192.0.2.10 --dry-run",
+            runs: Runs::Elsewhere(LOST),
+        }],
+    ),
+    (
+        "atomos machine forfeit",
+        &[
+            Example {
+                does: "Say what forfeiting the lost device vault of the machine first-image \
+                       loses, and change nothing.",
+                line: "atomos machine forfeit first-image --at 192.0.2.10 --dry-run",
+                runs: Runs::Elsewhere(LOST),
+            },
+            Example {
+                does: "Forfeit it: given up for good, and made anew, empty, once its name is \
+                       typed.",
+                line: "atomos machine forfeit first-image --at 192.0.2.10",
+                runs: Runs::Elsewhere(LOST),
+            },
+        ],
     ),
     (
         "atomos module",

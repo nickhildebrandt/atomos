@@ -3,7 +3,9 @@
 //! `atomos publish` as a person runs it (decision 0098): what it holds a
 //! publication to before it reaches any machine. What it does with a
 //! machine is the command's own tests' (`publish::tests`, a machine in
-//! memory) and stage 3's (`qemu/pushed.rs`, a machine in QEMU).
+//! memory) and stage 3's (`qemu/pushed.rs`, a machine in QEMU). And
+//! `atomos machine forfeit`, which asks the same receiver as its owner
+//! (decision 0033 as amended 2026-12-28), as far as the machine.
 
 #[expect(
     dead_code,
@@ -49,17 +51,11 @@ fn administered_by_ada(name: &str, machines: &[&str]) -> Workspace {
     at
 }
 
-#[test]
-fn a_publication_is_held_to_the_db_certificate_before_the_machine_is_reached() {
-    // The key asked for and admitted, and then the keys named: without the
-    // certificate the machine's firmware enrols, no UKI is signed for it,
-    // and nothing is asked of the machine -- port 9 of the loopback, where
-    // nothing answers, is never tried.
-    let at = administered_by_ada("held", &["gw"]);
-    // A machine whose vault opens at boot, on a network nobody of the
-    // project runs, named for its receiver, and the public half of the key
-    // its project made for its receiver, which it is accepted by (decision
-    // 0098).
+/// The machine `gw` of the project at `at` given a receiver: its vault
+/// opens at boot, on a network nobody of the project runs, named for its
+/// receiver, and the public half of the key its project made for its
+/// receiver, which it is accepted by (decision 0098).
+fn with_a_receiver(at: &Workspace) {
     let project = at.join("atomos.project.yaml");
     let text = std::fs::read_to_string(&project).expect("the project");
     std::fs::write(
@@ -77,11 +73,21 @@ fn a_publication_is_held_to_the_db_certificate_before_the_machine_is_reached() {
          reachable_from: [lan]\n",
     )
     .expect("a machine");
-    atomos_config::recommended::write(&at).expect("its choices written");
+    atomos_config::recommended::write(at).expect("its choices written");
     std::fs::create_dir_all(at.join("atomos.project.keys")).expect("the project's keys");
     let (_, public) = atomos_cryptography::tls::Identity::generated().expect("a key");
     std::fs::write(at.join("atomos.project.keys/receiver-gw.pem"), public)
         .expect("its receiver's key");
+}
+
+#[test]
+fn a_publication_is_held_to_the_db_certificate_before_the_machine_is_reached() {
+    // The key asked for and admitted, and then the keys named: without the
+    // certificate the machine's firmware enrols, no UKI is signed for it,
+    // and nothing is asked of the machine -- port 9 of the loopback, where
+    // nothing answers, is never tried.
+    let at = administered_by_ada("held", &["gw"]);
+    with_a_receiver(&at);
     let (ok, said) = run(
         &at,
         &[
@@ -240,6 +246,51 @@ fn a_publication_of_a_machine_told_a_fact_of_a_refused_file_stops_naming_it() {
     assert!(said.contains("colour"), "{said}");
     assert!(!said.contains("warning[another-machine-refused]"), "{said}");
     assert!(!said.contains("secure-boot-db.crt"), "{said}");
+}
+
+/// Verifies: decision 0033 as amended 2026-12-28, REQ-VAULT-348.
+/// Technique: state transition over the act up to the machine: the
+/// project read, the administrator's key asked for and held to `full`, the
+/// machine's receiver taken by the key its project made for it, and a
+/// machine that takes the connection and closes it before it answers.
+/// Oracle: specification: the act asks the machine through its receiver,
+/// for the device vault's principal, before anything is confirmed, and a
+/// machine that does not answer is said by its name, the principal and the
+/// place it was reached at.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn a_device_vault_is_forfeited_through_its_machine_s_receiver_which_must_answer() {
+    let at = administered_by_ada("forfeit", &["gw"]);
+    with_a_receiver(&at);
+    // A machine on the loopback that takes the connection and ends it.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bound");
+    let port = listener.local_addr().expect("its address").port();
+    let machine = std::thread::spawn(move || drop(listener.accept()));
+    let (ok, said) = run(
+        &at,
+        &[
+            "machine",
+            "forfeit",
+            "gw",
+            "--at",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+        ],
+        &[PHRASE],
+    );
+    machine.join().expect("the machine");
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(&format!(
+            "gw took the connection for vault:gw at 127.0.0.1, port {port}, and closed it \
+             before it answered"
+        )),
+        "{said}"
+    );
 }
 
 #[test]

@@ -166,6 +166,7 @@ crates/atomos-login/tests/common/mod.rs	Duration::from_mins(15)	the stand-in TPM
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told
 crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test, which a keyring that never reads or answers outlasts
+crates/atomos-keyring/src/decided.rs	Duration::from_secs(1_798_573_205)	a moment, 2026-12-29T19:40:05Z, at which an act is recorded, which its record says at UTC
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers

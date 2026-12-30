@@ -487,6 +487,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-device-vault-not-open`](#keyring-device-vault-not-open) | `atomos-keyring` | The device vault is not open, as its pool is not open |
 | [`keyring-device-vault-not-made`](#keyring-device-vault-not-made) | `atomos-keyring` | The device vault could not be made at this start |
 | [`keyring-device-vault-not-known`](#keyring-device-vault-not-known) | `atomos-keyring` | The device vault is not known at this start, as its pool's record was not told |
+| [`keyring-device-vault-given-up`](#keyring-device-vault-given-up) | `atomos-keyring` | The device vault is given up by an administrator, and made anew |
+| [`keyring-device-vault-given-up-unfinished`](#keyring-device-vault-given-up-unfinished) | `atomos-keyring` | A give-up of the device vault was recorded, and it is not made anew |
+| [`keyring-device-vault-uncarried`](#keyring-device-vault-uncarried) | `atomos-keyring` | An administrator's question of the device vault was not carried |
 | [`keyring-device-vault-gate-open`](#keyring-device-vault-gate-open) | `atomos-keyring` | The device vault is kept, and what takes from it starts |
 | [`keyring-device-vault-gate-shut`](#keyring-device-vault-gate-shut) | `atomos-keyring` | The device vault is refused at this start, and nothing failed |
 | [`keyring-device-vault-gate-unanswered`](#keyring-device-vault-gate-unanswered) | `atomos-keyring` | The keyring did not answer the device vault's gate |
@@ -991,6 +994,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`push-received`](#push-received) | `atomos-update` | An administrator pushes an update |
 | [`push-ended`](#push-ended) | `atomos-update` | A push ended |
 | [`report-cut-short`](#report-cut-short) | `atomos-update` | A report was cut short |
+| [`receiver-device-vault-asked`](#receiver-device-vault-asked) | `atomos-update` | An administrator asked after the device vault |
 | [`report-unread`](#report-unread) | `atomos-update` | The machine's report could not be read |
 | [`slot-link-unread`](#slot-link-unread) | `atomos-update` | A device is linked to no slot |
 | [`unit-memory-peak`](#unit-memory-peak) | `atomos-update` | The most memory a unit held |
@@ -6808,11 +6812,11 @@ Nothing.
 
 ### What it says
 
-The keyring keeps what the machine makes itself -- its SSH host key, its router pair's certificates -- in the device vault, a file on the first pool made once. The pool is open, and the file the entry names is not there, though the pool's record says it was made: what it kept is lost. No new one is made in its place (D-20261225-0413-3): the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+The keyring keeps what the machine makes itself -- its SSH host key, its router pair's certificates -- in the device vault, a file on the first pool made once. The pool is open, and the file the entry names is not there, though the pool's record says it was made: what it kept is lost. No new one is made in its place: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
 
 ### What to do
 
-No backup puts it back: a device vault is never sent to the site's backup hub, and atomos restore never restores one. Installing the machine anew makes a new one. Until then the machine serves no SSH, and its administrators reach it at its console.
+A lost device vault never comes back from a backup: none is ever sent to the site's backup hub. An administrator gives the device vault up by atomos machine forfeit, from their own computer through the machine's receiver: it says what is lost, asks for the machine's name, and has the keyring make the device vault anew, empty, at once (keyring-device-vault-given-up). A machine that runs no receiver -- one its stick updates, or a class's device -- is installed again. The SSH host key's way back is its copy in the project's vault, where one is recorded; a new one is certified by the project's authority. Until then the machine serves no SSH.
 
 ## keyring-device-vault-not-open
 
@@ -6832,11 +6836,11 @@ Read the entries of the pool's units, which say why it was not imported or mount
 
 ### What it says
 
-The record of what the pool was given holds the device vault planned and not yet made, and the keyring could not make it in the file the entry names: the entry says why -- the pool refused the write, or a file was there already, which the keyring never writes over. The SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. Nothing was ever kept in it; the record still holds it planned, so the next start makes it. The machine is reached at its console.
+The record of what the pool was given holds the device vault planned and unmade, and the keyring could not make it in the file the entry names: the entry says why -- the pool refused the write, or a file was there already, which the keyring never writes over. The SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. Nothing was ever kept in it; the record still holds it planned, so the next start makes it. The machine is reached at its console.
 
 ### What to do
 
-Mend what the entry names -- a pool full or failing -- and start the machine again. Where a file was there already, find what wrote it.
+Mend what the entry names -- a pool full or failing -- and start the machine again; or have it made at once, from an administrator's computer, by atomos machine forfeit, where the machine runs a receiver. Where a file was there already, find what wrote it.
 
 ## keyring-device-vault-not-known
 
@@ -6849,6 +6853,42 @@ The file the entry names is not there, and the machine's storage gave no answer 
 ### What to do
 
 Read the journal of atomos-device-vault-record.service at this start, which says why, mend that, and start the machine again. Nothing is lost by this alone: restore nothing over the device vault before it is known.
+
+## keyring-device-vault-given-up
+
+**The device vault is given up by an administrator, and made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bc1789d822ad46aebfe422e7ffabb26c`
+
+### What it says
+
+The device vault was refused at this start as lost or not made, and an administrator gave it up by the act atomos machine forfeit, from their own computer through the machine's receiver, after being told what is lost and typing the machine's name. Their request is signed by their key and names this machine and the id the keyring gave the refused device vault at this start, which it gives up once. The entry names the administrator, the key that signed by its fingerprint, the device vault's id, its file and pool, the time, and where the signed request is kept, beside the device vault's file; it is written before anything is changed, and where it cannot be written nothing is given up. What the device vault kept is lost for good: the machine's SSH host key, which SSH clients now see a new one of, and its router pair's certificates, issued anew. The keyring makes it anew, empty (keyring-device-vault-made), and what was held for it starts.
+
+### What to do
+
+Nothing, where the act was meant. SSH clients that knew the machine's host key are told it changed: trust the new one. Where nobody meant it, the key the entry names acted on this machine: revoke it, and read the signed request kept beside the device vault's file.
+
+## keyring-device-vault-given-up-unfinished
+
+**A give-up of the device vault was recorded, and it is not made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=23369f8d1f9449cb84d8e7fbde14c93c`
+
+### What it says
+
+An administrator's give-up of the device vault was recorded (keyring-device-vault-given-up), and what follows the record did not finish: the signed request could not be kept beside the device vault's file -- nothing is given up then --, or the device vault could not be made anew, which leaves it refused as before. The entry says which, and why; a mount table not read, which leaves the record without its pool, is said by it too. The SSH server and what takes from the device vault stay held.
+
+### What to do
+
+Mend what the entry names -- a pool full or failing -- and give the device vault up again: atomos machine forfeit asks the machine anew, and its request names the id the device vault has then.
+
+## keyring-device-vault-uncarried
+
+**An administrator's question of the device vault was not carried.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e6fe774c226b490bba8bc9b937da9afc`
+
+### What it says
+
+The receiver admitted an administrator for the machine's vault: principal and handed the connection to atomos-device-vault-given-up@.service, which could not read the question or reach the keyring at its socket: the entry says why. The administrator was told it was refused, and nothing was given up.
+
+### What to do
+
+Read the keyring's entries: a keyring that stopped says why (keyring-stopped). Then ask again.
 
 ## keyring-device-vault-gate-open
 
@@ -12903,6 +12943,18 @@ An administrator's command asked for the machine's report and went before the wh
 ### What to do
 
 Nothing; the command asks again.
+
+## receiver-device-vault-asked
+
+**An administrator asked after the device vault.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b2c7f128639346028d76caf4672d2f7e`
+
+### What it says
+
+An administrator the image lists, admitted for the machine's vault: principal, asked what giving its device vault up loses, or gave it up by a request signed with their key (atomos machine forfeit). The receiver carried the question to the keyring's unit for it, a give-up only where its request is signed by that administrator's key and names this machine. The entry names the administrator, the peer and the first line of the answer: a statement's refusal and file, given-up, or why it was refused. The keyring records a give-up itself (keyring-device-vault-given-up).
+
+### What to do
+
+Nothing, where an administrator meant it. Where nobody did, the key that admitted them acted on this machine: revoke it.
 
 ## report-unread
 

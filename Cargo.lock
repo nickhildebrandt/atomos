@@ -2861,6 +2861,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-peer",
  "atomos-pppoe",

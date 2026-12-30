@@ -71,6 +71,12 @@ pub const PUSHED_AT: &str = "run/atomos-update/push-";
 /// root.
 pub const REPORTED_AT: &str = "run/atomos-update/report";
 
+/// Where systemd listens for the connections that carry an administrator's
+/// question of the device vault to the keyring, under the machine's root
+/// (`atomos_config::schema::vault::GIVEN_UP_AT`): there only where the
+/// machine keeps a device vault on a pool.
+pub const GIVEN_UP_AT: &str = "run/atomos-update/device-vault";
+
 /// What a run is given beside its arguments: on a machine, its root,
 /// today, how long an administrator's command may be silent and where
 /// systemd put the unit's credentials; in a test, what the test stands in

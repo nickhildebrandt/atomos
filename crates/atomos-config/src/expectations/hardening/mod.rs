@@ -245,7 +245,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, the
-/// barrier before the pools (decision 0065 as amended 2026-12-29), units
+/// barrier before the pools (decision 0065 as amended 2026-12-29), the
+/// give-up's carrier, a template an instance of which each connection the
+/// receiver hands on starts (decision 0033 as amended 2026-12-28), units
 /// that came after the rule that a new unit brings its own profile
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
@@ -262,13 +264,17 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// from its manifest's `Enforcement`, which the unit builder writes, and
 /// which atomos-modules' tests hold to this list on every example. No row
 /// of [`UNPROFILED`] names one: its processes are profiled, and
-/// `hardening:apparmor/every_process_profiled` finds them enforced.
+/// `hardening:apparmor/every_process_profiled` finds them enforced. The
+/// claims ask those a start runs ([`enforced_on`]); the carrier, which no
+/// start runs, they do not -- the one loader loads its profile with theirs
+/// at the start, wherever the machine carries it.
 pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::schema::vault::BARRIER_UNIT,
+    crate::schema::vault::GIVEN_UP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
 ];
 
@@ -316,6 +322,21 @@ pub fn profiles_loader_unit() -> String {
         "{}.service",
         atomos_program_manifest::facts::PROFILES_LOADER
     )
+}
+
+/// The units whose profiles the one loader of a machine of `config` loads
+/// ([`profiles_loader_unit`]): those a start runs ([`enforced_on`]), and
+/// the give-up's carrier, a template's ([`crate::schema::vault::GIVEN_UP_UNIT`]),
+/// where a pool keeps the device vault and the receiver runs: no start
+/// runs an instance of it, a connection does, and its profile is in the
+/// kernel before then (decision 0033 as amended 2026-12-28).
+#[must_use]
+pub fn loaded_on(config: &Config) -> Vec<String> {
+    let mut units = enforced_on(config);
+    if config.device_vault_pool().is_some() && config.receives_pushes() {
+        units.push(crate::schema::vault::GIVEN_UP_UNIT.to_owned());
+    }
+    units
 }
 
 /// The name of the drop-in that confines a package's unit, beside the

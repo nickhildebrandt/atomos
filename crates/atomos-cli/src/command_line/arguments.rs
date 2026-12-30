@@ -579,6 +579,19 @@ pub enum Command {
         what: Devices,
     },
 
+    /// Give up a machine's lost device vault (decision 0033)
+    ///
+    /// The acts on a machine of the project as a whole, by its name. A
+    /// device vault made before and missing now, or never made, is refused
+    /// at every start of its machine until an administrator gives it up
+    /// here, through the machine's receiver; the machine then makes it
+    /// anew, empty.
+    Machine {
+        /// What to do.
+        #[command(subcommand)]
+        what: Machines,
+    },
+
     /// Print what a shell needs to complete atomos's commands and options.
     ///
     /// For bash, `atomos completion bash > ~/.local/share/bash-completion/completions/atomos`;
@@ -960,6 +973,47 @@ pub struct DeviceArguments {
     /// The machine, by its name.
     #[arg(value_name = "MACHINE")]
     pub machine: String,
+}
+
+/// The acts on a machine of the project, by its name (the ruled tree,
+/// D-20261229-2331): the give-up of its lost device vault, which the
+/// administrator's key admits at the machine's receiver (decision 0033 as
+/// amended 2026-12-28).
+#[derive(Debug, Subcommand)]
+pub enum Machines {
+    /// Give up a machine's lost device vault, and make it anew, empty
+    ///
+    /// A device vault made before and missing now -- or never made at the
+    /// start that created its pool -- is refused at every start, and what
+    /// takes from it, the SSH server among it, is held. This asks the machine
+    /// through its receiver what giving it up loses, says that -- its SSH
+    /// host key, its router pair's certificates, every entry by name -- and
+    /// asks for the machine's name, typed or given as `--yes=<MACHINE>`;
+    /// then the machine's keyring makes it anew, empty, at once, records the
+    /// act in its journal, and what was held starts. A device vault that is
+    /// there is never given up. Rehearsed, it says what is lost, and nothing
+    /// is changed.
+    Forfeit {
+        /// The project: its file, or its directory. Defaults to the project
+        /// in the working directory.
+        #[arg(short, long, value_name = "PATH")]
+        project: Option<PathBuf>,
+        /// Whether the give-up is rehearsed: what it loses said, and
+        /// nothing changed.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+        /// The machine, by its name.
+        #[arg(value_name = "MACHINE")]
+        machine: String,
+        /// Where the machine is reached: its name or its address, on a
+        /// network its receiver answers on.
+        #[arg(long)]
+        at: String,
+        /// The port the machine's receiver is reached on there: its own, or
+        /// one a forwarding between answers on.
+        #[arg(long, default_value_t = atomos_config::schema::update::RECEIVE_PORT)]
+        port: u16,
+    },
 }
 
 /// What a machine `atomos device admit` admits is.

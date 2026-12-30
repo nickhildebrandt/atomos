@@ -88,6 +88,11 @@ impl Journal for Recording {
     fn record(&mut self, entry: &Entry<'_>) {
         self.entries.push(Recorded::from(entry));
     }
+
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), std::io::Error> {
+        self.record(entry);
+        Ok(())
+    }
 }
 
 /// The journal of a program a test runs on another thread: each entry it
@@ -102,6 +107,12 @@ impl<T: From<Recorded>> Journal for Sending<T> {
     fn record(&mut self, entry: &Entry<'_>) {
         // The receiver gone, the test has ended: nobody is there to tell.
         let _ = self.0.send(T::from(Recorded::from(entry)));
+    }
+
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), std::io::Error> {
+        self.0
+            .send(T::from(Recorded::from(entry)))
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "nobody hears"))
     }
 }
 
@@ -134,13 +145,20 @@ mod tests {
         recording.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "held"));
         recording.record(&Entry::unidentified(Priority::Error, "free"));
         recording.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "4").audited());
+        // An entry an act waits on: kept as any other, and said written.
+        assert!(
+            recording
+                .written(&Entry::new(Priority::Notice, &HARDWARE_CLAIM, "written"))
+                .is_ok()
+        );
         assert_eq!(
             recording.said(),
             [
                 "entries-left-out",
                 "hardware-claim",
                 "-",
-                "entries-left-out"
+                "entries-left-out",
+                "hardware-claim"
             ]
         );
         let left_out = recording.of(&ENTRIES_LEFT_OUT);
@@ -177,8 +195,10 @@ mod tests {
     /// Requirement: a test hears the entries a program says on another
     /// thread as they are said, each kept as a recording keeps it, in the
     /// type of the test's channel -- its own, or the entries themselves;
-    /// a journal whose test has gone on says on, unheard. Technique: state
-    /// transition -- the receiver there, then gone.
+    /// a journal whose test has gone on says on, unheard; an entry an act
+    /// waits on is said written where it was handed on, and not where
+    /// nobody hears it. Technique: state transition -- the receiver there,
+    /// then gone.
     #[test]
     fn a_sending_journal_hands_each_entry_on_as_it_is_said() {
         let (sender, heard) = mpsc::channel::<Heard>();
@@ -200,9 +220,20 @@ mod tests {
                 audit: false,
             }))
         );
+        let waited_on = Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "waited on");
+        assert!(journal.written(&waited_on).is_ok());
+        assert_eq!(
+            heard.try_recv().map(|Heard(entry)| entry.text).as_deref(),
+            Ok("waited on")
+        );
         drop(heard);
-        // Said with nobody to hear it: the program goes on.
+        // Said with nobody to hear it: the program goes on, and an act that
+        // waits on its entry is told it was not written.
         journal.record(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "unheard"));
+        assert_eq!(
+            journal.written(&waited_on).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::BrokenPipe)
+        );
         let (sender, entries) = mpsc::channel::<Recorded>();
         Sending(sender).record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "plain"));
         assert_eq!(

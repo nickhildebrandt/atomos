@@ -88,6 +88,7 @@ use crate::schema::update::{
     REBOOT, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOTS,
     TAKE_REFUSED, push_socket, pushed_at, writer,
 };
+use crate::schema::vault::GIVEN_UP_AT;
 
 /// And the writer's: its slot's devices alone -- not the real-time clock's,
 /// which systemd allows a unit it gives `ProtectClock=`, left out of the
@@ -343,8 +344,11 @@ fn sees_its_sockets(sockets: &[String]) -> String {
 /// says it; what a shell in its sandbox finds -- no capability in effect,
 /// no network, no socket but a Unix one, and of `/run` the sockets it hands
 /// a connection to alone -- each broken by a drop-in that takes back the
-/// one setting it holds to; and that those sockets are its alone.
-pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
+/// one setting it holds to; and that those sockets are its alone. Among
+/// them, where the machine keeps a device vault on a pool (`device_vault`),
+/// the socket of the device vault's give-up (decision 0033 as amended
+/// 2026-12-28).
+pub(super) fn receiver_claims(origin: &Origin, device_vault: bool) -> Vec<Expectation> {
     let instance = RECEIVER.replace("@.", "@claim.");
     // A socket's owner is set as it is bound: the socket is bound again,
     // over the drop-in and without it.
@@ -353,6 +357,7 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
         .into_iter()
         .map(pushed_at)
         .chain([REPORTED_AT.to_owned()])
+        .chain(device_vault.then(|| GIVEN_UP_AT.to_owned()))
         .collect();
     let seen = sees_its_sockets(&sockets);
     let mut out = vec![

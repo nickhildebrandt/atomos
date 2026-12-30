@@ -924,8 +924,9 @@ atomos-quic = { path = "../crates/atomos-quic" }
 bytes = "1.12.1"
 # The vault's readers: its files, the administrators' keys and signatures,
 # the recovery key, a machine's SSH host certificate and host key, and a
-# device's master wrap and key escrow (`read_vault`, `read_project_vault`,
-# `read_ssh_host_certificate`, `read_device_master_wrap`, ...).
+# device's master wrap and key escrow, and what a device vault's forfeit
+# carries (`read_vault`, `read_project_vault`, `read_ssh_host_certificate`,
+# `read_device_master_wrap`, `read_device_vault_forfeit`, ...).
 atomos-vault = { path = "../crates/atomos-vault" }
 # The one log engine's signed notes, checkpoints and verifier keys
 # (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
@@ -1978,6 +1979,10 @@ path = "targets/read_device_key_escrow.rs"
 [[bin]]
 name = "read_device_key_wrap"
 path = "targets/read_device_key_wrap.rs"
+
+[[bin]]
+name = "read_device_vault_forfeit"
+path = "targets/read_device_vault_forfeit.rs"
 
 [[bin]]
 name = "read_protection"

@@ -162,6 +162,27 @@ fn keyring_writes_its_goldens() {
          vault:isp\nvault:\n  unlock: tpm\n",
     )
     .golden("keyring", "keyring/tpm");
+    // A machine with a device vault whose administrator may give it up
+    // through its receiver (decision 0033 as amended 2026-12-28): the
+    // give-up's socket, which the receiver's account alone reaches, and the
+    // carrier's service, a template started for each connection.
+    let receiving = pushed_to_with(
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    );
+    assert!(receiving.receives_pushes() && receiving.device_vault_pool().is_some());
+    let built = built_assembled(receiving);
+    let written = built.written_by("keyring");
+    for unit in [
+        "atomos-device-vault-given-up.socket",
+        atomos_config::schema::vault::GIVEN_UP_UNIT,
+    ] {
+        assert!(
+            written.contains(&format!("== /etc/systemd/system/{unit} ")),
+            "{unit}:\n{written}"
+        );
+    }
+    built.golden("keyring", "keyring/given-up-through-its-receiver");
 }
 
 /// Requirement: archreview-r3, archreview-r16 R16-5 -- every unit in a
@@ -301,9 +322,16 @@ fn every_unit_of_every_example_machine_is_the_unit_builder_s_by_its_record() {
 /// the network it provides, which the receiver answers on, its vault opened
 /// at boot to give the receiver its key, and the project's recovery key.
 fn pushed_to() -> atomos_config::schema::Config {
+    pushed_to_with("")
+}
+
+/// [`pushed_to`], its machine's file given `more` besides.
+fn pushed_to_with(more: &str) -> atomos_config::schema::Config {
     let mut config = common::on(
         "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
-        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+        &format!(
+            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n{more}"
+        ),
     );
     config.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
@@ -1115,7 +1143,8 @@ fn no_example_s_unit_names_atomos_s_esp_directory_otherwise() {
 /// own list (`atomos_config::expectations::enforced_on`).
 ///
 /// The units an example's image writes with `AppArmorProfile=` are exactly
-/// those the claims ask enforced on that machine -- the manifests'
+/// those the claims ask enforced on that machine, and a template's, listed
+/// enforced, which no start runs -- the manifests'
 /// `Enforcement` and the claims' list are one fact -- each named by its own
 /// profile, wanting and ordered after the one loader of every enforced
 /// profile, whose unit runs the parser once on exactly those profiles and
@@ -1160,7 +1189,8 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             if profiles.is_empty() {
                 continue;
             }
-            let profile = unit.trim_end_matches(".service");
+            // A template's profile is its program's, every instance's.
+            let profile = unit.trim_end_matches(".service").trim_end_matches('@');
             assert_eq!(profiles, [profile], "{example}: {unit}");
             for directive in ["Wants", "After"] {
                 assert!(
@@ -1172,10 +1202,22 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             attached.push(unit.to_owned());
         }
         attached.sort();
+        // A template's instances are started by the connections its socket
+        // accepts, never by a start, whose units the claims ask: the list
+        // holds it, the claims ask none of it.
+        let (templates, started): (Vec<String>, Vec<String>) = attached
+            .into_iter()
+            .partition(|unit| unit.ends_with("@.service"));
+        for template in &templates {
+            assert!(
+                atomos_config::expectations::ENFORCED.contains(&template.as_str()),
+                "{example}: {template} is enforced and not listed"
+            );
+        }
         let mut claimed = atomos_config::expectations::enforced_on(&built.config);
         claimed.sort();
-        assert_eq!(attached, claimed, "{example}");
-        if attached.is_empty() {
+        assert_eq!(started, claimed, "{example}");
+        if started.is_empty() && templates.is_empty() {
             assert_eq!(naming_the_parser, Vec::<String>::new(), "{example}");
         } else {
             assert_eq!(
@@ -1184,10 +1226,17 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
                 "{example}"
             );
             let loading = built.text(&format!("/etc/systemd/system/{loader}"));
-            let profiles: Vec<String> = attached
+            let mut profiles: Vec<String> = started
                 .iter()
-                .map(|unit| format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service")))
+                .chain(&templates)
+                .map(|unit| {
+                    format!(
+                        "/etc/apparmor.d/{}",
+                        unit.trim_end_matches(".service").trim_end_matches('@')
+                    )
+                })
                 .collect();
+            profiles.sort();
             assert_eq!(
                 loading
                     .lines()

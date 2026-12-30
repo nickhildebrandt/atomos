@@ -301,9 +301,9 @@ fn main() -> ExitCode {
         return status;
     }
     if let [command] = arguments
-        && command == decided::KEPT
+        && let Some(status) = gate::device_vault(command, journal)
     {
-        return gate::kept_said(Path::new(decided::SOCKET), journal);
+        return status;
     }
     // systemd as the unit names it: told through this one value alone.
     let mut systemd = Systemd::of_the_process();
@@ -1041,8 +1041,14 @@ fn answer(
     };
     // It looks at once, so that a root about to end is said at every boot.
     if watching {
-        let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, periods, None)
-            .kept_in(Arc::clone(&kept));
+        let watch = watch::Watch::new(
+            table.clone(),
+            Arc::clone(&vault),
+            Arc::clone(&issued),
+            periods,
+            None,
+        )
+        .kept_in(Arc::clone(&kept));
         std::thread::spawn(move || watch::keep(watch));
     }
     if let Some(deciding) = deciding {
@@ -1052,6 +1058,10 @@ fn answer(
             status: Arc::clone(&open),
             entries,
             systemd: systemd.clone(),
+            vault: Arc::clone(&vault),
+            table: table.clone(),
+            issued: Arc::clone(&issued),
+            mounts: PathBuf::from(atomos_mounts::MOUNTINFO),
         };
         std::thread::spawn(move || {
             decided::serve(&deciding, &decider, &mut atomos_journal::Process);
@@ -1190,7 +1200,6 @@ mod tests {
     use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
     use super::early_unit::early_giving;
-    use super::gate::kept_said;
     use super::{
         Configuration, Failure, NO_KEYBOARD, Opening, Periods, Systemd, Unhanded, Ways, asked,
         by_passphrase, by_the_handed, configured, degraded, hand_over, hold, machine, open, opened,
@@ -1345,65 +1354,6 @@ mod tests {
         assert_eq!(place(None, |_| true, &mut heard), Ok(Place::Memory));
         assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.name]);
         assert_eq!(heard.entries[0].priority, Priority::Info);
-    }
-
-    /// Verifies: D-20261225-0413-3. Technique: decision table over what the
-    /// keyring answers the device vault's gate: kept, refused, and nothing
-    /// -- no keyring at its socket, or one that says nothing. Oracle: the
-    /// coordinator's rulings of 2026-12-27 and 2026-12-29 -- a refusal ends
-    /// with the status the gate declares its success, 69, the machine's
-    /// state and never the version's; a keyring that does not answer fails
-    /// it.
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
-    fn a_refusal_ends_declared_and_a_keyring_that_does_not_answer_fails() {
-        let at = directory();
-        let answering = |name: &str, answer: &'static str| {
-            let socket = at.path().join(name);
-            let listener = UnixListener::bind(&socket).expect("bound");
-            std::thread::spawn(move || {
-                let (mut stream, _) = listener.accept().expect("asked");
-                let mut question = String::new();
-                stream.read_to_string(&mut question).expect("read");
-                assert_eq!(question, "kept\n");
-                stream.write_all(answer.as_bytes()).expect("answered");
-            });
-            socket
-        };
-        let mut heard = Recording::default();
-        assert_eq!(
-            kept_said(&answering("kept", "kept\n"), &mut heard),
-            ExitCode::SUCCESS
-        );
-        assert_eq!(
-            kept_said(
-                &answering("refused", "refused: the device vault is lost\n"),
-                &mut heard
-            ),
-            ExitCode::from(atomos_keyring::decided::REFUSED)
-        );
-        assert_eq!(
-            kept_said(&at.path().join("nobody"), &mut heard),
-            ExitCode::FAILURE
-        );
-        // A keyring that reads the question and says nothing did not answer:
-        // never taken for a refusal.
-        assert_eq!(
-            kept_said(&answering("silent", ""), &mut heard),
-            ExitCode::FAILURE
-        );
-        assert_eq!(
-            heard.said(),
-            [
-                "keyring-device-vault-gate-open",
-                "keyring-device-vault-gate-shut",
-                "keyring-device-vault-gate-unanswered",
-                "keyring-device-vault-gate-unanswered",
-            ]
-        );
     }
 
     #[test]

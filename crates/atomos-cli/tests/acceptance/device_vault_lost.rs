@@ -4,14 +4,17 @@
 //! M19.69, the owner's D-20261225-0413-3): the pooled machine's device vault
 //! is made once, at the start after its pool's creation planned it in the
 //! pool's record (decision 0033 as amended 2026-12-27); its file lost, the
-//! start after says so and holds what takes from it; put back, it opens
-//! again. At every start, the device vault's two units run under their
-//! `AppArmor` profiles, enforced, and the kernel refuses nothing (roadmap
-//! M4.9).
+//! start after says so and holds what takes from it; given up by an
+//! administrator, it is made anew; put back, it opens again. At every
+//! start, the device vault's two units run under their `AppArmor`
+//! profiles, enforced, and the kernel refuses nothing (roadmap M4.9).
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Said, plain};
+use atomos_config::schema::update::RECEIVE_PORT;
+use atomos_qemu::machine::{self, Forward, Network};
+use atomos_testkit::listening::{self, Transport};
+use atomos_testkit::qemu::{Machine, Said, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -21,8 +24,10 @@ use super::building::started_from;
 use super::kept::vault_secret;
 use super::login::logged_in_as;
 use super::pooled::{
-    AT_ERROR_LEVEL, DEVICE_VAULT_MADE, as_root, booted_on_its_pool, pooled_started_as,
+    AT_ERROR_LEVEL, DEVICE_VAULT_MADE, ORDINARY, as_root, booted_on_its_pool, pooled_started_as,
+    started_on_the_network,
 };
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
 use super::vm::root_logs_in;
 
 /// The pool's record's entry of the device vault: the user property
@@ -65,10 +70,15 @@ const ENFORCED: [&str; 2] = [
 /// message, the claim `vault:device_vault_kept` fails, and the SSH claims,
 /// and no other; the SSH server is skipped by its condition, never failed,
 /// so that a version on trial is not taken for it, nothing answers at its
-/// port, and no unit failed. The file put back -- the machine's disk as it
-/// was before the loss, as a backup of it puts it back --, the next start
-/// opens it: every claim holds, root logs in, the host key's fingerprint is
-/// the one before, and an SSH server that fails for a cause of its own
+/// port, and no unit failed. An administrator then gives it up through the
+/// machine's receiver (decision 0033 as amended 2026-12-28, REQ-VAULT-348 to
+/// REQ-VAULT-350, REQ-VAULT-358, [`forfeited_through`]): the act is
+/// recorded, the device vault made anew, the SSH server it held started
+/// with a new host key, and the act again refused; the start after opens
+/// it and makes none ([`opened_after_the_act`]). The file put back -- the
+/// machine's disk as it was before the loss, as a backup of it puts it
+/// back --, the next start opens it: every claim holds, root logs in, the
+/// host key's fingerprint is the one before, and an SSH server that fails for a cause of its own
 /// still holds the boot's assessment back
 /// ([`a_server_that_fails_holds_the_assessment`]). Its pool's record then
 /// garbled and its file removed again, the next start takes the device
@@ -155,27 +165,7 @@ pub(crate) fn never_makes_anew_a_device_vault_it_lost(at: &Path) {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
     drop(machine);
-    let failing: Vec<&str> = DEVICE_VAULT_REFUSED.iter().map(|(id, _)| *id).collect();
-    let (mut machine, port) = started_again(at, "lost", &own, &failing);
-    let (console, said) = summary_of_the_start("lost", &machine, &DEVICE_VAULT_REFUSED);
-    let refusal = format!(
-        "[keyring-device-vault-lost] the device vault at {file} is not there, and its pool's \
-         record does not hold it planned"
-    );
-    assert!(
-        console
-            .lines()
-            .any(|line| line.contains(AT_ERROR_LEVEL) && plain(line).contains(&refusal)),
-        "the lost device vault was not said at the error level ({refusal}):\n{}",
-        tail(&said)
-    );
-    if let Err(why) = held_without_its_device_vault(&said, port, &root) {
-        panic!("the start whose device vault is lost was not held: {why}");
-    }
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
-    drop(machine);
+    lost_then_given_up(at, (&own, &root), (&file, &fingerprint));
 
     // Put back: the next start opens it, the host key the one before.
     std::fs::copy(&kept, started_from(at)).expect("the disk put back");
@@ -194,6 +184,47 @@ pub(crate) fn never_makes_anew_a_device_vault_it_lost(at: &Path) {
     );
     a_server_that_fails_holds_the_assessment(port, &root);
     not_known_once_its_record_is_garbled(at, (machine, port), &root, (&own, &file));
+}
+
+/// The start of the pooled machine built in `at`, its passphrase `own`,
+/// after its device vault's file `file` was removed: lost, said at the
+/// error level and held ([`held_without_its_device_vault`]); then given up
+/// by an administrator through its receiver ([`forfeited_through`]), the
+/// host key served then another than `before`; and the start after
+/// ([`opened_after_the_act`]). Root reached by `root`'s key.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+fn lost_then_given_up(at: &Path, (own, root): (&str, &Path), (file, before): (&str, &str)) {
+    let failing: Vec<&str> = DEVICE_VAULT_REFUSED.iter().map(|(id, _)| *id).collect();
+    let lost = at.join("lost");
+    std::fs::create_dir_all(&lost).expect("a directory for the start");
+    let handed: Vec<_> = atomos_testkit::qemu::failing(&failing)
+        .into_iter()
+        .collect();
+    let (mut machine, port, receiver) = pooled_received_as(at, &lost, own, (None, &handed));
+    let (console, said) = summary_of_the_start("lost", &machine, &DEVICE_VAULT_REFUSED);
+    let refusal = format!(
+        "[keyring-device-vault-lost] the device vault at {file} is not there, and its pool's \
+         record does not hold it planned"
+    );
+    assert!(
+        console
+            .lines()
+            .any(|line| line.contains(AT_ERROR_LEVEL) && plain(line).contains(&refusal)),
+        "the lost device vault was not said at the error level ({refusal}):\n{}",
+        tail(&said)
+    );
+    if let Err(why) = held_without_its_device_vault(&said, port, root) {
+        panic!("the start whose device vault is lost was not held: {why}");
+    }
+    let forfeited = forfeited_through(at, (&machine, port, receiver), root, (file, before));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
+    drop(machine);
+    opened_after_the_act(at, own, root, &forfeited);
 }
 
 /// The pooled machine built in `at`, running as `machine` reached through
@@ -531,4 +562,244 @@ fn a_server_that_fails_holds_the_assessment(port: u16, root: &Path) {
         said.contains("SERVED"),
         "the server did not start again:\n{said}"
     );
+}
+
+/// The start of the pooled machine built in `at`, its passphrase `own`,
+/// after an administrator gave its device vault up: the device vault made
+/// anew opens, nothing makes another, every claim holds, its two units
+/// under their enforced profiles, and root, by
+/// `root`, logs in to an SSH server serving the host key `forfeited`.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+fn opened_after_the_act(at: &Path, own: &str, root: &Path, forfeited: &str) {
+    let (mut machine, port) = started_again(at, "after-the-act", own, &[]);
+    let (_, said) = summary_of_the_start("after-the-act", &machine, &[]);
+    assert!(
+        !said.contains("[keyring-device-vault-made]"),
+        "the start after the act made a device vault:\n{}",
+        tail(&said)
+    );
+    root_logs_in(&machine, port, root);
+    assert_eq!(
+        host_key_fingerprint(port, root),
+        forfeited,
+        "the start after the act opened another device vault than the one it made"
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
+    drop(machine);
+}
+
+/// The act that gives up the lost device vault `file` of the pooled machine
+/// built in `at`, run on the machine reached through `ports` -- its SSH
+/// server's and its receiver's -- as an administrator runs it: rehearsed
+/// first, it says what is lost, by name, and changes nothing; confirmed by
+/// another machine's name, it is refused; confirmed by the machine's, the
+/// keyring records the act -- who, by which key, which device vault, when
+/// -- before it makes the device vault anew, keeps the signed request
+/// beside it, and the SSH server it held starts, root's key logging in.
+/// The breaker: the act again, on the device vault now there, is refused
+/// and the file is the one made. The host key's fingerprint the SSH server
+/// serves now, another than `before`, the one the device vault lost kept.
+///
+/// Verifies: REQ-VAULT-348, REQ-VAULT-349, REQ-VAULT-350, REQ-VAULT-358.
+/// Technique: scenario, the act as an administrator meets it on a running
+/// machine. Oracle: decision 0033 as amended 2026-12-28 -- told, named,
+/// recorded, made, started, in that order --, the kept request read back
+/// signed by the administrator's key for this machine, and the file's
+/// SHA-256 the same after the act refused.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+fn forfeited_through(
+    at: &Path,
+    (machine, port, receiver): (&Machine, u16, u16),
+    root: &Path,
+    (file, before): (&str, &str),
+) -> String {
+    let rehearsed = forfeiting(at, receiver, &["-n"]);
+    assert!(
+        rehearsed.0
+            && rehearsed.1.contains(&format!(
+                "pooled's device vault at {file} is lost: its file is not there"
+            ))
+            && rehearsed
+                .1
+                .contains("ssh_host_ed25519_key: made anew by sshd-keygen.service")
+            && rehearsed.1.contains("rehearsed: nothing was given up"),
+        "the rehearsal did not say what is lost:\n{}",
+        rehearsed.1
+    );
+    let other = forfeiting(at, receiver, &["--yes=another"]);
+    assert!(
+        !other.0
+            && other
+                .1
+                .contains("--yes=another names another machine than pooled"),
+        "the act confirmed by another machine's name was not refused:\n{}",
+        other.1
+    );
+    let given = forfeiting(at, receiver, &["--yes=pooled"]);
+    assert!(
+        given.0
+            && given
+                .1
+                .contains("Device vault given up and made anew, empty"),
+        "the act did not give the device vault up:\n{}",
+        given.1
+    );
+    root_logs_in(machine, port, root);
+    let directory = atomos_config::schema::vault::DEVICE_VAULT_MOUNT;
+    let kept = as_root(port, root, &format!("cat {directory}/forfeit-*"));
+    let signed = atomos_vault::given_up::Signed::read(&kept)
+        .unwrap_or_else(|why| panic!("the kept request does not read ({why}):\n{kept}"));
+    let key = atomos_vault::administrator::PrivateKey::read(
+        &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
+        &atomos_secret::SecretBox::new(Box::from(PASSPHRASE)),
+    )
+    .and_then(|key| key.public())
+    .expect("the administrator's key opens");
+    assert!(
+        signed.forfeit.machine == "pooled" && *signed.signer() == key,
+        "the kept request is not the administrator's for this machine:\n{kept}"
+    );
+    let journal = as_root(port, root, "journalctl -b -o cat -u atomos-keyring.service");
+    let recorded = format!(
+        "[keyring-device-vault-given-up] tester gives up the device vault {} at {file} on the \
+         pool data, refused at this start as lost, by a request signed with the key {} at ",
+        signed.forfeit.vault,
+        key.fingerprint()
+    );
+    let anew = format!(
+        "[keyring-device-vault-made] the device vault at {file} is made anew, empty, in place of \
+         the one an administrator gave up"
+    );
+    let (at_record, at_made) = (journal.find(&recorded), journal.find(&anew));
+    assert!(
+        matches!((at_record, at_made), (Some(record), Some(made)) if record < made),
+        "the act was not recorded ({recorded}) before the device vault was made anew ({anew}):\n\
+         {journal}"
+    );
+    let made = digest_of(&as_root(port, root, &format!("sha256sum {file}")), file);
+    let again = forfeiting(at, receiver, &["--yes=pooled"]);
+    assert!(
+        !again.0
+            && again.1.contains(&format!(
+                "pooled refused, or did not finish, giving up its device vault: the device vault \
+                 at {file} is open"
+            )),
+        "the act on a device vault that is there was not refused:\n{}",
+        again.1
+    );
+    assert_eq!(
+        digest_of(&as_root(port, root, &format!("sha256sum {file}")), file),
+        made,
+        "the act refused changed the device vault"
+    );
+    let now = host_key_fingerprint(port, root);
+    assert_ne!(
+        now, before,
+        "the device vault given up kept the host key it lost"
+    );
+    now
+}
+
+/// `atomos machine forfeit pooled` of the project in `at`, its receiver
+/// reached at `receiver` of the loopback, with `more` -- run as
+/// [`ADMINISTRATOR_KEY`]'s administrator, its passphrase typed: whether it
+/// ended well, and what it said.
+fn forfeiting(at: &Path, receiver: u16, more: &[&str]) -> (bool, String) {
+    let receiver = receiver.to_string();
+    let out = crate::common::atomos()
+        .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+        .args(
+            [
+                "machine".as_ref(),
+                "forfeit".as_ref(),
+                "pooled".as_ref(),
+                "-p".as_ref(),
+                at.as_os_str(),
+                "--at".as_ref(),
+                "127.0.0.1".as_ref(),
+                "--port".as_ref(),
+                receiver.as_ref(),
+            ]
+            .into_iter()
+            .chain(more.iter().map(std::ffi::OsStr::new)),
+        )
+        .stdin(format!("{PASSPHRASE}\n"))
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// The digest `sha256sum` printed in `said` of `file`.
+fn digest_of(said: &str, file: &str) -> String {
+    said.lines()
+        .find_map(|line| line.strip_suffix(file)?.split_whitespace().next())
+        .unwrap_or_else(|| panic!("no digest of {file} in:\n{said}"))
+        .to_owned()
+}
+
+/// [`with_the_receiver_forwarded`](super::slots::with_the_receiver_forwarded),
+/// a second port of the loopback forwarded to the machine's SSH server beside
+/// it: the machine, the receiver's port and the SSH server's. Both ports are
+/// drawn and proven held by QEMU, the receiver's inside the SSH port's start,
+/// each started again on the next candidate where QEMU does not hold it
+/// (CONTRIBUTING.md section 5d rule 37), as `restored`'s machine is.
+fn with_the_receiver_and_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16, u16) {
+    let ((machine, receiver), ssh) = listening::started(
+        Transport::Tcp,
+        |ssh| {
+            listening::started(
+                Transport::Tcp,
+                |receiver| {
+                    Ok(boot(Network::User {
+                        forwards: vec![
+                            Forward {
+                                host: receiver,
+                                guest: RECEIVE_PORT,
+                            },
+                            Forward {
+                                host: ssh,
+                                guest: super::kept::SSHD,
+                            },
+                        ],
+                        address: None,
+                    }))
+                },
+                Machine::pid,
+            )
+            .map_err(|error| std::io::Error::other(atomos_error::said(&error)))
+        },
+        |(machine, _)| machine.pid(),
+    )
+    .expect("QEMU forwards ports of its own to the machine's receiver and its sshd");
+    (machine, receiver, ssh)
+}
+
+/// [`pooled_started_as`], its receiver reached as well (decision 0098): the
+/// machine, the port its SSH is reached at, and the port its receiver is.
+fn pooled_received_as(
+    at: &Path,
+    workspace: &Path,
+    own: &str,
+    started: (Option<&machine::Moment>, &[machine::Credential]),
+) -> (Machine, u16, u16) {
+    let (machine, receiver, ssh) = with_the_receiver_and_ssh_forwarded(|network| {
+        started_on_the_network(at, workspace, own, (ORDINARY, started, &[]), network)
+    });
+    (machine, ssh, receiver)
 }

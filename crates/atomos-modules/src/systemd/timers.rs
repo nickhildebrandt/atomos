@@ -873,6 +873,15 @@ mod tests {
                 .map(|entry| entry.content.clone()),
             Some(Content::Symlink("../atomos-x-synchronised.path".to_owned()))
         );
+        // What a plan says it writes is what it writes.
+        assert_eq!(
+            super::marked_by(synchronised().target),
+            [
+                Place::path("/etc/systemd/system/atomos-x-synchronised.target"),
+                Place::path("/etc/systemd/system/atomos-x-synchronised.path"),
+                Place::path("/etc/systemd/system/paths.target.wants/atomos-x-synchronised.path"),
+            ]
+        );
     }
 
     /// Verifies: M8.53. Technique: example, error guessing. Oracle:

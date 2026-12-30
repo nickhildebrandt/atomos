@@ -358,6 +358,23 @@ X-AtomosExposure=0.5
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=what takes from the device vault is held back at every start until it is kept
+== /etc/systemd/system/atomos-device-vault-open.path  file, 0644, 0:0
+# Written by atomos: what reaches atomos-device-vault-open.target.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=This machine's device vault open, as /run/atomos-keyring/kept is there
+
+[Path]
+PathExists=/run/atomos-keyring/kept
+Unit=atomos-device-vault-open.target
+
+[Install]
+WantedBy=paths.target
+== /etc/systemd/system/atomos-device-vault-open.target  file, 0644, 0:0
+# Written by atomos: what is reached once /run/atomos-keyring/kept is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=This machine's device vault open
 == /etc/systemd/system/atomos-device-vault-record.service  file, 0644, 0:0
 # Written by atomos: the atomos-device-vault-record service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -713,6 +730,7 @@ X-AtomosStartedBecause=what needs a secret of the vault is held back at every st
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-record.service  link to ../atomos-device-vault-record.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-device-vault-open.path  link to ../atomos-device-vault-open.path, 0777, 0:0
 == /etc/tmpfiles.d/atomos-keyring.conf  file, 0644, 0:0
 # Written by atomos: the system bus's directory, there before the keyring starts, which it is shown whatever starts first (decision 0327 as amended 2026-12-28).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -757,6 +775,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-device-vault-kept.service
+enable atomos-device-vault-open.path
 enable atomos-device-vault-record.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service

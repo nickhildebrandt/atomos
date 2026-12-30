@@ -31,7 +31,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_update::machine::Restart;
 use atomos_update::manifest::{Declared, Part};
 use atomos_update::program::{
-    Context, PUSHED_AT, RECEIVER_KEY, REFUSED, REPORTED_AT, run_with, take,
+    Context, GIVEN_UP_AT, PUSHED_AT, RECEIVER_KEY, REFUSED, REPORTED_AT, run_with, take,
 };
 use atomos_update::push::{Conversation, Files, OnQuorum, Verdict, answered};
 use atomos_update::receive::served as received;
@@ -1452,6 +1452,66 @@ fn the_receiver_carries_the_report_back_whole() {
     assert_eq!(
         (report.machine.as_str(), report.version.as_str()),
         ("gw", RUNNING)
+    );
+}
+
+/// Verifies: decision 0033 as amended 2026-12-28 and the coordinator's word
+/// of 2026-12-29, REQ-VAULT-348, REQ-VAULT-358. Technique: state transition
+/// over one administrator's connection for the device vault's principal:
+/// admitted, its give-up read, carried to the carrier's socket with the
+/// admitted name, the carrier's answer written back whole, and the
+/// connection closed. Oracle: the protocol of `atomos_vault::given_up`, the
+/// name the one the credential admitted, the key the one the image lists
+/// for them.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn the_receiver_carries_a_give_up_to_the_device_vault_s_carrier_and_its_answer_back() {
+    use atomos_vault::given_up::{self, Forfeit, Id, Request};
+
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let socket = machine.path(GIVEN_UP_AT);
+    std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let carrier = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("carried");
+        let mut asked = String::new();
+        stream.read_to_string(&mut asked).expect("the request");
+        stream.write_all(b"given-up\n").expect("answered");
+        asked
+    });
+    let give_up = given_up::Asked::GiveUp(
+        Forfeit {
+            machine: "gw".to_owned(),
+            vault: Id::drawn().expect("an id"),
+        }
+        .signed(&machine.key)
+        .expect("signed"),
+    );
+    let question = give_up.written();
+    let (status, answer) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "vault:gw"),
+        &receiving.pin,
+        move |mut stream| {
+            stream.write_all(question.as_bytes())?;
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).map(|_| answer)
+        },
+    );
+    assert_eq!(status, 0);
+    assert_eq!(answer.expect("connected").expect("read"), "given-up\n");
+    assert_eq!(
+        carrier.join().expect("the carrier"),
+        Request {
+            asked: give_up,
+            administrator: "nick".to_owned(),
+        }
+        .written()
     );
 }
 

@@ -13,7 +13,7 @@ use atomos_config::requirements::{
     ARC_FLOOR, JOURNAL, KEYRING, NFTABLES, POOL, THE_REST, UPDATER, ZED,
 };
 use atomos_qemu::machine;
-use atomos_qemu::machine::{Bus, Disk};
+use atomos_qemu::machine::{Bus, Disk, Network};
 use atomos_testkit::qemu::{
     Machine, Said, asked, beside, booted_from, card, credential, described, enclosing, plain,
     serial_number,
@@ -152,7 +152,7 @@ pub(crate) struct Shape {
 }
 
 /// The pooled machine as every test of it starts it: one processor, 2 GiB.
-const ORDINARY: Shape = Shape {
+pub(crate) const ORDINARY: Shape = Shape {
     processors: 1,
     mebibytes: 2048,
 };
@@ -257,46 +257,61 @@ fn started_in(
     workspace: &Path,
     own: &str,
     shape: Shape,
-    (clock, handed): (Option<&machine::Moment>, &[machine::Credential]),
+    started: (Option<&machine::Moment>, &[machine::Credential]),
     beside: &[Disk],
 ) -> (Machine, u16) {
-    let vault = machine_vault(at, "pooled");
     with_ssh_forwarded(|network| {
-        Machine::start(
-            &enrolled_firmware(&at.join("keys"), at),
-            workspace,
-            // On the floor of its image: a plane's, where its project is
-            // managed -- as a project offering a service of its own is.
-            &on_what_it_needs(
-                at,
-                machine::Machine {
-                    processors: std::num::NonZeroU32::new(shape.processors)
-                        .expect("a machine has a processor"),
-                    memory: atomos_qemu::machine::mebibytes(shape.mebibytes),
-                    clock: clock.cloned(),
-                    disks: std::iter::once(booted_from(&started_from(at)))
-                        .chain(beside.iter().cloned())
-                        .collect(),
-                    cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                    // Beside its passphrase, the image's key the stand-in for
-                    // atomos Setup installs its vault with at the first start
-                    // (D-20261224-0120).
-                    credentials: [
-                        credential("atomos.vault", own),
-                        setup_credential(at, &vault, own),
-                    ]
-                    .into_iter()
-                    .chain(handed.iter().cloned())
-                    .collect(),
-                    ports: vec![asked(workspace)],
-                    // The TPM as it was left, in `at`: started where both are.
-                    tpm: described(at).tpm,
-                    directory: enclosing(&[at, workspace]),
-                    ..described(workspace)
-                },
-            ),
-        )
+        started_on_the_network(at, workspace, own, (shape, started, beside), network)
     })
+}
+
+/// [`started_in`]'s machine, on `network`.
+pub(crate) fn started_on_the_network(
+    at: &Path,
+    workspace: &Path,
+    own: &str,
+    (shape, (clock, handed), beside): (
+        Shape,
+        (Option<&machine::Moment>, &[machine::Credential]),
+        &[Disk],
+    ),
+    network: Network,
+) -> Machine {
+    let vault = machine_vault(at, "pooled");
+    Machine::start(
+        &enrolled_firmware(&at.join("keys"), at),
+        workspace,
+        // On the floor of its image: a plane's, where its project is
+        // managed -- as a project offering a service of its own is.
+        &on_what_it_needs(
+            at,
+            machine::Machine {
+                processors: std::num::NonZeroU32::new(shape.processors)
+                    .expect("a machine has a processor"),
+                memory: atomos_qemu::machine::mebibytes(shape.mebibytes),
+                clock: clock.cloned(),
+                disks: std::iter::once(booted_from(&started_from(at)))
+                    .chain(beside.iter().cloned())
+                    .collect(),
+                cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: [
+                    credential("atomos.vault", own),
+                    setup_credential(at, &vault, own),
+                ]
+                .into_iter()
+                .chain(handed.iter().cloned())
+                .collect(),
+                ports: vec![asked(workspace)],
+                // The TPM as it was left, in `at`: started where both are.
+                tpm: described(at).tpm,
+                directory: enclosing(&[at, workspace]),
+                ..described(workspace)
+            },
+        ),
+    )
 }
 
 /// How large each disk is that the binding's tests on pools of their own

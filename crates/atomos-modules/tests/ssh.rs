@@ -1419,7 +1419,8 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
 /// server -- and decision 0033 as amended 2026-12-27: where the device vault
 /// keeps the key, the unit that makes it, the agent and the server each
 /// start only where the keyring holds the device vault open, the agent and
-/// the maker after its gate, and none of it on a machine without one.
+/// the maker after its gate, and none of it on a machine without one; and,
+/// as amended 2026-12-28, each wanted by the target its being open reaches.
 #[test]
 fn the_server_its_agent_and_its_maker_start_only_where_the_device_vault_is_open() {
     let open = "ConditionPathIsDirectory=/run/atomos-keyring/kept";
@@ -1449,11 +1450,27 @@ fn the_server_its_agent_and_its_maker_start_only_where_the_device_vault_is_open(
     ] {
         assert!(server.lines().any(|held| held == line), "{line}: {server}");
     }
+    // Each is wanted by that target, at whatever moment it is reached, by a
+    // drop-in of the target's, never by a link the preset would take.
+    let wanted = "/etc/systemd/system/atomos-device-vault-open.target.d";
+    for unit in [
+        "atomos-ssh-host-key-agent.service",
+        "sshd-keygen.service",
+        "ssh.service",
+    ] {
+        let drop_in = text(&kept, &format!("{wanted}/wants-{unit}.conf"));
+        assert!(
+            drop_in.lines().any(|line| line == format!("Wants={unit}")),
+            "{unit}: {drop_in}"
+        );
+    }
+    assert!(!kept.exists("/etc/systemd/system/atomos-device-vault-open.target.wants"));
     // Sealed to its TPM, no pool: the key is no device vault's.
     let sealed = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     assert!(!sealed.exists("/etc/systemd/system/ssh.service.d/10-atomos.conf"));
     assert!(!text(&sealed, AGENT).contains(open));
     assert!(!text(&sealed, AGENT).contains(gate));
+    assert!(!sealed.exists(wanted));
 }
 
 #[test]
@@ -2676,6 +2693,20 @@ fn the_login_configuration_where_an_administrator_holds_diagnostics_is_its_golde
         "ssh/administered-diagnostics",
         &format!("== {CONFIGURATION}\n{written}"),
     );
+}
+
+#[test]
+fn a_host_key_its_tpm_keeps_is_its_golden_copy() {
+    // A machine with no pool, whose host key its TPM keeps (decision 0065):
+    // the units that make its directory, open it and seal one made at this
+    // boot, each line of theirs a reviewed diff.
+    let built = common::built_on(PROJECT, GRANTED);
+    assert!(built.config.seals_its_host_key());
+    let written = built.written_by("ssh");
+    for line in ["--tpm2-signature=", "--tpm2-public-key-pcrs=11"] {
+        assert!(written.contains(line), "{line}:\n{written}");
+    }
+    built.golden("ssh", "ssh/sealed-host-key");
 }
 
 /// The accounts, groups and passwords of `config`'s image.

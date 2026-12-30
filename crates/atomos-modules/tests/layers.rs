@@ -117,12 +117,14 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // unit since decision 0258 as amended 2026-12-23), the vault's gate
     // (Q-499), the device vault's two units, which tell the keyring what its
     // pool's record says of it and gate what takes from it
-    // (D-20261225-0413-3), the serial line's password agent and the
-    // machine's SSH host key.
+    // (D-20261225-0413-3), and the carrier of an administrator's give-up of
+    // it (decision 0033 as amended 2026-12-28), the serial line's password
+    // agent and the machine's SSH host key.
     ("atomos-keyring.service", true, Layer::Trust),
     ("atomos-vault-opened.service", true, Layer::Trust),
     ("atomos-device-vault-record.service", true, Layer::Trust),
     ("atomos-device-vault-kept.service", true, Layer::Trust),
+    ("atomos-device-vault-given-up@.service", true, Layer::Trust),
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the

@@ -53,6 +53,25 @@ const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
 pub trait Journal {
     /// Says `entry`.
     fn record(&mut self, entry: &Entry<'_>);
+
+    /// Says `entry`, which an act waits on -- one that is not done unless
+    /// it is recorded first -- and whether it was written, as far as this
+    /// journal can tell: handed to journald's socket whole, or written whole
+    /// on the stream and flushed. Said whole, as an audit record is, never
+    /// left out by a line's share. A journal that cannot tell says nothing
+    /// and answers that it was not, so that nothing waits on a guess.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not written; [`io::ErrorKind::Unsupported`] where this
+    /// journal cannot tell.
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), io::Error> {
+        let _ = entry;
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "this journal cannot say whether an entry is written",
+        ))
+    }
 }
 
 impl dyn Journal + '_ {
@@ -90,6 +109,11 @@ impl<W: Write + ?Sized> Journal for W {
     fn record(&mut self, entry: &Entry<'_>) {
         let _ = self.write_all(entry.text().as_bytes());
     }
+
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), io::Error> {
+        self.write_all(entry.text().as_bytes())?;
+        self.flush()
+    }
 }
 
 /// The stream: the process's standard error, as a [`Journal`] -- each entry
@@ -105,6 +129,14 @@ impl Journal for Stream {
     )]
     fn record(&mut self, entry: &Entry<'_>) {
         std::io::stderr().lock().record(entry);
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the journal's text where journald does not take it goes to standard error, which the unit that runs the program reads: the one place a program inside an image speaks (decision 0256, CONTRIBUTING.md section 6b)"
+    )]
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), io::Error> {
+        std::io::stderr().lock().written(entry)
     }
 }
 
@@ -187,6 +219,15 @@ impl System {
 impl Journal for System {
     fn record(&mut self, entry: &Entry<'_>) {
         self.record_at(entry, Instant::now());
+    }
+
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), io::Error> {
+        if let Some(socket) = &self.native
+            && socket.send(&entry.native(&self.identifier)).is_ok()
+        {
+            return Ok(());
+        }
+        self.stream.written(entry)
     }
 }
 
@@ -325,6 +366,13 @@ pub struct Process;
 impl Journal for Process {
     fn record(&mut self, entry: &Entry<'_>) {
         record(entry);
+    }
+
+    fn written(&mut self, entry: &Entry<'_>) -> Result<(), io::Error> {
+        process()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .written(entry)
     }
 }
 
@@ -598,6 +646,13 @@ mod tests {
                 .unwrap_or_else(PoisonError::into_inner)
                 .record(entry);
         }
+
+        fn written(&mut self, entry: &Entry<'_>) -> Result<(), io::Error> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .written(entry)
+        }
     }
 
     impl Kept {
@@ -640,6 +695,71 @@ mod tests {
         ));
         assert!(System::to(&path, "atomos-test").is_err());
         assert!(format!("{journal:?}").starts_with("System { native: Some("));
+    }
+
+    /// Verifies: decision 0033 as amended 2026-12-28 and the coordinator's word of
+    /// 2026-12-29 (a device vault is given up only once its act is
+    /// recorded), REQ-VAULT-358. Technique: fault injection over where an
+    /// entry an act waits on goes -- journald's socket, the stream once
+    /// journald reads no more, a stream that takes nothing, and a journal
+    /// that cannot tell. Oracle: it is written exactly where it was taken
+    /// whole, and a journal that cannot tell says it was not.
+    #[test]
+    fn an_entry_an_act_waits_on_says_whether_it_was_written() {
+        /// A stream with no room.
+        struct Full;
+        impl io::Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::StorageFull))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        /// A journal that says nothing of what became of an entry.
+        struct Untold;
+        impl Journal for Untold {
+            fn record(&mut self, _: &Entry<'_>) {}
+        }
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let stream = Kept::default();
+        let mut journal = System::over(
+            Some(
+                super::connected(&path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            "atomos-test".to_owned(),
+            Box::new(stream.clone()),
+        );
+        let entry = Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "given up");
+        journal
+            .written(&entry)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut datagram = [0_u8; 4096];
+        let taken = socket
+            .recv(&mut datagram)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            String::from_utf8_lossy(&datagram[..taken]).contains("MESSAGE=given up\n"),
+            "{}",
+            String::from_utf8_lossy(&datagram[..taken])
+        );
+        assert_eq!(stream.text(), "");
+        drop(socket);
+        journal
+            .written(&entry)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(stream.text(), "<5>[entries-left-out] given up\n");
+        let mut full = Full;
+        assert_eq!(
+            full.written(&entry).map_err(|error| error.kind()),
+            Err(io::ErrorKind::StorageFull)
+        );
+        assert_eq!(
+            Untold.written(&entry).map_err(|error| error.kind()),
+            Err(io::ErrorKind::Unsupported)
+        );
     }
 
     #[test]

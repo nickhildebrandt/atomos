@@ -58,7 +58,9 @@ mod sayable;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS, STOP_ANSWERED};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
-use atomos_config::schema::vault::{GIVE, KEEP, KEPT, KEPT_UNIT, OPENED_UNIT, PROGRAM};
+use atomos_config::schema::vault::{
+    GIVE, KEEP, KEPT, KEPT_UNIT, OPEN_TARGET, OPENED_UNIT, PROGRAM,
+};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
@@ -614,6 +616,55 @@ pub(crate) fn device_vault_kept(part: &mut Part) {
     part.directive("Requires", KEPT_UNIT)
         .directive("After", KEPT_UNIT)
         .directive("ConditionPathIsDirectory", KEPT);
+}
+
+/// Whether `service` is held by the device vault's gate: it hands the
+/// keyring something to keep ([`device_vault_kept`], by [`the_vault`]'s
+/// rule), or requires the gate itself.
+pub(crate) fn held_by_the_device_vault(service: &Service) -> bool {
+    every_command(service).any(hands_over) || service.requires.iter().any(|unit| unit == KEPT_UNIT)
+}
+
+/// Where the target reached once the device vault is open
+/// ([`OPEN_TARGET`]) is made to want `unit`: a drop-in of the target's own
+/// for it.
+fn wanted_once_open_at(unit: &str) -> String {
+    format!("{DIRECTORY}/{OPEN_TARGET}.d/wants-{unit}.conf")
+}
+
+/// Makes the target reached once the device vault is open
+/// ([`OPEN_TARGET`]) want `unit`, a unit the device vault's gate holds, by
+/// a drop-in of the target's own (`Wants=`), never a link: the preset
+/// evaluated takes every link of a unit no line of it enables
+/// (systemd.preset(5)), and a drop-in is no link it reads. So what the gate
+/// holds where the device vault is refused starts once it is open,
+/// whatever the moment: at the start, or once an administrator gave it up
+/// and the keyring made it anew (decision 0033 as amended 2026-12-28) --
+/// every unit the gate's rule holds, derived where the rule is laid, and
+/// none named by hand. No enabling: whether the unit starts at a start is
+/// its own, as before.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the typed form refuses the name, as no
+/// unit's text carries it ([`text_or_refusal`]); [`Error::Tree`], naming
+/// the drop-in.
+pub(crate) fn wanted_once_open(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
+    let mut wants = Part::new("Unit");
+    wants.directive("Wants", unit);
+    write_unit(
+        rootfs,
+        &SystemFile {
+            path: wanted_once_open_at(unit),
+            contents: text_or_refusal(
+                &unit_of([wants]),
+                &format!("the want of {unit} once the device vault is open"),
+            )?,
+            because: format!(
+                "{unit}, held by the device vault's gate, started once the device vault is open"
+            ),
+        },
+    )
 }
 
 /// The directories `service` is given, each by its directive, and the mark
@@ -1373,8 +1424,9 @@ fn excepted(part: &mut Part, exception: Exception) {
 }
 
 /// What [`install`] writes for `service`: its unit, a link for each target
-/// that wants it, its socket's, a system service's `AppArmor` profile, its
-/// console holder's, and the preset's line
+/// that wants it -- the one reached once the device vault is open among
+/// them, where the device vault's gate holds it --, its socket's, a system
+/// service's `AppArmor` profile, its console holder's, and the preset's line
 /// that enables it -- what a step that runs no program says it writes
 /// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
@@ -1383,6 +1435,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let socket = service.socket_unit();
     let enabled = !service.activation.is_on_demand() || socket.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
+        .chain(held_by_the_device_vault(service).then(|| Place::path(wanted_once_open_at(&file))))
         .chain(
             service
                 .activation
@@ -1686,6 +1739,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
         systemfile::install(rootfs, profile)?;
     }
 
+    if held_by_the_device_vault(service) {
+        wanted_once_open(rootfs, &file)?;
+    }
     for target in service.activation.wanted_by() {
         // A relative link, so it still points at the unit when the tree is
         // mounted somewhere other than `/`, which during a build it always is.

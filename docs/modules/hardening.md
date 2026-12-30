@@ -868,7 +868,13 @@ pool's record through libzfs -- `/dev/zfs` and what libzfs reads of the
 module beside it, the grant of `Device::Zfs` -- and tells the keyring at its
 one socket, and `atomos-device-vault-kept`, the gate that asks there; each
 runs under its profile from its first start, with no debt row
-(D-20261225-0413-3). The atomos Network Manager follows, wherever it owns
+(D-20261225-0413-3). So does each instance of the give-up's carrier,
+`atomos-device-vault-given-up@.service`, where the receiver carries an
+administrator's give-up of the device vault (decision 0033 as amended
+2026-12-28): a template, its profile its program's, one for every
+instance, loaded at the start by the one loader below with the others --
+no start runs it, so the claims of a start ask none of it, and the loader
+loads it all the same. The atomos Network Manager follows, wherever it owns
 the links (decision 0338's preview): it holds `CAP_NET_ADMIN` and reads what
 strangers send, so it gets no debt row (the coordinator's ruling of
 2026-12-30). Its trace was taken in QEMU on the preview's router, its

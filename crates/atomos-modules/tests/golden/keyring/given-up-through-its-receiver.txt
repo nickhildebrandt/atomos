@@ -1,0 +1,982 @@
+== /etc/apparmor.d/atomos-ask-password-serial  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-ask-password-serial service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-ask-password-serial service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-ask-password-serial" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/systemd-tty-ask-password-agent mr,
+  # BindReadOnlyPaths (its own /run)=/run/systemd/ask-password
+  /run/systemd/ask-password r,
+  /run/systemd/ask-password/ r,
+  /run/systemd/ask-password/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/ttyS0 rw
+  /dev/ttyS0 rw,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-ask-password-serial",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-device-vault-given-up  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-device-vault-given-up service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-device-vault-given-up service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-device-vault-given-up" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-keyring/device
+  /run/atomos-keyring/device r,
+  /run/atomos-keyring/device/ r,
+  /run/atomos-keyring/device/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-device-vault-given-up",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-device-vault-kept  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-device-vault-kept service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-device-vault-kept service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-device-vault-kept" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-keyring/device
+  /run/atomos-keyring/device r,
+  /run/atomos-keyring/device/ r,
+  /run/atomos-keyring/device/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-device-vault-kept",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-device-vault-record  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-device-vault-record service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-device-vault-record service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-device-vault-record" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-keyring/device
+  /run/atomos-keyring/device r,
+  /run/atomos-keyring/device/ r,
+  /run/atomos-keyring/device/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-device-vault-record",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-keyring  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-keyring service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-keyring service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-keyring" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # RuntimeDirectory=atomos-keyring
+  /run/atomos-keyring/ rwkl,
+  /run/atomos-keyring/** rwkl,
+  # ReadWritePaths=/var/lib/atomos-keyring/vault
+  /var/lib/atomos-keyring/vault rwkl,
+  /var/lib/atomos-keyring/vault/ rwkl,
+  /var/lib/atomos-keyring/vault/** rwkl,
+  # BindPaths (its own /run)=/run/systemd/ask-password
+  /run/systemd/ask-password rwkl,
+  /run/systemd/ask-password/ rwkl,
+  /run/systemd/ask-password/** rwkl,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-early
+  /run/atomos-early r,
+  /run/atomos-early/ r,
+  /run/atomos-early/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-keyring",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /efi/EFI/ATOMOS/vault/master r,
+  /efi/EFI/ATOMOS/vault/unlock r,
+  /etc/atomos/credentials.d/ r,
+  /etc/atomos/credentials.d/atomos-time-serve r,
+  /etc/atomos/credentials.d/ssh r,
+  /etc/atomos/credentials.d/updates r,
+  /etc/ssl/openssl.cnf r,
+  /usr/lib/atomos/vault r,
+  /usr/share/zoneinfo/Etc/UTC r,
+}
+== /etc/apparmor.d/atomos-pcrphase-pools  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pcrphase-pools service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pcrphase-pools service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pcrphase-pools" flags=(attach_disconnected, attach_disconnected.path=/atomos-disconnected) {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/varlinkctl mr,
+  # It asks systemd's measuring service to measure, over its socket (BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend).
+  /run/systemd/io.systemd.PCRExtend w,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # systemd's program asks the kind of what no mount of its own namespace holds as it ends (its own PID namespace, its own /run), attached beneath a place of no file (attach_disconnected.path).
+  /atomos-disconnected r,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pcrphase-pools",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-vault-opened  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-vault-opened service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-vault-opened service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-vault-opened" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-vault-opened",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/systemd/system/atomos-ask-password-serial.path  file, 0644, 0:0
+# Written by atomos: what starts atomos-ask-password-serial.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ask on the serial line while the system asks for a password
+ConditionKernelCommandLine=!console=ttyS0
+ConditionPathExists=/dev/ttyS0
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Path]
+DirectoryNotEmpty=/run/systemd/ask-password
+MakeDirectory=yes
+Unit=atomos-ask-password-serial.service
+
+[Install]
+WantedBy=atomos-keyring.service
+== /etc/systemd/system/atomos-ask-password-serial.service  file, 0644, 0:0
+# Written by atomos: the atomos-ask-password-serial service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ask for passwords on the serial line as well as the console
+Wants=keyboard-setup.service
+After=keyboard-setup.service
+
+[Service]
+Type=simple
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+ExecStart=/usr/bin/systemd-tty-ask-password-agent --query --console=/dev/ttyS0
+Restart=no
+# As root (§12b): this unit answers a question for a passphrase of a unit of root's, on the socket the question names.
+User=root
+Group=root
+PrivateUsers=yes
+X-AtomosMachinePIDs=it asks whether the process behind a question is still there, by the number the question gives
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/ask-password
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/ttyS0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-device-vault-given-up.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-device-vault-given-up service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Carry an administrator's give-up of this machine's device vault to the keyring
+
+[Socket]
+ListenStream=/run/atomos-update/device-vault
+Accept=yes
+SocketUser=atomos-receive
+SocketGroup=atomos-receive
+SocketMode=0600
+DirectoryMode=0755
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-device-vault-given-up@.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-vault-given-up service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Carry an administrator's give-up of this machine's device vault to the keyring
+Requires=atomos-vault-opened.service
+Wants=atomos-keyring.service
+After=atomos-keyring.service atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-keyring given-up
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit asks the keyring whether this machine's device vault is kept, over its socket in a directory root's alone.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-keyring/device
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+AppArmorProfile=atomos-device-vault-given-up
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.5
+== /etc/systemd/system/atomos-device-vault-kept.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-vault-kept service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold back what takes from this machine's device vault until it is kept
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Requires=atomos-vault-opened.service
+Wants=atomos-keyring.service atomos-device-vault-record.service
+After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-record.service
+ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring kept
+Restart=no
+KillSignal=SIGKILL
+SuccessExitStatus=69
+# As root (§12b): this unit asks the keyring whether this machine's device vault is kept, over its socket in a directory root's alone.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-keyring/device
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+AppArmorProfile=atomos-device-vault-kept
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.5
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what takes from the device vault is held back at every start until it is kept
+== /etc/systemd/system/atomos-device-vault-open.path  file, 0644, 0:0
+# Written by atomos: what reaches atomos-device-vault-open.target.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=This machine's device vault open, as /run/atomos-keyring/kept is there
+
+[Path]
+PathExists=/run/atomos-keyring/kept
+Unit=atomos-device-vault-open.target
+
+[Install]
+WantedBy=paths.target
+== /etc/systemd/system/atomos-device-vault-open.target  file, 0644, 0:0
+# Written by atomos: what is reached once /run/atomos-keyring/kept is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=This machine's device vault open
+== /etc/systemd/system/atomos-device-vault-record.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-vault-record service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Tell the keyring what this machine's pool records of its device vault
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Requires=atomos-vault-opened.service
+Wants=atomos-keyring.service
+After=atomos-keyring.service atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-pools vault data data/atomos-keyring
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit reads and writes the device vault's entry in its pool's record, which ZFS answers to root alone, and tells the keyring over its socket in a directory root's alone.
+User=root
+Group=root
+# In the machine's user namespace: it reads and writes its pool's record of what was made, which ZFS answers in the machine's user namespace alone.
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-keyring/device
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-device-vault-record
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.2
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the device vault's entry in its pool's record is told the keyring once a start
+== /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
+# Written by atomos: the atomos-keyring service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's vault and hold it
+Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount keyboard-setup.service
+After=dbus.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount keyboard-setup.service
+Before=systemd-ask-password-wall.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=notify
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-keyring --keyboard us passphrase /var/lib/atomos-keyring/vault
+Restart=no
+TimeoutStartSec=infinity
+# As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
+User=root
+Group=root
+X-AtomosManagerByBus=it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
+PrivateUsers=yes
+X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+RuntimeDirectory=atomos-keyring
+RuntimeDirectoryMode=0700
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=/run/dbus
+BindPaths=/run/systemd/ask-password
+BindReadOnlyPaths=-/run/atomos-early
+ReadWritePaths=-/var/lib/atomos-keyring/vault
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.7
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
+== /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.path  link to ../atomos-ask-password-serial.path, 0777, 0:0
+== /etc/systemd/system/atomos-pcrphase-pools.service  file, 0644, 0:0
+# Written by atomos: the atomos-pcrphase-pools service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Measure the phase atomos-pools into PCR 11 before any pool is read
+DefaultDependencies=no
+FailureAction=halt
+Requires=systemd-pcrextend.socket
+Conflicts=shutdown.target
+After=tpm2.target systemd-pcrextend.socket systemd-tpm2-setup-early.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=shutdown.target
+ConditionSecurity=measured-uki
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/bin/varlinkctl call /run/systemd/io.systemd.PCRExtend io.systemd.PCRExtend.Extend {\"pcr\":11,\"text\":\"atomos-pools\"}
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit asks systemd's measuring service to measure a phase word into PCR 11, which answers root alone, over a socket that is root's alone.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AppArmorProfile=atomos-pcrphase-pools
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.0
+== /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
+# Written by atomos: the atomos-vault-opened service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold back what needs a secret of this machine's vault until it is open
+OnFailure=atomos-update-fallback.service
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Wants=atomos-keyring.service
+After=atomos-keyring.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring opened
+Restart=no
+KillSignal=SIGKILL
+SuccessExitStatus=69
+# As root (§12b): this unit looks whether the keyring holds the vault open, by its socket in a directory root's alone.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.7
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what needs a secret of the vault is held back at every start until the vault is open
+== /etc/systemd/system/multi-user.target.wants/atomos-device-vault-kept.service  link to ../atomos-device-vault-kept.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-device-vault-record.service  link to ../atomos-device-vault-record.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-device-vault-open.path  link to ../atomos-device-vault-open.path, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-device-vault-given-up.socket  link to ../atomos-device-vault-given-up.socket, 0777, 0:0
+== /etc/systemd/system/systemd-ask-password-console.service.d/20-atomos-keymap-atomos-keyring.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-ask-password-console.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# What a person types at the console is read once its keymap is loaded:
+# systemd's own unit waits only for systemd-vconsole-setup.
+[Unit]
+Wants=keyboard-setup.service
+After=keyboard-setup.service
+== /etc/tmpfiles.d/atomos-keyring.conf  file, 0644, 0:0
+# Written by atomos: the system bus's directory, there before the keyring starts, which it is shown whatever starts first (decision 0327 as amended 2026-12-28).
+# Changes here are replaced on the next build; change the configuration instead.
+d /run/dbus 0755 root root -
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-ask-password-serial.path
+enable atomos-device-vault-given-up.socket
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-open.path
+enable atomos-device-vault-record.service
+enable atomos-keyring.service
+enable atomos-vault-opened.service
+
+# The units the networks module runs:
+# NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
+enable NetworkManager-wait-online.service
+# NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
+enable NetworkManager.service
+enable unbound.service
+
+# The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the storage module runs:
+enable atomos-device-errors-data.timer
+enable atomos-pool-create-data.service
+enable atomos-pool-import-data.service
+enable atomos-pool-lost-data.service
+enable atomos-pool-reserve-data.service
+enable atomos-pool-room-data.timer
+enable atomos-scrub-data.timer
+enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
+enable srv.mount
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+# zfs-zed.service starts because it says in the journal what the pools go through, as ZFS finds it
+enable zfs-zed.service
+# zfs.target starts because the pools' units and zed are wanted by it, and it by every start
+enable zfs.target
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time.service
+
+# The units the updates module runs:
+enable atomos-update-brake-keep.timer
+enable atomos-update-fallback.timer
+enable atomos-update-floor.service
+enable atomos-update-hardware.service
+enable atomos-update-push-a.socket
+enable atomos-update-push-b.socket
+enable atomos-update-raise.service
+enable atomos-update-reboot.service
+enable atomos-update-receive.socket
+enable atomos-update-report.socket
+enable atomos-update-trial-restart.path
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

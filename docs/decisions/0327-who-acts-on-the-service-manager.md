@@ -22,6 +22,11 @@ keyring's, and the pool's act that reads its record a case of its own,
 `Root::DeviceVaultRecord`, in the machine's user namespace -- point 4's one
 exception -- shown the keyring's one socket
 ([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-gate))
+· **Amended 2026-12-29** (the coordinator's ruling on the review of
+vaultgivenup, finding 3): journald's native socket is shown only to a case
+whose units record catalogue entries by it, as a property of the case;
+none does
+([below](#amended-2026-12-29-journalds-native-socket-a-property-of-the-case))
 
 ## Context
 
@@ -312,6 +317,26 @@ word `lost` from the one program that read the record. Where nothing is
 said -- the pool's unit failed, was not started, ran out of its time or
 could not reach the socket -- the gate refuses the device vault as not
 known, never as lost.
+
+## Amended 2026-12-29: journald's native socket, a property of the case
+
+The coordinator's ruling of 2026-12-29 on the review of vaultgivenup
+(finding 3, answer (b)). A `/run` of its own leaves journald's native
+socket, `/run/systemd/journal/socket`, out of a case's reach with the rest;
+an entry's fields need it, its text and priority do not -- standard error
+reaches journald by the stream socket systemd hands the unit, outside
+`/run`. The socket is shown only to a case whose units record catalogue
+entries by it, and then as a property of that case, written once in its
+`Root` case -- never to every case of root's that may open a local socket,
+nor by a unit's own word.
+
+No case is shown it. The keyring and the device vault's units record
+their catalogue entries as lines on standard error, `[message-name] text`
+(decision 0256 section 1), the act that gives a device vault up among them
+(decision 0033 as amended 2026-12-28): that one is written before anything
+is changed, and where the write fails nothing is given up. A case that
+needs an entry's fields asks for the property in its own block, with the
+reason.
 
 ## Alternatives
 

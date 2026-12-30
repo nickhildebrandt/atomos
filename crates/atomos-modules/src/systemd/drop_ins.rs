@@ -10,6 +10,7 @@
 use atomos_config::expectations::{CREDENTIALS_DROP_IN, HARDENING_DROP_IN, VARLINK_DROP_IN};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
+use atomos_config::schema::vault::KEPT;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
@@ -782,7 +783,16 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
             contents: text_or_refusal(&drop_in, &format!("the conditions of {unit}"))?,
             because: format!("the conditions of {unit}"),
         },
-    )
+    )?;
+    // Asked that the device vault is open, as the gate's rule asks it: held
+    // by it, so started once it is open.
+    if asked
+        .iter()
+        .any(|(directive, value)| *directive == "ConditionPathIsDirectory" && *value == KEPT)
+    {
+        super::wanted_once_open(rootfs, unit)?;
+    }
+    Ok(())
 }
 
 /// What this image changes of a unit a package ships, beside its conditions
@@ -1344,6 +1354,16 @@ fn unit_section(changed: &Changed<'_>) -> Option<Part> {
 /// NUL byte, or a credential that cannot be written; [`Error::Tree`], naming
 /// the drop-in.
 pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
+    written_change(rootfs, changed)?;
+    // Held by the device vault's gate: started once it is open.
+    if hands_over(changed) {
+        super::wanted_once_open(rootfs, changed.unit)?;
+    }
+    Ok(())
+}
+
+/// [`change`]'s drop-in, written.
+fn written_change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     if let Some(problem) = unsayable_change(changed) {
         return Err(Error::Unsupported {
             module: ID,

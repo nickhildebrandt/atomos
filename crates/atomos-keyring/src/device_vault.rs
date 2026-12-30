@@ -25,6 +25,16 @@
 //! as not open ([`Refusal::NotOpen`]): it is never kept in memory in its
 //! place.
 //!
+//! One transition leads out of a refusal as lost or not made, and only one:
+//! an administrator's named act, `atomos machine forfeit` (decision 0033 as
+//! amended 2026-12-28, the coordinator's word of 2026-12-29), signed by
+//! their key, which names the id the keyring gave the refused device vault
+//! at this start ([`Kept::forfeitable`]) and uses it up
+//! ([`Kept::give_up`]) -- undecided again, so that the one maker,
+//! [`Kept::make`], makes it anew, empty, at once. Nothing else makes a loss
+//! good, and a device vault that is open, not yet told apart, not open or
+//! not known is never given up ([`Ungiven`]).
+//!
 //! What it holds changes only by [`Kept::keep`], and only once the change is
 //! written: the next state is a copy, written whole, and made the one held
 //! after that. A write that fails leaves the held state and the file as
@@ -41,6 +51,7 @@
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_error::said;
 use atomos_journal::message::Message;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_VAULT_LOST, KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN,
@@ -51,6 +62,7 @@ use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
 use atomos_syscall_process::file::regular;
 use atomos_syscall_process::replacement::{Attributes, Existing, Unflushed, replace};
+use atomos_vault::given_up::{Id, Kind};
 use atomos_vault::{DeviceVault, DeviceVaultKey, Vault};
 
 /// The device vault's file, in its directory on the pool.
@@ -93,11 +105,15 @@ pub enum Refusal {
     #[error(
         "the device vault at {} is not there, and its pool's record does not hold it planned: \
          made before, what it kept -- this machine's SSH host key, its router pair's \
-         certificates -- is lost, and no new one is made in its place (D-20261225-0413-3). The \
+         certificates -- is lost, and no new one is made in its place. The \
          SSH server and what takes its keys from the device vault are held, everything else \
-         runs, and the machine is reached at its console. No backup puts it back; installing the \
-         machine anew makes a new one",
-        path.display()
+         runs, and the machine is reached at its console. A lost device vault never comes back \
+         from a backup. An administrator gives it up by `{forfeit}` where the machine runs a \
+         receiver, which says what is lost and makes it anew, empty; a machine that runs none \
+         is installed again. The SSH host key's way back is its copy in the project's vault, \
+         where one is recorded; a new one is certified by the project's authority",
+        path.display(),
+        forfeit = FORFEIT
     )]
     Lost {
         /// The file.
@@ -108,10 +124,12 @@ pub enum Refusal {
     /// planned.
     #[error(
         "the device vault at {} could not be made at this start ({why}): nothing was ever kept \
-         in it, and its pool's record still holds it planned, so the next start makes it. The \
-         SSH server and what takes its keys from the device vault are held, everything else \
-         runs, and the machine is reached at its console",
-        path.display()
+         in it, and its pool's record still holds it planned, so the next start makes it, or \
+         an administrator has it made at once by `{forfeit}` where the machine runs a receiver. \
+         The SSH server and what takes its keys from the device vault are held, everything \
+         else runs, and the machine is reached at its console",
+        path.display(),
+        forfeit = FORFEIT
     )]
     NotMade {
         /// The file.
@@ -125,7 +143,7 @@ pub enum Refusal {
     #[error(
         "the device vault's directory {} is not on its pool -- the pool is not imported, or \
          the dataset not mounted -- so the device vault is not open, and none is kept in \
-         memory in its place (D-20261225-0413-3). The SSH server and what takes its keys from \
+         memory in its place. The SSH server and what takes its keys from \
          the device vault are held, everything else runs, and the machine is reached at its \
          console. Bring the pool back and start the machine again",
         directory.display()
@@ -167,6 +185,98 @@ impl Refusal {
             Self::NotKnown { .. } => &KEYRING_DEVICE_VAULT_NOT_KNOWN,
         }
     }
+}
+
+/// The administrator's act that gives up a device vault refused as lost or
+/// not made, as the refusal names it: run on the administrator's computer,
+/// it reaches the machine through its receiver (decision 0098).
+pub const FORFEIT: &str = "atomos machine forfeit <this machine> --at <its address>";
+
+/// Why the device vault is not given up ([`Kept::give_up`]): it is not
+/// refused at this start as lost or not made, the one state an
+/// administrator gives it up from, or the request names another id than the
+/// one it was given at this start. Nothing is changed by any of them.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Ungiven {
+    /// It is open: what it keeps is there, and nothing of it is given up.
+    #[error(
+        "the device vault at {} is open, and an open device vault is never given up: \
+         nothing was changed",
+        path.display()
+    )]
+    Open {
+        /// The file, or `memory`.
+        path: PathBuf,
+    },
+    /// Its file is not there, and the start has not yet said whether it is
+    /// made or lost.
+    #[error(
+        "the device vault at {} is not there, and this start has not yet said whether it is \
+         made or lost: ask again once the device vault's gate has said, and nothing was \
+         changed",
+        path.display()
+    )]
+    Undecided {
+        /// The file.
+        path: PathBuf,
+    },
+    /// It is refused as not open: what it keeps may well be there, on the
+    /// pool that is not.
+    #[error(
+        "the device vault's directory {} is not on its pool, so what it keeps may be there \
+         still: bring the pool back and start the machine again -- a device vault is given up \
+         only where it is lost or could not be made, and nothing was changed",
+        directory.display()
+    )]
+    NotOpen {
+        /// The directory.
+        directory: PathBuf,
+    },
+    /// It is refused as not known: never taken for lost, so never given up.
+    #[error(
+        "the device vault at {} is not known at this start -- the machine's storage said \
+         nothing about it --, and one not known is never given up, as it may be no loss at \
+         all: mend what {RECORD_UNIT}'s journal names and start the machine again, and nothing \
+         was changed",
+        path.display()
+    )]
+    NotKnown {
+        /// The file.
+        path: PathBuf,
+    },
+    /// Its file is there again since the start found it not there: put
+    /// back, which the next start opens.
+    #[error(
+        "the device vault at {} is there again since this start found it not there: start the \
+         machine again, and the start opens it -- a device vault that is there is never given \
+         up, and nothing was changed",
+        path.display()
+    )]
+    Back {
+        /// The file.
+        path: PathBuf,
+    },
+    /// The request names another id than the one the keyring gave the
+    /// device vault it refuses now: one used up by a give-up already, one of
+    /// another start, or of another machine.
+    #[error(
+        "the request names the device vault {asked}, and this machine refuses no device vault \
+         by that id now: a request gives a device vault up once, at the start that gave it its \
+         id -- ask again what giving it up loses, and nothing was changed"
+    )]
+    Other {
+        /// The id the request names.
+        asked: Id,
+    },
+    /// No id could be drawn for it.
+    #[error(
+        "no id could be drawn for the device vault refused at this start ({why}), and a device \
+         vault is given up only by a request that names its id: nothing was changed"
+    )]
+    Undrawn {
+        /// Why.
+        why: String,
+    },
 }
 
 /// Why the device vault was not opened, or did not keep what it was given
@@ -282,6 +392,13 @@ pub struct Kept {
     marks: Option<PathBuf>,
     /// Whether the start's verdict was asked ([`Kept::decide`]).
     decided: bool,
+    /// The id given it where it is refused as lost or not made, once asked
+    /// ([`Kept::forfeitable`]), until a give-up uses it up.
+    id: Option<Id>,
+    /// The refusal an administrator gave up at this start
+    /// ([`Kept::give_up`]): what its making says, and what it is refused as
+    /// again where the making fails.
+    forfeited: Option<Refusal>,
 }
 
 impl std::fmt::Debug for Kept {
@@ -342,6 +459,8 @@ impl Kept {
                         },
                         marks,
                         decided: false,
+                        id: None,
+                        forfeited: None,
                     });
                 }
                 Err(source) => {
@@ -367,6 +486,8 @@ impl Kept {
             },
             marks,
             decided: false,
+            id: None,
+            forfeited: None,
         };
         kept.opened_marks()?;
         Ok(kept)
@@ -380,6 +501,8 @@ impl Kept {
             half: Half::Refused(refusal),
             marks,
             decided: false,
+            id: None,
+            forfeited: None,
         }
     }
 
@@ -406,7 +529,7 @@ impl Kept {
                 path: PathBuf::new(),
             }),
         );
-        let (half, made) = made_once(half);
+        let (half, made) = made_once(half, self.forfeited.as_ref());
         self.half = half;
         let said = made?;
         self.opened_marks()?;
@@ -448,6 +571,86 @@ impl Kept {
                 Err((refusal, first))
             }
         }
+    }
+
+    /// What giving the device vault up gives up, where it is refused at this
+    /// start as lost or not made -- the one state an administrator's act
+    /// gives it up from: which of the two, its file, and the id a request to
+    /// give it up names, drawn the first time it is asked and the same until
+    /// a give-up uses it up.
+    ///
+    /// # Errors
+    ///
+    /// [`Ungiven`] where it is open, not yet told apart, not open or not
+    /// known, its file is there again since the start refused it, or no id
+    /// could be drawn.
+    pub fn forfeitable(&mut self) -> Result<(Kind, PathBuf, Id), Ungiven> {
+        let (kind, path, _) = self.givable()?;
+        let id = if let Some(id) = self.id {
+            id
+        } else {
+            let drawn = Id::drawn().map_err(|why| Ungiven::Undrawn { why: said(&why) })?;
+            *self.id.insert(drawn)
+        };
+        Ok((kind, path, id))
+    }
+
+    /// Which of the two refusals it is given up from, its file, and the
+    /// refusal, where it is refused as lost or not made and its file is
+    /// still not there.
+    fn givable(&self) -> Result<(Kind, PathBuf, Refusal), Ungiven> {
+        let (kind, path, refusal) = match &self.half {
+            Half::Refused(refusal @ Refusal::Lost { path }) => (Kind::Lost, path, refusal),
+            Half::Refused(refusal @ Refusal::NotMade { path, .. }) => {
+                (Kind::NotMade, path, refusal)
+            }
+            Half::Refused(Refusal::NotOpen { directory }) => {
+                return Err(Ungiven::NotOpen {
+                    directory: directory.clone(),
+                });
+            }
+            Half::Refused(Refusal::NotKnown { path }) => {
+                return Err(Ungiven::NotKnown { path: path.clone() });
+            }
+            Half::Open { place, .. } => {
+                return Err(Ungiven::Open {
+                    path: match place {
+                        Place::File(path) => path.clone(),
+                        Place::Memory => PathBuf::from("memory"),
+                    },
+                });
+            }
+            Half::Undecided { path, .. } => {
+                return Err(Ungiven::Undecided { path: path.clone() });
+            }
+        };
+        if path.symlink_metadata().is_ok() {
+            return Err(Ungiven::Back { path: path.clone() });
+        }
+        Ok((kind, path.clone(), refusal.clone()))
+    }
+
+    /// Gives up the device vault refused at this start as lost or not made,
+    /// as the request that names `asked`, its id at this start, asks -- the
+    /// administrator's named act, `atomos machine forfeit`, and nothing else
+    /// (decision 0033 as amended 2026-12-28): undecided again, `key` its
+    /// key, so that the one maker, [`Kept::make`], makes it anew, empty. The
+    /// id is used up: no request gives it up again. The refusal given up.
+    ///
+    /// # Errors
+    ///
+    /// [`Ungiven`] -- nothing changed -- where it is not refused as lost or
+    /// not made ([`Kept::forfeitable`]), or `asked` is not the id it was
+    /// given.
+    pub fn give_up(&mut self, asked: Id, key: DeviceVaultKey) -> Result<Refusal, Ungiven> {
+        let (_, path, given_up) = self.givable()?;
+        if self.id != Some(asked) {
+            return Err(Ungiven::Other { asked });
+        }
+        self.half = Half::Undecided { path, key };
+        self.id = None;
+        self.forfeited = Some(given_up.clone());
+        Ok(given_up)
     }
 
     /// Where it lives, where it is open.
@@ -644,17 +847,22 @@ impl Kept {
 /// [`Kept::make`] of `half`: the half after it, and what there is to say
 /// or why it was not made. A device vault that could not be made is
 /// refused for the rest of this start ([`Refusal::NotMade`]); its pool's
-/// record still holds it planned, so the next start makes it.
-fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
+/// record still holds it planned, so the next start makes it -- or, where
+/// an administrator gave up `forfeited` at this start, refused as that was
+/// again where it was lost, as a loss is said by the record's word alone.
+fn made_once(half: Half, forfeited: Option<&Refusal>) -> (Half, Result<Vec<Said>, Failure>) {
     let (path, key) = match half {
         Half::Undecided { path, key } => (path, key),
         Half::Refused(refusal) => return (Half::Refused(refusal.clone()), Err(refusal.into())),
         open @ Half::Open { .. } => return (open, Ok(Vec::new())),
     };
     let unmade = |path: PathBuf, failure: &Failure| {
-        Half::Refused(Refusal::NotMade {
-            path,
-            why: atomos_error::said(failure),
+        Half::Refused(match forfeited {
+            Some(Refusal::Lost { .. }) => Refusal::Lost { path },
+            _ => Refusal::NotMade {
+                path,
+                why: atomos_error::said(failure),
+            },
         })
     };
     let device_vault = match DeviceVault::create(key) {
@@ -674,7 +882,11 @@ fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
         let refused = unmade(path, failure);
         return (refused, written.map(|()| Vec::new()));
     }
-    let mut said = vec![(Priority::Info, &KEYRING_DEVICE_VAULT_MADE, made(&path))];
+    let mut said = vec![(
+        Priority::Info,
+        &KEYRING_DEVICE_VAULT_MADE,
+        made(&path, forfeited.is_some()),
+    )];
     said_beside(written, &mut said);
     (
         Half::Open {
@@ -687,14 +899,23 @@ fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
 
 /// What is said where the device vault at `path` was made: where its
 /// pool's record planned it, as planned (decision 0033 as amended
-/// 2026-12-27).
-fn made(path: &Path) -> String {
-    format!(
-        "the device vault at {} is made, empty: its pool's record holds it planned and not yet \
-         made, which the pool's creation records, so this is the one start that makes it \
-         (decision 0033)",
-        path.display()
-    )
+/// 2026-12-27) -- or, `forfeited`, in place of one an administrator gave up
+/// (as amended 2026-12-28).
+fn made(path: &Path, forfeited: bool) -> String {
+    if forfeited {
+        format!(
+            "the device vault at {} is made anew, empty, in place of the one an administrator \
+             gave up (decision 0033)",
+            path.display()
+        )
+    } else {
+        format!(
+            "the device vault at {} is made, empty: its pool's record holds it planned and not \
+             yet made, which the pool's creation records, so this is the one start that makes \
+             it (decision 0033)",
+            path.display()
+        )
+    }
 }
 
 /// Writes `device_vault` to `path` so that the file is whole or the old one, and

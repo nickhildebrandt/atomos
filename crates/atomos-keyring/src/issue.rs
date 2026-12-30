@@ -296,6 +296,13 @@ pub fn kept_as(entry: &str) -> String {
 /// What the names a pair member's credentials are kept as begin with.
 pub const KEPT: &str = "peer_";
 
+/// The names `peer`'s certificate, key and authority are kept as in the
+/// device vault ([`kept_as`]).
+#[must_use]
+pub fn kept_names(peer: &Peer<'_>) -> [String; 3] {
+    entries(peer).map(|entry| kept_as(&entry))
+}
+
 /// The certificate, key and authority of `peer`, as the table gives them.
 fn entries(peer: &Peer<'_>) -> [String; 3] {
     [

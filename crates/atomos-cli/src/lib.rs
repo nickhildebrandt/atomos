@@ -33,6 +33,7 @@ mod doctor;
 mod fetching;
 mod generations;
 mod git_signing;
+mod given_up;
 mod init;
 mod install;
 mod installer;

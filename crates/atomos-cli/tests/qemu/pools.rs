@@ -354,10 +354,12 @@ fn a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew() {
     // once, as its pool's record plans it at the pool's creation; a start
     // cut after the making and before the record makes nothing and records
     // it made; its file removed, the next start makes none, says it lost at
-    // the error level, holds the SSH server and runs the rest; put back,
-    // the host key is the one before. At every start its two units run
-    // under their AppArmor profiles, enforced, and nothing is refused
-    // (roadmap M4.9).
+    // the error level, holds the SSH server and runs the rest; forfeited by
+    // an administrator's signed act through the receiver (decision 0033 as
+    // amended 2026-12-28), made anew at once and the SSH server started with
+    // a new host key, the start after opening it; put back, the host key is
+    // the one before. At every start its two units run under their AppArmor
+    // profiles, enforced, and nothing is refused (roadmap M4.9).
     never_makes_anew_a_device_vault_it_lost(&workspace());
 }
 

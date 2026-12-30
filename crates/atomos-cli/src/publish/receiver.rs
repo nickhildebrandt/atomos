@@ -24,6 +24,7 @@ use atomos_cryptography::tls::{self, Pin, Pinned, Stream, Uninterrupted};
 use atomos_terminal_text::Foreign;
 use atomos_update::push::{self, Conversation, Files, Verdict};
 use atomos_vault::administrator::PrivateKey;
+use atomos_vault::given_up::{self, LONGEST_STATEMENT};
 
 use super::link::Link;
 
@@ -163,6 +164,37 @@ impl Receiver<'_> {
     }
 }
 
+impl Receiver<'_> {
+    /// What the machine answers an administrator's question of its device
+    /// vault, `asked` (decision 0033 as amended 2026-12-28): a connection
+    /// for its `vault:` principal, the question asked on it -- a give-up
+    /// with its signed request --, and the answer read whole -- a refusal
+    /// among it, as its `refused: ` line.
+    ///
+    /// # Errors
+    ///
+    /// The machine could not be reached, took no certificate of the
+    /// administrator's, or ended the connection before TLS's closure.
+    pub(crate) fn device_vault(&self, asked: &given_up::Asked) -> Result<String, Error> {
+        let principal = push::vault_principal(self.machine);
+        let mut tls = self.connected(&principal)?;
+        let unread = |error: std::io::Error| {
+            let said = self.unread(&principal, &error);
+            Error::new(error).context(said)
+        };
+        tls.write_all(asked.written().as_bytes())
+            .and_then(|()| tls.flush())
+            .map_err(unread)?;
+        let mut said = String::new();
+        (&mut tls)
+            .take(LONGEST_STATEMENT as u64 + 2)
+            .read_to_string(&mut said)
+            .map_err(unread)?;
+        tls.close();
+        Ok(said)
+    }
+}
+
 impl Link for Receiver<'_> {
     fn report(&self) -> Result<Vec<u8>, Error> {
         let principal = push::report_principal(self.machine);
@@ -221,6 +253,7 @@ mod tests {
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, OnQuorum, Verdict};
     use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::given_up::Asked;
 
     use super::super::link::Link as _;
     use super::Receiver;
@@ -273,7 +306,11 @@ mod tests {
                 key: *admitted.public().expect("its public half").raw(),
                 until: super::now() + 86_400,
             }],
-            vec!["update:gw".to_owned(), "report:gw".to_owned()],
+            vec![
+                "update:gw".to_owned(),
+                "report:gw".to_owned(),
+                "vault:gw".to_owned(),
+            ],
         )
         .expect("a receiver");
         let pin = receiver.pin().clone();
@@ -319,6 +356,36 @@ mod tests {
         assert_eq!(
             none.map_err(|error| error.to_string()),
             Err("gw said no report".to_owned())
+        );
+    }
+
+    /// Verifies: decision 0033 as amended 2026-12-28, REQ-VAULT-348.
+    /// Technique: state transition over one question of the device vault:
+    /// asked on a connection for its `vault:` principal, answered, and
+    /// closed. Oracle: the protocol of `atomos_vault::given_up`: the
+    /// question is written as it writes it, and the machine's answer comes
+    /// back whole, as it said it.
+    #[test]
+    fn a_question_of_the_device_vault_is_asked_for_its_principal_and_answered_whole() {
+        use std::io::Read as _;
+        let key = PrivateKey::generate().expect("a key");
+        let (port, pin) = machine(&key, |mut tls| {
+            let mut asked = [0_u8; 10];
+            tls.read_exact(&mut asked).expect("asked");
+            let answer: &[u8] = if &asked == b"statement\n" {
+                b"lost /var/lib/atomos-keyring/vault/vault\nvault 00\n"
+            } else {
+                b"refused: asked something else\n"
+            };
+            tls.write_all(answer).expect("said");
+            tls.close();
+        });
+        let answered = asking(port, &pin, &key, |receiver| {
+            receiver.device_vault(&Asked::Statement)
+        });
+        assert_eq!(
+            answered.expect("answered"),
+            "lost /var/lib/atomos-keyring/vault/vault\nvault 00\n"
         );
     }
 
@@ -389,9 +456,9 @@ mod tests {
 
     /// State transition at the end of the connection (decision 0261,
     /// amended 2026-12-23): a machine that ends it without TLS's closure,
-    /// midway through its report or its question, is said to have cut it
-    /// short, and nothing it said is taken -- the report's beginning is no
-    /// report.
+    /// midway through its report, its question, or its answer of the device
+    /// vault, is said to have cut it short, and nothing it said is taken --
+    /// the report's beginning is no report.
     #[test]
     fn a_machine_that_ends_without_the_closure_is_said_to_have_cut_it_short() {
         let key = PrivateKey::generate().expect("a key");
@@ -419,6 +486,27 @@ mod tests {
                 atomos_error::said(cut.as_ref())
             );
         }
+        // The question of the device vault read whole, its answer cut.
+        let (port, pin) = machine(&key, |mut tls| {
+            use std::io::Read as _;
+            let mut asked = [0_u8; 10];
+            tls.read_exact(&mut asked).expect("asked");
+            tls.write_all(b"lost /var").expect("said");
+            let _ = tls.flush();
+            drop(tls);
+        });
+        let cut = asking(port, &pin, &key, |receiver| {
+            receiver.device_vault(&Asked::Statement)
+        })
+        .expect_err("cut short");
+        assert!(
+            atomos_error::said(cut.as_ref()).starts_with(
+                "gw ended the connection for vault:gw before it said all it had to, without \
+                 TLS's close_notify: nothing it said is taken"
+            ),
+            "{}",
+            atomos_error::said(cut.as_ref())
+        );
     }
 
     /// State transition at the handshake (equivalence classes: an end

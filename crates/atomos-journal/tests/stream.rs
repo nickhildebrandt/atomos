@@ -25,7 +25,9 @@ const CHILD: &str = "ATOMOS_JOURNAL_TEST_CHILD";
 
 /// The three ways a program says an entry -- `say`, `record` and the
 /// `Process` it hands through its code -- reach the one journal of its
-/// process, in the order said (decision 0256 §1, "One journal a process").
+/// process, in the order said (decision 0256 §1, "One journal a process"),
+/// and so does an entry an act waits on, said written there (decision 0033
+/// as amended 2026-12-28, REQ-VAULT-358).
 /// Technique: one case per way; the oracle is the child's standard error,
 /// where the process's journal writes its text when no journald's stream
 /// is named.
@@ -43,6 +45,13 @@ fn say_record_and_a_handed_journal_reach_the_one_journal_of_the_process() {
             &ENTRIES_LEFT_OUT,
             "handed through",
         ));
+        Process
+            .written(&Entry::new(
+                Priority::Notice,
+                &ENTRIES_LEFT_OUT,
+                "written, an act waiting on it",
+            ))
+            .unwrap_or_else(|error| panic!("not written: {}", atomos_error::said(&error)));
         return;
     }
     let program = std::env::current_exe()
@@ -61,6 +70,7 @@ fn say_record_and_a_handed_journal_reach_the_one_journal_of_the_process() {
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
         "<6>[entries-left-out] said\n<4>[entries-left-out] recorded\n\
-         <5>[entries-left-out] handed through\n"
+         <5>[entries-left-out] handed through\n\
+         <5>[entries-left-out] written, an act waiting on it\n"
     );
 }

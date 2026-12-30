@@ -108,28 +108,93 @@ keyring and everything else run. The server is a check of the boot's
 assessment (Q-383): skipped, it holds no version on trial back for the
 machine's state, which is never the version's, and `boot-complete.target`
 is reached; a server that fails for any other cause holds it back as
-before. A give of an entry a unit keeps is refused with the same cause. A
-router pair member's certificate is issued at every start from the pair's
-authority in the vault (decision 0128) and given; only its keeping fails,
-said as a warning.
+before. Each such unit is also wanted by `atomos-device-vault-open.target`,
+by the same rule: a path unit reaches the target once the marks' directory
+is there, whatever the moment -- at the keyring's start, or once an
+administrator's give-up made the device vault anew -- so what was held
+starts then, without a restart. A give of an entry a unit keeps is refused
+with the same cause. A router pair member's certificate is issued at every
+start from the pair's authority in the vault (decision 0128) and given;
+only its keeping fails, said as a warning.
 
 The ways back: where the device vault is not open, the pool brought back
 and the machine started again; where it is not made, what the entry names
 mended and the machine started again; where it is not known, what the
-record unit's journal names. Where it is lost, no backup puts it back: a
-device vault is never sent to the site's backup hub, and `atomos restore`
-puts back the datasets of the pool's key, never the early key's, so what an
-earlier image sent of it is never restored (D-20261230-0900); installing
-the machine anew makes a new one. Each refusal says on the console the device
-vault's file or directory, that the SSH server is held and why, and its way
-back.
+record unit's journal names. Where it is lost, it never comes back from a
+backup: a device vault is never sent to the site's backup hub, and what an
+earlier image sent of it is never put back (D-20261230-0900). An
+administrator gives it up by `atomos machine forfeit <machine> --at
+<address>`, as below; so, at once, where it was not made. The SSH
+host key's way back is its copy in the project's vault, where one is
+recorded -- laid there by 06-hostkeyhandback and put back by
+05-recovervault, neither built yet -- and a new host key is certified by
+the project's authority ([decision
+0291](../decisions/0291-one-device-identity-admitted-once-proven-at-every-contact.md),
+D-20261230-0055-8). A machine that runs no receiver -- one its stick
+updates, or a class's device -- is to be given that act at Setup's door,
+the same act and record as one row of 06-setuprescue's table
+(D-20261230-2002-2); until that lands, it is installed again. ~~It has no
+way to that act yet (03-vaultgivenupstick)~~ -- struck 2026-12-31: no
+stick carries the give-up. Each refusal says on the console the device
+vault's file or directory, that the SSH server is held and why, and its
+way back.
+
+### A device vault given up
+
+An administrator's act alone gives a refused device vault up ([decision
+0033](../decisions/0033-the-runtime-vault.md) as amended 2026-12-28):
+through the machine's receiver, as `atomos publish` reaches it -- the
+administrator's key admitted by the image's list for the machine's
+`vault:` principal, and held to `full` by the command line. The receiver
+carries what is asked, and the name of the administrator it admitted, to
+`atomos-device-vault-given-up@.service`, which asks the keyring on the
+start's socket; the keyring tells it by its unit, as it tells the start's
+two units.
+
+- **`statement`** is answered what giving the device vault up loses -- its
+  refusal, `lost` or `not-made`, its file, the id the keyring gave the
+  refusal at this start, and every entry its tables have it keep, by name:
+  each a unit makes and hands it (`made-by <unit> <entry>`), and each
+  router pair member's credential (`issued <entry>`) -- and changes
+  nothing. The id is 16 random bytes, drawn the first time it is asked: a
+  lost device vault has no id of its own to read. The command line says
+  what is lost, the SSH host key among it where the machine keeps it there,
+  and asks for the machine's name.
+- **`give-up`** carries the request the administrator's key signed -- the
+  machine and the id, for the namespace `atomos-device-vault-forfeit` --,
+  which the receiver checks is signed by the key the image lists for the
+  administrator it admitted and names this machine. The keyring gives the
+  device vault up where it is refused as lost or not made, and the request
+  names the id of this refusal, and nowhere else: an open device vault, one
+  this start has not yet told apart, one not known, one whose directory is
+  not on its pool, one whose file is there again since the start -- put
+  back by hand, which the next start opens -- and a request of another id
+  are refused, and nothing changes.
+
+Given up, in this order: the act is written to the journal at the notice
+level as the catalogue's `keyring-device-vault-given-up`, audited -- the
+administrator, the device vault's id and file, its pool, its refusal, the
+fingerprint of the key that signed the request, and the time at UTC --;
+the signed request is kept beside the device vault's file as
+`forfeit-<id>`, never written over; where either cannot be written,
+nothing is given up. Then the device vault is given up -- its id used up,
+so the same request again is refused -- made anew, empty, by the one
+maker, and the router pair members' certificates issued at the start kept
+in it. Its marks' directory, made with it, reaches
+`atomos-device-vault-open.target`, and what was held starts: the unit that
+makes a host key makes a new one, hands it to the keyring and the server
+starts, without a restart. A making that fails then leaves the device
+vault refused as it was, by the new cause, the act recorded; asked again,
+it is given a new id. The next start opens the device vault made so, and
+makes none.
 
 Until the SSH host key is born in the TPM (block 04-hostkeytpm1), a pooled
 machine keeps its host key in the device vault alone, so a machine whose
-device vault is refused serves no SSH: the console stays the way in, and
-Setup. Its tests read such a start at its console, and ask what needs a
-shell of a start whose pool is let go while it runs, where the same lines
-of each act run.
+device vault is refused serves no SSH: no console offers a login
+(D-20261226-1715), so it is reached through its receiver, to give the
+device vault up, and by Setup. Its tests read such a start at its
+console, and ask what needs a shell of a start whose pool is let go while
+it runs, where the same lines of each act run.
 
 A `PPPoE` session NetworkManager dials is paced by it too, one activation at
 a time ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md),

@@ -50,6 +50,7 @@ mod early;
 mod escrow;
 mod format;
 pub mod generation;
+pub mod given_up;
 pub mod project;
 pub mod ssh;
 mod unlock;

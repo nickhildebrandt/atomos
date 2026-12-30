@@ -325,6 +325,20 @@ change was real, deletes it. A machine without a TPM, which atomos does not
 support, makes a key of the start's own and says at every start that it keeps
 none.
 
+A device vault that is lost -- its file gone, while its pool's record says
+it was made -- is never made anew by itself. The machine says so on its
+console, does not start its SSH server, and runs the rest. It never comes
+back from a backup, as none is ever sent to the site's backup hub; give it
+up: `atomos machine forfeit <machine> --at <address>`, run on your computer,
+reaches the machine through its receiver as `atomos publish` does. It says what is lost, the SSH host
+key among it, asks for the machine's name, and sends a request your key
+signs for that machine and that loss alone. The machine records who gave the
+device vault up, by which key and when, before it changes anything, keeps
+the signed request beside the device vault, and makes the device vault anew,
+empty: its SSH server starts with a new host key, which clients warn about
+once. A machine that runs no receiver -- one its stick updates, or a class's
+device -- cannot be reached this way yet: install it again.
+
 ## The project's SSH host authority
 
 A client that learns a host key on first use trusts whatever answers first.
