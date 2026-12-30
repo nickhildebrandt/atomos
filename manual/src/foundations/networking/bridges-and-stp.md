@@ -178,7 +178,7 @@ A bridge that serves hosts does more than forward and avoid loops:
 - The clients of a network are kept apart by default, and on a bridge that
   isolation is the kernel's port isolation, so that they meet only through
   the router, whose firewall sees them, as [Closed by default](../../concepts/closed-by-default.md)
-  is to explain.
+  explains.
 
 ## Specifications
 
