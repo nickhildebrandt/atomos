@@ -11929,7 +11929,25 @@ beside the script's checks since CI-5c (M0.86).
 on): a rule of `atomos-conformance` over the tree the index holds, or a job
 of `atomos-ci`, with its breakers -- never a function of `ci/legacy.sh` or a
 script of `ci/`. A check of the script is changed there only to mend it,
-until its slice ports it.
+until its slice ports it. Two rules over a change (class B, stage 1)
+hold it. **C-LEGACY-1**: `ci/legacy.sh` only shrinks. Each commit of a
+change, and the change as a whole, holds the script's lines -- the last too
+where no line feed ends it --, its shell functions -- every definition bash
+reads wherever a command begins, nested and planted ones too, none in a
+quote, a comment or a here-document -- and its checks, the functions named
+`check_...`, at most as many as the tree before it; a line made longer is
+no line more. A mend gives back in its commit the lines and functions it
+takes, and a commit that writes the script where the tree before holds
+none, once it is deleted with its last stage (slice CI-8), fails. The rule
+bounds that one path. **C-LEGACY-2**: no commit adds a shell file under
+`ci/` -- one named `.sh`, or whose `#!` line names a shell --, none written
+anew and none renamed there; a script of `ci/` that stands, a machine's
+set-up or a release's step, is mended in place, and the script itself is
+C-LEGACY-1's. Their findings name the commit, and C-LEGACY-1's both counts,
+with decision 0200's word above: port, never add. Both hold the commits
+made since they were laid: a commit whose tree before holds no file of
+their module (`crates/atomos-conformance/src/legacy.rs`) is older than the
+rules and judged by neither.
 
 **One reading of the tree, and stage 1 reads what changed** (roadmap
 M0.213, step 4). A run of the rules lexes each Rust file once and builds
@@ -13454,8 +13472,9 @@ comment or one written `#[doc = "..."]`, and no plain comment, `////`
 among them, nor a string. The word goes with the last text that wrote
 it.
 
-**Rules over a change** -- C-LISTS-2, C-QUARANTINE-1 and every rule that
-compares what a change does -- judge the change **commit by commit** from
+**Rules over a change** -- C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1,
+C-LEGACY-2 and every rule that compares what a change does -- judge the
+change **commit by commit** from
 its base (§10, "What `affected` tests"): what `ATOMOS_AFFECTED_BASE`
 names, a commit `HEAD` is built on; else, on a branch ahead of `develop`
 -- a block's commits, or QA's stack of blocks -- the commit where the two
