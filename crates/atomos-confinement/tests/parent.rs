@@ -86,7 +86,7 @@ enum Broken {
 type Check = fn() -> Result<(), Failed>;
 
 /// The trials, each named for the function it runs.
-const CHECKS: [(&str, Check); 12] = [
+const CHECKS: [(&str, Check); 13] = [
     (
         "an_exchange_hands_the_input_the_channel_and_the_further_inputs_by_the_one_map",
         an_exchange_hands_the_input_the_channel_and_the_further_inputs_by_the_one_map,
@@ -106,6 +106,10 @@ const CHECKS: [(&str, Check); 12] = [
     (
         "a_wake_ends_the_wait_for_a_report_and_leaves_the_helper",
         a_wake_ends_the_wait_for_a_report_and_leaves_the_helper,
+    ),
+    (
+        "a_wait_for_a_first_word_leaves_the_helper_at_its_deadline",
+        a_wait_for_a_first_word_leaves_the_helper_at_its_deadline,
     ),
     (
         "a_breach_of_the_channel_or_of_the_protocol_ends_the_helper",
@@ -512,6 +516,60 @@ fn a_wake_ends_the_wait_for_a_report_and_leaves_the_helper() -> Result<(), Faile
         format!("its last message: {said:?}")
     })?;
     let said = heard_as(helper.heard::<Bytes, Broken>(&mut buffer, &answering(), &wake));
+    held(
+        matches!(
+            said,
+            Err(Failure::Ended {
+                ending: Ending(ChildStatus::Exited(3)),
+                ..
+            })
+        ),
+        || format!("its end: {said:?}"),
+    )
+}
+
+/// `helper`'s next message as [`Started::awaited`] waits for it, by
+/// `deadline`: its bytes, or none where the deadline came first.
+fn awaited(helper: &mut Started, deadline: &Deadline) -> Result<Option<Vec<u8>>, Failure<Broken>> {
+    let mut buffer = Vec::new();
+    helper
+        .awaited::<Bytes, Broken>(&mut buffer, deadline)
+        .map(|received| received.map(|received| received.message.to_vec()))
+}
+
+/// Verifies: decision 0350 (the wait), measurement 0554 (a start is no
+/// fault of the helper's).
+/// Technique: state transition (a helper that has not said its word by a
+/// deadline that passed; told to, it says it; then its last message and
+/// its end). Oracle: specification (the deadline's wait answers none and
+/// leaves the helper as it is -- its word comes after --; its end ends the
+/// wait as a receive's, its last message first). The deadline is one that
+/// has passed: an event, never a window of the wall clock (§5d rule 45).
+fn a_wait_for_a_first_word_leaves_the_helper_at_its_deadline() -> Result<(), Failed> {
+    let mut helper = started("serving", None, &[]);
+    helper
+        .send::<Broken>(b"late", &[], &answering(), None)
+        .map_err(|error| Failed::from(atomos_error::said(&error)))?;
+    let said = awaited(&mut helper, &passed());
+    held(matches!(said, Ok(None)), || {
+        format!("by a deadline that passed: {said:?}")
+    })?;
+    // Left as it was: its word comes once it is told to give it.
+    helper
+        .send::<Broken>(b"go", &[], &answering(), None)
+        .map_err(|error| Failed::from(atomos_error::said(&error)))?;
+    let said = awaited(&mut helper, &answering());
+    held(matches!(&said, Ok(Some(bytes)) if bytes == b"late"), || {
+        format!("its word after the deadline: {said:?}")
+    })?;
+    helper
+        .send::<Broken>(b"exit", &[], &answering(), None)
+        .map_err(|error| Failed::from(atomos_error::said(&error)))?;
+    let said = awaited(&mut helper, &answering());
+    held(matches!(&said, Ok(Some(bytes)) if bytes == b"bye"), || {
+        format!("its last message: {said:?}")
+    })?;
+    let said = awaited(&mut helper, &answering());
     held(
         matches!(
             said,

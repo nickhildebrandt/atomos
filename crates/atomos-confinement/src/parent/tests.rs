@@ -52,6 +52,26 @@ impl Held for Gone {
     }
 }
 
+/// A helper of the tests' that its client keeps while it starts: idle
+/// only once it is ready.
+#[derive(Debug, PartialEq, Eq)]
+struct Starting {
+    /// Its number.
+    number: u32,
+    /// Whether it is ready.
+    ready: bool,
+}
+
+impl Held for Starting {
+    fn ended(&mut self) -> bool {
+        false
+    }
+
+    fn idles(&self) -> bool {
+        self.ready
+    }
+}
+
 /// A breach of the tests' helper's protocol.
 #[derive(Debug, thiserror::Error)]
 #[error("a breach of the test's")]
@@ -639,6 +659,42 @@ fn a_kept_helper_is_ended_once_idle_and_asked_again_while_not() {
     );
     forever.rest(now + idle * 1000);
     assert!(forever.is_kept());
+}
+
+/// Verifies: decision 0350 ("Lifetime"), measurement 0554. Technique:
+/// state transition (a helper still starting, asked again past its idle
+/// time and rested long after it; then ready). Oracle: specification (one
+/// that does not idle is kept whatever the time, its idle time none; once
+/// ready, it is judged idle as every other).
+#[test]
+fn a_helper_still_starting_is_kept_whatever_the_time_and_idles_once_ready() {
+    let idle = step();
+    let mut kept: Kept<&str, Starting> = Kept::new(idle);
+    let now = Instant::now();
+    let start = |number: u32| {
+        move || {
+            Ok::<_, ()>(Starting {
+                number,
+                ready: false,
+            })
+        }
+    };
+    assert_eq!(
+        kept.helper("search", now, start(1)).map(|held| held.number),
+        Ok(1)
+    );
+    assert_eq!(kept.idle_until(), None);
+    kept.rest(now + idle * 1000);
+    assert!(kept.is_kept());
+    // Asked long after: the same one, not another started.
+    let later = now + idle * 1000;
+    let held = kept.helper("search", later, start(2)).expect("kept");
+    assert_eq!(held.number, 1);
+    held.ready = true;
+    // Ready: idle from its last request on.
+    assert_eq!(kept.idle_until(), Some(later + idle));
+    kept.rest(later + idle);
+    assert!(!kept.is_kept());
 }
 
 proptest! {
