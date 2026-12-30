@@ -306,10 +306,6 @@ pub(in crate::bench) fn benched_counting(
     asked: &Asked,
     (count, many): (u64, u64),
 ) -> (u8, impl Fn(&str) -> String + use<>, String) {
-    let base = asked
-        .base
-        .iter()
-        .flat_map(|base| ["--base".to_owned(), base.clone()]);
     let arguments: Vec<String> = [
         "scenario",
         "verify",
@@ -334,7 +330,6 @@ pub(in crate::bench) fn benched_counting(
             .iter()
             .flat_map(|name| ["--scenario".to_owned(), name.clone()]),
     )
-    .chain(base)
     .collect();
     let into = asked.into.clone();
     let valgrind = valgrind(&asked.candidate, (count, many));
@@ -371,7 +366,6 @@ pub(in crate::bench) fn asked(
         rounds: 6,
         warm_rounds: 6,
         scenarios: scenarios.iter().map(|name| (*name).to_owned()).collect(),
-        base: None,
         seed_room: 0,
     }
 }
@@ -890,84 +884,6 @@ fn measured_again_only_a_time_slower_in_both_passes_fails_and_an_unresolved_wall
     }
 }
 
-/// Requirement: decision 0279, question 12.1, with C-BUDGETS-2's
-/// acceptance -- a wall time a shift accepted for this release passes is
-/// resolved against that shift, not held as not resolved by its row's own.
-#[test]
-fn a_wall_time_within_a_shift_accepted_for_this_release_is_resolved_against_it() {
-    // Technique: example and its control, on given runs: the candidate's
-    // wall time some 10 % slower, its 95 % interval 0.98 to 1.22, judged
-    // with an acceptance of 15 % and without one. Oracle: the review's
-    // case -- the interval's half-width, 0.11 in the logarithm, within
-    // ln 1.15 (0.14) and beyond ln 1.02: undecided against the row's own
-    // 2 %, and so judged against the accepted shift, which decides it and
-    // is said as needed; not resolved without it.
-    let scenario = super::scenario::named("lobby-cold").expect("the lobby's cold build");
-    let made = |walls: [f64; 6]| -> Vec<super::Measurement> {
-        walls
-            .into_iter()
-            .map(|wall| super::Measurement {
-                wall: 60.0 * wall,
-                host: super::host::Shared {
-                    cpu: 200.0,
-                    others: 0.0,
-                    load: 0.0,
-                },
-                phases: Vec::new(),
-                timed: Vec::new(),
-                machine: None,
-                images: Vec::new(),
-            })
-            .collect()
-    };
-    let runs = [
-        made([1.0, 1.01, 0.99, 1.005, 0.995, 1.002]),
-        made([0.88, 1.12, 0.90, 1.10, 0.92, 1.08].map(|wall| 1.1 * wall)),
-    ];
-    let output = atomos_output::Output::new(false);
-    for (accepted, came, word) in [
-        (Some(0.15), super::Came::Held, "accepted"),
-        (
-            None,
-            super::Came::LeftOut(super::UNRESOLVED.to_owned()),
-            "unresolved",
-        ),
-    ] {
-        let bound = super::bounds::Judged {
-            processor: super::bounds::Bounded {
-                least: 0.03,
-                accepted: None,
-                gates: true,
-            },
-            wall: super::bounds::Bounded {
-                least: 0.02,
-                accepted: accepted.map(|least| super::bounds::Accepted {
-                    least,
-                    justified: "measurement 0428".to_owned(),
-                    reason: "a longer build for a faster machine".to_owned(),
-                }),
-                gates: true,
-            },
-        };
-        let mut rows = super::Rows::default();
-        let (judged, _) = super::judged(
-            scenario,
-            (&runs, false),
-            (&bound, &super::Pass::First),
-            (&output, &mut rows),
-        );
-        assert_eq!(judged, came, "{accepted:?}");
-        assert!(
-            rows.verdicts
-                .lines()
-                .any(|line| line.starts_with("lobby-cold\tfirst\twall\t")
-                    && line.ends_with(&format!("\tundecided\t{word}"))),
-            "{accepted:?}: {}",
-            rows.verdicts
-        );
-    }
-}
-
 /// The versions as the bench laid them out under `root`'s `into`: the
 /// keys made once for both, the settings file written, the seed made
 /// without `--locked` and each of the `measured` runs with it, and the
@@ -1009,9 +925,10 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     // Technique: state transition -- a candidate slow in its first six
     // measured runs alone -- and a decision table over the shift the
     // candidate's table of budgets accepts: one beyond the slowdown,
-    // one below it, one spent. Oracle: the rerun's rule (slower only
-    // where both are) and C-BUDGETS-2's (a shift accepted up to its
-    // bound, for its release before alone), and the CI's statuses.
+    // one below it, one the release before holds already. Oracle: the
+    // rerun's rule (slower only where both are) and C-BUDGETS-2's (a
+    // cell accepts up to its bound, the release's step once), and the
+    // CI's statuses.
     let root = tempfile::tempdir().expect("a directory");
     // Both versions count their runs the same way, so that their
     // programs differ in the loop's turns alone: a counter in one of
@@ -1046,25 +963,25 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
             .any(|line| line.contains("\tagain\tcpu\t") && line.ends_with("\theld")),
         "{verdicts}"
     );
-    let base = "0123456789abcdef0123456789abcdef01234567";
-    for (name, shift, written, expected) in [
-        ("b", "+10000 %", base, 0),
-        ("c", "+50 %", base, 1),
-        (
-            "d",
-            "+10000 %",
-            "ffffffffffffffffffffffffffffffffffffffff",
-            1,
-        ),
+    for (name, shift, released, expected) in [
+        ("b", "+10000 %", false, 0),
+        ("c", "+50 %", false, 1),
+        ("d", "+10000 %", true, 1),
     ] {
         // The candidate's table accepts the lobby's cold build `shift`
-        // slower for the base `written`, by the owner's grant.
+        // slower, by the owner's grant; the release before's holds the
+        // same cell where its step was `released`.
         let slow = Planted::new("0", 0)
             .busy(400_000)
             .checkout(&root.path().join(format!("{name}-slow")));
-        accepting(&slow, "lobby-cold", shift, written);
-        let mut asked = asked(&root.path().join(name), (&before, &slow), &["lobby-cold"]);
-        asked.base = Some(base.to_owned());
+        accepting(&slow, "lobby-cold", shift);
+        let earlier = Planted::new("0", 0)
+            .then(&counted(50_000, 50_000))
+            .checkout(&root.path().join(format!("{name}-before")));
+        if released {
+            accepting(&earlier, "lobby-cold", shift);
+        }
+        let asked = asked(&root.path().join(name), (&earlier, &slow), &["lobby-cold"]);
         let (status, file) = benched(&asked);
         assert_eq!(status, expected, "{name}");
         if name == "b" {
@@ -1081,10 +998,12 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
             );
         }
         if name == "d" {
-            assert_eq!(
-                file("runs.tsv"),
-                "",
-                "a spent row stops the bench before it runs"
+            assert!(
+                file("verdicts.tsv")
+                    .lines()
+                    .any(|line| line.contains("\tagain\tcpu\t") && line.ends_with("\tslower")),
+                "a spent cell accepts nothing: {}",
+                file("verdicts.tsv")
             );
         }
     }
@@ -1093,10 +1012,12 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     let even = Planted::new("0", 0)
         .then(&counted(50_000, 50_000))
         .checkout(&root.path().join("e-even"));
-    accepting(&even, "lobby-cold", "+10000 %", base);
-    let mut asked_even = asked(&root.path().join("e"), (&before, &even), &["lobby-cold"]);
-    asked_even.base = Some(base.to_owned());
-    let (status, file) = benched(&asked_even);
+    accepting(&even, "lobby-cold", "+10000 %");
+    let (status, file) = benched(&asked(
+        &root.path().join("e"),
+        (&before, &even),
+        &["lobby-cold"],
+    ));
     assert_eq!(status, 0, "{}", file("verdicts.tsv"));
     assert!(
         file("verdicts.tsv")
@@ -1108,13 +1029,17 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
 }
 
 /// The table of budgets of the checkout at `checkout` made to accept
-/// `scenario` `shift` slower for the base `base`, by the
-/// owner's grant Q-900, beside its row's own shift, the rest as the
-/// repository's.
-fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
+/// `scenario` `shift` slower in its row's cell, decided by the owner's
+/// grant Q-900 until a month from today, beside its row's own shift, the
+/// rest as the repository's: the cell, as written.
+fn accepting(checkout: &Path, scenario: &str, shift: &str) -> String {
     let table = checkout.join(atomos_conformance::budgets::LIST);
     let text = std::fs::read_to_string(&table).expect("the table");
     let id = format!("bench-{scenario}\t");
+    let cell = format!(
+        "accepted: {shift} by Q-900 for M0.1 until {}",
+        crate::verdict::today().plus(30)
+    );
     let mut found = false;
     let rows: Vec<String> = text
         .lines()
@@ -1125,16 +1050,13 @@ fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
             found = true;
             let mut columns: Vec<String> = line.split('\t').map(str::to_owned).collect();
             let why = columns.pop().expect("its why");
-            columns.extend([
-                format!("accepted: {shift} for {base}"),
-                "granted: Q-900".to_owned(),
-                why,
-            ]);
+            columns.extend([cell.clone(), why]);
             columns.join("\t")
         })
         .collect();
     assert!(found, "{id}is a row of the repository's table");
     std::fs::write(&table, rows.join("\n") + "\n").expect("written");
+    cell
 }
 
 #[test]
@@ -2227,6 +2149,7 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
         .iter()
         .filter(|scenario| scenario.name != "lobby-cold")
         .collect();
+    let (output, kept) = atomos_output::Output::kept(false);
     for (row, time) in [
         ("bench-lobby-cold\t", "processor time"),
         ("bench-lobby-cold-wall\t", "wall time"),
@@ -2241,7 +2164,7 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
             (&version, &version),
             &["lobby-cold"],
         );
-        let refused = super::planned(&[lobby], &asked)
+        let refused = super::planned(&[lobby], &asked, &output)
             .err()
             .map(|error| atomos_error::said(&error));
         assert!(
@@ -2250,7 +2173,7 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
             ),
             "{refused:?}"
         );
-        let planned = super::planned(&others, &asked).expect("every other row is there");
+        let planned = super::planned(&others, &asked, &output).expect("every other row is there");
         assert!(
             planned
                 .iter()
@@ -2259,6 +2182,44 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
             "each in its order"
         );
     }
+    assert_eq!(kept.status(), "");
+    // A cell the release before holds already is said, once, as the
+    // scenarios are planned: spent, why, and to take it out.
+    let celled = Planted::new("0", 0).checkout(&root.path().join("celled"));
+    let cell = accepting(&celled, "lobby-cold", "+10 %");
+    let asked = asked(
+        &root.path().join("celled asked"),
+        (&celled, &celled),
+        &["lobby-cold"],
+    );
+    let planned = super::planned(&[lobby], &asked, &output);
+    assert!(
+        matches!(planned.as_deref(), Ok([(scenario, _)]) if scenario.name == "lobby-cold"),
+        "{:?}",
+        planned.err()
+    );
+    let said = kept.status();
+    assert!(
+        said.contains(&format!(
+            "lobby-cold: its row's cell of ci/budgets.tsv, {cell}, accepts nothing: it is spent: \
+             the release before, {}, holds its trade already -- take it out of the row",
+            celled.join(atomos_conformance::budgets::LIST).display()
+        )),
+        "{said}"
+    );
+    // A release before with no table holds no cell, and that is said.
+    let bare = root.path().join("bare");
+    std::fs::create_dir_all(&bare).expect("made");
+    let asked = Asked {
+        before: bare,
+        ..asked
+    };
+    assert!(super::planned(&[lobby], &asked, &output).is_ok());
+    let said = kept.status();
+    assert!(
+        said.contains("the release before holds no ci/budgets.tsv: no cell is spent by it"),
+        "{said}"
+    );
 }
 
 /// Verifies: REQ-ARG-6, the trees of `cargo xtask build synthetic` and
@@ -2458,13 +2419,12 @@ fn scenario_why_reads_the_candidate_s_checkout_and_nothing_beside_it() {
 /// (decision 0285). Technique: equivalence classes of the grammar (every
 /// flag given, each left to its default), and boundary values of the
 /// room. Oracle: specification -- the room in whole gibibytes from 0 to
-/// 1024, the release before's commit, the defaults its help says.
+/// 1024, the defaults its help says.
 #[test]
 fn the_command_line_reads_as_its_help_says() {
     let named = "--before /b --candidate /c --into /i";
     let Ok(Ok(asked)) = measured(&format!(
-        "{named} --rounds 50 --warm-rounds 6 --scenario office-cold --scenario lobby-t \
-         --base abc"
+        "{named} --rounds 50 --warm-rounds 6 --scenario office-cold --scenario lobby-t"
     )) else {
         panic!("a run");
     };
@@ -2478,13 +2438,12 @@ fn the_command_line_reads_as_its_help_says() {
     assert_eq!(asked.candidate, Path::new("/c"));
     assert_eq!(asked.into, Path::new("/i"));
     assert_eq!(asked.deadline, super::DEADLINE);
-    assert_eq!(asked.base.as_deref(), Some("abc"));
     let Ok(Ok(defaults)) = measured(named) else {
         panic!("a run");
     };
     assert_eq!(
-        (defaults.rounds, defaults.warm_rounds, defaults.base),
-        (6, 12, None),
+        (defaults.rounds, defaults.warm_rounds),
+        (6, 12),
         "even counts, each version first as often"
     );
     assert!(defaults.scenarios.is_empty(), "every scenario");
