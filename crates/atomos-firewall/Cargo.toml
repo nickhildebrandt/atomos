@@ -1,0 +1,48 @@
+[package]
+name = "atomos-firewall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The kernel owner of the packet filter (roadmap M21.19): the table of atomos declared owned and persistent on its one socket, its sets declared with the users that may ask for their elements, each request admitted by the caller's user and the set's key, applied as one transaction and read back"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[[test]]
+# Its tests administer a network of their own: a user namespace is refused
+# to a process with threads, so the harness is atomos-test-harness, started
+# after the namespace (atomos_testkit::network_namespace::administered).
+harness = false
+name = "owner"
+
+[dependencies]
+# The call a caller makes and the refusals it is answered with (§5d
+# rule 4).
+atomos-firewall-interface = { workspace = true }
+# nf_tables' tables, sets and elements, read and written as one
+# transaction (decisions 0312, 0360).
+atomos-netlink = { workspace = true }
+# The owner's netlink socket (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The network of the kernel tests' own, and the configuration every
+# property test runs by.
+atomos-testkit = { workspace = true }
+# The fuzz target's seeds read as the owner's socket reads a message.
+atomos-varlink = { workspace = true }
+# The kernel's errno of a refusal, as the C library's headers name it.
+libc = { workspace = true }
+# A request's values admitted as their bytes, for any value (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

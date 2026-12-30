@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `nf_tables` (`linux/netfilter/nf_tables.h`): the tables the kernel holds,
-//! read only -- each by its family and name, with its flags (dormant,
-//! owned, persistent), its number of chains, its handle and the port of
-//! the socket that owns it. What the Network Manager reads before its
-//! first link goes up (research §4.13, O3) and the firewall's owner
-//! (roadmap M21.19, 40-firewallowner) widens into its listing and
-//! read-back: the firewall's chains, sets and elements are read here once
-//! that block adds them, never beside it.
+//! `nf_tables` (`linux/netfilter/nf_tables.h`): the tables the kernel holds
+//! -- each by its family and name, with its flags (dormant, owned,
+//! persistent), its number of chains, its handle and the port of the
+//! socket that owns it --, a table's sets ([`sets`]) and their elements,
+//! read; and a transaction of them written as one batch ([`batch`]), what
+//! the firewall's owner (roadmap M21.19, `atomos-firewall`) holds its
+//! table by. What the Network Manager reads before its first link goes up
+//! (research §4.13, O3) is the tables' dump ([`Tables`]); the owner's
+//! read-back is the dumps of a table's sets ([`sets::Sets`]) and of a
+//! set's elements ([`sets::SetElements`]). The chains and rules are read
+//! and written here too once that owner loads its ruleset (roadmap
+//! M21.57), never beside it.
 //!
 //! A message of `nf_tables` is a netlink message whose type is the
 //! subsystem's number (`NFNL_SUBSYS_NFTABLES`, 10) above the message's,
@@ -16,6 +20,9 @@
 //! of `nfnetlink` asks `CAP_NET_ADMIN` over the network namespace's user
 //! namespace, a read included: without it the kernel answers `EPERM`.
 
+pub mod batch;
+pub mod sets;
+
 use netlink_packet_core::{NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
 
 use crate::attributes::{self, Malformed};
@@ -23,9 +30,14 @@ use crate::attributes::{self, Malformed};
 /// `NFNL_SUBSYS_NFTABLES`, shifted into a message type's high byte.
 const SUBSYSTEM: u16 = 10 << 8;
 
-/// `NFT_MSG_NEWTABLE` and `NFT_MSG_GETTABLE`.
+/// `NFT_MSG_NEWTABLE`, `NFT_MSG_GETTABLE`, `NFT_MSG_NEWSET`,
+/// `NFT_MSG_GETSET`, `NFT_MSG_NEWSETELEM` and `NFT_MSG_GETSETELEM`.
 const NEW_TABLE: u16 = SUBSYSTEM;
 const GET_TABLE: u16 = SUBSYSTEM | 1;
+const NEW_SET: u16 = SUBSYSTEM | 0x09;
+const GET_SET: u16 = SUBSYSTEM | 0x0a;
+const NEW_SET_ELEMENT: u16 = SUBSYSTEM | 0x0c;
+const GET_SET_ELEMENT: u16 = SUBSYSTEM | 0x0d;
 
 /// The size of `struct nfgenmsg`.
 const HEADER: usize = 4;
@@ -77,6 +89,19 @@ impl TableFamily {
         }
     }
 
+    /// The kernel's number for it (`NFPROTO_*`).
+    #[must_use]
+    pub fn number(self) -> u8 {
+        match self {
+            Self::Inet => 1,
+            Self::Ipv4 => 2,
+            Self::Arp => 3,
+            Self::Netdev => 5,
+            Self::Bridge => 7,
+            Self::Ipv6 => 10,
+        }
+    }
+
     /// Its word in nft's language (`nft list tables`).
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -88,6 +113,35 @@ impl TableFamily {
             Self::Bridge => "bridge",
             Self::Ipv6 => "ip6",
         }
+    }
+}
+
+/// A table, by its family and name: what a change or a dump of its sets
+/// names.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TableName {
+    /// Its family.
+    pub family: TableFamily,
+    /// Its name.
+    pub name: String,
+}
+
+/// The longest name of a table, its NUL not counted
+/// (`NFT_TABLE_MAXNAMELEN` less one).
+const LONGEST_TABLE: usize = 255;
+
+impl TableName {
+    /// Its name, where `nf_tables` holds it as a table's.
+    ///
+    /// # Errors
+    ///
+    /// [`sets::Refusal::Name`] for a name empty, longer than 255 bytes or
+    /// holding a NUL.
+    fn checked(&self) -> Result<&str, sets::Refusal> {
+        if self.name.is_empty() || self.name.len() > LONGEST_TABLE || self.name.contains('\0') {
+            return Err(sets::Refusal::Name);
+        }
+        Ok(&self.name)
     }
 }
 
@@ -285,6 +339,7 @@ mod tests {
         ] {
             let number = u8::try_from(number).expect("a family");
             assert_eq!(TableFamily::of(number), Some(family));
+            assert_eq!(family.number(), number);
             assert_eq!(family.word(), word);
         }
         for none in [0, 4, 6, 8, 9, 11, 255] {

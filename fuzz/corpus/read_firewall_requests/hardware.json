@@ -1,0 +1,1 @@
+{"method":"de.ts13.atomos.Firewall.Change","parameters":{"set":"seen","add":[{"values":["02:00:5e:10:00:01"]}],"remove":[]}}
