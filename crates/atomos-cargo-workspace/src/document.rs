@@ -17,6 +17,7 @@
 //! another.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use toml::Spanned;
@@ -355,6 +356,106 @@ fn walk<'t>(
     }
 }
 
+/// The parts the TOML texts `base` and `tree` say differently, each by the
+/// names of its keys from the root, in their order: where a key holds a
+/// table in both -- by its header, by dotted keys or written inline -- the
+/// keys within it, each compared so; where a key holds a table in one and
+/// is missing from the other, the keys within that table, as though the
+/// missing one were empty; every other key whose values differ, or that
+/// one text has and the other has not, by its own names. What the texts
+/// mean is compared, never how they are written: a comment, the order of
+/// keys or the form of a table differ in nothing; a string is compared by
+/// its text, an array item by item, a number by its digits and radix as
+/// written (`0x10` and `16` differ, which can only take in more), a date by
+/// its value.
+///
+/// # Errors
+///
+/// [`Unread`]: a text TOML does not read, which and by its line
+/// ([`Error::Unparsed`]).
+pub fn differing(base: &str, tree: &str) -> Result<Vec<Vec<String>>, Unread> {
+    let (read_base, read_tree) = (Read::of(base), Read::of(tree));
+    if let Some(refused) = read_base.error(base) {
+        return Err(Unread::Base(refused));
+    }
+    if let Some(refused) = read_tree.error(tree) {
+        return Err(Unread::Tree(refused));
+    }
+    let mut parts = Vec::new();
+    compared(
+        (&read_base.root, &read_tree.root),
+        &mut Vec::new(),
+        &mut parts,
+    );
+    Ok(parts)
+}
+
+/// Which of two texts [`differing`] compares TOML does not read, and how.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
+    /// The base's.
+    Base(Error),
+    /// The tree's.
+    Tree(Error),
+}
+
+/// The keys of the tables `base` and `tree`, at `path`, whose meaning
+/// differs, pushed onto `parts` ([`differing`]).
+fn compared(
+    (base, tree): (&DeTable<'_>, &DeTable<'_>),
+    path: &mut Vec<String>,
+    parts: &mut Vec<Vec<String>>,
+) {
+    let empty = DeTable::new();
+    let keys: BTreeSet<&str> = base
+        .keys()
+        .chain(tree.keys())
+        .map(|key| key.get_ref().as_ref())
+        .collect();
+    for key in keys {
+        path.push(key.to_owned());
+        match (
+            base.get(key).map(Spanned::get_ref),
+            tree.get(key).map(Spanned::get_ref),
+        ) {
+            (Some(DeValue::Table(base)), Some(DeValue::Table(tree))) => {
+                compared((base, tree), path, parts);
+            }
+            (Some(DeValue::Table(base)), None) => compared((base, &empty), path, parts),
+            (None, Some(DeValue::Table(tree))) => compared((&empty, tree), path, parts),
+            (Some(base), Some(tree)) if same(base, tree) => {}
+            _ => parts.push(path.clone()),
+        }
+        path.pop();
+    }
+}
+
+/// Whether the values `base` and `tree` mean the same ([`differing`]).
+fn same(base: &DeValue<'_>, tree: &DeValue<'_>) -> bool {
+    match (base, tree) {
+        (DeValue::String(base), DeValue::String(tree)) => base == tree,
+        (DeValue::Integer(base), DeValue::Integer(tree)) => {
+            (base.as_str(), base.radix()) == (tree.as_str(), tree.radix())
+        }
+        (DeValue::Float(base), DeValue::Float(tree)) => base.as_str() == tree.as_str(),
+        (DeValue::Boolean(base), DeValue::Boolean(tree)) => base == tree,
+        (DeValue::Datetime(base), DeValue::Datetime(tree)) => base == tree,
+        (DeValue::Array(base), DeValue::Array(tree)) => {
+            base.len() == tree.len()
+                && base
+                    .iter()
+                    .zip(tree.iter())
+                    .all(|(base, tree)| same(base.get_ref(), tree.get_ref()))
+        }
+        (DeValue::Table(base), DeValue::Table(tree)) => {
+            let mut parts = Vec::new();
+            compared((base, tree), &mut Vec::new(), &mut parts);
+            parts.is_empty()
+        }
+        _ => false,
+    }
+}
+
 /// The setting `key = value` of the table at `path`, on line `line` of
 /// `text`: a [`Statement::Setting`] where the line is that and nothing else,
 /// in the one spelling.
@@ -529,6 +630,85 @@ mod tests {
                 .map_or_default(|error| atomos_error::said(error))
         );
         assert_eq!(Read::of("a = 1\n").error("a = 1\n"), None);
+    }
+
+    /// Verifies: REQ-CI-6195. Technique: equivalence partitioning over
+    /// what two manifests say otherwise -- nothing but a comment, the order
+    /// of keys and a table's form; a value changed; a key added to a table
+    /// and one taken out; a table added whole; one key of an inline table
+    /// changed; a string turned into a table; an integer's radix, an
+    /// array's item, a float, a boolean, a date and an array of tables --
+    /// and a text TOML does not read. Oracle: TOML's meaning (TOML 1.0,
+    /// toml.io): every part that means otherwise named by its keys, nothing
+    /// that means the same; a text TOML refuses refused by its line.
+    #[test]
+    fn two_texts_differ_by_the_parts_that_mean_otherwise() {
+        let parts = |base: &str, tree: &str| {
+            super::differing(base, tree)
+                .expect("TOML")
+                .into_iter()
+                .map(|part| part.join("."))
+                .collect::<Vec<_>>()
+        };
+        let base = "[workspace]\nmembers = [\"a\", \"b\"]\n\n[workspace.dependencies]\n\
+                    serde = { version = \"1\", features = [\"derive\"] }\nx = \"2\"\n\n\
+                    [profile.dev]\nopt-level = 0\n";
+        assert_eq!(
+            parts(
+                base,
+                "# Said otherwise.\n[profile.dev]\nopt-level = 0\n\n[workspace]\n\
+                 members = [\"a\", \"b\"]\ndependencies.x = \"2\"\n\
+                 dependencies.serde = { features = [\"derive\"], version = \"1\" }\n"
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            parts(
+                base,
+                "[workspace]\nmembers = [\"a\", \"c\"]\n\n[workspace.dependencies]\n\
+                 serde = { version = \"1.1\", features = [\"derive\"] }\n\
+                 x = { version = \"2\" }\nnew = \"3\"\n\n[profile.dev]\nopt-level = 0x0\n\n\
+                 [profile.dev.package.syn]\nopt-level = 3\ndebug = false\n"
+            ),
+            [
+                "profile.dev.opt-level",
+                "profile.dev.package.syn.debug",
+                "profile.dev.package.syn.opt-level",
+                "workspace.dependencies.new",
+                "workspace.dependencies.serde.version",
+                "workspace.dependencies.x",
+                "workspace.members",
+            ]
+        );
+        assert_eq!(
+            parts(base, "[profile.dev]\nopt-level = 0\n"),
+            [
+                "workspace.dependencies.serde.features",
+                "workspace.dependencies.serde.version",
+                "workspace.dependencies.x",
+                "workspace.members",
+            ]
+        );
+        for (base, tree) in [
+            ("a = 1.5\n", "a = 1.25\n"),
+            ("a = true\n", "a = false\n"),
+            ("a = 1979-05-27\n", "a = 1979-05-28\n"),
+            ("[[a]]\nb = \"x\"\n", "[[a]]\nb = \"y\"\n"),
+            ("a = [{ b = 1 }]\n", "a = [{ b = 1, c = 2 }]\n"),
+            ("a = [1]\n", "a = [1, 2]\n"),
+            ("a = \"x\"\n", "a = 1\n"),
+        ] {
+            assert_eq!(parts(base, tree), ["a"], "{base:?} {tree:?}");
+            assert_eq!(parts(base, base), Vec::<String>::new(), "{base:?}");
+        }
+        assert_eq!(
+            parts("a = [{ b = 1 }]\n", "a = [{ b = 1 }]\n"),
+            Vec::<String>::new()
+        );
+        let refused = super::differing("a = 1\n", "a = \"open\n").expect_err("refused");
+        assert!(matches!(refused, super::Unread::Tree(ref error) if error.line() == Some(1)));
+        let refused = super::differing("[a]\nb = [\n", "a = 1\n").expect_err("refused");
+        assert!(matches!(refused, super::Unread::Base(ref error) if error.line() == Some(2)));
     }
 
     proptest::proptest! {

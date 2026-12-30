@@ -629,6 +629,7 @@ dependencies = [
  "atomos-example-operation",
  "atomos-frametrace",
  "atomos-gettext",
+ "atomos-graph",
  "atomos-intake",
  "atomos-json",
  "atomos-output",
