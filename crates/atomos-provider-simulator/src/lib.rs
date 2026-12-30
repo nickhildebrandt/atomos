@@ -345,7 +345,7 @@ impl Concentrator {
             let changed = Arc::clone(&changed);
             workers.push(std::thread::spawn(move || {
                 listen(&machine_side, &stop, |frame, now| {
-                    let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut state = Mutex::lock(&state).unwrap_or_else(PoisonError::into_inner);
                     // Ordering: Relaxed -- only the flag's own value is read; what is done on it
                     // reads the state behind its mutex, not data the flag publishes.
                     let silent = silent.load(Ordering::Relaxed);
@@ -380,7 +380,7 @@ impl Concentrator {
                 let card = card_at.clone();
                 workers.push(std::thread::spawn(move || {
                     listen(&world_side, &stop, |frame, _| {
-                        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                        let mut state = Mutex::lock(&state).unwrap_or_else(PoisonError::into_inner);
                         // Ordering: Relaxed -- only the flag's own value is read; what is done on
                         // it reads the state behind its mutex, not data the flag publishes.
                         let (replies, into) =
@@ -435,9 +435,7 @@ impl Concentrator {
         reason = "the simulated provider forwards a frame to the datagram socket of a QEMU card (ci/datagram-senders.tsv)"
     )]
     fn ended(&self, asking: Option<Proof>) {
-        let ending = self
-            .state
-            .lock()
+        let ending = Mutex::lock(&self.state)
             .unwrap_or_else(PoisonError::into_inner)
             .provider
             .hang_up(asking);

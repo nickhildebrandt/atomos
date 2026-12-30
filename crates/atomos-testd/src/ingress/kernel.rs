@@ -137,7 +137,7 @@ impl Runs for Instance {
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(super) fn stopped_runs(frame: &[u8]) -> Result<(), String> {
-    let mut out = std::io::stdout().lock();
+    let mut out = std::io::Stdout::lock(&std::io::stdout());
     let mut instance = match instance(&[], true) {
         Ok(loaded) => Instance(loaded),
         Err(why) => {
@@ -145,7 +145,12 @@ pub(super) fn stopped_runs(frame: &[u8]) -> Result<(), String> {
             return Err(why);
         }
     };
-    serving::serve(frame, &mut instance, std::io::stdin().lock(), &mut out)
+    serving::serve(
+        frame,
+        &mut instance,
+        std::io::Stdin::lock(&std::io::stdin()),
+        &mut out,
+    )
 }
 
 /// The daemon started again as [`stopped::COMMAND`] ([`talk_to`]): what it

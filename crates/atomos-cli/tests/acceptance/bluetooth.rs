@@ -530,7 +530,7 @@ pub(crate) fn bridged(port: u16, key: &Path) -> Bridged {
     let listener = UnixListener::bind(&path).expect("the socket");
     let key = key.to_owned();
     std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("the client");
+        let (stream, _) = UnixListener::accept(&listener).expect("the client");
         let mut ssh = atomos_testkit::run::command("ssh")
             .args(["-q", "-T", "-i"])
             .arg(&key)

@@ -1183,7 +1183,7 @@ mod tests {
     fn keyring(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<Vec<u8>> {
         let listener = UnixListener::bind(socket).expect("a socket");
         std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("a hand-over");
+            let (mut stream, _) = UnixListener::accept(&listener).expect("a hand-over");
             let mut handed = Vec::new();
             stream.read_to_end(&mut handed).expect("read");
             stream.write_all(answer.as_bytes()).expect("answered");
@@ -1336,7 +1336,7 @@ mod tests {
             let socket = at.path().join(name);
             let listener = UnixListener::bind(&socket).expect("bound");
             std::thread::spawn(move || {
-                let (mut stream, _) = listener.accept().expect("asked");
+                let (mut stream, _) = UnixListener::accept(&listener).expect("asked");
                 let mut question = String::new();
                 stream.read_to_string(&mut question).expect("read");
                 assert_eq!(question, "kept\n");
@@ -1799,7 +1799,7 @@ mod tests {
             let _ = std::fs::remove_file(&early);
             let listener = UnixListener::bind(&early).expect("a socket");
             std::thread::spawn(move || {
-                let (mut stream, _) = listener.accept().expect("asked");
+                let (mut stream, _) = UnixListener::accept(&listener).expect("asked");
                 stream.write_all(&given).expect("given");
             })
         };
@@ -2044,7 +2044,7 @@ mod tests {
         let listener = UnixListener::bind(&early).expect("a socket");
         let given = bytes(&device);
         let served = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("asked");
+            let (mut stream, _) = UnixListener::accept(&listener).expect("asked");
             stream.write_all(&given).expect("given");
         });
         let handed = Ways {
@@ -2080,7 +2080,7 @@ mod tests {
         let listener = UnixListener::bind(&early).expect("a socket");
         let given = bytes(&unlock);
         let served = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("asked");
+            let (mut stream, _) = UnixListener::accept(&listener).expect("asked");
             stream.write_all(&given).expect("given");
         });
         let both = Ways {
@@ -2215,7 +2215,7 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&early).expect("bound");
         let (taken, told) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let (mut asked, _) = listener.accept().expect("asked");
+            let (mut asked, _) = UnixListener::accept(&listener).expect("asked");
             std::io::Write::write_all(&mut asked, &[7; atomos_vault::UNLOCK_KEY]).expect("given");
             taken.send(()).expect("told");
         });

@@ -127,7 +127,7 @@ fn start() -> Fake {
     let ended = Arc::new(AtomicBool::new(false));
     let ending = ended.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
+        for stream in UnixListener::incoming(&listener).flatten() {
             // Ordering: Acquire -- pairs with the Release store in `Fake::drop`; the flag
             // publishes no data -- on seeing it the listener only stops.
             if ending.load(Ordering::Acquire) {

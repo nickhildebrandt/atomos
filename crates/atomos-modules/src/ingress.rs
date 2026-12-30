@@ -999,7 +999,7 @@ fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<R
         clippy::disallowed_methods,
         reason = "the XDP program's recipe is this module's to build (§15.11, §7a rule 17)"
     )]
-    let built = recipe().build(facility, &over);
+    let built = XdpIngress::build(&recipe(), facility, &over);
     let output =
         built.map_err(|refusal| Error::sandboxed(ID, "compiling the XDP program", refusal))?;
     let Some(object) = output.read(&format!("/{COMPILED}")) else {

@@ -1388,9 +1388,9 @@ mod tests {
             while let Ok((length, client)) = server.recv_from(&mut request) {
                 let mut answer = request[..length].to_vec();
                 answer[0] = 0x24;
-                server.send_to(&answer, client).expect("another's");
+                UdpSocket::send_to(&server, &answer, client).expect("another's");
                 answer[24..32].copy_from_slice(&request[40..48]);
-                server.send_to(&answer, client).expect("answered");
+                UdpSocket::send_to(&server, &answer, client).expect("answered");
             }
         });
         // The key exchange's server: says what it heard, back.
@@ -1412,7 +1412,7 @@ mod tests {
             (0, 0),
             (time_server, key_exchange),
             || {
-                let mut asked = ASKED.lock().expect("counted");
+                let mut asked = Mutex::lock(&ASKED).expect("counted");
                 *asked += 1;
                 if *asked == 1 {
                     Err("no account".to_owned())
@@ -1428,7 +1428,7 @@ mod tests {
         request[0] = 0x23;
         for transmit in [b"unset at", b"transmit"] {
             request[40..48].copy_from_slice(transmit);
-            client.send_to(&request, ntp).expect("asked");
+            UdpSocket::send_to(&client, &request, ntp).expect("asked");
         }
         let mut answer = [0_u8; 1_500];
         let length = Uninterrupted::new(&client, Timeout::Answer.duration())
@@ -1437,7 +1437,7 @@ mod tests {
         assert_eq!(&answer[24..32], b"transmit", "the first left unanswered");
         assert_eq!(length, 48);
         assert_eq!(
-            *ASKED.lock().expect("counted"),
+            *Mutex::lock(&ASKED).expect("counted"),
             2,
             "the clock asked for each"
         );
@@ -1469,9 +1469,9 @@ mod tests {
         let ending = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let at = ending.local_addr().expect("its address");
         // One too short to be a request first, which nothing answers.
-        client.send_to(&request[..8], at).expect("said");
+        UdpSocket::send_to(&client, &request[..8], at).expect("said");
         request[40..48].copy_from_slice(b"the last");
-        client.send_to(&request, at).expect("asked");
+        UdpSocket::send_to(&client, &request, at).expect("asked");
         ending
             .set_nonblocking(true)
             .expect("given up on when nothing waits");

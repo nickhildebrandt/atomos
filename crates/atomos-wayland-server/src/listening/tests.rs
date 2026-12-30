@@ -28,15 +28,13 @@ fn a_name_is_held_by_one_server_and_free_again_once_it_ends() {
         Err(Unheld::Taken(_))
     ));
     assert_eq!(
-        socket
-            .listener()
-            .accept()
+        UnixListener::accept(socket.listener())
             .map(|_| ())
             .map_err(|error| error.kind()),
         Err(std::io::ErrorKind::WouldBlock)
     );
     let _client = UnixStream::connect(&path).expect("connected");
-    assert!(socket.listener().accept().is_ok());
+    assert!(UnixListener::accept(socket.listener()).is_ok());
     drop(socket);
     assert!(!path.exists());
     assert!(!directory.path().join("wayland-1.lock").exists());
@@ -58,7 +56,7 @@ fn a_socket_left_by_a_server_that_ended_is_replaced() {
     assert!(path.exists());
     let socket = ListeningSocket::bind(&path).expect("bound over it");
     let _client = UnixStream::connect(&path).expect("connected");
-    assert!(socket.listener().accept().is_ok());
+    assert!(UnixListener::accept(socket.listener()).is_ok());
 }
 
 /// Verifies: R22.32. Technique: equivalence. Oracle: reference (libwayland's

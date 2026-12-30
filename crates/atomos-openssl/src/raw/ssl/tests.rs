@@ -1752,7 +1752,7 @@ mod exporter {
     /// The next connection the test's own server is made: its client's.
     #[expect(clippy::disallowed_methods, reason = "a test's own server accepts")]
     fn accepted(listener: &TcpListener) -> std::net::TcpStream {
-        listener.accept().expect("the client").0
+        TcpListener::accept(listener).expect("the client").0
     }
 
     /// HMAC of `data` under `key` over `digest` (RFC 2104).

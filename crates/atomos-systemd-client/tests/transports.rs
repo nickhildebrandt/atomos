@@ -198,7 +198,7 @@ fn over_the_private_socket_the_call_is_made_without_a_bus() {
     let (heard, called) = mpsc::channel();
     let manager = std::thread::spawn(move || {
         let within = Timeout::Answer.duration();
-        let (stream, _) = listener.accept().expect("a connection");
+        let (stream, _) = UnixListener::accept(&listener).expect("a connection");
         let mut connection =
             PeerConnection::accept(stream.into(), Guid::new([7; 16]), within).expect("accepted");
         let call = connection.receive(within).expect("read").expect("a call");

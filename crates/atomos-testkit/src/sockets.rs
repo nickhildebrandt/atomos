@@ -839,7 +839,7 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connected");
-        let (_accepted, _) = listener.accept().expect("accepted");
+        let (_accepted, _) = TcpListener::accept(&listener).expect("accepted");
         let found = at_loopback(Transport::Tcp, port);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].port, port);
@@ -850,7 +850,7 @@ mod tests {
         let datagrams = socket.local_addr().expect("its address").port();
         assert_eq!(at_loopback(Transport::Udp, datagrams).len(), 1);
         // A datagram socket connected waits for nobody else.
-        socket.connect((Ipv4Addr::LOCALHOST, 9)).expect("connected");
+        UdpSocket::connect(&socket, (Ipv4Addr::LOCALHOST, 9)).expect("connected");
         assert_eq!(at_loopback(Transport::Udp, datagrams), []);
         // An IPv6 wildcard of either kind, said so.
         for v6only in [true, false] {
@@ -1076,7 +1076,7 @@ mod tests {
         // Open, then shut down for sending: still open, as a client that
         // asked and reads the answer holds it.
         let client = TcpStream::connect(server).expect("connected");
-        let (accepted, _) = listener.accept().expect("accepted");
+        let (accepted, _) = TcpListener::accept(&listener).expect("accepted");
         let inode = open(&client).expect("open");
         client
             .shutdown(std::net::Shutdown::Write)
@@ -1084,7 +1084,7 @@ mod tests {
         assert_eq!(open(&client), Some(inode));
         // Closed by the server, its client's end still held: not open.
         let mut closed = TcpStream::connect(server).expect("connected");
-        let (by_the_server, _) = listener.accept().expect("accepted");
+        let (by_the_server, _) = TcpListener::accept(&listener).expect("accepted");
         drop(by_the_server);
         assert_eq!(closed.read(&mut [0u8; 1]).expect("the server's end"), 0);
         assert_eq!(open(&closed), None);
@@ -1121,9 +1121,9 @@ mod tests {
         // program another test thread starts, an agent reading /proc --
         // holds the file a moment longer.
         let closed = TcpStream::connect(server).expect("connected");
-        let (_first, _) = listener.accept().expect("accepted");
+        let (_first, _) = TcpListener::accept(&listener).expect("accepted");
         let given_up = TcpStream::connect(server).expect("connected");
-        let (answering, _) = listener.accept().expect("accepted");
+        let (answering, _) = TcpListener::accept(&listener).expect("accepted");
         (&answering).write_all(b"never read").expect("answered");
         for client in [closed, given_up] {
             let socket = inode(&client);
@@ -1148,7 +1148,7 @@ mod tests {
         let server = listener.local_addr().expect("its address");
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
         let client = TcpStream::connect(server).expect("connected");
-        let (accepted, _) = listener.accept().expect("accepted");
+        let (accepted, _) = TcpListener::accept(&listener).expect("accepted");
         let address = client.local_addr().expect("its address");
         let socket = diagnostics
             .open(address, server)
@@ -1247,7 +1247,7 @@ mod tests {
         // Nor a connection where a listener was named.
         let client = TcpStream::connect(server).expect("connected");
         let local = client.local_addr().expect("its address");
-        let (_accepted, _) = listener.accept().expect("accepted");
+        let (_accepted, _) = TcpListener::accept(&listener).expect("accepted");
         assert!(Diagnostics::new(local).is_err(), "a client's end");
     }
 }

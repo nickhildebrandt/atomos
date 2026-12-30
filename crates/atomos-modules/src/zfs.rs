@@ -647,7 +647,11 @@ fn built(
         clippy::disallowed_methods,
         reason = "OpenZFS's recipe is this module's to build (§15.11, §7a rule 17)"
     )]
-    let built = recipe((&name, &unpacked), headers, released(signed)).build(facility, &over);
+    let built = OpenZfs::build(
+        &recipe((&name, &unpacked), headers, released(signed)),
+        facility,
+        &over,
+    );
     let output = built.map_err(|refusal| {
         Error::sandboxed(
             ID,
@@ -846,7 +850,7 @@ fn results(output: &Rootfs, part: Part<'_>) -> Result<Rootfs, Error> {
     };
     if let Some(missing) = made
         .iter()
-        .find(|path| !results.exists(&format!("/{path}")))
+        .find(|path| !Rootfs::exists(&results, &format!("/{path}")))
     {
         return Err(unsupported(format!(
             "the build of {} made no {missing}",
@@ -1210,16 +1214,16 @@ mod tests {
                 .contains(&"--with-config=kernel".to_owned());
             assert!(
                 !kernel
-                    || recipe
-                        .root
-                        .exists(&format!("/usr/src/linux-headers-{KERNEL}")),
+                    || atomos_modulekit::rootfs::Rootfs::exists(
+                        recipe.root,
+                        &format!("/usr/src/linux-headers-{KERNEL}")
+                    ),
                 "the modules built against the environment, headers and all"
             );
-            self.asked
-                .lock()
+            Mutex::lock(&self.asked)
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend(grant.commands().iter().cloned());
-            *self.dated.lock().unwrap_or_else(PoisonError::into_inner) =
+            *Mutex::lock(&self.dated).unwrap_or_else(PoisonError::into_inner) =
                 grant.variables().get("SOURCE_DATE_EPOCH").cloned();
             if self.refuses {
                 return Err(Refusal("make: *** [Makefile:1] Error 2".to_owned()));
@@ -1417,7 +1421,7 @@ mod tests {
             build: &mut dyn FnMut() -> Result<Rootfs, Error>,
         ) -> Result<(Rootfs, Made), Error> {
             let half = {
-                let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut asked = Mutex::lock(&self.asked).unwrap_or_else(PoisonError::into_inner);
                 asked.push(*key);
                 if asked.len() == 1 { "user" } else { "kernel" }
             };
@@ -1425,8 +1429,7 @@ mod tests {
                 return Ok((Rootfs::seeded(kept).expect("a tree"), Made::Kept));
             }
             let results = build()?;
-            self.keys
-                .lock()
+            Mutex::lock(&self.keys)
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(*key);
             Ok((results, Made::Built))
@@ -1459,8 +1462,7 @@ mod tests {
             {
                 return Err(Refusal(format!("{word} refused")));
             }
-            self.asked
-                .lock()
+            Mutex::lock(&self.asked)
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend(said);
             Ok(())
@@ -1683,7 +1685,7 @@ mod tests {
         let mut image = image_with(&[KERNEL]);
         let (done, asked) = ran(Some(&workshop), &mut image);
         done.expect("built and installed");
-        let keys = workshop.keys.lock().unwrap_or_else(PoisonError::into_inner);
+        let keys = Mutex::lock(&workshop.keys).unwrap_or_else(PoisonError::into_inner);
         let packages = |names: &[String]| -> Vec<Package> {
             names
                 .iter()
@@ -1718,10 +1720,7 @@ mod tests {
                 .any(|name| name.starts_with("linux-headers")),
             "the userland's environment holds no kernel"
         );
-        let compiled = workshop
-            .compiler
-            .asked
-            .lock()
+        let compiled = Mutex::lock(&workshop.compiler.asked)
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         let (tarball, unpacked) = (tarball_name(), unpacked());
@@ -1741,10 +1740,7 @@ mod tests {
             "the recipe's commands, and nothing else"
         );
         assert_eq!(
-            workshop
-                .compiler
-                .dated
-                .lock()
+            Mutex::lock(&workshop.compiler.dated)
                 .unwrap_or_else(PoisonError::into_inner)
                 .as_deref(),
             Some(released().to_string().as_str()),
@@ -1757,7 +1753,7 @@ mod tests {
             "{asked:#?}"
         );
         assert!(
-            !image.exists("/var/cache/atomos"),
+            !atomos_modulekit::rootfs::Rootfs::exists(&image, "/var/cache/atomos"),
             "the package's file is taken away again"
         );
     }
@@ -1781,7 +1777,7 @@ mod tests {
                     .expect("written");
             }
             ran(Some(&workshop), &mut image).0.expect("built");
-            let keys = workshop.keys.lock().unwrap_or_else(PoisonError::into_inner);
+            let keys = Mutex::lock(&workshop.keys).unwrap_or_else(PoisonError::into_inner);
             keys.clone()
         };
         let project = [
@@ -1885,18 +1881,13 @@ mod tests {
             "nothing of the note is in the tree"
         );
         assert!(
-            workshop
-                .compiler
-                .asked
-                .lock()
+            Mutex::lock(&workshop.compiler.asked)
                 .unwrap_or_else(PoisonError::into_inner)
                 .is_empty(),
             "nothing compiled"
         );
         assert!(
-            workshop
-                .keys
-                .lock()
+            Mutex::lock(&workshop.keys)
                 .unwrap_or_else(PoisonError::into_inner)
                 .is_empty(),
             "nothing kept again"
@@ -2070,9 +2061,7 @@ mod tests {
             }]
         );
         assert!(
-            machine
-                .asked
-                .lock()
+            Mutex::lock(&machine.asked)
                 .unwrap_or_else(PoisonError::into_inner)
                 .iter()
                 .any(|command| command
@@ -2112,7 +2101,10 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-        assert!(!image.exists("/var/cache/atomos"), "nothing laid");
+        assert!(
+            !atomos_modulekit::rootfs::Rootfs::exists(&image, "/var/cache/atomos"),
+            "nothing laid"
+        );
         let mut occupied = image_with(&[KERNEL]);
         occupied
             .write("/var/cache/atomos", b"a file", 0o644)
@@ -2297,7 +2289,8 @@ mod tests {
                 .expect("written");
         }
         let results = results(&environment, Part::Modules(KERNEL)).expect("the results");
-        let shipped = |path: &str| results.exists(&format!("/{path}"));
+        let shipped =
+            |path: &str| atomos_modulekit::rootfs::Rootfs::exists(&results, &format!("/{path}"));
 
         // All that OpenZFS has (the owner, 2026-12-20): `man zpool` and
         // `man zfsprops`, `zpool status -c`'s scripts and their links,
@@ -2519,11 +2512,17 @@ mod tests {
         let made = userland(&workshop).expect("built");
         assert_eq!(made.made, Made::Built, "built now");
         assert_eq!(
-            *workshop.keys.lock().unwrap_or_else(PoisonError::into_inner),
+            *Mutex::lock(&workshop.keys).unwrap_or_else(PoisonError::into_inner),
             [made.address]
         );
-        assert!(made.tree.exists("/usr/lib/x86_64-linux-gnu/libzfs_core.so"));
-        assert!(!made.tree.exists("/modules"), "no module in the userland");
+        assert!(atomos_modulekit::rootfs::Rootfs::exists(
+            &made.tree,
+            "/usr/lib/x86_64-linux-gnu/libzfs_core.so"
+        ));
+        assert!(
+            !atomos_modulekit::rootfs::Rootfs::exists(&made.tree, "/modules"),
+            "no module in the userland"
+        );
         let image_s = |version| {
             let mut image = image_with(&[KERNEL]);
             let workshop = Workshop {
@@ -2531,7 +2530,7 @@ mod tests {
                 ..Workshop::default()
             };
             ran(Some(&workshop), &mut image).0.expect("an image built");
-            let keys = workshop.keys.lock().unwrap_or_else(PoisonError::into_inner);
+            let keys = Mutex::lock(&workshop.keys).unwrap_or_else(PoisonError::into_inner);
             keys[0]
         };
         assert_eq!(

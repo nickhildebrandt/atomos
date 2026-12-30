@@ -398,7 +398,7 @@ fn engine_with(environment: &[(&str, &str)], said: Stdio) -> (Kept, Connection, 
         command.env(name, value);
     }
     let child = command.spawn().expect("the engine started");
-    let (stream, _) = listener.accept().expect("its connection");
+    let (stream, _) = UnixListener::accept(&listener).expect("its connection");
     let connection = Connection::new(stream, 1 << 20, Descriptors::Taken);
     let kept = Kept {
         _directory: directory,

@@ -2684,8 +2684,8 @@ mod tests {
             .undergo(&[], vec![(unit.to_owned(), Entry::file("[Unit]\n", 0o644))])
             .expect("laid as a package lays it");
         super::not_installed(&mut image, &laid(&[unit])).expect("taken away");
-        assert!(!image.exists(&format!("/{unit}")));
-        assert!(image.exists("/usr/lib/systemd/system"));
+        assert!(!Rootfs::exists(&image, &format!("/{unit}")));
+        assert!(Rootfs::exists(&image, "/usr/lib/systemd/system"));
     }
 
     #[test]

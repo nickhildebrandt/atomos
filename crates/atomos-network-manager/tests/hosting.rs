@@ -997,7 +997,7 @@ fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
         socket: socket.clone(),
         notify: None,
     };
-    let refused = machine.connect().expect_err("nothing listens");
+    let refused = Machine::connect(&mut machine).expect_err("nothing listens");
     assert_eq!(
         refused.kind(),
         std::io::ErrorKind::NotFound,
@@ -1005,8 +1005,8 @@ fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
         atomos_error::said(&refused)
     );
     let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
-    let connected = machine.connect().expect("connected");
-    let (accepted, _) = listener.accept().expect("accepted");
+    let connected = Machine::connect(&mut machine).expect("connected");
+    let (accepted, _) = std::os::unix::net::UnixListener::accept(&listener).expect("accepted");
     assert_eq!(
         connected.peer_addr().expect("its peer").as_pathname(),
         Some(socket.as_path())

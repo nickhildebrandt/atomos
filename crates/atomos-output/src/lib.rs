@@ -699,7 +699,7 @@ pub fn answer(text: &str) {
     reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
 )]
 pub fn answer_bytes(bytes: &[u8]) {
-    let mut out = std::io::stdout().lock();
+    let mut out = std::io::Stdout::lock(&std::io::stdout());
     if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
         std::process::exit(THE_READER_IS_GONE);
     }
@@ -719,7 +719,11 @@ pub fn invoked(
     program: &atomos_arguments::Program,
     version: &dyn std::fmt::Display,
 ) -> std::ops::ControlFlow<u8, atomos_arguments::Invocation> {
-    invoked_with_refusals(program, version, &mut std::io::stderr().lock())
+    invoked_with_refusals(
+        program,
+        version,
+        &mut std::io::Stderr::lock(&std::io::stderr()),
+    )
 }
 
 /// [`invoked`], its refusals written to `refusals` rather than plain on
@@ -744,7 +748,7 @@ pub fn invoked_with_refusals(
         &atomos_arguments::Environment::of_process(program),
         &called,
         version,
-        &mut std::io::stdout().lock(),
+        &mut std::io::Stdout::lock(&std::io::stdout()),
         refusals,
     )
 }

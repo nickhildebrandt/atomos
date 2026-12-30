@@ -602,7 +602,7 @@ fn asked_of_the_machine(
             "ask-scanner",
             scanners::asking::ask(
                 &scanners::asking::Asked::of(invocation)?,
-                &mut std::io::stdout().lock(),
+                &mut std::io::Stdout::lock(&std::io::stdout()),
             ),
         ),
         // The device signer asked as one of the test's units asks it
@@ -652,7 +652,7 @@ fn asked_of_the_machine(
         // answers on the standard output.
         [usurped::VERB] => usurped::steer_ahead(
             &[one::<String>(invocation, 0)?],
-            &mut std::io::stdout().lock(),
+            &mut std::io::Stdout::lock(&std::io::stdout()),
         ),
         _ => return Ok(None),
     }))
@@ -828,8 +828,8 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
             verb,
             opening::holding(
                 &rest,
-                std::io::stdin().lock(),
-                &mut std::io::stdout().lock(),
+                std::io::Stdin::lock(&std::io::stdin()),
+                &mut std::io::Stdout::lock(&std::io::stdout()),
             ),
         ),
         // A network's Kea seen to fall silent while the ingress program is
@@ -842,7 +842,7 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // asks it from a network (decision 0405's differential).
         "ask-page" => exited(
             verb,
-            probe::pages::ask(&rest, &mut std::io::stdout().lock()),
+            probe::pages::ask(&rest, &mut std::io::Stdout::lock(&std::io::stdout())),
         ),
         // A page a project's test has this machine ask of another (`http`
         // with `by`), by the machine's own client.
@@ -880,7 +880,10 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // Whether the machine's own files are mapped as the user interface
         // library maps them, and a squashfs of a person's is read instead
         // (decision 0393).
-        "mapping" => exited(verb, mapping::asked(&rest, std::io::stdout().lock())),
+        "mapping" => exited(
+            verb,
+            mapping::asked(&rest, std::io::Stdout::lock(&std::io::stdout())),
+        ),
         // A directory beneath another opened by `openat2(2)` and name by
         // name with `openat(2)`, each answer said: the breaker of the
         // person's search walking under its unit's whole baseline (roadmap

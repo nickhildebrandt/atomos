@@ -613,7 +613,7 @@ mod tests {
                             seconds: 1_800_000_000,
                             nanoseconds: 0,
                         });
-                        send(&connection, &made.written()).expect("answered");
+                        send(&connection, &Reply::written(made)).expect("answered");
                     }
                 }
                 heard
@@ -624,7 +624,7 @@ mod tests {
                 second: 0,
             };
             for _ in 0..64 {
-                if !journal.of(&STEERER_UNANSWERED).is_empty() {
+                if !Recording::of(&journal, &STEERER_UNANSWERED).is_empty() {
                     break;
                 }
                 due(&mut synchroniser);
@@ -807,7 +807,10 @@ mod tests {
         hanging_up.join().expect("hung up");
         assert!(synchroniser.steered.is_none());
         assert_eq!(said(&journal), ["steerer-unanswered"]);
-        assert_eq!(journal.of(&STEERER_UNANSWERED)[0].priority, Priority::Error);
+        assert_eq!(
+            Recording::of(&journal, &STEERER_UNANSWERED)[0].priority,
+            Priority::Error
+        );
 
         // A steerer restarted between two requests: the first answered on
         // one connection, the second, never sent on it, asked again on a
@@ -825,7 +828,7 @@ mod tests {
             for _ in 0..2 {
                 let connection = accept(&listener).expect("a connection");
                 recv(&connection, &mut [0; 32], RecvFlags::empty()).expect("a request");
-                send(&connection, &made.written()).expect("answered");
+                send(&connection, &Reply::written(made)).expect("answered");
                 // Shut down, which acts on the socket however many
                 // descriptors name it, then closed.
                 shutdown(&connection, Shutdown::Both).expect("shut down");

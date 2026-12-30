@@ -603,7 +603,7 @@ impl EventLoop {
             // A non-blocking accept is never interrupted (EINTR): it waits
             // for nothing.
             match accept_from(&self.listener, Waiting::Returns) {
-                Ok((socket, _)) => self.connect(socket, supervisor),
+                Ok((socket, _)) => Self::connect(self, socket, supervisor),
                 Err(Errno::AGAIN) => return Ok(()),
                 Err(errno) if listener_broken(errno) => return Err(Error::Listener(errno)),
                 // Out of descriptors or memory, or one connection refused

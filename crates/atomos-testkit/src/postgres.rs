@@ -798,7 +798,7 @@ mod tests {
     fn a_login_keeps_the_settings_reported_and_a_refused_one_is_said() {
         let (server, listener) = played();
         let player = std::thread::spawn(move || {
-            let (mut taken, _) = listener.accept().expect("a login");
+            let (mut taken, _) = UnixListener::accept(&listener).expect("a login");
             let mut length = [0; 4];
             taken.read_exact(&mut length).expect("its length");
             let mut rest =
@@ -808,7 +808,7 @@ mod tests {
             answer.extend(backend::write_parameter_status(b"server_version", b"17"));
             answer.extend(backend::write_ready_for_query(Status::Idle));
             taken.write_all(&answer).expect("written");
-            let (mut refused, _) = listener.accept().expect("a second login");
+            let (mut refused, _) = UnixListener::accept(&listener).expect("a second login");
             refused.read_exact(&mut length).expect("its length");
             let mut rest =
                 vec![0; usize::try_from(u32::from_be_bytes(length)).expect("a size") - 4];
@@ -817,10 +817,11 @@ mod tests {
             refused.write_all(&answer).expect("written");
             (taken, refused)
         });
-        let (_connection, reported) = server.connect(SUPERUSER, "postgres");
+        let (_connection, reported) = Postgres::connect(&server, SUPERUSER, "postgres");
         assert_eq!(reported, vec![(b"server_version".to_vec(), b"17".to_vec())]);
-        let refused =
-            std::panic::catch_unwind(AssertUnwindSafe(|| server.connect("nobody", "app")));
+        let refused = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            Postgres::connect(&server, "nobody", "app")
+        }));
         let said = *refused
             .expect_err("refused")
             .downcast::<String>()

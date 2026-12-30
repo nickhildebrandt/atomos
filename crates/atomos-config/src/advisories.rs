@@ -223,7 +223,7 @@ mod tests {
         let at = listener.local_addr().expect("its address");
 
         std::thread::spawn(move || {
-            let Ok((mut stream, _)) = listener.accept() else {
+            let Ok((mut stream, _)) = TcpListener::accept(&listener) else {
                 return;
             };
             let mut asked = [0u8; 64];
@@ -313,7 +313,7 @@ mod tests {
         let at = listener.local_addr().expect("its address");
 
         std::thread::spawn(move || {
-            let Ok((mut stream, _)) = listener.accept() else {
+            let Ok((mut stream, _)) = TcpListener::accept(&listener) else {
                 return;
             };
             // Held rather than dropped until the asker hangs up: dropping it

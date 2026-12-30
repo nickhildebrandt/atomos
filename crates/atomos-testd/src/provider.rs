@@ -1491,14 +1491,13 @@ pub(crate) mod tests {
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        let mut client =
-            atomos_cryptography::tls::Client::trusting_only(server.certificate().as_bytes())
-                .expect("a client")
-                .connect(
-                    "ns1.example.net",
-                    Uninterrupted::new(client, Timeout::Answer.duration()),
-                )
-                .expect("the zone server's TLS");
+        let mut client = atomos_cryptography::tls::Client::connect(
+            &atomos_cryptography::tls::Client::trusting_only(server.certificate().as_bytes())
+                .expect("a client"),
+            "ns1.example.net",
+            Uninterrupted::new(client, Timeout::Answer.duration()),
+        )
+        .expect("the zone server's TLS");
         let asked = question("example.com", TYPE_SOA);
         atomos_dns::tcp::write(&mut client, &asked).expect("asked");
         let reply = atomos_dns::tcp::read(&mut client)
@@ -1586,16 +1585,16 @@ pub(crate) mod tests {
             })
         });
         let client = || {
-            atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
-                .expect("a client")
-                .connect(
-                    "ns1.example.net",
-                    Uninterrupted::new(
-                        std::net::TcpStream::connect(address).expect("connected"),
-                        Timeout::Answer.duration(),
-                    ),
-                )
-                .expect("the zone server's TLS")
+            atomos_cryptography::tls::Client::connect(
+                &atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
+                    .expect("a client"),
+                "ns1.example.net",
+                Uninterrupted::new(
+                    std::net::TcpStream::connect(address).expect("connected"),
+                    Timeout::Answer.duration(),
+                ),
+            )
+            .expect("the zone server's TLS")
         };
         let mut asking = client();
         let asked = question("example.com", TYPE_SOA);

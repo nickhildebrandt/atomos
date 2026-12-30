@@ -31,8 +31,10 @@ fn main() -> ExitCode {
         clippy::disallowed_methods,
         reason = "`atomos-feeds metrics` answers the connection systemd accepted at the sets' socket, handed as its standard input and output (decision 0324), never a person"
     )]
-    let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) =
-        (&mut std::io::stdin().lock(), &mut std::io::stdout().lock());
+    let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) = (
+        &mut std::io::Stdin::lock(&std::io::stdin()),
+        &mut std::io::Stdout::lock(&std::io::stdout()),
+    );
     // Its whole work is its last words, as it ends right after: each line
     // goes by its stream, which keeps its unit (decision 0256 §1); its
     // journal alone hears the stop, which no service manager waits for.

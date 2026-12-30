@@ -494,7 +494,7 @@ fn called(written: &Path) {
     let origin = format!("http://{CALLER}:{}", server.address().port());
     let profiles = tempfile::tempdir().expect("the browsers' profiles");
     for (name, picture) in CALLS {
-        *held_offer.lock().expect("the server's state") = [None, None];
+        *Mutex::lock(&held_offer).expect("the server's state") = [None, None];
         let capture = written.join(format!("{name}.pcap"));
         let browser = |role: &str| {
             let profile = profiles.path().join(format!("{name}-{role}"));
