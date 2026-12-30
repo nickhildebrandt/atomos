@@ -470,6 +470,7 @@ fn taken_as(
         packages: Vec::new(),
         expected: atomos_engine::actions::Expectations::default(),
         containers,
+        epochs: Vec::new(),
     };
     prepared
         .from_record(recorded, &configuration, &[site()])
