@@ -18,7 +18,7 @@ networks	Install NetworkManager to manage the interfaces
 networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: vienna-office
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
-wireguard	Configure WireGuard: the link berlin-vienna to gw-berlin on port 51820
+wireguard	Configure WireGuard: the link berlin-vienna to gw-berlin on port 62485
 hostname	Set hostname: gw-vienna
 ingress	Compile the XDP ingress program and attach it: 1:vienna-office/10=early,dhcp,storm@10.2.0.0 2:vienna-line=early
 journal	Configure the journal: on the pool system, 90 days

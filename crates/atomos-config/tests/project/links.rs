@@ -45,7 +45,9 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             },
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
             address: "192.168.10.1/32".to_owned(),
-            port: 51_820,
+            // The port `ber-ham` leads to: the first eight bytes of its
+            // SHA-256 modulo 3536, past 62000 (Q-125's numbering).
+            port: 64_505,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
             keepalive: true,
@@ -57,7 +59,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
                     column: 26
                 },
                 address: "192.168.20.1".to_owned(),
-                endpoint: Some("198.51.100.20:51820".to_owned()),
+                endpoint: Some("198.51.100.20:64505".to_owned()),
                 carries: vec!["192.168.20.0/24".to_owned()],
                 key: None,
             },
@@ -99,7 +101,7 @@ fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
     .expect("the sites assemble");
     assert_eq!(
         machines[0].links[0].peer.endpoint.as_deref(),
-        Some("office.example.com:51820")
+        Some("office.example.com:64505")
     );
     // Hamburg dials nobody: Berlin keeps no name of its own pointing at it.
     assert_eq!(machines[1].links[0].peer.endpoint, None);
@@ -182,9 +184,9 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     );
     // The tunnel is moved for a moment to a port nothing else of the
     // machine's answers on: past an access's -- `lan-ber`'s devices' tunnel
-    // at 51821 -- the next free one.
+    // at 64506 -- the next free one.
     let accessed = two_sites_and(
-        "    wireguard:\n      port: 51821\n      peers:\n        - name: phone\n          \
+        "    wireguard:\n      port: 64506\n      peers:\n        - name: phone\n          \
          address: 192.168.10.50\n          key: generate\n",
         LINKED,
         &router("lan-ber", "uplink-ber", "dhcp"),
@@ -204,8 +206,8 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         listens.check,
         atomos_config::expectations::Check::WireguardListens {
             device: "ber-ham".to_owned(),
-            port: 51820,
-            another: 51822,
+            port: 64_505,
+            another: 64_507,
         }
     );
     assert_eq!(
@@ -230,7 +232,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
     };
     let claims = atomos_config::expectations::derive(&sites(LINKED)[0]);
     // The other end let in and routed to, of where `between` names it; the
-    // port, of the link's `port` -- written nowhere, so WireGuard's own.
+    // port, written nowhere, of the link's name, which leads to it.
     for id in ["links:peer/ber-ham", "links:routed/ber-ham"] {
         assert_eq!(
             origin(&claims, id),
@@ -240,7 +242,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
     }
     assert_eq!(
         origin(&claims, "links:listens/ber-ham"),
-        project_file("links.port", None)
+        project_file("links.name", Some(31))
     );
     // Written, the port is said of its line, on both ends.
     let ported = sites(&format!("{LINKED}    port: 51900\n"));
@@ -421,16 +423,13 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
     );
     // One port answers one tunnel: not the link's and an access's of its
     // end at once -- the link's line named beside the access's, both in the
-    // project file, and both ways out offered: its name's line where it
-    // takes WireGuard's own, its `port:` where it writes one.
-    for (port, link, field) in [
-        ("", LINKED.to_owned(), "links.name"),
-        (
-            "      port: 51830\n",
-            format!("{LINKED}    port: 51830\n"),
-            "links.port",
-        ),
+    // project file, and both ways out offered: its name's line where its
+    // name leads to the port, its `port:` where it writes one.
+    for (number, link, field) in [
+        (64_505, LINKED.to_owned(), "links.name"),
+        (51_830, format!("{LINKED}    port: 51830\n"), "links.port"),
     ] {
+        let port = format!("      port: {number}\n");
         let Err(Error::Contradiction(shared)) = two_sites_and(
             &format!(
                 "    wireguard:\n{port}      peers:\n        - name: phone\n          address: \
@@ -442,7 +441,6 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
         ) else {
             panic!("a link on an access's port is not refused");
         };
-        let number = if port.is_empty() { 51820 } else { 51830 };
         assert!(
             shared.problem.starts_with(&format!(
                 "the access to \"lan-ber\" answers on udp/{number}, which WireGuard link ber-ham"
@@ -473,68 +471,329 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
     }
 }
 
-/// Verifies: REQ-RESOURCE-49. Technique: scenario, a router at the end of
-/// two links that both take `WireGuard`'s own port. Oracle: specification
-/// (the coordinator's ruling on the review of block conflictalgebra,
-/// finding 7: two of atomos's own programs on one port are atomos's
-/// defect, said as such, with no way out offered to the person; one
-/// program binds a UDP port on every address, and the second tunnel would
-/// not start).
+/// A project whose Berlin router is the hub of a link to each spoke of
+/// `spokes` -- the link's name and its `port:` line, or none -- each spoke
+/// a site of its own with its router at a fixed address, and `on_lan_ber`
+/// at the end of Berlin's network; and the machines' files in the
+/// project's order, Berlin's first and the desks' last.
+fn hub_of(on_lan_ber: &str, spokes: &[(&str, &str)]) -> (String, Vec<String>) {
+    use std::fmt::Write as _;
+
+    let (mut sites, mut networks, mut machines) = (String::new(), String::new(), String::new());
+    let mut links = String::from("links:\n");
+    let mut files = vec![router("lan-ber", "uplink-ber", "dhcp")];
+    for (index, (link, port)) in spokes.iter().enumerate() {
+        let (site, octet) = (format!("s{index}"), 30 + index);
+        let _ = write!(sites, "  - name: {site}\n    timezone: Europe/Berlin\n");
+        let _ = write!(
+            networks,
+            "  - name: uplink-{site}\n    internet: exposed\n  - name: lan-{site}\n    range: \
+             192.168.{octet}.0/24\n    vlan: {octet}\n"
+        );
+        let _ = write!(
+            machines,
+            "  - name: gw-{site}\n    site: {site}\n    instances: one\n"
+        );
+        let _ = write!(
+            links,
+            "  - name: {link}\n    between: [gw-berlin, gw-{site}]\n{port}"
+        );
+        files.push(router(
+            &format!("lan-{site}"),
+            &format!("uplink-{site}"),
+            &format!("198.51.100.{octet}/24\n    gateway: 198.51.100.1"),
+        ));
+    }
+    files.push(BERLIN_DESK.to_owned());
+    let project = format!(
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\n{sites}networks:\n  - name: uplink-ber\n    internet: exposed\n  - name: \
+         lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+         192.168.10.100-192.168.10.199\n{on_lan_ber}{networks}machines:\n  - name: gw-berlin\n    site: \
+         berlin\n    instances: one\n{machines}  - name: desk\n    site: berlin\n    instances: \
+         many\n{links}"
+    );
+    (project, files)
+}
+
+/// The hub of [`hub_of`] and its spokes, assembled, with nothing more on
+/// Berlin's network.
+fn hub_assembled(spokes: &[(&str, &str)]) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    hub_with("", spokes)
+}
+
+/// The hub of [`hub_of`] and its spokes, `on_lan_ber` at the end of
+/// Berlin's network, assembled.
+fn hub_with(
+    on_lan_ber: &str,
+    spokes: &[(&str, &str)],
+) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    let (project, files) = hub_of(on_lan_ber, spokes);
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    assembled(&project, &files)
+}
+
+/// The five links of a hub, each with the port its name leads to: the
+/// first eight bytes of the name's SHA-256 taken modulo 3536, past 62000,
+/// worked out apart from atomos (Q-125's numbering).
+const HUB_LINKS: [(&str, u16); 5] = [
+    ("ber-ham", 64_505),
+    ("ber-muc", 65_432),
+    ("ber-vie", 64_096),
+    ("ber-zrh", 63_148),
+    ("ber-cph", 64_387),
+];
+
+/// Each link of the hub, by its name, and the port it answers on there.
+fn hub_ports(machines: &[atomos_config::schema::Config]) -> Vec<(String, u16)> {
+    machines[0]
+        .links
+        .iter()
+        .map(|link| (link.name.clone(), link.port))
+        .collect()
+}
+
+/// Verifies: REQ-NET-844. Technique: scenario over one, two and five
+/// links of one hub. Oracle: specification (Q-125's numbering, applied to
+/// a link's port by the coordinator's ruling of 2026-12-29 on block
+/// tunnelports; the values worked out apart, [`HUB_LINKS`]) -- a hub with
+/// any number of links assembles as written, each link on the port its
+/// name leads to, the same at both of its ends, none on `WireGuard`'s own.
 #[test]
-fn two_links_of_one_end_on_one_port_are_atomos_s_defect() {
-    let project = two_sites_project("", LINKED).replace(
-        "  - name: lan-ham\n",
-        "  - name: uplink-muc\n    internet: exposed\n  - name: lan-muc\n    range: \
-         192.168.30.0/24\n    vlan: 30\n  - name: lan-ham\n",
-    ) + "  - name: ber-muc\n    between: [gw-berlin, gw-munich]\n";
-    let project = project.replace(
-        "  - name: desk\n",
-        "  - name: gw-munich\n    site: munich\n    instances: one\n  - name: desk\n",
-    );
-    let project = project.replace(
-        "networks:\n",
-        "  - name: munich\n    timezone: Europe/Berlin\nnetworks:\n",
-    );
-    let Err(Error::Contradiction(clash)) = assembled(
-        &project,
-        &[
-            &router("lan-ber", "uplink-ber", "dhcp"),
-            &router(
-                "lan-ham",
-                "uplink-ham",
-                "198.51.100.20/24\n    gateway: 198.51.100.1",
-            ),
-            &router(
-                "lan-muc",
-                "uplink-muc",
-                "198.51.100.30/24\n    gateway: 198.51.100.1",
-            ),
-            BERLIN_DESK,
-        ],
-    ) else {
-        panic!("two links on one port of one end are not refused:\n{project}");
+fn a_hub_answers_each_of_its_links_on_the_port_its_name_leads_to() {
+    for count in [1, 2, 5] {
+        let spokes: Vec<(&str, &str)> = HUB_LINKS[..count]
+            .iter()
+            .map(|(link, _)| (*link, ""))
+            .collect();
+        let machines = hub_assembled(&spokes).unwrap_or_else(|error| {
+            panic!("a hub of {count} links: {}", atomos_error::said(&error))
+        });
+        let expected: Vec<(String, u16)> = HUB_LINKS[..count]
+            .iter()
+            .map(|(link, port)| ((*link).to_owned(), *port))
+            .collect();
+        assert_eq!(hub_ports(&machines), expected, "{count} links");
+        for (index, (link, port)) in HUB_LINKS[..count].iter().enumerate() {
+            let spoke = &machines[index + 1];
+            assert_eq!(
+                (spoke.links[0].name.as_str(), spoke.links[0].port),
+                (*link, *port),
+                "the spoke's end of {link}"
+            );
+            // The hub dials each spoke at its fixed address, on that port.
+            assert_eq!(
+                machines[0].links[index].peer.endpoint,
+                Some(format!("198.51.100.{}:{port}", 30 + index)),
+                "{link}"
+            );
+            assert!(
+                atomos_config::project::LINK_PORTS.contains(port) && *port != 51_820,
+                "{link}"
+            );
+        }
+    }
+}
+
+/// Verifies: REQ-NET-844. Technique: metamorphic -- a link removed from
+/// a hub of five, and another added first. Oracle: invariant (Q-125,
+/// amended 2026-12-24: a number led to by its own name alone, so that no
+/// other declared, removed or reordered moves it; the ports worked out
+/// apart, [`HUB_LINKS`], and `ber-osl`'s, 63958) -- every link keeps its
+/// port at both of its ends.
+#[test]
+fn a_link_added_or_removed_moves_no_other_link_s_port() {
+    let all: Vec<(&str, &str)> = HUB_LINKS.iter().map(|(link, _)| (*link, "")).collect();
+    let mut fewer = all.clone();
+    fewer.remove(1);
+    let mut more = all.clone();
+    more.insert(0, ("ber-osl", ""));
+    let led = |link: &str| {
+        HUB_LINKS
+            .iter()
+            .chain(&[("ber-osl", 63_958)])
+            .find(|(name, _)| *name == link)
+            .map(|(_, port)| *port)
+    };
+    for (changed, said) in [
+        (all.clone(), "five"),
+        (fewer, "one removed"),
+        (more, "one added first"),
+    ] {
+        let machines = hub_assembled(&changed).expect("the hub assembles");
+        // Every end of every link, the hub's and the spokes'.
+        let ends: Vec<(String, u16)> = machines
+            .iter()
+            .flat_map(|machine| machine.links.iter())
+            .map(|link| (link.name.clone(), link.port))
+            .collect();
+        assert_eq!(ends.len(), 2 * changed.len(), "{said}: {ends:?}");
+        for (link, port) in &ends {
+            assert_eq!(Some(*port), led(link), "{link}, {said}");
+        }
+    }
+}
+
+/// Verifies: REQ-NET-844. Technique: scenario, two links of one hub
+/// whose names lead to one port (`ber-ham` and `ber-m2264`, both to
+/// 64505). Oracle: specification (Q-125, amended 2026-12-24, as the
+/// coordinator's ruling of 2026-12-29 applies it to links: two that would
+/// share one are refused, naming both and a free one to write on the one
+/// that is new; never one of them moved) -- and with the port named
+/// written, the hub assembles.
+#[test]
+fn two_links_of_one_machine_led_to_one_port_are_refused_with_a_free_one_named() {
+    let Err(Error::Contradiction(clash)) = hub_assembled(&[("ber-ham", ""), ("ber-m2264", "")])
+    else {
+        panic!("two links led to one port are not refused");
     };
     assert_eq!(
-        clash.problem,
-        "WireGuard link ber-ham to gw-hamburg and WireGuard link ber-muc to gw-munich both \
-         answer on udp/51820: two of atomos's own programs on one port, a defect of atomos",
+        clash.problem, "the links ber-ham and ber-m2264 of gw-berlin both answer on udp/64505",
         "{clash}"
     );
-    // Said of the project file, where the machine and both links are
-    // named: the machine's name, then each link's.
     assert_eq!(clash.path, "atomos.project.yaml", "{clash}");
-    assert_eq!(clash.primary.field, "machines.name", "{clash}");
+    assert_eq!(
+        (clash.primary.field.as_str(), clash.primary.location.line),
+        ("links.name", 43),
+        "{clash}"
+    );
     assert_eq!(
         clash
             .related
             .iter()
-            .map(|anchor| anchor.field.as_str())
+            .map(|anchor| (anchor.field.as_str(), anchor.location.line))
             .collect::<Vec<_>>(),
-        ["links.name"; 2],
+        [("links.name", 41)],
         "{clash}"
     );
-    // No way out is offered to the person: the defect is atomos's.
-    assert!(clash.remedy.contains("atomos is to mend that"), "{clash}");
+    assert!(
+        clash
+            .primary
+            .note
+            .contains("ber-m2264's name leads to udp/64505"),
+        "{clash}"
+    );
+    assert!(
+        clash
+            .remedy
+            .contains("write `port:` on the one of the two that is new")
+            && clash
+                .remedy
+                .contains("udp/64506 is free at the ends of both"),
+        "{clash}"
+    );
+    // The port proposed is free of the project's accesses too: with one on
+    // Berlin's network at 64506, the next.
+    let Err(Error::Contradiction(beside)) = hub_with(
+        "    wireguard:\n      port: 64506\n      peers:\n        - name: phone\n          \
+         address: 192.168.10.201\n          key: generate\n",
+        &[("ber-ham", ""), ("ber-m2264", "")],
+    ) else {
+        panic!("two links led to one port beside an access are not refused");
+    };
+    assert!(
+        beside
+            .remedy
+            .contains("udp/64507 is free at the ends of both"),
+        "{beside}"
+    );
+    // The way out taken: the new link's port written, the other's kept.
+    let machines = hub_assembled(&[("ber-ham", ""), ("ber-m2264", "    port: 64506\n")])
+        .expect("the way out assembles");
+    assert_eq!(
+        hub_ports(&machines),
+        [
+            ("ber-ham".to_owned(), 64_505),
+            ("ber-m2264".to_owned(), 64_506)
+        ]
+    );
+}
+
+/// Verifies: REQ-NET-844. Technique: partition -- both ports written
+/// alike, and one written on the port the other's name leads to. Oracle:
+/// specification (the brief of block tunnelports, item 3: the person's
+/// `port:` wins; two written alike are the person's conflict, refused with
+/// both places and the way out) -- each refused at the written lines, a
+/// free port named; never said to be atomos's defect.
+#[test]
+fn a_link_s_written_port_is_the_person_s_to_part_from_another_link_s() {
+    let Err(Error::Contradiction(written)) = hub_assembled(&[
+        ("ber-ham", "    port: 51830\n"),
+        ("ber-muc", "    port: 51830\n"),
+    ]) else {
+        panic!("two links written to one port are not refused");
+    };
+    assert_eq!(
+        written.problem, "the links ber-ham and ber-muc of gw-berlin both answer on udp/51830",
+        "{written}"
+    );
+    assert_eq!(
+        [&written.primary]
+            .into_iter()
+            .chain(&written.related)
+            .map(|anchor| (anchor.field.as_str(), anchor.location.line))
+            .collect::<Vec<_>>(),
+        [("links.port", 46), ("links.port", 43)],
+        "{written}"
+    );
+    assert!(
+        written
+            .remedy
+            .contains("write another `port:` on one of them, or leave it out")
+            && written
+                .remedy
+                .contains("udp/62000 is free at the ends of both")
+            && !written.remedy.contains("atomos is to mend"),
+        "{written}"
+    );
+    // Written on the port the other's name leads to, the new one or the
+    // first: the one that writes it is asked for another number, never the
+    // one its name leads to, whose other end and router in front know it.
+    for (spokes, written, led, free) in [
+        (
+            [("ber-ham", ""), ("ber-muc", "    port: 64505\n")],
+            "ber-muc",
+            "ber-ham",
+            64_506,
+        ),
+        (
+            [("ber-ham", "    port: 65432\n"), ("ber-muc", "")],
+            "ber-ham",
+            "ber-muc",
+            65_433,
+        ),
+    ] {
+        let Err(Error::Contradiction(clash)) = hub_assembled(&spokes) else {
+            panic!("a link written to another's port is not refused");
+        };
+        let fields = |link: &str| {
+            if link == written {
+                "links.port"
+            } else {
+                "links.name"
+            }
+        };
+        assert_eq!(
+            (
+                clash.primary.field.as_str(),
+                clash.related[0].field.as_str()
+            ),
+            (fields(spokes[1].0), fields(spokes[0].0)),
+            "{clash}"
+        );
+        assert!(
+            clash.remedy.contains(&format!(
+                "the link {led}'s name leads to udp/{}",
+                if led == "ber-ham" { 64_505 } else { 65_432 }
+            )) && clash.remedy.contains(&format!(
+                "write another `port:` on the link {written}, which writes this one"
+            )) && clash
+                .remedy
+                .contains(&format!("udp/{free} is free at the ends of both"))
+                && !clash.remedy.contains("the one of the two that is new"),
+            "{clash}"
+        );
+    }
 }
 
 #[test]

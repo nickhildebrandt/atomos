@@ -84,7 +84,6 @@ links:
     between: [gw-berlin, gw-vienna]
   - name: berlin-zurich
     between: [gw-berlin, gw-zurich]
-    port: 51821
 
 # Each machine once: its name is its host name, its file named after it.
 machines:

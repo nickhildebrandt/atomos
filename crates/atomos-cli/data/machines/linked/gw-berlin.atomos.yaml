@@ -1,5 +1,5 @@
 # Berlin's router: its network, and the internet by an address its provider
-# hands it -- the end of the link that dials the other.
+# hands it -- the hub, the end of both links that dials the others.
 
 target: vm
 

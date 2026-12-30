@@ -25,7 +25,8 @@ pub(crate) const BEHIND: &str = "data/machines/behind";
 /// nginx, its journal, and the clock's certificate held to a horizon.
 pub(crate) const APPLIED: &str = "data/machines/applied";
 
-/// Two sites' routers joined by a link between them (round 15, Q-274).
+/// Three sites' routers, Berlin's the hub of a link to each other (round
+/// 15, Q-274; roadmap M5.281).
 pub(crate) const LINKED: &str = "data/machines/linked";
 /// Two sites linked, the end that dials going out by two ways (Q-274,
 /// Q-272).

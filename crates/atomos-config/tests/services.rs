@@ -482,7 +482,8 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
 /// every address the machine has).
 #[test]
 fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
-    // A link is the project's: no line of the machine's file to name.
+    // A link is the project's: no line of the machine's file to name. Its
+    // port is the one `ber-ham` leads to, udp/64505.
     let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
                   timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: \
                   exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: \
@@ -501,7 +502,7 @@ fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
             "lan-ber",
             "uplink-ber",
             "services:\n  - name: beacon\n    command: [/usr/bin/beacon]\n    speaks: \
-             [udp/51820]\n    reachable_from: [lan-ber]\n",
+             [udp/64505]\n    reachable_from: [lan-ber]\n",
         ),
         router("lan-ham", "uplink-ham", ""),
     ];

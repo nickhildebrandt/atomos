@@ -2422,18 +2422,24 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
 /// The long run's test of the keyring's start entry (REQ-VAULT-147).
 const KEEPS_SHORT_PERIODS: &str = "the-keyring-keeps-the-long-run-s-periods";
 
+/// Verifies: REQ-NET-844. Technique: scenario, a hub with two links booted
+/// with both other ends beside it. Oracle: specification (Q-274; the brief
+/// of block tunnelports, item 5: a hub of two links works as written, each
+/// link carrying its site; each link on the port its name leads to).
 #[test]
-fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
-    // A link between sites, its two ends booted: Berlin's router tested,
-    // Hamburg's beside it, the prober each one's provider and the internet
-    // between them. Both ends' keys are made into the project's vault at
-    // once, by the first build of either end, with the root both routers'
-    // clocks are served over NTS from (Q-263); Berlin dials Hamburg at its fixed address, beside the router its
-    // provider named, keeps the way open, and the link carries both ways --
-    // Hamburg answers Berlin's echo through it, from Berlin's address there.
-    // A merge leaves out what is done to the machine once its claims held,
-    // which the router's and the desk's own tests do (Q-189); the release tier
-    // does it beside the link.
+fn a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back() {
+    // Links between sites, Berlin's router the hub of two: Berlin's router
+    // tested, Hamburg's and Munich's beside it, the prober each one's
+    // provider and the internet between them. Every end's key is made into
+    // the project's vault at once, by the first build of any end, with the
+    // root the routers' clocks are served over NTS from (Q-263); Berlin dials
+    // Hamburg and Munich at their fixed addresses, beside the router each
+    // one's provider named, keeps each way open, and each link carries both
+    // ways -- Hamburg and Munich answer Berlin's echo through their own link,
+    // from Berlin's address there -- each tunnel listening on the port its
+    // name leads to, none on WireGuard's own. A merge leaves out what is done
+    // to the machine once its claims held, which the router's and the desk's
+    // own tests do (Q-189); the release tier does it beside the links.
     let at = workspace();
     let project = at.join("linked");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -2441,6 +2447,7 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         "atomos.project.yaml",
         "gw-berlin.atomos.yaml",
         "gw-hamburg.atomos.yaml",
+        "gw-munich.atomos.yaml",
     ] {
         std::fs::copy(Path::new(LINKED).join(file), project.join(file)).expect("the fixture");
     }
@@ -2459,19 +2466,21 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
-    for claim in [
-        "links:listens/ber-ham",
-        "links:keyed/ber-ham",
-        "links:peer/ber-ham",
-        "links:routed/ber-ham",
-        "firewall:reverse_path/ber-ham",
-        "links:carries/ber-ham",
-        "vault:holds/wireguard_ber-ham_gw-berlin",
-    ] {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} [")),
-            "{claim}:\n{said}"
-        );
+    for link in ["ber-ham", "ber-muc"] {
+        for claim in [
+            format!("links:listens/{link}"),
+            format!("links:keyed/{link}"),
+            format!("links:peer/{link}"),
+            format!("links:routed/{link}"),
+            format!("firewall:reverse_path/{link}"),
+            format!("links:carries/{link}"),
+            format!("vault:holds/wireguard_{link}_gw-berlin"),
+        ] {
+            assert!(
+                said.contains(&format!("\u{2713} {claim} [")),
+                "{claim}:\n{said}"
+            );
+        }
     }
 }
 

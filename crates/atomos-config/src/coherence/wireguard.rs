@@ -36,6 +36,7 @@ pub(super) fn validate(
         a_whole_tunnel_has_a_way_out(path, config, access)?;
     }
     one_access_a_port(path, config, judged)?;
+    a_written_link_port_is_its_own(path, config, judged)?;
     one_tunnel_an_interface(path, config)?;
     a_generated_peer_knows_where_to_reach(path, config)
 }
@@ -457,6 +458,73 @@ fn one_access_a_port(
         .at());
     }
     Ok(())
+}
+
+/// A link whose `port:` the project file writes answers on a port another
+/// of atomos's programs on the machine answers on -- the cluster's pods'
+/// tunnel's, say: the person's conflict, as the port is theirs, with both
+/// places and the way out. A query over the judgement ([`super::claims`]):
+/// a contradiction whose subject is the link's claim, the person's. A
+/// service or an access on the port is said by its own query, of the
+/// service or the access.
+fn a_written_link_port_is_its_own(
+    path: &str,
+    config: &Config,
+    judged: &super::claims::Judged<'_>,
+) -> Result<(), Error> {
+    use atomos_composition::{Outcome, Party};
+
+    use super::claims::Holder;
+    let met = judged
+        .findings
+        .iter()
+        .filter(|finding| {
+            finding.outcome == Outcome::Contradiction && finding.subject_party == Party::Person
+        })
+        .find_map(|finding| {
+            let (Holder::Opening(Of::Link(link)), Holder::Opening(other)) =
+                (&finding.subject, &finding.other)
+            else {
+                return None;
+            };
+            let end = config.links.iter().find(|end| end.name == *link)?;
+            let opening = judged.openings.iter().find(|opening| {
+                super::claims::program(opening.of()) == *other
+                    && Port {
+                        protocol: opening.protocol(),
+                        number: opening.port(),
+                    }
+                    .overlaps(Port::udp(end.port))
+            })?;
+            Some((link, end, opening))
+        });
+    let Some((link, end, opening)) = met else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the link {link} answers on udp/{}, which {} answers on already",
+            end.port,
+            opening.because()
+        ),
+        primary: Anchor {
+            file: None,
+            location: end.port_at.unwrap_or(end.entered),
+            field: "links.port".to_owned(),
+            note: format!("the link {link} answers on udp/{}, as written", end.port),
+        },
+        related: super::services::whose(config, opening)
+            .into_iter()
+            .collect(),
+        remedy: format!(
+            "write another `port:` on the link {link} in the project file, or leave it out for \
+             the one its name leads to, udp/{}: one program binds a port on every address the \
+             machine has, and the second would not start",
+            crate::project::Link::led(link)
+        ),
+    }
+    .at())
 }
 
 fn anchor(location: Location, field: &str, note: &str) -> Anchor {
