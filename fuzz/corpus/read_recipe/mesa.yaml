@@ -28,12 +28,11 @@
 # (meson.build:1047-1059).
 # Video: VA-API on libva with four codecs named one by one -- AV1 decoding
 # and encoding, VP9 decoding and JPEG decoding -- not Mesa's default
-# all_free, which adds MPEG-1/2 decoding (meson.build:456-466). AV1 and
-# VP9 play without the proprietary consent (Q-650 (c), D-20261222-2338),
-# knowingly with Sisvel's claims of pools for them; MPEG-2 was the codec
-# of MPEG LA's pool, and whether it still counts as one is Q-650's, the
-# owner's and open: it waits with every codec of a pool (H.264, H.265,
-# VC-1, meson.build:457).
+# all_free, which adds MPEG-1/2 decoding (meson.build:456-466). The set
+# is today's, not the policy: every image carries the codecs its hardware
+# decodes (the owner, 2026-12-29, D-20261229-1147-10), and H.264, H.265
+# and VC-1 (meson.build:457) come with video-codecs=all and MPEG-2 with
+# them, which roadmap M24.17 builds (the brief 05-mesarecipe).
 # The shader cache is on (roadmap M22.285: the compositor turns
 # it off by its environment, applications keep it). Driver options are
 # compiled in (xmlconfig off, an auto feature: Mesa then embeds its
