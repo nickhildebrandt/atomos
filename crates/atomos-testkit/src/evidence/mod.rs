@@ -52,7 +52,13 @@
 //!   console it is beside and named by its own path, `/` written `-`: what
 //!   the daemon said, whole, where its console holds the same lines torn
 //!   by the kernel's. A transcript torn, or cut where its machine ended in
-//!   the middle of a record, is said in `left-out`, its whole records kept.
+//!   the middle of a record, is said in `left-out`, its whole records kept,
+//!   and the record refused; so is one whose daemon's last start stopped
+//!   before the summary of its round, unless the test ended its machine
+//!   there (`atomos_test_world::lost`).
+//! - `ended`, where the test ended a machine itself: each word the harness
+//!   wrote beside a transcript as it did ([`ENDED_BY_THE_TEST`]), a line
+//!   each, numbered as the transcript is.
 //! - `journals/<n>-<name>.gz`, where the test failed: each journal of the
 //!   test's machines as it was written, gzip -- every file in the workspace
 //!   named `journal.export` or `<machine>.journal.export`, the harness's
@@ -393,6 +399,24 @@ pub enum Unkept {
         /// Where and how it is torn.
         torn: atomos_test_world::transcript::Torn,
     },
+    /// A transcript that does not end whole: a record cut where its machine
+    /// ended, or its daemon's last start stopped before the summary of its
+    /// round where no word of the test's says it ended the machine there
+    /// (`atomos_test_world::lost`) -- fewer answers than the round's, and
+    /// none saying which are missing. The record is kept whole, and
+    /// refused.
+    #[error(
+        "the record of {test} keeps {}, a daemon's transcript that does not end whole: {why}",
+        transcript.display()
+    )]
+    Unended {
+        /// The test, by its name.
+        test: String,
+        /// The transcript.
+        transcript: PathBuf,
+        /// Why, said.
+        why: String,
+    },
 }
 
 /// A failure at `path`, as an [`Unkept`].
@@ -411,6 +435,12 @@ type Clock = fn() -> Instant;
 /// it away, and the first of a process takes away what an earlier process
 /// set aside.
 static BEGUN: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(Vec::new());
+
+/// The words of a test's that it ended a machine itself, every transcript's
+/// the record keeps, a line each: the transcript's number in the record, a
+/// tab, and the word (`atomos_test_world::lost::numbered`). Not there where
+/// the test ended none.
+pub const ENDED_BY_THE_TEST: &str = "ended";
 
 /// What a failed record set aside is named by, after its own name.
 const FAILED_ASIDE: &str = ".failed";
@@ -665,6 +695,9 @@ impl Recording {
     /// `room` by the console's number: what the record's claims were read
     /// from.
     fn transcripts_kept(&self, found: &[PathBuf], room: &mut Room) -> Result<(), Unkept> {
+        // The words of the test's that it ended a machine, every
+        // transcript's, numbered as the transcript is.
+        let mut ended = String::new();
         for (number, console) in found.iter().enumerate() {
             let transcript = transcript_beside(console);
             let Some(read) = transcribed(console, &self.typed, &mut room.left_out)? else {
@@ -678,6 +711,16 @@ impl Recording {
                 .unwrap_or(&transcript);
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
             room.kept(&transcript, said, &transcripts.join(name), self.bounds)?;
+            let words =
+                atomos_test_world::lost::words_beside(&transcript).map_err(at(&transcript))?;
+            for word in &words {
+                ended.push_str(&atomos_test_world::lost::numbered(number + 1, word));
+                ended.push('\n');
+            }
+        }
+        if !ended.is_empty() {
+            let path = self.record.join(ENDED_BY_THE_TEST);
+            std::fs::write(&path, ended).map_err(at(&path))?;
         }
         Ok(())
     }
@@ -787,13 +830,36 @@ impl Recording {
         }
         // Refused only once kept whole: the consoles that show why are in
         // it.
-        if let Some((transcript, torn)) = answered.torn {
-            return Err(Unkept::Torn { transcript, torn });
-        }
-        answered
-            .unanswered
-            .map_or(Ok(()), |transcript| Err(Unkept::Unanswered { transcript }))
+        refused(
+            &self.test,
+            answered.torn,
+            answered.unended,
+            answered.unanswered,
+        )
     }
+}
+
+/// Why the record of `test` is refused once it is kept whole, where it
+/// is: a transcript `torn`, one `unended`, claims that keep no answer where
+/// a daemon summed up its round, `unanswered` -- the first of these there
+/// is ([`claims::Kept`]).
+fn refused(
+    test: &str,
+    torn: Option<(PathBuf, atomos_test_world::transcript::Torn)>,
+    unended: Option<(PathBuf, String)>,
+    unanswered: Option<PathBuf>,
+) -> Result<(), Unkept> {
+    if let Some((transcript, torn)) = torn {
+        return Err(Unkept::Torn { transcript, torn });
+    }
+    if let Some((transcript, why)) = unended {
+        return Err(Unkept::Unended {
+            test: test.to_owned(),
+            transcript,
+            why,
+        });
+    }
+    unanswered.map_or(Ok(()), |transcript| Err(Unkept::Unanswered { transcript }))
 }
 
 /// The room a record has left, and what it could not keep.
@@ -1199,8 +1265,12 @@ pub(crate) fn transcript_beside(console: &Path) -> PathBuf {
 /// whose failed claim says it bare are withheld alike. None where there is
 /// no transcript. One cut where its machine ended in the middle of a
 /// record is said in `left_out`, a line, and its whole records' lines
-/// read. One torn ([`Transcribed::Torn`]) is said there too, and kept as
-/// its bytes were written, withheld from alike: none of it is read.
+/// read and refused ([`Transcribed::Unended`]); so is one whose daemon's
+/// last start stops before the summary of its round where no word of the
+/// test's beside it says it ended the machine there
+/// (`atomos_test_world::lost`). One torn ([`Transcribed::Torn`]) is said
+/// in `left_out` too, and kept as its bytes were written, withheld from
+/// alike: none of it is read.
 ///
 /// # Errors
 ///
@@ -1225,14 +1295,28 @@ pub(crate) fn transcribed(
     let withheld = |text: &[u8]| named_withheld(masked("transcript", text, typed), &named);
     Ok(Some(match read {
         Ok(read) => {
+            let said = withheld(read.said().as_bytes());
             if let Err(cut) = read.clone().ended() {
                 left_out.push(format!(
                     "{}: {}\n",
                     path.display(),
                     atomos_error::said(&cut)
                 ));
+                return Ok(Some(Transcribed::Unended(
+                    said,
+                    path,
+                    atomos_error::said(&cut),
+                )));
             }
-            Transcribed::Read(withheld(read.said().as_bytes()))
+            let words = atomos_test_world::lost::words_beside(&path).map_err(at(&path))?;
+            match atomos_test_world::lost::stopped(
+                atomos_test_world::transcript::lines(read.said()).count(),
+                atomos_test_world::transcript::lines(read.last_start()),
+                words.iter(),
+            ) {
+                Ok(()) => Transcribed::Read(said),
+                Err(unended) => Transcribed::Unended(said, path, atomos_error::said(&unended)),
+            }
         }
         Err(torn) => {
             left_out.push(format!(
@@ -1250,6 +1334,10 @@ pub(crate) fn transcribed(
 pub(crate) enum Transcribed {
     /// Its whole records' lines, each ended by a line feed.
     Read(String),
+    /// Read, and not ended whole: its whole records' lines, where it is,
+    /// and why -- a record cut, or a round its daemon's last start stops
+    /// within that no word of the test's accounts for.
+    Unended(String, PathBuf, String),
     /// Torn: its bytes as they were written, where it is, and how.
     Torn(String, PathBuf, atomos_test_world::transcript::Torn),
 }
@@ -1258,7 +1346,7 @@ impl Transcribed {
     /// What the record keeps of it: its lines, or a torn one's bytes.
     pub(crate) fn kept(&self) -> &str {
         match self {
-            Self::Read(said) | Self::Torn(said, _, _) => said,
+            Self::Read(said) | Self::Unended(said, _, _) | Self::Torn(said, _, _) => said,
         }
     }
 }

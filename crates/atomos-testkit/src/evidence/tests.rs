@@ -666,7 +666,7 @@ fn a_test_that_passed_keeps_every_answer_its_machines_said_and_one_that_failed_t
         std::fs::write(
             workspace.join("transcript"),
             atomos_test_world::transcript::record(1, held)
-                + &atomos_test_world::transcript::record(2, "TESTD round 2"),
+                + &atomos_test_world::transcript::record(2, SUMMED),
         )
         .expect("written");
         end(passed).expect("kept");
@@ -720,6 +720,74 @@ fn a_record_whose_console_said_a_summary_and_no_answer_is_kept_whole_and_refused
     );
 }
 
+/// A test daemon's summary of its round, as it says it.
+const SUMMED: &str = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
+
+#[test]
+fn a_record_whose_transcript_does_not_end_whole_is_kept_whole_and_refused() {
+    // Technique: decision table -- a transcript whose last record is cut
+    // where its machine ended; one whose daemon stopped within its round,
+    // without the test's word that it ended the machine and with it.
+    // Oracle: atomos_test_world::lost's rule and the transcript's one
+    // reader: a record cut and a round left open are red, the latter
+    // unless the test ended the machine there; the record keeps its
+    // claims, its transcripts and its words as the evidence of why.
+    let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\t\
+                    kind=file-equals\tasked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
+    let whole = atomos_test_world::transcript::record(1, held);
+    for (name, bytes, word, red) in [
+        (
+            "cut",
+            format!("{whole}2 70 TESTD summ"),
+            false,
+            Some("the record is cut"),
+        ),
+        ("open", whole.clone(), false, Some("holds no summary")),
+        ("ended", whole.clone(), true, None),
+    ] {
+        let (_directory, workspace, record) = places();
+        begin_in(
+            &format!("evidence::{name}"),
+            &workspace,
+            &record,
+            Bounds::KEPT,
+        )
+        .expect("begun");
+        std::fs::write(workspace.join("serial.log"), "Welcome to gw!\n").expect("written");
+        let transcript = workspace.join("transcript");
+        std::fs::write(&transcript, &bytes).expect("written");
+        if word {
+            atomos_test_world::lost::ended_by_the_test(&transcript).expect("the word written");
+        }
+        let ended = end(true);
+        match red {
+            Some(why) => {
+                let refused = atomos_error::said(&ended.expect_err(name));
+                assert!(
+                    refused.contains(&transcript.display().to_string()) && refused.contains(why),
+                    "{name}: {refused}"
+                );
+            }
+            None => ended.expect(name),
+        }
+        assert_eq!(
+            std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+            format!("1\t{held}\n"),
+            "{name}"
+        );
+        assert_eq!(
+            unpacked(&record.join("transcripts/1-transcript.gz")),
+            format!("{held}\n"),
+            "{name}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(record.join(super::ENDED_BY_THE_TEST)).ok(),
+            word.then(|| "1\t1\t1\n".to_owned()),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     // Technique: fault injection, a directory where the transcript is,
@@ -741,7 +809,11 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
         )
     );
     std::fs::remove_dir(&transcript).expect("taken away");
-    std::fs::write(&transcript, "1 5 TESTD\n").expect("written");
+    std::fs::write(
+        &transcript,
+        atomos_test_world::transcript::record(1, SUMMED),
+    )
+    .expect("written");
     std::fs::remove_file(&console).expect("taken away");
     std::fs::create_dir(&console).expect("a directory in its place");
     let refused =
@@ -758,7 +830,7 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     let mut left_out = Vec::new();
     assert_eq!(
         super::transcribed(&console, &[], &mut left_out).expect("read"),
-        Some(super::Transcribed::Read("TESTD\n".to_owned()))
+        Some(super::Transcribed::Read(format!("{SUMMED}\n")))
     );
     assert!(left_out.is_empty(), "{left_out:?}");
 }

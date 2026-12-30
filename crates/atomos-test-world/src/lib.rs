@@ -102,6 +102,13 @@
 //! process's slice by. A claim about the machine's own processes passes
 //! over the test's by where they run, which no unit of the image's can be
 //! placed in, never by a unit's name.
+//!
+//! ## A machine the test ended
+//!
+//! A daemon's transcript that stops before the summary of its round is
+//! red, unless the harness said it ended the machine there, a word beside
+//! the transcript that the record keeps and the claims job reads: one
+//! writer and reader of the word and one judge for both ([`lost`]).
 
 #![forbid(unsafe_code)]
 
@@ -110,6 +117,7 @@ pub mod clock;
 pub mod console;
 pub mod coverage;
 pub mod early;
+pub mod lost;
 pub mod patience;
 pub mod refusal;
 pub mod selection;
