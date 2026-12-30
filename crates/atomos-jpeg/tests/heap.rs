@@ -49,20 +49,27 @@ fn address_space() -> Result<u64, Failed> {
 }
 
 /// Whether `data` decodes in `output` at `size` on a budget without
-/// limits, returning the most it held.
-fn decoded(data: &[u8], output: Output, size: Size) -> Result<u64, Failed> {
+/// limits, its damage taken as `damage` says, returning the most it held.
+fn decoded(data: &[u8], damage: Damage, output: Output, size: Size) -> Result<u64, Failed> {
     let budget = unlimited();
-    Jpeg::read(data, Damage::Refused, &budget)
+    Jpeg::read(data, damage, &budget)
         .and_then(|jpeg| jpeg.decode(output, size, &budget))
         .map_err(|refusal| format!("no samples: {}", atomos_error::said(&refusal)))?;
     Ok(budget.most_held())
 }
 
-/// Decodes `data` twice in `output` at `size`: once to learn its peak,
-/// once under an address space of that peak and the slack beyond what the
-/// process had.
+/// Decodes `data` whole, damage refused, twice in `output` at `size`:
+/// once to learn its peak, once under an address space of that peak and
+/// the slack beyond what the process had.
 fn held_to_its_reservations(data: &[u8], output: Output, size: Size) -> Result<(), Failed> {
-    let peak = decoded(data, output, size)?;
+    held_as_taken(data, Damage::Refused, output, size)
+}
+
+/// Decodes `data`, its damage taken as `damage` says, twice in `output`
+/// at `size`: once to learn its peak, once under an address space of that
+/// peak and the slack beyond what the process had.
+fn held_as_taken(data: &[u8], damage: Damage, output: Output, size: Size) -> Result<(), Failed> {
+    let peak = decoded(data, damage, output, size)?;
     let before = getrlimit(Limited::AddressSpace)
         .map_err(|error| format!("the address space's limit: {}", atomos_error::said(&error)))?;
     let limit = address_space()?
@@ -76,7 +83,7 @@ fn held_to_its_reservations(data: &[u8], output: Output, size: Size) -> Result<(
         },
     )
     .map_err(|error| format!("the address space limited: {}", atomos_error::said(&error)))?;
-    let limited = decoded(data, output, size);
+    let limited = decoded(data, damage, output, size);
     setrlimit(Limited::AddressSpace, before).map_err(|error| {
         format!(
             "the address space's limit restored: {}",
@@ -142,6 +149,30 @@ fn a_reduced_subsampled_decode_takes_no_memory_beyond_its_reservations() -> Resu
             width: 2048,
             height: 2048,
         },
+    )
+}
+
+/// Verifies: REQ-PDF-17. Technique: fault-injection. Oracle: invariant.
+/// (The same JPEG cut inside its scans, as a PDF stream cut short holds
+/// it, its damage concealed: decoded incrementally, each scan into a copy
+/// of the frame's coefficients, to learn where its data end, and then
+/// again to conceal the rest; what the two decodes hold is what they
+/// reserved.)
+fn a_cut_subsampled_decode_takes_no_memory_beyond_its_reservations() -> Result<(), Failed> {
+    let data = fixture("flat-4096-progressive-420.jpg");
+    let first_scan = data
+        .windows(2)
+        .position(|window| window == [0xFF, 0xDA])
+        .ok_or("no scan")?;
+    let cut = &data[..data.len() * 2 / 3];
+    if cut.len() <= first_scan {
+        return Err("the cut falls before the first scan".into());
+    }
+    held_as_taken(
+        cut,
+        Damage::Concealed,
+        Output::Components { transformed: true },
+        Size::Whole,
     )
 }
 
@@ -236,6 +267,10 @@ fn main() -> ExitCode {
         Trial::test(
             "a_reduced_subsampled_decode_takes_no_memory_beyond_its_reservations",
             a_reduced_subsampled_decode_takes_no_memory_beyond_its_reservations,
+        ),
+        Trial::test(
+            "a_cut_subsampled_decode_takes_no_memory_beyond_its_reservations",
+            a_cut_subsampled_decode_takes_no_memory_beyond_its_reservations,
         ),
         Trial::test(
             "a_wide_decode_takes_no_memory_beyond_its_reservations",

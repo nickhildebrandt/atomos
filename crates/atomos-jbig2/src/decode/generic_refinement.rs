@@ -13,8 +13,6 @@
 //! adaptive pixels nominal, the region is decoded a word at a time from
 //! windows of the rows; moved adaptive pixels go pixel by pixel.
 
-use atomos_budget::Budget;
-
 use super::{
     AdaptivePixel, RefinementConfig, RefinementTemplate, RegionSegmentInfo,
     read_region_segment_info,
@@ -23,8 +21,8 @@ use crate::arithmetic_decoder::{ArithmeticDecoder, Context, Registers, Stream};
 use crate::bitmap::{Bitmap, WORD_BITS, WORD_SHIFT, Word};
 use crate::decode::generic::{self, ContextGatherer, pixel_at};
 use crate::error::Error;
-use crate::fuel;
-use crate::reader::Reader;
+use crate::fuel::{self, Fuel};
+use crate::segment_reader::SegmentReader;
 
 /// Decodes a refinement region segment's data into `region`, against
 /// `reference`.
@@ -36,15 +34,16 @@ use crate::reader::Reader;
 /// [`Error::Stopped`] when the budget refuses.
 pub(crate) fn decode(
     header: &GenericRefinementRegionHeader<'_>,
+    cut: bool,
     reference: &Bitmap,
     region: &mut Bitmap,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     if header.region_info.width > reference.width || header.region_info.height > reference.height {
         return Err(Error::RegionSize);
     }
 
-    let mut decoder = ArithmeticDecoder::new(header.data);
+    let mut decoder = ArithmeticDecoder::new(header.data).cut_short(cut);
     let mut contexts = generic::contexts(header.refinement.template.context_bits(), budget)?;
 
     decode_bitmap(
@@ -83,7 +82,7 @@ pub(crate) struct GenericRefinementRegionHeader<'a> {
 /// [`Error::Truncated`] when the data ends in the header, and what the
 /// region segment information field refuses.
 pub(crate) fn read<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut SegmentReader<'a>,
 ) -> Result<GenericRefinementRegionHeader<'a>, Error> {
     let region_info = read_region_segment_info(reader)?;
     let flags = reader.read_byte().ok_or(Error::Truncated)?;
@@ -131,7 +130,7 @@ pub(crate) fn decode_bitmap(
     contexts: &mut [Context],
     region: &mut Bitmap,
     refinement: &Refinement<'_>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     const NOMINAL: [AdaptivePixel; 2] = [AdaptivePixel { x: -1, y: -1 }; 2];
 
@@ -173,7 +172,7 @@ fn decode_custom(
     contexts: &mut [Context],
     region: &mut Bitmap,
     refinement: &Refinement<'_>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let reference = refinement.reference;
     let mut gatherer = RefinementContextGatherer::new(refinement);
@@ -181,7 +180,10 @@ fn decode_custom(
     let mut typical = false;
 
     for y in 0..region.height {
-        fuel::spend_rows(budget, width, 1)?;
+        budget.charge(fuel::rows(width, 1))?;
+        if decoder.past_cut() {
+            region.clear_rows_from((y as usize).saturating_sub(1));
+        }
         decoder.ensure_data()?;
 
         if refinement.typical_prediction {
@@ -207,7 +209,7 @@ fn decode_custom(
         }
     }
 
-    Ok(())
+    generic::refuse_past_cut(decoder.past_cut(), region)
 }
 
 /// A template with its adaptive pixels nominal, as masks of the windows
@@ -322,7 +324,7 @@ impl Neighbourhood {
 struct DefaultRegion<'a, 'b> {
     registers: &'a mut Registers,
     stream: &'a mut Stream<'b>,
-    budget: &'a Budget,
+    budget: &'a Fuel<'a>,
 }
 
 impl DefaultRegion<'_, '_> {
@@ -349,7 +351,10 @@ impl DefaultRegion<'_, '_> {
         let mut typical = false;
 
         for y in 0..region.height {
-            fuel::spend_rows(self.budget, width, 1)?;
+            self.budget.charge(fuel::rows(width, 1))?;
+            if self.stream.past_cut() {
+                region.clear_rows_from((y as usize).saturating_sub(1));
+            }
             self.stream.ensure_data()?;
 
             if refinement.typical_prediction {
@@ -408,7 +413,7 @@ impl DefaultRegion<'_, '_> {
             }
         }
 
-        Ok(())
+        generic::refuse_past_cut(self.stream.past_cut(), region)
     }
 
     /// Decodes the `pixels` pixels of a word: at once where every pixel
@@ -718,6 +723,7 @@ mod tests {
     use crate::bitmap::Bitmap;
     use crate::decode::{AdaptivePixel, RefinementConfig, RefinementTemplate};
     use crate::error::Error;
+    use crate::fuel::Fuel;
 
     /// Template 1, and template 0 with its first adaptive pixel moved:
     /// the default procedure and the pixel-by-pixel one.
@@ -743,9 +749,10 @@ mod tests {
     #[test]
     fn a_typical_row_over_a_uniform_reference_is_the_reference() {
         let budget = Budget::new(Limits::UNLIMITED);
-        let reference = Bitmap::new(64, 4, &budget).expect("a reference");
+        let fuel = Fuel::new(&budget);
+        let reference = Bitmap::new(64, 4, &fuel).expect("a reference");
         let [config, _] = configs();
-        let mut region = Bitmap::new(64, 4, &budget).expect("a region");
+        let mut region = Bitmap::new(64, 4, &fuel).expect("a region");
         let mut contexts = vec![Context::default(); 1024];
         let refinement = Refinement {
             reference: &reference,
@@ -759,7 +766,7 @@ mod tests {
             &mut contexts,
             &mut region,
             &refinement,
-            &budget,
+            &fuel,
         )
         .expect("the refinement decodes");
         assert_eq!(region.data[..2], [0, 0], "the first row");
@@ -772,7 +779,7 @@ mod tests {
         config: &RefinementConfig,
         reference: &Bitmap,
         (x_offset, y_offset): (i64, i64),
-        budget: &Budget,
+        budget: &Fuel<'_>,
     ) -> Result<Bitmap, Error> {
         let mut region = Bitmap::new(8, 8, budget)?;
         let mut contexts = vec![Context::default(); 8192];
@@ -794,11 +801,12 @@ mod tests {
     #[test]
     fn an_exhausted_decoder_stops_the_refinement_at_its_next_row() {
         let budget = Budget::new(Limits::UNLIMITED);
-        let reference = Bitmap::new(8, 8, &budget).expect("a reference");
+        let fuel = Fuel::new(&budget);
+        let reference = Bitmap::new(8, 8, &fuel).expect("a reference");
         for config in configs() {
             let mut decoder = ArithmeticDecoder::exhausted(&[]);
             assert_eq!(
-                refine(&mut decoder, &config, &reference, (0, 0), &budget).map(drop),
+                refine(&mut decoder, &config, &reference, (0, 0), &fuel).map(drop),
                 Err(Error::Truncated),
                 "{:?}",
                 config.template
@@ -814,16 +822,17 @@ mod tests {
     #[test]
     fn a_reference_far_away_reads_as_white() {
         let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
         let data = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0, 0x0F, 0x1E];
-        let black = Bitmap::new_with(8, 8, 0, 0, true, &budget).expect("a reference");
-        let white = Bitmap::new(8, 8, &budget).expect("a reference");
+        let black = Bitmap::new_with(8, 8, 0, 0, true, &fuel).expect("a reference");
+        let white = Bitmap::new(8, 8, &fuel).expect("a reference");
         for config in configs() {
             let near = refine(
                 &mut ArithmeticDecoder::new(&data),
                 &config,
                 &white,
                 (0, 0),
-                &budget,
+                &fuel,
             )
             .expect("the refinement decodes");
             for offset in [(64, 0), (-64, 0), (0, 64), (0, -64)] {
@@ -832,7 +841,7 @@ mod tests {
                     &config,
                     &black,
                     offset,
-                    &budget,
+                    &fuel,
                 )
                 .expect("the refinement decodes");
                 assert_eq!(far.data, near.data, "{:?} at {offset:?}", config.template);

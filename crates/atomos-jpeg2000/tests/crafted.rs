@@ -11,11 +11,15 @@
 //! that do not fit the components; more channels than a colour space
 //! names; an image whose bytes no `u64` sums; and the work of what a
 //! header repeats for a few bytes each -- quantisations over every
-//! component, progression changes, packets named again.
+//! component, progression changes, packets named again, code-blocks
+//! visited by packets of a bit or two.
 //!
-//! Each codestream is of one tile, no decomposition level and one layer,
-//! and each of its packets is empty (a zero bit, then padding), so that
-//! it decodes to samples of 128, the level shift of a zero coefficient.
+//! Each codestream is of one tile and no decomposition level, of one
+//! layer and empty packets (a zero bit, then padding), so that it decodes
+//! to samples of 128, the level shift of a zero coefficient -- unless a
+//! test gives it other layers, code-blocks or packets: up to 65,535
+//! layers, 65,536 code-blocks of 4 by 4, a code-block of 31 or 32
+//! bit-planes, a precision past 31 bits.
 
 use atomos_budget::{Budget, Exhausted, Limits, Resource, Stop};
 use atomos_jpeg2000::{ColourSpace, Error, Image, Settings};
@@ -42,6 +46,13 @@ struct Parts {
     data_start: bool,
     /// Psot; none for the tile-part's length.
     length: Option<u32>,
+    /// `SGcod`'s layers.
+    layers: u16,
+    /// `SPcod`'s code-block width and height exponents, each less 2.
+    code_block: u8,
+    /// The tile-part's packets; none for an empty packet of each
+    /// component.
+    packets: Option<Vec<u8>>,
 }
 
 impl Default for Parts {
@@ -60,6 +71,9 @@ impl Default for Parts {
             tile: Vec::new(),
             data_start: true,
             length: None,
+            layers: 1,
+            code_block: 4,
+            packets: None,
         }
     }
 }
@@ -88,18 +102,27 @@ fn codestream(parts: &Parts) -> Vec<u8> {
     for _ in 0..parts.components {
         data.extend_from_slice(&[parts.depth, 0x01, 0x01]);
     }
-    // COD: LRCP, one layer, no levels, 64 by 64 code-blocks, the 5-3.
-    data.extend_from_slice(&[0xFF, 0x52, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x01]);
-    data.extend_from_slice(&[parts.transform, 0x00, 0x04, 0x04, 0x00, 0x01]);
+    // COD: LRCP, the layers, no levels, the code-blocks, the 5-3.
+    data.extend_from_slice(&[0xFF, 0x52, 0x00, 0x0C, 0x00, 0x00]);
+    data.extend_from_slice(&parts.layers.to_be_bytes());
+    data.extend_from_slice(&[
+        parts.transform,
+        0x00,
+        parts.code_block,
+        parts.code_block,
+        0x00,
+        0x01,
+    ]);
     data.extend_from_slice(&parts.quantisation);
     data.extend_from_slice(&parts.main);
+    let empty = vec![0x00; usize::from(parts.components)];
     let (start, packets) = if parts.data_start {
-        (2, usize::from(parts.components))
+        (2, parts.packets.clone().unwrap_or(empty))
     } else {
-        (0, 0)
+        (0, Vec::new())
     };
     let length = parts.length.unwrap_or_else(|| {
-        u32::try_from(12 + parts.tile.len() + start + packets).expect("a length fits")
+        u32::try_from(12 + parts.tile.len() + start + packets.len()).expect("a length fits")
     });
     data.extend_from_slice(&[0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00]);
     data.extend_from_slice(&length.to_be_bytes());
@@ -108,7 +131,7 @@ fn codestream(parts: &Parts) -> Vec<u8> {
     if parts.data_start {
         data.extend_from_slice(&[0xFF, 0x93]);
     }
-    data.extend(std::iter::repeat_n(0x00, packets));
+    data.extend_from_slice(&packets);
     data.extend_from_slice(&[0xFF, 0xD9]);
     data
 }
@@ -218,6 +241,28 @@ fn packet_headers_in_both_ppm_and_ppt_are_refused() {
         ..Parts::default()
     };
     assert_eq!(decode(&codestream(&parts)), Err(Error::PpmBesidePpt));
+}
+
+/// Verifies: REQ-PDF-19. Technique: syntax. Oracle: specification.
+/// (T.800 A.7.2: PLM, the packets' lengths in the main header, which the
+/// decoder does not need, is read past -- it was refused as a marker this
+/// decoder does not know; one cut by the data's end is truncated.)
+#[test]
+fn a_packet_length_marker_in_the_main_header_is_read_past() {
+    let parts = Parts {
+        main: vec![0xFF, 0x57, 0x00, 0x04, 0x00, 0x01],
+        ..Parts::default()
+    };
+    assert_mid_grey(&parts);
+    let data = codestream(&parts);
+    let plm = data
+        .windows(2)
+        .position(|pair| pair == [0xFF, 0x57])
+        .expect("the PLM is there");
+    assert_eq!(
+        decode(&data[..plm + 5]),
+        Err(Error::Truncated("inside a PLM marker segment"))
+    );
 }
 
 /// Verifies: REQ-PDF-19. Technique: syntax. Oracle: specification.
@@ -558,4 +603,310 @@ fn a_packet_named_again_costs_a_unit_as_one_read() {
         work_spent(&codestream(&parts(20))) - work_spent(&codestream(&parts(10))),
         10 * (2 * 2 + 1 + 1)
     );
+}
+
+/// `data` read and decoded: its samples and whether the decode is
+/// complete.
+fn decode_whole(data: &[u8]) -> Result<(Vec<u8>, bool), Error> {
+    let budget = unlimited();
+    let image = Image::read(data, &Settings::default(), &budget)?;
+    let decoded = image.decode(&budget)?;
+    Ok((decoded.samples().to_vec(), decoded.complete()))
+}
+
+/// One sample of 31 bits whose code-block's sub-band states the bit-planes
+/// `Sqcd` (T.800 Table A.28: its guard bits) and an exponent of 31 give
+/// (equation E-2: guard bits + 31 - 1), and whose one packet `packet`
+/// holds: its header, then two bytes of a codeword whose clean-up pass
+/// makes the sample significant and positive in the top bit-plane it uses.
+fn top_bit_plane(sqcd: u8, packet: &[u8]) -> Parts {
+    let mut packets = packet.to_vec();
+    packets.extend_from_slice(&[0x00, 0x00]);
+    Parts {
+        width: 1,
+        height: 1,
+        depth: 30,
+        quantisation: vec![0xFF, 0x5C, 0x00, 0x04, sqcd, 31 << 3],
+        packets: Some(packets),
+        ..Parts::default()
+    }
+}
+
+/// The header of a packet including the one code-block with `zero`
+/// bit-planes missing, one coding pass and a segment of two bytes (T.800
+/// B.10), its bits from the first: 1 (not empty), 1 (included), the zero
+/// bit-planes' tag tree -- `zero` zeros, then a one --, 0 (one pass), 0
+/// (Lblock stays 3), 010 (two bytes); padded with zeros to a byte.
+fn packet_header(zero: usize) -> Vec<u8> {
+    let mut bits: Vec<u8> = vec![1, 1];
+    bits.extend(std::iter::repeat_n(0, zero));
+    bits.extend([1, 0, 0, 0, 1, 0]);
+    bits.chunks(8)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .enumerate()
+                .fold(0_u8, |byte, (place, bit)| byte | (bit << (7 - place)))
+        })
+        .collect()
+}
+
+/// Verifies: REQ-PDF-19, REQ-PDF-25. Technique: boundary. Oracle:
+/// specification (T.800 equation E-2 as upstream's 2d9c177 cites it: a
+/// coefficient holds 31 bits of magnitude beside its sign; the base
+/// decoded the 32-plane block to 128, its top bit in the sign, where the
+/// 31-plane twin gives 255 -- j2k-1.log). A code-block using 31 bit-planes
+/// decodes its top bit to the sample's top value; one using 32 is refused;
+/// one whose sub-band states 32, or 33, but which has one, or two, zero
+/// bit-planes uses 31 and decodes as the first.
+#[test]
+fn a_code_block_using_more_than_31_bit_planes_is_refused() {
+    assert_eq!(packet_header(0), [0b1110_0010]);
+    let whole = Ok((vec![255], true));
+    let thirty_one = top_bit_plane(1 << 5, &packet_header(0));
+    assert_eq!(decode_whole(&codestream(&thirty_one)), whole);
+    let thirty_two = top_bit_plane(2 << 5, &packet_header(0));
+    assert_eq!(
+        decode_whole(&codestream(&thirty_two)),
+        Err(Error::TooManyBitplanes)
+    );
+    for (guard_bits, zero) in [(2, 1), (3, 2)] {
+        let stated = top_bit_plane(guard_bits << 5, &packet_header(zero));
+        assert_eq!(decode_whole(&codestream(&stated)), whole, "{guard_bits}");
+    }
+}
+
+/// A codestream of `layers` quality layers whose tile-part holds an empty
+/// packet for each of the first `packets` of them.
+fn layered(layers: u16, packets: usize) -> Vec<u8> {
+    codestream(&Parts {
+        layers,
+        packets: Some(vec![0x00; packets]),
+        ..Parts::default()
+    })
+}
+
+/// Verifies: REQ-PDF-19. Technique: boundary. Oracle: specification
+/// (T.800 Table A.14: a coding style states 1 to 65,535 layers; `OpenJPEG`
+/// reads 33 and 40 where this decoder refused more than 32 as a broken
+/// COD -- archreview-r103 strand Q2, run 3). 32, 33 and 65,535 layers,
+/// each with its every packet, decode whole; no layer is a COD that says
+/// what cannot be.
+#[test]
+fn every_count_of_quality_layers_t800_allows_is_decoded() {
+    for layers in [1, 32, 33, 65_535] {
+        let packets = usize::from(layers);
+        assert_eq!(
+            decode_whole(&layered(layers, packets)),
+            Ok((vec![128; 15], true)),
+            "{layers}"
+        );
+    }
+    assert_eq!(
+        decode_whole(&layered(0, 1)),
+        Err(Error::BrokenMarker("COD"))
+    );
+}
+
+/// Verifies: REQ-PDF-18. Technique: boundary. Oracle: specification
+/// (REQ-PDF-18: a unit a packet and one a code-block, and one per 1,024
+/// places of a progression's space). 65,535 layers of an empty packet
+/// each cost a unit a packet read and 63 for the walk of the progression's
+/// space, 62 more than one layer's; stated but not in the data, they cost
+/// the walk alone -- no unit for a layer the data do not hold. A packet
+/// that is not empty visits the one code-block, a unit more each: 1 (not
+/// empty), then 0, which raises the inclusion tag tree past the layer.
+#[test]
+fn quality_layers_cost_a_unit_a_packet_read_and_none_unread() {
+    let one = work_spent(&layered(1, 1));
+    assert_eq!(work_spent(&layered(65_535, 65_535)) - one, 65_534 + 62);
+    assert_eq!(work_spent(&layered(65_535, 1)) - one, 62);
+    let (_, complete) = decode_whole(&layered(65_535, 1)).expect("the stream decodes");
+    assert!(!complete, "the packets of 65,534 layers are missing");
+    let visiting = codestream(&Parts {
+        layers: 65_535,
+        packets: Some(vec![0x80; 65_535]),
+        ..Parts::default()
+    });
+    assert_eq!(
+        decode_whole(&visiting),
+        Ok((vec![128; 15], true)),
+        "no code-block is included"
+    );
+    assert_eq!(
+        work_spent(&visiting) - work_spent(&layered(65_535, 65_535)),
+        65_535
+    );
+}
+
+/// A codestream of `side` by `side` samples in code-blocks of 4 by 4, all
+/// in one precinct, and `layers` layers whose packets are each `packet`.
+fn code_blocks_of_four(side: u32, layers: u16, packet: u8) -> Vec<u8> {
+    codestream(&Parts {
+        width: side,
+        height: side,
+        code_block: 0,
+        layers,
+        packets: Some(vec![packet; usize::from(layers)]),
+        ..Parts::default()
+    })
+}
+
+/// Verifies: REQ-PDF-18, REQ-PDF-25. Technique: boundary. Oracle:
+/// specification (REQ-PDF-18: at least a unit per code-block; T.800
+/// B.10.4: a code-block not yet included reads no bit of the inclusion
+/// tag tree once the root's value passes the layer). Packets of the
+/// byte 0x80 -- 1 (not empty), 0 (the root past the layer) -- visit each
+/// of 4,096 code-blocks for one byte: each costs a unit per code-block
+/// more than an empty packet, where the base spent one per 1,024. The
+/// review's case -- 65,536 code-blocks, 65,535 such packets, about 2^32
+/// visits for 64 KiB -- is stopped by the 2^20 units of work of the fuzz
+/// targets' budget within 16 packets, its bytes unbounded (the fuzz
+/// targets' 16 MiB stop it before), where the base spent 64 units a
+/// packet and went on for some 2^30 visits.
+#[test]
+fn each_packet_costs_a_unit_per_code_block_it_visits() {
+    let visited = work_spent(&code_blocks_of_four(256, 64, 0x80));
+    let empty = work_spent(&code_blocks_of_four(256, 64, 0x00));
+    assert_eq!(visited - empty, 64 * 4_096);
+    let data = code_blocks_of_four(1_024, 65_535, 0x80);
+    let budget = Budget::new(Limits {
+        bytes: u64::MAX,
+        work: 1 << 20,
+    });
+    let decoded = Image::read(&data, &Settings::default(), &budget)
+        .and_then(|image| image.decode(&budget).map(|decoded| decoded.complete()));
+    assert!(
+        matches!(
+            decoded,
+            Err(Error::Stopped(Stop::Exhausted(Exhausted {
+                resource: Resource::Work,
+                ..
+            })))
+        ),
+        "{decoded:?}"
+    );
+}
+
+/// Verifies: REQ-PDF-19. Technique: boundary. Oracle: specification
+/// (T.800 Table A.11 allows 38 bits a sample; this decoder holds 31, as
+/// `OpenJPEG` does -- a stated subset). 31 bits decode; 32 and 38 are
+/// refused as unsupported; 39, which no Ssiz states, is a SIZ that says
+/// what cannot be.
+#[test]
+fn a_precision_past_31_bits_is_unsupported() {
+    let precision = |bits: u8| {
+        decode(&codestream(&Parts {
+            depth: bits - 1,
+            ..Parts::default()
+        }))
+        .map(|(width, height, channels, _)| (width, height, channels))
+    };
+    assert_eq!(precision(31), Ok((5, 3, 1)));
+    assert_eq!(precision(32), Err(Error::UnsupportedPrecision));
+    assert_eq!(precision(38), Err(Error::UnsupportedPrecision));
+    assert_eq!(precision(39), Err(Error::BrokenMarker("SIZ")));
+    // A component of 32 bits before one of 40, which no Ssiz states: the
+    // segment is broken, whatever comes first.
+    let mut mixed = codestream(&Parts {
+        components: 2,
+        ..Parts::default()
+    });
+    mixed[42] = 31;
+    mixed[45] = 39;
+    assert_eq!(decode(&mixed), Err(Error::BrokenMarker("SIZ")));
+}
+
+/// Verifies: REQ-PDF-19, REQ-PDF-25. Technique: boundary. Oracle:
+/// specification (T.800 A.5.1: SIZ's fields are Lsiz's bytes). A SIZ whose
+/// Lsiz is 2, its data present, says what cannot be where its eight sizes
+/// or its Csiz run past the data -- not a cut, since the data hold what
+/// Lsiz states.
+#[test]
+fn a_siz_shorter_than_its_fields_is_broken() {
+    let whole = codestream(&Parts::default());
+    let mut short = whole[..4].to_vec();
+    short.extend_from_slice(&[0x00, 0x02]);
+    short.extend_from_slice(&whole[6..]);
+    for end in [20, 40] {
+        assert_eq!(
+            decode(&short[..end]),
+            Err(Error::BrokenMarker("SIZ")),
+            "{end}"
+        );
+    }
+}
+
+/// Verifies: REQ-PDF-25. Technique: boundary. Oracle: specification
+/// (T.800 Table B.4: a packet adds at most 164 coding passes to a
+/// code-block). Two layers adding 164 passes each sum to 328, past the
+/// 255 a code-block's count holds: the decode is refused by that bound's
+/// name; the first alone decodes whole. The headers, bit by bit with the stuffed 0 after each
+/// 0xFF (B.10.1): 1 (not empty), 1 (included), 1 (no zero bit-plane),
+/// nine ones and 127 (164 passes), 0 (Lblock 3), and ten bits of length
+/// 1; then 1, 1 (included again), 164 passes and 0.
+#[test]
+fn coding_passes_past_255_in_sum_are_refused_by_name() {
+    let first = [0xFF, 0x7F, 0xF0, 0x02, 0x00];
+    let parts = |layers: u16, packets: &[u8]| Parts {
+        layers,
+        packets: Some(packets.to_vec()),
+        ..Parts::default()
+    };
+    let (samples, complete) = decode_whole(&codestream(&parts(1, &first))).expect("one layer");
+    assert_eq!((samples.len(), complete), (15, true));
+    let mut both = first.to_vec();
+    both.extend_from_slice(&[0xFF, 0x7F, 0xE0]);
+    assert_eq!(
+        decode_whole(&codestream(&parts(2, &both))),
+        Err(Error::TooManyCodingPasses)
+    );
+}
+
+/// Verifies: REQ-PDF-18. Technique: boundary. Oracle: specification
+/// (REQ-PDF-18: the read spends a unit per box). Two units of work: the
+/// JP2 header box takes one and its image header box another, so the read
+/// stops inside the header box -- as the budget's stop, never as a box
+/// cut short.
+#[test]
+fn a_stop_inside_the_jp2_header_box_is_the_budget_s() {
+    let parts = Parts::default();
+    let file = jp2(&codestream(&parts), &parts, Some(17));
+    let budget = Budget::new(Limits {
+        bytes: u64::MAX,
+        work: 2,
+    });
+    assert!(matches!(
+        Image::read(&file, &Settings::default(), &budget).map(|image| image.width()),
+        Err(Error::Stopped(Stop::Exhausted(Exhausted {
+            resource: Resource::Work,
+            ..
+        })))
+    ));
+}
+
+/// A JP2 file of `codestream` whose header box holds `children` alone.
+fn jp2_of_children(codestream: &[u8], children: &[u8]) -> Vec<u8> {
+    let mut data = jp2_box(*b"jP  ", &[0x0D, 0x0A, 0x87, 0x0A]);
+    data.extend(jp2_box(*b"ftyp", b"jp2 \x00\x00\x00\x00jp2 "));
+    data.extend(jp2_box(*b"jp2h", children));
+    data.extend(jp2_box(*b"jp2c", codestream));
+    data
+}
+
+/// Verifies: REQ-PDF-19. Technique: decision-table. Oracle: specification
+/// (T.800 I.4: a box is its length, type and contents). In a whole JP2
+/// header box, a child whose header passes the header box's end, a colour
+/// specification of one byte, and one whose length passes the header box's
+/// end, are boxes that say what cannot be -- not data cut short, since the
+/// file goes on.
+#[test]
+fn a_broken_child_of_a_whole_jp2_header_box_is_broken() {
+    let data = codestream(&Parts::default());
+    let cut_header = jp2_of_children(&data, &[0x00, 0x00, 0x00]);
+    assert_eq!(decode(&cut_header), Err(Error::BrokenBox));
+    let short_colour = jp2_of_children(&data, &jp2_box(*b"colr", &[1]));
+    assert_eq!(decode(&short_colour), Err(Error::BrokenBox));
+    let long_colour = jp2_of_children(&data, &[0, 0, 0, 100, b'c', b'o', b'l', b'r', 1]);
+    assert_eq!(decode(&long_colour), Err(Error::BrokenBox));
 }
