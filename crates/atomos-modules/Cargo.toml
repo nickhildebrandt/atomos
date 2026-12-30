@@ -89,6 +89,14 @@ name = "example_units"
 # Debian's packages come from a mirror.
 required-features = ["network"]
 
+[[test]]
+# What the person's units' limits of open files leave in flight, held to
+# the kernel: hoarders and senders are this binary in a role, run as a
+# kernel user of the test's own in a user namespace of its own (rulebook
+# R22.64).
+harness = false
+name = "descriptors_in_flight"
+
 [dependencies]
 # The lines of an image's /etc/passwd and /etc/group, read by the one
 # reader of them (decision 0290).
@@ -361,12 +369,18 @@ atomos-serving = { workspace = true }
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }
 # The IPv6 oracle's neighbour: a packet socket on its end of the wire,
-# which sends the frames a neighbour, a router or a forger would.
+# which sends the frames a neighbour, a router or a forger would; and the
+# most descriptors one message carries (`SCM_MAX_FD`), held equal to the
+# person's units' figure (`person::MESSAGE_DESCRIPTORS`), and what the
+# test of what those units' limits leave in flight sends by
+# (tests/descriptors_in_flight.rs).
 atomos-syscall = { workspace = true }
 # The machine's memory, read by the one parser of /proc/meminfo, which the
-# bounds a unit's memory takes are shares of (§5d rule 28); and the IPv6
+# bounds a unit's memory takes are shares of (§5d rule 28); the IPv6
 # oracle's wires by their numbers, as the neighbour's packet socket names
-# the end it sends from.
+# the end it sends from; and the kernel's answer to a sender of
+# descriptors, `ETOOMANYREFS`, as the one system-call crate names it
+# (tests/descriptors_in_flight.rs).
 atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).

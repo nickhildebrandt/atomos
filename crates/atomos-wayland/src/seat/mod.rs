@@ -393,8 +393,9 @@ where
                     exhausted(client, handle, "a client made more keyboards than it may");
                     return taken;
                 }
-                keyboard::introduce(&keyboard, &inner, &data.serials);
-                inner.keyboards.push(keyboard);
+                if keyboard::introduced(&keyboard, &inner, &data.inner, &data.serials) {
+                    inner.keyboards.push(keyboard);
+                }
                 taken
             }
             wl_seat::Making::GetPointer { id } => {

@@ -805,6 +805,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
 - own -> `src/net/packet/mod.rs` -- rustix has no packet socket options (roadmap M5.256); written from packet(7) and the kernel's `if_packet.h`
 - own -> `src/net/packet/tests.rs` -- the tests of `src/net/packet/mod.rs`, held to packet(7); nothing of rustix
+- own -> `src/net/unread.rs` -- what a Unix socket's peer left unread, `SIOCOUTQ` (`linux/sockios.h`), and the descriptors a broker passed counted against it
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`
 - own -> `src/ptp.rs` -- a PTP clock's offset requests, which rustix has not
 - own -> `src/raw/bpf.rs` -- as `src/bpf.rs`

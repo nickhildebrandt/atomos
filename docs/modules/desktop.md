@@ -852,7 +852,7 @@ meanwhile and by which bound, and those left unsaid are said once the ten
 seconds have passed though no refusal follows; a part of the shell's is
 said always. The
 session's unit lets the compositor open every descriptor those bounds
-allow and its own 1024 besides (`LimitNOFILE=84477`), derived from the
+allow and its own 1024 besides (`LimitNOFILE=88573`), derived from the
 bounds rather than written as a number, so that no app can fill the
 compositor's table by what these bounds count. Each connection counts
 three of the compositor's own: its socket, the duplicate it watches, and
@@ -860,9 +860,11 @@ the pidfd of the process that connected, by which the person's Force Quit
 ends it. The limit also counts the
 descriptors held before their count is judged: one read's, up to the 253
 the kernel passes in one message, and one event's past a client's
-outgoing bound. A test holds the compositor at every bound at once under
-exactly this limit, counting its descriptors at each step, and its
-breaker one read lower finds the limit met (roadmap M22.5). The descriptors a client
+outgoing bound; and for each client the 16 messages carrying descriptors
+that may wait for its reading, each a selection's pipe at most. A test
+holds the compositor at every bound at once under exactly this limit,
+counting its descriptors at each step, and its breaker one read lower
+finds the limit met (roadmap M22.5). The descriptors a client
 sends beside messages that take none count against the same bound while
 they wait: past it the client is ended and they are closed, and another
 client's pool arrives with its file (roadmap M22.5; before it, 300 such
@@ -885,6 +887,61 @@ stops (`STOPPING=1`); its start and its end are bounded by their own
 timeouts. The desktop's QEMU test stops the compositor (`SIGSTOP`) and
 reads systemd's timeout, the end it gives the compositor, and the restart
 scheduled.
+
+**No app stops the session's programs from passing descriptors**
+(rulebook R22.64). The kernel counts the descriptors a user's processes
+have sent over Unix sockets and nobody has read, one count for every
+process of the person's, and refuses a sender the count has passed its own
+soft limit of open files (`ETOOMANYREFS`). One process brings that count
+to its hard limit and one message's 253 at the most; a second adds
+nothing ([measurement
+0497](../measurements/0497-descriptors-in-flight-per-kernel-user.md)). So
+each app's unit is written with `LimitNOFILE=1024:16384`
+(`person::APP_FILES`, the most Chromium asks for itself), and every
+program of the session that must go on -- the session manager, the
+shell's parts, the clipboard history, the person's service units and the
+sound server's -- with `LimitNOFILE=65536` (`person::SESSION_FILES`),
+above what any app can leave in flight; the compositor's limit lies above
+that again, and each order is asserted where the units are built.
+
+What the compositor passes would stay on its own count where its client
+never reads it, so it writes a message that carries descriptors to a
+client only while one message's worth, 253, that it passed there is
+unread; only while the client's holder -- its process, or its sandboxed
+app's instance, whose processes count together -- holds at most 1,024 so
+over all its connections; and only while the apps together hold at most
+10,818 so, the shell's roles 5,566, 16,384 in all: no app's hoard takes
+the roles' part. A message held back waits in the compositor's own queue
+for that client -- 16 at most, whatever they wait for, past which the
+client is ended -- and goes once the client read, which the compositor
+looks at as each turn begins and its waker sees by the edge of the
+client's socket; a keyboard whose keymap waits is told nothing else
+before it, and an input method's grab holds no key before its keymap. A
+part's bound reached is put down to that part's holder that holds the
+most -- its connection that holds the most ended and said in the journal
+with how many it held --, never to another holder, and to none where that
+holder holds it all in connections ended before: their sockets are kept,
+what they hold counted, until their peers read or closed, and their
+places among their holder's connections with them. Ten holders hoarding
+at once fill the apps' part, and the apps then wait (rulebook R22.64).
+The bus is to hold the same bound, so that with an app's most the two
+brokers stay below 65,536; it waits for the broker's one wait on epoll,
+which alone tells a connection's
+reading (roadmap M22.108). Should the kernel refuse the compositor a send
+all the same, its flush of every client goes on: what it could not pass
+waits for that client until the count falls -- the server's side ends a
+client only once more than 1 MiB or 64 descriptors wait for it -- and
+every other client is served; a part of the shell's, whose turn is
+flushed on its own, is not ended for it either: its next piece waits,
+its connection not awaited for room it cannot use, and goes at the
+compositor's next flush after the count fell.
+A limit keeps no app from another: an app that
+hoards to its hard limit stops another app's passing as well, until each
+app runs as a kernel user of its own (roadmap M22.3). The session bus,
+while that is Debian's `dbus-daemon`, raises its own soft limit to
+524,288, but neither bound reaches it: an app's connection that never
+reads makes it carry descriptors on the person's count past the
+session's 65,536 (roadmap M22.728).
 
 **A crash is never a way past the lock.** The session's unit is started
 again whenever its compositor ends, so the compositor keeps whether its

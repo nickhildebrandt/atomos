@@ -441,22 +441,29 @@ pub const READ_DESCRIPTORS: usize = atomos_syscall::net::MAX_DESCRIPTORS;
 /// Every descriptor the compositor may hold for its clients at once: for
 /// each of [`CONNECTIONS`], the [`DESCRIPTORS`] it keeps, the
 /// [`CONNECTION_DESCRIPTORS`] of the connection, the
-/// [`OUTGOING_DESCRIPTORS`] queued for it and one event's past them
-/// ([`EVENT_DESCRIPTORS`]); once, the [`READ_DESCRIPTORS`] of the read in
-/// flight; and for each of [`SECURITY_CONTEXTS`], its
-/// [`SECURITY_CONTEXT_DESCRIPTORS`]: 256 x (256 + 3 + 64 + 1) + 253 +
-/// 128 x 2 = 83,453. The compositor may open this many and its own besides
-/// ([`DESCRIPTOR_LIMIT`]), so that the inequality its clients' descriptors
-/// plus its own never exceeding its limit holds by construction for every
-/// descriptor these bounds count -- the descriptors a client sends beside
-/// messages that take none among them, which wait counted against
-/// [`DESCRIPTORS`] (roadmap M22.5: before it, 300 such messages of 28 each
-/// left 8,401 held, uncounted) -- and for those held before their count is
-/// judged, which the sum left out until 2026-12-27, at 82,688 (roadmap
-/// M22.5), and for each connection's pidfd, which it left out until
-/// 2026-12-30, at 83,197 ([`CONNECTION_DESCRIPTORS`]).
+/// [`OUTGOING_DESCRIPTORS`] queued for it, one event's past them
+/// ([`EVENT_DESCRIPTORS`]) and the
+/// [`HELD_PASSES`](crate::clients::passing::HELD_PASSES) waiting for its
+/// reading, each a selection's pipe at most; once, the
+/// [`READ_DESCRIPTORS`] of the read in flight; and for each of
+/// [`SECURITY_CONTEXTS`], its [`SECURITY_CONTEXT_DESCRIPTORS`]:
+/// 256 x (256 + 3 + 64 + 1 + 16) + 253 + 128 x 2 = 87,549. The compositor
+/// may open this many and its own besides ([`DESCRIPTOR_LIMIT`]), so that
+/// the inequality its clients' descriptors plus its own never exceeding its
+/// limit holds by construction for every descriptor these bounds count --
+/// the descriptors a client sends beside messages that take none among
+/// them, which wait counted against [`DESCRIPTORS`] (roadmap M22.5: before
+/// it, 300 such messages of 28 each left 8,401 held, uncounted) -- and
+/// for those held before their count is judged, which the sum left out
+/// until 2026-12-27, at 82,688 (roadmap M22.5), and for each connection's
+/// pidfd, which it left out until 2026-12-30, at 83,197
+/// ([`CONNECTION_DESCRIPTORS`]).
 pub const HELD_DESCRIPTORS: usize = CONNECTIONS
-    * (DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS + EVENT_DESCRIPTORS)
+    * (DESCRIPTORS
+        + CONNECTION_DESCRIPTORS
+        + OUTGOING_DESCRIPTORS
+        + EVENT_DESCRIPTORS
+        + crate::clients::passing::HELD_PASSES)
     + READ_DESCRIPTORS
     + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS;
 
@@ -469,7 +476,7 @@ pub const OWN_DESCRIPTORS: usize = 1024;
 
 /// How many files the compositor may hold open, soft and hard alike: every
 /// descriptor its clients may have it hold at once ([`HELD_DESCRIPTORS`])
-/// and its own besides ([`OWN_DESCRIPTORS`]), 84,477. Derived here and
+/// and its own besides ([`OWN_DESCRIPTORS`]), 88,573. Derived here and
 /// nowhere else: its unit's `LimitNOFILE` is written from it
 /// (`atomos_modules::desktop`), and the test that holds the compositor at
 /// every bound at once runs it under this limit (`descriptors_full`), so
@@ -623,20 +630,24 @@ mod tests {
 
     /// The descriptors held for the clients count every connection at its
     /// bounds -- its socket, the dispatch's duplicate and its process's
-    /// pidfd among them -- with one event past its queue's, one read in
-    /// flight, and every security context's: the two overshoots the
-    /// server's side judges only after the descriptors are held are in the
-    /// sum, which left them out until 2026-12-27, at 82,688, and the pidfd,
-    /// which it left out until 2026-12-30, at 83,197 (roadmap M22.5).
+    /// pidfd among them -- with one event past its queue's and the sends
+    /// that may wait for its reading, one read in flight, and every
+    /// security context's: the two overshoots the server's side judges
+    /// only after the descriptors are held are in the sum, which left them
+    /// out until 2026-12-27, at 82,688, and the pidfd, which it left out
+    /// until 2026-12-30, at 83,197 (roadmap M22.5).
     ///
     /// Verifies: R22.33. Technique: partition. Oracle: specification -- the
     /// sum the bounds make, term by term, the read's from the kernel's
     /// `SCM_MAX_FD` (253, `include/net/scm.h`).
     #[test]
     fn the_descriptors_held_for_the_clients_are_each_connection_s_one_read_s_and_each_context_s() {
-        let connection =
-            DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS + EVENT_DESCRIPTORS;
-        assert_eq!(connection, 256 + 3 + 64 + 1);
+        let connection = DESCRIPTORS
+            + CONNECTION_DESCRIPTORS
+            + OUTGOING_DESCRIPTORS
+            + EVENT_DESCRIPTORS
+            + crate::clients::passing::HELD_PASSES;
+        assert_eq!(connection, 256 + 3 + 64 + 1 + 16);
         assert_eq!(READ_DESCRIPTORS, 253);
         assert_eq!(
             HELD_DESCRIPTORS,
@@ -644,7 +655,7 @@ mod tests {
                 + READ_DESCRIPTORS
                 + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS
         );
-        assert_eq!(HELD_DESCRIPTORS, 83_453);
+        assert_eq!(HELD_DESCRIPTORS, 87_549);
     }
 
     /// The compositor's limit is what its clients may have it hold and its
@@ -656,7 +667,7 @@ mod tests {
     #[test]
     fn the_compositor_s_limit_is_its_clients_descriptors_and_its_own() {
         assert_eq!(OWN_DESCRIPTORS, 1024);
-        assert_eq!(DESCRIPTOR_LIMIT, 83_453 + 1024);
+        assert_eq!(DESCRIPTOR_LIMIT, 87_549 + 1024);
     }
 
     /// No event of a protocol served carries more descriptors than

@@ -3,14 +3,16 @@
 //! A desktop machine's compositor under hostile clients (roadmap M12.1): a
 //! client the test speaks to the person's session's compositor, as hostile
 //! as the test makes it -- a flood of requests, more objects than a client
-//! may hold -- ended alone, the session and its apps drawing on.
+//! may hold, one that reads nothing of the descriptors it is passed --
+//! ended alone, the session and its apps drawing on; and the shell drawing
+//! and taking input beside an app that hoards descriptors in flight.
 
 #![expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use std::io::{Read as _, Write as _};
+use std::io::{BufRead as _, Read as _, Write as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -28,6 +30,7 @@ use super::booted::tail;
 use super::compositor::{self, CompositorEntry};
 use super::desktop::first_screen_that;
 use super::desktop_apps::{apps_running, every_app_opened};
+use super::desktop_overview::overview_open;
 use super::desktop_served::serves_the_screen;
 
 /// A client of the compositor in `ada`'s session, spoken to from the test:
@@ -57,31 +60,7 @@ impl Hostile {
     /// announced it. What `socat` and SSH say goes to `said`, the login's
     /// process first, which `socat` becomes.
     pub(crate) fn connected(port: u16, key: &Path, said: &Path) -> Self {
-        let mut login = atomos_testkit::run::command("ssh")
-            .arg("-i")
-            .arg(key)
-            .args([
-                "-o",
-                "StrictHostKeyChecking=no",
-                "-o",
-                "UserKnownHostsFile=/dev/null",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                super::login::CONNECT_TIMEOUT,
-                "-p",
-                &port.to_string(),
-                "ada@127.0.0.1",
-                &format!(
-                    "echo \"process $$\" >&2; exec socat - UNIX-CONNECT:{}",
-                    atomos_modules::desktop::SOCKET
-                ),
-            ])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::fs::File::create(said).expect("a file for what it says"))
-            .spawn()
-            .expect("ssh runs; the effect stage checks that it is installed");
+        let mut login = socat_logged_in(port, key, said, "socat -");
         let requests = login.stdin.take().expect("its input");
         let mut events = login.stdout.take().expect("its output");
         let (send, heard) = std::sync::mpsc::channel();
@@ -185,13 +164,210 @@ impl Hostile {
     }
 }
 
+/// A login of `ada`'s whose process becomes `socat` with `socat`'s words
+/// before its address, the session's Wayland socket: its input and output
+/// piped, what it and SSH say written to `said`, its process first.
+fn socat_logged_in(port: u16, key: &Path, said: &Path, socat: &str) -> std::process::Child {
+    a_login_running(
+        port,
+        key,
+        said,
+        &format!(
+            "echo \"process $$\" >&2; exec {socat} UNIX-CONNECT:{}",
+            atomos_modules::desktop::SOCKET
+        ),
+    )
+}
+
+/// A login of `ada`'s running `command` in her shell: its input and output
+/// piped, what it and SSH say written to `said`.
+fn a_login_running(port: u16, key: &Path, said: &Path, command: &str) -> std::process::Child {
+    atomos_testkit::run::command("ssh")
+        .arg("-i")
+        .arg(key)
+        .args([
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            super::login::CONNECT_TIMEOUT,
+            "-p",
+            &port.to_string(),
+            "ada@127.0.0.1",
+            command,
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::fs::File::create(said).expect("a file for what it says"))
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed")
+}
+
+/// `zwp_linux_dmabuf_v1.get_default_feedback`'s opcode.
+const GET_DEFAULT_FEEDBACK: u16 = 2;
+
+/// A client that reads nothing, asking for what the compositor tells with
+/// a descriptor, is ended alone once more would wait for its reading than
+/// may (rulebook R22.64, roadmap M22.728), its entry naming its process
+/// and the bound, `held`, read by root through `port` with `root`'s key:
+/// `socat -u` writes the test's requests into the session's socket and
+/// never reads what the compositor sends there, and the client binds the
+/// DMA-BUF global -- its name learnt by a client that reads -- and asks for
+/// a message's worth of its feedback and more, each told with the format
+/// table's descriptor. Its process.
+fn a_client_that_reads_nothing_is_ended_for_what_waits(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    key: &Path,
+    at: &Path,
+) -> u32 {
+    let scout = Hostile::connected(port, key, &at.join("scout.said"));
+    let events = wire::events(&scout.sent);
+    let (name, _, _) = wire::globals(&events, 2)
+        .into_iter()
+        .find(|(_, interface, _)| interface == "zwp_linux_dmabuf_v1")
+        .unwrap_or_else(|| panic!("no DMA-BUF global announced: {events:?}"));
+    scout.hang_up();
+    let said = at.join("unreading.said");
+    let mut login = socat_logged_in(port, key, &said, "socat -u -");
+    let mut requests = login.stdin.take().expect("its input");
+    let asked = atomos_syscall::net::UNREAD_DESCRIPTORS + clients::passing::HELD_PASSES + 1;
+    let feedbacks: Vec<u8> = (4..)
+        .take(asked)
+        .flat_map(|id| wire::message(3, GET_DEFAULT_FEEDBACK, &[id]))
+        .collect();
+    requests
+        .write_all(
+            &[
+                wire::get_registry(2),
+                wire::bind(2, name, "zwp_linux_dmabuf_v1", 4, 3),
+                feedbacks,
+            ]
+            .concat(),
+        )
+        .expect("the requests written");
+    let held = |entry: &&CompositorEntry| entry.field(&BOUND) == ["held"];
+    let entries = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_CLIENT_DISCONNECTED],
+        Timeout::Boot.duration(),
+        |entries| entries.iter().any(|entry| held(&entry)),
+    );
+    let entry = entries.iter().find(held).cloned().unwrap_or_else(|| {
+        panic!(
+            "the compositor never ended a client for what waited for its reading:\n{}",
+            compositor::Listing(&entries)
+        )
+    });
+    println!("[{}] {entry:?}", entry.name());
+    // Said before `socat` started, which the compositor ended since.
+    let login_said = std::fs::read_to_string(&said).unwrap_or_default();
+    let pid: u32 = login_said
+        .lines()
+        .find_map(|line| line.strip_prefix("process "))
+        .and_then(|pid| pid.trim().parse().ok())
+        .unwrap_or_else(|| panic!("the login said no process: {login_said}"));
+    assert_eq!(entry.field(&CLIENT_PID), [pid.to_string()], "{entry:?}");
+    drop(requests);
+    let _killed = login.kill();
+    let _ = login.wait();
+    pid
+}
+
+/// An app's hoard of descriptors in flight (measurement 0497's case B),
+/// in Perl -- `perl-base`, which the image keeps (decision 0064) -- with no
+/// single quote, so that the login's shell hands it whole: a message's
+/// worth of descriptors at a time, 253 of `/dev/null`, passed to a socket
+/// of its own that it never reads, until the kernel refuses it more; then
+/// how many it passed and the refusal's number, and the hoard held until
+/// its input ends. `sendmsg(2)` is x86-64's system call 46, its
+/// `struct msghdr` and `struct cmsghdr` packed as that machine lays them
+/// out; `MSG_DONTWAIT` (64), so that a full socket would end the hoard,
+/// said, instead of holding it.
+const HOARDER: &str = r#"use strict; use warnings; use Socket; $| = 1;
+socketpair(my $held, my $unread, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die "socketpair: $!\n";
+my @open = map { open(my $file, "<", "/dev/null") or die "open: $!\n"; $file } 1 .. 253;
+my $fds = pack("i*", map { fileno $_ } @open);
+my $control = pack("QLL", 16 + length($fds), SOL_SOCKET, 1) . $fds;
+$control .= "\0" x ((8 - length($control) % 8) % 8);
+my $byte = "x";
+my $iov = pack("pQ", $byte, 1);
+my $message = pack("QLx4pQpQLx4", 0, 0, $iov, 1, $control, length($control), 0);
+my $in_flight = 0;
+$in_flight += 253 while syscall(46, fileno($held), $message, 64) == 1;
+my $refused = $! + 0;
+print "in flight $in_flight, refused with errno $refused\n";
+my $ended = <STDIN>;
+"#;
+
+/// `ETOOMANYREFS`'s number on Linux: the kernel's refusal of a sender
+/// once its user holds more in flight than the sender's soft limit of open
+/// files.
+const TOO_MANY_REFERENCES: i32 = 109;
+
+/// A login of `ada`'s that hoards as an app may ([`HOARDER`]), at an app's
+/// limit of open files -- its unit's hard limit, to which an app may raise
+/// its soft one as Chromium does (rulebook R22.64) -- until the kernel
+/// refuses it more: from then on the person's programs hold at least
+/// that limit's worth in flight, until the login's input is closed. What
+/// it and SSH say goes to `hoarder.log` in `at`.
+fn an_app_hoarding(port: u16, key: &Path, at: &Path) -> std::process::Child {
+    let said = at.join("hoarder.log");
+    let mut login = a_login_running(
+        port,
+        key,
+        &said,
+        &format!(
+            "ulimit -n {} && exec perl -e '{HOARDER}'",
+            atomos_modules::systemd::person::APP_FILES
+        ),
+    );
+    let mut line = String::new();
+    let read =
+        std::io::BufReader::new(login.stdout.take().expect("its output")).read_line(&mut line);
+    let hoarded = line
+        .trim()
+        .strip_prefix("in flight ")
+        .and_then(|rest| rest.split_once(", refused with errno "))
+        .and_then(|(held, refused)| {
+            Some((held.parse::<u32>().ok()?, refused.parse::<i32>().ok()?))
+        });
+    let Some((held, TOO_MANY_REFERENCES)) = hoarded else {
+        panic!(
+            "the hoarder was not refused for its hoard: it said {line:?} ({read:?}); the login \
+             said: {}",
+            std::fs::read_to_string(&said).unwrap_or_default()
+        );
+    };
+    println!("an app hoarding: {held} descriptors in flight, then refused");
+    login
+}
+
+/// Ends the hoard: the hoarder's input closed, it ends, and every
+/// descriptor it held in flight is let go with its socket.
+fn hoard_let_go(mut login: std::process::Child) {
+    drop(login.stdin.take());
+    let ended = atomos_testkit::run::ended(&login, Timeout::Answer);
+    let status = login.wait();
+    assert!(
+        matches!(ended, Ok(true)),
+        "the hoarder did not end once its input did: {ended:?}, {status:?}"
+    );
+}
+
 /// Hostile clients of the compositor on the machine, each ended alone
 /// (roadmap M22.8): the program says first it was built to unwind -- the
 /// `release-compositor` profile the release builds it with -- and what of
 /// the processor time its clients are charged; a client that floods it
 /// with requests, then one that holds more objects than it keeps for one,
-/// are disconnected, each entry naming the client's process and the bound
-/// it passed, and those two are the only clients ended -- the second,
+/// then one that reads nothing of the descriptors it is passed (rulebook
+/// R22.64), are disconnected, each entry naming the client's process and
+/// the bound it passed, and those three are the only clients ended -- the
+/// second,
 /// which made the compositor allocate while the session's memory was at
 /// its bound, by its objects and not by the processor time the machine
 /// took; the compositor serving when they came serves on, every app of
@@ -246,12 +422,15 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
     );
     let flood = a_flood_is_ended(machine, (port, &root), key, at);
     let objects = a_client_past_its_objects_is_ended(machine, (port, &root), key, at);
+    let unreading =
+        a_client_that_reads_nothing_is_ended_for_what_waits(machine, (port, &root), key, at);
     let disconnected = said(&[&COMPOSITOR_CLIENT_DISCONNECTED]);
     assert_eq!(
         ended(&disconnected),
         [
             (Some(flood), Bound::Processor),
-            (Some(objects), Bound::Objects)
+            (Some(objects), Bound::Objects),
+            (Some(unreading), Bound::Descriptors)
         ],
         "the clients ended are not the hostile ones alone\n{}",
         compositor::Listing(&disconnected)
@@ -287,6 +466,39 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
     );
 }
 
+/// The shell draws on and takes input beside an app that holds all it may
+/// in flight (rulebook R22.64, roadmap M22.728): while a login of `ada`'s
+/// hoards as an app may until the kernel refuses it more
+/// ([`an_app_hoarding`]), Super opens the overview and Esc leaves it, each
+/// seen on the screen; then the hoard is let go. Last in the session's
+/// work, after every measurement of its memory, which an overview drawn
+/// before would change.
+pub(crate) fn the_shell_draws_beside_a_hoarding_app(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+    at: &Path,
+) {
+    let hoarding = an_app_hoarding(port, key, at);
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _open = first_screen_that(
+        machine,
+        "the overview opened beside a hoarding app",
+        overview_open,
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _left = first_screen_that(
+        machine,
+        "the overview left beside a hoarding app",
+        |picture| !overview_open(picture),
+    );
+    hoard_let_go(hoarding);
+}
+
 /// The bound a client was ended for, as the compositor's entry names it
 /// ([`BOUND`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,6 +508,8 @@ enum Bound {
     Processor,
     /// The objects one client may hold.
     Objects,
+    /// The descriptors passed it unread, or what waited for its reading.
+    Descriptors,
     /// Another: a failure in serving it.
     Other,
 }
@@ -315,6 +529,7 @@ fn ended(entries: &[CompositorEntry]) -> Vec<(Option<u32>, Bound)> {
             let bound = match entry.field(&BOUND).as_slice() {
                 ["dispatch" | "window"] => Bound::Processor,
                 ["objects"] => Bound::Objects,
+                ["unread" | "held"] => Bound::Descriptors,
                 _ => Bound::Other,
             };
             (pid, bound)
