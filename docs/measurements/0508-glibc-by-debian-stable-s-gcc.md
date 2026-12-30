@@ -369,6 +369,8 @@ pin ([the toolchain](../build/toolchain.md)), the
 trees compared by `cargo xtask compilers <clean> <archive>`, whose test
 catches an altered compiler as the breaker above was caught.
 
+The pin's comparison: gcc-14 14.2.0-19, `cargo xtask compilers` ended 0.
+
 ## What follows
 
 - The toolchain builds no GCC and no binutils: the kernel's headers, then

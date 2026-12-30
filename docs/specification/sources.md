@@ -2502,6 +2502,7 @@ entered by the block that adds it.
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M24.96 | - | in force | REQ-BUILD-771 |
+| M24.5 | amended 2026-12-29 | in force | REQ-BUILD-176, REQ-BUILD-321, REQ-BUILD-594, REQ-BUILD-786, REQ-DEP-138, REQ-RELEASE-18 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
 | M3.357 | - | in force | REQ-BUILD-770 |
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.4, R23.18 |
