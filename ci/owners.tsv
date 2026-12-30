@@ -9,7 +9,7 @@
 # not know: a renamed import, a glob, a macro's expansion, a function
 # pointer.
 #
-# `cargo xtask fix` writes both files' entries from this table; the
+# `cargo xtask format` writes both files' entries from this table; the
 # lint stage's rule of §7a rule 17 (atomos_conformance) holds them to it,
 # and holds each `#[expect(clippy::disallowed_*, reason = "...")]` of the
 # workspace to a row that grants its file, each granted file to holding one.
@@ -805,7 +805,7 @@ crate	tracing-subscriber	-	-	a listener of tracing's: a person's display and a t
 # coordinator's ruling of 2026-12-27).
 crate	daemonize	-	-	a service is started by its unit and supervised by systemd, never forks itself away: systemd's units replace it (decision 0279 §2, class C)
 # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
-# generated once, by `cargo xtask generate wayland`, into the files
+# generated once, by `cargo xtask build generated wayland`, into the files
 # atomos-wayland-protocols checks in -- never at build time by a macro, which
 # no reader of the repository can read and no review sees change.
 # wayland-client runs the scanner for its own core modules inside itself;

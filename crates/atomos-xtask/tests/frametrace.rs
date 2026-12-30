@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask frametrace` as the desktop's QEMU suites and a person run
-//! it: its recorder on a tracefs the test stands in for, its judgements on
-//! traces written to files, what it says and the exit status it ends with.
+//! The fluidity harness -- `cargo xtask trace`, `animation`, `latency` and
+//! `frame` -- as the desktop's QEMU suites and a person run it: its
+//! recorder on a tracefs the test stands in for, its judgements on traces
+//! written to files, what it says and the exit status it ends with.
 
 use std::path::{Path, PathBuf};
 
@@ -29,10 +30,9 @@ struct Ran {
     stderr: String,
 }
 
-/// Run the harness, `cargo xtask frametrace`, with `arguments`.
+/// Run the harness, `cargo xtask` with `arguments`.
 fn harness<S: AsRef<std::ffi::OsStr>>(arguments: impl IntoIterator<Item = S>) -> Ran {
     let output = Run::new(XTASK)
-        .args(["frametrace"])
         .args(arguments)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -94,7 +94,7 @@ fn the_recorder_sets_the_trace_up_marks_it_and_takes_away_what_it_set() {
     let directory = place("recorder");
     let root = tracefs(directory.path());
     let tracefs = root.to_str().expect("UTF-8");
-    let start = harness(["start", "--tracefs", tracefs, "--buffer-kib", "4096"]);
+    let start = harness(["trace", "create", "--tracefs", tracefs, "--buffer", "4MiB"]);
     assert_eq!(start.code, Some(0), "{}", start.stderr);
     assert_eq!(text(&root.join("tracing_on")), "1\n");
     assert_eq!(text(&root.join("current_tracer")), "nop\n");
@@ -124,13 +124,20 @@ fn the_recorder_sets_the_trace_up_marks_it_and_takes_away_what_it_set() {
     }
     assert_eq!(text(&root.join("kprobe_events")), expected);
 
-    let trigger = harness(["mark", "--tracefs", tracefs, "trigger", "workspace-switch"]);
+    let trigger = harness([
+        "trace",
+        "add",
+        "--tracefs",
+        tracefs,
+        "--trigger",
+        "workspace-switch",
+    ]);
     assert_eq!(trigger.code, Some(0), "{}", trigger.stderr);
     assert_eq!(
         text(&root.join("trace_marker")),
         "frametrace trigger workspace-switch\n"
     );
-    let input = harness(["mark", "--tracefs", tracefs, "input", "key"]);
+    let input = harness(["trace", "add", "--tracefs", tracefs, "--input", "key"]);
     assert_eq!(input.code, Some(0), "{}", input.stderr);
     assert_eq!(text(&root.join("trace_marker")), "frametrace input key\n");
 
@@ -141,10 +148,11 @@ fn the_recorder_sets_the_trace_up_marks_it_and_takes_away_what_it_set() {
     );
     let into = directory.path().join("run.trace");
     let stop = harness([
-        "stop",
+        "trace",
+        "write",
         "--tracefs",
         tracefs,
-        "--into",
+        "--output",
         into.to_str().expect("UTF-8"),
     ]);
     assert_eq!(stop.code, Some(0), "{}", stop.stderr);
@@ -176,11 +184,17 @@ fn the_recorder_sets_the_trace_up_marks_it_and_takes_away_what_it_set() {
     );
 }
 
+/// `cargo xtask trace <verb>` on the tracefs at `root`, `more` after it.
+fn traced(verb: &str, root: &Path, more: &[&str]) -> Ran {
+    let mut arguments = vec!["trace", verb, "--tracefs", root.to_str().expect("UTF-8")];
+    arguments.extend(more);
+    harness(arguments)
+}
+
 #[test]
 fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
     let directory = place("unwritable");
-    let missing = directory.path().join("nowhere");
-    let start = harness(["start", "--tracefs", missing.to_str().expect("UTF-8")]);
+    let start = traced("create", &directory.path().join("nowhere"), &[]);
     assert_eq!(start.code, Some(2));
     assert!(
         start
@@ -191,13 +205,7 @@ fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
     );
     let root = tracefs(directory.path());
     std::fs::remove_file(root.join("trace")).expect("removed");
-    let stop = harness([
-        "stop",
-        "--tracefs",
-        root.to_str().expect("UTF-8"),
-        "--into",
-        "unused",
-    ]);
+    let stop = traced("write", &root, &["--output", "unused"]);
     assert_eq!(stop.code, Some(2));
     assert!(
         stop.stderr.contains("/trace of tracefs could not be read"),
@@ -208,7 +216,7 @@ fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
     assert_eq!(text(&root.join("tracing_on")), "0\n");
     assert_eq!(text(&root.join("free_buffer")), "\n");
     std::fs::remove_file(root.join("kprobe_events")).expect("removed");
-    let start = harness(["start", "--tracefs", root.to_str().expect("UTF-8")]);
+    let start = traced("create", &root, &[]);
     assert_eq!(start.code, Some(2));
     assert!(
         start
@@ -219,17 +227,8 @@ fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
     );
     // A trace that cannot be written where it is asked to go.
     let root = tracefs(directory.path());
-    let stop = harness([
-        "stop",
-        "--tracefs",
-        root.to_str().expect("UTF-8"),
-        "--into",
-        directory
-            .path()
-            .join("no/such/directory")
-            .to_str()
-            .expect("UTF-8"),
-    ]);
+    let nowhere = directory.path().join("no/such/directory");
+    let stop = traced("write", &root, &["-o", nowhere.to_str().expect("UTF-8")]);
     assert_eq!(stop.code, Some(2));
     assert!(
         stop.stderr.contains("the trace could not be written into"),
@@ -243,13 +242,7 @@ fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
     std::fs::remove_file(&enable).expect("removed");
     std::fs::create_dir(&enable).expect("made");
     let kept = directory.path().join("kept.trace");
-    let stop = harness([
-        "stop",
-        "--tracefs",
-        root.to_str().expect("UTF-8"),
-        "--into",
-        kept.to_str().expect("UTF-8"),
-    ]);
+    let stop = traced("write", &root, &["--output", kept.to_str().expect("UTF-8")]);
     assert_eq!(stop.code, Some(2));
     assert!(
         stop.stderr
@@ -259,14 +252,11 @@ fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
     );
     assert_eq!(text(&kept), Scene::animation(&[true; 3], 4_000, 30).text());
     assert_eq!(text(&root.join("free_buffer")), "\n");
-    let removed = directory.path().join("gone");
-    let mark = harness([
-        "mark",
-        "--tracefs",
-        removed.to_str().expect("UTF-8"),
-        "input",
-        "motion",
-    ]);
+    let mark = traced(
+        "add",
+        &directory.path().join("gone"),
+        &["--input", "motion"],
+    );
     assert_eq!(mark.code, Some(2));
     assert!(
         mark.stderr
@@ -286,7 +276,7 @@ fn a_mark_the_kernel_refuses_leaves_no_recording_on() {
     std::fs::remove_file(&marker).expect("removed");
     std::fs::create_dir(&marker).expect("made");
     let tracefs = root.to_str().expect("UTF-8");
-    let start = harness(["start", "--tracefs", tracefs]);
+    let start = harness(["trace", "create", "--tracefs", tracefs]);
     assert_eq!(start.code, Some(2));
     assert!(
         start
@@ -307,10 +297,11 @@ fn a_mark_the_kernel_refuses_leaves_no_recording_on() {
     // says what failed.
     let into = directory.path().join("run.trace");
     let stop = harness([
-        "stop",
+        "trace",
+        "write",
         "--tracefs",
         tracefs,
-        "--into",
+        "--output",
         into.to_str().expect("UTF-8"),
     ]);
     assert_eq!(stop.code, Some(2));
@@ -334,10 +325,11 @@ fn a_stop_where_the_probes_group_is_gone_takes_away_the_rest() {
     written(&root, "kprobe_events", "");
     let into = directory.path().join("run.trace");
     let stop = harness([
-        "stop",
+        "trace",
+        "write",
         "--tracefs",
         root.to_str().expect("UTF-8"),
-        "--into",
+        "--output",
         into.to_str().expect("UTF-8"),
     ]);
     assert_eq!(stop.code, Some(0), "{}", stop.stderr);
@@ -353,13 +345,21 @@ fn a_trigger_s_name_the_trace_cannot_carry_is_refused() {
     let directory = place("name");
     let root = tracefs(directory.path());
     let mark = harness([
-        "mark",
+        "trace",
+        "add",
         "--tracefs",
         root.to_str().expect("UTF-8"),
-        "trigger",
+        "--trigger",
         "Two Words",
     ]);
-    assert_eq!(mark.code, Some(2));
+    // Refused as the command line is read, before tracefs is touched.
+    assert_eq!(mark.code, Some(3));
+    assert!(
+        mark.stderr
+            .contains("invalid argument 'Two Words' for '--trigger'"),
+        "{}",
+        mark.stderr
+    );
     assert!(
         mark.stderr
             .contains("the trigger's name \"Two Words\" is not 1 to 64 lower-case letters"),
@@ -369,39 +369,56 @@ fn a_trigger_s_name_the_trace_cannot_carry_is_refused() {
     assert_eq!(text(&root.join("trace_marker")), "");
 }
 
+/// Verifies: REQ-ARG-2, REQ-ARG-9 for the harness's nouns (decision 0285;
+/// decision 0082, a former spelling refused as any unknown word). Technique: partition (a noun's help, a verb that is none, a
+/// former word, a required flag left out). Oracle: specification (GNU's
+/// refusals and the usage status 3).
 #[test]
 fn help_says_every_command_and_a_wrong_command_line_says_what_is_wrong() {
-    let help = harness(["help"]);
+    let help = harness(["trace", "--help"]);
     assert_eq!(help.code, Some(0), "{}", help.stderr);
-    for command in [
-        "start", "mark", "stop", "judge", "latency", "idle", "compare",
-    ] {
+    for command in ["create", "add", "write", "verify"] {
         assert!(
             help.stdout.contains(&format!("\n  {command} ")),
             "{command}: {}",
             help.stdout
         );
     }
-    let unknown = harness(["record"]);
-    assert_eq!(unknown.code, Some(2));
+    for noun in ["animation", "latency", "frame"] {
+        let help = harness([noun, "--help"]);
+        assert_eq!(help.code, Some(0), "{}", help.stderr);
+        assert!(
+            help.stdout.contains("\n  verify "),
+            "{noun}: {}",
+            help.stdout
+        );
+    }
+    let unknown = harness(["trace", "record"]);
+    assert_eq!(unknown.code, Some(3));
+    assert!(
+        unknown.stderr.contains("unknown command 'record'"),
+        "{}",
+        unknown.stderr
+    );
     assert!(
         unknown
             .stderr
-            .contains("unknown frametrace command: record"),
+            .contains("Try 'cargo xtask trace --help' for more information."),
         "{}",
         unknown.stderr
     );
+    let former = harness(["frametrace", "judge"]);
+    assert_eq!(former.code, Some(3));
     assert!(
-        unknown.stderr.contains("usage: cargo xtask frametrace"),
+        former.stderr.contains("unknown command 'frametrace'")
+            && !former.stderr.contains("decision 0082"),
         "{}",
-        unknown.stderr
+        former.stderr
     );
-    let undated = harness(["judge", "run.trace"]);
-    assert_eq!(undated.code, Some(2));
+    let undated = harness(["animation", "verify", "run.trace"]);
+    assert_eq!(undated.code, Some(3));
     assert!(
-        undated
-            .stderr
-            .contains("frametrace judge needs --duration-ms <n>"),
+        undated.stderr.contains("missing option '--duration'"),
         "{}",
         undated.stderr
     );
@@ -409,11 +426,11 @@ fn help_says_every_command_and_a_wrong_command_line_says_what_is_wrong() {
 
 /// The duration of the animations of [`batch`], in milliseconds: their
 /// twenty frames' blanks, and none after.
-const DURATION_MS: &str = "334";
+const DURATION: &str = "334ms";
 
-/// `judge` with the duration of the animations of [`batch`].
+/// `animation verify` with the duration of the animations of [`batch`].
 fn judging() -> impl Iterator<Item = String> {
-    ["judge", "--duration-ms", DURATION_MS]
+    ["animation", "verify", "--duration", DURATION]
         .into_iter()
         .map(str::to_owned)
 }
@@ -446,12 +463,13 @@ fn a_clean_batch_passes_and_says_its_frames() {
     let traces = batch(directory.path(), 0, 0);
     let judged = harness(
         [
-            "judge",
+            "animation",
+            "verify",
             "--verbose",
-            "--duration-ms",
-            DURATION_MS,
-            "--refresh-millihertz",
-            "59999",
+            "--duration",
+            DURATION,
+            "--refresh",
+            "59999mHz",
         ]
         .into_iter()
         .map(str::to_owned)
@@ -488,12 +506,13 @@ fn a_dropped_frame_fails_a_gated_batch_and_is_said_in_a_recorded_one() {
     );
     let recorded = harness(
         [
-            "judge",
+            "animation",
+            "verify",
             "--recorded",
-            "--slack-baseline-us",
-            "2000",
-            "--duration-ms",
-            DURATION_MS,
+            "--slack-baseline",
+            "2000us",
+            "--duration",
+            DURATION,
         ]
         .into_iter()
         .map(str::to_owned)
@@ -537,10 +556,11 @@ fn a_run_with_a_mode_set_is_judged_without_the_frame_after_it() {
     scene.mark(Scene::blank_us(9), "frametrace stop");
     let path = written(directory.path(), "unlock.trace", &scene.text());
     let judged = harness([
-        "judge",
+        "animation",
+        "verify",
         "--recorded",
-        "--duration-ms",
-        "105",
+        "--duration",
+        "105ms",
         path.to_str().expect("UTF-8"),
     ]);
     assert!(
@@ -601,7 +621,8 @@ fn a_trace_that_does_not_read_is_said_with_its_line() {
         judged.stderr
     );
     let missing = harness([
-        "idle",
+        "trace",
+        "verify",
         directory
             .path()
             .join("absent.trace")
@@ -653,6 +674,7 @@ fn input_to_latch_is_held_to_its_budget() {
     let noisy = written(directory.path(), "noisy.trace", &moving(5_000, 600).text());
     let passed = harness([
         "latency",
+        "verify",
         "--input",
         "motion",
         quick.to_str().expect("UTF-8"),
@@ -669,6 +691,7 @@ fn input_to_latch_is_held_to_its_budget() {
     }
     let failed = harness([
         "latency",
+        "verify",
         "--input",
         "motion",
         slow.to_str().expect("UTF-8"),
@@ -677,6 +700,7 @@ fn input_to_latch_is_held_to_its_budget() {
     assert!(failed.stdout.contains("19.667 ms"), "{}", failed.stdout);
     let again = harness([
         "latency",
+        "verify",
         "--input",
         "motion",
         noisy.to_str().expect("UTF-8"),
@@ -690,6 +714,7 @@ fn input_to_latch_is_held_to_its_budget() {
     let lossy = written(directory.path(), "lossy.trace", &lossy.text());
     let lost = harness([
         "latency",
+        "verify",
         "--input",
         "motion",
         quick.to_str().expect("UTF-8"),
@@ -706,6 +731,7 @@ fn input_to_latch_is_held_to_its_budget() {
     let blankless = written(directory.path(), "blankless.trace", &blankless.text());
     let unjudged = harness([
         "latency",
+        "verify",
         "--input",
         "motion",
         blankless.to_str().expect("UTF-8"),
@@ -720,7 +746,13 @@ fn input_to_latch_is_held_to_its_budget() {
         unjudged.stdout
     );
     // No key was marked: nothing is measured, and nothing passes.
-    let none = harness(["latency", "--input", "key", quick.to_str().expect("UTF-8")]);
+    let none = harness([
+        "latency",
+        "verify",
+        "--input",
+        "key",
+        quick.to_str().expect("UTF-8"),
+    ]);
     assert_eq!(none.code, Some(1), "{}", none.stdout);
     assert!(
         none.stdout.contains("p95, 95 % confidence sequence")
@@ -734,6 +766,7 @@ fn input_to_latch_is_held_to_its_budget() {
     let animated = written(directory.path(), "animated.trace", &animated.text());
     let busy = harness([
         "latency",
+        "verify",
         "--input",
         "motion",
         animated.to_str().expect("UTF-8"),
@@ -770,14 +803,14 @@ fn idle_passes_without_a_flip_and_asks_again_where_events_were_lost() {
     let quiet = written(directory.path(), "quiet.trace", &quiet.text());
     let busy = written(directory.path(), "busy.trace", &busy.text());
     let lossy = written(directory.path(), "lossy.trace", &lossy.text());
-    let passed = harness(["idle", quiet.to_str().expect("UTF-8")]);
+    let passed = harness(["trace", "verify", quiet.to_str().expect("UTF-8")]);
     assert_eq!(passed.code, Some(0));
     assert!(
         passed.stdout.contains("0, 0 of them new frames"),
         "{}",
         passed.stdout
     );
-    let failed = harness(["idle", busy.to_str().expect("UTF-8")]);
+    let failed = harness(["trace", "verify", busy.to_str().expect("UTF-8")]);
     assert_eq!(failed.code, Some(1));
     assert!(
         failed.stdout.contains("1, 0 of them new frames"),
@@ -785,14 +818,26 @@ fn idle_passes_without_a_flip_and_asks_again_where_events_were_lost() {
         failed.stdout
     );
     assert_eq!(
-        harness(["idle", lossy.to_str().expect("UTF-8")]).code,
+        harness(["trace", "verify", lossy.to_str().expect("UTF-8")]).code,
         Some(75)
     );
     let two = two_outputs(directory.path());
     for arguments in [
-        vec!["idle", two.to_str().expect("UTF-8")],
-        vec!["latency", "--input", "key", two.to_str().expect("UTF-8")],
-        vec!["compare", two.to_str().expect("UTF-8"), "unread"],
+        vec!["trace", "verify", two.to_str().expect("UTF-8")],
+        vec![
+            "latency",
+            "verify",
+            "--input",
+            "key",
+            two.to_str().expect("UTF-8"),
+        ],
+        vec![
+            "frame",
+            "verify",
+            "--records",
+            "unread",
+            two.to_str().expect("UTF-8"),
+        ],
     ] {
         let refused = harness(&arguments);
         assert_eq!(refused.code, Some(2), "{arguments:?}");
@@ -809,6 +854,17 @@ fn idle_passes_without_a_flip_and_asks_again_where_events_were_lost() {
             refused.stderr
         );
     }
+}
+
+/// `cargo xtask frame verify` of the records at `records` against `trace`.
+fn compared(records: &Path, trace: &Path) -> Ran {
+    harness([
+        "frame",
+        "verify",
+        "--records",
+        records.to_str().expect("UTF-8"),
+        trace.to_str().expect("UTF-8"),
+    ])
 }
 
 /// Verifies: FL-15. Technique: scenario. Oracle: specification -- the
@@ -855,15 +911,14 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         &lines(&[record(3, Scene::blank_us(3)), record(5, Scene::blank_us(5))]),
     );
     let malformed = written(directory.path(), "malformed.jsonl", "{\"frame\": 1}\n");
-    let trace = trace.to_str().expect("UTF-8");
-    let agreed = harness(["compare", trace, agreeing.to_str().expect("UTF-8")]);
+    let agreed = compared(&agreeing, &trace);
     assert_eq!(agreed.code, Some(0), "{}", agreed.stderr);
     assert!(
         agreed.stdout.contains("3, 0 disagreeing with the kernel"),
         "{}",
         agreed.stdout
     );
-    let disagreed = harness(["compare", trace, disagreeing.to_str().expect("UTF-8")]);
+    let disagreed = compared(&disagreeing, &trace);
     assert_eq!(disagreed.code, Some(1));
     assert!(
         disagreed.stderr.contains(&format!(
@@ -873,7 +928,7 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         "{}",
         disagreed.stderr
     );
-    let refused = harness(["compare", trace, malformed.to_str().expect("UTF-8")]);
+    let refused = compared(&malformed, &trace);
     assert_eq!(refused.code, Some(2));
     assert!(
         refused
@@ -889,7 +944,7 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         "{}",
         refused.stderr
     );
-    let absent = harness(["compare", trace, "absent.jsonl"]);
+    let absent = compared(Path::new("absent.jsonl"), &trace);
     assert_eq!(absent.code, Some(2));
     assert!(
         absent.stderr.contains("absent.jsonl could not be read"),
@@ -901,11 +956,7 @@ fn the_compositor_s_records_are_held_to_the_trace() {
     let mut lossy = scene;
     lossy.account(10, 40);
     let lossy = written(directory.path(), "lossy.trace", &lossy.text());
-    let noisy = harness([
-        "compare",
-        lossy.to_str().expect("UTF-8"),
-        disagreeing.to_str().expect("UTF-8"),
-    ]);
+    let noisy = compared(&disagreeing, &lossy);
     assert_eq!(noisy.code, Some(75), "{}", noisy.stdout);
     assert!(
         noisy.stdout.contains("invalid, recorded again"),

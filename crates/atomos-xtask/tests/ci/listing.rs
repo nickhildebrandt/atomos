@@ -3,7 +3,7 @@
 //! The tests a stage runs of a test program, end to end: what its listing
 //! names less what it ignores, the measurements stage's ignored alone, a
 //! listing the driver's `gating` cannot read refused, and the effect
-//! stage's runner, `cargo xtask acceptance`, run with `--ignored` or
+//! stage's runner, `cargo xtask __acceptance`, run with `--ignored` or
 //! without, a test born in its group, and a run asked out of its form.
 
 use atomos_testkit::run::Run;
@@ -91,10 +91,28 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
     // the module `real_world` of a target the driver's list names none of;
     // of the target whose tests it names, refused while the program lists
     // them not -- a test renamed or moved fails the stage, never leaves it.
-    let said = tests_to_run(&program, &["--measured", "atomos-cli", "elsewhere"]);
+    let said = tests_to_run(
+        &program,
+        &[
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "elsewhere",
+        ],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(said.output, "real_world::asks_the_real_quad9\n", "{said:?}");
-    let said = tests_to_run(&program, &["--measured", "atomos-cli", "qemu"]);
+    let said = tests_to_run(
+        &program,
+        &[
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "qemu",
+        ],
+    );
     assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
 
     // Whichever listing fails, or whatever the driver cannot read, the
@@ -105,7 +123,13 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
         for asked in [
             &[][..],
             &["--ignored"],
-            &["--measured", "atomos-cli", "elsewhere"],
+            &[
+                "--measurements",
+                "--package",
+                "atomos-cli",
+                "--test",
+                "elsewhere",
+            ],
         ] {
             let said = tests_to_run(&program, asked);
             assert_eq!(said.code, Some(1), "{fault} {asked:?}: {said:?}");
@@ -114,28 +138,61 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
     }
 }
 
-/// The driver's `gating` read as it is misused, and a listing it cannot
+/// The driver's `__gating` read as it is misused, and a listing it cannot
 /// read refused: no list of tests from what is no program's listing.
 #[test]
 fn the_driver_s_gating_refuses_what_is_no_listing() {
     let fixture = Fixture::new(TOOLS);
+    // Read as GNU's getopt_long reads it: `--test --x` names the target
+    // `--x`, so only what the reader refuses is here.
     for arguments in [
-        &["gating"][..],
-        &["gating", "--ignored"],
-        &["gating", "-x", "y", "z"],
-        &["gating", "--ignored", "--module", "real_world", "ignored"],
-        &["gating", "--measured", "atomos-cli", "qemu"],
-        &["gating", "--measured", "atomos-cli", "--x", "ignored"],
+        &["__gating"][..],
+        &["__gating", "--ignored"],
+        &["__gating", "-x", "y", "z"],
+        &["__gating", "--ignored", "--module", "real_world", "ignored"],
+        &[
+            "__gating",
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "qemu",
+        ],
+        &[
+            "__gating",
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "ignored",
+        ],
+        &[
+            "__gating",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "qemu",
+            "ignored",
+        ],
+        &[
+            "__gating",
+            "--ignored",
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "qemu",
+            "ignored",
+        ],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
             said.errors
-                .contains("gating [--ignored] <ignored>, or gating --measured"),
+                .contains("Try 'cargo xtask __gating --help' for more information."),
             "{said:?}"
         );
     }
-    let said = fixture.xtask(&["gating", "/nonexistent/atomos-ignored"], &[]);
+    let said = fixture.xtask(&["__gating", "/nonexistent/atomos-ignored"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("the ignored tests could not be read"),
@@ -144,7 +201,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     let ignored = fixture.directory.path().join("ignored");
     std::fs::write(&ignored, "running 2 tests\n").expect("written");
     let path = ignored.display().to_string();
-    let said = fixture.xtask(&["gating", &path], &[]);
+    let said = fixture.xtask(&["__gating", &path], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -162,42 +219,23 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
                 .expect("ran"),
         )
     };
-    let said = gated(&["gating", &path], b"a: test\nb: test\n");
+    let said = gated(&["__gating", &path], b"a: test\nb: test\n");
     assert_eq!(
         (said.code, said.output.as_str()),
         (Some(0), "a\n"),
         "{said:?}"
     );
-    let said = gated(&["gating", "--ignored", &path], b"a: test\nb: test\n");
+    let said = gated(&["__gating", "--ignored", &path], b"a: test\nb: test\n");
     assert_eq!(
         (said.code, said.output.as_str()),
         (Some(0), "b\n"),
         "{said:?}"
     );
-    // The measurements stage's: the ignored of the module `real_world`,
-    // and the tests the list names of the target; one of those the program
-    // does not list as ignored refused, naming it.
-    std::fs::write(&ignored, "real_world::b: test\nc: test\n").expect("written");
-    let said = gated(
-        &["gating", "--measured", "atomos-cli", "elsewhere", &path],
-        b"a: test\nreal_world::b: test\nc: test\n",
-    );
-    assert_eq!(
-        (said.code, said.output.as_str()),
-        (Some(0), "real_world::b\n"),
-        "{said:?}"
-    );
-    let said = gated(
-        &["gating", "--measured", "atomos-cli", "qemu", &path],
-        b"a: test\nreal_world::b: test\nc: test\n",
-    );
-    assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
-    assert!(said.errors.contains("pools::"), "{said:?}");
     std::fs::write(&ignored, "b: test\n").expect("written");
     // A program whose every test is ignored has none a stage runs by name.
-    let said = gated(&["gating", &path], b"b: test\n");
+    let said = gated(&["__gating", &path], b"b: test\n");
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
-    let said = gated(&["gating", &path], b"a: test\n\xff: test\n");
+    let said = gated(&["__gating", &path], b"a: test\n\xff: test\n");
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -206,7 +244,60 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     );
 }
 
-/// `cargo xtask acceptance`, the effect stage's runner, in no run's
+/// The driver's `__gating --measurements`, the measurements stage's: the
+/// ignored of the module `real_world`, and the tests the list names of the
+/// target; one of those the program does not list as ignored refused,
+/// naming it.
+#[test]
+fn the_driver_s_gating_names_the_measurements_stage_s_tests() {
+    let fixture = Fixture::new(TOOLS);
+    let ignored = fixture.directory.path().join("ignored");
+    let path = ignored.display().to_string();
+    let gated = |arguments: &[&str], input: &[u8]| {
+        Said::from(
+            fixture
+                .command(arguments)
+                .current_dir(fixture.root())
+                .stdin(input)
+                .output()
+                .expect("ran"),
+        )
+    };
+    std::fs::write(&ignored, "real_world::b: test\nc: test\n").expect("written");
+    let said = gated(
+        &[
+            "__gating",
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "elsewhere",
+            &path,
+        ],
+        b"a: test\nreal_world::b: test\nc: test\n",
+    );
+    assert_eq!(
+        (said.code, said.output.as_str()),
+        (Some(0), "real_world::b\n"),
+        "{said:?}"
+    );
+    let said = gated(
+        &[
+            "__gating",
+            "--measurements",
+            "--package",
+            "atomos-cli",
+            "--test",
+            "qemu",
+            &path,
+        ],
+        b"a: test\nreal_world::b: test\nc: test\n",
+    );
+    assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
+    assert!(said.errors.contains("pools::"), "{said:?}");
+}
+
+/// `cargo xtask __acceptance`, the effect stage's runner, in no run's
 /// control groups, on a program that writes down what it was asked: with
 /// `--ignored`, the program is asked for the ignored test it names and
 /// keeps what it prints, and without it the test alone -- the measurements
@@ -251,7 +342,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     );
     let asked = |ignored: &[&str]| {
         let mut arguments = vec![
-            "acceptance",
+            "__acceptance",
             &memory,
             "feature",
             "2",
@@ -332,7 +423,7 @@ fn package_in(directory: &std::path::Path) {
     std::fs::write(directory.join("src/lib.rs"), "").expect("written");
 }
 
-/// `cargo xtask control-groups exec`: the driver enters the test's groups
+/// `cargo xtask __control-groups enter`: the driver enters the test's groups
 /// of a run's tree and becomes the program; one that cannot be run leaves
 /// it there, saying why, with 127, and a test entered twice is refused
 /// with 2, as its group is there already.
@@ -349,11 +440,10 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
     let nowhere = nowhere.to_str().expect("a path in UTF-8");
     let born = |arguments: &[&str]| Said::from(fixture.command(arguments).output().expect("ran"));
     let said = born(&[
-        "control-groups",
-        "exec",
+        "__control-groups",
+        "enter",
         place,
         "a_test",
-        "--",
         nowhere,
         "--exact",
     ]);
@@ -369,12 +459,12 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
         "the driver's own ID: {procs:?}"
     );
     assert!(scope.join("builds/a_test").is_dir());
-    let said = born(&["control-groups", "exec", place, "a_test", "--", nowhere]);
-    assert_eq!(said.code, Some(2), "{said:?}");
+    let said = born(&["__control-groups", "enter", place, "a_test", nowhere]);
+    assert_eq!(said.code, Some(126), "{said:?}");
     assert!(said.errors.contains("could not be made"), "{said:?}");
 }
 
-/// `cargo xtask control-groups exec` hands the program it becomes the
+/// `cargo xtask __control-groups enter` hands the program it becomes the
 /// variables the run set for the test whole: the file the test tells its
 /// case in and the broker's, which a run of acceptance tests names beside
 /// the test's group -- else a test that picks its case would be timed under
@@ -391,14 +481,7 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
     let case = directory.path().join("a_test.case");
     let said = Said::from(
         fixture
-            .command(&[
-                "control-groups",
-                "exec",
-                place,
-                "a_test",
-                "--",
-                "/usr/bin/env",
-            ])
+            .command(&["__control-groups", "enter", place, "a_test", "/usr/bin/env"])
             .env(atomos_testkit::case::VARIABLE, &case)
             .env("ATOMOS_MEMORY_BROKER", "/run/broker")
             .output()
@@ -420,7 +503,7 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
 /// that cannot be found). Oracle: systemd-run(1) -- the words it is asked
 /// with, the caller's variables and standard input handed on.
 ///
-/// `cargo xtask control-groups scope`: the driver asks the user's service
+/// `cargo xtask __control-groups scope`: the driver asks the user's service
 /// manager for the run's scope by becoming `systemd-run` -- here a
 /// stand-in on the path that says what it was asked and with which of the
 /// caller's variables -- which starts the driver in it to lay the run, its
@@ -444,7 +527,7 @@ fn a_run_s_scope_is_asked_for_by_the_driver_becoming_systemd_run() {
         Said::from(
             fixture
                 .command(&[
-                    "control-groups",
+                    "__control-groups",
                     "scope",
                     "atomos-acceptance-7-1",
                     "64",
@@ -470,7 +553,7 @@ fn a_run_s_scope_is_asked_for_by_the_driver_becoming_systemd_run() {
         words.starts_with(
             "--user --scope --slice-inherit --quiet --collect --property=Delegate=yes \
              --unit=atomos-acceptance-7-1.scope --property=CPUWeight=300 -- "
-        ) && words.ends_with(" control-groups laid 64 memory.tsv commit 3 dir bin out"),
+        ) && words.ends_with(" __control-groups laid 64 memory.tsv commit 3 dir bin out"),
         "{said:?}"
     );
     assert_eq!(lines.next(), Some("broker=/run/broker"), "{said:?}");
@@ -481,10 +564,10 @@ fn a_run_s_scope_is_asked_for_by_the_driver_becoming_systemd_run() {
     assert!(said.errors.contains("could not be started"), "{said:?}");
 }
 
-/// `cargo xtask acceptance` refuses a command line out of its form, and a
-/// list of tests that does not read, with 3; a history of what the tests
-/// held that cannot be read, and results that cannot be written, are said,
-/// with 1.
+/// `cargo xtask __acceptance` refuses a command line out of its form with
+/// 3; a list of tests that does not read, a history of what the tests held
+/// that cannot be read, and results that cannot be written, are said, with
+/// 1.
 #[test]
 fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     let fixture = Fixture::new(TOOLS);
@@ -500,7 +583,7 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     // The whole form, its jobs at 2; the room is the run's own to read.
     let whole = |jobs: &str, memory: &str| -> Vec<String> {
         [
-            "acceptance",
+            "__acceptance",
             memory,
             "feature",
             jobs,
@@ -524,7 +607,7 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     };
     for (arguments, input) in [
         (
-            vec!["acceptance".to_owned(), memory.clone()],
+            vec!["__acceptance".to_owned(), memory.clone()],
             &b"60\ta\n"[..],
         ),
         (whole("two", &memory), &b"60\ta\n"[..]),
@@ -534,13 +617,24 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
             [whole("2", &memory), vec!["--room=8192".to_owned()]].concat(),
             &b"60\ta\n"[..],
         ),
-        (whole("2", &memory), &b"sixty\ta\n"[..]),
-        (whole("2", &memory), &b"60\t\n"[..]),
     ] {
         let said = asked(&arguments, input);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("acceptance takes <memory>"),
+            said.errors.starts_with("cargo xtask: ")
+                && said
+                    .errors
+                    .contains("Try 'cargo xtask __acceptance --help' for more information."),
+            "{said:?}"
+        );
+    }
+    // A list of tests that does not read is no command line: it fails.
+    for input in [&b"sixty\ta\n"[..], &b"60\t\n"[..]] {
+        let said = asked(&whole("2", &memory), input);
+        assert_eq!(said.code, Some(1), "{said:?}");
+        assert!(
+            said.errors
+                .contains("__acceptance reads each test's deadline in seconds and its name"),
             "{said:?}"
         );
     }

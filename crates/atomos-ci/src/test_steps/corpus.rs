@@ -56,7 +56,7 @@ pub fn handed(
             Err(why) => {
                 step.refused = Some(format!(
                     "{}: the PDF corpus they read could not be laid: {why}; run `cargo xtask \
-                     pdf-lab lay --tier {}` and read what it says",
+                     setup corpus --tier {}` and read what it says",
                     step.name,
                     tier.word()
                 ));
@@ -147,7 +147,7 @@ mod tests {
             unlaid[0].refused.as_deref(),
             Some(
                 "reads's tests over the network: the PDF corpus they read could not be laid: the \
-                 lay ended with 1; run `cargo xtask pdf-lab lay --tier feature` and read what it \
+                 lay ended with 1; run `cargo xtask setup corpus --tier feature` and read what it \
                  says"
             )
         );

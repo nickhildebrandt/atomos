@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask oracles`: Debian's programs the oracle tests ask (§7),
+//! `cargo xtask oracle`: Debian's programs the oracle tests ask (§7),
 //! pinned as a project's packages are, and laid out for the tests to lay
 //! over the machine's own ([decision 0077]).
 //!
@@ -12,14 +12,14 @@
 //! manager installs is started at once, and is the machine's business, not
 //! the tests'.
 //!
-//! - **Pinned** (`cargo xtask oracles pin`): the packages [`PACKAGES`] names,
+//! - **Pinned** (`cargo xtask oracle update`): the packages [`PACKAGES`] names,
 //!   resolved as the build facility resolves an environment's -- a root of
 //!   Debian's essential and required packages with the named ones installed
 //!   into it ([`atomos_engine::resolve::environment`]), from the indexes the
 //!   archive's signature holds -- and written as a lock list, [`LOCK`]: the
 //!   archive's state, and each package by its version, SHA-256, size and
 //!   address, in the format of every project's ([`atomos_engine::lock`]).
-//! - **Laid out** (`cargo xtask oracles lay`): each package of the lock list
+//! - **Laid out** (`cargo xtask build oracles`): each package of the lock list
 //!   fetched from the archive, or from snapshot.debian.org at the state the
 //!   list names once the archive has moved on, held to its size and SHA-256,
 //!   and unpacked into a directory named by the digest of the list and of

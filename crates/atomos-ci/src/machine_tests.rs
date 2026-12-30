@@ -54,9 +54,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{Command, Flag, Invocation, Relation};
 use atomos_conformance::Tree;
 use atomos_conformance::calls::Seen;
 use atomos_output::Output;
@@ -64,9 +65,31 @@ use atomos_output::Output;
 use crate::affected::{self, Selection};
 use crate::process::Program as Cargo;
 use crate::suites::{self, Suite};
+use crate::task::{Misread, grammar, optional};
 
-/// The task's name: `cargo xtask machine-tests`.
-pub const TASK: &str = "machine-tests";
+/// `--programs`: the table of every program's tests, in place of a
+/// change's.
+pub static PROGRAMS: Flag = Flag::long(
+    "programs",
+    "say of each program the tests a change to it alone names and reaches, not a change's",
+);
+
+/// `__machine-tests`: the machine tests a change reaches -- a step a
+/// landing or a lane asks, as it asks `__affected`, which no person types.
+pub static MACHINE_TESTS: Command = Command {
+    shown: false,
+    description: "Says the machine tests the change since its base reaches -- named, or \
+                  reached through a shared part -- the base --base names, else \
+                  ATOMOS_AFFECTED_BASE's, else Git's; with --programs, of each program the \
+                  tests a change to it alone names and reaches; or why they could not be said.",
+    flags: &[&grammar::REPOSITORY, &crate::bench::BASE, &PROGRAMS],
+    relations: &[Relation::Conflicts(&PROGRAMS, &crate::bench::BASE)],
+    exits: grammar::TASK_EXITS,
+    ..Command::named(
+        "__machine-tests",
+        "Name the machine tests the change reaches",
+    )
+};
 
 /// The most machine tests that may reach an item for what it names to be
 /// near each of them, and a change to it to name them: it tells a helper of
@@ -465,7 +488,7 @@ pub fn by_program(tests: &[Test], programs: &[Program]) -> Vec<(String, Vec<Reac
         .collect()
 }
 
-/// The lines `cargo xtask machine-tests --programs` answers for `each`,
+/// The lines `cargo xtask __machine-tests --programs` answers for `each`,
 /// [`by_program`]'s: a head, then a program a line -- its name, how many
 /// tests a change to it names and reaches through a shared part, and the
 /// named ones, tab-separated.
@@ -576,7 +599,7 @@ pub enum Error {
     Unread(Vec<atomos_conformance::Finding>),
 }
 
-/// The lines `cargo xtask machine-tests` answers for `reached`, the change
+/// The lines `cargo xtask __machine-tests` answers for `reached`, the change
 /// from `base` to `head`: a head naming both commits, then a test a line --
 /// its tier, its target, its name and what of the change it sees,
 /// tab-separated.
@@ -653,35 +676,28 @@ pub fn of_tree(root: &Path, cargo: &Cargo) -> Result<(Vec<Test>, Vec<Program>), 
     Ok((tests, programs))
 }
 
-/// The words `cargo xtask machine-tests` takes.
-const USAGE: &str = "machine-tests takes the repository and its base at most, or the \
-                     table of every program's tests: cargo xtask machine-tests [<root> [<base>]], \
-                     cargo xtask machine-tests --programs [<root>]";
-
-/// `cargo xtask machine-tests [<root> [<base>]]`: the machine tests the
-/// change of the repository at `<root>`, or here, reaches since `<base>`,
-/// or else [`crate::base::VARIABLE`]'s base or Git's ([`told`]); and
-/// `--programs [<root>]`, the tests a change to each program alone reaches
-/// ([`told_by_program`]).
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let (programs, rest) = match words.split_first() {
-        Some((&"--programs", rest)) => (true, rest),
-        _ => (false, words.as_slice()),
-    };
-    let root = Path::new(rest.first().copied().unwrap_or("."));
-    match (programs, rest.len()) {
-        (true, 0 | 1) => by_program_told(root, output),
-        (false, 0..=2) => change_told(root, rest.get(1).copied(), output),
-        _ => {
-            output.error(USAGE);
-            ExitCode::from(crate::task::USAGE)
-        }
-    }
+/// `cargo xtask __machine-tests [--repository <DIRECTORY>] [--base
+/// <COMMIT>]`: the machine tests the change of the repository named, or
+/// here, reaches since the base `--base` names, or else
+/// [`crate::base::VARIABLE`]'s base or Git's ([`told`]); and `--programs`,
+/// the tests a change to each program alone reaches ([`told_by_program`]).
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let root = optional::<PathBuf>(invocation, &grammar::REPOSITORY)?
+        .unwrap_or_else(|| PathBuf::from("."));
+    Ok(if invocation.flag(&PROGRAMS) {
+        by_program_told(&root, output)
+    } else {
+        let base: Option<String> = optional(invocation, &crate::bench::BASE)?;
+        change_told(&root, base.as_deref(), output)
+    })
 }
 
-/// `cargo xtask machine-tests [<root> [<base>]]`, for the repository at
-/// `root` and the base `base` names, or else [`crate::base::VARIABLE`]'s.
+/// `cargo xtask __machine-tests`, for the repository at `root` and the
+/// base `base` names, or else [`crate::base::VARIABLE`]'s.
 fn change_told(root: &Path, base: Option<&str>, output: &Output) -> ExitCode {
     let named = base
         .map(str::to_owned)
@@ -704,7 +720,7 @@ fn change_told(root: &Path, base: Option<&str>, output: &Output) -> ExitCode {
     }
 }
 
-/// `cargo xtask machine-tests --programs`, for the repository at `root`.
+/// `cargo xtask __machine-tests --programs`, for the repository at `root`.
 fn by_program_told(root: &Path, output: &Output) -> ExitCode {
     let read = crate::repository::root(root)
         .map_err(Error::from)
@@ -1303,10 +1319,10 @@ mod tests {
         assert!(said.exit.success(), "git {arguments:?}: {said:?}");
     }
 
-    /// What `cargo xtask machine-tests` answers with `arguments`, and how it
-    /// exits.
+    /// What `cargo xtask __machine-tests` answers with `arguments`, and how
+    /// it exits.
     fn asked(arguments: &[&str]) -> (String, String) {
-        let mut words: Vec<std::ffi::OsString> = vec!["xtask".into(), super::TASK.into()];
+        let mut words: Vec<std::ffi::OsString> = vec!["xtask".into(), "__machine-tests".into()];
         words.extend(arguments.iter().map(std::ffi::OsString::from));
         let (output, kept) = atomos_output::Output::kept(false);
         let exit = crate::task::dispatch(words, &output);
@@ -1334,7 +1350,7 @@ mod tests {
         let head = base_of(root);
         let place = root.display().to_string();
         assert_eq!(
-            asked(&[&place, base]),
+            asked(&["--repository", &place, "--base", base]),
             (
                 success.clone(),
                 format!(
@@ -1343,7 +1359,7 @@ mod tests {
                 )
             )
         );
-        let (exit, table) = asked(&["--programs", &place]);
+        let (exit, table) = asked(&["--programs", "--repository", &place]);
         assert_eq!(exit, success);
         assert!(
             table.contains("\natomos-files\t1\t0\tatomos-m/qemu/opens_files\n"),
@@ -1351,14 +1367,19 @@ mod tests {
         );
         assert!(table.contains("\natomos-weather\t0\t0\t\n"), "{table}");
         // The words out of form, and a place that is no repository.
-        assert_eq!(
-            asked(&[&place, base, "more"]).0,
-            format!("{:?}", std::process::ExitCode::from(crate::task::USAGE))
-        );
+        let usage = format!("{:?}", std::process::ExitCode::from(crate::task::USAGE));
+        assert_eq!(asked(&[&place]).0, usage);
+        assert_eq!(asked(&["--programs", "--base", base]).0, usage);
         let outside = tempfile::tempdir().expect("a directory of the test's own");
         let elsewhere = outside.path().display().to_string();
-        assert_eq!(asked(&[&elsewhere, base]).0, failure);
-        assert_eq!(asked(&["--programs", &elsewhere]).0, failure);
+        assert_eq!(
+            asked(&["--repository", &elsewhere, "--base", base]).0,
+            failure
+        );
+        assert_eq!(
+            asked(&["--programs", "--repository", &elsewhere]).0,
+            failure
+        );
         // Each way it cannot be said.
         let cargo = crate::process::Program::cargo();
         let said = |result: Result<(String, String, Vec<Reached>), super::Error>| {

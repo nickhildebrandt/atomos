@@ -4,7 +4,7 @@
 //! typed form of a unit (`atomos_unit_file::written`) and rendered by it:
 //! the units of the jobs whose definition ([`crate::schedule`]) says the
 //! schedule writes them -- the gate machines', which `cargo xtask schedule
-//! install` lays, and the router's, which `cargo xtask schedule units` lays
+//! install` lays, and the router's, which `cargo xtask build units` lays
 //! for its place to install. Each is bounded by its job's own run as
 //! measured where it runs (measurement 0569): a run that hangs is ended at
 //! its deadline (`TimeoutStartSec=`), one that grows without end at its

@@ -1,7 +1,8 @@
-judge
---duration-ms
-334
---refresh-millihertz
-60000
+animation
+verify
+--duration
+334ms
+--refresh
+60Hz
 run-1.trace
 run-2.trace

@@ -230,7 +230,7 @@ impl Predicate for StagePredicate {
         let runs = self.target.join("ci");
         let before = listed_runs(&runs);
         let said = Program::new("cargo")
-            .args(["--locked", "xtask", "ci", self.stage.as_str()])
+            .args(["--locked", "xtask", "test", self.stage.as_str()])
             .current_dir(tree)
             .env("CARGO_TARGET_DIR", &self.target)
             .env("CARGO_NET_OFFLINE", "true")

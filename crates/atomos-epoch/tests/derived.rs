@@ -105,7 +105,7 @@ const ROWS: &str = "workspace\ta 0.1.0\t-\nworkspace\tb 0.1.0\t-\nworkspace\tc 0
 
 /// The resolved features of the workspace at `root` written down as
 /// `rows`, with the hash of its lock and manifests as they are now: what
-/// `cargo xtask features regenerate` writes.
+/// `cargo xtask build features` writes.
 fn resolve(root: &Path, rows: &str) {
     let workspace = Workspace::read(root).expect("read");
     let inputs = resolved::inputs(root, workspace.members()).expect("hashed");
@@ -359,7 +359,7 @@ fn resolved_features_written_from_other_manifests_take_them_in_and_say_so() {
             epochs.instructions().ends_with(
                 "cargo:warning=crates/atomos-epoch/data/resolved-features.tsv was written from \
                  another Cargo.lock or member manifest; the cache epochs take in every manifest \
-                 until `cargo xtask features regenerate` writes it anew (\u{a7}13)\n"
+                 until `cargo xtask build features` writes it anew (\u{a7}13)\n"
             ),
             "{}",
             epochs.instructions()
@@ -822,7 +822,7 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
 #[test]
 fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     // Technique: consistency check against the repository; oracle: the
-    // driver's generator (`cargo xtask features`), which takes the members
+    // driver's generator (`cargo xtask build features`), which takes the members
     // from cargo's own metadata -- the file the gate holds byte for byte to
     // what cargo resolves records the inputs this crate works out from its
     // reading of the root manifest, or the two member lists differ and

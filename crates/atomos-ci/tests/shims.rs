@@ -100,10 +100,10 @@ fn copy_ended(
 fn run_all_ends_with_the_driver_s_status_whatever_the_run_wrote_over_its_rest() {
     let directory =
         tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
-    // The driver, `cargo xtask ci`: the writer, given the script by $0.
+    // The driver, `cargo xtask`: the writer, given the script by $0.
     let text =
         std::fs::read_to_string(checkout_file("../../ci/run-all.sh")).expect("ci/run-all.sh read");
-    let call = "cargo xtask ci \"$@\"";
+    let call = "cargo xtask \"$@\"";
     let called = text.replacen(call, "cargo \"$0\" 'cargo \"$0\"'", 1);
     assert_ne!(called, text, "ci/run-all.sh calls `{call}`");
     writer(directory.path(), "cargo");

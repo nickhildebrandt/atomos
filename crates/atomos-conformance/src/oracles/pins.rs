@@ -5,7 +5,7 @@
 //! pinned into cannot part (decision 0077).
 //!
 //! Class P, positive: the list held to the lock, a name to a package line.
-//! `cargo xtask oracles pin` resolves the list into the lock, and the
+//! `cargo xtask oracle update` resolves the list into the lock, and the
 //! mechanism stage lays out what the lock pins. A list that names a
 //! package the lock does not pin -- a rebase that kept one side's lock and
 //! the other's list (foldtrain4, 2026-12-26: zsh and fish named, neither
@@ -32,7 +32,7 @@
 //! for; which of its packages the list asked for only the packages'
 //! dependencies say, and those are not in the tree. A package taken off
 //! the list stays pinned and laid out until the pin runs again: work spent,
-//! never a program missing. `cargo xtask oracles lay`, which holds the
+//! never a program missing. `cargo xtask build oracles`, which holds the
 //! packages, is to check it from their control data (roadmap M0.462).
 
 use std::collections::BTreeSet;
@@ -49,13 +49,13 @@ const PACKAGES: &str = "ci/oracles/packages";
 const LOCK: &str = "ci/oracles/packages.lock";
 
 /// What writes the lock from the list.
-const PIN: &str = "run `cargo xtask oracles pin`, which writes the lock list from the list, and \
+const PIN: &str = "run `cargo xtask oracle update`, which writes the lock list from the list, and \
                    commit the two together";
 
 /// The places the rule reads.
 const PLACES: &[&str] = &[PACKAGES, LOCK];
 
-/// A lock list's lines as `cargo xtask oracles pin` writes them, shortened:
+/// A lock list's lines as `cargo xtask oracle update` writes them, shortened:
 /// its header, the archive's state, and a package line each for unbound
 /// and its libraries.
 const LOCKED: &str = "# atomos.project.lock: every package the images of this project install.\n\
