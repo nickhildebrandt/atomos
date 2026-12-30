@@ -4219,3 +4219,23 @@ Exit status:
  1  if it failed, or what was asked does not hold
  3  if the command line is wrong; nothing was done
 
+==> cargo xtask __workspaces <==
+Usage: cargo xtask __workspaces [OPTION]... USER
+Say where a user's QEMU workspaces of this checkout lie
+
+Says the directory of the user's QEMU workspaces and, after a tab, the prefix
+of the names of this checkout's workspaces in it, as the test harness makes
+them.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  USER                        the user, by the user's ID
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+

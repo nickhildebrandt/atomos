@@ -20,8 +20,11 @@
 //! person types -- those the driver, `ci/legacy.sh`, cargo or a unit of the
 //! CI's machines start -- begin with `__` and are hidden (CLI-006).
 
+use std::ffi::OsStr;
+
 use atomos_arguments::{
-    Argument, Arity, Command, Exit, Flag, Kind, Operand, Order, Program, Relation,
+    Argument, Arity, Command, Exit, Flag, FromArgument, Kind, Operand, Order, Program, Relation,
+    Unreadable,
 };
 
 use crate::model::{Kept, STAGE_CHOICES};
@@ -813,6 +816,40 @@ pub static SHARES: Command = Command {
     )
 };
 
+/// `__workspaces`: where a user's QEMU tests' workspaces of this checkout
+/// lie, which a script that copies a red run's evidence home asks.
+pub static WORKSPACES: Command = Command {
+    description: "Says the directory of the user's QEMU workspaces and, after a tab, the \
+                  prefix of the names of this checkout's workspaces in it, as the test \
+                  harness makes them.",
+    shown: false,
+    operands: &[Operand::new(
+        Argument::new("USER", Kind::Text).read_as::<User>(),
+        Arity::One,
+        "the user, by the user's ID",
+    )],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "__workspaces",
+        "Say where a user's QEMU workspaces of this checkout lie",
+    )
+};
+
+/// A user's ID, as the command line names it: digits alone, a number of 32
+/// bits -- `str::parse` takes a sign, which no user ID is written with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct User(pub u32);
+
+impl FromArgument for User {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|text| text.parse::<u32>().ok())
+            .map(Self)
+            .ok_or_else(|| Unreadable::because("not a user ID, a number"))
+    }
+}
+
 /// Every exit status of `cargo xtask`, each of one meaning (CLI-007).
 static EXITS: &[&Exit] = &[
     &DONE,
@@ -906,6 +943,7 @@ pub static ROOT: Command = Command {
         &SHARES,
         &SUITES,
         &crate::verdict::VERDICT,
+        &WORKSPACES,
     ],
     examples: &[
         atomos_arguments::Example {

@@ -261,6 +261,7 @@ fn own_runner(path: &[&str]) -> Option<Runner> {
         ["__gating"] => |invocation, _, output| gating(invocation, output),
         ["__conservation"] => |invocation, _, output| conservation(invocation, output),
         ["__shares"] => |invocation, _, output| shares(invocation, output),
+        ["__workspaces"] => |invocation, _, output| workspaces(invocation, output),
         ["__claims", "counted"] => |invocation, _, output| claims::run(invocation, output),
         ["__coverage"] => |invocation, _, output| crate::coverage::run(invocation, output),
         ["__acceptance"] => |invocation, _, output| crate::admission::started(invocation, output),
@@ -2547,6 +2548,34 @@ fn evidence(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misrea
 fn withheld_into(from: &Path, to: &Path) -> Result<(), Error> {
     let bytes = std::fs::read(from).map_err(unread(from))?;
     std::fs::write(to, atomos_secret_patterns::withheld("output.log", &bytes)).map_err(unmade(to))
+}
+
+/// `cargo xtask __workspaces USER`: where the QEMU tests' workspaces of the
+/// user its operand names, a user ID, lie for this checkout -- the user's
+/// directory and the prefix every workspace's name of this checkout begins
+/// with there, a tab between them, as `atomos_test_workspaces` makes them,
+/// the one place the test harness makes them by too (roadmap M0.550). What
+/// a script asks that looks for them: a red run's evidence copied home, a
+/// sweep of the workspaces left. It says `/var/tmp`'s, which every machine
+/// the tests run on has (FHS 3.0, 5.15); the harness takes the system's
+/// temporary directory only on a machine without one, where no script
+/// looks.
+fn workspaces(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let user: atomos_task_grammar::grammar::User = operand(invocation, 0)?;
+    output.answer(&workspaces_of(user.0));
+    Ok(ExitCode::SUCCESS)
+}
+
+/// What `__workspaces` says for the user `user`: the user's directory of
+/// workspaces and this checkout's prefix, a tab between, a line.
+#[must_use]
+pub fn workspaces_of(user: u32) -> String {
+    let under = std::path::Path::new(atomos_test_workspaces::WORKSPACES);
+    format!(
+        "{}\t{}\n",
+        atomos_test_workspaces::users(under, user).display(),
+        atomos_test_workspaces::checkout_prefix(atomos_test_workspaces::CHECKOUT)
+    )
 }
 
 /// `cargo xtask __shares <shares> <run>`: how many records it read, or why

@@ -209,6 +209,48 @@ fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
     assert_eq!(ended, ExitCode::SUCCESS);
 }
 
+/// Verifies: REQ-CI-6120. Technique: partition -- one user ID, none, two,
+/// a word that is no number, a signed one, and one past a user ID's 32
+/// bits. Oracle: specification -- the user's directory and this checkout's
+/// prefix the harness makes its workspaces by, and the usage error and its
+/// status otherwise.
+#[test]
+fn the_workspaces_command_says_the_user_s_directory_and_the_checkout_s_prefix() {
+    let prefix = atomos_test_workspaces::checkout_prefix(atomos_test_workspaces::CHECKOUT);
+    assert_eq!(
+        super::workspaces_of(1044),
+        format!("/var/tmp/atomos-qemu-1044\t{prefix}\n")
+    );
+    let (output, kept) = Output::kept(false);
+    let command = |words: &[&str]| {
+        super::dispatch(
+            ["xtask", "__workspaces"]
+                .iter()
+                .chain(words)
+                .map(super::OsString::from)
+                .collect(),
+            &output,
+        )
+    };
+    assert_eq!(command(&["0"]), std::process::ExitCode::SUCCESS);
+    assert_eq!(
+        kept.answered(),
+        format!("/var/tmp/atomos-qemu-0\t{prefix}\n")
+    );
+    for misused in [
+        &[][..],
+        &["1044", "1045"][..],
+        &["lane44"][..],
+        &["-1"][..],
+        &["+1044"][..],
+        &["4294967296"][..],
+    ] {
+        let (said, status) = refusal(&[&["__workspaces"][..], misused].concat());
+        assert_eq!(status, super::USAGE, "{misused:?}: {said}");
+        assert!(said.starts_with("cargo xtask: "), "{misused:?}: {said}");
+    }
+}
+
 #[test]
 fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {
     // One address, named twice: atomos-ci depends on the testkit only

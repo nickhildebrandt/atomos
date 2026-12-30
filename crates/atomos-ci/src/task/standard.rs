@@ -343,6 +343,7 @@ pub const XTASK_WORDS: &[&str] = &[
     "warm",
     "within",
     "workspace",
+    "workspaces",
     "yield",
     "zone",
 ];

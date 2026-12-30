@@ -55,6 +55,7 @@ cargo xtask build release --environment changed --into BUILDS main  # a rebuild,
 cargo xtask release verify FROM TO       # two builds of a commit compared byte for byte
 cargo xtask __conservation RUN                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
 cargo xtask __shares SHARES RUN               # the machines' records read off their shares
+cargo xtask __workspaces 1000                 # where the QEMU workspaces of user 1000 of this checkout lie
 cargo xtask scenario verify --before CHECKOUT --candidate CHECKOUT --into DIRECTORY
                                  # builds and tests measured, two versions in turn
 cargo xtask layout show          # the move into the domain folders: its map and checks
