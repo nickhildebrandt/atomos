@@ -171,6 +171,7 @@ fn a_client_paced_by_fifo_and_covered_whole_is_never_held() {
     );
     region.add(0, 0, width, height);
     cover.surface.set_opaque_region(Some(&region));
+    world.launch(&cover.surface);
     world.show(&cover.surface, width, height, GREEN);
     let id = server_id(&world, &beneath);
     world.until_session(
