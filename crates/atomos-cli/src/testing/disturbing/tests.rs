@@ -1873,6 +1873,10 @@ impl super::Asked for Restarted<'_> {
         super::Asked::until(&mut self.line, waiting_for, patience, enough)
     }
 
+    fn clock(&self) -> super::qemu::Clock {
+        super::Asked::clock(&self.line)
+    }
+
     fn told(
         &mut self,
         line: &str,

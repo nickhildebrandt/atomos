@@ -652,7 +652,8 @@ fn packet_header(zero: usize) -> Vec<u8> {
 }
 
 /// Verifies: REQ-PDF-19, REQ-PDF-25. Technique: boundary. Oracle:
-/// specification (T.800 equation E-2 as upstream's 2d9c177 cites it: a
+/// specification (T.800 equation E-2 as hayro-jpeg2000 pull request 2209
+/// cites it: a
 /// coefficient holds 31 bits of magnitude beside its sign; the base
 /// decoded the 32-plane block to 128, its top bit in the sign, where the
 /// 31-plane twin gives 255 -- j2k-1.log). A code-block using 31 bit-planes

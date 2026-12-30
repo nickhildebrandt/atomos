@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A C library's log line formatted the way C formats it: glibc's
 //! `vsnprintf(3)` over the format and the `va_list` a library hands its
 //! log handler (decision 0422 §5.5) -- libinput's, libxkbcommon's, FFmpeg's

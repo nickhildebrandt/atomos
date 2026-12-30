@@ -128,8 +128,7 @@ subject names this crate as hayro writes its subjects (`hayro-jpeg2000:
 
 Of hayro's commits after the one followed, `2d9c177825d0` refuses a
 code-block of more than 31 bit-planes, as T.800 Annex E needs one bit for
-the sign; this crate refuses it too (`Error::TooManyBitplanes`), ported as said
-below (roadmap M22.402). `e189820e21fb` reorders the channels without cloning them, which
+the sign; this crate takes it (`## Changes taken`). `e189820e21fb` reorders the channels without cloning them, which
 `src/conversion.rs` does already.
 
 What is atomos's own throughout: the budget (`atomos-budget`) every read
@@ -146,11 +145,7 @@ file; no indexing that can panic on what the input chose; the choice of
 the reduced resolution made exact; no strict mode; the scalar paths
 alone, without SIMD; and the code base's names.
 
-Ported from upstream after the commit taken: 2d9c177 (#2209,
-2026-12-24), a code-block using more than 31 bit-planes refused
-(`Error::TooManyBitplanes`), one whose sub-band states more but which uses
-fewer decoded -- here without upstream's bound of 32 on what a sub-band
-states. atomos's own beyond upstream: quality layers up to T.800's 65,535
+Beyond upstream: quality layers up to T.800's 65,535
 (upstream refuses more than 32), each code-block's segments linked in the
 order of its packets instead of a record for every layer; a precision of
 32 to 38 bits refused as unsupported; Lblock and a segment's length past
@@ -188,6 +183,7 @@ interpreter of roadmap M22.192, which draws a page's images through
 
 ## Changes taken
 
+- `hayro-jpeg2000` pull request 2209, commit `2d9c177825d0` -> `src/codestream/bitplane.rs`, `src/error.rs`, `tests/crafted.rs` -- a code-block using more than 31 bit-planes refused (`Error::TooManyBitplanes`), as T.800 Annex E needs one bit of a coefficient for its sign, and one whose sub-band states more but which uses fewer decoded; here without upstream's bound of 32 on what a sub-band states (REQ-PDF-19)
 - `hayro-jpeg2000` issue 1549 -> `src/lib.rs`, `tests/budget.rs` -- a codestream of 97 bytes stating 100,000 by 100,000 samples makes upstream allocate its whole decoded image (about 95 GB), no budget holding the planes; the issue is open at the commit followed, and this crate reckons the planes' bytes from the header and asks its budget for them before any plane exists, `tests/budget.rs` holding a codestream of the same shape to it (REQ-PDF-17)
 
 ## Upstream tests

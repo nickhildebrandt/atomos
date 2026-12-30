@@ -2,9 +2,10 @@
 
 //! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/bitplane.rs`; the buffers
 //! held of the budget, the scalar reconstruction in place of the SIMD one, the
-//! decoding without a strict mode, the segments walked as a code-block's linked
-//! list, and the refusal of a code-block using more than 31 bit-planes (ported
-//! from upstream's 2d9c177, #2209, after the commit taken) are atomos's own.
+//! decoding without a strict mode and the segments walked as a code-block's
+//! linked list are atomos's own; the refusal of a code-block using more than 31
+//! bit-planes is hayro-jpeg2000 pull request 2209, taken after the commit
+//! followed.
 //!
 //! The coefficient bit modelling of T.800 Annex D: a code-block's
 //! bit-planes decoded pass by pass -- significance propagation, magnitude
@@ -36,8 +37,9 @@ const CLEANUP_SKIP_MASK: u8 = (1 << SIGNIFICANCE_SHIFT) | (1 << HAS_ZERO_CODING_
 const REFINEMENT_PASS_MASK: u8 = (1 << SIGNIFICANCE_SHIFT) | (1 << HAS_ZERO_CODING_SHIFT);
 
 /// The most bit-planes a code-block may use: a coefficient holds 31 bits
-/// of magnitude beside its sign (T.800 Annex E, equation E-2, as upstream's
-/// 2d9c177 cites it), so a 32nd would land in the sign.
+/// of magnitude beside its sign (T.800 Annex E, equation E-2, as
+/// hayro-jpeg2000 pull request 2209 cites it), so a 32nd would land in the
+/// sign.
 const MAX_BITPLANES: u16 = 31;
 
 /// The padding around the code-block in the buffers.

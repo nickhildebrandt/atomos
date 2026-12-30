@@ -176,12 +176,13 @@ clock steps), read at either end (`TESTD lived <seconds> <hundredths>`,
 for every answer of the daemon's, never by a clock of its own.
 
 The thirty-six hours are shared by every disturbance the run does, a leg
-before each, the long run's own first -- where all fourteen apply, a leg of
-9,258 s, some two and a half hours of the machine's own, before each:
+before each, the long run's own first -- where all fifteen apply, a leg of
+8,640 s, two hours and twenty-four minutes of the machine's own, before each:
 the link delayed and lossy, its cables pulled, its provider hung up, its
 access points off the air, its first way out gone, DHCP and the resolvers
 gone, its disk filled, every service of its own crashed, a member of its
-cluster stopped, its reset button and a reboot -- so that every
+cluster stopped, a start with every other member of its cluster gone, its
+reset button and a reboot -- so that every
 disturbance meets a machine that has aged,
 and the renewals, rotations and timers of each leg run on one that was
 disturbed: an intermediate renewed after a reset, a journal rotated after

@@ -189,10 +189,10 @@ mod tests {
         assert_eq!(super::length(&[Disturbance::Time]), Some(super::LIVED));
         let every = Disturbance::ALL;
         let leg = super::length(&every).expect("the long run is among them");
-        assert_eq!(leg.as_secs(), 9_258);
+        assert_eq!(leg.as_secs(), 8_640);
         // Never less than the whole, and less than a second a leg more.
-        let over = (leg * 14).checked_sub(super::LIVED);
-        assert!(over.is_some_and(|over| over.as_secs() < 14), "{over:?}");
+        let over = (leg * 15).checked_sub(super::LIVED);
+        assert!(over.is_some_and(|over| over.as_secs() < 15), "{over:?}");
         assert_eq!(super::length(&every[1..]), None, "no long run, no leg");
         assert_eq!(super::length(&[]), None);
     }
@@ -207,24 +207,24 @@ mod tests {
     fn a_leg_is_asked_of_the_machine_s_daemon_and_is_what_its_own_clock_said_passed() {
         let mut image = Scripted::keeping(
             crate::testing::qemu::Clock::Virtual,
-            &["TESTD lived 9258 925812\n"],
+            &["TESTD lived 8640 864000\n"],
         );
         let leg = super::length(&Disturbance::ALL).expect("a leg");
         let aged = super::lived(&mut image, leg).expect("the leg passed");
         // A sixth of the leg of the host's, of which its line waits twenty
         // times each unit of patience.
         assert_eq!(image.waited, [leg / super::SLOWEST / 20]);
-        assert_eq!(image.told, ["live 9258"]);
+        assert_eq!(image.told, ["live 8640"]);
         assert_eq!(
             aged.leg,
             atomos_test_world::lived::Lived {
-                asked: 9_258,
-                passed: 925_812
+                asked: 8_640,
+                passed: 864_000
             }
         );
         assert!(aged.leg.whole());
         assert!(
-            aged.said().starts_with("after 2.57 h of its own in "),
+            aged.said().starts_with("after 2.40 h of its own in "),
             "{}",
             aged.said()
         );

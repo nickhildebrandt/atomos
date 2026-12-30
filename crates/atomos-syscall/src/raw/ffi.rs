@@ -49,6 +49,8 @@
 // 8. a function bindings.list marks `safe` is declared `safe fn`, its
 //    `///` naming the precondition its line names.
 
+//! atomos's own.
+//!
 //! glibc's C interface as the safe layer calls it: the declarations of
 //! exactly the symbols of `bindings.list`, generated (see the header).
 
