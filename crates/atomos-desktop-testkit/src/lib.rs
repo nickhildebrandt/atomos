@@ -18,7 +18,9 @@
 //! [`session`]'s services -- the session manager's inhibitions,
 //! notifications -- is answered by fakes and read back, as what a launcher
 //! asks an app by D-Bus [`activation`] is, and an app's [`search`] provider
-//! is asked as the shell asks it; what it says to its [`journal`] is kept,
+//! is asked as the shell asks it, and a signal whose handler returns an
+//! object is [`emitted`] as libadwaita emits it; what it says to its
+//! [`journal`] is kept,
 //! and waited for by the entry a test names; a person's keys reach a text
 //! entry as [`typing`] presses them.
 //!
@@ -48,6 +50,7 @@ pub mod colour;
 pub mod compiled;
 pub mod conformance;
 pub mod display;
+pub mod emitted;
 pub mod harness;
 pub mod journal;
 pub mod keys;

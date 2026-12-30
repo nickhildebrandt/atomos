@@ -29,7 +29,7 @@ use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
 use atomos_desktop_testkit::wait::completed;
-use atomos_desktop_testkit::{accessibility, activation, picture};
+use atomos_desktop_testkit::{accessibility, activation, emitted, picture};
 use atomos_gettext::Message;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
@@ -1566,12 +1566,7 @@ fn sessionless() {
     drained();
     activate(&window, "page.move-to-new-window");
     assert_eq!(window.pages(), vec![alone.clone(), second.clone()]);
-    assert!(
-        window
-            .tab_view()
-            .emit_by_name::<Option<adw::TabView>>("create-window", &[])
-            .is_none()
-    );
+    assert!(emitted::object::<adw::TabView>(&window.tab_view(), "create-window").is_none());
     let path = scratch.path().join("refused.txt");
     std::fs::write(&path, "refused\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let files = gtk::gdk::FileList::from_array(&[gio::File::for_path(&path)]);

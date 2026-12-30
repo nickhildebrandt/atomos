@@ -1355,7 +1355,19 @@ fn menu_under_overview() {
     let content = window
         .content()
         .unwrap_or_else(|| panic!("the window has no content"));
+    // The tab view is the window's content, under its header, as an app's
+    // is: an overview of a view no window holds draws each page's
+    // placeholder icon at the view's size, nothing, which libadwaita asks
+    // GTK for and GTK refuses with two criticals (`size > 0`, then a
+    // snapshot of no paintable).
     let tabs = adw::TabView::new();
+    content
+        .downcast_ref::<adw::ToastOverlay>()
+        .unwrap_or_else(|| panic!("the window's content is no toast overlay"))
+        .child()
+        .and_downcast::<adw::ToolbarView>()
+        .unwrap_or_else(|| panic!("the window has no toolbar view"))
+        .set_content(Some(&tabs));
     let overview = adw::TabOverview::builder().view(&tabs).build();
     // The overview's own primary button stands before the window's in a
     // breadth-first search; its menu is another than the window's.
@@ -1382,8 +1394,10 @@ fn menu_under_overview() {
     // test that a relation is set, not to what). An overview opens on a
     // view with a page.
     tabs.append(&adw::Bin::new());
+    let _ = warnings::taken();
     overview.set_open(true);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(warnings::taken(), Vec::<String>::new());
     let buttons = overview_buttons(window.upcast_ref());
     assert!(!buttons.is_empty(), "the overview holds no primary button");
     for button in buttons {

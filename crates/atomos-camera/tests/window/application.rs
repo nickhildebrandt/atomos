@@ -15,7 +15,7 @@ use atomos_camera::messages::{self, translated};
 use atomos_camera::settings::{self, keys as setting};
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
+use atomos_desktop_testkit::{accessibility, conformance, layout, picture, warnings};
 
 use super::{
     Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
@@ -118,19 +118,21 @@ fn setting_followed() {
     fresh_settings();
 }
 
-/// A window of an application that is not registered has no session bus:
-/// it cannot ask the portal, and says so.
+/// A window whose application gives it no session bus cannot ask the
+/// portal, and says so: here a window that has left its application, as
+/// a closing one does. (The stand-in was an application never registered,
+/// which GTK and GIO refuse with a critical each: a window added before
+/// its application started, a bus asked of one not registered.)
 fn disconnected() {
     let root = scratch("disconnected-");
-    let application = adw::Application::builder()
-        .flags(gio::ApplicationFlags::NON_UNIQUE)
-        .build();
     let window = atomos_camera::window::Window::new(
-        &application,
+        &registered(),
         &fresh_settings(),
         places(root.path()),
         TESTED,
     );
+    window.set_application(None::<&gtk::Application>);
+    let _ = warnings::taken();
     window.open();
     assert_eq!(window.state(), atomos_camera_model::capture::State::Failed);
     assert_eq!(window.page(), "failed");
@@ -143,6 +145,7 @@ fn disconnected() {
     );
     window.destroy();
     drained();
+    assert_eq!(warnings::taken(), Vec::<String>::new());
 }
 
 /// The application run as the program is: one window, which a second

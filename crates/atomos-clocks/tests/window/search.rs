@@ -18,12 +18,12 @@ use atomos_clocks_model::locale::Words;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::search::{Service, Shell};
-use atomos_desktop_testkit::translations;
+use atomos_desktop_testkit::{translations, warnings};
 use atomos_shell_interface::items;
 use atomos_shell_model::provided::Meta;
 use jiff::civil::time;
 
-use crate::{clock, fresh_settings, registered, said, test, until, window_with};
+use crate::{clock, fresh_settings, part, registered, said, test, until, window_with};
 
 /// The Clocks' name on the bus.
 const NAME: &str = "de.ts13.atomos.Clocks";
@@ -171,6 +171,8 @@ fn activated() {
     });
     assert_eq!(window.panel().word(), "world");
     let added = world.clocks().len();
+    // What was said so far is the other steps'.
+    let _ = warnings::taken();
     shell
         .asked(
             NAME,
@@ -180,6 +182,11 @@ fn activated() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(world.clocks().len(), added);
+    // Its page shown again, not pushed a second time, which libadwaita
+    // refuses with a critical.
+    let navigation: adw::NavigationView = part(&window, "navigation_view");
+    assert_eq!(navigation.navigation_stack().n_items(), 2);
+    assert_eq!(warnings::taken(), Vec::<String>::new());
     window.set_page("timer");
     shell
         .asked(

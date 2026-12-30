@@ -329,7 +329,10 @@ fn output_within<T: 'static>(
 /// dispatch brings. An arrival takes every emission heard until it returns,
 /// so that the next waits for one that comes after it -- after the next
 /// act -- never for one the first wait's drain heard. The handler it
-/// connected is disconnected when it is dropped.
+/// connected is disconnected when it is dropped, where the object has not
+/// let go of it first: a disposed object -- the frame clock of a window
+/// destroyed before its wait was dropped -- has destroyed every handler
+/// of its own, and GLib refuses a disconnection of one with a critical.
 #[derive(Debug)]
 #[must_use = "an armed event is waited for by `arrived`"]
 pub struct Awaited {
@@ -337,6 +340,32 @@ pub struct Awaited {
     handler: Option<glib::SignalHandlerId>,
     heard: Rc<Cell<usize>>,
     taken: usize,
+    /// Whether the handler is still connected: cleared as GLib frees its
+    /// closure ([`Hearing`]).
+    connected: Rc<Cell<bool>>,
+}
+
+/// The handler's own part, which its closure holds: it counts the
+/// emissions heard, and says, as it is dropped, that the handler is gone
+/// -- GLib frees a closure as its handler goes, disconnected or destroyed
+/// with its object.
+#[derive(Debug)]
+struct Hearing {
+    heard: Rc<Cell<usize>>,
+    connected: Rc<Cell<bool>>,
+}
+
+impl Hearing {
+    /// Counts an emission.
+    fn heard(&self) {
+        self.heard.set(self.heard.get() + 1);
+    }
+}
+
+impl Drop for Hearing {
+    fn drop(&mut self) {
+        self.connected.set(false);
+    }
 }
 
 impl Awaited {
@@ -344,18 +373,21 @@ impl Awaited {
     /// (`notify::title`).
     pub(crate) fn armed(object: &glib::Object, signal: &str) -> Self {
         let heard = Rc::new(Cell::new(0_usize));
-        let handler = object.connect_local(signal, false, {
-            let heard = Rc::clone(&heard);
-            move |_| {
-                heard.set(heard.get() + 1);
-                None
-            }
+        let connected = Rc::new(Cell::new(true));
+        let hearing = Hearing {
+            heard: Rc::clone(&heard),
+            connected: Rc::clone(&connected),
+        };
+        let handler = object.connect_local(signal, false, move |_| {
+            hearing.heard();
+            None
         });
         Self {
             object: object.clone(),
             handler: Some(handler),
             heard,
             taken: 0,
+            connected,
         }
     }
 
@@ -406,10 +438,11 @@ impl Awaited {
 
 impl Drop for Awaited {
     fn drop(&mut self) {
-        self.handler
-            .take()
-            .into_iter()
-            .for_each(|handler| self.object.disconnect(handler));
+        if let Some(handler) = self.handler.take()
+            && self.connected.get()
+        {
+            self.object.disconnect(handler);
+        }
     }
 }
 

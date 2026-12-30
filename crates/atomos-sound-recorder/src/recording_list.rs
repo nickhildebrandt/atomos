@@ -1146,8 +1146,16 @@ mod tests {
         let context = glib::MainContext::default();
         context.block_on(async {
             list.changed(&file("Gone.opus"), gio::FileMonitorEvent::MovedOut);
+            // Every attribute a listing asks for (ATTRIBUTES), as GIO's
+            // enumerator gives them: the getter of a standard attribute
+            // never set is refused with GIO's critical.
             let info = gio::FileInfo::new();
+            info.set_name("Kept.opus");
+            info.set_file_type(gio::FileType::Regular);
+            info.set_size(0);
+            info.set_content_type("audio/x-opus+ogg");
             info.set_attribute_uint64("time::modified", 1);
+            info.set_attribute_uint32("time::modified-usec", 0);
             list.add(&super::recording(&directory.join("Kept.opus"), &info));
             list.listed(&gio::File::for_path(&directory))
                 .await
