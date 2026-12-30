@@ -5,16 +5,19 @@
 //! is ready ([decision 0040](../../../docs/decisions/0040-openssl-everywhere.md)).
 //!
 //! Two kinds, as OpenSSL keeps two generators apart (the standard's section
-//! 3.7): [`private`] for what is secret -- a key, a passphrase, a preshared
+//! 3.7): [`private`] for what is secret -- a passphrase, a preshared
 //! secret -- and [`public`] for what is seen -- a salt, a nonce, an
 //! identifier -- so that what an attacker sees of the one tells nothing of
-//! the other.
+//! the other. A symmetric key is drawn from the private one by its kind
+//! alone ([`key`]), as the register of keys says ([`crate::policy::keys`]).
 //!
 //! Beside them, and kept apart from them by its type, [`Seeded`]: numbers
 //! that repeat from their seed, for what must be the same on every run or
 //! need only be spread -- a simulation's course, a test's world, a
 //! candidate address seeded by a card. It is no randomness at all, and it
 //! fills no bytes, so it can stand in for neither kind.
+
+use crate::policy::keys::{Algorithm, KeyKind};
 
 /// The machine produced no randomness.
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +36,77 @@ pub struct Unavailable {
 /// [`Unavailable`], where the machine produced none.
 pub fn private(bytes: &mut [u8]) -> Result<(), Unavailable> {
     atomos_openssl::rand::rand_priv_bytes(bytes).map_err(|why| Unavailable { why: why.into() })
+}
+
+/// A key not made: its kind's keys are of another algorithm, or the
+/// machine produced no randomness.
+#[derive(Debug, thiserror::Error)]
+pub enum Unmade {
+    /// The register makes the kind's keys of another algorithm than the
+    /// generator asked makes.
+    #[error("{kind} is not made as {asked}")]
+    Kind {
+        /// The kind.
+        kind: KeyKind,
+        /// What the generator makes, as a person reads it.
+        asked: &'static str,
+    },
+    /// The register derives the kind's keys from another's, or a program
+    /// that holds them makes them ([`KeyKind::is_made`]).
+    #[error(
+        "{kind} is not made by atomos's generators: the register says it is {}",
+        .kind.row().origin
+    )]
+    Origin {
+        /// The kind.
+        kind: KeyKind,
+    },
+    /// The machine produced no randomness.
+    #[error(transparent)]
+    Unavailable(#[from] Unavailable),
+}
+
+/// A symmetric key nobody has seen, of the kind of the register `kind` is
+/// ([`crate::policy::keys`]): [`atomos_secret::KEY`] bytes of [`private`]
+/// randomness, drawn into the box that holds it. The one way to a new
+/// symmetric key, so that no key is made that the register does not name;
+/// [`private`] is for a secret that is no key of the register -- a
+/// salt's secret, a check value.
+///
+/// # Errors
+///
+/// [`Unmade::Origin`] for a kind whose keys are derived or a program's,
+/// [`Unmade::Kind`] for a kind whose keys are no symmetric keys of that
+/// length, [`Unmade::Unavailable`] where the machine produced no
+/// randomness.
+pub fn key(kind: KeyKind) -> Result<atomos_secret::Key, Unmade> {
+    drawn(
+        kind,
+        Algorithm::Symmetric(atomos_secret::KEY),
+        "a symmetric key",
+    )
+}
+
+/// [`atomos_secret::KEY`] bytes of [`private`] randomness for a key of
+/// `kind`, where its algorithm is `algorithm`, which a generator that
+/// makes `asked` takes.
+pub(crate) fn drawn(
+    kind: KeyKind,
+    algorithm: Algorithm,
+    asked: &'static str,
+) -> Result<atomos_secret::Key, Unmade> {
+    if !kind.is_made() {
+        return Err(Unmade::Origin { kind });
+    }
+    if kind.algorithm() != Some(algorithm) {
+        return Err(Unmade::Kind { kind, asked });
+    }
+    let mut drawn = Ok(());
+    let key = atomos_secret::SecretBox::init_with_mut(|key: &mut [u8; atomos_secret::KEY]| {
+        drawn = private(key);
+    });
+    drawn?;
+    Ok(key)
 }
 
 /// `bytes` filled with randomness for what is seen: a salt, a nonce, an

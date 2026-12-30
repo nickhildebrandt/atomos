@@ -1,0 +1,613 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! [`WEAKENING`], C-CRYPTO-3: a crate's weakening feature is turned on only
+//! by its sanctioned builder -- a dev-dependency, or the fuzz targets'
+//! workspace (CONTRIBUTING §4, "The one cryptography crate", and §7, "A
+//! reader behind an outer layer is fuzzed past it"; roadmap M4.62).
+//!
+//! A weakening feature hands out what its crate exists to keep: a keyed
+//! computation a fuzz target applies to pass a layer under a key -- a MAC,
+//! a binder, a signature -- or a test's key of an algorithm it names, of no
+//! row of the register of keys. Which builder may turn each on is one list
+//! in code, [`SANCTIONED`]:
+//!
+//! - **The fuzz targets' workspace** turns on every feature a crate's own
+//!   manifest names `fuzzing-only`, `atomos-cryptography`'s `harness` the
+//!   first:
+//!
+//!   ```toml
+//!   [package.metadata.atomos]
+//!   fuzzing-only = ["harness"]
+//!   ```
+//!
+//!   No build root of the main workspace may.
+//! - **A dev-dependency** turns on every feature a crate's own manifest
+//!   names `testing-only` -- a seam a crate opens for tests alone, the
+//!   replacement's crashes, `atomos-syscall-process`'s `fault-injection`
+//!   (CONTRIBUTING.md §5d rule 52) -- and `atomos-cryptography`'s `probe`,
+//!   which compiles `KeyKind::probe`: the root of the workspace with its
+//!   tests' dependencies alone may, where the tests that use them are
+//!   built, no root a program is built in.
+//!
+//! What is judged is what cargo unifies, never a manifest's text: the file
+//! of what cargo resolves for each build root of the main workspace -- the
+//! workspace, the workspace with its tests' dependencies, and each program
+//! whose build works out a cache epoch
+//! (`crates/atomos-epoch/data/resolved-features.tsv`, which the `deps`
+//! stage's job of the derived files holds byte for byte to cargo's own
+//! resolution, decision 0159). So a crate that turns a feature on -- by its
+//! dependency's features, the workspace's entry, a feature of its own, a
+//! build script's dependency, or the policy's `default` -- is found however
+//! it does. The fuzz targets' workspace is no root of the file. What the
+//! rule cannot see, said: a feature turned on under a target's table for a
+//! platform other than the one cargo resolves for -- the build's own,
+//! x86_64 Linux, the one platform atomos compiles for -- which no build
+//! of atomos's compiles either.
+//!
+//! A missing feature is refused where its crate's own marker tells it: a
+//! name `fuzzing-only` or `testing-only` holds that is no feature of the
+//! crate's is a fence of nothing, and a marker of another form is a finding. Where the list names
+//! a crate's feature and the crate is there without it, the rule says it
+//! cannot tell: the feature taken out, or renamed past the list. Where a
+//! weakening feature is known and the file is not there or not in its form,
+//! the rule fails closed. A workspace without one has nothing to fence. An
+//! absence that is the security property itself (class S, decision 0279),
+//! as C-CRYPTO-2's.
+
+use std::collections::BTreeMap;
+
+use atomos_cargo::resolved::{self, NONE, WITH_TESTS};
+use atomos_cargo_workspace::manifest::{FUZZING_ONLY, TESTING_ONLY};
+
+use crate::manifests;
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+
+/// The rule's id.
+const ID: &str = "C-CRYPTO-3";
+
+/// The builder a weakening feature is sanctioned to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Builder {
+    /// The fuzz targets' workspace, which is no root of the resolution:
+    /// no build root of the main workspace may turn the feature on.
+    Fuzzing,
+    /// A dev-dependency: the root of the workspace with its tests'
+    /// dependencies alone may.
+    Testing,
+}
+
+impl Builder {
+    /// Whether the build root `root` may turn the feature on.
+    fn admits(self, root: &str) -> bool {
+        match self {
+            Self::Fuzzing => false,
+            Self::Testing => root == WITH_TESTS,
+        }
+    }
+
+    /// The builder, as a finding names it.
+    fn said(self) -> &'static str {
+        match self {
+            Self::Fuzzing => "the fuzz targets' workspace",
+            Self::Testing => "a dev-dependency",
+        }
+    }
+}
+
+/// Where the weakening features of a row of [`SANCTIONED`] are named.
+#[derive(Debug, Clone, Copy)]
+enum Named {
+    /// By each crate's own manifest, under this key of
+    /// `[package.metadata.atomos]`.
+    Marker(&'static str),
+    /// By the list itself: a package and its feature.
+    Listed {
+        /// The package.
+        package: &'static str,
+        /// Its feature.
+        feature: &'static str,
+    },
+}
+
+/// A row of [`SANCTIONED`]: the features, their builder, and what they
+/// hand out.
+struct Sanctioned {
+    /// Where its features are named.
+    named: Named,
+    /// Who may turn them on.
+    builder: Builder,
+    /// What they hand out, as a finding says it.
+    opens: &'static str,
+}
+
+/// Which builder may turn each weakening feature on.
+static SANCTIONED: [Sanctioned; 3] = [
+    Sanctioned {
+        named: Named::Marker(FUZZING_ONLY),
+        builder: Builder::Fuzzing,
+        opens: "it opens a keyed layer for the fuzz targets",
+    },
+    Sanctioned {
+        named: Named::Marker(TESTING_ONLY),
+        builder: Builder::Testing,
+        opens: "it opens a seam for the tests, which no program may hold",
+    },
+    Sanctioned {
+        named: Named::Listed {
+            package: "atomos-cryptography",
+            feature: "probe",
+        },
+        builder: Builder::Testing,
+        opens: "a test's key of no row of the register of keys (roadmap M4.62)",
+    },
+];
+
+/// A weakening feature found in the tree: who names it, and its row.
+struct Weakening {
+    /// Who names it a weakening feature, as a finding says it.
+    source: String,
+    /// Its row of [`SANCTIONED`].
+    row: &'static Sanctioned,
+}
+
+/// A finding of the rule at line `line` of `path`.
+fn finding(path: &str, line: usize, message: String) -> Finding {
+    Finding {
+        path: path.to_owned(),
+        line,
+        column: 0,
+        rule: ID,
+        message,
+    }
+}
+
+/// Every weakening feature of the tree, by its package's name and the
+/// feature's; what cannot be read, refused or told is pushed to `found`.
+fn weakenings(tree: &Tree, found: &mut Vec<Finding>) -> BTreeMap<(String, String), Weakening> {
+    let mut known = BTreeMap::new();
+    for path in manifests::crate_manifests(tree) {
+        let table = match manifests::toml_of(tree, path, ID) {
+            Ok(table) => table,
+            Err(unread) => {
+                found.push(unread);
+                continue;
+            }
+        };
+        let name = manifests::package_name(&table).unwrap_or(path).to_owned();
+        let own = table.get("features").and_then(toml::Value::as_table);
+        let has = |feature: &str| own.is_some_and(|own| own.contains_key(feature));
+        for row in &SANCTIONED {
+            match row.named {
+                Named::Marker(key) => {
+                    let Some(listed) = table
+                        .get("package")
+                        .and_then(|package| package.get("metadata"))
+                        .and_then(|metadata| metadata.get("atomos"))
+                        .and_then(|facts| facts.get(key))
+                    else {
+                        continue;
+                    };
+                    let Some(features) = listed.as_array().and_then(|listed| {
+                        listed
+                            .iter()
+                            .map(toml::Value::as_str)
+                            .collect::<Option<Vec<&str>>>()
+                    }) else {
+                        found.push(finding(
+                            path,
+                            0,
+                            format!("{name}'s `{key}` is no list of the names of its features"),
+                        ));
+                        continue;
+                    };
+                    for feature in features {
+                        if !has(feature) {
+                            found.push(finding(
+                                path,
+                                0,
+                                format!(
+                                    "{name}'s `{key}` names `{feature}`, no feature of its \
+                                     [features]: a fence of nothing"
+                                ),
+                            ));
+                        }
+                        known.insert(
+                            (name.clone(), feature.to_owned()),
+                            Weakening {
+                                source: format!("`{key}` in {path}"),
+                                row,
+                            },
+                        );
+                    }
+                }
+                Named::Listed { package, feature } => {
+                    if name != package {
+                        continue;
+                    }
+                    if !has(feature) {
+                        found.push(finding(
+                            path,
+                            0,
+                            format!(
+                                "{name} has no feature `{feature}`, which C-CRYPTO-3's list \
+                                 sanctions to {} alone, and no marker of its own says what \
+                                 became of it: the rule cannot tell whether it was taken out \
+                                 or renamed past the list; change the list with the crate",
+                                row.builder.said()
+                            ),
+                        ));
+                        continue;
+                    }
+                    known.insert(
+                        (name.clone(), feature.to_owned()),
+                        Weakening {
+                            source: "C-CRYPTO-3's list".to_owned(),
+                            row,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    known
+}
+
+/// C-CRYPTO-3: every build root of the main workspace turns on a
+/// weakening feature only where its builder is sanctioned.
+fn held(tree: &Tree) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let known = weakenings(tree, &mut found);
+    if known.is_empty() {
+        // A workspace without a weakening feature has nothing to fence.
+        return found;
+    }
+    let Some(bytes) = tree.file(resolved::PATH) else {
+        found.push(finding(
+            resolved::PATH,
+            0,
+            format!(
+                "{} is not there, so what the build roots turn on in the crates of weakening \
+                 features cannot be read; `{}` writes it",
+                resolved::PATH,
+                resolved::REGENERATE
+            ),
+        ));
+        return found;
+    };
+    let Some(text) = std::str::from_utf8(bytes).ok() else {
+        found.push(finding(
+            resolved::PATH,
+            0,
+            format!("{} is no UTF-8", resolved::PATH),
+        ));
+        return found;
+    };
+    let read = match resolved::read(text) {
+        Ok(read) => read,
+        Err(refused) => {
+            found.push(finding(
+                resolved::PATH,
+                refused.line,
+                format!(
+                    "{} is not in its form: line {} is {}",
+                    resolved::PATH,
+                    refused.line,
+                    refused.form
+                ),
+            ));
+            return found;
+        }
+    };
+    for (root, rows) in &read.roots {
+        for (package, features) in rows {
+            if features == NONE {
+                continue;
+            }
+            let name = package
+                .split_once(' ')
+                .map_or(package.as_str(), |(name, _)| name);
+            let line = || {
+                let row = format!("{root}\t{package}\t{features}");
+                text.lines()
+                    .position(|line| line == row)
+                    .map_or(0, |at| at + 1)
+            };
+            for on in features.split(',') {
+                let Some(weakening) = known.get(&(name.to_owned(), on.to_owned())) else {
+                    continue;
+                };
+                let row = weakening.row;
+                if row.builder.admits(root) {
+                    continue;
+                }
+                found.push(finding(
+                    resolved::PATH,
+                    line(),
+                    format!(
+                        "the build root {root} turns on {name}'s feature `{on}`, sanctioned to \
+                         {} alone by {}: {}",
+                        row.builder.said(),
+                        weakening.source,
+                        row.opens
+                    ),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// The policy, naming its feature `harness` only the fuzz targets may turn
+/// on, beside its probe a dev-dependency alone may.
+const THE_POLICY: (&str, &str) = (
+    "crates/atomos-cryptography/Cargo.toml",
+    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harness\"]\n\n[features]\naudit = []\nharness = []\nprobe = []\n",
+);
+
+/// The replacement's crates, naming its feature `fault-injection` only the
+/// tests may turn on.
+const THE_SEAM: (&str, &str) = (
+    "crates/atomos-syscall-process/Cargo.toml",
+    "[package]\nname = \"atomos-syscall-process\"\n\n[package.metadata.atomos]\ntesting-only = [\"fault-injection\"]\n\n[features]\nfault-injection = []\n",
+);
+
+/// The rule.
+pub(crate) const WEAKENING: Rule = Rule {
+    id: ID,
+    paragraph: ID,
+    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    // The absence is the security property itself: a build of a product
+    // that holds what the crate exists to keep, or makes a key the
+    // register does not hold (decision 0279, class S).
+    class: Class::Security,
+    set: Set::Deps,
+    // What every root turns on, read from the resolution and every
+    // member's manifest.
+    reach: Reach::Tree,
+    places: &["crates/"],
+    reads: Reads::Text,
+    check: held,
+    breakers: &[
+        Case {
+            name: "a build root that turns the fuzz targets' feature on",
+            files: &[
+                THE_POLICY,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\taudit,harness\nworkspace\tatomos-vault 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a test's build that turns it on alone",
+            files: &[
+                THE_POLICY,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\taudit\nworkspace-tests\tatomos-cryptography 0.1.0\tharness\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the workspace's build that turns the probe on",
+            files: &[
+                THE_POLICY,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\taudit,probe\nworkspace-tests\tatomos-cryptography 0.1.0\taudit,probe\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program's build that turns the probe on",
+            files: &[
+                THE_POLICY,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\taudit\natomos-cli\tatomos-cryptography 0.1.0\tprobe\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the listed feature gone from its crate",
+            files: &[
+                (
+                    "crates/atomos-cryptography/Cargo.toml",
+                    "[package]\nname = \"atomos-cryptography\"\n\n[features]\nprobing = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fence named but the resolution not there",
+            files: &[THE_POLICY],
+            links: &[],
+        },
+        Case {
+            name: "a fence of no feature of the crate's",
+            files: &[
+                (
+                    "crates/atomos-cryptography/Cargo.toml",
+                    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harnes\"]\n\n[features]\nharness = []\nprobe = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fence that is no list",
+            files: &[
+                (
+                    "crates/atomos-cryptography/Cargo.toml",
+                    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = \"harness\"\n\n[features]\nharness = []\nprobe = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a build root but the tests' that turns a testing-only feature on",
+            files: &[
+                THE_SEAM,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-syscall-process 0.1.0\tfault-injection\nworkspace-tests\tatomos-syscall-process 0.1.0\tfault-injection\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a testing-only fence that is no list",
+            files: &[
+                (
+                    "crates/atomos-syscall-process/Cargo.toml",
+                    "[package]\nname = \"atomos-syscall-process\"\n\n[package.metadata.atomos]\ntesting-only = \"fault-injection\"\n\n[features]\nfault-injection = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-syscall-process 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a resolution not in its form",
+            files: &[
+                THE_POLICY,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "workspace\tatomos-cryptography 0.1.0\taudit\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "every root leaves the fuzz targets' feature off, the tests' root alone turns the probe on",
+            files: &[
+                THE_POLICY,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\taudit\nworkspace\tatomos-harnessed 0.1.0\tharness,probe\nworkspace-tests\tatomos-cryptography 0.1.0\taudit,probe\natomos-cli\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the tests' build alone turns a testing-only feature on",
+            files: &[
+                THE_SEAM,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-syscall-process 0.1.0\t-\nworkspace-tests\tatomos-syscall-process 0.1.0\tfault-injection\natomos-cli\tatomos-syscall-process 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a workspace without a weakening feature, without the resolution",
+            files: &[(
+                "crates/atomos-vault/Cargo.toml",
+                "[package]\nname = \"atomos-vault\"\n\n[features]\nharness = []\nprobe = []\n",
+            )],
+            links: &[],
+        },
+    ],
+};
+
+#[cfg(test)]
+mod tests {
+    use atomos_cargo::resolved;
+    use atomos_testkit::workspace::crate_directories;
+
+    use crate::Tree;
+
+    /// Verifies: C-CRYPTO-3 never passes emptily on atomos's own workspace.
+    /// Technique: a test of the repository itself. Oracle: the brief of
+    /// fuzzbehindlayers' fix, 2026-12-27, and roadmap M4.62 --
+    /// `atomos-cryptography` fences `harness` and holds `probe`, no build
+    /// root of the workspace turns the first on, and the tests' root alone
+    /// the second; the review of replacementonce, finding 5 --
+    /// `atomos-syscall-process` fences `fault-injection`, which only the
+    /// tests' build turns on; and the ruling of fuzzsecretfork's fix,
+    /// 2026-12-29 -- `atomos-ntp`'s fixed key set and cookie nonce, behind
+    /// its `harness`, reachable from no build of the workspace.
+    #[test]
+    fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
+        // The resolution, named beneath the repository as it is read.
+        let mut tree = Tree::new();
+        tree.insert(
+            resolved::PATH.to_owned(),
+            std::fs::read(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-epoch/data/resolved-features.tsv"
+            ))
+            .expect("the resolution"),
+        );
+        let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates"));
+        for directory in crate_directories(crates).expect("the crates listed") {
+            let within = directory.strip_prefix(crates).expect("under the crates");
+            tree.insert(
+                format!("crates/{}/Cargo.toml", within.to_string_lossy()),
+                std::fs::read(directory.join("Cargo.toml")).expect("a manifest"),
+            );
+        }
+        let mut found = Vec::new();
+        let known = super::weakenings(&tree, &mut found);
+        assert!(found.is_empty(), "{found:?}");
+        let builders: Vec<(&str, &str, super::Builder)> = known
+            .iter()
+            .filter(|((name, _), _)| {
+                ["atomos-cryptography", "atomos-ntp", "atomos-syscall-process"].contains(&name.as_str())
+            })
+            .map(|((name, feature), weakening)| {
+                (name.as_str(), feature.as_str(), weakening.row.builder)
+            })
+            .collect();
+        assert_eq!(
+            builders,
+            [
+                ("atomos-cryptography", "harness", super::Builder::Fuzzing),
+                ("atomos-cryptography", "probe", super::Builder::Testing),
+                ("atomos-ntp", "harness", super::Builder::Fuzzing),
+                ("atomos-syscall-process", "fault-injection", super::Builder::Testing),
+            ]
+        );
+        let judged = super::held(&tree);
+        assert!(judged.is_empty(), "{judged:?}");
+    }
+
+    /// Verifies: C-CRYPTO-3 fails closed on what it cannot read. Technique:
+    /// fault injection, one file a case: a manifest that is no TOML, and a
+    /// resolution that is no UTF-8 beside a crate that fences a feature.
+    /// Oracle: the rule's definition (fail closed).
+    #[test]
+    fn a_manifest_or_a_resolution_the_rule_cannot_read_is_a_finding() {
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-vault/Cargo.toml", "[package\nname =");
+        let found = super::held(&tree);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].path, "crates/atomos-vault/Cargo.toml");
+        let mut tree = Tree::new();
+        tree.insert(super::THE_POLICY.0, super::THE_POLICY.1);
+        tree.insert(resolved::PATH, b"inputs\t\xff\n".to_vec());
+        let found = super::held(&tree);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].message.ends_with("is no UTF-8"), "{found:?}");
+    }
+}
