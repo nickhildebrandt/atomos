@@ -1,3 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+Why an app could not be started	The app is no longer installed	new in the port: why the overview says an app could not be launched, its desktop entry is gone (roadmap M22.763), where gnome-shell says the error's own message
+Why an app could not be started	The app cannot be started by the desktop	new in the port: why the overview says an app could not be launched, its desktop entry is not D-Bus activatable (roadmap M22.763), where gnome-shell says the error's own message
+Why an app could not be started	The session's services cannot be reached	new in the port: why the overview says an app could not be launched, the session bus was not reached (roadmap M22.763), where gnome-shell says the error's own message
+Why an app could not be started	The app did not start	new in the port: why the overview says an app could not be launched, the app was asked and did not come up (roadmap M22.763), where gnome-shell says the error's own message

@@ -19,6 +19,43 @@ pub const WORKSPACE: Message = Message::new("Workspace %d");
 /// message, translated in its catalogue.
 pub const LAUNCH_FAILED: Message = Message::new("Failed to launch “%s”");
 
+/// Why an app could not be launched, said under [`LAUNCH_FAILED`]: its
+/// desktop entry is gone -- new in the port, as each of the four, where
+/// gnome-shell says the error's own message (`shell_global_notify_error`).
+pub const LAUNCH_NO_ENTRY: Message = Message::in_context(
+    "Why an app could not be started",
+    "The app is no longer installed",
+);
+
+/// Why: its entry is not one the desktop starts (not D-Bus activatable).
+pub const LAUNCH_NOT_ACTIVATABLE: Message = Message::in_context(
+    "Why an app could not be started",
+    "The app cannot be started by the desktop",
+);
+
+/// Why: the session's bus, which apps are started over, was not reached.
+pub const LAUNCH_NO_BUS: Message = Message::in_context(
+    "Why an app could not be started",
+    "The session's services cannot be reached",
+);
+
+/// Why: the app was asked, and did not come up or refused.
+pub const LAUNCH_NOT_STARTED: Message =
+    Message::in_context("Why an app could not be started", "The app did not start");
+
+/// Why a launch failed with `error`, said to the person: one sentence for
+/// each kind of failure; the details -- the app's name on the bus, the
+/// bus's own reason -- are the journal's.
+#[must_use]
+pub const fn launch_failure(error: &crate::launch::Error) -> Message {
+    match error {
+        crate::launch::Error::Entry { .. } => LAUNCH_NO_ENTRY,
+        crate::launch::Error::Activatable { .. } => LAUNCH_NOT_ACTIVATABLE,
+        crate::launch::Error::Bus => LAUNCH_NO_BUS,
+        crate::launch::Error::Activate { .. } => LAUNCH_NOT_STARTED,
+    }
+}
+
 /// The battery's charge in percent, as the quick settings' battery and the
 /// system area show it: new in the port, where gnome-shell formats it by
 /// the locale's own number format (`Intl.NumberFormat`, `PowerToggle`).
@@ -74,9 +111,13 @@ pub const fn hindrance(hindrance: Hindrance) -> Message {
 
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 10] = [
+pub const ALL: [Message; 14] = [
     WORKSPACE,
     LAUNCH_FAILED,
+    LAUNCH_NO_ENTRY,
+    LAUNCH_NOT_ACTIVATABLE,
+    LAUNCH_NO_BUS,
+    LAUNCH_NOT_STARTED,
     BATTERY_PERCENTAGE,
     SYSTEM,
     NOT_RESPONDING,
@@ -125,7 +166,10 @@ mod tests {
     use atomos_gettext::Message;
     use atomos_shell_model::quick_settings::Hindrance;
 
-    use super::{ALL, REFUSED, UNANSWERED, hindrance, note};
+    use super::{
+        ALL, LAUNCH_NO_BUS, LAUNCH_NO_ENTRY, LAUNCH_NOT_ACTIVATABLE, LAUNCH_NOT_STARTED, REFUSED,
+        UNANSWERED, hindrance, launch_failure, note,
+    };
 
     #[test]
     fn every_message_with_a_placeholder_tells_translators_what_it_stands_for() {
@@ -156,5 +200,39 @@ mod tests {
         assert_eq!(hindrance(Hindrance::Unanswered), UNANSWERED);
         assert_eq!(hindrance(Hindrance::Unreached), UNANSWERED);
         assert!(ALL.contains(&REFUSED) && ALL.contains(&UNANSWERED));
+    }
+
+    /// Verifies: M22.763. Technique: partition. Oracle: specification.
+    ///
+    /// Each kind of launch failure is said under the overview's "Failed to
+    /// launch" in its own sentence, each a message of the template.
+    #[test]
+    fn each_kind_of_launch_failure_is_said_in_its_own_words() {
+        use crate::launch::Error;
+
+        let said = [
+            Error::Entry {
+                id: "a.desktop".to_owned(),
+            },
+            Error::Activatable {
+                id: "a.desktop".to_owned(),
+            },
+            Error::Bus,
+            Error::Activate {
+                name: "a".to_owned(),
+                source: glib::Error::new(gio::IOErrorEnum::Failed, "refused"),
+            },
+        ]
+        .map(|error| launch_failure(&error));
+        assert_eq!(
+            said,
+            [
+                LAUNCH_NO_ENTRY,
+                LAUNCH_NOT_ACTIVATABLE,
+                LAUNCH_NO_BUS,
+                LAUNCH_NOT_STARTED
+            ]
+        );
+        assert!(said.iter().all(|message| ALL.contains(message)));
     }
 }
