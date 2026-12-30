@@ -102,6 +102,13 @@ struct Pair {
     progress: [f64; 2],
     /// The predicted presentation of each frame each head drew.
     times: [Vec<i64>; 2],
+    /// The monitor whose colours the second monitor's next frame maps
+    /// anew, as a mode set that refuses a CRTC's colour pipeline does.
+    recolour_at_right: Option<usize>,
+    /// The heads mapped anew, until the session asks.
+    recoloured: Vec<usize>,
+    /// Every frame asked of the screen, by its head, in order.
+    asked: Vec<usize>,
 }
 
 /// The monitors as they are plugged: whether the second is, each one's
@@ -163,6 +170,9 @@ impl Pair {
             areas: Vec::new(),
             progress: [0.0; 2],
             times: [Vec::new(), Vec::new()],
+            recolour_at_right: None,
+            recoloured: Vec::new(),
+            asked: Vec::new(),
         }
     }
 }
@@ -213,6 +223,12 @@ impl Screen for Pair {
             if head == 1 {
                 return Ok(Rendered::Shown(self.inner.now_us()?));
             }
+        }
+        self.asked.push(head);
+        if head == 1
+            && let Some(mapped) = self.recolour_at_right.take()
+        {
+            self.recoloured.push(mapped);
         }
         self.drawn[head] += 1;
         self.areas.push(view.area());
@@ -288,6 +304,10 @@ impl Screen for Pair {
             self.crowded = Crowded::No;
         }
         gave_up
+    }
+
+    fn take_recoloured(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.recoloured)
     }
 }
 
@@ -1861,4 +1881,50 @@ fn a_kiosk_s_program_configured_before_the_primary_changed_fills_it_as_it_shows(
         world.session.desktop().windows()[0].location,
         Some(Point::new(0, 0))
     );
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: state-transition. Oracle: specification.
+/// A monitor whose colours the screen maps anew at a frame of another
+/// monitor -- a mode set that refused its CRTC's colour pipeline -- is drawn
+/// again though nothing on it changed: a change on the first monitor asks a
+/// frame of each, the first drawn before the second, whose frame maps the
+/// first's colours anew; the session asks the first for another.
+#[test]
+fn a_monitor_mapped_anew_at_another_s_frame_is_drawn_again() {
+    let mut world = pair();
+    let window = world.shown(40, 30, 0xff00_ff00);
+    for _ in 0..20 {
+        world.pump();
+        world.rest();
+    }
+    world.session.screen().asked.clear();
+    world.session.screen().recolour_at_right = Some(0);
+    let buffer = world.buffer(40, 30, 0xff00_00ff);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 40, 30);
+    window.surface.commit();
+    for _ in 0..200 {
+        world.pump();
+        let asked = &world.session.screen().asked;
+        if let Some(at) = asked.iter().position(|&head| head == 1)
+            && asked[at..].contains(&0)
+        {
+            break;
+        }
+        world.rest();
+    }
+    let asked = world.session.screen().asked.clone();
+    let at = asked
+        .iter()
+        .position(|&head| head == 1)
+        .unwrap_or_else(|| panic!("the second monitor drawn: {asked:?}"));
+    assert!(
+        asked[..at].contains(&0),
+        "the first monitor drawn before the second: {asked:?}"
+    );
+    assert!(
+        asked[at..].contains(&0),
+        "the first monitor, mapped anew, drawn again: {asked:?}"
+    );
+    assert_eq!(world.session.screen().recoloured, Vec::<usize>::new());
 }

@@ -616,6 +616,18 @@ pub fn create_mode_blob(card: impl AsFd, mode: &Mode) -> Result<BlobId, Errno> {
     created(|request| raw::drm::create_mode_blob(card, &mode.0, request))
 }
 
+/// `DRM_IOCTL_MODE_CREATEPROPBLOB` of `data`: the blob a property that
+/// takes one -- a CRTC's `CTM`, `DEGAMMA_LUT` or `GAMMA_LUT` -- is set to,
+/// until it is destroyed ([`destroy_blob`]) or the device is closed.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn create_blob(card: impl AsFd, data: &[u8]) -> Result<BlobId, Errno> {
+    let card = card.as_fd();
+    created(|request| raw::drm::create_blob(card, data, request))
+}
+
 /// The blob `make` made: the ID the kernel wrote into its request.
 fn created(
     make: impl FnOnce(&mut raw::drm::CreateBlob) -> Result<(), Errno>,

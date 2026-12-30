@@ -39,12 +39,22 @@
 //! assert_eq!(bt709.ycbcr([1.0, 0.0, 0.0]), [63, 102, 240]);
 //! # Ok::<(), atomos_colour::Unconverted>(())
 //! ```
+//!
+//! Beside the engine, by the standards' arithmetic alone: a display's
+//! [`gamut`] and the linear-light matrix from one gamut onto another, what
+//! the compositor maps every sRGB surface onto a panel's own primaries by
+//! (decision 0430), and HDR content's one mapping to an ordinary display
+//! ([`tone`]: PQ, HLG and BT.2446-1's method C), the reference the programs on
+//! the card are held to.
 
 #![forbid(unsafe_code)]
 
 mod code_points;
 mod planes;
 mod ycbcr;
+
+pub mod gamut;
+pub mod tone;
 
 use std::fmt;
 use std::sync::Arc;
