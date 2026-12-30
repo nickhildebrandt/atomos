@@ -67,7 +67,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         });
 
         // A written id is a fact: the number the account's files on a pool
-        // or a mounted home carry (Q-125), so the account has it, as the
+        // or a mount carry (Q-125), so the account has it, as the
         // kernel says it -- not another one an account the image had moved
         // it to. Broken by the account's line given another.
         if let Some(uid) = &user.uid {

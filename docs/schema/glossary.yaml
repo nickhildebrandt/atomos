@@ -1910,7 +1910,7 @@ keys:
     not: [allowed_ips, route_all]
 
   - word: uid
-    sense: The id an account has, POSIX's user ID -- the number the files it owns on a pool or a mounted home keep -- which may be written on any account and is needed where the one its name leads to would be another account's.
+    sense: The id an account has, POSIX's user ID -- the number the files it owns on a pool or a mount keep -- which may be written on any account and is needed where the one its name leads to would be another account's.
     form: singular
     shape: value
     source: standard
