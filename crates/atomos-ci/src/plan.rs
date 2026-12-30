@@ -79,6 +79,16 @@ pub const CLIPPY_PRODUCT: &str = "target/clippy-product";
 /// the fuzz workspace without that flag.
 pub const CLIPPY_FUZZ: &str = "target/clippy-fuzz";
 
+/// clippy's pass over the compositor's protocol code ([`WAYLAND_PANICS`]),
+/// with its own lints (`-D clippy::indexing_slicing -D clippy::panic`): a
+/// job's own [`Need::build`], not one of [`Need::own`], as clippy's
+/// arguments are part of cargo's fingerprint of every crate it checks
+/// (`CLIPPY_ARGS`), which in [`TARGET`] made the workspace's pass check 302
+/// crates again after it in every warm stage 2, 472 processor seconds with
+/// nothing changed (buildspeed-r3, 2026-12-29). The driver hands it to the
+/// job as `CARGO_TARGET_DIR`.
+pub const CLIPPY_PANICS: &str = "target/clippy-panics";
+
 /// Where the coverage stage builds, from the repository's root, whatever
 /// `CARGO_TARGET_DIR` says: the directory `ci/legacy.sh`'s
 /// `coverage_build_directory` names below it, long on purpose (§5d rule
@@ -283,7 +293,9 @@ pub struct Need {
     /// no other job does -- each a configuration of its own, which no other
     /// job waits for -- named so that the plan says every directory a stage
     /// builds in: clippy's lints over the product's code and over the fuzz
-    /// workspace ([`CLIPPY_PRODUCT`], [`CLIPPY_FUZZ`]).
+    /// workspace ([`CLIPPY_PRODUCT`], [`CLIPPY_FUZZ`]), passes of the
+    /// script's job; a job of its own has its directory as its
+    /// [`Need::build`] ([`CLIPPY_PANICS`]).
     pub own: &'static [&'static str],
 }
 
@@ -766,6 +778,23 @@ pub const PASSWORD_LISTS: Need = Need {
     own: &[],
 };
 
+/// What clippy's pass over the compositor's protocol code
+/// ([`WAYLAND_PANICS`]) needs: one core, its own build directory
+/// ([`CLIPPY_PANICS`]), and a gibibyte -- the most its group held in two
+/// checks in a new directory was 0.75 GiB with the page cache its build
+/// wrote, its largest process 431 MiB, and 68 MiB checked again with
+/// nothing changed (atomos-build21, 2026-12-30, block clippypanicsdir), not
+/// the 8 GiB of the clippy stage's workspace passes, which would hold back
+/// the jobs planned after it while it runs beside the contract's build.
+pub const WAYLAND_PANICS_NEED: Need = Need {
+    cores: 1,
+    memory: GIB,
+    tests: Tests::None,
+    build: Some(CLIPPY_PANICS),
+    alone: false,
+    own: &[],
+};
+
 /// What a job of the driver's own needs but the rules' ([`rules_need`]):
 /// one core, and half a gibibyte -- the commit messages, the scan for
 /// secrets, the dependencies' tools, rustfmt and Vale, which read what they
@@ -1033,24 +1062,39 @@ fn jobs_of(
             job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
         ],
         // The compositor's protocol code held to no panic a client may
-        // reach (WAYLAND_PANICS), two crates checked, and the script's lints
-        // of the workspace after it, in the same directory. The crates first:
-        // they are done in seconds, so that a failure of the script's ends a
-        // stage whose every job has ended, and its time is kept. Beside them,
-        // the sanitizers' targets checked where the change touches what
-        // their builds are made by, in the sanitizers' own directory, a
-        // configuration of its own (crate::sanitizers::checked).
+        // reach (WAYLAND_PANICS), two crates checked in a directory of their
+        // own (WAYLAND_PANICS_NEED), its lints a configuration of its own,
+        // and the script's lints of the workspace. Holding no lock on the
+        // target directory, it starts as the stage starts, beside the
+        // contract's build there and the script's passes, wherever the
+        // allotment finds its core and its gibibyte free beside them. The
+        // crates first, so that the allotment starts them first: built, they
+        // are checked in half a second, before the script's first pass can
+        // fail (7 s at the least, buildspeed-r3, 2026-12-29), and where the
+        // contract is planned before it, as in the tiers, the script's
+        // passes wait minutes for its build in the target directory. Only a
+        // run without --keep-going whose script starts at once and fails
+        // while the crates' first check in a new directory runs (13.7 s and
+        // 39.7 s on two build VMs, 2026-12-30) ends that check: the stage is
+        // then kept in no history, as a stage is kept only once each of its
+        // jobs ended, and the crates are checked again in the next run.
+        // Beside them, the sanitizers' targets checked where the change
+        // touches what their builds are made by, in the sanitizers' own
+        // directory, a configuration of its own (crate::sanitizers::checked).
         Stage::Clippy => {
-            let need = needed.without_own();
             let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
             vec![
-                job("wayland-panics", Work::Cargo { arguments: panics }, need),
+                job(
+                    "wayland-panics",
+                    Work::Cargo { arguments: panics },
+                    WAYLAND_PANICS_NEED,
+                ),
                 job(
                     "sanitizer-targets",
                     Work::SanitizerTargets,
                     Need {
                         build: Some(crate::sanitizers::BUILD),
-                        ..need
+                        ..needed.without_own()
                     },
                 ),
                 legacy(arguments),
@@ -1291,9 +1335,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, CLIPPY_FUZZ, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN, Set, TARGET,
-        TESTS, Tests, Work, deps, gaps_written, gibibytes, jobs_of, listed, need_of, own, plan,
-        rules_need, rules_threads,
+        Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN,
+        Set, TARGET, TESTS, Tests, Work, deps, gaps_written, gibibytes, jobs_of, listed, need_of,
+        own, plan, rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1425,15 +1469,22 @@ mod tests {
                 "rustdoc's tests on an eighth of the machine's cores"
             );
             assert_eq!(doctests.need.build, Some(TARGET));
-            // The compositor's protocol code held to no reachable panic, in
-            // the clippy stage's directory, its own crate alone.
+            // The compositor's protocol code held to no reachable panic, its
+            // own crates alone, in a directory of its own.
             let panics = job("clippy/wayland-panics");
             assert_eq!(
                 panics.does(),
                 "cargo clippy --locked -p atomos-wayland -p atomos-wayland-server --no-deps --lib \
                  -- -D clippy::indexing_slicing -D clippy::panic, started by the driver"
             );
-            assert_eq!(panics.need.build, Some(TARGET));
+            assert_eq!(panics.need.build, Some(CLIPPY_PANICS));
+            assert_eq!(panics.need.builds(), ", builds in target/clippy-panics");
+            // Its own measured gibibyte, not the workspace passes' 8.
+            assert_eq!(
+                (panics.need.cores, panics.need.memory),
+                (1, GIB),
+                "{tier:?}"
+            );
             assert_eq!(panics.need.tests, Tests::None);
             let replay = job("replay/corpus");
             assert_eq!(replay.work, Work::Replay);
@@ -2046,8 +2097,10 @@ mod tests {
     /// Verifies: REQ-CI-774. Technique: partition by how many directories a
     /// job builds in -- none, one, one and its own, its own alone. Oracle:
     /// specification -- the plan names every directory a stage's cargo
-    /// writes: clippy's passes over the product's code and the fuzz
-    /// workspace in directories of its own, which no other stage builds in.
+    /// writes: clippy's passes over the product's code, the fuzz workspace
+    /// and the compositor's protocol code in directories of their own,
+    /// each of clippy's four configurations in its own, which no other
+    /// stage builds in.
     #[test]
     fn the_plan_names_every_directory_a_stage_builds_in() {
         let machine = machine(64, 128);
@@ -2070,19 +2123,47 @@ mod tests {
             need_of(Stage::Mutation, Tier::Feature, &machine).builds(),
             ", builds in target/mutation-copies"
         );
-        // No other stage builds in clippy's own, nor in the mutants' copies.
-        for stage in Stage::ALL {
-            for tier in Tier::ALL {
+        // Each of clippy's configurations -- the workspace's pass, the
+        // product's, the fuzz workspace's and the protocol code's -- builds
+        // in a directory no other of them writes, so that none checks a
+        // crate again after another, and the sanitizers' targets in theirs;
+        // no other stage builds in clippy's, nor in the mutants' copies.
+        let clippy_own = [CLIPPY_PRODUCT, CLIPPY_FUZZ, CLIPPY_PANICS];
+        for tier in Tier::ALL {
+            for stage in Stage::ALL {
                 let need = need_of(stage, tier, &machine);
-                if stage == Stage::Mutation {
-                    assert_eq!(need.own, [crate::mutation::COPIES], "{stage}");
-                } else if stage != Stage::Clippy {
-                    assert!(need.own.is_empty(), "{stage}");
+                let jobs = jobs_of(stage, tier, &machine, Vec::new(), "");
+                let mut written: Vec<&str> = jobs
+                    .iter()
+                    .flat_map(|job| job.need.build.iter().chain(job.need.own))
+                    .copied()
+                    .collect();
+                if stage == Stage::Clippy {
+                    written.sort_unstable();
+                    assert_eq!(
+                        written,
+                        [
+                            "target",
+                            "target/clippy-fuzz",
+                            "target/clippy-panics",
+                            "target/clippy-product",
+                            "target/sanitizers"
+                        ],
+                        "{tier:?}: five directories, each another"
+                    );
+                } else {
+                    if stage == Stage::Mutation {
+                        assert_eq!(need.own, [crate::mutation::COPIES], "{stage}");
+                    } else {
+                        assert!(need.own.is_empty(), "{stage}");
+                        assert!(
+                            !written.contains(&crate::mutation::COPIES),
+                            "{stage} in {tier:?}: {written:?}"
+                        );
+                    }
                     assert!(
-                        need.build.is_none_or(|build| {
-                            ![CLIPPY_PRODUCT, CLIPPY_FUZZ, crate::mutation::COPIES].contains(&build)
-                        }),
-                        "{stage}"
+                        written.iter().all(|build| !clippy_own.contains(build)),
+                        "{stage} in {tier:?}: {written:?}"
                     );
                 }
             }
@@ -2112,7 +2193,7 @@ mod tests {
         );
         assert_eq!(
             line("clippy/wayland-panics"),
-            "1 core, 8 GiB, builds in target; named",
+            "1 core, 1 GiB, builds in target/clippy-panics; named",
             "{planned}"
         );
         assert_eq!(
