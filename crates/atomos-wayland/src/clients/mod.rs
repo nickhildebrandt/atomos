@@ -30,9 +30,11 @@
 //!   as long as it writes. A deadline thread shuts its socket for reading
 //!   once a dispatch used [`quota::DISPATCH_TIME`] of the processor, and
 //!   discards what it had queued; the backend then reads the end of the
-//!   file and disconnects it ([`Dropped::Overran`]). A client that writes
-//!   in bursts, each short of that, with pauses between, is disconnected
-//!   once its dispatches used more than [`quota::DISPATCH_TIME`] within
+//!   file, tells the client `wl_display.no_memory` on the write side, still
+//!   open (asked of its data, `ClientData::shut_with`), and disconnects it
+//!   ([`Dropped::Overran`]). A client that writes in bursts, each short of
+//!   that, with pauses between, is told the same and disconnected once its
+//!   dispatches used more than [`quota::DISPATCH_TIME`] within
 //!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]), the window counted on
 //!   a [`clock::Clock`] -- the time that passes, or a test's own. Either is
 //!   judged on the client's own processor time, read on a
@@ -124,14 +126,14 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
 use atomos_wayland_server::meter::Part;
-use atomos_wayland_server::{Client, ClientId, DisconnectReason, Display, DisplayHandle};
+use atomos_wayland_server::{Client, ClientId, Display, DisplayHandle};
 
 use crate::access::ClientAccess;
 use crate::quota;
 use account::{Account, Accountant, Accounting, Costs};
 use clock::{Clock, Monotonic};
 use connections::{Admission, Connections, Refused, Unsaid};
-use deadline::{Deadline, Disarmed};
+use deadline::{Charged, Deadline, Disarmed};
 use machine::{Machine, Observation, Sample};
 use room::Waker;
 use spent::Spent;
@@ -148,29 +150,37 @@ pub const RECOUNT: usize = quota::OBJECTS / 16;
 
 /// Why the compositor ends a client: the `wl_display.error` it is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Ending {
+pub(crate) enum Ending {
     /// `implementation`, "implementation error in compositor": a handler
     /// of its requests failed.
     Implementation,
     /// `no_memory`: it holds more than the compositor keeps for a client.
     NoMemory,
+    /// `no_memory`, as for every bound past which the compositor gives a
+    /// client no more: its dispatches used more of the compositor's
+    /// processor time than one, or than a window, may.
+    Time,
 }
 
 impl Ending {
     /// The error's code in `wl_display.error`.
-    const fn code(self) -> u32 {
+    pub(crate) const fn code(self) -> u32 {
         match self {
-            Self::NoMemory => crate::compositor::NO_MEMORY,
+            Self::NoMemory | Self::Time => crate::compositor::NO_MEMORY,
             Self::Implementation => crate::compositor::IMPLEMENTATION,
         }
     }
 
     /// What the client is told: nothing of the compositor's state, which a
     /// panic's message may hold.
-    const fn message(self) -> &'static str {
+    pub(crate) const fn message(self) -> &'static str {
         match self {
             Self::NoMemory => "the client holds more objects than the compositor keeps for one",
             Self::Implementation => "the compositor failed in one of this client's requests",
+            Self::Time => {
+                "the client's requests kept the compositor past the processor time it gives one \
+                 client"
+            }
         }
     }
 }
@@ -265,7 +275,7 @@ struct Watch {
 struct Ready {
     id: ClientId,
     pid: Option<i32>,
-    socket: Arc<UnixStream>,
+    charged: Charged,
 }
 
 /// How a client's processor time was judged when it was ended: what the
@@ -462,6 +472,19 @@ impl fmt::Display for Dropped {
             } => {
                 let error = match atomos_wayland_protocols::error_word(interface, *code) {
                     Some(word) => format!("{interface}.{word} ({code})"),
+                    // `wl_display`'s errors may be posted on any object
+                    // (wayland.xml): one posted on an object whose
+                    // interface defines none is the display's -- a bind
+                    // the compositor refused, on the registry.
+                    None if !defines_errors(interface) => {
+                        match atomos_wayland_protocols::error_word("wl_display", *code) {
+                            Some(word) => format!("wl_display.{word} ({code}) on its {interface}"),
+                            None => format!(
+                                "{interface}'s error {code}, which neither its protocol nor \
+                                 wl_display defines"
+                            ),
+                        }
+                    }
                     None => {
                         format!("{interface}'s error {code}, which its protocol does not define")
                     }
@@ -474,6 +497,14 @@ impl fmt::Display for Dropped {
             }
         }
     }
+}
+
+/// Whether `interface`'s protocol defines errors of its own: an `error`
+/// enumeration, as the protocols' XML names them.
+fn defines_errors(interface: &str) -> bool {
+    atomos_wayland_protocols::ERRORS
+        .iter()
+        .any(|(named, _, _)| *named == interface)
 }
 
 /// What of `costs` went to the kind of message that used the most, said:
@@ -933,7 +964,10 @@ impl Clients {
                     Ready {
                         id,
                         pid: served.pid,
-                        socket: Arc::clone(&served.socket),
+                        charged: Charged {
+                            socket: Arc::clone(&served.socket),
+                            access: Arc::clone(&served.access),
+                        },
                     },
                 ))
             })
@@ -950,14 +984,14 @@ impl Clients {
         state: &mut D,
         ready: Ready,
     ) -> Result<(), Error> {
-        let Ready { id, pid, socket } = ready;
+        let Ready { id, pid, charged } = ready;
         let id = &id;
         let span = self.span();
         let watched = self.watched(id);
         // A client watched is accounted from the start of each dispatch.
         let dispatch = Rc::new(
             self.deadline
-                .arm(socket, watched.is_some())
+                .arm(charged, watched.is_some())
                 .map_err(Error::Clock)?,
         );
         let accounting = Accounting::begin(&dispatch, Part::Requests);
@@ -1002,7 +1036,7 @@ impl Clients {
                     judged,
                     costs: account.charged,
                 });
-                self.disconnect(display, state, id, pid)
+                self.end(display, state, id, pid, Ending::Time)
             }
             // Nothing was read, or the client is gone: the backend
             // disconnected it, and it is forgotten at the end.
@@ -1019,7 +1053,7 @@ impl Clients {
                     Some((judged, costs)) => {
                         self.ending_said(id);
                         self.dropped.push(Dropped::Hogged { pid, judged, costs });
-                        self.disconnect(display, state, id, pid)
+                        self.end(display, state, id, pid, Ending::Time)
                     }
                     None => match requests {
                         Some(Ok(messages)) => self.count(display, state, id, messages),
@@ -1148,22 +1182,6 @@ impl Clients {
             }
         }
         past
-    }
-
-    /// Disconnects the client `id` without a word -- it is not read any
-    /// more, or not again -- and destroys its objects.
-    fn disconnect<D: 'static>(
-        &mut self,
-        display: &mut Display<D>,
-        state: &mut D,
-        id: &ClientId,
-        pid: Option<i32>,
-    ) -> Result<(), Error> {
-        display
-            .handle()
-            .backend_handle()
-            .kill_client(id, DisconnectReason::ConnectionClosed);
-        self.clean(display, state, id, pid)
     }
 
     /// Adds `messages` to what the client `id` may have made, counts its
@@ -1354,8 +1372,11 @@ mod tests {
     }
 
     /// Verifies: 0122 (an ending is said, its cause named). Technique:
-    /// partition -- an error the protocol names, one it does not. Oracle:
-    /// xdg-shell's XML, whose `xdg_wm_base.error` 0 is `role`.
+    /// partition -- an error the protocol names, one it does not, and one
+    /// of `wl_display`'s posted on an object whose interface defines none.
+    /// Oracle: xdg-shell's XML, whose `xdg_wm_base.error` 0 is `role`, and
+    /// wayland.xml, whose `wl_display.error` 0 is `invalid_object` and may
+    /// be posted on any object, and whose `wl_registry` defines none.
     #[test]
     fn a_refusal_says_the_error_s_name_or_that_its_protocol_names_none() {
         let refused = |pid, code| Dropped::Refused {
@@ -1373,6 +1394,26 @@ mod tests {
             refused(None, 99).to_string(),
             "a client was disconnected for a protocol error: xdg_wm_base's error 99, which its \
              protocol does not define; it was told \"a surface of two roles\""
+        );
+        // A code posted on an object whose interface defines no errors:
+        // wl_display's, which may be posted on any object (wayland.xml).
+        let on = |interface: &str, code| Dropped::Refused {
+            pid: Some(5),
+            interface: interface.to_owned(),
+            code,
+            message: "wl_registry#2.bind: global 3 is a wl_seat".to_owned(),
+        };
+        assert_eq!(
+            on("wl_registry", 0).to_string(),
+            "the client of process 5 was disconnected for a protocol error: \
+             wl_display.invalid_object (0) on its wl_registry; it was told \"wl_registry#2.bind: \
+             global 3 is a wl_seat\""
+        );
+        assert_eq!(
+            on("wl_registry", 99).to_string(),
+            "the client of process 5 was disconnected for a protocol error: wl_registry's error \
+             99, which neither its protocol nor wl_display defines; it was told \
+             \"wl_registry#2.bind: global 3 is a wl_seat\""
         );
     }
 

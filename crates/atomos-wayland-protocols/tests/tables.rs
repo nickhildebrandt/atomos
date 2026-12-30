@@ -19,6 +19,7 @@ use std::path::Path;
 use atomos_wayland_protocols as protocols;
 use atomos_wayland_scanner::tables::{Entry, Null, Table, Wire, expected};
 use atomos_wayland_scanner::{Side, Source, attribution, pins};
+use atomos_wayland_server::bounds::{NAMES_BYTES, VERSIONS};
 use wayland_backend::protocol::{
     ANONYMOUS_INTERFACE, AllowNull, ArgumentType, Interface, MessageDesc, same_interface,
 };
@@ -267,4 +268,32 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // typed in 2 fields (its request's, on either side) and sent as one
     // parameter: 60 fields and 37 parameters in all.
     assert_eq!((files, typed), (128, 97));
+}
+
+/// Verifies: R22.32. Technique: boundary -- every interface the crate
+/// compiles, and each of its requests and events. Oracle: the server's
+/// bounds its refusals' words are held to within the 127 bytes a
+/// `wl_display.error` carries (`atomos_wayland_server::bounds::NAMES_BYTES`,
+/// `VERSIONS`): no interface's name and one of its messages' take more
+/// bytes together, and none is of a higher version.
+#[test]
+fn every_interface_s_names_and_version_are_within_what_the_server_s_refusals_are_held_to() {
+    for (protocol, interfaces) in COMPILED {
+        for interface in *interfaces {
+            assert!(
+                interface.version <= VERSIONS,
+                "{protocol}: {} of version {}",
+                interface.name,
+                interface.version
+            );
+            for message in interface.requests.iter().chain(interface.events) {
+                assert!(
+                    interface.name.len() + message.name.len() <= NAMES_BYTES,
+                    "{protocol}: {}.{}",
+                    interface.name,
+                    message.name
+                );
+            }
+        }
+    }
 }

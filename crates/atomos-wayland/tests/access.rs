@@ -196,8 +196,13 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
                 world.assert_served();
             } else {
                 // On the registry, as libwayland's `registry_bind` posts it.
+                // A global hidden from it is no global: said as absent.
                 let message = world.assert_refused("wl_registry", INVALID_OBJECT);
-                assert!(message.contains(interface), "{access:?}: {message}");
+                assert_eq!(
+                    message,
+                    format!("wl_registry#2.bind: there is no global {name}"),
+                    "{access:?}: {interface}"
+                );
             }
         }
     }

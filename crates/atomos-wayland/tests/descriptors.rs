@@ -92,7 +92,7 @@ fn pools_and_planes_count_together_and_one_past_the_bound_ends_its_client_alone(
             }
         }
         let message = world.assert_refused("wl_display", NO_MEMORY);
-        assert_eq!(message, EXHAUSTED, "{last:?}");
+        assert_eq!(message, format!("wl_display#1: {EXHAUSTED}"), "{last:?}");
         // Its objects destroyed, it keeps none; the other client is served
         // and drawn, its pool counted as its own.
         world.assert_neighbour_drawn(&mut neighbour);
@@ -145,5 +145,8 @@ fn each_kept_descriptor_goes_back_with_the_object_that_keeps_it() {
     world.assert_served();
     assert_eq!(held(&world), quota::DESCRIPTORS);
     let _past = world.shm.create_pool(file.as_fd(), 64, &world.queue(), ());
-    assert_eq!(world.assert_refused("wl_display", NO_MEMORY), EXHAUSTED);
+    assert_eq!(
+        world.assert_refused("wl_display", NO_MEMORY),
+        format!("wl_display#1: {EXHAUSTED}")
+    );
 }

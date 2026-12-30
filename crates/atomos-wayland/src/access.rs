@@ -159,6 +159,8 @@ pub struct ClientAccess {
     pid: OnceLock<Option<i32>>,
     ended: Mutex<Option<DisconnectReason>>,
     dmabuf_refused: AtomicBool,
+    /// Whether the dispatch's deadline shut its socket for reading.
+    shut: AtomicBool,
 }
 
 impl ClientAccess {
@@ -171,6 +173,7 @@ impl ClientAccess {
             pid: OnceLock::new(),
             ended: Mutex::new(None),
             dmabuf_refused: AtomicBool::new(false),
+            shut: AtomicBool::new(false),
         }
     }
 
@@ -271,12 +274,26 @@ impl ClientAccess {
     pub fn first_dmabuf_refusal(&self) -> bool {
         !self.dmabuf_refused.swap(true, Ordering::Relaxed)
     }
+
+    /// Takes the client's socket as shut for reading by its dispatch's
+    /// deadline, which it used: the client is told so as the display reads
+    /// the end the shut makes ([`ClientData::shut_with`]).
+    pub(crate) fn shut_for_time(&self) {
+        self.shut.store(true, Ordering::Release);
+    }
 }
 
 impl ClientData for ClientAccess {
     // The backend's own empty answer to the client's start is kept.
     fn disconnected(&self, _client: ClientId, reason: DisconnectReason) {
         *locked(&self.ended) = Some(reason);
+    }
+
+    fn shut_with(&self) -> Option<(u32, &'static str)> {
+        let ending = crate::clients::Ending::Time;
+        self.shut
+            .load(Ordering::Acquire)
+            .then(|| (ending.code(), ending.message()))
     }
 }
 

@@ -12,13 +12,15 @@ use std::sync::Arc;
 
 use wayland_backend::protocol::Argument;
 
-use super::{ClientState, Next};
+use super::{ClientState, ERROR_BYTES, Misnamed, Next, Wrong, subject, told as told_of};
+use crate::bounds::{EXHAUSTED, NAMES_BYTES, VERSIONS};
 use crate::core::{DISPLAY_GET_REGISTRY, DISPLAY_SYNC, WL_REGISTRY_INTERFACE};
-use crate::registry::Registry;
+use crate::registry::{Registry, Unbindable};
+use crate::wire::Malformed;
 use crate::{ClientId, ObjectId};
 
-/// The words a misread ends a client with.
-const MISREAD: &str = "the compositor read a request other than its own table says";
+/// The words a misread ends a client with, after the request.
+const MISREAD: &str = "the compositor read it other than its own table says";
 
 /// A client of no display, and its peer's end.
 fn client() -> (ClientState<()>, UnixStream) {
@@ -52,10 +54,10 @@ fn told(client: ClientState<()>, mut peer: UnixStream, words: &str) -> bool {
 /// Verifies: R22.32. Technique: error guessing. Oracle: specification.
 #[test]
 fn a_display_request_read_without_its_new_id_or_of_no_opcode_of_its_own_ends_its_client() {
-    for (opcode, made) in [
-        (DISPLAY_SYNC, false),
-        (DISPLAY_GET_REGISTRY, false),
-        (9, true),
+    for (opcode, made, of) in [
+        (DISPLAY_SYNC, false, "wl_display#1.sync"),
+        (DISPLAY_GET_REGISTRY, false, "wl_display#1.get_registry"),
+        (9, true, "wl_display#1"),
     ] {
         let (mut client, peer) = client();
         let mut globals = Registry::<()>::new();
@@ -71,7 +73,8 @@ fn a_display_request_read_without_its_new_id_or_of_no_opcode_of_its_own_ends_its
             ),
             "{opcode}"
         );
-        assert!(told(client, peer, MISREAD), "{opcode}");
+        let words = format!("{of}: {MISREAD}");
+        assert!(told(client, peer, &words), "{opcode}");
     }
 }
 
@@ -86,5 +89,91 @@ fn a_bind_read_without_its_four_arguments_ends_its_client() {
         client.bind(&object, arguments, &globals),
         Next::Ended
     ));
-    assert!(told(client, peer, MISREAD));
+    assert!(told(
+        client,
+        peer,
+        &format!("wl_registry#2.bind: {MISREAD}")
+    ));
+}
+
+/// Verifies: R22.32. Technique: boundary -- each of the server's
+/// refusals said of the longest subject any request or event of a served
+/// protocol has (an interface and a message of [`NAMES_BYTES`] together, a
+/// ten-digit id), every number at its widest, the versions at
+/// [`VERSIONS`]; a bind's of the registry's longest, an interface's name of
+/// [`NAMES_BYTES`]; the connection's of the display. Oracle: specification
+/// (libwayland sends at most 127 bytes of words, `wl_resource_post_error_vargs`;
+/// addendum A32-4: every refusal within them, so that none is cut).
+#[test]
+fn every_refusal_of_the_server_s_stays_within_the_words_the_wire_carries() {
+    let interface = "i".repeat(NAMES_BYTES / 2);
+    let message = "m".repeat(NAMES_BYTES - NAMES_BYTES / 2);
+    let longest = subject(Some(&interface), u32::MAX, Some(&message));
+    let display = subject(Some("wl_display"), 1, None);
+    let bind = subject(Some("wl_registry"), u32::MAX, Some("bind"));
+    let named: &'static str = "n".repeat(NAMES_BYTES).leak();
+    let widest = u32::MAX;
+    let wrongs = [
+        Wrong::NoObject,
+        Wrong::NoRequest(u16::MAX),
+        Wrong::Newer {
+            since: VERSIONS,
+            version: VERSIONS - 1,
+        },
+        Wrong::Misread,
+        Wrong::OtherData,
+        Wrong::BadArgument,
+        Wrong::EventTooLong,
+        Wrong::Unduplicated,
+    ];
+    let malformations = [
+        Malformed::Short,
+        Malformed::Unaligned,
+        Malformed::DescriptorExpected,
+        Malformed::Unterminated,
+        Malformed::InnerNul,
+        Malformed::Null,
+        Malformed::TooLong,
+    ];
+    let unbindable = [
+        Unbindable::Unknown { name: widest },
+        Unbindable::Interface {
+            name: widest,
+            has: named,
+        },
+        Unbindable::NoVersion,
+        Unbindable::Version {
+            name: widest,
+            has: VERSIONS,
+            wanted: widest,
+        },
+    ];
+    let mut said: Vec<String> = wrongs
+        .iter()
+        .map(|wrong| told_of(&longest, wrong))
+        .collect();
+    said.extend(
+        malformations
+            .iter()
+            .map(|malformed| told_of(&longest, &malformed.said())),
+    );
+    said.extend(
+        [
+            Misnamed::Absent(widest),
+            Misnamed::Other(widest),
+            Misnamed::NewId(widest),
+        ]
+        .iter()
+        .map(|misnamed| told_of(&longest, misnamed)),
+    );
+    said.extend(
+        unbindable
+            .iter()
+            .map(|unbindable| told_of(&bind, &unbindable.to_string())),
+    );
+    said.push(told_of(&display, &Wrong::Truncated));
+    said.push(told_of(&display, &EXHAUSTED));
+    for words in said {
+        assert!(words.len() <= ERROR_BYTES, "{} bytes: {words}", words.len());
+    }
 }

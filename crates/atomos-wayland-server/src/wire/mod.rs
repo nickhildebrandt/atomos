@@ -2,8 +2,10 @@
 //
 // From wayland-backend 0.3.17's `rs/wire.rs` by Elinor Berger and the
 // wayland-rs contributors, under the MIT licence (ATTRIBUTION.md): the
-// server's half. A request is read as libwayland 1.23's
-// `wl_connection_demarshal` reads it, which is atomos's own.
+// server's half. A request's arguments are read from its frame alone, as
+// libwayland 1.23's `wl_connection_demarshal` reads them; what the wire
+// format refuses beyond that, and the words each refusal is said in, are
+// atomos's own.
 
 //! The wire format of the Wayland protocol, as a server reads a request and
 //! writes an event.
@@ -25,6 +27,15 @@
 //! these as bytes still to come and the second as a descriptor still to
 //! come, and waited at both (the porting record's D-1, note of
 //! 2026-12-23).
+//!
+//! Three refusals are atomos's own, where libwayland reads on: a frame
+//! longer than [`LONGEST`], which libwayland waits for without end; a frame
+//! whose length is no whole number of words, which the wire format never
+//! writes -- a header and every argument are words -- and libwayland reads
+//! as the words it holds, its next message then begun inside this one's
+//! last word; and a string that holds a NUL before its terminating one,
+//! which the format cannot carry and libwayland serves cut at its first
+//! NUL.
 
 use std::ffi::CString;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -64,7 +75,9 @@ pub struct Header {
 pub enum Framing {
     /// Its header or its frame is not whole yet: more bytes are to come.
     Incomplete,
-    /// Its frame is whole: the bytes `..length.max(HEADER)` of those held.
+    /// Its frame is whole: the first `length` bytes of those held, its
+    /// header among them where it is not shorter than one
+    /// ([`Malformed::Short`]).
     Whole(Header),
     /// Its length word says more than [`LONGEST`]: no buffer of a peer
     /// holds it, and it is never waited for.
@@ -72,17 +85,21 @@ pub enum Framing {
 }
 
 /// How a request breaks the wire format: its client is ended with
-/// `wl_display.error` `invalid_method`, each said as libwayland says it.
+/// `wl_display.error` `invalid_method`, each said in atomos's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Malformed {
     /// An argument runs past the frame its length word bounds, or the frame
     /// is shorter than its header.
     Short,
+    /// The frame's length is no whole number of words.
+    Unaligned,
     /// The request takes a descriptor, and none came that a request before
     /// it did not take.
     DescriptorExpected,
-    /// A string's bytes do not end in its NUL, or hold one before their end.
-    String,
+    /// A string's bytes do not end in its NUL.
+    Unterminated,
+    /// A string holds a NUL before its terminating one.
+    InnerNul,
     /// A null string, object or new id where the protocol allows none.
     Null,
     /// The frame is longer than [`LONGEST`].
@@ -90,15 +107,18 @@ pub enum Malformed {
 }
 
 impl Malformed {
-    /// What the client is told, in `wl_display.error`'s message.
+    /// What was wrong, as the client is told it after the request it was
+    /// wrong in.
     #[must_use]
     pub const fn said(self) -> &'static str {
         match self {
-            Self::Short => "message too short",
-            Self::DescriptorExpected => "file descriptor expected",
-            Self::String => "string not nul-terminated",
-            Self::Null => "null value received on a non-nullable type",
-            Self::TooLong => "message too long",
+            Self::Short => "the message ends before its header and arguments do",
+            Self::Unaligned => "the message's length is no whole number of words",
+            Self::DescriptorExpected => "a descriptor it takes did not come",
+            Self::Unterminated => "a string does not end in its NUL",
+            Self::InnerNul => "a string holds a NUL before its end",
+            Self::Null => "a null where the protocol allows none",
+            Self::TooLong => "the message is longer than the 4096 bytes the wire carries",
         }
     }
 }
@@ -141,14 +161,19 @@ pub fn frame(bytes: &[u8]) -> Framing {
 ///
 /// # Errors
 ///
-/// [`Malformed`] at the first argument that breaks the wire format; the
-/// descriptors taken before it are closed as the arguments go.
+/// [`Malformed`] for a frame shorter than its header or of a length that
+/// is no whole number of words, and at the first argument that breaks the
+/// wire format; the descriptors taken before it are closed as the
+/// arguments go.
 pub fn arguments<F>(
     frame: &[u8],
     signature: &[ArgumentType],
     mut descriptor: impl FnMut() -> Option<F>,
 ) -> Result<Arguments<u32, F>, Malformed> {
     let mut payload = frame.get(HEADER..).ok_or(Malformed::Short)?;
+    if !frame.len().is_multiple_of(WORD) {
+        return Err(Malformed::Unaligned);
+    }
     let mut read = Arguments::new();
     for kind in signature {
         read.push(match *kind {
@@ -185,9 +210,7 @@ pub fn arguments<F>(
                 } else {
                     let (bytes, rest) = padded(payload, word)?;
                     payload = rest;
-                    let text = CString::from_vec_with_nul(bytes.to_vec())
-                        .map_err(|_| Malformed::String)?;
-                    Argument::Str(Some(Box::new(text)))
+                    Argument::Str(Some(Box::new(string(bytes)?)))
                 }
             }
             ArgumentType::Array => {
@@ -256,6 +279,15 @@ pub fn write(
     }
     descriptors.append(&mut duplicated);
     Ok(())
+}
+
+/// The string of `bytes`, a string argument's bytes with its terminating
+/// NUL.
+fn string(bytes: &[u8]) -> Result<CString, Malformed> {
+    let Some((&0, text)) = bytes.split_last() else {
+        return Err(Malformed::Unterminated);
+    };
+    CString::new(text).map_err(|_| Malformed::InnerNul)
 }
 
 /// The word at `at` of `bytes`, where it is whole.

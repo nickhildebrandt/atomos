@@ -30,7 +30,7 @@ use crate::core::{
 use crate::meter::{Handled, Handling, Meter, Part};
 use crate::state::{ClientData, GlobalHandler, Handle, ObjectData, locked};
 use crate::wire::{self, Framing};
-use crate::{ClientId, DisconnectReason, GlobalId, Kept, ObjectId};
+use crate::{ClientId, DisconnectReason, GlobalId, InvalidId, Kept, ObjectId, Unsent};
 
 /// `test_factory`'s requests.
 const MAKE: u16 = 0;
@@ -148,14 +148,24 @@ static TEST_THING: Interface = Interface {
         child_interface: None,
         arg_interfaces: &[],
     }],
-    events: &[MessageDesc {
-        name: "gone",
-        signature: &[],
-        since: 1,
-        is_destructor: true,
-        child_interface: None,
-        arg_interfaces: &[],
-    }],
+    events: &[
+        MessageDesc {
+            name: "gone",
+            signature: &[],
+            since: 1,
+            is_destructor: true,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "shown",
+            signature: &[],
+            since: 2,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+    ],
     c_ptr: None,
 };
 
@@ -580,15 +590,10 @@ fn a_thing_refused_ends_its_client_with_the_handler_s_error_and_another_goes_on(
     assert_eq!(served.destroyed, ["test_factory@3[0]"]);
 }
 
-/// Verifies: R22.32. Technique: decision-table. Oracle: libwayland
-/// 1.23.1's `wl_client_connection_data` (`src/wayland-server.c:389-434`):
-/// each refusal's code and its words as libwayland formats them -- an
-/// object as `%s#%u` -- and, after a colon, what in the frame atomos
-/// refused, which libwayland only logs; a frame too long to read at all is
-/// atomos's own case, said in the same manner.
-#[test]
-fn each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_words() {
-    let file = File::open("/dev/null").expect("a descriptor");
+/// Each request libwayland refuses and atomos's own cases beside them: its
+/// bytes, after the factory bound as object 3, the code it is refused with
+/// and what the client is told.
+fn refused_requests() -> Vec<(Vec<u8>, u32, &'static str)> {
     let mut too_long = Peer::request(3, PAIR, &[1, 2]);
     too_long[6..8].copy_from_slice(
         &u16::try_from(wire::LONGEST + 4)
@@ -596,65 +601,108 @@ fn each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_wo
             .to_ne_bytes(),
     );
     let unterminated = Peer::request(3, SAY, &[4, u32::from_ne_bytes(*b"abcd")]);
-    let cases: Vec<(Vec<u8>, u32, &str)> = vec![
-        (Peer::request(9, 0, &[]), INVALID_OBJECT, "invalid object 9"),
+    // A request of no arguments in a frame of 9 bytes: a word and a byte
+    // more than its header.
+    let mut unaligned = Peer::request(3, LATE, &[0]);
+    unaligned[6..8].copy_from_slice(&9_u16.to_ne_bytes());
+    unaligned.truncate(9);
+    // archreview-r132 R132-16's string: terminated, a NUL inside.
+    let inner_nul = Peer::request(
+        3,
+        SAY,
+        &[
+            8,
+            u32::from_ne_bytes(*b"ab\0c"),
+            u32::from_ne_bytes(*b"def\0"),
+        ],
+    );
+    vec![
+        (
+            Peer::request(9, 0, &[]),
+            INVALID_OBJECT,
+            "#9: no object of the client has this id",
+        ),
         (
             Peer::request(3, 7, &[]),
             INVALID_METHOD,
-            "invalid method 7, object test_factory#3",
+            "test_factory#3: the interface has no request 7",
         ),
         (
             Peer::request(3, PAIR, &[1]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.pair: message too short",
+            "test_factory#3.pair: the message ends before its header and arguments do",
         ),
         (
             Peer::request(3, TAKE, &[]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.take: file descriptor expected",
+            "test_factory#3.take: a descriptor it takes did not come",
         ),
         (
             unterminated,
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.say: string not nul-terminated",
+            "test_factory#3.say: a string does not end in its NUL",
         ),
         (
             Peer::request(3, SAY, &[0]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.say: null value received on a non-nullable type",
+            "test_factory#3.say: a null where the protocol allows none",
         ),
         (
             too_long,
             INVALID_METHOD,
-            "invalid arguments for test_factory#3: message too long",
+            "test_factory#3: the message is longer than the 4096 bytes the wire carries",
         ),
         (
             Peer::request(3, NAME, &[3]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.name",
+            "test_factory#3.name: object 3 is not of the argument's interface",
         ),
         (
             Peer::request(3, NAME, &[8]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.name",
+            "test_factory#3.name: object 8 is none of the client's",
         ),
         (
             Peer::request(3, MAKE, &[6]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.make",
+            "test_factory#3.make: new id 6 is not the client's to take",
         ),
         (
             Peer::request(3, MAKE, &[3]),
             INVALID_METHOD,
-            "invalid arguments for test_factory#3.make",
+            "test_factory#3.make: new id 3 is not the client's to take",
         ),
         (
             Peer::request(1, 0, &[6]),
             INVALID_METHOD,
-            "invalid arguments for wl_display#1.sync",
+            "wl_display#1.sync: new id 6 is not the client's to take",
         ),
-    ];
-    for (request, code, said) in cases {
+        (
+            unaligned,
+            INVALID_METHOD,
+            "test_factory#3.late: the message's length is no whole number of words",
+        ),
+        (
+            inner_nul,
+            INVALID_METHOD,
+            "test_factory#3.say: a string holds a NUL before its end",
+        ),
+    ]
+}
+
+/// Verifies: R22.32. Technique: decision-table. Oracle: libwayland
+/// 1.23.1's `wl_client_connection_data` (`src/wayland-server.c:389-434`)
+/// for each refusal's code and the object it is posted on, and the
+/// client module's one form for its words: the request as far as it is
+/// known, `interface#id.request`, and after a colon what was wrong.
+/// Atomos's own cases beside libwayland's: a frame too long to read at
+/// all, which libwayland waits for; one of no whole number of words, which
+/// libwayland reads as the words it holds; and a string with a NUL before
+/// its terminating one, which libwayland serves cut at that NUL.
+#[test]
+fn each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_what_was_wrong() {
+    let file = File::open("/dev/null").expect("a descriptor");
+    for (request, code, said) in refused_requests() {
         let mut display = display();
         let mut served = Served::new(Making::Make);
         let mut refused = Peer::new(&display);
@@ -687,14 +735,14 @@ fn each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_wo
 
 /// Verifies: R22.32. Technique: decision-table. Oracle: libwayland
 /// 1.23.1's `registry_bind` (`src/wayland-server.c:991-1029`), each
-/// refusal on the registry with `invalid_object` in its words and order,
-/// and its reading, which reserves the new id first (`src/connection.c:
+/// refusal on the registry with `invalid_object` in its order, said in the
+/// client module's one form, and its reading, which reserves the new id first (`src/connection.c:
 /// 1001-1021`): an id the client may not take is `invalid_arguments` on the
 /// display, whatever global it names. One departure: a global hidden from
 /// the client is refused first, as a name no global has
 /// (`a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_exist`).
 #[test]
-fn each_bind_libwayland_refuses_is_refused_on_the_registry_in_libwayland_s_words() {
+fn each_bind_libwayland_refuses_is_refused_on_the_registry_with_libwayland_s_code() {
     let bind = |name: u32, interface: &str, version: u32, id: u32| {
         let mut words = vec![name];
         words.extend(string(interface));
@@ -707,42 +755,42 @@ fn each_bind_libwayland_refuses_is_refused_on_the_registry_in_libwayland_s_words
             false,
             2,
             INVALID_OBJECT,
-            "invalid global test_factory (9)",
+            "wl_registry#2.bind: there is no global 9",
         ),
         (
             bind(1, "test_thing", 1, 3),
             false,
             2,
             INVALID_OBJECT,
-            "invalid interface for global 1: have test_thing, wanted test_factory",
+            "wl_registry#2.bind: global 1 is a test_factory",
         ),
         (
             bind(1, "test_factory", 0, 3),
             false,
             2,
             INVALID_OBJECT,
-            "invalid version for global test_factory (1): 0 is not a valid version",
+            "wl_registry#2.bind: no object is of version 0",
         ),
         (
             bind(1, "test_factory", 4, 3),
             false,
             2,
             INVALID_OBJECT,
-            "invalid version for global test_factory (1): have 3, wanted 4",
+            "wl_registry#2.bind: global 1 is of version 3, below 4",
         ),
         (
             bind(1, "test_factory", 1, 3),
             true,
             2,
             INVALID_OBJECT,
-            "invalid global test_factory (1)",
+            "wl_registry#2.bind: there is no global 1",
         ),
         (
             bind(9, "test_factory", 1, 7),
             false,
             1,
             INVALID_METHOD,
-            "invalid arguments for wl_registry#2.bind",
+            "wl_registry#2.bind: new id 7 is not the client's to take",
         ),
     ];
     for (request, hidden, object, code, said) in cases {
@@ -818,7 +866,11 @@ fn a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_e
         assert_eq!(hidden, absent, "{interface} {version}");
         assert_eq!(
             Peer::error(&hidden),
-            Some((2, INVALID_OBJECT, format!("invalid global {interface} (1)"))),
+            Some((
+                2,
+                INVALID_OBJECT,
+                "wl_registry#2.bind: there is no global 1".to_owned()
+            )),
             "{interface} {version}"
         );
     }
@@ -846,7 +898,7 @@ fn a_request_newer_than_its_object_s_version_and_a_bind_past_the_global_s_are_re
         Some((
             1,
             INVALID_METHOD,
-            "invalid method 5 (since 2 < 3), object test_factory#3".to_owned()
+            "test_factory#3.late: the request is of version 3, the object of version 2".to_owned()
         ))
     );
     assert_eq!(
@@ -854,7 +906,7 @@ fn a_request_newer_than_its_object_s_version_and_a_bind_past_the_global_s_are_re
         Some((
             2,
             INVALID_OBJECT,
-            "invalid version for global test_factory (1): have 3, wanted 4".to_owned()
+            "wl_registry#2.bind: global 1 is of version 3, below 4".to_owned()
         ))
     );
     assert_eq!(
@@ -862,7 +914,7 @@ fn a_request_newer_than_its_object_s_version_and_a_bind_past_the_global_s_are_re
         Some((
             2,
             INVALID_OBJECT,
-            "invalid interface for global 1: have test_thing, wanted test_factory".to_owned()
+            "wl_registry#2.bind: global 1 is a test_factory".to_owned()
         ))
     );
 }
@@ -921,7 +973,7 @@ fn globals_of_one_interface_at_several_versions_are_each_told_and_bound_by_their
         Some((
             2,
             INVALID_OBJECT,
-            "invalid version for global test_factory (2): have 1, wanted 2".to_owned()
+            "wl_registry#2.bind: global 2 is of version 1, below 2".to_owned()
         ))
     );
 }
@@ -1021,7 +1073,11 @@ fn descriptors_sent_beside_no_request_past_the_bound_end_that_client_alone() {
     let events = stray.events();
     assert_eq!(
         Peer::error(&events),
-        Some((1, NO_MEMORY, crate::bounds::EXHAUSTED.to_owned()))
+        Some((
+            1,
+            NO_MEMORY,
+            format!("wl_display#1: {}", crate::bounds::EXHAUSTED)
+        ))
     );
     assert!(stray.ended_once_closed());
     // Every descriptor it held is closed with it.
@@ -1408,16 +1464,296 @@ fn a_global_disabled_is_told_removed_and_bound_until_removed_and_one_hidden_is_n
         Some((
             2,
             INVALID_OBJECT,
-            "invalid global test_thing (2)".to_owned()
+            "wl_registry#2.bind: there is no global 2".to_owned()
         ))
     );
-    // A name freed is the next global's, never the removed one's.
+    // The next global takes a name of its own, never the removed one's.
     let third = handle
         .backend_handle()
         .create_global::<Served>(&TEST_THING, 1, Arc::new(Factory));
     assert_ne!(third, second);
+    assert_eq!(third.name, 3);
     assert!(handle.backend_handle().global_info(&second).is_err());
     assert!(handle.backend_handle().global_info(&third).is_ok());
+}
+
+/// Verifies: R22.32. Technique: state transition -- a global made,
+/// removed, another of its interface made after it. Oracle: libwayland
+/// 1.23.1's `wl_global_create`, whose name is `display->id++`, never
+/// another global's while the display lives (archreview-r129 R129-5 (1):
+/// wayland-backend 0.3.17 gave the first free slot, and a client that bound
+/// the name of an output gone was bound to the output that took it).
+#[test]
+fn a_name_a_removed_global_had_binds_nothing_though_another_of_its_interface_came_since() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let handle = display.handle().backend_handle();
+    let mut names = Vec::new();
+    let mut gone = Vec::new();
+    // Made and removed, again and again: no name is given twice.
+    for _ in 0..4 {
+        let global = handle.create_global::<Served>(&TEST_THING, 1, Arc::new(Factory));
+        names.push(global.name);
+        gone.push(global.clone());
+        handle.remove_global(&global);
+    }
+    assert_eq!(names, [2, 3, 4, 5]);
+    let kept = handle.create_global::<Served>(&TEST_THING, 1, Arc::new(Factory));
+    assert_eq!(kept.name, 6);
+    assert!(gone.iter().all(|id| handle.global_info(id).is_err()));
+    // A client told of the first, binding its name late: refused as a name
+    // no global has, though a global of its interface stands.
+    let mut late = Peer::new(&display);
+    late.send(1, 1, &[2]);
+    let mut words = vec![2];
+    words.extend(string("test_thing"));
+    words.extend([1, 3]);
+    late.send(2, 0, &words);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    assert_eq!(
+        Peer::error(&late.events()),
+        Some((
+            2,
+            INVALID_OBJECT,
+            "wl_registry#2.bind: there is no global 2".to_owned()
+        ))
+    );
+    assert_eq!(served.seen, Vec::<String>::new());
+    // Its own name binds it.
+    let mut bound = Peer::new(&display);
+    bound.send(1, 1, &[2]);
+    let mut words = vec![6];
+    words.extend(string("test_thing"));
+    words.extend([1, 3]);
+    bound.send(2, 0, &words);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    assert!(Peer::error(&bound.events()).is_none());
+    assert_eq!(bound.reasons(), Vec::<String>::new());
+}
+
+/// Verifies: R22.32. Technique: boundary -- an event of version 2 on
+/// objects of versions 1 and 2. Oracle: specification (wayland.xml: an
+/// event is sent only to an object of its `since` or later, which a client
+/// of an older version cannot parse; the porting record's F-9).
+/// wayland-backend 0.3.17 refused such an event by a panic under its lock;
+/// here it is refused with its own error, and nothing is sent
+/// (archreview-r108 R108-12), read as the handle reads it before its
+/// assertion; an event of no opcode of the interface is refused as one
+/// invalid.
+#[test]
+fn an_event_newer_than_its_object_s_version_is_refused_and_one_of_it_is_sent() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let mut old = Peer::new(&display);
+    let mut new = Peer::new(&display);
+    old.bind(1);
+    new.bind(2);
+    old.send(3, MAKE, &[4]);
+    new.send(3, MAKE, &[4]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _made = (old.events(), new.events());
+    let handle = display.handle().backend_handle();
+    let shown = |peer: &Peer| Message {
+        sender_id: handle
+            .object_for_protocol_id(&peer.id, &TEST_THING, 4)
+            .expect("its thing"),
+        opcode: 1,
+        args: [].into_iter().collect(),
+    };
+    let refused = handle.offer_event(shown(&old));
+    assert_eq!(
+        refused,
+        Err(Unsent::Newer {
+            interface: "test_thing",
+            id: 4,
+            event: "shown",
+            since: 2,
+            version: 1,
+        })
+    );
+    assert_eq!(
+        refused.map_err(|unsent| unsent.to_string()),
+        Err("test_thing#4.shown: the event is of version 2, the object of version 1".to_owned())
+    );
+    let none = Message {
+        opcode: 9,
+        ..shown(&new)
+    };
+    let invalid = handle.send_event(none);
+    assert_eq!(invalid, Err(Unsent::Invalid));
+    assert_eq!(
+        invalid.map_err(|unsent| unsent.to_string()),
+        Err(
+            "the object is gone, or the event or its arguments are not of its interface".to_owned()
+        )
+    );
+    handle.send_event(shown(&new)).expect("sent");
+    display.flush_clients().expect("flushed");
+    assert_eq!(old.events(), []);
+    assert_eq!(new.events(), [(4, 1, Vec::new())]);
+    // Refused, the old client is served on.
+    assert_eq!(old.reasons(), Vec::<String>::new());
+    old.send(3, PAIR, &[1, 2]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    assert!(Peer::error(&old.events()).is_none());
+}
+
+/// Verifies: R22.32. Technique: partition -- each kind of event refused.
+/// Oracle: specification (the generated code's `send_event` answers
+/// wayland-server's `InvalidId`, whatever kept the event from being sent):
+/// both reach it as that, and an id that names nothing reaches the handle
+/// as an invalid event.
+#[test]
+fn an_event_refused_for_either_cause_reaches_the_generated_code_as_an_invalid_id() {
+    let newer = Unsent::Newer {
+        interface: "test_thing",
+        id: 4,
+        event: "shown",
+        since: 2,
+        version: 1,
+    };
+    assert_eq!(InvalidId::from(newer), InvalidId);
+    assert_eq!(InvalidId::from(Unsent::Invalid), InvalidId);
+    assert_eq!(Unsent::from(InvalidId), Unsent::Invalid);
+}
+
+/// Verifies: R22.32. Technique: error guessing -- a handler that sends an
+/// event newer than its object. Oracle: the independent review of block
+/// wlfindings (a handler's omission is never silent in a test build): the
+/// handle stops the test build at it, saying the event and the versions,
+/// and the display, its lock let go before, serves on.
+#[cfg(debug_assertions)]
+#[test]
+fn a_handler_s_event_newer_than_its_object_stops_a_test_build_and_the_display_serves_on() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let mut old = Peer::new(&display);
+    old.bind(1);
+    old.send(3, MAKE, &[4]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _made = old.events();
+    let handle = display.handle().backend_handle();
+    let thing = handle
+        .object_for_protocol_id(&old.id, &TEST_THING, 4)
+        .expect("its thing");
+    let event = |opcode| Message {
+        sender_id: thing.clone(),
+        opcode,
+        args: [].into_iter().collect(),
+    };
+    let stopped =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handle.send_event(event(1))));
+    let said = stopped.expect_err("a test build stops at it");
+    assert_eq!(
+        said.downcast_ref::<String>().map(String::as_str),
+        Some("test_thing#4.shown: the event is of version 2, the object of version 1")
+    );
+    // The lock was let go before: the handle and the display serve on.
+    handle
+        .send_event(event(0))
+        .expect("an event of the object's version sent");
+    display.flush_clients().expect("flushed");
+    assert!(old.events().contains(&(4, 0, Vec::new())));
+}
+
+/// Verifies: R22.32. Technique: partition -- a client ended for a protocol
+/// error on an object it holds, on one it does not, and for a hang-up.
+/// Oracle: desktop-quality stability §6.2 (a client the compositor kills
+/// is told `wl_display.error`, which wayland-backend 0.3.17's
+/// `kill_client` never sent) and wayland.xml (`wl_display.error` names the
+/// object).
+#[test]
+fn a_client_killed_for_a_protocol_error_is_told_it_and_one_killed_as_closed_is_not() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let mut on_factory = Peer::new(&display);
+    let mut on_nothing = Peer::new(&display);
+    let mut closed = Peer::new(&display);
+    for peer in [&on_factory, &on_nothing, &closed] {
+        peer.bind(3);
+    }
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _bound = (on_factory.events(), on_nothing.events(), closed.events());
+    let handle = display.handle().backend_handle();
+    let error = |object_id| {
+        DisconnectReason::ProtocolError(crate::protocol::ProtocolError {
+            code: IMPLEMENTATION,
+            object_id,
+            object_interface: "test_factory".to_owned(),
+            message: "the compositor ended it".to_owned(),
+        })
+    };
+    handle.kill_client(&on_factory.id, error(3));
+    handle.kill_client(&on_nothing.id, error(9));
+    handle.kill_client(&closed.id, DisconnectReason::ConnectionClosed);
+    assert_eq!(
+        Peer::error(&on_factory.events()),
+        Some((3, IMPLEMENTATION, "the compositor ended it".to_owned()))
+    );
+    assert_eq!(
+        Peer::error(&on_nothing.events()),
+        Some((1, IMPLEMENTATION, "the compositor ended it".to_owned()))
+    );
+    assert_eq!(closed.events(), []);
+    assert_eq!(on_factory.reasons(), ["error 3"]);
+    assert_eq!(on_nothing.reasons(), ["error 3"]);
+    assert_eq!(closed.reasons(), ["closed"]);
+    display.clean_up(&mut served, &());
+    for peer in [&mut on_factory, &mut on_nothing, &mut closed] {
+        assert!(peer.ended_once_closed());
+    }
+}
+
+/// A client's data whose socket the compositor shut, as a dispatch's
+/// deadline shuts it.
+struct Shut;
+
+impl ClientData for Shut {
+    fn shut_with(&self) -> Option<(u32, &'static str)> {
+        Some((NO_MEMORY, "kept the compositor too long"))
+    }
+}
+
+/// Verifies: R22.32. Technique: partition -- the end of a socket the
+/// compositor shut for reading, and of one whose client hung up. Oracle:
+/// desktop-quality stability §6.2 (a client the compositor ends is told
+/// `wl_display.error`) and `ClientData::shut_with`'s contract.
+#[test]
+fn a_client_whose_socket_the_compositor_shut_is_told_why_as_its_end_is_read() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let mut shut = Peer::with_data(&display, Arc::new(Shut));
+    let hung_up = Peer::new(&display);
+    let ending = Arc::clone(&hung_up.ending);
+    shut.bind(3);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _bound = shut.events();
+    // Shut for reading on the server's side, as the deadline shuts its
+    // duplicate: the next read is the end.
+    {
+        let state = locked(&display.state);
+        let client = state.client(&shut.id).expect("served");
+        client
+            .connection
+            .socket()
+            .shutdown(std::net::Shutdown::Read)
+            .expect("shut");
+    }
+    hung_up.hang_up();
+    display.dispatch_clients(&mut served).expect("dispatched");
+    assert_eq!(
+        Peer::error(&shut.events()),
+        Some((1, NO_MEMORY, "kept the compositor too long".to_owned()))
+    );
+    assert!(shut.ended_once_closed());
+    assert!(matches!(
+        locked(&ending.0).as_slice(),
+        [DisconnectReason::ConnectionClosed]
+    ));
 }
 
 /// Verifies: R22.32. Technique: partition. Oracle: specification.
@@ -1580,9 +1916,6 @@ fn the_handle_reaches_clients_objects_and_data_and_ends_a_client_said_so() {
         peer.id
     );
     assert!(handle.get_client(ObjectId::null()).is_err());
-    let mut clients = Vec::new();
-    handle.with_all_clients(|client| clients.push(client));
-    assert_eq!(clients, [peer.id.clone()]);
     let mut objects = Vec::new();
     handle
         .with_all_objects_for(&peer.id, |object| objects.push(object.to_string()))
@@ -1685,7 +2018,7 @@ fn a_bind_to_an_id_the_client_may_not_take_ends_it_with_invalid_method() {
         Some((
             1,
             INVALID_METHOD,
-            "invalid arguments for wl_registry#2.bind".to_owned()
+            "wl_registry#2.bind: new id 9 is not the client's to take".to_owned()
         ))
     );
     assert_eq!(served.seen, Vec::<String>::new());
@@ -1758,7 +2091,7 @@ fn an_event_longer_than_the_wire_carries_ends_its_client_and_one_after_is_droppe
         Some((
             1,
             IMPLEMENTATION,
-            "the compositor would have sent an event longer than the wire carries".to_owned()
+            "test_factory#3.told: the event would be longer than the wire carries".to_owned()
         ))
     );
     // Ended, it is sent nothing more, and nothing is said of it; it reads
@@ -1943,7 +2276,7 @@ fn out_of_descriptors() {
         Some((
             1,
             IMPLEMENTATION,
-            "the compositor could not duplicate a descriptor it was to send".to_owned()
+            "test_factory#3.handed: a descriptor of the event could not be duplicated".to_owned()
         ))
     );
 }

@@ -114,11 +114,12 @@ fn an_argument_past_its_frame_is_too_short_whatever_follows_the_frame() {
         arguments(&framed(&[9, 0, 0]), &string, none),
         Err(Malformed::Short)
     );
+    // Its padding past the frame: a frame of no whole number of words.
     let mut short_padding = framed(&[5]);
     short_padding.extend_from_slice(b"abcd\0");
     assert_eq!(
         arguments(&short_padding, &string, none),
-        Err(Malformed::Short)
+        Err(Malformed::Unaligned)
     );
     // An array likewise.
     assert_eq!(
@@ -163,19 +164,30 @@ fn a_request_without_its_descriptor_is_refused_and_one_that_came_is_taken_in_ord
     );
 }
 
-/// Verifies: R22.32. Technique: partition. Oracle: specification.
+/// Verifies: R22.32. Technique: partition. Oracle: specification (the
+/// Wayland wire format: a string is its bytes and one terminating NUL).
 #[test]
-fn a_string_without_its_nul_or_with_one_inside_is_refused() {
+fn a_string_without_its_nul_or_with_one_inside_is_refused_each_for_what_it_is() {
     let string = [ArgumentType::Str(AllowNull::No)];
     let mut unterminated = framed(&[4]);
     unterminated.extend_from_slice(b"abcd");
     assert_eq!(
         arguments(&unterminated, &string, none),
-        Err(Malformed::String)
+        Err(Malformed::Unterminated)
     );
     let mut inner = framed(&[4]);
     inner.extend_from_slice(b"a\0c\0");
-    assert_eq!(arguments(&inner, &string, none), Err(Malformed::String));
+    assert_eq!(arguments(&inner, &string, none), Err(Malformed::InnerNul));
+    // The differential's case (archreview-r132 R132-16): terminated, and
+    // a NUL inside.
+    let mut cut = framed(&[8]);
+    cut.extend_from_slice(b"ab\0cdef\0");
+    assert_eq!(arguments(&cut, &string, none), Err(Malformed::InnerNul));
+    // A NUL alone is the empty string.
+    let mut empty = framed(&[1]);
+    empty.extend_from_slice(b"\0\0\0\0");
+    let read = arguments(&empty, &string, none).expect("read");
+    assert!(matches!(&read[..], [Argument::Str(Some(text))] if text.as_bytes().is_empty()));
     let mut whole = framed(&[4]);
     whole.extend_from_slice(b"abc\0");
     let read = arguments(&whole, &string, none).expect("read");
@@ -206,13 +218,16 @@ fn a_null_is_read_only_where_the_protocol_allows_one() {
     }
 }
 
-/// Verifies: R22.32. Technique: partition. Oracle: specification.
+/// Verifies: R22.32. Technique: partition. Oracle: specification (each
+/// sentence says what the wire format's rule it names refuses).
 #[test]
-fn every_malformation_is_said_as_libwayland_says_it() {
+fn every_malformation_is_said_for_what_it_is() {
     let said: Vec<&str> = [
         Malformed::Short,
+        Malformed::Unaligned,
         Malformed::DescriptorExpected,
-        Malformed::String,
+        Malformed::Unterminated,
+        Malformed::InnerNul,
         Malformed::Null,
         Malformed::TooLong,
     ]
@@ -222,13 +237,47 @@ fn every_malformation_is_said_as_libwayland_says_it() {
     assert_eq!(
         said,
         [
-            "message too short",
-            "file descriptor expected",
-            "string not nul-terminated",
-            "null value received on a non-nullable type",
-            "message too long",
+            "the message ends before its header and arguments do",
+            "the message's length is no whole number of words",
+            "a descriptor it takes did not come",
+            "a string does not end in its NUL",
+            "a string holds a NUL before its end",
+            "a null where the protocol allows none",
+            "the message is longer than the 4096 bytes the wire carries",
         ]
     );
+    assert_eq!(LONGEST, 4096, "the words name the bound");
+}
+
+/// Verifies: R22.32. Technique: boundary. Oracle: specification (the
+/// Wayland wire format: a header of two words, and every argument a whole
+/// number of words).
+#[test]
+fn a_frame_of_no_whole_number_of_words_is_refused_whatever_it_holds() {
+    // A request of no arguments, at the header's 8 bytes and at 9.
+    let mut eight = header(3, 0, 8);
+    assert_eq!(arguments(&eight, &[], none).map(|read| read.len()), Ok(0));
+    eight.push(0);
+    assert_eq!(arguments(&eight, &[], none), Err(Malformed::Unaligned));
+    // The hostile-client suite's case (desktop-quality stability §6.1,
+    // `size_unaligned`): a sync of 9 bytes, its word's 4 sent behind it.
+    let mut sync = header(1, 0, 9);
+    sync.extend_from_slice(&[0; 1]);
+    assert_eq!(
+        arguments(&sync, &[ArgumentType::NewId], none),
+        Err(Malformed::Unaligned)
+    );
+    // Every length from the header to two words past it: refused exactly
+    // where it is no whole number of words.
+    for length in HEADER..=HEADER + 8 {
+        let mut bytes = header(3, 0, length);
+        bytes.resize(length, 0);
+        assert_eq!(
+            arguments(&bytes, &[], none).is_ok(),
+            length % 4 == 0,
+            "{length}"
+        );
+    }
 }
 
 /// A message of `args` on object 5, opcode 2.

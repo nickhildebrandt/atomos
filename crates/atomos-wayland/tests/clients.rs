@@ -760,7 +760,7 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
     // The porting record's F-16: a string of length 0 is null on the wire,
     // and `wl_data_source.offer`'s type may not be. The backend refuses it
     // as it reads the frame, as libwayland's `wl_connection_demarshal`
-    // does, and tells the client `invalid_method` in libwayland's words --
+    // does, and tells the client `invalid_method`, naming the request --
     // no handler runs, and nothing panics; the parsers `wayland-scanner`
     // generated unwrapped it, and the client was ended as one the
     // compositor failed in. Its socket is closed within the turn that read
@@ -781,10 +781,7 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
             pid: Some(i32::try_from(std::process::id()).expect("a pid")),
             interface: "wl_display".to_owned(),
             code: 1,
-            message: format!(
-                "invalid arguments for wl_data_source#{FIRST}.offer: null value received on a \
-                 non-nullable type"
-            ),
+            message: format!("wl_data_source#{FIRST}.offer: a null where the protocol allows none"),
         }],
         "said as the backend refused it"
     );
@@ -801,14 +798,16 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
 }
 
 /// What a client the request's parse refused is said with: ended by the
-/// backend with `wl_display.invalid_method`, naming the object and the
-/// opcode of the request.
-fn malformed(object: u32, opcode: u16) -> Dropped {
+/// backend with `wl_display.invalid_method`, naming the request, `request`
+/// of the data source `object`.
+fn malformed(object: u32, request: &str) -> Dropped {
     Dropped::Refused {
         pid: Some(i32::try_from(std::process::id()).expect("a pid")),
         interface: "wl_display".to_owned(),
         code: 1,
-        message: format!("Malformed request received for id {object} and opcode {opcode}."),
+        message: format!(
+            "wl_data_source#{object}.{request}: an argument is not one the request takes"
+        ),
     }
 }
 
@@ -870,7 +869,7 @@ fn a_string_that_is_not_utf8_ends_its_client_and_no_handler_runs() {
     served.turn().expect("a turn");
     assert!(closed(&mut hostile));
     assert_eq!(served.state.offered, 0, "no handler ran");
-    assert_eq!(served.clients.take_dropped(), [malformed(FIRST, 0)]);
+    assert_eq!(served.clients.take_dropped(), [malformed(FIRST, "offer")]);
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
@@ -907,12 +906,109 @@ fn a_message_whose_argument_runs_past_its_frame_ends_its_client_at_its_first_tur
         error(&mut held),
         Some((
             1,
-            format!("invalid arguments for wl_data_source#{FIRST}.offer: message too short")
+            format!(
+                "wl_data_source#{FIRST}.offer: the message ends before its header and arguments \
+                 do"
+            )
         ))
     );
     assert!(closed(&mut held), "the client ended at its first turn");
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// Verifies: R22.32, 0122 (a client's ending is said, its cause named).
+/// Technique: decision-table -- the eight hostile requests of clarity
+/// round 32 (N32-5), each on a client of its own over a real socket.
+/// Oracle: wayland.xml -- each code, the object it is posted on, and
+/// `wl_display`'s errors posted on any object -- and the server's one form
+/// for what it tells (`interface#id.request: what was wrong`), whose words
+/// the journal's line quotes after the error it names.
+#[test]
+fn each_hostile_request_is_told_in_one_form_and_said_with_the_error_it_was_ended_by() {
+    let with_source = |request: Vec<u8>| {
+        let mut sent = bind(DATA, "wl_data_device_manager", 3);
+        sent.extend(wire::message(BOUND, 0, &[FIRST]));
+        sent.extend(request);
+        sent
+    };
+    let mut set_twice = wire::message(FIRST, 2, &[1]);
+    set_twice.extend(wire::message(FIRST, 2, &[1]));
+    let cases: Vec<(Vec<u8>, u32, String, &str)> = vec![
+        (
+            with_source(wire::message(FIRST, 0, &[0])),
+            1,
+            format!("wl_data_source#{FIRST}.offer: a null where the protocol allows none"),
+            "wl_display.invalid_method (1)",
+        ),
+        (
+            with_source(wire::message(FIRST, 0, &wire::string(b"text/\xffplain"))),
+            1,
+            format!("wl_data_source#{FIRST}.offer: an argument is not one the request takes"),
+            "wl_display.invalid_method (1)",
+        ),
+        (
+            with_source(wire::message(
+                FIRST,
+                0,
+                &[0xffff_ffe8, u32::from_ne_bytes(*b"tex\0")],
+            )),
+            1,
+            format!(
+                "wl_data_source#{FIRST}.offer: the message ends before its header and arguments \
+                 do"
+            ),
+            "wl_display.invalid_method (1)",
+        ),
+        (
+            with_source(set_twice),
+            0,
+            "the actions are refused".to_owned(),
+            "wl_data_source.invalid_action_mask (0)",
+        ),
+        (
+            wire::message(77, 0, &[1]),
+            0,
+            "#77: no object of the client has this id".to_owned(),
+            "wl_display.invalid_object (0)",
+        ),
+        (
+            wire::message(1, 9, &[]),
+            1,
+            "wl_display#1: the interface has no request 9".to_owned(),
+            "wl_display.invalid_method (1)",
+        ),
+        (
+            bind(DATA, "wl_output", 3),
+            0,
+            "wl_registry#2.bind: global 3 is a wl_data_device_manager".to_owned(),
+            "wl_display.invalid_object (0) on its wl_registry",
+        ),
+        (
+            bind(DATA, "wl_data_device_manager", 99),
+            0,
+            "wl_registry#2.bind: global 3 is of version 3, below 99".to_owned(),
+            "wl_display.invalid_object (0) on its wl_registry",
+        ),
+    ];
+    for (sent, code, told, error_said) in cases {
+        let mut served = Served::new(Hostile::default());
+        let mut hostile = served.connect();
+        hostile.write_all(&sent).expect("written");
+        served.turn().expect("a turn");
+        assert_eq!(error(&mut hostile), Some((code, told.clone())), "{told}");
+        let dropped = served.clients.take_dropped();
+        let said: Vec<String> = dropped.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [format!(
+                "the client of process {} was disconnected for a protocol error: {error_said}; \
+                 it was told {told:?}",
+                std::process::id()
+            )],
+            "{told}"
+        );
+    }
 }
 
 /// Whether the compositor closed `client`'s connection: what it sent read,
@@ -1062,6 +1158,12 @@ fn filled(client: &mut UnixStream, requests: &[u8]) -> usize {
     }
 }
 
+/// What a client ended for the processor time its dispatches used is
+/// told, with `wl_display.no_memory` (2), the code of every bound past
+/// which the compositor gives a client no more.
+const TIME_SPENT: &str =
+    "the client's requests kept the compositor past the processor time it gives one client";
+
 /// What one `wl_region.add` costs the tests' compositor where a test makes
 /// it costly: far more than writing it costs the client.
 const COSTLY: Duration = Duration::from_micros(100);
@@ -1113,9 +1215,11 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
         used >= quota::DISPATCH_TIME && used <= bound + quota::DISPATCH_TIME / 8,
         "the dispatch used {used:?}, bound {bound:?}, of a backlog of {backlog:?}"
     );
-    // Its next write is refused: the compositor reads it no more.
+    // Its next write is refused: the compositor reads it no more. It was
+    // told why, as the display read the end the deadline's shut made.
     let refused = hostile.write(&adds).expect_err("refused");
     assert_eq!(refused.kind(), ErrorKind::BrokenPipe);
+    assert_eq!(error(&mut hostile), Some((2, TIME_SPENT.to_owned())));
     served.turn().expect("a turn");
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
@@ -1210,6 +1314,8 @@ fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_w
                     && cost.count == 1500)),
         "{dropped:?}"
     );
+    // Told why, with the bound's code.
+    assert_eq!(error(&mut hostile), Some((2, TIME_SPENT.to_owned())));
     // Gone, and the other one served as before.
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));

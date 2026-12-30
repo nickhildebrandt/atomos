@@ -129,7 +129,7 @@ the `wire` module's where said):
   `client_wrong_opcode`, `client_wrong_sender`,
   `protocol_error_in_request_without_object_init`,
   `protocol_version_check`) --
-  `each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_words`,
+  `each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_what_was_wrong`,
   `a_thing_refused_ends_its_client_with_the_handler_s_error_and_another_goes_on`,
   `a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_handler_s_error`
   (`dispatch`),
@@ -148,7 +148,7 @@ the `wire` module's where said):
   `new_id_null_and_non_null`) -- the null cases of
   `a_null_is_read_only_where_the_protocol_allows_one` (`wire`)
   and the interface cases of
-  `each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_words`.
+  `each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_what_was_wrong`.
 - `src/test/many_args.rs` (`many_args`) --
   `a_message_written_is_read_back_as_it_was_and_its_frame_whole`
   (`wire`), every kind of argument in every order.
@@ -212,7 +212,7 @@ Read on 2026-12-27.
   - `multi_versions`, globals of one interface at several versions --
     `display::tests::globals_of_one_interface_at_several_versions_are_each_told_and_bound_by_their_own`;
   - `invalid_global_version`, a bind at version 0 --
-    `display::tests::each_bind_libwayland_refuses_is_refused_on_the_registry_in_libwayland_s_words`;
+    `display::tests::each_bind_libwayland_refuses_is_refused_on_the_registry_with_libwayland_s_code`;
   - `wrong_version_create_global`, a global past its interface's version,
     which upstream refuses by a panic and this crate tells and binds as
     made, its table holding (no panic in a library, CONTRIBUTING §6) --
@@ -265,7 +265,7 @@ Read on 2026-12-27.
   the client's side -- wayland-client refuses to send a request naming an
   object it destroyed, so nothing reaches the server; one naming an object
   the server does not hold is refused --
-  `display::tests::each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_words`.
+  `display::tests::each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_what_was_wrong`.
 - The client's side alone, where the server is only the peer:
   `client_bad_requests.rs` (`constructor_dead`,
   `send_constructor_wrong_type`), `client_dispatch.rs` (`client_roundtrip`),

@@ -21,7 +21,8 @@ pub const DESCRIPTORS: usize = 256;
 
 /// What a client past [`DESCRIPTORS`] is told, whatever its descriptors
 /// came beside -- requests that keep them, or messages that take none: one
-/// condition, one sentence.
+/// condition, one sentence, said of its display (`wl_display#1: ` before
+/// it).
 pub const EXHAUSTED: &str = "the client keeps more descriptors than the compositor keeps for one";
 
 /// Bytes of events the server may hold queued for one client beyond what
@@ -47,3 +48,17 @@ pub const OUTGOING_DESCRIPTORS: usize = 64;
 /// message whose length the wire allows always fits once those before it
 /// are read.
 pub const INCOMING_BYTES: usize = crate::wire::LONGEST;
+
+/// The most bytes an interface's name and the name of one of its requests
+/// or events take together in any protocol the compositor serves -- 54 for
+/// `zwp_virtual_keyboard_manager_v1` and `create_virtual_keyboard`. With
+/// it, a ten-digit id and [`VERSIONS`], each of the server's refusals stays
+/// within the 127 bytes of words a `wl_display.error` carries (the client
+/// module's tests); the tables' test of `atomos-wayland-protocols` holds
+/// every interface it compiles to it, and to [`VERSIONS`].
+pub const NAMES_BYTES: usize = 54;
+
+/// The highest version of an interface of any protocol the compositor
+/// serves, as a bound of two digits, which the refusals' words are held to
+/// as [`NAMES_BYTES`] says.
+pub const VERSIONS: u32 = 99;

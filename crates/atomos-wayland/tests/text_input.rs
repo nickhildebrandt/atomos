@@ -135,11 +135,11 @@ fn a_client_that_names_the_input_method_s_global_unseen_is_refused() {
         "{}",
         error.message
     );
-    // In libwayland's words: a global the client may not see is no global.
+    // A global the client may not see is no global.
     assert!(
         error
             .message
-            .starts_with("invalid global zwp_input_method_manager_v2"),
+            .ends_with(&format!(".bind: there is no global {}", name + 1)),
         "{}",
         error.message
     );
