@@ -43,7 +43,8 @@ use std::time::Duration;
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{ChildStatus, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::WaitIdOptions;
@@ -558,7 +559,15 @@ fn started<S: AsRef<str>>(argv: &[S]) -> Result<OwnedFd, Refused> {
         })
         .collect();
     let path = words.first().copied().ok_or(Refused::Nothing)?;
-    pidfd_spawn(path, &words, &[], &descriptors).map_err(Refused::Spawn)
+    pidfd_spawn(
+        path,
+        &words,
+        &[],
+        &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
+    )
+    .map_err(Refused::Spawn)
 }
 
 /// The child `process` waited for within `within`: how it ended, or
