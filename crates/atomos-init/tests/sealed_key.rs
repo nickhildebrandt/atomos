@@ -305,23 +305,94 @@ fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
 }
 
 #[test]
-fn an_esp_that_keeps_no_key_hands_nothing_on_and_says_so_for_the_claim() {
-    // A first boot: what the claim takes a key made at this boot for, and
-    // only where it is said.
+fn an_esp_with_the_installation_s_mark_and_no_key_is_one_to_make_a_key_and_says_so() {
+    // The installation's first start: no sealed key, the mark laid with
+    // the disk. What the units that make and seal a key run on, and what
+    // the claim takes a key made at this boot for.
     let (esp, root) = (directory(), directory());
+    let mark = esp.path().join(HOST_KEY.mark);
+    std::fs::create_dir_all(mark.parent().expect("a directory")).expect("made");
+    std::fs::write(&mark, b"").expect("laid");
     assert_eq!(
-        hand(esp.path(), root.path(), &HOST_KEY).expect("nothing"),
-        Handed::Nothing
+        hand(esp.path(), root.path(), &HOST_KEY).expect("to make"),
+        Handed::ToMake
     );
-    let none = root.path().join(HOST_KEY.none);
+    let to_make = root.path().join(HOST_KEY.to_make);
     assert_eq!(
-        std::fs::read_to_string(&none).expect("there"),
-        "the ESP keeps no sealed SSH host key\n"
+        std::fs::read_to_string(&to_make).expect("there"),
+        "the ESP keeps no sealed SSH host key, and the installation's mark says one is to be made\n"
     );
-    assert_eq!(mode(&none), 0o444);
+    assert_eq!(mode(&to_make), 0o444);
     assert!(!root.path().join(HOST_KEY.handed).exists());
     assert!(!root.path().join(HOST_KEY.refused).exists());
-    assert_eq!(HOST_KEY.none, "run/atomos-init/ssh-host-key-none");
+    // PID 1 never takes the mark away: the sealing does, once the key is
+    // put.
+    assert!(mark.exists());
+    assert_eq!(HOST_KEY.to_make, "run/atomos-init/ssh-host-key-to-make");
+    assert_eq!(HOST_KEY.mark, "EFI/atomos/ssh/host.new");
+    assert_eq!(
+        Path::new(HOST_KEY.mark).parent(),
+        Path::new(HOST_KEY.sealed).parent()
+    );
+}
+
+#[test]
+fn an_esp_that_lost_its_key_and_has_no_mark_leaves_nothing_and_no_key_is_made() {
+    // Verifies: the owner's requirement of 2026-12-30 -- no start makes a
+    // new host key where one was ever kept: an ESP without a sealed key and
+    // without the installation's mark -- the key and record lost, deleted,
+    // or an ESP made anew by hand -- leaves nothing the units that make a
+    // key run on. Technique: partition over what the ESP keeps (nothing, a
+    // record alone). Oracle: the new root empty; the breaker, the mark
+    // laid, leaves the line.
+    for record in [false, true] {
+        let (esp, root) = (directory(), directory());
+        if record {
+            let at = esp.path().join(atomos_init::host_identity::RECORD);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(&at, b"a record left alone\n").expect("written");
+        }
+        assert_eq!(
+            hand(esp.path(), root.path(), &HOST_KEY).expect("missing"),
+            Handed::Missing
+        );
+        assert_eq!(
+            std::fs::read_dir(root.path()).expect("read").count(),
+            0,
+            "nothing left"
+        );
+    }
+    // The breaker: the same ESP with the mark laid is one to make a key.
+    let (esp, root) = (directory(), directory());
+    let mark = esp.path().join(HOST_KEY.mark);
+    std::fs::create_dir_all(mark.parent().expect("a directory")).expect("made");
+    std::fs::write(&mark, b"").expect("laid");
+    assert_eq!(
+        hand(esp.path(), root.path(), &HOST_KEY).expect("to make"),
+        Handed::ToMake
+    );
+}
+
+#[test]
+fn the_installation_s_mark_is_taken_away_once_and_said_where_it_cannot_be() {
+    // A sealing cut between its key put and its mark taken away leaves
+    // both; PID 1 takes the mark away at the next start that hands the key
+    // on, so that no later loss of the key reads as a first start.
+    let esp = directory();
+    let mark = esp.path().join(HOST_KEY.mark);
+    std::fs::create_dir_all(mark.parent().expect("a directory")).expect("made");
+    std::fs::write(&mark, b"").expect("laid");
+    assert!(atomos_init::sealed_key::settled(esp.path(), &HOST_KEY).expect("taken"));
+    assert!(!mark.exists());
+    // None there: nothing to take, no failure.
+    assert!(!atomos_init::sealed_key::settled(esp.path(), &HOST_KEY).expect("none"));
+    assert!(!atomos_init::sealed_key::unmarked(&mark).expect("none"));
+    // A directory in its place that holds a file cannot be taken away:
+    // said, and left.
+    std::fs::create_dir(&mark).expect("made");
+    std::fs::write(mark.join("x"), b"").expect("written");
+    assert!(atomos_init::sealed_key::unmarked(&mark).is_err());
+    assert!(mark.exists());
 }
 
 #[test]
