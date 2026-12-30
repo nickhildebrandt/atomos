@@ -828,10 +828,12 @@ fn sysroot_task(
         .ok();
     // Every component of the sysroot, by the recipe whose result an image
     // installs.
+    // FFmpeg's (`sysroot::FFMPEG`) joins once a build's inputs are laid in
+    // one root (brief 00-oneinputroot; the coordinator, 2026-12-30).
     let components = [sysroot::Component {
         name: "openzfs",
         release: atomos_modules::zfs::VERSION,
-        recipe: &atomos_modules::zfs::userland,
+        making: sysroot::Making::Facility(&atomos_modules::zfs::userland),
         room: atomos_modules::zfs::ROOM,
     }];
     let mirrors = oracles::mirrors()?;

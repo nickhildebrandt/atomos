@@ -604,10 +604,7 @@ fn built(
     (named, packages): (&[String], &[Package]),
 ) -> Result<Rootfs, Error> {
     let refused = |doing: &'static str| move |refusal| Error::sandboxed(ID, doing, refusal);
-    let (environment, _) = facility.kept_environment(
-        (named, &[(apt::ID, crate::epochs::of(apt::ID))]),
-        &apt::lay_environment,
-    )?;
+    let (environment, _) = apt::kept_environment(facility, named)?;
     let (url, checksums) = (
         release_url(),
         format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"),

@@ -1258,3 +1258,212 @@ fn a_proof_s_system_refuses_a_path_laid_twice() {
         "nothing compiled"
     );
 }
+
+/// A part of the line, `names` and what they read, built on the test's
+/// grounds by `builder` with `compiler` as its compilers' identity, no
+/// release fetched.
+fn part_of_the_line(
+    written: &Written,
+    names: &[&str],
+    compiler: [u8; 32],
+    cache: &Cache,
+    builder: &Builder<'_>,
+) -> Result<line::Built, Failure> {
+    let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    line::part(
+        written.definition(),
+        names,
+        &line::Alone {
+            environment: &environment,
+            llvm: &llvm,
+            digests: Environment {
+                output: [1; 32],
+                description: [2; 32],
+            },
+            compiler,
+            jobs: 16,
+        },
+        cache,
+        &|_| Ok(Vec::new()),
+        &|realisation: &Realisation<'_>| builder.realise(realisation),
+    )
+}
+
+/// Roadmap M24.8 (requirement: a part of the line -- FFmpeg and every
+/// recipe it reads -- is built without the toolchain, each recipe once and
+/// after every recipe it reads, laid each input where its key says, and
+/// keyed apart from the line by its compiler; technique: the line's own
+/// FFmpeg, a stand-in sandbox, and the same part built twice with two
+/// compilers; oracle: the recipes' declared inputs, read independently
+/// here).
+#[test]
+fn a_part_of_the_line_is_built_after_what_it_reads_without_the_toolchain() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let store = cache(directory.path());
+    let builder = Builder::new(&written.recipes);
+    let built = part_of_the_line(&written, &["ffmpeg"], [9; 32], &store, &builder)
+        .expect("the part is built");
+    let asked = builder.asked();
+    // What FFmpeg reads, and what that reads, by the recipes' own data.
+    let recipe = |name: &str| {
+        (written.recipes.iter())
+            .find(|recipe| recipe.name.as_str() == name)
+            .unwrap_or_else(|| panic!("{name} is a recipe"))
+    };
+    let mut closure = vec!["ffmpeg".to_owned()];
+    let mut at = 0;
+    while let Some(name) = closure.get(at).cloned() {
+        for input in &recipe(&name).inputs {
+            if !closure.iter().any(|known| known == input.recipe.as_str()) {
+                closure.push(input.recipe.to_string());
+            }
+        }
+        at += 1;
+    }
+    let mut sorted = asked.clone();
+    sorted.sort();
+    closure.sort();
+    assert_eq!(sorted, closure, "each recipe of the closure once, no pass");
+    assert!(closure.len() > 2, "FFmpeg reads others: {closure:?}");
+    assert_eq!(asked.last().map(String::as_str), Some("ffmpeg"));
+    let position = |name: &str| {
+        (asked.iter())
+            .position(|title| title == name)
+            .unwrap_or_else(|| panic!("{name} is built"))
+    };
+    for name in &asked {
+        for input in &recipe(name).inputs {
+            assert!(
+                position(input.recipe.as_str()) < position(name),
+                "{name} after {}",
+                input.recipe
+            );
+            assert!(
+                (builder.handed_to(name).laid.iter())
+                    .any(|(path, _)| *path == format!("/inputs/{}", input.recipe)),
+                "{name} is laid {}",
+                input.recipe
+            );
+        }
+    }
+    let mut names: Vec<String> = keys(&built).into_keys().collect();
+    names.sort();
+    assert_eq!(names, closure);
+    // Another compiler, another key for every recipe.
+    let other = Builder::new(&written.recipes);
+    let again = part_of_the_line(&written, &["ffmpeg"], [8; 32], &store, &other)
+        .expect("the part is built");
+    for (name, key) in keys(&built) {
+        assert_ne!(keys(&again).get(&name), Some(&key), "{name}");
+    }
+    // Every destination of the part as one tree: each recipe's declared
+    // outputs, the directories they share once.
+    let tree = line::destinations(&built).expect("one tree");
+    for name in &closure {
+        for output in recipe(name).outputs.all() {
+            let path = output.path.to_string();
+            assert!(tree.exists(&path), "{name}'s {path}");
+        }
+    }
+}
+
+/// Roadmap M24.8 (requirement: a part's destinations are one tree, one
+/// recipe never hiding another's file, and none laying a unit; technique:
+/// two results sharing a directory, then a third laying a file of the
+/// first, then one laying a unit as a package's tree may; oracle: the paths
+/// written here).
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a recipe's destination is a package's own tree, holding its units as a package does (ci/owners.tsv)"
+)]
+fn a_file_two_recipes_of_a_part_lay_is_refused_and_a_shared_directory_is_one() {
+    let made = |path: &str, bytes: &[u8]| {
+        let mut destination = Rootfs::payload();
+        destination.write(path, bytes, 0o644).expect("a file");
+        line::Made {
+            under: [0; 32],
+            digests: line::artefact_of(&destination).digests(),
+            made: Made::Built,
+            realised: std::sync::Arc::new(Realised {
+                destination,
+                debug: Rootfs::new(),
+                effective: None,
+                carried: BTreeMap::new(),
+            }),
+        }
+    };
+    let mut built = line::Built::from([
+        (
+            Item::Recipe("opus".to_owned()),
+            made("/usr/include/opus/opus.h", b"opus"),
+        ),
+        (
+            Item::Recipe("libogg".to_owned()),
+            made("/usr/include/ogg/ogg.h", b"ogg"),
+        ),
+    ]);
+    let tree = line::destinations(&built).expect("one tree");
+    assert_eq!(tree.read("/usr/include/opus/opus.h"), Some(&b"opus"[..]));
+    assert_eq!(tree.read("/usr/include/ogg/ogg.h"), Some(&b"ogg"[..]));
+    assert!(matches!(
+        tree.entry("/usr/include").map(|entry| &entry.content),
+        Some(Content::Directory)
+    ));
+    built.insert(
+        Item::Recipe("libvorbis".to_owned()),
+        made("/usr/include/ogg/ogg.h", b"another"),
+    );
+    assert!(matches!(
+        line::destinations(&built),
+        Err(line::Unjoined::Twice(path)) if path == "usr/include/ogg/ogg.h"
+    ));
+    let unit = BTreeMap::from([(
+        Item::Recipe("libdrm".to_owned()),
+        made("/usr/lib/systemd/system/a.service", b"[Unit]\n"),
+    )]);
+    assert!(matches!(
+        line::destinations(&unit),
+        Err(line::Unjoined::Tree(_))
+    ));
+}
+
+/// Roadmap M24.8 (requirement: a part names recipes of the line, and the
+/// line's recipes are no circle; technique: a name of no recipe, an input
+/// of none, and two recipes made to read each other; oracle: the failures
+/// `line::planned` gives for the same faults).
+#[test]
+fn a_part_of_no_recipe_or_of_a_circle_is_refused_before_anything_is_built() {
+    let input = |name: &str| -> atomos_recipe::input::Inputs {
+        atomos_yaml::read(&format!("- link: {name}\n  verified_in: [\"README:1\"]\n"))
+            .expect("an input")
+    };
+    let mut written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let store = cache(directory.path());
+    let builder = Builder::new(&written.recipes);
+    assert!(matches!(
+        part_of_the_line(&written, &["no-such-recipe"], [9; 32], &store, &builder),
+        Err(Failure::Unknown(name)) if name == "no-such-recipe"
+    ));
+    let set = |written: &mut Written, reader: &str, read: &str| {
+        (written.recipes.iter_mut())
+            .find(|recipe| recipe.name.as_str() == reader)
+            .expect("a recipe")
+            .inputs = input(read);
+    };
+    set(&mut written, "libogg", "no-such-recipe");
+    let builder = Builder::new(&written.recipes);
+    assert!(matches!(
+        part_of_the_line(&written, &["libvorbis"], [9; 32], &store, &builder),
+        Err(Failure::Unknown(name)) if name == "no-such-recipe"
+    ));
+    set(&mut written, "libogg", "libvorbis");
+    let builder = Builder::new(&written.recipes);
+    match part_of_the_line(&written, &["libvorbis"], [9; 32], &store, &builder) {
+        Err(Failure::Cyclic(name)) => assert_eq!(name, "libvorbis"),
+        other => panic!("{other:?}"),
+    }
+    assert!(builder.asked().is_empty(), "{:?}", builder.asked());
+}
