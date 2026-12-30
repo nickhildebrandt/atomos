@@ -917,11 +917,16 @@ fn view(world: &World) -> View {
                 (
                     window.number.0,
                     format!(
-                        "{:?} {:?} {}{}",
+                        "{:?} {:?} {}{}{}",
                         window.app.as_ref().map_or_default(ToString::to_string),
                         window.toplevel.title().unwrap_or_default(),
                         window.workspace,
-                        if window.attention { " attention" } else { "" }
+                        if window.attention { " attention" } else { "" },
+                        if window.program == 0 {
+                            String::new()
+                        } else {
+                            format!(" program {}", window.program)
+                        }
                     ),
                 )
             })

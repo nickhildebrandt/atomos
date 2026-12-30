@@ -36,6 +36,7 @@
 //! the overview's component, or the active window, or nowhere while the
 //! compositor holds it or the session is away from the front of its seat.
 
+use atomos_peer::unit::AppId;
 use atomos_wayland::access;
 use atomos_wayland::activation::TOKEN_LIFETIME_US;
 use atomos_wayland::seat::{Modifiers, ResolvedKey};
@@ -133,6 +134,16 @@ impl Gone {
     }
 }
 
+/// What the switcher groups a window by: never the ID its toplevel set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Group {
+    /// The app whose unit its client's process ran in ([`super::Window::app`]).
+    App(AppId),
+    /// The program of a window of no app ([`super::Window::program`]):
+    /// the windows of one process.
+    Program(u32),
+}
+
 impl Desktop {
     /// The window with the focus, by its surface.
     #[must_use]
@@ -140,18 +151,22 @@ impl Desktop {
         self.active.as_ref()
     }
 
-    /// The windows shown, most recently focused first, each with its app
-    /// ([`super::Window::app`]), never the ID its toplevel set: what the
-    /// switcher switches between, a window of no app an application of
-    /// its own.
+    /// The windows shown, most recently focused first, each with its group
+    /// ([`Group`]): what the switcher switches between, a window of no
+    /// group an application of its own.
     #[must_use]
-    pub fn recent_windows(&self) -> Vec<(ObjectId, Option<String>)> {
+    pub fn recent_windows(&self) -> Vec<(ObjectId, Option<Group>)> {
         self.recent
             .iter()
             .filter_map(|id| {
                 let window = &self.windows[self.index_of(id)?];
                 window.location?;
-                Some((id.clone(), window.app.as_ref().map(ToString::to_string)))
+                let group = match (&window.app, window.program) {
+                    (Some(app), _) => Some(Group::App(app.clone())),
+                    (None, 0) => None,
+                    (None, program) => Some(Group::Program(program)),
+                };
+                Some((id.clone(), group))
             })
             .collect()
     }

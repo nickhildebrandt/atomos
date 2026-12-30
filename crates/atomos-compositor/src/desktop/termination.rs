@@ -88,7 +88,9 @@
 //! that app's: its name never raises it, and it never makes that app run
 //! for the shell, which then starts the app anew. A program started from a
 //! terminal, in its shell's unit, is of no app, nor is one in any other
-//! unit that is no app's own. As the process is read by its pidfd, a
+//! unit that is no app's own: such a window is told the shell as a
+//! program of its own, by the process that made it
+//! (`super::Window::program`). As the process is read by its pidfd, a
 //! process number another process took since lends no unit. What this
 //! does not hold: a program of the person's own that may ask the person's
 //! service manager to start a unit or a scope names it, so may take an

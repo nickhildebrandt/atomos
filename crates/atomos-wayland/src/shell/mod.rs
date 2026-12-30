@@ -218,10 +218,12 @@ impl Area {
 }
 
 /// A window as the components are told of it: its texts as the wire
-/// carries them, as its client set them.
+/// carries them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Window {
-    /// Its application's identifier, empty where it set none.
+    /// Its application's identifier, as the compositor knows it -- by the
+    /// unit its client's process ran in, never by the ID the window set --,
+    /// empty for a window of no app.
     pub app_id: WireString,
     /// Its title, empty where it set none.
     pub title: WireString,
@@ -230,6 +232,10 @@ pub struct Window {
     /// Whether it wants the person's attention: shown, or asked to be
     /// raised, on no ground of the focus's, and not focused since.
     pub attention: bool,
+    /// The program a window of no app is of: a number the compositor gives
+    /// the process that connected its client, never another's; 0 for a
+    /// window of an app, and for one that stands alone.
+    pub program: u32,
 }
 
 /// The switcher's entries and the index of the one chosen.
@@ -339,6 +345,7 @@ impl ShellState {
             title: shown.title.clone().truncated(TITLE_BYTES),
             workspace: shown.workspace,
             attention: shown.attention,
+            program: shown.program,
         };
         match self.state.windows.get(&window) {
             Some(known) if *known == shown => {}
@@ -534,6 +541,7 @@ fn window_event(window: u32, shown: &Window) -> atomos_desktop_shell_v1::Event {
         title: shown.title.clone(),
         workspace: shown.workspace,
         attention: u32::from(shown.attention),
+        program: shown.program,
     }
 }
 
