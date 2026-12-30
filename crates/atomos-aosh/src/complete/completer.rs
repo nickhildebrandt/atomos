@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/complete.rs`; the completer split from
+//! complete.rs, its long functions split into helpers and its tests split by
+//! concern.
+//!
 //! The computation of one command line's completions: the command and its
 //! arguments found under the cursor, the rules of the command and of every
 //! command it wraps tried against them, and the files, variables, accounts,
@@ -148,7 +152,7 @@ impl<'a> ArgumentPosition<'a> {
 /// the variable assignments before the cursor that lead it, which are
 /// returned beside them as escaped `VAR=VAL` strings; for an
 /// autosuggestion, without the leading keywords that take a command (`and`,
-/// `not`, ...) either (#6249).
+/// `not`, ...) either (fish-shell issue 6249).
 fn process_tokens(
     cmdline: &wstr,
     cursor_pos: usize,
@@ -159,7 +163,7 @@ fn process_tokens(
     get_process_extent(cmdline, position_in_statement, Some(&mut tokens));
     let actual_token_count = tokens.len();
 
-    // Hack: fix autosuggestion by removing prefixing "and"s #6249.
+    // Hack: fix autosuggestion by removing prefixing "and"s (fish-shell issue 6249).
     if is_autosuggest {
         let prefixed_supercommand_count = tokens
             .iter()
@@ -220,8 +224,9 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
     /// Compute the completions of the end of `cmdline`.
     pub(super) fn perform_for_commandline(&mut self, cmdline: &wstr) {
         // Limit recursion, in case a user-defined completion has cycles, or the completion for "x"
-        // wraps "A=B x" (#3474, #7344).  No need to do that when there is no parser: this happens only
-        // for autosuggestions where we don't evaluate command substitutions or variable assignments.
+        // wraps "A=B x" (fish-shell issue 3474, fish-shell issue 7344).  No need to do that when
+        // there is no parser: this happens only for autosuggestions where we don't evaluate
+        // command substitutions or variable assignments.
         if let Some(parser) = self.ctx.maybe_parser() {
             let level = &mut parser.libdata_mut().complete_recursion_level;
             if *level >= MAXIMUM_RECURSION_DEPTH {
@@ -244,9 +249,9 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         let cursor_pos = cmdline.len();
         let is_autosuggest = self.flags.autosuggestion();
 
-        // Find the process to operate on. The cursor may be past it (#1261), so backtrack
-        // until we know we're no longer in a space. But the space may actually be part of the
-        // argument (#2477).
+        // Find the process to operate on. The cursor may be past it (fish-shell issue 1261), so
+        // backtrack until we know we're no longer in a space. But the space may actually be part
+        // of the argument (fish-shell issue 2477).
         let mut position_in_statement = cursor_pos;
         while position_in_statement > 0 && cmdline.char_at(position_in_statement - 1) == ' ' {
             position_in_statement -= 1;
@@ -272,7 +277,8 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         // Empty process (cursor is after one of ;, &, |, \n, &&, || modulo whitespace).
         let (Some(cmd_tok), Some((cur_tok, preceding))) = (tokens.first(), tokens.split_last())
         else {
-            // Don't autosuggest anything based on the empty string (generalizes #1631).
+            // Don't autosuggest anything based on the empty string (generalizes fish-shell
+            // issue 1631).
             if !is_autosuggest {
                 self.complete_cmd(L!(""));
                 self.complete_abbr(L!(""));
@@ -408,7 +414,7 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
             }
         }
 
-        // Hack. If we're cd, handle it specially (issue #1059, others).
+        // Hack. If we're cd, handle it specially (fish-shell issue 1059, others).
         let handle_as_special_cd =
             exp_command == "cd" || arg_data.visited_wrapped_commands.contains(L!("cd"));
         (do_file, handle_as_special_cd)
@@ -596,7 +602,7 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         }
         std::mem::drop(scope);
 
-        // Allow leading dots - see #3707.
+        // Allow leading dots - see fish-shell issue 3707.
         self.complete_strings(
             &escape(s),
             &const_desc(desc),
@@ -944,7 +950,8 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
             Self::complete_entry_options_for_command(&cmd_string, cmd_name);
 
         // Now release the lock and test each option that we captured above. We have to do this outside
-        // the lock because callouts (like the condition) may add or remove completions. See issue #2.
+        // the lock because callouts (like the condition) may add or remove completions. See
+        // fish-shell issue 2.
         for options in all_options {
             let fp =
                 self.complete_param_for_command_from_options(s, popt, &options, use_switches)?;
@@ -982,7 +989,7 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         }
 
         assert!(!self.flags.autosuggestion() || !flags.gen_descriptions);
-        // Squelch file descriptions per issue #254.
+        // Squelch file descriptions per fish-shell issue 254.
         if do_file {
             flags.gen_descriptions = false;
         }
@@ -994,7 +1001,8 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         // -foo=bar => expand just bar
         // foo=bar => expand the whole thing, and also just bar
         //
-        // We also support colon separator (#2178). If there's more than one, prefer the last one.
+        // We also support colon separator (fish-shell issue 2178). If there's more than one,
+        // prefer the last one.
         let sep_index = if get_quote(s).is_some() {
             None
         } else {
@@ -1016,8 +1024,9 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         let first_from_start = self.completions.len();
         if complete_from_start {
             let mut flags = flags;
-            // Don't do fuzzy matching for files if the string begins with a dash (issue #568). We could
-            // consider relaxing this if there was a preceding double-dash argument.
+            // Don't do fuzzy matching for files if the string begins with a dash (fish-shell
+            // issue 568). We could consider relaxing this if there was a preceding double-dash
+            // argument.
             if string_prefixes_string(L!("-"), s) {
                 flags.fuzzy_match = false;
             }
@@ -1232,7 +1241,8 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
             }
 
             // Construct a fake command line containing the wrap target.
-            // https://github.com/starkat99/widestring-rs/issues/37
+            // widestring-rs issue 37
+            // (<https://github.com/starkat99/widestring-rs/issues/37>)
             let mut faux_commandline = cmdline.as_char_slice().to_vec();
             faux_commandline.splice(std::ops::Range::from(cmdrange), wt.chars());
             let faux_commandline = WString::from(faux_commandline);
@@ -1252,7 +1262,7 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
     }
 
     /// If the argument contains a '[' typed by the user, completion by appending to the argument might
-    /// produce an invalid token (#5831).
+    /// produce an invalid token (fish-shell issue 5831).
     ///
     /// Check if there is any unescaped, unquoted '['; if yes, make the completions replace the entire
     /// argument instead of appending, so '[' will be escaped.
@@ -1301,7 +1311,7 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
             // for username completion and variable name completion. They shouldn't end up here
             // anyway because they won't contain '['.
             if comp.flags.wants_escaping() {
-                comp.flags.dont_escape_tildes(); // See #9073.
+                comp.flags.dont_escape_tildes(); // See fish-shell issue 9073.
             } else {
                 flog!(warning, "unexpected completion flag");
             }
@@ -1635,7 +1645,8 @@ mod tests {
                 .to_string()
                 .starts_with("Variable: ")
         );
-        // No name is completed in single quotes, or after an escaped dollar (#1023).
+        // No name is completed in single quotes, or after an escaped dollar (fish-shell
+        // issue 1023).
         assert_eq!(texts_of(ctx, "echo '$Foo", TAB), NONE);
         assert_eq!(texts_of(ctx, "echo \\$Foo", TAB), NONE);
         // Double quotes keep expansion.
@@ -1664,7 +1675,7 @@ mod tests {
         ] {
             assert_eq!(texts_of(ctx, cmdline, TAB), ["e"], "{cmdline}");
         }
-        // Completing after spaces - see #2447
+        // Completing after spaces - see fish-shell issue 2447
         assert_eq!(
             texts_of(ctx, "echo (ls test/complete_test/has\\ ", TAB),
             ["space"]
@@ -1746,7 +1757,7 @@ mod tests {
             "Abbreviation: expansion # a description"
         );
         assert!(!names.iter().any(|name| name.starts_with("aoshm5re")));
-        // Nothing is suggested for an empty statement (#1631).
+        // Nothing is suggested for an empty statement (fish-shell issue 1631).
         assert_eq!(texts_of(ctx, "echo foo; ", SUGGESTION), NONE);
         with_abbrs_mut(abbrs::AbbreviationSet::clear);
         ctx.parser()
@@ -1872,7 +1883,7 @@ mod tests {
             "le",
             "touch test/complete_test/{something,testfile",
         );
-        // A typed `[` makes the completion replace the token, quoted (#5831).
+        // A typed `[` makes the completion replace the token, quoted (fish-shell issue 5831).
         assert_applied(
             ctx,
             "touch test/complete_test/bracket[",
@@ -1923,7 +1934,7 @@ mod tests {
         );
         ctx.parser().popd(pushed_dirs);
 
-        // A replacing completion keeps the rest of the line (#8820).
+        // A replacing completion keeps the rest of the line (fish-shell issue 8820).
         let mut cursor = 11;
         let applied_line = completion_apply_to_command_line(
             ctx,
@@ -1977,7 +1988,7 @@ mod tests {
         let vars = variables();
         let TestParser { ref mut parser, .. } = TestParser::new();
         let ctx = &mut OperationContext::test_only_foreground(parser, &vars, Box::new(no_cancel));
-        // Trailing spaces (#1261).
+        // Trailing spaces (fish-shell issue 1261).
         complete_add(
             L!("foobarbaz").into(),
             false,
@@ -2059,7 +2070,7 @@ mod tests {
         assert_eq!(texts_of(ctx, "something abc=(echo x)te", TAB), NONE);
         // An escaped separator is no separator.
         assert_eq!(texts_of(ctx, "something abc\\=te", SUGGESTION), NONE);
-        // Zero escapes can cause problems. See issue #1631.
+        // Zero escapes can cause problems. See fish-shell issue 1631.
         for cmdline in [
             "cat foo\\0",
             "cat foo\\0bar",
@@ -2272,7 +2283,7 @@ mod tests {
             &vars,
         );
 
-        // Don't crash on ~ (issue #2696). Note this is cwd dependent.
+        // Don't crash on ~ (fish-shell issue 2696). Note this is cwd dependent.
         parser.pushd(pushed_dirs, "test/autosuggest_test");
         std::fs::create_dir_all("~absolutelynosuchuser/path1/path2/").unwrap();
         assert_cd_suggestion("cd ~absolutelynosuchus", Some("er/path1/path2/"), &vars);
@@ -2291,7 +2302,8 @@ mod tests {
     fn nothing_is_suggested_after_a_statement_terminator_or_in_a_comment() {
         let _serial = serial();
         test_init();
-        // Do not do file autosuggestions immediately after certain statement terminators - see #1631.
+        // Do not do file autosuggestions immediately after certain statement terminators - see
+        // fish-shell issue 1631.
         for command in [
             "echo PIPE_TEST|",
             "echo PIPE_TEST&",

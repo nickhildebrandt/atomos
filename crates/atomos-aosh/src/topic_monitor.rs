@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/topic_monitor.rs`; every other platform's code
+//! and the ThreadSanitizer workarounds cut.
+
 /*! Topic monitoring support.
 
 Topics are conceptually "a thing that can happen." For example,
@@ -181,7 +184,8 @@ fn die(msg: &str) {
 impl BinarySemaphore {
     pub fn new() -> BinarySemaphore {
         // sem_init always fails with ENOSYS on Mac and has an annoying deprecation warning.
-        // On BSD sem_init uses a file descriptor under the hood which doesn't get CLOEXEC (see #7304).
+        // On BSD sem_init uses a file descriptor under the hood which doesn't get CLOEXEC
+        // (see fish-shell issue 7304).
         // So use fast semaphores on Linux only.
         if let Some(sem) = Semaphore::new() {
             return Self::Semaphore(sem);

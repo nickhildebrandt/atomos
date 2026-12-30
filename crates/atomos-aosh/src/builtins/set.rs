@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/set.rs`; its panics cut, the message
+//! catalogue's look-up cut, its names by atomos's rules, its items documented
+//! and tests added.
+//!
 //! The `set` builtin: it sets, appends to, erases, queries, lists and shows
 //! the shell's variables, whole or at the indexes an argument names. A
 //! module of its own, as every builtin is: the builtins' table names its
@@ -324,7 +328,7 @@ impl Options {
 }
 
 // Check if we are setting a uvar and a global of the same name exists. See
-// https://github.com/fish-shell/fish-shell/issues/806
+// fish-shell issue 806
 fn warn_if_uvar_shadows_global(
     cmd: &wstr,
     opts: &Options,

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/shared/misc.rs`; the message catalogue's
+//! look-up cut, English only; the version line in atomos's form, its names by
+//! atomos's rules, its items documented and tests added.
+//!
 //! What the builtins share beyond their errors: the table that finds a
 //! builtin by its name and runs it, the statuses a builtin ends with, the
 //! version line, the reading of a builtin's arguments from its command

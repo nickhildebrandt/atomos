@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/event.rs`; its unused kind cut, its signal 64
+//! mended and its items documented.
+//!
 //! Events and their handlers: the functions a person defines with
 //! `--on-signal`, `--on-variable`, `--on-process-exit`, `--on-job-exit` and
 //! `--on-event`, and the firing of each when its event happens.
@@ -1041,7 +1044,7 @@ mod tests {
 
     /// Verifies: REQ-SHELL-58. Technique: state-transition. Oracle: reference.
     ///
-    /// fish 4.10.0's `src/event.rs` (`fire_delayed`, #6649): while a Ctrl-C
+    /// fish 4.10.0's `src/event.rs` (`fire_delayed`, fish-shell issue 6649): while a Ctrl-C
     /// (SIGINT) unwinds the Shell's work, no handler that waits starts; it
     /// runs once the cancel is over.
     #[test]

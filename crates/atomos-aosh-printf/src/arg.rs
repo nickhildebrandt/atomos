@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/arg.rs`; the wide-string arguments
+//! always built; the standard `matches!` in place of the `assert_matches`
+//! crate.
+
 use super::printf_impl::Error;
 use std::result::Result;
 use widestring::{Utf32Str as wstr, Utf32String as WString};

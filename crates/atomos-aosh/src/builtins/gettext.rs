@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/gettext.rs`; the message catalogue's
+//! look-up cut; English only.
+//!
 //! The `_` builtin: gives its arguments back unchanged, since the Shell's
 //! messages are English and nothing is translated (`doc_src/cmds/_.rst`).
 

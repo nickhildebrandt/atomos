@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/fork_exec/flog_safe.rs`; kept as upstream wrote
+//! it.
+
 use std::ffi::CStr;
 use std::mem::MaybeUninit;
 

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/split.rs`; its names by atomos's
+//! rules, its `unwrap` and casts cut, English only, and its tests by what they
+//! show.
+//!
 //! `string split` and `string split0`: each input split at a separator --
 //! `split0`'s a NUL -- from the start or the end, into all its fields or
 //! those asked for.

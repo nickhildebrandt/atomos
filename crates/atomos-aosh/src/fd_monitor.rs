@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/fd_monitor.rs`; eventfd always used and every
+//! other platform's code cut.
+
 use crate::fd_readable_set::{FdReadableSet, Timeout};
 use crate::flog::flog;
 use crate::threads::assert_is_background_thread;
@@ -562,7 +565,8 @@ mod tests {
         *item42_then_close.writer.lock().expect("Mutex poisoned!") = None;
         item_oneshot.write42();
 
-        // May need to loop here to ensure our fd_monitor gets scheduled. See #7699.
+        // May need to loop here to ensure our fd_monitor gets scheduled. See fish-shell
+        // issue 7699.
         for _ in 0..100 {
             std::thread::sleep(Duration::from_millis(84));
             if item_oneshot.total_calls.load(Ordering::Relaxed) > 0 {

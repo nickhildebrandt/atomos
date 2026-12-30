@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/screen.rs`; moved out of the screen as a pure
+//! function, the autosuggestion's fitting split off, its names by atomos's
+//! rules and its test split.
+//!
 //! The layout of a drawing: the prompts cut to the screen's width, whether
 //! the right prompt fits beside the command line, and how much of the
 //! autosuggestion fits in the window below the cursor. A module of its own
@@ -60,7 +64,7 @@ pub(super) fn compute_layout(
     indent: &mut Vec<i32>,
     autosuggestion_str: &wstr,
 ) -> ScreenLayout {
-    // Both prompts are cut to the screen's width (fish issue #904).
+    // Both prompts are cut to the screen's width (fish-shell issue 904).
     let mut left_prompt = WString::new();
     let mut right_prompt = WString::new();
     let (left_prompt_layout, right_prompt_layout) = {

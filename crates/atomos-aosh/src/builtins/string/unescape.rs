@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/unescape.rs`; its never-read
+//! switch and its `unwrap` cut, its items documented and tests added.
+//!
 //! `string unescape`: the inverse of `string escape`, each input read in
 //! one of the language's styles; an input that is no escaped text is left
 //! out.

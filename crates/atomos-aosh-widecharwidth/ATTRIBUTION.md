@@ -32,14 +32,37 @@ atomos links it. Every file atomos changed carries, as section 2(a) of that
 licence asks, a notice that it was changed and the date; the list below
 marks each changed file.
 
-## Its own licence
+### Its own licence
 
 Its own licence, kept in `LICENSE` beside this file, is CC0-1.0
 (widecharwidth's table generator); it is conveyed here as part of the
 atomos Shell under GPL-2.0-only.
 
+## What atomos changed
+
+It is fish 4.10.0's `widecharwidth` crate under atomos's name, its items named by
+atomos's rules (C-NAMES-1), each renamed item in `## Names`; its errors
+typed (§6); and what else changed, each file's line in `## Files` says.
+
+## Changes taken
+
+None.
+
+## Upstream tests
+
+- `fish-shell:crates/widecharwidth/src/widechar_width.rs` -> `src/widechar_width.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `fish-shell` documentation examples: 0 -- upstream has none in these files
+
+## Names
+
+None.
+
+## Not taken
+
+None.
+
 ## Files
 
-- `fish-shell:crates/widecharwidth/LICENSE` -> `LICENSE`
-- `fish-shell:crates/widecharwidth/src/lib.rs` -> `src/lib.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:crates/widecharwidth/src/widechar_width.rs` -> `src/widechar_width.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:crates/widecharwidth/LICENSE` -> `LICENSE` -- unchanged, digest `be1a271c6228efd8855c612e2800360c8acd6c02a3c51d2a33c73ef132976704`
+- `fish-shell:crates/widecharwidth/src/lib.rs` -> `src/lib.rs` -- unchanged but for format
+- `fish-shell:crates/widecharwidth/src/widechar_width.rs` -> `src/widechar_width.rs` -- unchanged but for format

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; the syntax highlighting split
+//! from the reader, its names by atomos's rules, and tested.
+//!
 //! Syntax highlighting of the command line, computed on a background thread.
 
 use std::time::Instant;

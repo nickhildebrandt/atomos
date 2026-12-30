@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
+//! concern, its event handling split by kind, its raw calls safe and its tests
+//! added.
+//!
 //! The read loop: reading one line with its bindings, executing it, and
 //! deciding when the loop ends.
 
@@ -184,7 +188,8 @@ impl Reader<'_> {
         }
 
         // Emit a newline so that the output is on the line after the command.
-        // But do not emit a newline if the cursor has wrapped onto a new line all its own - see #6826.
+        // But do not emit a newline if the cursor has wrapped onto a new line all its own - see
+        // fish-shell issue 6826.
         if !self.screen.cursor_is_wrapped_to_own_line() {
             _ = unistd::write(STDOUT_FD, b"\n");
         }
@@ -238,10 +243,11 @@ impl Reader<'_> {
         self.eval_bind_cmd(cmd);
 
         // Restore tty to shell modes.
-        // Some input commands will take over the tty - see #2114 for an example where vim is invoked
-        // from a key binding. However we do NOT want to invoke term_donate(), because that will enable
-        // ECHO mode, causing a race between new input and restoring the mode (#7770). So we leave the
-        // tty alone, run the commands in shell mode, and then restore shell modes.
+        // Some input commands will take over the tty - see fish-shell issue 2114 for an example
+        // where vim is invoked from a key binding. However we do NOT want to invoke term_donate(),
+        // because that will enable ECHO mode, causing a race between new input and restoring the
+        // mode (fish-shell issue 7770). So we leave the tty alone, run the commands in shell mode,
+        // and then restore shell modes.
         set_shell_modes(STDIN_FILENO, "bind scripts");
         signal_safe_termsize_invalidate_tty();
     }
@@ -640,16 +646,17 @@ impl Reader<'_> {
         // Allow backslash-escaped newlines.
         let mut continue_on_next_line = false;
         if el.position() >= el.len() {
-            // We're at the end of the text and not in a comment (issue #1225).
+            // We're at the end of the text and not in a comment (fish-shell issue 1225).
             continue_on_next_line =
                 is_backslashed(el.text(), el.position()) && !text_ends_in_comment(el.text());
         } else {
-            // Allow mid line split if the following character is whitespace (issue #613).
+            // Allow mid line split if the following character is whitespace (fish-shell
+            // issue 613).
             if is_backslashed(el.text(), el.position())
                 && el.text().as_char_slice()[el.position()].is_whitespace()
             {
                 continue_on_next_line = true;
-                // Check if the end of the line is backslashed (issue #4467).
+                // Check if the end of the line is backslashed (fish-shell issue 4467).
             } else if is_backslashed(el.text(), el.len()) && !text_ends_in_comment(el.text()) {
                 // Move the cursor to the end of the line.
                 el.set_position(el.len());
@@ -945,7 +952,7 @@ pub(super) fn reader_run_command(parser: &mut Parser, cmd: &wstr) -> EvalRes {
     job_reap(parser, true, None);
 
     // Update the execution duration if and only if a command is requested for execution
-    // (issue #4926).
+    // (fish-shell issue 4926).
     if !ft.is_empty() {
         let time_after = Instant::now();
         let duration = time_after.duration_since(time_before);
@@ -1046,7 +1053,8 @@ impl Reader<'_> {
             return;
         }
 
-        // The historical behaviour is to trim trailing spaces, unless escaped (#7661).
+        // The historical behaviour is to trim trailing spaces, unless escaped
+        // (fish-shell issue 7661).
         let mut text = self.command_line.text().to_owned();
         while text
             .chars()
@@ -1063,7 +1071,7 @@ impl Reader<'_> {
             return;
         }
 
-        // Mark this item as ephemeral if should_add_to_history says no (#615).
+        // Mark this item as ephemeral if should_add_to_history says no (fish-shell issue 615).
         let mode = if !self.should_add_to_history(&text) {
             PersistenceMode::Ephemeral
         } else if in_private_mode(self.vars()) {

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/input/mod.rs`; the module of the terminal's
+//! background colour added and the module documented.
+//!
 //! Input: the terminal's bytes decoded into keys and answers, queued, and matched against the
 //! key bindings.
 

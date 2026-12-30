@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/fds.rs`; the message catalogue's look-up and
+//! every other platform's code cut; its names by atomos's rules.
+
 use crate::{flog::flog, prelude::*, signal::signal_check_cancel, wutil::perror_nix};
 use atomos_aosh_util::perror;
 use atomos_aosh_widestring::wcs2zstring;

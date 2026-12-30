@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/tty_handoff.rs`; its names by atomos's rules.
+//!
 //! Utility for transferring the tty to a child process in a scoped way,
 //! and reclaiming it after.
 
@@ -492,7 +494,7 @@ impl TtyHandoff {
                 Ok(pgid) => pgid,
                 Err(err) => {
                     // This may come about if job control is enabled but we are not a tty -
-                    // see #6573.
+                    // see fish-shell issue 6573.
                     if err != Errno::ENOTTY {
                         perror_nix("tcgetpgrp", err);
                     }

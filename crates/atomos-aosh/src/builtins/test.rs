@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/test.rs`; its tokens regrouped, a
+//! combination's first expression judged once, its panics cut, its names by
+//! atomos's rules and its tests by concern.
+//!
 //! The `test` builtin, also called as `[`: an expression of primaries on
 //! files, strings and numbers, combined by `-a`, `-o`, `!` and
 //! parentheses, judged to a status (POSIX's `test` utility, with fish's

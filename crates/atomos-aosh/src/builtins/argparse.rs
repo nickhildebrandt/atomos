@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/argparse.rs`; split by concern without
+//! `unwrap`, its assertions given their reasons, the message catalogue's
+//! look-up cut, its names by atomos's rules and its tests added.
+//!
 //! The `argparse` builtin: a script's or function's options, declared by
 //! option specifications in a small language of their own, parsed from its
 //! arguments into `_flag_` variables, `$argv` and `$argv_opts` of the

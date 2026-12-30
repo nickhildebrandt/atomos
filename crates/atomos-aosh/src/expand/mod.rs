@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/expand.rs`; the message catalogue's look-up cut,
+//! its long functions split into helpers, its items documented and its tests
+//! moved to `tests.rs`.
+//!
 //! The expansion of a word into the arguments it stands for: command
 //! substitution, variables, braces, the home directory and `%self`, and
 //! wildcards, in that order (fish 4.10.0 `doc_src/language.rst`, "Parameter
@@ -514,7 +518,7 @@ fn read_slice_index(input: &wstr, pos: usize) -> Result<(i64, usize), MalformedS
         // Explicitly refuse $foo[0] as valid syntax, regardless of whether or
         // not we're going to show an error if the index ultimately evaluates
         // to zero. This will help newcomers to fish avoid a common off-by-one
-        // error. See #4862.
+        // error. See fish-shell issue 4862.
         return Err(MalformedSlice::ZeroIndex);
     }
     let mut end = pos + consumed;
@@ -532,7 +536,7 @@ fn read_slice_index(input: &wstr, pos: usize) -> Result<(i64, usize), MalformedS
 /// and why it is bad. Note that 0 can never be a bad position because the
 /// string always starts with `[`.
 /// Internal separators are dropped like in a regular argument, so adjacent expansions combine into
-/// one index instead of separating indices (#12892).
+/// one index instead of separating indices (fish-shell issue 12892).
 fn parse_slice(
     input: &wstr,
     indices: &mut Vec<i64>,
@@ -655,7 +659,8 @@ fn add_expanded(
 }
 
 /// Where a variable expansion's values come from: a variable, or the
-/// history, which `$history` reads without copying it whole (#4650).
+/// history, which `$history` reads without copying it whole
+/// (fish-shell issue 4650).
 enum VariableSource {
     /// A variable of the environment.
     Variable(EnvVar),
@@ -787,9 +792,9 @@ fn expand_variables(
         return ExpandResult::make_error(STATUS_EXPAND_ERROR);
     }
 
-    // Do a dirty hack to make sliced history fast (#4650). We expand from either a variable, or a
-    // history. Note that "history" is read only in env.rs so it's safe to special-case it in
-    // this way (it cannot be shadowed, etc).
+    // Do a dirty hack to make sliced history fast (fish-shell issue 4650). We expand from either a
+    // variable, or a history. Note that "history" is read only in env.rs so it's safe to
+    // special-case it in this way (it cannot be shadowed, etc).
     let source = if var_name == "history" {
         Some(VariableSource::History(History::new(history_id(vars))))
     } else if var_name.as_char_slice() == [VARIABLE_EXPAND_EMPTY] {
@@ -1437,7 +1442,7 @@ impl<'a, 'b, 'c> Expander<'a, 'b, 'c> {
         }
 
         if total_result == ExpandResultCode::Ok {
-            // Unexpand tildes if we want to preserve them (see #647).
+            // Unexpand tildes if we want to preserve them (see fish-shell issue 647).
             if flags.preserve_home_tildes {
                 expand.unexpand_tildes(&input, &mut completions);
             }
@@ -1570,7 +1575,7 @@ impl<'a, 'b, 'c> Expander<'a, 'b, 'c> {
         let skip_wildcards = self.flags.skip_wildcards;
 
         if has_wildcard && self.flags.executables_only() {
-            // don't do wildcard expansion for executables, see issue #785
+            // don't do wildcard expansion for executables, see fish-shell issue 785
         } else if (for_completions && !skip_wildcards) || has_wildcard {
             // We either have a wildcard, or we don't have a wildcard but we're doing completion
             // expansion (so we want to get the completion of a file path). Note that if

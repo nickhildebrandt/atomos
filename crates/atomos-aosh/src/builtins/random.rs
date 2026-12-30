@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/random.rs`; its parts split into
+//! functions, its panics and unwraps cut and tests added.
+//!
 //! The `random` builtin: a pseudo-random integer of a range, with a step,
 //! or one of its arguments, from an engine the builtin seeds itself
 //! (`doc_src/cmds/random.rst`).

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/join.rs`; its names by atomos's
+//! rules, its items documented and its tests by what they show.
+//!
 //! `string join` and `string join0`: the inputs written as one line, a
 //! separator between each two -- `join0`'s a NUL, after the last too.
 

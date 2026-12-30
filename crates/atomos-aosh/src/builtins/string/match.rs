@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/match.rs`; its names by atomos's
+//! rules, the message catalogue's look-up cut, its items documented and its
+//! tests split by concern.
+//!
 //! `string match`: the inputs a pattern matches -- a wildcard pattern, or
 //! with `--regex` a regular expression whose named groups set variables --
 //! written whole, as their matches, or as their places.
