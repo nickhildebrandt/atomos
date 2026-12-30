@@ -330,7 +330,7 @@ pub(crate) fn audited(root: &Path) {
             "# kind: data\n# columns:\tkind\tsubject\tscope\tends\twhy\n",
         ),
         (
-            "crates/atomos-cryptography/src/policy.rs",
+            "crates/atomos-cryptography/src/policy/mod.rs",
             "// SPDX-License-Identifier: Apache-2.0\n\n//! The policy.\n",
         ),
     ] {

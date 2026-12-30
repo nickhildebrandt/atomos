@@ -31,8 +31,14 @@
 //! table and the code cannot say two things. A row is
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
+//!
+//! Beside the standard, [`keys`]: the register of every kind of key atomos
+//! makes or keeps (Q-489), each kind naming its purpose here, which every
+//! generator of a key takes.
 
-use crate::key::Kind;
+pub mod keys;
+
+use crate::key::{Kind, RsaBits};
 use crate::nts::Algorithm;
 use crate::password::Cost;
 
@@ -229,6 +235,16 @@ pub enum Profile {
     ForeignSignatures(&'static ForeignSignatureProfile),
     /// `atomos-pki`'s profiles: the project CA's certificates.
     Certificates(&'static CertificateProfile),
+    /// [`crate::key::PrivateKey::made`]'s: the kind of private key made
+    /// for the purpose, and so the one scheme it signs with.
+    Key(Kind),
+    /// [`crate::key::x25519_made`]'s: an X25519 private key (RFC 7748), 32
+    /// bytes of the private generator's.
+    X25519,
+    /// [`crate::random::key`]'s: a key of so many bytes of the private
+    /// generator's, as a cipher outside this crate takes it -- ZFS's
+    /// `keyformat=raw`, a passphrase written as hexadecimal.
+    RawKey(usize),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -254,6 +270,15 @@ const CHAP_PARAMETERS: &str = "MD5 over the identifier, the secret and the chall
 const CHECKSUM_PARAMETERS: &str = "over the bytes a protocol carries, compared with the \
      checksum its peer sent: S3's ETag and Content-MD5, its x-amz-checksum headers; never a \
      signature's digest, and nothing trusted by it";
+/// A signing key's algorithm, as a row says it: the curve or the modulus,
+/// and the digest it signs over.
+fn signing(key: Kind) -> String {
+    match key {
+        Kind::Ed25519 => "Ed25519".to_owned(),
+        Kind::EcdsaP384 => "ECDSA P-384 with SHA-384".to_owned(),
+        Kind::Rsa(bits) => format!("RSA-{}, PKCS#1 v1.5 over SHA-256", bits.bits()),
+    }
+}
 
 /// The SSH ciphers' and MACs' row's parameters: what
 /// [`Profile::SshCiphersAndMacs`] says.
@@ -311,11 +336,10 @@ impl Profile {
                 ssh.host_keys, ssh.person_keys, ssh.authorities
             ),
             Self::ForeignSignatures(_) => FOREIGN_SIGNATURES_PRIMARY.to_owned(),
-            Self::Certificates(certificates) => match certificates.key {
-                Kind::EcdsaP384 => "ECDSA P-384 with SHA-384".to_owned(),
-                Kind::Ed25519 => "Ed25519".to_owned(),
-                Kind::Rsa(_) => "RSA, PKCS #1 v1.5 with SHA-256".to_owned(),
-            },
+            Self::Certificates(certificates) => signing(certificates.key),
+            Self::Key(key) => signing(key),
+            Self::X25519 => "X25519".to_owned(),
+            Self::RawKey(bytes) => format!("{} random bits", bytes * 8),
         }
     }
 
@@ -414,7 +438,10 @@ impl Profile {
                 certificates.intermediate_days,
                 certificates.serial_bits
             )),
-            Self::Digest(_) | Self::Randomness => None,
+            Self::Key(Kind::Rsa(_)) => Some("exponent 65537".to_owned()),
+            Self::Digest(_) | Self::Randomness | Self::Key(_) | Self::X25519 | Self::RawKey(_) => {
+                None
+            }
         }
     }
 }
@@ -1342,7 +1369,7 @@ const PURPOSES: [Row; 36] = [
         exception: None,
         status: Status::Planned {
             item: Some("phase 2, items 5 to 8"),
-            today: None,
+            today: Some(Profile::Key(Kind::Ed25519)),
             until: "2027-03-22",
             // The plan's items 5, 7 and 8 are M4.20, M2.12 and M4.41 (item 6,
             // M4.21, was dropped): tied to M4.20, the first of them; when it
@@ -1460,7 +1487,7 @@ const PURPOSES: [Row; 36] = [
         exception: None,
         status: Status::Planned {
             item: Some("phase 2, item 9"),
-            today: None,
+            today: Some(Profile::X25519),
             until: "2027-03-22",
             row: "M4.22",
             granted: None,
@@ -1544,7 +1571,7 @@ const PURPOSES: [Row; 36] = [
         exception: None,
         status: Status::Planned {
             item: None,
-            today: None,
+            today: Some(Profile::RawKey(atomos_secret::KEY)),
             until: "2027-03-22",
             row: "M8.4",
             granted: None,
@@ -1616,7 +1643,7 @@ const PURPOSES: [Row; 36] = [
         exception: None,
         status: Status::Planned {
             item: Some("phase 2, item 4"),
-            today: None,
+            today: Some(Profile::RawKey(atomos_secret::KEY)),
             until: "2027-03-22",
             row: "M4.19",
             granted: None,
@@ -1690,7 +1717,7 @@ const PURPOSES: [Row; 36] = [
         exception: Some(Exception::Ex1),
         status: Status::Planned {
             item: Some("phase 2, item 13"),
-            today: None,
+            today: Some(Profile::Key(Kind::Rsa(RsaBits::B2048))),
             until: "2027-03-22",
             row: "M4.26",
             granted: None,
@@ -1698,7 +1725,7 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::Tpm,
-        primary: "what the TPM offers: ECC P-256 or RSA-2048; the SHA-256 bank",
+        primary: "ECC P-256 or RSA-2048, what the TPM offers; the SHA-256 bank",
         parameters: "the storage root key the TPM makes",
         sources: &["TCG PC Client Platform TPM Profile"],
         exception: Some(Exception::Ex3),
@@ -1714,7 +1741,7 @@ const PURPOSES: [Row; 36] = [
         exception: Some(Exception::Ex3b),
         status: Status::Planned {
             item: Some("phase 2, item 14"),
-            today: None,
+            today: Some(Profile::Key(Kind::Rsa(RsaBits::B2048))),
             until: "2027-03-22",
             row: "M4.27",
             granted: None,
