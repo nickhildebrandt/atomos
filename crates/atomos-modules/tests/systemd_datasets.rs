@@ -214,6 +214,7 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     program.limits.time = Some("3min".to_owned());
     let mut import = Service::declared(program).at_boot(Stage::LocalFileSystems, "a test's reason");
     import.ordering = atomos_modules::systemd::Ordering::Early;
+    import.halted = Some(atomos_modules::systemd::Halted::OnItsConsoles);
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &import)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut files = Vec::new();

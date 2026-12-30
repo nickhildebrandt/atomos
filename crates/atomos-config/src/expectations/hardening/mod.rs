@@ -46,7 +46,7 @@ use super::{
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::machine::Subsystem;
 use crate::schema::Config;
-use crate::schema::desktop::SCAND_UNIT;
+use crate::schema::desktop::{CONSOLES_HALTED_UNIT, SCAND_UNIT};
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Served};
@@ -264,15 +264,18 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, the
 /// barrier before the pools (decision 0065 as amended 2026-12-29), units
 /// that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), and the atomos Network Manager, which holds
+/// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row), the watch of a cluster member's pods' tasks (decision
 /// 0152 as amended 2026-12-28; the coordinator's note of 2026-12-30
-/// 05:32), and the updater's wait for the moment a machine starts again
+/// 05:32), the updater's wait for the moment a machine starts again
 /// (M9.63), which reads logind on the system bus, wherever an
 /// administrator signs versions (the coordinator's ruling of 2027-01-01
-/// that it gets its own profile and no debt row): each runs under its
+/// that it gets its own profile and no debt row), and the unit that puts
+/// a desktop's consoles back on its screen as a failure halts it
+/// (decision 0269 point 3), with which a shutdown waits for the loader
+/// (decision 0152 point 2 as amended 2026-12-30): each runs under its
 /// profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
@@ -295,20 +298,23 @@ pub const ENFORCED: &[&str] = &[
     crate::machine::NETWORK_MANAGER_UNIT,
     crate::project::POD_TASKS_UNIT,
     crate::schema::update::RESTARTER,
+    CONSOLES_HALTED_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the observer of overlaps, the
-/// watch of the pods' tasks, what owns the links, the sizing units and
-/// the restart's wait -- and not the whole list, which every machine's
-/// claims and its hardening module's packages ask this of.
+/// watch of the pods' tasks, what owns the links, the consoles' unit of a
+/// halting desktop, the sizing units and the restart's wait -- and not the
+/// whole list, which every machine's claims and its hardening module's
+/// packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
     units.extend(pod_tasks_watch(config));
     units.extend(links_owner(config));
+    units.extend(consoles_halted(config));
     units.extend(sizing(config));
     units.extend(restart_wait(config));
     enforced_among(&units)
@@ -1825,9 +1831,11 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
-        // the boot to the login screen, which is the wiring's (M22.16); and
+        // the boot to the login screen, which is the wiring's (M22.16);
         // the sound stack of a person runs while the person is logged in,
-        // which the media stack's QEMU test asks.
+        // which the media stack's QEMU test asks; and the consoles' unit a
+        // halting unit's failure starts runs only as such a failure halts
+        // the machine, so no running claim of it exists.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
@@ -1836,6 +1844,7 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
             || unit == GREETER_SESSION_UNIT
             || unit == GREETER_UNIT
             || logged_in.iter().any(|sound| sound == unit)
+            || unit == CONSOLES_HALTED_UNIT
         {
             continue;
         }
@@ -2105,6 +2114,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
         // by the boot to the login screen (M22.366).
         daemons.push(GREETER_SESSION_UNIT.to_owned());
         daemons.push(GREETER_UNIT.to_owned());
+        // And the consoles' unit a unit whose failure halts the machine
+        // starts (decision 0269 point 3 as amended 2026-12-28).
+        daemons.extend(consoles_halted(config));
         // And the clipboard history, a unit of the person's session.
         daemons.push(CLIPBOARD_HISTORY_UNIT.to_owned());
         // And each desktop person's unit that makes the places of their
@@ -2197,6 +2209,16 @@ fn device_vault(config: &Config) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// The unit that puts a desktop's consoles back on its screen as a failure
+/// halts the machine, where a desktop is laid (decision 0269 point 3 as
+/// amended 2026-12-28), with its ceiling.
+fn consoles_halted(config: &Config) -> Option<String> {
+    config
+        .desktop
+        .is_some()
+        .then(|| CONSOLES_HALTED_UNIT.to_owned())
 }
 
 /// The observer of its leased ways out, where one may be numbered into
