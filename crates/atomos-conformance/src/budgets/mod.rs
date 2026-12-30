@@ -37,21 +37,42 @@
 //!   every scenario of the bench with one row of its shift; a counted
 //!   scenario's test program there in the tree, its test defined in it,
 //!   each file its row names as its `inputs:` there, and every path its
-//!   test function names in a string literal among them ([`test_item`]).
+//!   test function names in a string literal among them ([`test_item`]);
+//!   and a cell's roadmap row one the roadmap holds.
 //! - **C-BUDGETS-2** (`BASE`), over a change: a bound looser than the
 //!   base's, a gate made a measurement and a budget dropped while what it
 //!   measures stands each need their justification -- for a count, the
 //!   reason the change cites in the row; for processor time, the owner's
 //!   grant, a question settled on the base; for wall time, a measurement
-//!   record the change brings. A shift the bench is to accept for one
-//!   release beside the row's own is `accepted: +<n> % for <commit>`, the
-//!   release before named in full, and takes the same justification; the
-//!   bench uses it for that release alone and refuses it once `main` has
-//!   moved on. A counted scenario's shift is `accepted: +<n> %`, no
-//!   commit named, and takes the same justification: it holds for the
-//!   change that writes it, while the base's row lacks it, and the
-//!   `counts` stage says it spent once it has landed. A gate is retired by making it a measurement, with its
-//!   justification, before its row goes.
+//!   record the change brings. A decided trade is the row's cell,
+//!   `accepted: <bound> by <decision> for <row> until <day>` ([`Accepted`],
+//!   the one place a regression is accepted), justified by its decision as
+//!   the row's class holds it, never by the row's `granted:`, which
+//!   justifies the row's own bound: a cell on a row the base has none on,
+//!   or a second step beyond the base's -- a looser bound by a decision of
+//!   its own -- cites a decision the base records of the row, the owner's
+//!   grant no row cited before for processor time and counts, with a
+//!   measurement record the change brings for wall time, and ends on a day
+//!   still to come within a list's horizon. A cell renewed keeps its
+//!   decision and moves its day alone, by a fresh grant in the row's
+//!   `granted:`; a bound tightened, its day kept, may cite a decision of
+//!   its own the base records; any other decision changed without a looser
+//!   bound, or a bound loosened by the same decision, is refused. A gate is retired by making it a measurement,
+//!   with its justification, before its row goes.
+//!
+//! **The cell's readers** ([`Budget::standing`]): every verdict over a row
+//! that admits a cell -- the bench's A/B regression against the release
+//! before, the `counts` stage's against the change's base, stage 1's bound
+//! (`atomos_ci::times`), the tests that hold a count to their row -- fails
+//! above the row's own bound unless the cell holds and accepts it, and
+//! names the cell it used ([`READERS`], [`reads_cells`]). On a row compared
+//! with a version before the cell accepts the step once: it is spent once
+//! the version before's row holds it ([`Before`], one rule for the bench
+//! and the `counts` stage). Past its last day a cell accepts nothing in any
+//! reader, and the release tier's `budgets` stage fails on it
+//! ([`lapsed`]). A measurement, and a
+//! row whose verdict reads no cell -- an absolute budget, judged by its
+//! test's own number -- admit none.
 //!
 //! The table is data (CONTRIBUTING §10, C-LISTS-1): a row states a bound,
 //! no breach; the lists' rules hold its form and its grants as every
@@ -65,7 +86,10 @@ use std::fmt;
 use syn::visit::Visit;
 
 use crate::lists::questions::{is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Finding, Reach, Reads, Rule, Set, Tree, syntax};
+use crate::obsolete::{Decision, Records};
+use crate::{
+    Change, ChangeRule, Class, Compared, Day, Finding, Reach, Reads, Rule, Set, Tree, syntax,
+};
 
 /// The id of the rule over the table's rows.
 const ROWS_ID: &str = "C-BUDGETS-1";
@@ -380,6 +404,16 @@ impl Bound {
         }
     }
 
+    /// The number it holds its quantity to, at most or exactly: none for
+    /// a shift, the judge's level or a measurement.
+    #[must_use]
+    pub fn number(self) -> Option<Amount> {
+        match self {
+            Self::Exactly(amount) | Self::AtMost(amount) => Some(amount),
+            Self::Shift(_) | Self::Level | Self::Recorded => None,
+        }
+    }
+
     /// Whether the bound admits more than `before` did, as gates of the
     /// same class: a larger number, an exact bound made a ceiling of it or
     /// above, or a change of the bound's kind that no order compares -- the
@@ -516,9 +550,9 @@ pub struct Budget {
     pub rule: String,
     /// The test that proves its gate can fail; none for a measurement.
     pub breaker: Option<Place>,
-    /// A looser shift accepted beside the row's own bound, which stands:
-    /// the bench's for one release; a counted scenario's for the change
-    /// that brings it, while the base's row lacks it.
+    /// The decided trade its verdict accepts beside the row's own bound,
+    /// which stands: its cell, `accepted: <bound> by <decision> for <row>
+    /// until <day>`.
     pub accepted: Option<Accepted>,
     /// Whether the count follows from the configuration it is of -- the
     /// packages an image installs, the steps a project plans --, and so
@@ -535,17 +569,107 @@ pub struct Budget {
     pub why: String,
 }
 
-/// A looser shift accepted beside the row's own: the bench's against one
-/// release, `accepted: +10 % for <commit>`; a counted scenario's for the
-/// change that writes it, `accepted: +3 %`, held while the base's row
-/// lacks it and spent once it has landed.
+/// A decided trade, the one place a regression is accepted (study
+/// qualityconcept §7.2 item 3): a looser bound the row's verdict accepts
+/// beside the row's own, which stands, by a decision, for the work of a
+/// roadmap row, until a day -- `accepted: +10 % by D-20261229-0100 for
+/// M0.600 until 2027-01-12`, the reason in the row's why.
+///
+/// On a row whose verdict compares with a version before -- an A/B
+/// regression's, against the release before; a counted scenario's,
+/// against the change's base -- the cell accepts the step once: it holds
+/// while the version before's row lacks its trade, and is spent once that
+/// holds it, the step landed or released ([`Accepted::standing`]). A
+/// second step beyond it takes a decision of its own and a looser bound,
+/// never the one without the other; a cell renewed keeps its decision and
+/// moves its day alone, by a fresh grant in the row's `granted:`
+/// (C-BUDGETS-2). Past its day a cell accepts nothing, in every reader,
+/// and the release tier fails ([`lapsed`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accepted {
-    /// The shift, looser than the row's own.
-    pub shift: Bound,
-    /// The release before it is accepted against, in full, for the bench;
-    /// none for a counted scenario, whose base is the change's.
-    pub base: Option<String>,
+    /// The bound accepted, looser than the row's own and of its kind: a
+    /// shift, `+<n> %`, on a row held by one; at most a number, `<= <n>`,
+    /// on a row held to one.
+    pub bound: Bound,
+    /// The decision that made the trade: a settled question, `Q-<n>`, or a
+    /// registered decision, `D-<YYYYMMDD>-<HHMM>`, either recorded on the
+    /// change's base before a cell cites it (C-BUDGETS-2).
+    pub decision: Decision,
+    /// The roadmap row whose work the trade is for, which the roadmap
+    /// holds (C-BUDGETS-1).
+    pub row: String,
+    /// Its last day: past it, the release tier fails.
+    pub until: Day,
+}
+
+impl Accepted {
+    /// Whether its last day has passed on `today`.
+    #[must_use]
+    pub fn lapsed(&self, today: Day) -> bool {
+        self.until < today
+    }
+
+    /// Whether it is another trade than the cell `before`: a looser bound
+    /// by another decision. Its roadmap row and its day are the trade's
+    /// bookkeeping, and neither a decision without a looser bound nor a
+    /// looser bound without a decision of its own is a step decided anew --
+    /// each is the trade of `before`, written again.
+    #[must_use]
+    pub fn trades_anew(&self, before: &Self) -> bool {
+        self.bound.looser_than(before.bound) && self.decision != before.decision
+    }
+
+    /// Whether the version before's row, whose cell is `before`, holds its
+    /// trade already ([`Accepted::trades_anew`]), so that the step it
+    /// accepted has landed and it accepts nothing more: the rule of a cell
+    /// spent, on a row compared with a version before.
+    #[must_use]
+    pub fn spent_by(&self, before: Option<&Self>) -> bool {
+        before.is_some_and(|before| !self.trades_anew(before))
+    }
+
+    /// What it does for a verdict on `today`, the version before's cell
+    /// `before` where its row compares with one ([`Budget::compares`]):
+    /// spent where that holds its trade, lapsed past its last day, else it
+    /// holds. Every reader judges by it, so that no verdict accepts by a
+    /// cell spent or lapsed.
+    #[must_use]
+    pub fn standing(&self, before: Option<&Self>, today: Day) -> Standing<'_> {
+        if self.spent_by(before) {
+            Standing::Spent(self)
+        } else if self.lapsed(today) {
+            Standing::Lapsed(self)
+        } else {
+            Standing::Holds(self)
+        }
+    }
+}
+
+impl fmt::Display for Accepted {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "accepted: {} by {} for {} until {}",
+            self.bound,
+            self.decision.id(),
+            self.row,
+            self.until
+        )
+    }
+}
+
+/// What a row's cell does for the verdict over the row ([`Budget::standing`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing<'a> {
+    /// It accepts beside the row's own bound.
+    Holds(&'a Accepted),
+    /// The version before holds it already: it accepted the step that
+    /// landed, and accepts nothing more -- a verdict it would be needed for
+    /// fails, saying to take it out.
+    Spent(&'a Accepted),
+    /// Its last day has passed: it accepts nothing -- a verdict it would
+    /// be needed for fails, saying to mend the regression or renew it.
+    Lapsed(&'a Accepted),
 }
 
 /// The word of the instrument that counts a scenario exactly
@@ -582,6 +706,177 @@ impl Budget {
     pub fn is_counted(&self) -> bool {
         self.instrument == Instrument::Callgrind
     }
+
+    /// Whether its verdict compares with a version before: an A/B
+    /// regression's, against the release before, or a counted scenario's,
+    /// against the change's base.
+    #[must_use]
+    pub fn compares(&self) -> bool {
+        self.gate == Gate::Regression || self.is_counted()
+    }
+
+    /// What its cell does for its verdict on `today`, the version before's
+    /// row of the same id `before` -- none where that has none: none where
+    /// it has no cell; else as [`Accepted::standing`] says, the version
+    /// before weighed only where the row compares with one.
+    #[must_use]
+    pub fn standing(&self, before: Option<&Self>, today: Day) -> Option<Standing<'_>> {
+        let accepted = self.accepted.as_ref()?;
+        let before = before
+            .filter(|_| self.compares())
+            .and_then(|before| before.accepted.as_ref());
+        Some(accepted.standing(before, today))
+    }
+
+    /// The verdict over a row held to a number on `today`, by `within`,
+    /// whether what was measured is within a number: within its own bound;
+    /// else within its cell's while the cell holds, said with the cell --
+    /// `Ok`, said as a part of a sentence. A reader among [`READERS`]
+    /// judges by it, so that the verdict names the cell where it was
+    /// needed, and only there, and a cell past its day accepts nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Beyond`]: beyond the row's bound and its cell's, beyond the row's
+    /// bound with its cell past its day, or a row held to no number.
+    pub fn held_by(&self, today: Day, within: impl Fn(Amount) -> bool) -> Result<String, Beyond> {
+        let Some(own) = self.bound.number() else {
+            return Err(Beyond::Unnumbered(self.bound));
+        };
+        if within(own) {
+            return Ok(format!("within its bound, {}", self.bound));
+        }
+        let Some(cell) = &self.accepted else {
+            return Err(Beyond::Bound(self.bound));
+        };
+        if cell.lapsed(today) {
+            return Err(Beyond::Lapsed {
+                bound: self.bound,
+                cell: cell.clone(),
+                today,
+            });
+        }
+        match cell.bound.number() {
+            Some(number) if within(number) => Ok(format!(
+                "above its bound, {}, and accepted by its row's cell, {cell}",
+                self.bound
+            )),
+            _ => Err(Beyond::Cell {
+                bound: self.bound,
+                cell: cell.clone(),
+            }),
+        }
+    }
+}
+
+/// What a cell past its last day leaves its owner to do: mend the
+/// regression and take the cell out, or renew the cell -- its decision
+/// kept, a later day, by a fresh grant in its row's `granted:`; a second
+/// step takes a decision of its own and a looser bound (C-BUDGETS-2).
+pub const RENEWED: &str = "mend the regression and take the cell out, or renew the cell: its \
+                           decision kept and its day moved alone, by a fresh grant in its row's \
+                           granted:";
+
+/// Why a reader's verdict over a row fails ([`Budget::held_by`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Beyond {
+    /// What was measured is above the row's bound, and the row has no cell.
+    #[error("above its bound, {0}")]
+    Bound(Bound),
+    /// What was measured is above the row's bound and its cell's number.
+    #[error("above its bound, {bound}, and its row's cell, {cell}, too")]
+    Cell {
+        /// The row's own bound.
+        bound: Bound,
+        /// Its cell.
+        cell: Accepted,
+    },
+    /// What was measured is above the row's bound, and the row's cell is
+    /// past its last day.
+    #[error(
+        "above its bound, {bound}, and its row's cell, {cell}, is past its last day, it is \
+             {today}, and accepts nothing: {RENEWED}"
+    )]
+    Lapsed {
+        /// The row's own bound.
+        bound: Bound,
+        /// Its cell.
+        cell: Accepted,
+        /// The day it was judged on.
+        today: Day,
+    },
+    /// The row is held to no number a reader of one judges by.
+    #[error("held to no number, {0}: a reader of a number judges nothing by it")]
+    Unnumbered(Bound),
+}
+
+/// The version before's table, as a candidate's cells are spent against
+/// it ([`Budget::standing`]): the change's base's for the `counts` stage,
+/// the release before's for the bench -- one rule for both readers. Each
+/// row is read alone; a row the candidate's reader refuses, and a whole
+/// table it refuses -- its columns another version's -- holds no cell, so
+/// that no cell of it is spent, said once beside the rows.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Before {
+    /// Its rows the candidate's reader reads, by their ids.
+    pub rows: BTreeMap<String, Budget>,
+    /// What of it holds no cell, said once; none where every row read.
+    pub said: Option<String>,
+}
+
+impl Before {
+    /// The version before's table `text` -- none where it has none --
+    /// named `place` where it is said: "the change's base", "the release
+    /// before".
+    #[must_use]
+    pub fn read(text: Option<&str>, place: &str) -> Self {
+        let Some(text) = text else {
+            return Self {
+                rows: BTreeMap::new(),
+                said: Some(format!("{place} holds no {LIST}: no cell is spent by it")),
+            };
+        };
+        let (read, refused): (Vec<_>, Vec<_>) = read(text).into_iter().partition(Result::is_ok);
+        let said = refused.iter().find_map(|row| row.as_ref().err()).map(|first| {
+            format!(
+                "the candidate's reader refuses {} of the rows of {place}'s {LIST}, the first at \
+                 line {}: {}: they hold no cell, and no cell of theirs is spent",
+                refused.len(),
+                first.line,
+                first.why
+            )
+        });
+        Self {
+            rows: read
+                .into_iter()
+                .filter_map(Result::ok)
+                .map(|budget| (budget.id.clone(), budget))
+                .collect(),
+            said,
+        }
+    }
+}
+
+/// Every cell of the table `text` whose last day has passed on `today`,
+/// said with its line and its row: what the release tier fails on
+/// (`atomos_ci::budgets`; 02-releasepointer's condition (i)). A row out of
+/// the table's form is C-BUDGETS-1's, and read here as none.
+#[must_use]
+pub fn lapsed(text: &str, today: Day) -> Vec<String> {
+    read(text)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter_map(|budget| {
+            let accepted = budget.accepted.as_ref()?;
+            accepted.lapsed(today).then(|| {
+                format!(
+                    "{LIST}:{}: {}: its cell, {accepted}, is past its last day, it is {today}: \
+                     {RENEWED}",
+                    budget.line, budget.id
+                )
+            })
+        })
+        .collect()
 }
 
 /// The test an absolute budget's row names by its scope,
@@ -864,11 +1159,11 @@ pub enum Misread {
         /// What it says.
         breaker: String,
     },
-    /// An accepted shift out of its form.
+    /// A cell out of its form.
     #[error(
-        "{id}: `accepted: {written}` is no accepted shift: accepted: +<n> % for <the commit of \
-         main in full, forty hexadecimal digits> on an A/B regression's row, accepted: +<n> % \
-         on a counted scenario's, which holds for the change that brings it"
+        "{id}: `accepted: {written}` is no cell: accepted: <bound> by <decision> for <row> until \
+         <day> -- the bound +<n> % or <= <n>, the decision Q-<n> or D-<YYYYMMDD>-<HHMM>, the \
+         roadmap row M<milestone>.<item>, the day YYYY-MM-DD"
     )]
     Acceptance {
         /// The row's id.
@@ -876,14 +1171,28 @@ pub enum Misread {
         /// What it says.
         written: String,
     },
-    /// An accepted shift on a row that is judged against no version before.
-    #[error(
-        "{id}: accepts a shift, which only a row judged against a version before does: an A/B \
-         regression's, or a count callgrind counts against its base"
-    )]
-    AcceptanceOfClass {
+    /// A cell on a row whose verdict reads none.
+    #[error("{id}: accepts {accepted}, which {why}")]
+    AcceptanceUnread {
         /// The row's id.
         id: String,
+        /// The cell's bound.
+        accepted: Bound,
+        /// Why no verdict reads it.
+        why: String,
+    },
+    /// A cell's bound of another kind than the row's.
+    #[error(
+        "{id}: accepts {accepted}, no bound of its own {bound}'s kind: a row held by a shift \
+         accepts +<n> %, one held to a number <= <n>"
+    )]
+    AcceptanceKind {
+        /// The row's id.
+        id: String,
+        /// The cell's bound.
+        accepted: Bound,
+        /// The row's own.
+        bound: Bound,
     },
     /// callgrind on a row that is no count gate held against its base.
     #[error(
@@ -1133,14 +1442,9 @@ fn budget(listed: &crate::lists::Listed) -> Result<Budget, Misread> {
         })?),
     };
     counted(id, (unit, gate, bound), &instrument, scope)?;
-    let against = match (gate, &instrument) {
-        (Gate::Regression, _) => Against::Release,
-        (_, Instrument::Callgrind) => Against::Base,
-        _ => Against::Nothing,
-    };
-    let accepted = acceptance(id, (against, bound), &listed.keyed)?;
+    let accepted = acceptance(id, (gate, bound, &instrument), &listed.keyed)?;
     let follows = following(id, (unit, gate, bound), scope, &listed.keyed)?;
-    let inputs = inputs_of(id, against == Against::Base, &listed.keyed)?;
+    let inputs = inputs_of(id, instrument == Instrument::Callgrind, &listed.keyed)?;
     Ok(Budget {
         line: listed.line,
         id: id.clone(),
@@ -1234,18 +1538,6 @@ fn counted(
     Ok(())
 }
 
-/// What a row is judged against, which decides the form of a shift it
-/// accepts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Against {
-    /// The release before: an A/B regression's row.
-    Release,
-    /// The change's base: a counted scenario's row.
-    Base,
-    /// No version before: a row of any other class.
-    Nothing,
-}
-
 /// The files and directories the row `id` names as its scenario's inputs,
 /// from its keyed columns `keyed`: `inputs: <path> <path>`, each from the
 /// repository's root, on a counted scenario's row alone (`counted`).
@@ -1275,16 +1567,43 @@ fn inputs_of(id: &str, counted: bool, keyed: &[String]) -> Result<Vec<String>, M
     Ok(paths)
 }
 
-/// The shift the row `id`, of the bound `bound`, accepts beside its own,
-/// from its keyed columns `keyed`, looser than the row's own bound, on a
-/// row judged against a version before alone (`against`): an A/B
-/// regression's, `accepted: +<n> % for <commit>`, the release before named
-/// in full; a count callgrind counts, `accepted: +<n> %`, whose version
-/// before is the change's base and which holds while the base's row lacks
-/// the cell.
+/// The instruments, beside the bench's scenarios and callgrind's counts,
+/// whose verdict over a row held to a number reads the row's cell from the
+/// table: a cell stands on a row whose verdict reads it, and on none other
+/// -- an absolute budget's verdict is its test's own number, a test that
+/// holds its own constant reads nothing. A reader added is a row here.
+pub const READERS: [&str; 5] = [
+    // Stage 1's bound (atomos_ci::times::Bound).
+    "crates/atomos-ci/src/times.rs::said",
+    // The instructions `atomos validate` executes over the reference
+    // project (atomos_ci::bench::instructions).
+    "crates/atomos-ci/src/bench/instructions.rs::counted",
+    // The warm builds' files fetched and entries kept, read through the
+    // tests' one reader of the table (crates/atomos-cli/tests/common).
+    "crates/atomos-cli/tests/qemu/warmed.rs::fetched_within_the_bound",
+    "crates/atomos-cli/tests/qemu/warmed.rs::kept_within_the_bound",
+    // The synthetic project's plan's growth.
+    "crates/atomos-cli/tests/validate.rs::the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it",
+];
+
+/// Whether `instrument`'s verdict reads a row's cell: the bench's, the
+/// `counts` stage's, or one of [`READERS`].
+#[must_use]
+pub fn reads_cells(instrument: &Instrument) -> bool {
+    match instrument {
+        Instrument::Bench(_) | Instrument::Callgrind => true,
+        Instrument::Code(place) => READERS.contains(&place.to_string().as_str()),
+    }
+}
+
+/// The cell of the row `id` -- of the class, bound and instrument
+/// `judged` -- from its keyed columns `keyed`: `accepted: <bound> by
+/// <decision> for <row> until <day>`, its bound looser than the row's own
+/// and of its kind -- a shift on a row held by one, at most a number on a
+/// row held to one -- on a gate whose verdict reads it ([`reads_cells`]).
 fn acceptance(
     id: &str,
-    (against, bound): (Against, Bound),
+    (gate, bound, instrument): (Gate, Bound, &Instrument),
     keyed: &[String],
 ) -> Result<Option<Accepted>, Misread> {
     let Some(written) = keyed
@@ -1293,36 +1612,57 @@ fn acceptance(
     else {
         return Ok(None);
     };
-    let shifted =
-        |shift: &str| Bound::written(shift).filter(|shift| matches!(shift, Bound::Shift(_)));
-    let read = match (against, written.split_once(" for ")) {
-        (Against::Release | Against::Nothing, Some((shift, base))) => {
-            let shift = shifted(shift);
-            shift
-                .filter(|_| base.len() == 40 && base.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                .map(|shift| Accepted {
-                    shift,
-                    base: Some(base.to_owned()),
-                })
-        }
-        (Against::Base | Against::Nothing, None) => {
-            shifted(written).map(|shift| Accepted { shift, base: None })
-        }
-        (Against::Release, None) | (Against::Base, Some(_)) => None,
-    };
+    let read = written.split_once(" by ").and_then(|(accepted, rest)| {
+        let (decision, rest) = rest.split_once(" for ")?;
+        let (row, until) = rest.split_once(" until ")?;
+        Some(Accepted {
+            bound: Bound::written(accepted)?,
+            decision: Decision::of(decision)?,
+            row: atomos_roadmap::is_id(row).then(|| row.to_owned())?,
+            until: Day::written(until)?,
+        })
+    });
     let Some(accepted) = read else {
         return Err(Misread::Acceptance {
             id: id.to_owned(),
             written: written.to_owned(),
         });
     };
-    if against == Against::Nothing {
-        return Err(Misread::AcceptanceOfClass { id: id.to_owned() });
+    if gate == Gate::Measurement {
+        return Err(Misread::AcceptanceUnread {
+            id: id.to_owned(),
+            accepted: accepted.bound,
+            why: "a measurement does not judge: it is recorded, never a gate".to_owned(),
+        });
     }
-    if !accepted.shift.looser_than(bound) {
+    if !reads_cells(instrument) {
+        return Err(Misread::AcceptanceUnread {
+            id: id.to_owned(),
+            accepted: accepted.bound,
+            why: format!(
+                "its verdict, {instrument}, does not read: a cell stands on a row whose verdict \
+                 reads it -- the bench's, callgrind's counts, or one of budgets::READERS; an \
+                 absolute budget is judged by its test's own number, which is loosened with the \
+                 row, by the owner's grant"
+            ),
+        });
+    }
+    let of_kind = matches!(
+        (bound, accepted.bound),
+        (Bound::Shift(_), Bound::Shift(_))
+            | (Bound::Exactly(_) | Bound::AtMost(_), Bound::AtMost(_))
+    );
+    if !of_kind {
+        return Err(Misread::AcceptanceKind {
+            id: id.to_owned(),
+            accepted: accepted.bound,
+            bound,
+        });
+    }
+    if !accepted.bound.looser_than(bound) {
         return Err(Misread::AcceptanceTight {
             id: id.to_owned(),
-            accepted: accepted.shift,
+            accepted: accepted.bound,
             bound,
         });
     }
@@ -1349,7 +1689,8 @@ pub(crate) const ROWS: Rule = Rule {
     holds: "every budget is a row of ci/budgets.tsv in its form: a unit its class of rule 45 \
             admits -- no wall clock in a gate --, a bound of its class, a measurement record of \
             docs/measurements, an instrument and a breaker test that the crates hold, its id \
-            once; and every scenario of the bench has one row of its shift",
+            once, a cell of its form on a row whose verdict reads it, for a roadmap row the \
+            roadmap holds; and every scenario of the bench has one row of its shift",
     // A table matched to the tree: each row's record, instrument and
     // breaker are the tree's own, the bench's scenarios the table's, and a
     // counted scenario's inputs any file of the tree its row names.
@@ -1368,12 +1709,21 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
     id: BASE_ID,
     paragraph: "\u{a7}5d rule 45",
     holds: "against the base, a budget's bound, unit or instrument loosens, its gate becomes a \
-            measurement, or a shift is accepted for a release only with its justification -- for a \
+            measurement, or a trade is accepted in its cell only with its justification -- for a \
             count the reason the change cites, for processor time the owner's grant settled on the \
-            base, for wall time a measurement record the change brings -- and a gate's row goes \
-            only once it is a measurement",
+            base, for wall time a measurement record the change brings --, a cell anew cites a \
+            decision the base records and ends on a day to come, and a gate's row goes only once \
+            it is a measurement",
     class: Class::Budget,
-    places: &[LIST, FORMER[0], FORMER[1], MEASUREMENTS, QUESTIONS],
+    places: &[
+        LIST,
+        FORMER[0],
+        FORMER[1],
+        MEASUREMENTS,
+        QUESTIONS,
+        "docs/decisions/",
+        "docs/planning/decided.md",
+    ],
     compared: Some(Compared {
         subject: LIST,
         places: &[LIST, FORMER[0], FORMER[1]],
@@ -1711,6 +2061,8 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
     };
     let mut ids: BTreeMap<&str, usize> = BTreeMap::new();
     let mut shifts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    // The roadmap's rows, read once and only where a cell names one.
+    let mut roadmap = None;
     for row in &table {
         let budget = match row {
             Ok(budget) => budget,
@@ -1738,6 +2090,27 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
                 .into_iter()
                 .map(|message| finding(ROWS_ID, budget.line, message)),
         );
+        if let Some(accepted) = &budget.accepted {
+            let rows = roadmap.get_or_insert_with(|| {
+                tree.file(atomos_roadmap::PATH)
+                    .map_or_else(BTreeMap::new, |bytes| {
+                        atomos_roadmap::done(&String::from_utf8_lossy(bytes))
+                    })
+            });
+            if !rows.contains_key(&accepted.row) {
+                findings.push(finding(
+                    ROWS_ID,
+                    budget.line,
+                    format!(
+                        "{}: its cell is for {}, which {} does not hold: name the roadmap row \
+                         whose work the trade is for",
+                        budget.id,
+                        accepted.row,
+                        atomos_roadmap::PATH
+                    ),
+                ));
+            }
+        }
     }
     for (scenario, lines) in &shifts {
         if let [_, second, ..] = lines.as_slice() {
@@ -1780,26 +2153,7 @@ fn held_against_base(change: &Change<'_>) -> Vec<Finding> {
         .map(|budget| (budget.id.clone(), budget))
         .collect();
     let justify = Justifying::of(change);
-    let mut findings = Vec::new();
-    // A row the base has not is no loosening, but a shift it accepts for a
-    // release is, as it would be on a row the base had.
-    for budget in now.values() {
-        if let Some(accepted) = &budget.accepted
-            && !before.iter().any(|was| was.id == budget.id)
-            && let Some(wanting) = justify.wanting(budget, budget)
-        {
-            findings.push(finding(
-                BASE_ID,
-                budget.line,
-                format!(
-                    "{}: accepts {} {}: {wanting}",
-                    budget.id,
-                    accepted.shift,
-                    accepted_for(accepted)
-                ),
-            ));
-        }
-    }
+    let mut findings = cells_wanting(&before, &now, &justify, change.today);
     for was in &before {
         let Some(budget) = now.get(&was.id) else {
             if was.gate.gates() {
@@ -1837,39 +2191,98 @@ fn held_against_base(change: &Change<'_>) -> Vec<Finding> {
             );
             findings.push(finding(BASE_ID, budget.line, format!("{said}: {wanting}")));
         }
-        // A shift accepted for a release that the base did not accept as
-        // much, or for another release, is a loosening of its own.
-        let accepted_anew = budget.accepted.as_ref().is_some_and(|accepted| {
-            was.accepted.as_ref().is_none_or(|before| {
-                before.base != accepted.base || accepted.shift.looser_than(before.shift)
-            })
-        });
-        if accepted_anew
-            && let Some(accepted) = &budget.accepted
-            && let Some(wanting) = justify.wanting(was, budget)
-        {
-            findings.push(finding(
-                BASE_ID,
-                budget.line,
-                format!(
-                    "{}: accepts {} {}: {wanting}",
-                    budget.id,
-                    accepted.shift,
-                    accepted_for(accepted)
-                ),
-            ));
-        }
     }
     findings
 }
 
-/// What a shift is accepted for, as a phrase: the release before it names,
-/// or the change that brings a counted scenario's cell.
-fn accepted_for(accepted: &Accepted) -> String {
-    accepted.base.as_ref().map_or_else(
-        || "for the change that brings it, while the base's row lacks it".to_owned(),
-        |base| format!("for the release {base}"),
-    )
+/// What C-BUDGETS-2 finds of the cells of the change's rows `now` against
+/// the base's rows `before`, judged by `justify` on `today`.
+fn cells_wanting(
+    before: &[Budget],
+    now: &BTreeMap<String, Budget>,
+    justify: &Justifying<'_>,
+    today: Day,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    // A cell is justified by its own decision, as the row's class holds
+    // it, never by the row's grant, which justifies the row's own bound: a
+    // cell on a row the base has none on, or one stepping beyond the
+    // base's -- a looser bound by a decision of its own -- cites a decision
+    // the base records of the table's row, with a last day still to come
+    // and within a list's horizon (CONTRIBUTING.md §10). A cell renewed
+    // keeps its decision and moves its day alone, by a fresh grant; one
+    // tightened may cite a decision of its own.
+    for budget in now.values() {
+        let Some(accepted) = &budget.accepted else {
+            continue;
+        };
+        let held = before
+            .iter()
+            .find(|was| was.id == budget.id)
+            .and_then(|was| was.accepted.as_ref());
+        let wanting: Vec<String> = match held {
+            None => justify.traded(budget, accepted, today),
+            Some(held) => match (
+                accepted.bound.looser_than(held.bound),
+                accepted.decision != held.decision,
+            ) {
+                (true, true) => justify.traded(budget, accepted, today),
+                (false, false) if accepted.until > held.until => justify
+                    .renewed(budget)
+                    .into_iter()
+                    .chain(days_wanting(accepted, today))
+                    .collect(),
+                (false, false) => Vec::new(),
+                // Tightened by a decision of its own, its day kept: it gives
+                // nothing away, and cites a decision the base records.
+                (false, true)
+                    if held.bound.looser_than(accepted.bound) && accepted.until <= held.until =>
+                {
+                    justify
+                        .undecided(&budget.id, accepted)
+                        .into_iter()
+                        .collect()
+                }
+                (true, false) => vec![format!(
+                    "its bound is looser than the base's cell's, {held}, by the same decision: a \
+                     second step takes a decision of its own, with the looser bound"
+                )],
+                (false, true) => vec![format!(
+                    "it cites another decision than the base's cell, {held}, with no looser \
+                     bound: a cell renewed keeps its decision and moves its day alone, by a \
+                     fresh grant in its row's granted:, and a second step takes a decision of its \
+                     own with a looser bound"
+                )],
+            },
+        };
+        findings.extend(wanting.into_iter().map(|wanting| {
+            finding(
+                BASE_ID,
+                budget.line,
+                format!("{}: {accepted}: {wanting}", budget.id),
+            )
+        }));
+    }
+    findings
+}
+
+/// Why the days of `accepted`, a cell written anew on `today`, do not
+/// stand: its last day passed, or further than a list's horizon.
+fn days_wanting(accepted: &Accepted, today: Day) -> Vec<String> {
+    let mut wanting = Vec::new();
+    if accepted.lapsed(today) {
+        wanting.push(format!(
+            "its last day has passed, it is {today}: a cell is written for a trade still to stand"
+        ));
+    }
+    if accepted.until > today.plus(crate::lists::HORIZON_DAYS) {
+        wanting.push(format!(
+            "its last day is more than {} days after {today}: a trade is accepted for a time, as \
+             a debt of a list is, and decided again to stand longer",
+            crate::lists::HORIZON_DAYS
+        ));
+    }
+    wanting
 }
 
 /// What justifies a looser budget, read from the base.
@@ -1878,9 +2291,12 @@ struct Justifying<'a> {
     base_records: BTreeSet<&'a str>,
     /// The base's owner's questions, by id.
     questions: BTreeMap<String, crate::lists::questions::Question>,
-    /// The grants the rows of the base and of the change before the step
-    /// cite already.
+    /// The grants and the cells' decisions the rows of the base and of the
+    /// change before the step cite already.
     cited: BTreeSet<String>,
+    /// The base's records of decisions: its settled questions and its
+    /// register's decisions, which a cell's decision is one of.
+    decisions: Records,
 }
 
 impl<'a> Justifying<'a> {
@@ -1897,7 +2313,12 @@ impl<'a> Justifying<'a> {
             .filter_map(table)
             .flatten()
             .filter_map(Result::ok)
-            .filter_map(|budget| budget.granted)
+            .flat_map(|budget| {
+                budget
+                    .granted
+                    .into_iter()
+                    .chain(budget.accepted.map(|cell| cell.decision.id().to_owned()))
+            })
             .collect();
         Self {
             base_records: Holdings::of(change.grants).records,
@@ -1908,7 +2329,88 @@ impl<'a> Justifying<'a> {
                     questions(&String::from_utf8_lossy(bytes))
                 }),
             cited,
+            decisions: Records::read(change.grants),
         }
+    }
+
+    /// Why the decision the cell `accepted` of the row `id` cites is none
+    /// the base records of that trade, where it is none: a question the
+    /// base has not, holds open, or whose text names not the table and the
+    /// row; a registered decision its register has no entry of, or whose
+    /// entry names not the table and the row -- a trade is decided first,
+    /// for its row, and its cell cites the decision after.
+    fn undecided(&self, id: &str, accepted: &Accepted) -> Option<String> {
+        let names = |text: &str| text.contains(LIST) && text.contains(id);
+        let recorded = match &accepted.decision {
+            Decision::Question(question) => self
+                .questions
+                .get(question)
+                .is_some_and(|question| !question.open && names(&question.text)),
+            Decision::Registered(decision) => {
+                self.decisions.registered.contains(decision)
+                    && self
+                        .decisions
+                        .said
+                        .get(decision)
+                        .is_some_and(|entries| names(entries))
+            }
+        };
+        (!recorded).then(|| {
+            format!(
+                "it cites {}, which the base records as no decision of this trade -- a question \
+                 settled in {QUESTIONS}, or an entry of the register of decisions \
+                 (docs/decisions/, docs/planning/decided.md), that names {LIST} and the row {id}: \
+                 the trade is decided first, and its cell cites it",
+                accepted.decision.id()
+            )
+        })
+    }
+
+    /// Why `accepted`, the cell of `budget` trading anew on `today`, does
+    /// not stand: its decision none the base records of the row, or none
+    /// the row's class takes -- the owner's grant for processor time and
+    /// counts, a settled question no row cited before; a measurement record
+    /// the change brings, named in the row's measurement column, for wall
+    /// time -- or its days out of the time a trade stands. A measurement's
+    /// row holds no cell: the table's reader refuses one.
+    fn traded(&self, budget: &Budget, accepted: &Accepted, today: Day) -> Vec<String> {
+        let classed = if (budget.gate, budget.unit) == (Gate::Regression, Unit::WallSeconds) {
+            self.base_records
+                .contains(budget.measurement.as_str())
+                .then(|| {
+                    "a trade of wall time stands with a measurement record the change brings, \
+                     named in its row's measurement column"
+                        .to_owned()
+                })
+        } else {
+            let id = accepted.decision.id();
+            (!is_question(id) || self.cited.contains(id)).then(|| {
+                format!(
+                    "a trade of processor time or of a count is decided by the owner's grant: its \
+                     decision is a question settled on the base, Q-<n>, that names {LIST} and the \
+                     row {}, and that no row of the base's cites (decision 0279 section 4)",
+                    budget.id
+                )
+            })
+        };
+        self.undecided(&budget.id, accepted)
+            .into_iter()
+            .chain(classed)
+            .chain(days_wanting(accepted, today))
+            .collect()
+    }
+
+    /// Why the renewal of the cell of `budget` -- its decision kept, a
+    /// later day -- does not stand: no fresh grant in its row's `granted:`.
+    fn renewed(&self, budget: &Budget) -> Option<String> {
+        (!self.granted(budget)).then(|| {
+            format!(
+                "a cell renewed keeps its decision and moves its day by a fresh grant: granted: \
+                 Q-<n>, a question settled on the base that names {LIST} and the row {}, and that \
+                 no row of the base's cites",
+                budget.id
+            )
+        })
     }
 
     /// What `budget`, loosened against the base's row `was`, wants to be
@@ -1967,858 +2469,4 @@ impl<'a> Justifying<'a> {
 }
 
 #[cfg(test)]
-mod tests {
-    use proptest::prelude::*;
-
-    use super::{
-        ABSOLUTE, Amount, Bound, CALLGRIND, COLUMNS, COUNTED_UNITS, Gate, Holdings, Instrument,
-        LIST, Place, ROWS_ID, SCENARIOS, Tested, Unit, Wrong, read,
-    };
-    use crate::{Change, Day, Finding, Tree};
-
-    /// The table's head and `rows`.
-    fn table(rows: &str) -> String {
-        format!(
-            "# The budgets.\n# kind: data\n# columns:\t{}\n{rows}",
-            COLUMNS.join("\t")
-        )
-    }
-
-    /// A row of a count gate, with `bound`, and `why`.
-    fn counted(bound: &str, why: &str) -> String {
-        format!(
-            "warm-steps\tsteps a warm build runs\tsteps\tproject:office\tcount-gate\t{bound}\t\
-             exact\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t\
-             crates/a/src/lib.rs::fails\t{why}\n"
-        )
-    }
-
-    /// Example and partition over each column, one wrong at a time.
-    /// Oracle: the table's form (decision 0279 section 4, rule 45's
-    /// classes): each refusal names its line and its fault.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn a_row_is_read_as_its_columns_say_and_one_out_of_form_is_refused_by_its_fault() {
-        let good = counted("= 0", "the warm build runs nothing");
-        let read_good = read(&table(&good));
-        let [Ok(budget)] = read_good.as_slice() else {
-            panic!("{read_good:?}");
-        };
-        assert_eq!(
-            (budget.line, budget.id.as_str(), budget.unit, budget.gate),
-            (4, "warm-steps", Unit::Steps, Gate::Count)
-        );
-        assert_eq!(budget.bound, Bound::Exactly(Amount(0)));
-        assert_eq!(
-            budget.instrument,
-            Instrument::Code(Place {
-                path: "crates/a/src/lib.rs".to_owned(),
-                function: "measured".to_owned()
-            })
-        );
-        assert_eq!(budget.why, "the warm build runs nothing");
-        let fields: Vec<&str> = good.trim_end().split('\t').collect();
-        let with = |at: usize, value: &str| {
-            let mut changed = fields.clone();
-            changed[at] = value;
-            format!("{}\n", changed.join("\t"))
-        };
-        for (row, fault) in [
-            (with(0, "Warm"), "has the id `Warm`"),
-            (with(0, "warm--steps"), "has the id `warm--steps`"),
-            (with(2, "minutes"), "`minutes` is no unit"),
-            (with(4, "gate"), "`gate` is no class of rule 45"),
-            (
-                with(2, "wall-seconds"),
-                "counts the wall clock in a count-gate",
-            ),
-            (
-                with(2, "processor-seconds"),
-                "a count-gate counts no processor-seconds",
-            ),
-            (with(5, "about 3"), "`about 3` is no bound"),
-            (with(3, "office"), "the scope `office` is no <kind>:<name>"),
-            (with(3, "planet:earth"), "the scope `planet:earth`"),
-            (with(7, "a test"), "`a test` is no instrument"),
-            (with(8, "204"), "`204` is no measurement record's number"),
-            (with(9, "std-build-01"), "`std-build-01` is no id"),
-            (with(10, "-"), "a count-gate has its breaker"),
-            (with(10, "fails"), "`fails` is no breaker"),
-        ] {
-            let said = read(&table(&row));
-            assert!(
-                matches!(said.as_slice(), [Err(Wrong { line: 4, why })] if why.contains(fault)),
-                "{fault}: {said:?}"
-            );
-        }
-        let base = "0123456789abcdef0123456789abcdef01234567";
-        let accepted = read(&table(&with(
-            11,
-            &format!("accepted: +10 % for {base}\twhy"),
-        )));
-        assert!(
-            matches!(accepted.as_slice(), [Err(Wrong { why, .. })] if why.contains("only a row judged against a version before does")),
-            "{accepted:?}"
-        );
-        let short = read(&table(&with(11, "accepted: +10 % for 0123\twhy")));
-        assert!(
-            matches!(short.as_slice(), [Err(Wrong { why, .. })] if why.contains("is no accepted shift")),
-            "{short:?}"
-        );
-        // An A/B regression's row accepts a looser shift, and only one.
-        let shifted = |accepted: &str| {
-            read(&table(&format!(
-                "bench-x\tthe cold build\tprocessor-seconds\tscenario:x\tab-regression\t+3 %\t\
-                 the interval\tbench:x\t0191\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\t\
-                 accepted: {accepted} for {base}\twhy\n"
-            )))
-        };
-        assert!(
-            matches!(shifted("+10 %").as_slice(), [Ok(budget)] if budget.accepted == Some(super::Accepted { shift: Bound::Shift(Amount(10_000)), base: Some(base.to_owned()) })),
-            "{:?}",
-            shifted("+10 %")
-        );
-        assert!(
-            matches!(shifted("+3 %").as_slice(), [Err(Wrong { why, .. })] if why.contains("accepts +3 %, no looser than its own +3 %")),
-            "{:?}",
-            shifted("+3 %")
-        );
-        assert!(
-            matches!(shifted("<= 3").as_slice(), [Err(Wrong { why, .. })] if why.contains("is no accepted shift")),
-            "{:?}",
-            shifted("<= 3")
-        );
-        let undeclared = read("# kind: data\n# columns:\tid\twhy\na\tb\n");
-        assert!(
-            matches!(undeclared.as_slice(), [Err(Wrong { line: 0, why })] if why.contains("declares the columns id why")),
-            "{undeclared:?}"
-        );
-    }
-
-    /// Partition of callgrind's rows: a counted scenario read with its
-    /// shift and its cell, and each pairing broken -- another unit, a
-    /// scope that is no test, a count's shift by another instrument, a
-    /// cell on a count no version before judges. Oracle: decision 0279
-    /// section 4 as amended 2026-12-28.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn a_counted_scenario_is_a_count_gate_callgrind_counts_of_a_test_held_against_its_base() {
-        let base = "0123456789abcdef0123456789abcdef01234567";
-        let row = |unit: &str, scope: &str, bound: &str, instrument: &str, keyed: &str| {
-            table(&format!(
-                "work\tthe work's {unit}\t{unit}\t{scope}\tcount-gate\t{bound}\texact\t\
-                 {instrument}\t0498\tSTD-PERF-03\tcrates/a/src/lib.rs::fails\t{keyed}why\n"
-            ))
-        };
-        let test = "test:atomos-a/test/counted/work";
-        let read_one = |text: &str| read(text).into_iter().next().expect("a row");
-        let budget = read_one(&row(
-            "instructions",
-            test,
-            "+1 %",
-            CALLGRIND,
-            "accepted: +3 %\tinputs: examples/ci crates/atomos-a/tests/data.bin\t",
-        ))
-        .expect("read");
-        assert_eq!(
-            budget.inputs,
-            ["examples/ci", "crates/atomos-a/tests/data.bin"]
-        );
-        assert!(budget.is_counted() && !budget.is_absolute());
-        assert_eq!(budget.instrument.to_string(), "callgrind");
-        assert_eq!(budget.bound, Bound::Shift(Amount(1000)));
-        assert_eq!(
-            [budget.bound, Bound::Exactly(Amount(1000)), Bound::Level]
-                .map(Bound::shift_thousandths),
-            [Some(1000), None, None]
-        );
-        assert_eq!(
-            budget
-                .accepted
-                .map(|accepted| (accepted.shift, accepted.base)),
-            Some((Bound::Shift(Amount(3000)), None))
-        );
-        for unit in COUNTED_UNITS {
-            assert!(read_one(&row(unit.word(), test, "+0 %", CALLGRIND, "")).is_ok());
-        }
-        for (text, fault) in [
-            (
-                row("files", test, "+1 %", CALLGRIND, ""),
-                "callgrind counts no files",
-            ),
-            (
-                row("instructions", "project:office", "+1 %", CALLGRIND, ""),
-                "callgrind counts a test, whose scope is test:<crate>/<target>/<test>",
-            ),
-            (
-                row("instructions", test, "<= 9", CALLGRIND, ""),
-                "callgrind counts for a count gate alone",
-            ),
-            (
-                row(
-                    "steps",
-                    "project:office",
-                    "+1 %",
-                    "crates/a/src/lib.rs::measured",
-                    "",
-                ),
-                "a count gate is held by a shift against its base only where callgrind counts it",
-            ),
-            (
-                row(
-                    "steps",
-                    "project:office",
-                    "<= 9",
-                    "crates/a/src/lib.rs::measured",
-                    &format!("accepted: +3 % for {base}\t"),
-                ),
-                "accepts a shift, which only a row judged against a version before does",
-            ),
-        ] {
-            let said = read_one(&text);
-            assert!(
-                matches!(&said, Err(Wrong { why, .. }) if why.contains(fault)),
-                "{fault}: {said:?}"
-            );
-        }
-    }
-
-    /// Partition of a counted scenario's keyed cells: a cell that names a
-    /// commit, inputs on a row callgrind does not count, and inputs that
-    /// are no paths from the root -- climbing, empty, absolute. Oracle:
-    /// the coordinator's rulings of 2026-12-28 on the review of
-    /// countedsuite: the cell holds for the change that brings it, and the
-    /// key is the test and the files its row names.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn a_counted_scenario_s_cell_names_no_commit_and_its_inputs_are_paths_from_the_root() {
-        let base = "0123456789abcdef0123456789abcdef01234567";
-        let row = |unit: &str, scope: &str, bound: &str, instrument: &str, keyed: &str| {
-            table(&format!(
-                "work\tthe work's {unit}\t{unit}\t{scope}\tcount-gate\t{bound}\texact\t\
-                 {instrument}\t0498\tSTD-PERF-03\tcrates/a/src/lib.rs::fails\t{keyed}why\n"
-            ))
-        };
-        let test = "test:atomos-a/test/counted/work";
-        for (text, fault) in [
-            (
-                row(
-                    "instructions",
-                    test,
-                    "+1 %",
-                    CALLGRIND,
-                    &format!("accepted: +3 % for {base}\t"),
-                ),
-                "accepted: +<n> % on a counted scenario's",
-            ),
-            (
-                row(
-                    "steps",
-                    "project:office",
-                    "<= 9",
-                    "crates/a/src/lib.rs::measured",
-                    "inputs: examples/ci\t",
-                ),
-                "names inputs, which only a counted scenario's row does",
-            ),
-            (
-                row("instructions", test, "+1 %", CALLGRIND, "inputs: ../ci\t"),
-                "`../ci` is no input",
-            ),
-            (
-                row("instructions", test, "+1 %", CALLGRIND, "inputs: a  b\t"),
-                "`` is no input",
-            ),
-            (
-                row("instructions", test, "+1 %", CALLGRIND, "inputs: /etc\t"),
-                "`/etc` is no input",
-            ),
-        ] {
-            let said = read(&text).into_iter().next().expect("a row");
-            assert!(
-                matches!(&said, Err(Wrong { why, .. }) if why.contains(fault)),
-                "{fault}: {said:?}"
-            );
-        }
-    }
-
-    /// Partition of a test's file: a test at the top, one in an inline
-    /// module, one in a module the file does not hold inline, no such
-    /// test, a file that is no Rust; and of a literal's path: down, up,
-    /// above the root, only the way, a format's braces. Oracle: the
-    /// coordinator's ruling of 2026-12-28 -- the key is the test function's
-    /// own item, its comments and attributes left out, and the files it
-    /// opens are the literals that name a path.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn a_test_is_read_as_its_item_and_its_literals_as_paths() {
-        let file = "/// The test.\n#[test]\nfn top() {\n    // a comment\n    let _ = \"a/b\";\n}\n\
-                    mod inner {\n    mod deeper {\n        #[test]\n        fn work() { \
-                    assert!(true, \"{}\", concat!(\"x\", \"y\")); }\n    }\n}\nmod outside;\n";
-        let top = super::test_item("t.rs", file.as_bytes(), "top").expect("top");
-        assert_eq!(top.literals, ["a/b"]);
-        assert!(
-            top.text.starts_with("fn top")
-                && !top.text.contains("comment")
-                && !top.text.contains("The test"),
-            "{}",
-            top.text
-        );
-        let deep = super::test_item("t.rs", file.as_bytes(), "inner::deeper::work").expect("work");
-        assert_eq!(deep.literals, ["{}", "x", "y"]);
-        for absent in ["work", "inner::work", "outside::work", "inner::deeper::top"] {
-            assert_eq!(
-                super::test_item("t.rs", file.as_bytes(), absent),
-                None,
-                "{absent}"
-            );
-        }
-        assert_eq!(super::test_item("t.rs", b"fn (", "top"), None);
-        for (from, literal, path) in [
-            (
-                "crates/a",
-                "tests/../../../examples/ci",
-                Some("examples/ci"),
-            ),
-            (
-                "crates/a/tests",
-                "data/./one.bin",
-                Some("crates/a/tests/data/one.bin"),
-            ),
-            ("crates/a", "/data/one.bin", Some("crates/a/data/one.bin")),
-            ("crates/a", "tests/../../../..", None),
-            ("crates/a", "tests/..", None),
-            ("crates/a", "", None),
-            ("crates/a", "{}/data", None),
-            ("crates/a", "a\nb", None),
-        ] {
-            assert_eq!(
-                super::resolved(from, literal).as_deref(),
-                path,
-                "{from} {literal}"
-            );
-        }
-    }
-
-    /// Exhaustive over rule 45's classes and the units: the table that
-    /// says which unit and which bound each class admits. Oracle: rule 45,
-    /// a gate counts what the code controls, and decision 0279's table of
-    /// the four classes.
-    /// Verifies: STD-PERF-03
-    #[test]
-    fn each_class_admits_the_units_and_bounds_rule_45_gives_it() {
-        let admitted = |gate: Gate| -> Vec<&str> {
-            Unit::ALL
-                .into_iter()
-                .filter(|unit| unit.admitted_by(gate))
-                .map(Unit::word)
-                .collect()
-        };
-        assert_eq!(
-            admitted(Gate::Count),
-            [
-                "steps",
-                "bytes",
-                "packages",
-                "frames",
-                "calls",
-                "files",
-                "entries",
-                "exponent",
-                "instructions",
-                "allocations"
-            ]
-        );
-        assert_eq!(admitted(Gate::Processor), ["processor-seconds", "exponent"]);
-        assert_eq!(
-            admitted(Gate::Regression),
-            ["processor-seconds", "wall-seconds"]
-        );
-        assert_eq!(admitted(Gate::Measurement).len(), Unit::ALL.len());
-        let bounds = ["= 1", "<= 1", "level", "+1 %", "+0 %", "-"]
-            .map(|said| Bound::written(said).unwrap_or_else(|| panic!("{said} is a bound")));
-        let held = |gate: Gate| -> Vec<String> {
-            bounds
-                .iter()
-                .filter(|bound| bound.admitted_by(gate))
-                .map(ToString::to_string)
-                .collect()
-        };
-        assert_eq!(held(Gate::Count), ["= 1", "<= 1", "level", "+1 %", "+0 %"]);
-        assert_eq!(held(Gate::Processor), ["<= 1", "level"]);
-        assert_eq!(held(Gate::Regression), ["+1 %"]);
-        assert_eq!(held(Gate::Measurement), ["-"]);
-        for gate in Gate::ALL {
-            assert_eq!(Gate::written(gate.word()), Some(gate));
-            assert_eq!(gate.gates(), gate != Gate::Measurement);
-        }
-        for unit in Unit::ALL {
-            assert_eq!(Unit::written(unit.word()), Some(unit));
-        }
-        assert!(
-            !Bound::written("+0 %").is_some_and(|bound| bound.admitted_by(Gate::Regression)),
-            "a regression's shift of nothing fails every change"
-        );
-        assert_eq!(Bound::written("+3 %").and_then(Bound::shift), Some(0.03));
-        assert_eq!(Bound::written("<= 1").and_then(Bound::shift), None);
-        // A change of the bound's kind no order compares is looser either
-        // way: the moving level made a fixed bound, a count a shift.
-        assert!(Bound::AtMost(Amount(1)).looser_than(Bound::Level));
-        assert!(Bound::Level.looser_than(Bound::Exactly(Amount(1))));
-        assert!(Bound::Shift(Amount(1)).looser_than(Bound::AtMost(Amount(1))));
-        assert!(!Bound::Level.looser_than(Bound::Level));
-    }
-
-    /// Boundary values of a written number: no digits, a point at an end,
-    /// three places and four, the largest a `u64` of thousandths holds.
-    /// Oracle: the decimal's own value, in thousandths.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn a_number_is_read_in_thousandths_and_said_as_written() {
-        for (written, thousandths) in [
-            ("0", 0),
-            ("230", 230_000),
-            ("0.75", 750),
-            ("12.5", 12_500),
-            ("1.001", 1001),
-            ("18446744073709551", 18_446_744_073_709_551_000),
-        ] {
-            let amount = Amount::written(written).unwrap_or_else(|| panic!("{written}"));
-            assert_eq!(amount.thousandths(), thousandths, "{written}");
-            assert_eq!(amount.to_string(), written);
-        }
-        for refused in [
-            "",
-            ".5",
-            "5.",
-            "1.0001",
-            "-1",
-            "1e3",
-            "18446744073709552",
-            "a",
-        ] {
-            assert_eq!(Amount::written(refused), None, "{refused}");
-        }
-        assert_eq!(
-            Amount::written("1.50").map(|amount| amount.to_string()),
-            Some("1.5".to_owned())
-        );
-    }
-
-    /// Partition of an absolute budget's scope: a test of a test target,
-    /// one of the library by its module path, and scopes short of a part,
-    /// with a part empty, of another kind, or with a `/` in the test; and
-    /// a row the judgement measures against one another instrument
-    /// measures.
-    /// Oracle: the scope's form, `test:<crate>/<target>/<test>`, the target
-    /// as cargo names it.
-    /// Verifies: C-BUDGETS-3
-    #[test]
-    fn an_absolute_budget_s_scope_names_its_test_by_crate_target_and_name() {
-        assert_eq!(
-            Tested::written("test:atomos-a/test/speed/the_work_keeps_its_budget"),
-            Some(Tested {
-                krate: "atomos-a".to_owned(),
-                target: "test/speed".to_owned(),
-                test: "the_work_keeps_its_budget".to_owned(),
-            })
-        );
-        assert_eq!(
-            Tested::written("test:atomos-a/lib/atomos_a/way::tests::the_frame_is_converted")
-                .map(|tested| (tested.target, tested.test)),
-            Some((
-                "lib/atomos_a".to_owned(),
-                "way::tests::the_frame_is_converted".to_owned()
-            ))
-        );
-        // Each scope read is written back as it was.
-        for scope in [
-            "test:atomos-a/test/speed/the_work_keeps_its_budget",
-            "test:atomos-a/lib/atomos_a/way::tests::the_frame_is_converted",
-        ] {
-            assert_eq!(
-                Tested::written(scope)
-                    .map(|tested| tested.scope())
-                    .as_deref(),
-                Some(scope)
-            );
-        }
-        for refused in [
-            "test:atomos-a/test/speed",
-            "test:atomos-a//speed/the_work",
-            "test:/test/speed/the_work",
-            "test:atomos-a/test/speed/",
-            "test:atomos-a/test/speed/the/work",
-            "crate:atomos-a/test/speed/the_work",
-        ] {
-            assert_eq!(Tested::written(refused), None, "{refused}");
-        }
-        let row = |instrument: &str| {
-            format!(
-                "work\tthe work's processor time\tprocessor-seconds\t\
-                 test:atomos-a/test/speed/the_work\tcpu-gate\t<= 0.01\tthe runs alone\t\
-                 {instrument}\t0427\tSTD-PERF-03\tcrates/a/src/lib.rs::fails\tten ms\n"
-            )
-        };
-        let absolute = read(&table(&row(ABSOLUTE)));
-        assert!(
-            matches!(absolute.as_slice(), [Ok(budget)] if budget.is_absolute()),
-            "{absolute:?}"
-        );
-        let other = read(&table(&row("crates/a/src/lib.rs::judged_where")));
-        assert!(
-            matches!(other.as_slice(), [Ok(budget)] if !budget.is_absolute()),
-            "{other:?}"
-        );
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Property: looser is a strict order within a kind of bound -- a
-        /// bound is never looser than itself, and of two numbers of one
-        /// kind exactly the larger is looser; the moving level made a fixed
-        /// bound, or a fixed one the level, a change no order compares, is
-        /// looser either way.
-        /// Oracle: what a bound admits, the set of values it lets pass.
-        /// Verifies: C-BUDGETS-2
-        #[test]
-        fn a_bound_is_looser_exactly_where_it_admits_more(a in 0_u64..1_000_000, b in 0_u64..1_000_000) {
-            let (a, b) = (Amount(a), Amount(b));
-            for make in [Bound::Exactly, Bound::AtMost, Bound::Shift] {
-                prop_assert!(!make(a).looser_than(make(a)));
-                prop_assert_eq!(make(b).looser_than(make(a)), b > a);
-            }
-            prop_assert_eq!(Bound::AtMost(b).looser_than(Bound::Exactly(a)), b > a || (b == a && a.0 > 0));
-            prop_assert!(Bound::AtMost(b).looser_than(Bound::Level));
-            prop_assert!(Bound::Exactly(b).looser_than(Bound::Level));
-            prop_assert!(Bound::Level.looser_than(Bound::AtMost(a)));
-            prop_assert!(Bound::Shift(a).looser_than(Bound::AtMost(b)));
-            prop_assert!(!Bound::Level.looser_than(Bound::Level));
-        }
-    }
-
-    /// What [`super::BASE`] finds of a change of one step from the base
-    /// `base` to `now`, the base the tree before it, on the day the cases
-    /// of a change are judged on.
-    fn held(base: &Tree, now: &Tree) -> Vec<Finding> {
-        super::held_against_base(&Change {
-            before: base,
-            parent: base,
-            tree: now,
-            grants: base,
-            earlier: &[base],
-            today: Day::written("2026-12-24").expect("a day"),
-        })
-    }
-
-    /// What [`held`] finds of a change from a table `base` to `now`.
-    fn change(base: &str, now: &str) -> Vec<Finding> {
-        let tree = |text: &str| {
-            let mut tree = Tree::new();
-            tree.insert(LIST, text.as_bytes());
-            tree
-        };
-        held(&tree(base), &tree(now))
-    }
-
-    /// State transition of a count's bound across a change: kept,
-    /// tightened, loosened with the base's reason, loosened with its own.
-    /// Oracle: decision 0279 section 4, a count loosens with the reason
-    /// the change cites.
-    /// Verifies: C-BUDGETS-2
-    #[test]
-    fn a_count_loosens_only_with_the_reason_the_change_cites() {
-        // Marked as following from the configuration: its reason suffices.
-        let followed =
-            |bound: &str, why: &str| counted(bound, &format!("follows: configuration\t{why}"));
-        let base = table(&followed("<= 10", "ten steps"));
-        let judged = |now: &str| change(&base, &table(now));
-        assert_eq!(judged(&followed("<= 10", "ten steps")), []);
-        assert_eq!(judged(&followed("<= 9", "ten steps")), []);
-        let found = judged(&followed("<= 11", "ten steps"));
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].message.starts_with("warm-steps: count-gate <= 10 steps by crates/a/src/lib.rs::measured at the base, count-gate <= 11 steps by crates/a/src/lib.rs::measured now: a count that follows from the configuration loosens with the reason"), "{found:?}");
-        assert_eq!(
-            judged(&followed(
-                "<= 11",
-                "eleven: the office gains a machine (M15.70)"
-            )),
-            []
-        );
-        // Not marked, an invariant: its reason does not suffice, the
-        // owner's grant does; and the mark added is a loosening itself.
-        let unmarked = table(&counted("<= 10", "ten steps"));
-        let invariant = |now: &str| change(&unmarked, &table(now));
-        for now in [
-            counted("<= 11", "eleven: a reason of its own"),
-            followed("<= 10", "ten steps"),
-        ] {
-            let found = invariant(&now);
-            assert!(
-                matches!(found.as_slice(), [finding] if finding.message.contains("a count that does not follow from the configuration")),
-                "{now}: {found:?}"
-            );
-        }
-        // Made a measurement, the gate taken away: a loosening too.
-        let measured = "warm-steps\tsteps a warm build runs\tsteps\tproject:office\tmeasurement\t-\t\
-                        exact\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t-\tten steps\n";
-        assert_eq!(judged(measured).len(), 1);
-        // Counted in another unit or by another instrument at the same
-        // bound: a loosening no order compares.
-        for (from, to) in [
-            ("\tsteps\t", "\tbytes\t"),
-            ("lib.rs::measured", "lib.rs::other"),
-        ] {
-            let moved = followed("<= 10", "ten steps").replacen(from, to, 1);
-            assert_eq!(judged(&moved).len(), 1, "{moved}");
-        }
-        // The gate's row gone: retired only once it is a measurement.
-        let dropped = judged("");
-        assert!(
-            matches!(dropped.as_slice(), [found] if found.message.contains("drops the count-gate warm-steps")),
-            "{dropped:?}"
-        );
-        let retired = change(&table(measured), &table(""));
-        assert_eq!(retired, []);
-        // A base without the table compares no row.
-        assert_eq!(change("", &table(&counted("<= 99", "a"))).len(), 0);
-    }
-
-    /// Partition of the mark `follows:` over what it may stand on: a count
-    /// of a project, held above nought -- and a mark that is none, one on a
-    /// cpu gate, a stage's count, an exponent and a count held to nought.
-    /// Oracle: a count follows from a configuration only where there is
-    /// one, and an invariant or a growth is atomos's own.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn only_a_count_of_what_has_a_configuration_follows_from_it() {
-        let marked = |row: String| {
-            read(&table(&row.replacen(
-                "\tten steps",
-                "\tfollows: configuration\tten steps",
-                1,
-            )))
-        };
-        let good = marked(counted("<= 10", "ten steps"));
-        assert!(
-            matches!(good.as_slice(), [Ok(budget)] if budget.follows),
-            "{good:?}"
-        );
-        let refused = |row: String, fault: &str| {
-            let said = read(&table(&row));
-            assert!(
-                matches!(said.as_slice(), [Err(Wrong { why, .. })] if why.contains(fault)),
-                "{fault}: {said:?}"
-            );
-        };
-        refused(
-            counted("<= 10", "follows: the moon\tten steps"),
-            "`follows: the moon` is no mark",
-        );
-        for (from, to, why) in [
-            (
-                "project:office",
-                "stage:commit",
-                "its scope has no configuration",
-            ),
-            ("count-gate\t<= 10", "count-gate\t= 0", "held to nought"),
-            ("\tsteps\t", "\texponent\t", "an exponent is the growth"),
-            (
-                "\tsteps\tproject:office\tcount-gate",
-                "\tprocessor-seconds\tproject:office\tcpu-gate",
-                "it is no count gate",
-            ),
-        ] {
-            refused(
-                counted("<= 10", "follows: configuration\tten steps").replacen(from, to, 1),
-                why,
-            );
-        }
-    }
-
-    /// State transition of a new row: added with a shift it accepts for a
-    /// release, with and without the owner's grant. Oracle: C-BUDGETS-2 --
-    /// a row the base has not still takes the grant for its acceptance.
-    /// Verifies: C-BUDGETS-2
-    #[test]
-    fn a_new_row_s_acceptance_takes_the_owner_s_grant() {
-        let commit = "0123456789abcdef0123456789abcdef01234567";
-        let row = |granted: &str| {
-            table(&format!(
-                "bench-x\tthe cold build\tprocessor-seconds\tscenario:x\tab-regression\t+3 %\t\
-                 the interval\tbench:x\t0191\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\t\
-                 accepted: +10 % for {commit}\t{granted}minutes\n"
-            ))
-        };
-        let found = change("", &row(""));
-        assert!(
-            matches!(found.as_slice(), [finding] if finding.message.contains("bench-x: accepts +10 %")),
-            "{found:?}"
-        );
-        let mut base = Tree::new();
-        base.insert(
-            super::QUESTIONS,
-            "| Q-900 | Granted: ci/budgets.tsv's bench-x may take 10 % more |\n",
-        );
-        let mut tree = Tree::new();
-        tree.insert(LIST, row("granted: Q-900\t"));
-        let granted = held(&base, &tree);
-        assert_eq!(granted, []);
-    }
-
-    /// Fault injection into the tree the rows name: a table that is no
-    /// UTF-8, a scenarios' file and an instrument's file that do not parse,
-    /// a trait's function as an instrument, a scenario with two rows of its
-    /// shift; and a row short of columns, a bound not of its class, a
-    /// figure column. Oracle: C-BUDGETS-1 names each fault and nothing
-    /// passes unread.
-    /// Verifies: C-BUDGETS-1
-    #[test]
-    fn a_tree_the_rows_cannot_be_held_to_is_said_by_its_fault() {
-        let mut broken = Tree::new();
-        broken.insert(LIST, vec![0xff_u8, 0xfe]);
-        let found = super::held_rows(&broken);
-        assert!(
-            matches!(found.as_slice(), [finding] if finding.message == "is no UTF-8 text"),
-            "{found:?}"
-        );
-        let shift = |id: &str| {
-            format!(
-                "{id}\tthe cold build\tprocessor-seconds\tscenario:x\tab-regression\t+3 %\t\
-                 the interval\tbench:x\t0191\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n"
-            )
-        };
-        let mut twice = Tree::new();
-        twice.insert(
-            LIST,
-            table(&format!("{}{}", shift("bench-x"), shift("bench-x-again"))),
-        );
-        twice.insert(SCENARIOS, "fn (");
-        let found = super::held_rows(&twice);
-        assert!(
-            found.iter().any(|finding| finding
-                .message
-                .contains("bench:x has a second row of its shift")),
-            "{found:?}"
-        );
-        assert!(
-            found.iter().any(|finding| finding.path == SCENARIOS),
-            "the scenarios' file that does not parse is said: {found:?}"
-        );
-        let mut code = Tree::new();
-        code.insert(
-            "crates/a/src/lib.rs",
-            "pub trait Measures {\n    fn measured(&self);\n}\n",
-        );
-        code.insert("crates/b/src/lib.rs", "fn (");
-        let holdings = Holdings::of(&code);
-        let functions = holdings
-            .functions("crates/a/src/lib.rs", ROWS_ID)
-            .unwrap_or_default();
-        assert!(functions.every.contains("measured"));
-        assert!(matches!(
-            holdings.functions("crates/b/src/lib.rs", ROWS_ID),
-            Err(super::Unheld::Unreadable { .. })
-        ));
-        for (row, fault) in [
-            (
-                &shift("bench-x").replace("+3 %", "<= 3") as &str,
-                "a ab-regression is held by +<n> %",
-            ),
-            (
-                &counted("= 0", "a")
-                    .replace("count-gate\t= 0", "cpu-gate\t= 0")
-                    .replace("\tsteps\t", "\tprocessor-seconds\t") as &str,
-                "a cpu-gate is held by <= <n> or level",
-            ),
-            (
-                &counted("= 0", "a")
-                    .replace("count-gate\t= 0", "measurement\t= 0")
-                    .replace("lib.rs::fails", "lib.rs::other") as &str,
-                "a measurement is held by no bound",
-            ),
-            (
-                &counted("= 0", "a").replace("count-gate\t= 0", "count-gate\t-") as &str,
-                "a count-gate is held by = <n>, <= <n>, level, or +<n> % against the base where \
-                 callgrind counts it, not `-`",
-            ),
-        ] {
-            let said = read(&table(row));
-            assert!(
-                matches!(said.as_slice(), [Err(Wrong { why, .. })] if why.contains(fault)),
-                "{fault}: {said:?}"
-            );
-        }
-        // A row of other columns than the table declares is C-LISTS-1's,
-        // and never read here; one handed over all the same is refused.
-        let short = super::budget(&crate::lists::Listed {
-            line: 4,
-            named: vec!["a".to_owned(); 3],
-            keyed: Vec::new(),
-            debt: false,
-            granted: None,
-            why: "w".to_owned(),
-        });
-        assert_eq!(short, Err(super::Misread::Count(3)));
-        let figured = read("# kind: data\n# columns:\tid\t#ms\twhy\n");
-        assert!(
-            matches!(figured.as_slice(), [Err(Wrong { line: 0, why })] if why.contains("declares the columns id #ms why")),
-            "{figured:?}"
-        );
-    }
-
-    /// State transition of a shift accepted for a release across a
-    /// change: kept, raised, moved to another release, taken on by a row
-    /// that was a measurement. Oracle: C-BUDGETS-2, an acceptance anew is
-    /// justified as a looser bound is; a measurement made a gate tightens.
-    /// Verifies: C-BUDGETS-2
-    #[test]
-    fn a_shift_accepted_anew_takes_its_justification_and_one_kept_none() {
-        let commit = "0123456789abcdef0123456789abcdef01234567";
-        let row = |class: &str, bound: &str, accepted: &str| {
-            format!(
-                "bench-x\tthe cold build\tprocessor-seconds\tscenario:x\t{class}\t{bound}\t\
-                 the interval\tbench:x\t0191\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\t\
-                 {accepted}granted: Q-900\tminutes\n"
-            )
-        };
-        let base = table(&row(
-            "ab-regression",
-            "+3 %",
-            &format!("accepted: +10 % for {commit}\t"),
-        ));
-        let judged = |now: &str| change(&base, &table(now));
-        assert_eq!(
-            judged(&row(
-                "ab-regression",
-                "+3 %",
-                &format!("accepted: +10 % for {commit}\t")
-            )),
-            []
-        );
-        for anew in [
-            format!("accepted: +12 % for {commit}\t"),
-            format!("accepted: +10 % for {}\t", "f".repeat(40)),
-        ] {
-            let found = judged(&row("ab-regression", "+3 %", &anew));
-            assert!(
-                matches!(found.as_slice(), [finding] if finding.message.contains("processor time loosens only by the owner's grant")),
-                "{anew}: {found:?}"
-            );
-        }
-        let measured = table(
-            &row("measurement", "-", "")
-                .replace("lib.rs::fails", "lib.rs::none")
-                .replace("crates/a/src/lib.rs::none", "-"),
-        );
-        let gated = change(
-            &measured,
-            &table(&row(
-                "ab-regression",
-                "+3 %",
-                &format!("accepted: +10 % for {commit}\t"),
-            )),
-        );
-        assert_eq!(gated, []);
-    }
-}
+mod tests;

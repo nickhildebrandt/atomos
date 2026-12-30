@@ -41,6 +41,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_conformance::Day;
 use atomos_conformance::budgets::{self as table, Tested};
 
 use self::record::{Judged, Judgement};
@@ -188,7 +189,7 @@ pub fn run(root: &Path, mut log: File, within: &Within) -> Outcome {
     let (outcome, budgets) = ran(
         root,
         &Program::cargo(),
-        began + STEP,
+        (began + STEP, crate::verdict::today()),
         &mut say,
         &mut quiet::measured,
         &mut built,
@@ -227,38 +228,51 @@ type Build<'a> =
 /// at a path, over a span: [`quiet::measured`], or a test's own.
 type Measure<'a> = dyn FnMut(&Path, Duration) -> Result<quiet::Window, quiet::Error> + 'a;
 
-/// [`run`]'s work, each line said to `say`, ended by `until`, the machine's
-/// windows of [`quiet::WINDOW`] measured by `measure` from [`quiet::PROC`]
-/// and the programs built by `build` with `cargo`: how the step came out,
-/// and what became of each absolute budget of the table, in its order --
-/// none where the table could not be read.
+/// [`run`]'s work on `today`, each line said to `say`, ended by `until`,
+/// the machine's windows of [`quiet::WINDOW`] measured by `measure` from
+/// [`quiet::PROC`] and the programs built by `build` with `cargo`: how the
+/// step came out, and what became of each absolute budget of the table, in
+/// its order -- none where the table could not be read. A decided trade of
+/// the table past its last day fails it too ([`table::lapsed`]), said
+/// before anything runs and joined to the outcome however the step ends --
+/// a machine never quiet or a build failed among them, so that no fault met
+/// later hides it: the release tier holds no trade beyond the day it was
+/// decided until (02-releasepointer's condition (i)).
 fn ran(
     root: &Path,
     cargo: &Program,
-    until: Instant,
+    (until, today): (Instant, Day),
     say: &mut dyn FnMut(&str),
     measure: &mut Measure<'_>,
     build: &mut Build<'_>,
 ) -> (Outcome, Vec<Judgement>) {
-    let failed = |say: &mut dyn FnMut(&str), error: &Error| {
-        let why = format!("budgets: {}", atomos_error::said(error));
-        say(&format!("  FAIL  {why}"));
-        Outcome::Failed(why)
-    };
-    let rows = match std::fs::read_to_string(root.join(LIST))
+    let (rows, lapsed) = match std::fs::read_to_string(root.join(LIST))
         .map_err(Error::Unread)
-        .and_then(|text| read(&text))
+        .and_then(|text| Ok((read(&text)?, table::lapsed(&text, today))))
     {
-        Ok(rows) => rows,
-        Err(error) => return (failed(say, &error), Vec::new()),
+        Ok(read) => read,
+        Err(error) => {
+            return (
+                judged_all(Vec::new(), vec![atomos_error::said(&error)], say),
+                Vec::new(),
+            );
+        }
     };
+    // A fault that ends the step early fails it beside the cells past their
+    // day, never in their place.
+    let failed = |say: &mut dyn FnMut(&str), error: &Error| {
+        judged_all(lapsed.clone(), vec![atomos_error::said(error)], say)
+    };
+    for why in &lapsed {
+        say(&format!("  FAIL  budgets: {why}"));
+    }
     // Each budget not run until its program ran.
     let mut budgets: Vec<Judgement> = rows.iter().map(Judgement::unjudged).collect();
     if rows.is_empty() {
         say(&format!(
             "{LIST} names no absolute budget: nothing to judge"
         ));
-        return (Outcome::Passed, budgets);
+        return (judged_all(lapsed, Vec::new(), say), budgets);
     }
     let mut window = || measure(Path::new(quiet::PROC), quiet::WINDOW);
     // The machine quiet before anything of the stage's own runs.
@@ -317,15 +331,23 @@ fn ran(
             "every absolute budget of {LIST} judged on a machine reserved for it: {}",
             rows.len()
         ));
-        return (Outcome::Passed, budgets);
     }
+    (judged_all(lapsed, failures, say), budgets)
+}
+
+/// The stage's outcome: the cells past their day, `lapsed`, said as the
+/// table was read, and the budgets' `failures`, said here; passed where
+/// there are neither.
+fn judged_all(lapsed: Vec<String>, failures: Vec<String>, say: &mut dyn FnMut(&str)) -> Outcome {
     for why in &failures {
         say(&format!("  FAIL  budgets: {why}"));
     }
-    (
-        Outcome::Failed(format!("budgets: {}", failures.join("; "))),
-        budgets,
-    )
+    let every: Vec<String> = lapsed.into_iter().chain(failures).collect();
+    if every.is_empty() {
+        Outcome::Passed
+    } else {
+        Outcome::Failed(format!("budgets: {}", every.join("; ")))
+    }
 }
 
 /// The test of the absolute budget `row` run by `program`, its test
@@ -461,6 +483,11 @@ mod tests {
             target: "test/speed".to_owned(),
             test: "the_work_keeps_its_budget".to_owned(),
         }
+    }
+
+    /// The day the cases run on.
+    fn today() -> atomos_conformance::Day {
+        atomos_conformance::Day::written("2027-01-12").expect("a day")
     }
 
     /// The table of budgets, its head and `rows`.
@@ -619,6 +646,158 @@ mod tests {
         std::fs::write(root.join(LIST), table(rows)).expect("written");
     }
 
+    /// Verifies: REQ-CI-6086. Technique: boundary values of a cell's last
+    /// day -- the day of the run, the day before -- on a table of no
+    /// absolute budget, and on one whose budget passes. Oracle: the study
+    /// qualityconcept §7.2 item 3 and 02-releasepointer's condition (i):
+    /// the release tier holds no decided trade past its day, and says it
+    /// with its row before anything runs.
+    #[test]
+    fn a_decided_trade_past_its_day_fails_the_release_tier_s_stage() {
+        let root = tempfile::tempdir().expect("a directory");
+        let far = Instant::now() + Timeout::Answer.duration();
+        let stage = |until: &str| {
+            budget(
+                "stage-one",
+                "stage:commit",
+                "crates/atomos-ci/src/times.rs::said",
+            )
+            .replace(
+                "\tten ms\n",
+                &format!("\taccepted: <= 0.02 by Q-900 for M0.213 until {until}\tten ms\n"),
+            )
+        };
+        // The machine quiet, asked only where an absolute budget runs.
+        let mut quietly = |_: &Path, _: std::time::Duration| Ok::<_, quiet::Error>(quiet());
+        listed(root.path(), &stage("2027-01-12"));
+        let mut said = Vec::new();
+        let (within, _) = ran(
+            root.path(),
+            &Program::cargo(),
+            (far, today()),
+            &mut |line| said.push(line.to_owned()),
+            &mut quietly,
+            &mut unbuilt,
+        );
+        assert_eq!(within, Outcome::Passed, "{said:#?}");
+        listed(root.path(), &stage("2027-01-11"));
+        let lapse = format!(
+            "ci/budgets.tsv:4: stage-one: its cell, accepted: <= 0.02 by Q-900 for M0.213 until \
+             2027-01-11, is past its last day, it is 2027-01-12: {}",
+            atomos_conformance::budgets::RENEWED
+        );
+        let mut said = Vec::new();
+        let (lapsed, _) = ran(
+            root.path(),
+            &Program::cargo(),
+            (far, today()),
+            &mut |line| said.push(line.to_owned()),
+            &mut quietly,
+            &mut unbuilt,
+        );
+        assert_eq!(lapsed, Outcome::Failed(format!("budgets: {lapse}")));
+        assert_eq!(said[0], format!("  FAIL  budgets: {lapse}"));
+        // Beside an absolute budget judged, the lapse is said first and
+        // fails the stage with it.
+        let own = std::env::current_exe().expect("this test's program");
+        let units = vec![Unit {
+            program: own,
+            directory: root.path().to_owned(),
+            krate: "atomos-ci".to_owned(),
+            target: "lib/atomos_ci".to_owned(),
+            tests: None,
+        }];
+        let stand_in = "budgets::tests::a_budget_the_stage_runs_is_told_the_machine_is_reserved";
+        listed(
+            root.path(),
+            &format!(
+                "{}{}",
+                stage("2027-01-11"),
+                absolute("stand-in", &format!("atomos-ci/lib/atomos_ci/{stand_in}"))
+            ),
+        );
+        let mut said = Vec::new();
+        let (both, judged) = ran(
+            root.path(),
+            &Program::cargo(),
+            (far, today()),
+            &mut |line| said.push(line.to_owned()),
+            &mut quietly,
+            &mut |_, _, _, _| Ok(built(&units)),
+        );
+        assert_eq!(
+            both,
+            Outcome::Failed(format!("budgets: {lapse}")),
+            "{said:#?}"
+        );
+        assert_eq!(outcomes(&judged), [Judged::Kept]);
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with("every absolute budget of ci/budgets.tsv judged")),
+            "{said:#?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-6086. Technique: fault injection -- a step ended
+    /// early, its machine never quiet, its programs not built -- with a
+    /// cell past its last day. Oracle: acceptedlist's review, finding 6:
+    /// the lapse fails the stage beside the fault, never in its place.
+    #[test]
+    fn a_lapse_fails_the_stage_beside_a_fault_that_ends_it_early() {
+        let root = tempfile::tempdir().expect("a directory");
+        let far = Instant::now() + Timeout::Answer.duration();
+        listed(
+            root.path(),
+            &format!(
+                "{}{}",
+                budget(
+                    "stage-one",
+                    "stage:commit",
+                    "crates/atomos-ci/src/times.rs::said",
+                )
+                .replace(
+                    "\tten ms\n",
+                    "\taccepted: <= 0.02 by Q-900 for M0.213 until 2027-01-11\tten ms\n",
+                ),
+                absolute("work", "atomos-a/test/speed/the_work")
+            ),
+        );
+        let lapse = format!(
+            "ci/budgets.tsv:4: stage-one: its cell, accepted: <= 0.02 by Q-900 for M0.213 until \
+             2027-01-11, is past its last day, it is 2027-01-12: {}",
+            atomos_conformance::budgets::RENEWED
+        );
+        let busy_machine = ran(
+            root.path(),
+            &Program::cargo(),
+            (Instant::now(), today()),
+            &mut |_| {},
+            &mut |_, _| Ok(busy()),
+            &mut unbuilt,
+        )
+        .0;
+        assert!(
+            matches!(&busy_machine, Outcome::Failed(why) if why.starts_with(&format!("budgets: {lapse}; the machine was not quiet within"))),
+            "{busy_machine:?}"
+        );
+        let unbuilt_programs = ran(
+            root.path(),
+            &Program::cargo(),
+            (far, today()),
+            &mut |_| {},
+            &mut |_, _| Ok(quiet()),
+            &mut unbuilt,
+        )
+        .0;
+        assert_eq!(
+            unbuilt_programs,
+            Outcome::Failed(format!(
+                "budgets: {lapse}; {}",
+                atomos_error::said(&Error::Unbuilt(7))
+            ))
+        );
+    }
+
     /// Verifies: REQ-CI-6086, REQ-CI-6141. Technique: partition (a table
     /// that cannot be read). Oracle: specification -- the job fails naming
     /// the table, and keeps its run all the same, the step's own row
@@ -673,7 +852,7 @@ mod tests {
             ran(
                 root.path(),
                 &Program::cargo(),
-                far,
+                (far, today()),
                 &mut |_| {},
                 &mut |_, _| Ok(busy()),
                 &mut unbuilt
@@ -688,7 +867,7 @@ mod tests {
         let (busy_machine, budgets) = ran(
             root.path(),
             &Program::cargo(),
-            Instant::now(),
+            (Instant::now(), today()),
             &mut |line| said.push(line.to_owned()),
             &mut |_, _| Ok(busy()),
             &mut unbuilt,
@@ -712,7 +891,7 @@ mod tests {
             ran(
                 root.path(),
                 &Program::cargo(),
-                far,
+                (far, today()),
                 &mut |_| {},
                 &mut |_, _| {
                     Err(quiet::Error::Unformed {
@@ -728,7 +907,7 @@ mod tests {
             ran(
                 root.path(),
                 &Program::cargo(),
-                far,
+                (far, today()),
                 &mut |_| {},
                 &mut |_, _| Ok(quiet()),
                 &mut unbuilt
@@ -740,7 +919,7 @@ mod tests {
         );
         listed(root.path(), &absolute("work", "atomos-a/test/speed"));
         assert!(matches!(
-            ran(root.path(), &Program::cargo(), far, &mut |_| {}, &mut |_, _| Ok(quiet()), &mut unbuilt),
+            ran(root.path(), &Program::cargo(), (far, today()), &mut |_| {}, &mut |_, _| Ok(quiet()), &mut unbuilt),
             (Outcome::Failed(why), budgets) if why.contains("an absolute budget whose scope") && budgets.is_empty()
         ));
     }
@@ -788,7 +967,7 @@ mod tests {
         let (passed, budgets) = ran(
             root.path(),
             &Program::cargo(),
-            far,
+            (far, today()),
             &mut |line| said.push(line.to_owned()),
             &mut |_, _| {
                 windows += 1;
@@ -825,7 +1004,7 @@ mod tests {
         let (failed, budgets) = ran(
             root.path(),
             &Program::cargo(),
-            far,
+            (far, today()),
             &mut |line| said.push(line.to_owned()),
             &mut |_, _| Ok(quiet()),
             &mut |_, _, _, _| Ok(built(&units)),
@@ -876,7 +1055,7 @@ mod tests {
         let (busy_later, budgets) = ran(
             root.path(),
             &Program::cargo(),
-            Instant::now() + super::quiet::WINDOW / 2,
+            (Instant::now() + super::quiet::WINDOW / 2, today()),
             &mut |_| {},
             &mut |_, _| {
                 windows += 1;
@@ -892,7 +1071,7 @@ mod tests {
         let (ran_out, budgets) = ran(
             root.path(),
             &Program::cargo(),
-            Instant::now(),
+            (Instant::now(), today()),
             &mut |_| {},
             &mut |_, _| Ok(quiet()),
             &mut |_, _, _, _| Ok(built(&units)),

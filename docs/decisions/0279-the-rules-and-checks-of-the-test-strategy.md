@@ -680,6 +680,38 @@ every cell of a column whose kind the header declares names a thing the
 tree has, so that the commit that takes a thing away takes its rows with
 it (the owner's weekly sweep, D-20261225-0926-6, made a check).
 
+**Amended 2026-12-29** (block acceptedlist, roadmap M0.601; the study
+qualityconcept, E5, as its report corrects it): a regression decided on
+purpose is accepted in one place, the cell of its row, in one form on
+every gate whose verdict reads it -- `accepted: <bound> by <decision> for
+<row> until <day>`: a bound of the row's kind beside its own, which
+stands (`+<n> %` beside a shift, `<= <n>` beside a number), the decision
+that made the trade and justifies it (a settled question or a registered
+decision, recorded on the change's base before the cell cites it, naming
+the table and the row, and of the row's class: the owner's grant no row
+cited before for processor time and counts, beside a measurement record
+the change brings for wall time; the row's `granted:` justifies the row's
+own bound alone), the roadmap row whose work it is for and its last day, at most 92
+days ahead as a list's debt, the reason in the row's why. The bench's
+`accepted: +<n> % for <commit>` and the counted scenarios' `accepted: +<n>
+%` give way to it. A cell stands only where a verdict reads it -- the
+bench's, the `counts` stage's, and the instruments
+`atomos_conformance::budgets::READERS` names -- and every such verdict
+fails above its row's own bound unless the cell accepts it, naming the
+cell. On a row compared with a version before a cell accepts the step
+once, spent once that version holds its trade -- the release before for
+the bench, as the counted scenarios' base already did, so that no commit
+is named and none goes stale by a rebase or a fold; a version before whose
+table or row the candidate's reader refuses holds no cell, said once, one
+rule for both. A second step takes a decision of its own and a looser
+bound, never the decision alone; a cell is renewed with its decision kept
+and its day moved alone, by a fresh grant. Past its last day a cell
+accepts nothing in any reader, and the release tier's `budgets` stage
+fails, beside any fault that ends it early (the coordinator's rulings of
+2026-12-29 on the block's review). Tolerated reds -- tests red by time on shared
+machines -- are no trade and stay in the quarantine of reds
+(landingdesign section 3.6).
+
 **Amended 2026-12-30** (block doublesset, roadmap M3.378; the
 coordinator's ruling on coretech-r71 batch 1 and his rulings on
 coretech-r72 and r73, under D-20261226-2249 and his ruling of 2026-12-28

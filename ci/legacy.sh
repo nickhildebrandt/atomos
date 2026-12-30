@@ -4524,9 +4524,9 @@ feature_gated_steps() {
 # programs built as the effect stage builds them -- and the version before
 # `main`, the last release, and nothing else: each scenario is judged by
 # its row of the candidate's ci/budgets.tsv, and a slowdown the candidate
-# means to make is a shift that row accepts by the owner's grant, written
-# against this release (`base:`) and spent when the next one moves main,
-# never by comparing with another version. The version before is cloned beside this tree, on its
+# means to make is the decided trade that row's cell accepts, spent once
+# main, the release before, holds it, never by comparing with another
+# version. The version before is cloned beside this tree, on its
 # disk, sharing its objects -- outside it, as cargo reads the configuration
 # of every directory above the one it runs in, and this tree's must not
 # build the version before -- and its programs built there by its own
@@ -4581,7 +4581,7 @@ stage_bench() {
     fi
     rm -rf "$run"
     cargo xtask bench --before "$before/checkout" --candidate "$REPO_ROOT" --into "$run" \
-        --base "$commit" || status=$?
+        || status=$?
     rm -rf "$before"
     if [ -f "$run/left-out.tsv" ]; then
         while IFS=$'\t' read -r scenario cause; do

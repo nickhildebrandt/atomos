@@ -1314,11 +1314,9 @@ fn once(
 ) -> Result<(ExitCode, Option<Weighed>), Error> {
     // Stage 1's bound, read before any job where a whole commit tier is
     // held to it: never a run found unweighable at its end.
-    let bound = if plan.whole && plan.tier == Tier::Commit {
-        Some(stage_one(root)?)
-    } else {
-        None
-    };
+    let bound = (plan.whole && plan.tier == Tier::Commit)
+        .then(|| stage_one(root))
+        .transpose()?;
     // The change's base, worked out once ([`based`]).
     let change = ChangeBase::asked(root);
     let Readiness::Ready(sysroot) = ready(plan, root, change.handed(), output)? else {
@@ -1426,7 +1424,8 @@ fn once(
     let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
     let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
     drop(holder);
-    let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
+    let judged_on = bound.as_ref().map(|bound| (bound, crate::verdict::today()));
+    let mut said = times::said(plan, &timed, &ran.done, took, judged_on);
     // The run before, over its bound on a loaded machine, said beside this
     // one's: a slowdown never hides behind a busy machine.
     said.notes.extend(before.map(str::to_owned));
