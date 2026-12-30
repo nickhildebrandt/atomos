@@ -14361,14 +14361,18 @@ holding no right** (D-20261226-1659): the rules in
 `/etc/atomos/session-places.conf`, the storage module's, outside
 `tmpfiles.d`, applied below that person's home alone once its filesystem is
 mounted, before the units that bind them.
-And a person's home a pool's dataset holds -- at the home or above it, its
-top root's as ZFS makes it; a mount never holds one, which is refused --
-is given to its person, `0700`, at every start, from the one list
-`Config::held_homes`: `/etc/tmpfiles.d/atomos-homes.conf`, the storage
+And a person's home a pool's dataset holds -- at the home or above it; a
+mount never holds one, which is refused -- is its person's, `0700`: a home
+below a dataset's top made by the start that finds it not there yet, from
+the one list `Config::homes_below`, and left as it is found where it is
+(D-20261223-0423-2); a dataset's top at the home, root's as ZFS makes it,
+given at every start, from `Config::dataset_homes`, until roadmap M6.39's
+dataset homes are made the measured way: `/etc/tmpfiles.d/atomos-homes.conf`, the storage
 module's as well, never a right more for a unit of the person's session --
-save a dataset of an encrypted pool, mounted after those rules once the pool
-has its key, whose home stays root's until roadmap M6.39's open item: the
-held finding `unbuilt-encrypted-home`.
+save a dataset of an encrypted pool, mounted after those rules once the
+pool has its key, whose home stays root's until roadmap M6.39's open item:
+the held finding `unbuilt-encrypted-home`. The claims of each home say a
+departure by name.
 One rule is no service's place but the system bus's directory, `/run/dbus`:
 `/etc/tmpfiles.d/atomos-keyring.conf`, the keyring module's, which makes it
 before the keyring starts -- where the TPM opens the vault, before
