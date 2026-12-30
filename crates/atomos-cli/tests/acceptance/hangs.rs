@@ -23,7 +23,7 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{SCREEN, as_ada, every_app_stopped, first_screen_that};
-use super::desktop_apps::{every_app_opened, opened};
+use super::desktop_apps::{every_app_opened, focused_by_the_person, opened};
 use super::login::ssh_as;
 use super::pooled::as_root;
 
@@ -414,6 +414,9 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     first_screen_that(machine, "the Calculator", |shown| {
         shown.share_of(BACKGROUND, 2) < 0.95
     });
+    // Shown without the focus, as a window an app shows of its own: the
+    // person's act gives it, as the key and Super's moves given it ask.
+    focused_by_the_person(machine, port, key, APP);
     let mut journal = HangJournal::started(port, root);
 
     // Stopped, given a key, continued a second later: answered late.

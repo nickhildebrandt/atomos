@@ -23,7 +23,7 @@ use super::desktop::{
     APPS_GROUP, NOT_RESPONDING, as_ada, counted_saying, every_app_stopped, freeze_apps,
     lines_saying, settled,
 };
-use super::desktop_apps::opened;
+use super::desktop_apps::{focused_by_the_person, opened};
 
 /// How many processes the Calculator's unit is given beside its own
 /// before the person's Force Quit ([`force_quit_ends_a_frozen_app_s_whole_unit`]).
@@ -149,6 +149,9 @@ fn the_calculator_with_a_storm(machine: &Machine, port: u16, key: &Path) -> Vec<
             tail(&plain(&machine.said()))
         );
     }
+    // Shown without the focus, as a window an app shows of its own: the
+    // person's act gives it, as the key pressed to it asks.
+    focused_by_the_person(machine, port, key, CALCULATOR_ID);
     let group = format!("{APPS_GROUP}/{CALCULATOR}");
     let held = as_ada(
         port,
