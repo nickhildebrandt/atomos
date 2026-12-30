@@ -849,6 +849,7 @@ mod tests {
     use atomos_archive_encoder::Method;
     use atomos_archive_methods::{Gzip, Zstd};
     use atomos_http::coding::{self, Accepted, Coding};
+    use atomos_testkit::http::{self, Answer, Asked, Cut, Settings};
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
@@ -1032,6 +1033,77 @@ mod tests {
                 &url["http://".len()..url.len() - 1]
             )
         );
+    }
+
+    /// The body of an answer of ten bytes, read within `bound`, from a
+    /// test's server that sends the head and two of the bytes and then
+    /// ends the connection as `cut` says.
+    fn cut_after_two(cut: Cut, bound: Bound) -> Result<Vec<u8>, Unread> {
+        let server = http::Server::start(
+            move |_: &Asked<'_>| {
+                Answer::new(200)
+                    .with_body(b"0123456789".to_vec())
+                    .cut_after(2, cut)
+            },
+            Settings::closing("a server that fails a body"),
+        );
+        let url = format!("http://{}/", server.address());
+        let answer = client(&url).get(&url).call(bound).expect("an answer");
+        answer.read()
+    }
+
+    /// Verifies: M0.516. Technique: partition, fault-injection. Oracle:
+    /// specification, RFC 9293 section 3.6.1: a connection aborted is
+    /// reset, which its peer reads as `ECONNRESET`.
+    ///
+    /// The two ways a body's connection fails it once its head has come,
+    /// which a client of a scanner or a printer carries whole in its own
+    /// error: held, nothing more sent, the body is late once its bound's
+    /// time is over, and said as its step run out; dropped by a reset, it
+    /// is broken, the system's reset kept beneath as the connection's
+    /// failure -- in neither case a device gone.
+    #[test]
+    fn a_body_held_back_is_late_and_one_whose_connection_is_reset_is_broken() {
+        let within = Duration::from_millis(300);
+        let late = cut_after_two(Cut::Still, Bound::new(10, within));
+        assert!(
+            matches!(
+                &late,
+                Err(Unread::Late(Late { step: Step::Body, given: Given::Step(said), .. }))
+                    if *said == within
+            ),
+            "{late:?}"
+        );
+        let late = match late {
+            Err(Unread::Late(late)) => late,
+            other => panic!("not late: {other:?}"),
+        };
+        // The client carries a body late as it carries every step late.
+        let late = Failure::Late(late);
+        assert!(
+            matches!(
+                &late,
+                Failure::Late(Late {
+                    step: Step::Body,
+                    ..
+                })
+            ),
+            "{late:?}"
+        );
+        assert!(!late.device_gone());
+        let dropped = cut_after_two(Cut::Reset, Bound::new(10, Timeout::Answer.duration()));
+        let failure = match dropped {
+            Err(Unread::Broken(failure)) => failure,
+            other => panic!("not broken: {other:?}"),
+        };
+        assert!(
+            matches!(&failure, Failure::Connection { cause, .. }
+                if cause.kind() == std::io::ErrorKind::ConnectionReset),
+            "{failure:?}"
+        );
+        assert!(!failure.device_gone());
+        let said = atomos_error::said(&Unread::Broken(failure));
+        assert!(said.starts_with("the connection to "), "{said}");
     }
 
     /// Partition and boundary: an answer of a success -- 200, and 299 at
