@@ -59,7 +59,7 @@ REQ-PERIPHERAL-1 to -5, -11 and -14 to -19
   descriptor walker and uevent parser are therefore not built
   (REQ-PERIPHERAL-6, -7 withdrawn), and with them two fuzz targets that
   would guard code nobody needs.
-- **One decision, in PID 1's library** (`atomos_init::peripherals`), which
+- **One decision, in a library of its own** (`atomos_usb_admission`, PID 1's until 2026-12-30), which
   PID 1 makes while it looks for the system and `atomos-hotplug` makes on
   the running machine: `decide(state, origin, facts) -> verdict`.
 

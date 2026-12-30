@@ -34,9 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_kernel_modules::aliases::Aliases;
-use atomos_kernel_modules::{Name, aliases, builtin, dependencies};
-
-use crate::boot::ModuleTable;
+use atomos_kernel_modules::{ModuleTable, Name, aliases, builtin, dependencies};
 
 /// How many drivers of each family match an interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

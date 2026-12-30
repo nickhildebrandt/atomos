@@ -23,9 +23,6 @@ use std::time::{Duration, Instant};
 use atomos_arguments::Invocation;
 use atomos_dbus::address::{self, Address};
 use atomos_error::said;
-use atomos_init::peripherals::State;
-use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::Field;
 use atomos_journal::message::hotplug::{
@@ -40,6 +37,9 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::uevent::Spacing;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_usb_admission::State;
+use atomos_usb_admission::bus::Bus;
+use atomos_usb_admission::drivers::Families;
 
 use crate::command_line;
 use crate::kernel;

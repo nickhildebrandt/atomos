@@ -189,7 +189,7 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::Search;
-    use crate::peripherals::drivers::Families;
+    use crate::drivers::Families;
 
     /// A keyboard driver, the hub driver built into `usbcore`, and a
     /// storage driver that takes storage by its class and also a "keyboard"
@@ -224,6 +224,22 @@ mod tests {
         std::fs::create_dir_all(&bus).expect("the bus");
         std::os::unix::fs::symlink(format!("../../../devices/{path}"), bus.join(name))
             .expect("the bus's link");
+    }
+
+    /// `path` made again with `mode`, holding what it held: its mode given
+    /// as the file is made, as a state is set where it arises (§3).
+    fn made_again(path: &Path, mode: u32) {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let held = std::fs::read(path).expect("its content");
+        std::fs::remove_file(path).expect("removed");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(path)
+            .and_then(|mut file| file.write_all(&held))
+            .expect("made again");
     }
 
     /// A machine that started from a USB disk, with a stick, a keyboard, a
@@ -385,19 +401,13 @@ mod tests {
     /// every gate opened, said as critical.
     #[test]
     fn a_controller_that_cannot_be_held_opens_every_gate_and_says_so() {
-        use std::os::unix::fs::PermissionsExt as _;
         // A switch that cannot be read, but written: every gate opens.
         let sys = tempfile::tempdir().expect("a directory");
         machine(sys.path(), "0\n");
         let unread = sys
             .path()
             .join("devices/pci0000:00/0000:00:14.0/usb1/interface_authorized_default");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "made here: the file this test's tree holds, made write-only"
-        )]
-        std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o200))
-            .expect("write-only");
+        made_again(&unread, 0o200);
         let said = a_search(sys.path()).admit();
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].0, Priority::Critical);
@@ -504,19 +514,10 @@ mod tests {
     /// says nothing of itself: each is passed by, and the search goes on.
     #[test]
     fn what_cannot_be_configured_or_read_is_passed_by() {
-        use std::os::unix::fs::PermissionsExt as _;
         let sys = tempfile::tempdir().expect("a directory");
         machine(sys.path(), "0\n");
         let usb = sys.path().join("devices/pci0000:00/0000:00:14.0/usb1");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "made here: the file this test's tree holds, closed to provoke"
-        )]
-        std::fs::set_permissions(
-            usb.join("1-1/authorized"),
-            std::fs::Permissions::from_mode(0o400),
-        )
-        .expect("read-only");
+        made_again(&usb.join("1-1/authorized"), 0o400);
         std::fs::remove_file(usb.join("1-2/1-2:1.0/modalias")).expect("removed");
         let said = a_search(sys.path()).admit();
         assert_eq!(switch(sys.path(), "1-1:1.0"), "0");

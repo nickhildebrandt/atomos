@@ -35,9 +35,6 @@ use std::path::{Path, PathBuf};
 
 use atomos_checksum::fnv;
 use atomos_error::said;
-use atomos_init::peripherals::bus::{Bus, Device};
-use atomos_init::peripherals::drivers::Families;
-use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::hotplug::{
@@ -47,6 +44,9 @@ use atomos_journal::message::hotplug::{
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_usb_admission::bus::{Bus, Device};
+use atomos_usb_admission::drivers::Families;
+use atomos_usb_admission::{Facts, Origin, State, Verdict, decide};
 
 /// The field that names the USB device or interface an entry is of: its
 /// kernel name, `1-2` or `1-2:1.0`.
@@ -471,7 +471,7 @@ impl Service {
         &mut self,
         device: &Device,
         key: &Key,
-        held: &[&atomos_init::peripherals::bus::Interface],
+        held: &[&atomos_usb_admission::bus::Interface],
         configured: bool,
         state: State,
         now: &mut dyn FnMut() -> State,
@@ -619,7 +619,7 @@ fn key(device: &Device) -> Result<Key, io::Error> {
 
 /// Why `verdict` came of `origin` and `facts` in `state`, for the journal.
 fn reason(state: State, origin: Origin, facts: Facts, verdict: Verdict) -> &'static str {
-    use atomos_init::peripherals::HUB;
+    use atomos_usb_admission::HUB;
     match (verdict, origin) {
         (Verdict::Refused, _) if facts.class == HUB => {
             "it says it is a hub, and a driver of another kind would take it"

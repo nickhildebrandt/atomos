@@ -184,6 +184,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-init-interface | yes | yes | yes | yes |
+| atomos-usb-admission | yes | no -- its decision and the kernel's switches are held through the public interface by its unit tests over a sysfs of the test's own, and on a running machine by atomos-hotplug's tests/service.rs and the QEMU tests of PID 1 | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, in sysfs |
 | atomos-installer | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | yes | yes | yes |

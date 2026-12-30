@@ -28,6 +28,8 @@
 //! - [`modinfo`]: a module's `.modinfo`, read from its ELF object.
 //! - [`tree`]: the files together -- what a name resolves to, the order
 //!   `modprobe` loads a module in, and the modules a set of roots carries.
+//! - [`ModuleTable`]: each table a reader of the target side reads below a
+//!   module directory, by the file `depmod` writes it to.
 
 #![forbid(unsafe_code)]
 
@@ -39,6 +41,50 @@ pub mod soft;
 pub mod tree;
 
 use std::fmt;
+
+/// A table of the kernel's modules a reader of the target side -- PID 1,
+/// and the USB admission's decision PID 1 and atomos-hotplug share --
+/// reads below a module directory, the initramfs's or the image's own, by
+/// the file `depmod` writes it to. Every such reader names a table by this,
+/// and PID 1's list of what it reads from the initramfs lists
+/// [`ModuleTable::ALL`], so that a table read is one the image's own
+/// archive is held to lay (REQ-BOOT-255).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModuleTable {
+    /// `modules.dep`: each module's place and what it needs loaded first.
+    Dependencies,
+    /// `modules.softdep`: what a module asks loaded beside it.
+    SoftDependencies,
+    /// `modules.alias`: the devices each module drives.
+    Aliases,
+    /// `modules.builtin`: the modules built into the kernel.
+    Builtin,
+    /// `modules.builtin.alias`: the devices the built-in modules drive.
+    BuiltinAliases,
+}
+
+impl ModuleTable {
+    /// Every table, each once.
+    pub const ALL: [Self; 5] = [
+        Self::Dependencies,
+        Self::SoftDependencies,
+        Self::Aliases,
+        Self::Builtin,
+        Self::BuiltinAliases,
+    ];
+
+    /// The table's file in a module directory, as `depmod` names it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Dependencies => dependencies::FILE,
+            Self::SoftDependencies => soft::SOFTDEP_FILE,
+            Self::Aliases => aliases::FILE,
+            Self::Builtin => builtin::FILE,
+            Self::BuiltinAliases => aliases::BUILTIN_FILE,
+        }
+    }
+}
 
 /// A module's name, as kmod compares one (`modname_normalize`): what is
 /// written up to its first `.`, each `-` an `_`. `dm-verity`, `dm_verity`

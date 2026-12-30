@@ -1629,7 +1629,7 @@ fn initramfs_modules(
     // The tables of the modules built into the kernel, of just those the
     // initramfs carries: none, as the kernel carries a module built in and
     // the archive does not. Laid all the same, empty, for `atomos-init`
-    // reads them (`atomos_init::peripherals::drivers::Families`): every
+    // reads them (`atomos_usb_admission::drivers::Families`): every
     // file it reads is the image's own archive's, never one that an archive
     // handed the kernel before it left where the image's lays nothing
     // (REQ-BOOT-255).
