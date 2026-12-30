@@ -1733,17 +1733,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let prober_at = at.directory("prober");
     the_prober_built(&prober_at);
     the_prober_goes_without_the_package_tooling(&prober_at);
-    let (
-        claims,
-        [
-            claims_file,
-            networks_file,
-            world_file,
-            wires_file,
-            zone_file,
-            clock_file,
-        ],
-    ) = handed_to_the_prober(&prober_at, &configuration);
+    let (claims, handed_files) = handed_to_the_prober(&prober_at, &configuration);
 
     // The prober first, listening on every wire; the gateway connects to it.
     let prober_cards: Vec<Card> = GATEWAY_WIRES
@@ -1757,35 +1747,30 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             memory: atomos_qemu::machine::mebibytes(1536),
             disks: vec![booted_from(&started_from(&prober_at))],
             cards: prober_cards,
-            handed: [
-                ("claims", claims_file.clone()),
-                ("networks", networks_file.clone()),
-                ("world", world_file.clone()),
-                ("wires", wires_file.clone()),
-                ("zone", zone_file.clone()),
-                ("clock", clock_file.clone()),
-                // The instance's root, as `atomos test` hands it from the
-                // keys directory: what the clock's NTS is served by (Q-263);
-                // packed, as the prober unpacks every file it is handed.
-                (
-                    "authority",
-                    atomos_test_image::handed::written(
-                        &prober_at,
+            handed: handed_files
+                .into_iter()
+                .chain([
+                    // The instance's root, as `atomos test` hands it from the
+                    // keys directory: what the clock's NTS is served by (Q-263);
+                    // packed, as the prober unpacks every file it is handed.
+                    (
                         "authority",
-                        &std::fs::read_to_string(
-                            gateway_at.join("atomos.project.keys").join("ca-root.crt"),
+                        atomos_test_image::handed::written(
+                            &prober_at,
+                            "authority",
+                            &std::fs::read_to_string(
+                                gateway_at.join("atomos.project.keys").join("ca-root.crt"),
+                            )
+                            .expect("the instance's root"),
                         )
-                        .expect("the instance's root"),
-                    )
-                    .expect("handed"),
-                ),
-            ]
-            .into_iter()
-            .map(|(name, file)| Handed {
-                name: name.to_owned(),
-                file,
-            })
-            .collect(),
+                        .expect("handed"),
+                    ),
+                ])
+                .map(|(name, file)| Handed {
+                    name: name.to_owned(),
+                    file,
+                })
+                .collect(),
             // It stands for the world, and nothing shows on its screen.
             display: machine::Display::None,
             ..described(&prober_at)

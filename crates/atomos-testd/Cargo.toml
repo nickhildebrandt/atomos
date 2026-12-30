@@ -249,9 +249,6 @@ atomos-config = { features = ["recommended"], workspace = true }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { workspace = true }
-# The world the prober is handed, signed as `atomos test` signs it, for the
-# tests of what it serves.
-atomos-engine = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs); and the limit of a pool's room
 # watch, which full mode's patience has to outlast (src/full.rs).
@@ -263,8 +260,10 @@ atomos-reflect = { workspace = true }
 # The crashes of a power cut, injected at each step of a fixture's one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
-# What a test image is told to trust of the world, laid as `atomos test`
-# lays it, for the resolver the oracles stand in it (RFC 7858).
+# The world the prober is handed, signed as `atomos test` signs it, for the
+# tests of what it serves; and what a test image is told to trust of it,
+# laid as `atomos test` lays it, for the resolver the oracles stand in it
+# (RFC 7858).
 atomos-test-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039),
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),

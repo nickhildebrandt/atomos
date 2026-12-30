@@ -1595,7 +1595,7 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
         assert!(laid_out(image, &["etc/unbound/"], at) >= 2, "shape {shape}");
         std::fs::write(
             at.join("etc/unbound/atomos.d/90-atomos-test-world.conf"),
-            atomos_engine::world::ANCHOR,
+            atomos_test_image::world::ANCHOR,
         )
         .expect("written");
         // The user it becomes, which Debian's package makes as it is
