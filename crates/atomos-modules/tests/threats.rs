@@ -11,7 +11,7 @@ use atomos_feeds::feed::Feed;
 use atomos_feeds::zone::{Action, Trigger};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::Legacy as _;
+use atomos_modulekit::module::Legacy;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
@@ -296,6 +296,51 @@ fn a_machine_with_no_way_out_refuses_nothing_as_a_threat() {
             .text(atomos_modules::unbound::CONFIGURATION)
             .contains("respip")
     );
+}
+
+/// The names of the accounts the threat feeds' legacy part declares for
+/// `config`.
+fn feeds_accounts(config: &atomos_config::schema::Config) -> Vec<String> {
+    common::accounts::declared_accounts(&Threats, config)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Verifies: roadmap M3.207. Technique: partition (a router that takes the
+/// free feeds, a club's that takes every feed, a machine with no way out).
+/// Oracle: the image the build writes -- an account is declared exactly
+/// where a unit that runs as it is written.
+#[test]
+fn the_feeds_accounts_are_declared_exactly_where_their_units_are_written() {
+    use atomos_config::threats::{ACCOUNT, FETCHER, SETS};
+    let mut fetching = 0;
+    let configurations: [fn() -> atomos_config::schema::Config; 3] = [
+        || on(OFFICE, ROUTER),
+        || of_a_project(CLUB, CLUB_ROUTER),
+        || common::router_of(false),
+    ];
+    for configuration in configurations {
+        let config = configuration();
+        let declared = feeds_accounts(&config);
+        let image = build_config(&config, &Nothing);
+        let fetcher = image.exists(&format!("/etc/systemd/system/{FETCHER}.service"));
+        let sets = image.exists(&format!("/etc/systemd/system/{SETS}.service"));
+        assert_eq!(
+            declared.iter().any(|name| name == ACCOUNT),
+            fetcher,
+            "{declared:?}"
+        );
+        assert_eq!(
+            declared.iter().any(|name| name == SETS),
+            sets,
+            "{declared:?}"
+        );
+        assert_eq!(declared.len(), usize::from(fetcher) + usize::from(sets));
+        fetching += usize::from(fetcher);
+    }
+    // Both kinds of machine among them: two that fetch, one that does not.
+    assert_eq!(fetching, 2);
 }
 
 #[test]
