@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310)"
+description = "PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -80,6 +80,10 @@ atomos-systemd-client = { workspace = true }
 # (archreview R26-9): the descriptions of the failed units emergency and
 # rescue mode say on a console.
 atomos-terminal-text = { workspace = true }
+# Which interface of a USB device gets its driver while PID 1 looks for the
+# system, the one decision atomos-hotplug makes on the running machine
+# (decision 0310).
+atomos-usb-admission = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

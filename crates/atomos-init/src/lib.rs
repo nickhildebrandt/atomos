@@ -25,7 +25,6 @@ pub mod host;
 pub mod host_identity;
 pub mod layers;
 pub mod measurement;
-pub mod peripherals;
 pub mod policy;
 pub mod sealed_key;
 pub mod sealing;

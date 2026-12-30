@@ -27,9 +27,6 @@ atomos-checksum = { workspace = true }
 # 0150).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
-# The decision and the kernel's switches, the same PID 1 decides by while
-# it looks for the system (decision 0310).
-atomos-init = { workspace = true }
 # Its journal lines' priorities, and READY told to systemd (§5d rule 27).
 atomos-journal = { workspace = true }
 # logind's interfaces, each held to freedesktop.org's namespace as the
@@ -43,6 +40,9 @@ atomos-output = { workspace = true }
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The decision and the kernel's switches, the same PID 1 decides by while
+# it looks for the system (decision 0310), without linking PID 1.
+atomos-usb-admission = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

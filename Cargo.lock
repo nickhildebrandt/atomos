@@ -2577,13 +2577,13 @@ dependencies = [
  "atomos-checksum",
  "atomos-dbus",
  "atomos-error",
- "atomos-init",
  "atomos-journal",
  "atomos-namespace",
  "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-usb-admission",
  "atomos-version",
  "proptest",
  "tempfile",
@@ -2766,6 +2766,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-usb-admission",
  "atomos-version",
  "proptest",
  "tempfile",
@@ -6511,6 +6512,20 @@ dependencies = [
  "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-usb-admission"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "atomos-kernel-modules",
+ "atomos-syscall",
  "atomos-testkit",
  "proptest",
  "tempfile",

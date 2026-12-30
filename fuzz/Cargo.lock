@@ -1852,6 +1852,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-usb-admission",
  "atomos-version",
  "thiserror",
 ]
@@ -4153,6 +4154,17 @@ dependencies = [
  "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-usb-admission"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "atomos-kernel-modules",
+ "atomos-syscall",
  "thiserror",
 ]
 

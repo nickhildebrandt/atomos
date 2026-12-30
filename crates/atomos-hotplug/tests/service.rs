@@ -10,9 +10,6 @@ mod common;
 use std::cell::Cell;
 
 use atomos_hotplug::service::{Service, USB_NAME, USB_STATE};
-use atomos_init::peripherals::State;
-use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_journal::message::Message;
 use atomos_journal::message::hotplug::{
     USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
@@ -21,6 +18,9 @@ use atomos_journal::message::hotplug::{
 };
 use atomos_journal::{Priority, Recording};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_usb_admission::State;
+use atomos_usb_admission::bus::Bus;
+use atomos_usb_admission::drivers::Families;
 
 use common::{COMPOSITE, HUB, KEYBOARD, LYING, LYING_HUB, Machine, STICK, said};
 

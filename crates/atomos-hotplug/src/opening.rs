@@ -17,9 +17,9 @@
 
 use std::path::Path;
 
-use atomos_init::peripherals::bus::Bus;
 use atomos_journal::message::hotplug::{USB_GATES_KEPT, USB_GATES_OPENED};
 use atomos_journal::{Journal, Priority};
+use atomos_usb_admission::bus::Bus;
 
 use crate::service::REFUSED;
 
