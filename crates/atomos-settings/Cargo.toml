@@ -38,6 +38,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The key file reader atomos has, which reads a tunnel's keyfile back for
+# the differential of its routing against the plan's: never a second
+# reader.
+atomos-desktop-entry = { workspace = true }
 # Debian's nmcli, pinned and laid over the machine's in a namespace of the
 # oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }

@@ -268,7 +268,7 @@ pub struct Route {
     pub gateway: Option<IpAddr>,
     /// The link it leaves by.
     pub link: InterfaceName,
-    /// Its table: the main table, 254, or a way out's own.
+    /// Its table: the main table, 254, a way out's own, or a tunnel's.
     pub table: u32,
     /// Its metric: the lower is taken first.
     pub metric: u32,

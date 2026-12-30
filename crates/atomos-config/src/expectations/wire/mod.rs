@@ -883,6 +883,14 @@ fn check(check: &Check) -> Vec<String> {
             .chain([another.to_string()])
             .collect(),
         Check::WireguardKeyed { device } => vec!["wireguard-keyed".to_owned(), device.clone()],
+        Check::Routed { asked } => std::iter::once("routed".to_owned())
+            .chain(asked.iter().flat_map(route_asked))
+            .collect(),
+        Check::SentRefused { link, destination } => vec![
+            "sent-refused".to_owned(),
+            link.clone(),
+            destination.to_string(),
+        ],
         Check::WireguardPeer {
             device,
             key,
@@ -962,6 +970,37 @@ fn resolving(asked: &super::NameFrom) -> Vec<String> {
         asked.name.clone(),
         asked.address.clone().unwrap_or_else(|| "-".to_owned()),
         either(asked.dnssec, "dnssec", "plain"),
+    ]
+}
+
+/// A route lookup's eight fields: the destination, the link it arrives on
+/// and its source, its mark, the link it must leave by, its router, and
+/// the table and the metric of the route that must answer -- each `-`
+/// where the lookup says none.
+fn route_asked(asked: &super::RouteAsked) -> [String; 8] {
+    let none = || "-".to_owned();
+    let (arriving, source) = asked.arriving.as_ref().map_or_else(
+        || (none(), none()),
+        |(link, source)| (link.clone(), source.to_string()),
+    );
+    let (table, metric) = asked.found.map_or_else(
+        || (none(), none()),
+        |(table, metric)| {
+            (
+                table.to_string(),
+                metric.map_or_else(none, |metric| metric.to_string()),
+            )
+        },
+    );
+    [
+        asked.destination.to_string(),
+        arriving,
+        source,
+        asked.mark.map_or_else(none, |mark| mark.to_string()),
+        asked.leaves.clone(),
+        asked.via.map_or_else(none, |via| via.to_string()),
+        table,
+        metric,
     ]
 }
 

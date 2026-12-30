@@ -129,21 +129,59 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             level: Level::Two,
             origin: written(config, ADDRESS, Some(peer.address.defined.line())),
             // What is sent to the peer's address leaves through the
-            // tunnel -- beside a wire, rather than out onto it.
-            check: Check::CommandOutputContains {
-                argv: ["ip", "-4", "-o", "route", "get", address.as_str()]
-                    .map(str::to_owned)
-                    .to_vec(),
-                needle: format!(" dev {device} "),
+            // tunnel -- beside a wire, rather than out onto it -- asked of
+            // the kernel's rules and tables, which no route of a DHCP
+            // lease's answers first (attack-r7-1).
+            check: Check::Routed {
+                asked: address
+                    .parse()
+                    .map(|destination| super::RouteAsked {
+                        destination,
+                        arriving: None,
+                        mark: None,
+                        leaves: device.to_owned(),
+                        via: None,
+                        found: None,
+                    })
+                    .into_iter()
+                    .collect(),
             },
         });
     }
+    out.extend(sealed(config, access, device));
     // Its reverse path, the firewall's to filter loosely.
     out.push(super::firewall::loosely_filtered(
         device,
         written(config, BLOCK, None),
     ));
     out
+}
+
+/// What the access's tunnel carries refused on the machine's first way
+/// out, whether the tunnel is up or not (attack-r7-1 item 5), as a link's
+/// is (`links:sealed`): a datagram to its first peer's address, sent out of
+/// the way out by force, is dropped by the firewall's rule that lets what
+/// a tunnel carries leave by it alone, and the sender is told so. None for
+/// a machine with no way out, or an access of no peer. Broken by that rule
+/// taken out of the `output` chain -- the one rule there that names the
+/// tunnel.
+fn sealed(config: &Config, access: &WireGuard, device: &str) -> Option<Expectation> {
+    let way_out = config.ways_out().first()?.name.value.clone();
+    let destination = access
+        .peers
+        .value
+        .iter()
+        .find_map(|peer| peer.address.value.parse().ok())?;
+    Some(Expectation {
+        breaker: super::firewall::without_rules("output", &format!("\"{device}\"")),
+        id: format!("wireguard:sealed/{}", access.network.value),
+        level: Level::Two,
+        origin: written(config, BLOCK, None),
+        check: Check::SentRefused {
+            link: way_out,
+            destination,
+        },
+    })
 }
 
 /// Where an access's field is written, at `line` or defaulted: under

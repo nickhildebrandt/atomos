@@ -197,9 +197,27 @@ Decided here and not offered:
   the peer's address as a `/32`. A peer that is a router for a network behind
   it is not something the block says, and nothing is let in for it.
 - **No IPv6 on the tunnel**, as on every network atomos writes today.
-- **No default route through a peer.** With `/32`s only, NetworkManager's
-  `ip4-auto-default-route` stays off by its own rule, and its `peer-routes`
-  add one host route per peer inside the network's own.
+- **No default route through a peer, and no route a peer names.** With
+  `/32`s only, NetworkManager's `ip4-auto-default-route` stays off by its
+  own rule; `peer-routes=false`, so the routes of the tunnel are the
+  configuration's alone -- the network's prefix of its own, each peer's
+  address beside a wire, a link's `carries` -- and never what a peer's
+  `allowed-ips` adds.
+- **What the tunnel carries is in a routing table of its own, asked before
+  `main`** (TunnelVision, CVE-2024-3661): table 3000 and the tunnel's place
+  among the machine's tunnels by name, its rule at 31000 and the same place,
+  so that no route a DHCP server names on a way out -- by options 121, 249
+  or 33, however narrow -- answers for those prefixes; while the tunnel is
+  down, the firewall drops what would leave for them by another interface
+  ([networks](networks.md#hardening)). A far end named by a domain is
+  resolved at run time, and nothing in the configuration keeps the address
+  outside what the tunnel carries: where it lands inside, the tunnel's own
+  handshakes are routed into the tunnel, WireGuard refuses to send a
+  datagram into its own device, and nothing of them leaves by a way out --
+  measured with a real tunnel in a network namespace (2026-12-30): its
+  uplink sent no datagram to that address until the tunnel's rule was
+  taken away. The tunnel then stays down until the name resolves outside
+  what it carries.
 - **Beside a wire, the tunnel's interface is the network's name shortened to
   twelve characters and `-wg`** — fifteen is what the kernel takes, and a
   dash, which no network's name has, is never another network's. Two networks
@@ -288,6 +306,7 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 | Security | `private-key-flags=1`, the key the keyring's | No file holds it; NetworkManager asks for it when the profile comes up |
 | Security | `allowed-ips` a `/32` per peer | A peer is one address, which the network's rules know it by |
 | Stability | Beside a wire, the machine's address as a `/32` on the tunnel | The network's prefix stays the wire's route; the tunnel carries the peers' host routes and the address the machine answers them from. The kernel keeps the address local to one of the two interfaces alone, so the firewall asks the wire and the tunnel together whether a packet is for the network's address |
+| Security | `peer-routes=false`, the routes `routeN=` in `route-table=` 3000 and its place, `routing-rule1=` at 31000 and its place | A lease's routes, in `main` or a table asked later, never answer for what the tunnel carries; a peer's `allowed-ips` routes nothing the configuration does not name |
 | Stability | `listen-port` always written | Left out, the port is chosen at random when the interface comes up |
 | Stability | `fwmark`, `ip4-auto-default-route`, `mtu` left as they are | Off, off by its own rule without a `/0` peer, and the kernel's default; nothing here routes by mark or changes the path's size |
 | Security | No preshared key, so no post-quantum exchange | WireGuard agrees its keys over X25519 alone, which a quantum computer could read back from a recorded tunnel; a random preshared key per pair of peers, in both peers' files and an external peer's, closes that; atomos makes one, decided 2026-12-13 under the owner's central cryptography policy (F34, "hybrid everywhere"), and it is built with roadmap M4.22 ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) |
@@ -313,14 +332,16 @@ rulesets `nft --check` accepts; the resolver on the tunnel in
 network's, or `<network>-wg` beside a wire. What the tunnel holds the test
 daemon reads over the `wireguard` family itself, the kinds
 [`wireguard-listens`, `wireguard-keyed` and `wireguard-peer`](../boot/testd.md#the-file-it-reads),
-each broken by the daemon as its kind is; a route is asked with `ip`:
+each broken by the daemon as its kind is; a route is asked of the kernel's own
+lookup (`RTM_GETROUTE`), [the kind `routed`](../boot/testd.md#the-file-it-reads):
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `wireguard:listens/<network>` | L3 | The tunnel listens on the access's port. Broken by another port set on it |
 | `wireguard:keyed/<network>` | L3 | The interface holds a private key — which only the keyring can have handed NetworkManager. Broken by the key taken away |
 | `wireguard:peer/<network>/<name>` | L2 | The tunnel lets the peer's key in from exactly its address, and from nothing else. Broken by the peer taken off the tunnel |
-| `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
+| `wireguard:routed/<network>/<name>` | L2 | The kernel's lookup of the peer's address, as the machine sends to it, leaves through the tunnel |
+| `wireguard:sealed/<network>` | L2 | A datagram to the first peer's address, sent by the first way out whatever the routes say, is refused by the firewall before it leaves: with the tunnel down, nothing it carries goes elsewhere. None for a machine with no way out. Broken by the firewall's rule of the tunnel taken out of `output` |
 | `wireguard:test_peer/<network>` | L2 | A network of its own with room for a device of the test's own (Q-251): a peer of the tunnel may send from exactly the address set aside for it. Broken by taking the profile down; mended by starting it again, which sets the tunnel's peers from the profile, so that it holds again only where the profile itself names the device |
 | `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
 | `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
@@ -346,7 +367,10 @@ held, broken and mended in network namespaces by its own tests
 | `links:listens/<link>` | L3 | The tunnel listens on the link's port. Broken by another port set on it |
 | `links:keyed/<link>` | L3 | The tunnel holds a private key -- which only the keyring can have handed NetworkManager. Broken by the key taken away |
 | `links:peer/<link>` | L2 | The tunnel lets the other end's key in from each network it provides. Broken by the peer taken off the tunnel |
-| `links:routed/<link>` | L2 | `ip route get` the other end's address leaves through the tunnel |
+| `links:routed/<link>` | L2 | The kernel's lookup of the other end's address, and of the first and last host of every prefix the link carries -- sent by the machine and forwarded for a client of the first network it sends -- each leaves through the tunnel. Broken by the tunnel's profile taken down |
+| `links:sealed/<link>` | L2 | A datagram to the other end's address, sent by the first way out whatever the routes say, is refused by the firewall before it leaves ([`sent-refused`](../boot/testd.md#the-file-it-reads)): with the tunnel down, nothing it carries goes elsewhere. Broken by the firewall's rule of the tunnel taken out of `output` |
+| `links:tabled/<link>` | L2 | The same lookups, as the machine sends them, are answered by the link's own table -- 3000 and its place among the machine's tunnels -- whatever metric its writer gave the route. Broken by develop's form: the link's rule taken away and its prefixes routed in `main` at NetworkManager's metric, which the `routes` disturbance lays under each hostile lease |
+| `links:allowed/<link>` | L2 | The other end is let in from exactly the networks it provides, and from none beside. Broken by the profile's peer let in from `10.123.0.0/24` too and the profile brought up again, under which the `routes` disturbance asks that the link still carries and that nothing of that prefix is routed into it (`peer-routes=false`) |
 | `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted

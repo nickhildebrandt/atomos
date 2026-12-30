@@ -761,6 +761,63 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
     assert!(routed_by(&wanted, "uplink").contains(&prefix("10.20.0.0/16")));
 }
 
+/// Verifies: REQ-NET-845 (attack-r7-1 item 4; decision 0137 §6 as amended 2026-12-30)
+/// -- a tunnel's prefixes in a table of its own, asked by its rule before
+/// `main` as `atomos-settings` writes it (table 3,000, rule 31,000): every
+/// route a lease names stands beside it, however specific -- its halves, a
+/// host route into it, a wider one, the same prefix -- since the tunnel's
+/// table is asked before any lease's and answers first, as the ruling
+/// wants; nothing a provider sends is thrown away. Technique: boundary
+/// (each relation of a lease's route to the tunnel's prefix). Oracle:
+/// specification (rules asked in order, `outranks`).
+#[test]
+fn every_lease_route_stands_beside_a_tunnel_s_table_asked_before_main() {
+    let mut plan = gateway().into_plan();
+    for network in &mut plan.networks {
+        if network.name == name("lab") {
+            network.addressing = Addressing::Learnt;
+        }
+    }
+    plan.routes.push(Route {
+        destination: prefix("10.20.0.0/16"),
+        gateway: None,
+        link: name("vpn"),
+        table: 3000,
+        metric: 0,
+    });
+    let tunnel = Rule {
+        family: Family::Ipv4,
+        priority: 31_000,
+        table: 3000,
+        mark: None,
+        suppress_prefix_length: None,
+    };
+    plan.rules.push(tunnel);
+    let plan = plan.ordered().expect("an order");
+    let named = [
+        "10.20.0.0/17",
+        "10.20.128.0/17",
+        "10.20.30.40/32",
+        "10.20.0.0/16",
+        "10.0.0.0/8",
+    ];
+    let wanted = intended(&plan, &Layer::default(), &hostile_lease(&named));
+    assert_eq!(routed_by(&wanted, "lab"), named.map(prefix));
+    assert_eq!(routed_by(&wanted, "vpn"), [prefix("10.20.0.0/16")]);
+    let lease = wanted
+        .rules
+        .iter()
+        .find(|rule| rule.table == LEARNT_TABLES + 1)
+        .expect("the lab's table is asked");
+    assert!(
+        wanted
+            .rules
+            .iter()
+            .any(|rule| rule.table == 3000 && rule.priority == 31_000)
+    );
+    assert!(tunnel.priority < 32_766 && tunnel.priority < lease.priority);
+}
+
 #[test]
 fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
     // Two networks that are no way out, each server naming a route over the

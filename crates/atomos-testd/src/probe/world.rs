@@ -48,6 +48,10 @@ pub(crate) struct Beyond {
     /// provider's router it leaves through (Q-275): where the prober stands
     /// on it as the world.
     pub(crate) gateways: Vec<(String, Ipv4Addr)>,
+    /// Each prefix a tunnel of the machine carries: what the prober's DHCP
+    /// server aims its routes at, where a disturbance has it answer as a
+    /// hostile server would (attack-r7-1).
+    pub(crate) carried: Vec<atomos_ip_address::Prefix>,
 }
 
 /// What the world beyond the way out is to the machine: the resolvers
@@ -127,6 +131,12 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             )),
+            (Kind::Carried, [_, prefix]) => out.carried.push(prefix.parse().map_err(|_| {
+                format!(
+                    "world, line {}: {prefix:?} is no prefix a tunnel carries",
+                    index + 1
+                )
+            })?),
             // The TPM's too: the passphrase it seals is handed by the test,
             // which stands in for atomos Setup (decision 0258).
             (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase" | "tpm") => {
@@ -1031,6 +1041,7 @@ mod tests {
                     subnet: None,
                 }],
                 gateways: vec![("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1))],
+                carried: Vec::new(),
                 offset: 0,
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
@@ -1121,10 +1132,23 @@ mod tests {
                 Kind::Telemetry => &["https://telemetry.example.com:4318", "metrics"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
                 Kind::Member => &["node2"],
+                Kind::Carried => &["ber-ham", "192.168.39.0/24"],
             };
             let line = atomos_test_world::written(kind, fields);
             assert!(super::world(&line).is_ok(), "{line}");
         }
+        // What a tunnel carries, the prefix the prober's hostile DHCP
+        // server aims at; and a prefix that is none, refused at its line.
+        let carried = atomos_test_world::written(Kind::Carried, &["ber-ham", "192.168.39.0/24"]);
+        assert_eq!(
+            super::world(&carried).map(|beyond| beyond.carried),
+            Ok(vec!["192.168.39.0/24".parse().expect("a prefix")])
+        );
+        let none = atomos_test_world::written(Kind::Carried, &["ber-ham", "lan-ham"]);
+        assert_eq!(
+            super::world(&none).map(|beyond| beyond.carried),
+            Err("world, line 1: \"lan-ham\" is no prefix a tunnel carries".to_owned())
+        );
     }
 
     #[test]

@@ -14,12 +14,19 @@
 //! As much as a client needs to take an address: an offer to a discover, an
 //! acknowledgement to a request for the address offered, a refusal to a
 //! request for any other. One address, one client: the machine under test.
+//!
+//! And what a hostile server on the way out says beside it, where a
+//! disturbance has it say so ([`Routes`]): routes of its own, by option
+//! 121, 249 or 33, aimed at what the machine's tunnels carry --
+//! `TunnelVision` (CVE-2024-3661), which a route of a lease's must never
+//! carry past the tunnel (attack-r7-1).
 
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 
 use atomos_dhcp::message::{self, CLIENT_PORT, Kind, Message, Op, SERVER_PORT};
 use atomos_dhcp::option;
 use atomos_error::said;
+use atomos_ip_address::Prefix;
 
 /// How long an address is handed out for: a minute, which a client renews
 /// every half of -- so that a server gone for longer, as a disturbance
@@ -28,20 +35,226 @@ use atomos_error::said;
 const LEASE: u32 = 60;
 
 /// What the server hands out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Offer {
     /// The server's own address, which is also the way out.
     pub(crate) own: Ipv4Addr,
     /// The address it hands the client.
     pub(crate) address: Ipv4Addr,
     pub(crate) prefix: u8,
+    /// The routes it says beside its router, each through itself, where it
+    /// says any.
+    pub(crate) routes: Option<Routes>,
+}
+
+/// The option a server carries routes of its own in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Carrier {
+    /// Classless static routes (option 121, RFC 3442): a prefix of any
+    /// length each.
+    Classless,
+    /// Microsoft's code for the same (option 249).
+    Microsoft,
+    /// Static routes (option 33, RFC 2132 section 5.8): a destination
+    /// each, whose network a client reads by its class -- a class A
+    /// address's the first byte, a class B's two, a class C's three.
+    Classful,
+}
+
+impl Carrier {
+    /// Every carrier, in the order a disturbance answers with them.
+    pub(crate) const ALL: [Self; 3] = [Self::Classless, Self::Microsoft, Self::Classful];
+
+    /// The word the server's arguments and the prober's command name it by.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Classless => "classless",
+            Self::Microsoft => "microsoft",
+            Self::Classful => "classful",
+        }
+    }
+
+    /// The carrier `word` names, if any does.
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|carrier| carrier.word() == word)
+    }
+
+    /// The option's code.
+    const fn code(self) -> u8 {
+        match self {
+            Self::Classless => option::CLASSLESS_STATIC_ROUTE,
+            Self::Microsoft => option::MICROSOFT_CLASSLESS_STATIC_ROUTE,
+            Self::Classful => option::STATIC_ROUTE,
+        }
+    }
+}
+
+/// Routes a server says beside its router, each through itself, and the
+/// option it carries them in: by option 33, each destination its class's
+/// whole network, as a client reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Routes {
+    /// The option.
+    pub(crate) carrier: Carrier,
+    /// Where each route leads: a network's address and its prefix's length.
+    pub(crate) destinations: Vec<(Ipv4Addr, u8)>,
+}
+
+/// The length of the classful network `address` is in (RFC 2132 section
+/// 5.8, by RFC 791's classes): none for a class D or E address, which is no
+/// destination.
+pub(crate) fn class(address: Ipv4Addr) -> Option<u8> {
+    match address.octets()[0] {
+        0..=127 => Some(8),
+        128..=191 => Some(16),
+        192..=223 => Some(24),
+        _ => None,
+    }
+}
+
+/// The mask of a prefix `length` bits long, as a number.
+fn masked(length: u8) -> u32 {
+    u32::MAX.checked_shl(32 - u32::from(length)).unwrap_or(0)
+}
+
+impl Routes {
+    /// What a hostile server says by `carrier` against a machine whose
+    /// tunnels carry `tunnelled`: by a classless option, each prefix's two
+    /// halves, a host route into it -- its first host, the address a link's
+    /// other end has on the first network it provides -- and the two halves
+    /// of every address, `0.0.0.0/1` and `128.0.0.0/1`, a default in
+    /// disguise; by option 33, which carries no length, each prefix's
+    /// address read by its class where that network is at least as
+    /// specific as the prefix -- the class C network of a `/24` is the
+    /// prefix itself, and of a shorter class C prefix a narrower piece of
+    /// it -- and nothing where it is wider: a `/16` of class A reads as its
+    /// `/8`, which no tunnel's table loses to on any path. Each route once,
+    /// in that order; an IPv6 prefix none, as `DHCPv4` carries no route to
+    /// one.
+    pub(crate) fn aimed(carrier: Carrier, tunnelled: &[Prefix]) -> Self {
+        let mut destinations: Vec<(Ipv4Addr, u8)> = Vec::new();
+        let mut add = |route: (Ipv4Addr, u8)| {
+            if !destinations.contains(&route) {
+                destinations.push(route);
+            }
+        };
+        for prefix in tunnelled {
+            let std::net::IpAddr::V4(address) = prefix.network().address() else {
+                continue;
+            };
+            let length = prefix.length();
+            match carrier {
+                Carrier::Classless | Carrier::Microsoft if length < 32 => {
+                    let bits = address.to_bits();
+                    add((address, length + 1));
+                    add((Ipv4Addr::from_bits(bits | 1 << (31 - length)), length + 1));
+                    add((Ipv4Addr::from_bits(bits | 1), 32));
+                }
+                Carrier::Classless | Carrier::Microsoft => add((address, length)),
+                Carrier::Classful => {
+                    if let Some(class) = class(address).filter(|class| *class >= length) {
+                        add((address, class));
+                    }
+                }
+            }
+        }
+        if carrier != Carrier::Classful {
+            add((Ipv4Addr::UNSPECIFIED, 1));
+            add((Ipv4Addr::new(128, 0, 0, 0), 1));
+        }
+        Self {
+            carrier,
+            destinations,
+        }
+    }
+
+    /// Read from the server's arguments: the carrier's word and each
+    /// destination, `<network>/<length>` -- by option 33 a length that is
+    /// its address's class's alone.
+    ///
+    /// # Errors
+    ///
+    /// The first word that is no carrier, no IPv4 network with its prefix's
+    /// length, or by option 33 a network of another length than its
+    /// class's, saying which.
+    pub(crate) fn read(words: &[String]) -> Result<Self, String> {
+        let [word, rest @ ..] = words else {
+            return Err("routes are a carrier's word and the destinations".to_owned());
+        };
+        let carrier = Carrier::named(word).ok_or_else(|| {
+            format!("{word:?} is no carrier of routes: classless, microsoft or classful")
+        })?;
+        let destinations = rest
+            .iter()
+            .map(|written| {
+                let (address, length) = written
+                    .split_once('/')
+                    .and_then(|(address, length)| {
+                        Some((
+                            address.parse::<Ipv4Addr>().ok()?,
+                            length.parse::<u8>().ok()?,
+                        ))
+                    })
+                    .filter(|(address, length)| {
+                        *length <= 32 && address.to_bits() & !masked(*length) == 0
+                    })
+                    .ok_or_else(|| format!("{written:?} is no IPv4 network with its length"))?;
+                if carrier == Carrier::Classful && class(address) != Some(length) {
+                    return Err(format!(
+                        "{written:?} is no classful network: option 33 carries none other"
+                    ));
+                }
+                Ok((address, length))
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(Self {
+            carrier,
+            destinations,
+        })
+    }
+
+    /// As the server's arguments write it: [`Routes::read`]'s words.
+    pub(crate) fn written(&self) -> Vec<String> {
+        std::iter::once(self.carrier.word().to_owned())
+            .chain(
+                self.destinations
+                    .iter()
+                    .map(|(address, length)| format!("{address}/{length}")),
+            )
+            .collect()
+    }
+
+    /// The option's code and its bytes, each route through `router`: by
+    /// option 33 a destination's address and the router, four bytes each
+    /// (RFC 2132 section 5.8); by 121 and 249 as RFC 3442 writes them.
+    fn option(&self, router: Ipv4Addr) -> (u8, Vec<u8>) {
+        let bytes = match self.carrier {
+            Carrier::Classful => self
+                .destinations
+                .iter()
+                .flat_map(|(address, _)| address.octets().into_iter().chain(router.octets()))
+                .collect(),
+            Carrier::Classless | Carrier::Microsoft => option::classless_routes_bytes(
+                &self
+                    .destinations
+                    .iter()
+                    .map(|(destination, length)| option::ClasslessRoute {
+                        destination: *destination,
+                        length: *length,
+                        router,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        };
+        (self.carrier.code(), bytes)
+    }
 }
 
 /// The answer to what a client asked, if it gets one: an offer to a
 /// discover, an acknowledgement or a refusal to a request meant for this
 /// server, and nothing to anything else -- a server's message, one that is
 /// none (atomos-dhcp's reader says which), a release, a decline, an inform.
-pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
+pub(crate) fn answer(message: &[u8], offer: &Offer) -> Option<Message> {
     let asked = message::read(message)
         .ok()
         .filter(|asked| asked.op == Op::Request)?;
@@ -91,14 +304,21 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
         reply
             .options
             .insert(option::DOMAIN_NAME_SERVER, offer.own.octets().to_vec());
+        if let Some(routes) = &offer.routes {
+            let (code, bytes) = routes.option(offer.own);
+            reply.options.insert(code, bytes);
+        }
     }
     Some(reply)
 }
 
 /// Serve DHCP until stopped on the network of the device `device`, on which
 /// `offer.own` is the server's own address, handing `offer.address` out and
-/// writing it to `taken` once a client has it -- in a namespace of one wire,
-/// as the prober does, or on a machine of several, as a breaker does.
+/// writing it to `taken` once a client has it, and saying so on its
+/// standard output, a line `acknowledged <address>` each time -- what the
+/// prober waits for once it changed what the server answers with -- in a
+/// namespace of one wire, as the prober does, or on a machine of several,
+/// as a breaker does.
 ///
 /// One socket, on every address and bound to the device
 /// (`SO_BINDTODEVICE`): it hears what arrives by that device alone -- a
@@ -114,18 +334,26 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
 ///
 /// The port or the device could not be had, or the wire could not be read
 /// or written.
-pub(crate) fn serve(device: &str, offer: Offer, taken: &std::path::Path) -> Result<(), String> {
+pub(crate) fn serve(device: &str, offer: &Offer, taken: &std::path::Path) -> Result<(), String> {
     let socket = bound(device, SERVER_PORT)?;
     let to = SocketAddrV4::new(Ipv4Addr::BROADCAST, CLIENT_PORT);
     served(&socket, to, (offer, taken))
 }
 
+/// The line the server says each acknowledgement by: the word, and the
+/// address acknowledged after a space.
+pub(crate) const ACKNOWLEDGED: &str = "acknowledged";
+
 /// [`serve`]'s loop: what arrives at `socket` answered, at `to`, until the
 /// socket fails.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn served(
     socket: &UdpSocket,
     to: SocketAddrV4,
-    (offer, taken): (Offer, &std::path::Path),
+    (offer, taken): (&Offer, &std::path::Path),
 ) -> Result<(), String> {
     let failed = |what: &str, error: std::io::Error| format!("{what}: {}", said(&error));
     let mut message = [0u8; 1500];
@@ -142,6 +370,7 @@ fn served(
         if reply.kind == Kind::Ack {
             std::fs::write(taken, format!("{}\n", offer.address))
                 .map_err(|error| failed(&taken.display().to_string(), error))?;
+            println!("{ACKNOWLEDGED} {}", offer.address);
         }
     }
 }
@@ -169,12 +398,13 @@ mod tests {
     use atomos_dhcp::option;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Offer, answer};
+    use super::{Carrier, Offer, Routes, answer};
 
     const OFFERED: Offer = Offer {
         own: Ipv4Addr::new(10, 100, 0, 1),
         address: Ipv4Addr::new(10, 100, 0, 10),
         prefix: 24,
+        routes: None,
     };
 
     const HARDWARE: HardwareAddress = HardwareAddress([0x52, 0x54, 0x00, 0x00, 0x30, 0x01]);
@@ -192,7 +422,12 @@ mod tests {
 
     /// The server's answer to `asked`, read back as a client reads it.
     fn answered(asked: &Message) -> Option<Message> {
-        answer(&asked.bytes(), OFFERED).map(|reply| {
+        answered_by(asked, &OFFERED)
+    }
+
+    /// `offer`'s server's answer to `asked`, read back as a client reads it.
+    fn answered_by(asked: &Message, offer: &Offer) -> Option<Message> {
+        answer(&asked.bytes(), offer).map(|reply| {
             message::read(&reply.bytes()).unwrap_or_else(|error| {
                 panic!("the server's own answer: {}", atomos_error::said(&error))
             })
@@ -281,7 +516,7 @@ mod tests {
             panic!("an IPv4 address");
         };
         let path = taken.clone();
-        std::thread::spawn(move || super::served(&socket, at, (OFFERED, &path)));
+        std::thread::spawn(move || super::served(&socket, at, (&OFFERED.clone(), &path)));
         let mut reply = [0u8; 1500];
         // The address is written as the acknowledgement left, which the
         // client may hear first; the server reads its next message only
@@ -337,13 +572,178 @@ mod tests {
         // A server's own message, a truncated one, one without the cookie.
         assert_eq!(answered(&Message::new(Kind::Offer, 1, HARDWARE)), None);
         let bytes = client(Kind::Discover, &[]).bytes();
-        assert_eq!(answer(&bytes[..200], OFFERED), None);
+        assert_eq!(answer(&bytes[..200], &OFFERED), None);
         let mut uncooked = bytes.clone();
         uncooked[236] = 0;
-        assert_eq!(answer(&uncooked, OFFERED), None);
+        assert_eq!(answer(&uncooked, &OFFERED), None);
         // An option that says it runs past the end refuses the message.
         let mut overrun = bytes[..243].to_vec();
         overrun.extend_from_slice(&[50, 4, 10]);
-        assert_eq!(answer(&overrun, OFFERED), None);
+        assert_eq!(answer(&overrun, &OFFERED), None);
+    }
+
+    /// What Berlin's end of a link carries in the QEMU test's project: the
+    /// other site's network.
+    fn carried() -> Vec<atomos_ip_address::Prefix> {
+        [
+            "192.168.39.0/24",
+            "10.42.0.0/16",
+            "172.16.0.0/12",
+            "2001:db8::/32",
+            "10.9.9.9/32",
+        ]
+        .map(|prefix| prefix.parse().expect("a prefix"))
+        .to_vec()
+    }
+
+    /// Verifies: attack-r7-1's QEMU claim -- a hostile server's routes by a
+    /// classless option are each carried prefix's two halves and a host
+    /// route into it, and the two halves of every address; by option 33
+    /// each prefix's classful network where it is at least as specific,
+    /// and none where it reads wider. Technique: partition (class A, B, C;
+    /// a host route; IPv6). Oracle: RFC 3442 and RFC 2132 section 5.8.
+    #[test]
+    fn a_hostile_server_aims_its_routes_at_what_the_tunnels_carry() {
+        let classless = Routes::aimed(Carrier::Classless, &carried());
+        let written = classless.written();
+        assert_eq!(
+            written,
+            [
+                "classless",
+                "192.168.39.0/25",
+                "192.168.39.128/25",
+                "192.168.39.1/32",
+                "10.42.0.0/17",
+                "10.42.128.0/17",
+                "10.42.0.1/32",
+                "172.16.0.0/13",
+                "172.24.0.0/13",
+                "172.16.0.1/32",
+                "10.9.9.9/32",
+                "0.0.0.0/1",
+                "128.0.0.0/1",
+            ]
+        );
+        assert_eq!(Routes::read(&written), Ok(classless));
+        // By option 33: the class C network is the /24 itself; a /16 of
+        // class A reads as its /8 and a /12 of class B as a /16 inside it,
+        // narrower; a host's class A network is wider.
+        let classful = Routes::aimed(Carrier::Classful, &carried());
+        assert_eq!(
+            classful.written(),
+            ["classful", "192.168.39.0/24", "172.16.0.0/16"]
+        );
+        assert_eq!(Routes::read(&classful.written()), Ok(classful));
+        assert_eq!(
+            Routes::aimed(Carrier::Microsoft, &[]).written(),
+            ["microsoft", "0.0.0.0/1", "128.0.0.0/1"]
+        );
+    }
+
+    /// Verifies: the server's routes are read back from its arguments as
+    /// they are written, and a word that is none refused saying which.
+    /// Technique: boundary and error guessing. Oracle: the format.
+    #[test]
+    fn routes_that_are_none_are_refused_saying_which() {
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        for (written, refused) in [
+            (&[][..], "routes are a carrier's word and the destinations"),
+            (&["static"][..], "\"static\" is no carrier of routes"),
+            (
+                &["classless", "10.0.0.1/24"][..],
+                "\"10.0.0.1/24\" is no IPv4 network",
+            ),
+            (
+                &["classless", "10.0.0.0/33"][..],
+                "\"10.0.0.0/33\" is no IPv4 network",
+            ),
+            (&["classless", "2001:db8::/32"][..], "no IPv4 network"),
+            (&["classless", "10.0.0.0"][..], "no IPv4 network"),
+            (&["classful", "10.1.0.0/16"][..], "no classful network"),
+            (&["classful", "224.0.0.0/4"][..], "no classful network"),
+        ] {
+            let why = Routes::read(&words(written)).expect_err("refused");
+            assert!(why.contains(refused), "{written:?}: {why}");
+        }
+        assert_eq!(
+            Routes::read(&words(&["classful"])),
+            Ok(Routes {
+                carrier: Carrier::Classful,
+                destinations: Vec::new(),
+            })
+        );
+        assert_eq!(super::class(Ipv4Addr::new(240, 0, 0, 1)), None);
+    }
+
+    /// Verifies: each carrier's routes go in its option, through the
+    /// server, beside its router; a refusal carries none. Technique:
+    /// partition over the three carriers. Oracle: RFC 3442's encoding (read
+    /// back by atomos-dhcp's reader) and RFC 2132 section 5.8's.
+    #[test]
+    fn a_server_says_its_routes_by_the_option_it_was_given() {
+        // The words the harness leases them by, in its order.
+        assert_eq!(
+            Carrier::ALL.map(Carrier::word),
+            atomos_test_world::answer::CARRIERS
+        );
+        for carrier in Carrier::ALL {
+            let offer = Offer {
+                routes: Some(Routes::aimed(carrier, &carried()[..1])),
+                ..OFFERED.clone()
+            };
+            let reply = answered_by(&client(Kind::Discover, &[]), &offer).expect("an offer");
+            assert_eq!(
+                reply.options.get(option::ROUTER),
+                Some(&[10, 100, 0, 1][..])
+            );
+            let codes = [
+                option::CLASSLESS_STATIC_ROUTE,
+                option::MICROSOFT_CLASSLESS_STATIC_ROUTE,
+                option::STATIC_ROUTE,
+            ];
+            for code in codes {
+                assert_eq!(
+                    reply.options.contains(code),
+                    code == carrier_code(carrier),
+                    "{} and option {code}",
+                    carrier.word()
+                );
+            }
+            let bytes = reply
+                .options
+                .get(carrier_code(carrier))
+                .expect("its option");
+            match carrier {
+                Carrier::Classful => assert_eq!(bytes, [192, 168, 39, 0, 10, 100, 0, 1]),
+                Carrier::Classless | Carrier::Microsoft => {
+                    let routes = option::classless_routes(bytes).expect("RFC 3442's");
+                    assert_eq!(routes.len(), 5);
+                    assert!(routes.iter().all(|route| route.router == OFFERED.own));
+                    assert_eq!(
+                        (routes[0].destination, routes[0].length),
+                        (Ipv4Addr::new(192, 168, 39, 0), 25)
+                    );
+                }
+            }
+            let other = client(
+                Kind::Request,
+                &[(option::REQUESTED_ADDRESS, [10, 100, 0, 77])],
+            );
+            let refused = answered_by(&other, &offer).expect("a refusal");
+            assert!(!refused.options.contains(carrier_code(carrier)));
+        }
+    }
+
+    fn carrier_code(carrier: Carrier) -> u8 {
+        match carrier {
+            Carrier::Classless => option::CLASSLESS_STATIC_ROUTE,
+            Carrier::Microsoft => option::MICROSOFT_CLASSLESS_STATIC_ROUTE,
+            Carrier::Classful => option::STATIC_ROUTE,
+        }
     }
 }

@@ -74,6 +74,14 @@ fn disturbed_where_there_is_something_to_take_away(
                         .any(|network| network.address.value == Addressing::Dhcp),
                     "no network it leases its address on, `address: dhcp`",
                 ),
+                "routes" => (
+                    networks
+                        .filter(consumed)
+                        .any(|network| network.address.value == Addressing::Dhcp)
+                        && !config.tunnelled().is_empty(),
+                    "no network it leases its address on, `address: dhcp`, or no tunnel whose \
+                     prefixes a server's routes could be aimed at, `wireguard`",
+                ),
                 "dns" => (
                     networks
                         .filter(consumed)

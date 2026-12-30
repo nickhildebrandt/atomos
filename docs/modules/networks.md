@@ -40,6 +40,13 @@ project says of each network and of the domain:
   unit ([below](#isolation-leaks-found-at-run-time), roadmap M5.74). It
   reads the kernel's neighbour table and says what it finds; it changes
   nothing on the network.
+- **On a machine whose way out a DHCP lease numbers, beside a tunnel that
+  carries anything** -- a link between sites, a WireGuard network --, the
+  agent observes the way out for a network that overlaps what a tunnel
+  carries: `atomos-node observe-overlap`, its settings and its unit
+  ([below](#a-way-out-numbered-into-what-a-tunnel-carries), attack-r7-1).
+  It reads the kernel's addresses and says what it finds; it changes
+  nothing on the network.
 - **On a member of a router pair** (`instances: pair`, Q-378,
   [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
   on each network the pair provides, the address the project gives the
@@ -72,6 +79,7 @@ The build log shows it as these steps, in this order:
 | `Configure DHCP and DNS for network <name>`, or `Configure DNS for …` without a pool | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
 | `Order the ways out: <first>, then <next>` | The machine goes out by several networks (Q-272, multi-WAN) | One file for the machine, `/etc/sysctl.d/70-atomos-ways-out.conf`: a way out whose link is down is left off the routes (`ignore_routes_with_linkdown`), each by name |
 | `Observe <network>, <network> for a device that reaches this machine directly` | The machine is a client of a network a machine of its project provides and keeps apart | One file for the machine, `/etc/atomos/isolation` -- each such network and its provider's address there -- and the observer's unit |
+| `Observe <way out>, <way out> for a network that overlaps what a tunnel carries` | A way out takes its address by DHCP and a tunnel of the machine carries anything (attack-r7-1) | One file for the machine, `/etc/atomos/overlap` -- each such way out and each tunnel's prefixes -- and the observer's unit |
 | `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `socket:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
 
 ## Parameters
@@ -258,6 +266,65 @@ that only joins does not ([`hardening`](hardening.md)).
   refused without one: which address the internet reaches the machine at is
   the first's, never the file's order. A route to one of them is a route to
   each, or is refused: one routing table takes whichever is up.
+- **What a tunnel carries leaves by the tunnel alone, whatever a lease
+  says** (attack-r7-1, TunnelVision, CVE-2024-3661). A DHCP server may name
+  routes (options 121, 249 and 33) as narrow and as cheap as it likes, and
+  within one routing table the longest prefix answers, then the lowest
+  metric -- so a route in `main` would lose to the server's. Each tunnel of
+  the project -- a site link, a WireGuard network of its own, an access
+  beside a wire -- therefore keeps the prefixes it carries in a routing
+  table of its own, 3000 and its place among the machine's tunnels in the
+  order of their names, asked by a rule at 31000 and the same place, before
+  `main` (32766), every lease's table (from 32800) and every way out's
+  (from 33000): the kernel asks the rules in order and the first table
+  that has a route answers, so no lease route, however narrow, is ever
+  asked for a tunnel's prefix while the tunnel is up. The prefixes are the
+  configuration's -- an access's network, each peer's address beside a
+  wire, a link's `carries` -- never what a peer's `AllowedIPs` names
+  (`peer-routes=false`); a tunnel's own datagrams to its peer, outside
+  what it carries, go by the way out. The profile writes it
+  (`route-table=`, `routing-rule1=`, a `routeN=` per prefix) and the
+  atomos Network Manager's plan the same table, routes and rule. While a
+  tunnel is down its table and rule are gone with it, and a lease's route
+  would answer: the firewall's `output` and `forward` chains drop, first
+  of all, what is sent or forwarded to a tunnel's prefixes by any other
+  interface ([firewall](firewall.md)), so they go nowhere else. Held by
+  the claims `links:routed`, `links:tabled` (the link's prefixes answered by
+  its own table, broken by develop's form: its rule taken away and its
+  prefixes in `main`), `links:sealed`, `links:allowed` (the other end let
+  in from exactly the networks it provides), `wireguard:routed` and
+  `wireguard:sealed`, each asked of the kernel by `atomos-testd`, and by
+  the `routes` disturbance of `atomos test`, whose DHCP server names such
+  routes by all three options: under each the lease's routes are shown on
+  the machine and develop's form is laid -- the link's route fails under
+  options 121 and 249 and holds under option 33, whose classful routes
+  reach no further than a `/24`, and under the plain lease --; the tunnel is
+  taken down and up again, and the other end is let in from more through
+  its profile, routing nothing of it into the tunnel. A way out whose own
+  network overlaps what a tunnel carries -- a provider's router at
+  `192.168.178.0/24` where the other site's network is the same -- has that
+  part of it reached through the tunnel, and dropped while the tunnel is
+  down, its router and its DNS server among them: the tunnel's prefixes
+  come first, as the attack asks. Number a site's networks apart from what
+  a provider hands out on its ways out. Where a lease numbers the way out,
+  the network is known only at run time, and the machine says it: the
+  journal catalogue's `tunnel-overlap`, once for each overlap, naming the
+  way out and its network, the tunnel and the prefix, and what to change
+  ([below](#a-way-out-numbered-into-what-a-tunnel-carries)). The tables and rules are clear of
+  a cluster member's: measured on a member of three (2026-12-30), k3s, its
+  kube-router and flannel keep their routes in `main` and write no table
+  or rule of their own -- only `local`, `main` and `default` at 0, 32766
+  and 32767. Flannel's own tunnel (`wireguard-native`, `flannel-wg`)
+  writes `10.42.0.0/16 dev flannel-wg` into `main` itself, and a lease's
+  narrower route into the pods' range took a member's pods out by the way
+  out in that measurement. The pods' range is therefore one more of what
+  the firewall holds to its tunnel (the coordinator's ruling of
+  2026-12-30, form (c)): it leaves a member by `flannel-wg`, the pods'
+  bridge `cni0` and the pods' own `veth*` interfaces alone, sent or
+  forwarded, claimed as `k3s:sealed` -- the leak becomes a refusal. The
+  routing itself is restored where the atomos Network Manager takes the
+  links over (12-netswitch's block, with flannel's routes in a table of
+  their own or a lease's asked after `main`, 0137 §6).
 - **An inward service behind somebody else's router knows its subnet.** On a
   network whose `internet` is `outbound`, an inward service is accepted from
   the network's own subnet alone: behind a router that translates addresses,
@@ -353,6 +420,50 @@ that the switch keeps its ports apart, watched by this finding and revoked
 by a leak it finds (roadmap M5.74), built with the acknowledgement of
 findings at run time.
 
+## A way out numbered into what a tunnel carries
+
+A tunnel's prefixes are asked before every route a lease brings, and the
+firewall lets them leave by the tunnel alone (attack-r7-1, above). Where the
+network a DHCP lease numbers a way out into overlaps such a prefix -- a
+provider's router at `192.168.178.0/24` at both sites of a link -- that
+part of the way out's network is reached through the tunnel while it is up,
+and nowhere while it is down: the precedence is right, and the machine says
+so rather than staying silent (the coordinator's ruling of the routeleak
+review's finding 7, 2026-12-30; detect and warn, never repair). The build
+cannot refuse it: the lease's network is known only once it is taken.
+
+- **The evidence is the kernel's IPv4 addresses, read without privilege**:
+  each address a leased way out holds, its network compared with every
+  prefix each tunnel carries (`Config::carried`, the one list the tunnel's
+  routes and the firewall's refusal are written from). Two networks overlap
+  where one covers the other.
+- **One finding per pair**: the catalogue's
+  [`tunnel-overlap`](../warnings/journal/README.md#tunnel-overlap), a
+  warning, once while the way out's network overlaps the tunnel's prefix --
+  a renewed lease says nothing more -- and
+  [`tunnel-overlap-cleared`](../warnings/journal/README.md#tunnel-overlap-cleared)
+  once it does not. Each names the way out (`ATOMOS_WAY_OUT`), its network
+  (`ATOMOS_WAY_OUT_NETWORK`), the tunnel (`ATOMOS_TUNNEL`) and the prefix
+  (`ATOMOS_CARRIED`), and the warning says what to change: number the
+  project's network apart from what the provider hands out on that way out.
+  Nothing on the network is changed; the tunnel keeps its prefixes first.
+- **The observer** is `atomos-node observe-overlap`, a unit of its own,
+  `atomos-node-overlap.service`, with the observer of isolation's walls: a
+  user of the moment, the machine's own network namespace with netlink and
+  local sockets its only address families, no address of IP's and no
+  capability -- and, a unit that came after the rule that a new unit brings
+  its own profile (D-20261230-0038-3), under its own `AppArmor` profile,
+  enforced, compiled from its manifest and loaded before it starts. Its
+  settings, `/etc/atomos/overlap`, which it cannot start without, name the
+  leased ways out
+  and each tunnel's prefixes; the build writes them only where there are
+  both. It joins the kernel's announcements of the IPv4 addresses
+  (`RTNLGRP_IPV4_IFADDR`) before it first reads them, and reads them again
+  after each change announced, at most once a second.
+- **What it does not see.** A way out at a fixed address is numbered by the
+  configuration, which says what it overlaps; a session (PPPoE) is handed
+  a single address of the provider's. Neither is observed.
+
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/networks.rs` runs the planner
@@ -397,8 +508,8 @@ level is the one the code assigns:
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` -- `<network>_port` where the bond carries a tagged network as well or a PPPoE session runs over it -- says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
-| `networks:way_out/<network>` | L3 | For a network whose `internet` is `outbound` or `exposed` -- of several, the first (Q-272): `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte`. Said of the `gateway`'s line, else the `priority`'s, the `way_out`'s or the `internet`'s |
-| `networks:priority/<network>` | L3 | Each of several ways out (Q-272): `ip -4 route show table <table> default dev <network>` has its default route in its own table at the metric its place derives, ` metric 200` a whole word so that 200 cannot pass on 2000; and the path: `ip -4 route get` an address of nobody's, marked for its table as the answers from its address are, leaves `dev <network>`. Broken by NetworkManager told for the while that the way out leads nowhere by default (`nmcli device modify <network> ipv4.never-default yes`) -- a route deleted under it is put back at the next renewal of its lease, a minute's on the prober's, and stage 3 at ff821508 saw the claim hold while broken -- mended by bringing the profile up again |
+| `networks:way_out/<network>` | L3 | For a network whose `internet` is `outbound` or `exposed` -- of several, the first (Q-272): the kernel's lookup (`routed`) — the route the kernel takes, not a list of routes — of the first of RFC 5737's documentation addresses no declared network holds leaves by the network's link, through its `gateway` where it names one. Said of the `gateway`'s line, else the `priority`'s, the `way_out`'s or the `internet`'s |
+| `networks:priority/<network>` | L3 | Each of several ways out (Q-272): the kernel's lookup (`routed`) of an address of nobody's, marked for its table as the answers from its address are, is answered by its default route in its own table at the metric its place derives, and leaves by the network's link. Broken by NetworkManager told for the while that the way out leads nowhere by default (`nmcli device modify <network> ipv4.never-default yes`) -- a route deleted under it is put back at the next renewal of its lease, a minute's on the prober's, and stage 3 at ff821508 saw the claim hold while broken -- mended by bringing the profile up again |
 | `networks:way_back/<network>` | L4 | Each of several ways out with a TCP port the SYN proxy answers there (Q-272): the prober, standing for the provider and the internet behind it, holds `5.1.255.66` -- an address of the internet's beyond the provider -- on its wire for the while and sends a SYN from it to the port; it is answered there, by that way out, whichever is first ([`answered-afar`](../boot/testd.md#the-file-it-reads)). Broken by what arrives by it marked as arriving by the next way out -- a rule after the firewall's own marking, the next's table as its mark -- so that the reverse-path check asks the next's table, which leads out by the next, and drops it: the first way out as much as any, where the mark taken off would leave the first's check to the tables asked of what bears no mark, whose default route is the first's |
 | `networks:linkdown_ignored/<network>` | L2 | Each of several ways out: `/proc/sys/net/ipv4/conf/<network>/ignore_routes_with_linkdown` is `1` -- a way out whose cable is out is left aside, and the next taken |
 | `networks:wifi/<network>` | L2 | The SSID `nmcli` shows is the declared one, compared whole, with the backslashes and colons `nmcli -g` escapes escaped alike |

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use atomos_netlink::diagnostics::{Asked, Diagnostics, KernelSocket};
 use atomos_netlink::{
     AddressMessage, Answer, Heard, LinkMessage, NetlinkDeserializable, NetlinkSerializable,
-    Requests, RouteNetlinkMessage,
+    Requests, RouteMessage, RouteNetlinkMessage,
 };
 use atomos_syscall::net::netlink::{ROUTE, SOCK_DIAG, SocketAddrNetlink};
 use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
@@ -34,7 +34,7 @@ const DUMP: u16 = 0x300;
 
 /// Room for one part of a dump: the kernel makes none longer than 32 KiB
 /// (`netlink_dump`).
-pub(super) const PART: usize = 64 * 1024;
+pub(crate) const PART: usize = 64 * 1024;
 
 /// Where the processes and the control groups are read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,11 +176,28 @@ fn every_socket() -> Result<Vec<KernelSocket>, String> {
 }
 
 /// Every link of the namespace.
-fn every_link() -> Result<Vec<atomos_netlink::route::KernelLink>, String> {
+pub(crate) fn every_link() -> Result<Vec<atomos_netlink::route::KernelLink>, String> {
     dumped(
         ROUTE,
         || RouteNetlinkMessage::GetLink(LinkMessage::default()),
         link,
+    )
+}
+
+/// Every IPv4 route of the namespace, of every table.
+pub(crate) fn every_route() -> Result<Vec<atomos_netlink::route::KernelRoute>, String> {
+    dumped(
+        ROUTE,
+        || {
+            let mut asked = RouteMessage::default();
+            asked.header.address_family =
+                atomos_netlink::route::address_family(atomos_ip_address::Family::Ipv4);
+            RouteNetlinkMessage::GetRoute(asked)
+        },
+        |message| match message {
+            RouteNetlinkMessage::NewRoute(route) => atomos_netlink::route::route(&route),
+            _ => None,
+        },
     )
 }
 
@@ -441,7 +458,7 @@ fn dumped<Q: NetlinkSerializable, A: NetlinkDeserializable, T>(
 /// # Errors
 ///
 /// A datagram longer than what it was read into.
-pub(super) fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::Error> {
+pub(crate) fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::Error> {
     if whole > copied {
         return Err(std::io::Error::other(format!(
             "a netlink datagram of {whole} bytes, longer than the {copied} it was read into"
@@ -451,7 +468,7 @@ pub(super) fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::
 }
 
 /// A netlink socket of `protocol`'s family, bound.
-pub(super) fn netlink(protocol: Protocol) -> Result<OwnedFd, std::io::Error> {
+pub(crate) fn netlink(protocol: Protocol) -> Result<OwnedFd, std::io::Error> {
     let socket = atomos_syscall::net::netlink::socket(protocol, Waiting::Blocks)?;
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     Ok(socket)

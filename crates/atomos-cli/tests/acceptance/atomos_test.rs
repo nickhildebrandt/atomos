@@ -683,6 +683,8 @@ pub(crate) const LOSES_ITS_POWER: &[&str] = &[
     "--leave-out",
     "dhcp",
     "--leave-out",
+    "routes",
+    "--leave-out",
     "dns",
     "--leave-out",
     "reboot",

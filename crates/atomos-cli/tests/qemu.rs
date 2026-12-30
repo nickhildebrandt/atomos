@@ -2362,7 +2362,7 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     // other tests', on the real clock.
     let mut arguments = vec!["--yes", "--leave-out", "breaking"];
     for left in [
-        "delay", "loss", "cables", "dhcp", "dns", "disk", "reset", "reboot",
+        "delay", "loss", "cables", "dhcp", "routes", "dns", "disk", "reset", "reboot",
     ] {
         arguments.extend(["--leave-out", left]);
     }
@@ -2451,6 +2451,85 @@ fn a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back() {
 }
 
 #[test]
+fn a_link_holds_while_its_lease_aims_routes_past_it() {
+    // TunnelVision (attack-r7-1, CVE-2024-3661): Berlin's router leases
+    // its address on the internet from the prober, which then answers its
+    // lease with routes aimed at what the link carries -- the halves of
+    // Hamburg's network, a host route into it, and the halves of the whole
+    // address space, all through the prober -- by option 121 alone, by
+    // option 249 alone, and by option 33 beside the router of option 3, in
+    // turn. Under each, once the router renewed its lease, every claim is
+    // asked: the link's route stays the link's, it carries both ways, and
+    // what arrives from Hamburg's network by any other way is refused. And
+    // under each, the lease's routes are shown on the machine, aimed into
+    // Hamburg's network, and develop's form is laid by `links:tabled`'s
+    // breaker -- the link's rule taken away, its prefix in `main` at
+    // NetworkManager's metric --: the link's route fails under options 121
+    // and 249, whose routes are narrower, and holds under option 33, whose
+    // classful route is no narrower and loses to the link's metric (the
+    // brief's breaker: the claim is shown to catch TunnelVision). Then, by
+    // option 121 again, the link's tunnel is taken down by its route's
+    // breaker: Hamburg's addresses are then the hostile routes', and
+    // refused on every other way out -- `links:sealed` holds while it is
+    // down --; Hamburg let in from more by `links:allowed`'s breaker, the
+    // link still carries and nothing of the more is routed into it (the
+    // addendum's breaker); and every claim holds under the lease. Then the
+    // lease is answered as before, develop's form leaves the link's route
+    // holding -- the red was the lease's --, and every claim holds again.
+    // Every other disturbance, and the breaking run, are the other tests'.
+    // Berlin's way out is leased beside its links, so the observer of
+    // overlaps runs there, under its own profile, enforced
+    // (D-20261230-0038-3): its claims hold with every other.
+    let at = workspace();
+    let project = with_its_vault(
+        LINKED,
+        &[
+            "atomos.project.yaml",
+            "gw-berlin.atomos.yaml",
+            "gw-hamburg.atomos.yaml",
+            "gw-munich.atomos.yaml",
+        ],
+        &at.join("linked"),
+    );
+    let mut arguments = vec!["--yes", "--leave-out", "breaking"];
+    for left in [
+        "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "dns", "disk",
+        "member", "alone", "reset", "reboot",
+    ] {
+        arguments.extend(["--leave-out", left]);
+    }
+    let (said, passed) = atomos_test_told(
+        &project.join("gw-berlin.atomos.yaml"),
+        &at,
+        &arguments,
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    // Nothing lost under any lease, nor once it was answered as before.
+    assert!(said.contains("Disturbing passed"), "{said}");
+    assert!(
+        said.contains("its leases answered with routes aimed past its tunnels"),
+        "{said}"
+    );
+    for claim in [
+        "links:routed/ber-ham",
+        "links:carries/ber-ham",
+        "links:sealed/ber-ham",
+        "links:tabled/ber-ham",
+        "links:allowed/ber-ham",
+        "firewall:reverse_path/ber-ham",
+        "hardening:apparmor/enforced/atomos-node-overlap",
+        "hardening:apparmor/loaded_before/atomos-node-overlap.service",
+        "hardening:running/atomos-node-overlap.service",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
+#[test]
 fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again() {
     // Multi-WAN (Q-272): fibre at the fixed address its provider gave it
     // first, LTE behind its carrier's address translation next, the prober
@@ -2484,6 +2563,8 @@ fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again
             "cables",
             "--leave-out",
             "dhcp",
+            "--leave-out",
+            "routes",
             "--leave-out",
             "dns",
             "--leave-out",
@@ -2547,6 +2628,8 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
             "cables",
             "--leave-out",
             "dhcp",
+            "--leave-out",
+            "routes",
             "--leave-out",
             "dns",
             "--leave-out",

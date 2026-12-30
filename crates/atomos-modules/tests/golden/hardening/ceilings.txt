@@ -305,6 +305,10 @@ atomos-node-isolation.service 1.2
     PrivateNetwork
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
+atomos-node-overlap.service 1.2
+    PrivateNetwork
+    RestrictAddressFamilies_AF_UNIX
+    RestrictAddressFamilies_AF_NETLINK
 atomos-pool-create-backups.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
@@ -388,6 +392,10 @@ atomos-profile@atomos-device-vault-kept.service 1.3
     CapabilityBoundingSet_CAP_MAC
     AmbientCapabilities
 atomos-profile@atomos-device-vault-record.service 1.3
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_MAC
+    AmbientCapabilities
+atomos-profile@atomos-node-overlap.service 1.3
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_MAC
     AmbientCapabilities

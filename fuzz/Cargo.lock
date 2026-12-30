@@ -2123,6 +2123,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-init",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-layer-memory",
  "atomos-metrics",
