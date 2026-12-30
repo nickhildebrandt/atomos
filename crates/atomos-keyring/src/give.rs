@@ -81,7 +81,7 @@ pub fn serve(listener: &UnixListener, giver: &Giver, journal: &mut dyn Journal) 
     let journal = RefCell::new(journal);
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
+        reason = "exhaustion backoff: a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     crate::serving::serve(

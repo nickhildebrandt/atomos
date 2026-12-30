@@ -688,7 +688,7 @@ fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
     // greeter the one it has.
     #[expect(
         clippy::disallowed_methods,
-        reason = "idle for several times the silence bound: the idle connection kept is the test's subject"
+        reason = "test subject: idle for several times the silence bound: the idle connection kept is the test's subject"
     )]
     std::thread::sleep(Duration::from_millis(600));
     assert!(greeter.call("ListPeople", &json!({})).is_ok());
