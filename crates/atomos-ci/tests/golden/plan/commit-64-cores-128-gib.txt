@@ -40,13 +40,13 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 left out, not in the commit tier:
   contract         run in: feature, release
   clippy           run in: feature, release
-  docbuild         run in: feature, release
-  replay           run in: feature, release
+  docbuild         run in: feature, after-landing, release
+  replay           run in: feature, after-landing, release
   models           run in: release
-  affected         run in: feature
+  affected         run in: feature, after-landing
   mechanism        run in: release
-  coverage         run in: feature, release
-  flakes           run in: feature, release
+  coverage         run in: feature, after-landing, release
+  flakes           run in: feature, after-landing, release
   fuzz             in no tier: the router's VM runs it, by its name
   effect           run in: release
   package          run in: release

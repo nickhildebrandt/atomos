@@ -127,6 +127,7 @@
 pub mod admission;
 pub mod adopted;
 pub mod affected;
+pub mod after_landing;
 pub mod allotment;
 pub mod base;
 pub mod bench;
@@ -159,6 +160,7 @@ pub mod generate;
 pub mod hardware;
 pub mod history;
 pub mod inputs;
+pub mod job_places;
 pub mod json;
 pub mod judge;
 pub mod judging;

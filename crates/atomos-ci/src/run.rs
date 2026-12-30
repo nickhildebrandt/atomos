@@ -55,6 +55,7 @@ use atomos_output::{Ended, Output};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
+use crate::job_places::{Places, placed, places};
 use crate::kept_cases;
 use crate::model::Stage;
 use crate::plan::{FLAKES, Job, Plan, TESTS, Tests, Work};
@@ -532,7 +533,7 @@ struct Slot {
     judging: Option<Program>,
     verdict: PathBuf,
     /// A test job's places of its own while it runs ([`places`]).
-    places: Option<tempfile::TempDir>,
+    places: Option<Places>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -683,7 +684,10 @@ fn kept_named(
     setting: &Setting<'_>,
     before: &kept_cases::Found,
 ) -> Result<Vec<String>, std::io::Error> {
-    let after = kept_cases::found(setting.root);
+    let after = kept_cases::joined(
+        kept_cases::found(setting.root),
+        kept_cases::found(&setting.directory.join(kept_cases::KEPT)),
+    );
     let mut unread = before.unread.clone();
     unread.extend(after.unread.iter().cloned());
     unread.sort();
@@ -908,87 +912,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
         _ => program,
     };
     match &slot.places {
-        Some(places) => placed(program, places.path(), |name| std::env::var_os(name)),
+        Some(places) => placed(program, places.path(), |name| std::env::var_os(name))
+            .env(crate::inputs::SHALLOW, places.shallow.path()),
         None => program,
     }
-}
-
-/// The places of its own a job of `need` runs its tests in, where it runs
-/// tests: a directory below the run's temporary directory, holding its
-/// temporary directory and its home ([`placed`]), so that two test jobs
-/// side by side -- which run the same tests at once, the affected tests
-/// and coverage -- never meet in a path a test chose: a socket, a lock, a
-/// file of the user's configuration (stage2order, 2026-12-25). Removed as
-/// the job ends; none for a job that runs no tests.
-///
-/// Named as short as they can be -- the job's temporary directory ten
-/// bytes below the run's, `/cXXXXXX/t`: a test's socket is made below the job's
-/// temporary directory, and a socket's address holds 107 bytes of its
-/// path, so every byte the driver adds is one a test's socket loses on a
-/// host whose temporary directory is deep (archreview-r128 R128-2: the
-/// release host's `/srv/work/release/tmp` and `ci-XXXXXX/tmp` below it
-/// left a test's nested directory no room for a socket's name of 32 bytes).
-///
-/// # Errors
-///
-/// What the file system answered where a place could not be made.
-fn places(need: &crate::plan::Need) -> Result<Option<tempfile::TempDir>, std::io::Error> {
-    if need.tests == Tests::None {
-        return Ok(None);
-    }
-    let made = tempfile::Builder::new().prefix(PREFIX).tempdir()?;
-    for place in [TEMPORARY, HOME] {
-        std::fs::create_dir(made.path().join(place))?;
-    }
-    Ok(Some(made))
-}
-
-/// The start of the name of a job's places, six random characters after
-/// it, as `tempfile` draws them.
-const PREFIX: &str = "c";
-
-/// A job's temporary directory, below its places.
-const TEMPORARY: &str = "t";
-
-/// A job's home, below its places.
-const HOME: &str = "h";
-
-/// `program` told the places below `places` for its own: `TMPDIR`, `HOME`
-/// and the XDG base directories in that home; the toolchain where the run
-/// keeps it -- `CARGO_HOME` and `RUSTUP_HOME` as `variable` says them, or
-/// in the run's home, where cargo and rustup would look without them --
-/// so that a home of its own moves no toolchain and no crate registry.
-fn placed(
-    program: Program,
-    places: &Path,
-    variable: impl Fn(&str) -> Option<std::ffi::OsString>,
-) -> Program {
-    let home = places.join(HOME);
-    let run_s = variable("HOME").map(PathBuf::from);
-    let program = [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")]
-        .into_iter()
-        .fold(program, |program, (name, below)| {
-            match variable(name)
-                .map(PathBuf::from)
-                .or_else(|| run_s.as_ref().map(|home| home.join(below)))
-            {
-                Some(kept) => program.env(name, kept),
-                None => program,
-            }
-        });
-    [
-        ("XDG_CONFIG_HOME", ".config"),
-        ("XDG_CACHE_HOME", ".cache"),
-        ("XDG_DATA_HOME", ".local/share"),
-        ("XDG_STATE_HOME", ".local/state"),
-    ]
-    .into_iter()
-    .fold(
-        program
-            .env("TMPDIR", places.join(TEMPORARY))
-            .env("HOME", &home),
-        |program, (name, below)| program.env(name, home.join(below)),
-    )
 }
 
 /// How the job of `slot`, doing `work`, ended, where it has since the
@@ -1524,11 +1451,12 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
-        event, outcome_of, placed, places, program, pruned, relay, start,
+        Done, Name, Outcome, Overrun, Places, SAID, Setting, Slot, Supervised, closed, divided,
+        ended, event, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
+    use crate::job_places::SHARED_MEMORY;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
     use crate::plan::{GIB, Job, Need, TESTS, Work, need_of};
@@ -1638,11 +1566,52 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-773. Technique: partition of the jobs by whether
-    /// they run tests. Oracle: specification -- a test job is told a
-    /// temporary directory and a home of its own, which are there while it
-    /// runs, apart from another test job's and the run's, and gone once its
-    /// places are let go of; a job that runs no tests keeps the run's.
+    /// The places of a test job of `stage` that said `said`, let go of:
+    /// its temporary directory, its home and its shallow directory, as it
+    /// said them, the temporary one named short and the shallow one in
+    /// [`SHARED_MEMORY`], its owner's to list and any user's to pass; the
+    /// paths of the shallow directory and of the places, for the caller to
+    /// find gone.
+    fn held_in_its_places(said: &str, places: Places, stage: Stage) -> [PathBuf; 2] {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let below = places.path().display().to_string();
+        let shallow = places.shallow.path().to_owned();
+        assert_eq!(
+            said,
+            format!("{below}/t|{below}/h|there|{}\n", shallow.display()),
+            "{stage}"
+        );
+        assert_eq!(shallow.parent(), Some(Path::new(SHARED_MEMORY)));
+        let mode = std::fs::metadata(&shallow)
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o7777, 0o711, "{mode:o}");
+        // Named short: the job's temporary directory ten bytes below the
+        // run's (`/cXXXXXX/t`), of a socket address's 107.
+        let run_s = places
+            .path()
+            .parent()
+            .expect("the run's temporary directory");
+        assert_eq!(
+            format!("{below}/t").len(),
+            run_s.as_os_str().len() + 10,
+            "{stage}"
+        );
+        let own = places.path().to_owned();
+        drop(places);
+        [shallow, own]
+    }
+
+    /// Verifies: REQ-CI-773; archreview-r104 R104-4, CONTRIBUTING §5d rule
+    /// 31. Technique: partition of the jobs by whether they run tests.
+    /// Oracle: specification -- a test job is told a temporary directory
+    /// and a home of its own, and a directory of its own in `/dev/shm` for
+    /// its tests' sockets, its owner's to list and any user's to pass,
+    /// which are there while it runs, apart from another test job's and
+    /// the run's, and gone once its places are let go of; a job that runs
+    /// no tests keeps the run's.
     #[test]
     fn each_test_job_runs_in_places_of_its_own() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1651,7 +1620,8 @@ mod tests {
         std::fs::write(
             root.join("ci/legacy.sh"),
             "if [ -d \"$TMPDIR\" ] && [ -d \"$HOME\" ]; then there=there; else there=not; fi\n\
-             printf '%s|%s|%s\\n' \"$TMPDIR\" \"$HOME\" \"$there\"\n",
+             printf '%s|%s|%s|%s\\n' \"$TMPDIR\" \"$HOME\" \"$there\" \
+             \"${ATOMOS_TEST_SHALLOW-none}\"\n",
         )
         .expect("written");
         let jobserver = jobserver::Client::new(4).expect("a jobserver");
@@ -1720,28 +1690,22 @@ mod tests {
             let logged = std::fs::read_to_string(&slot.log).expect("its log");
             let said = (logged.strip_prefix(&format!("\n== {}\n", stage.word()))).expect("headed");
             if let Some(places) = slot.places.take() {
-                let below = places.path().display().to_string();
-                assert_eq!(said, format!("{below}/t|{below}/h|there\n"), "{stage}");
-                // Named short: the job's temporary directory ten bytes
-                // below the run's (`/cXXXXXX/t`), of a socket address's 107.
-                let run_s = places
-                    .path()
-                    .parent()
-                    .expect("the run's temporary directory");
-                assert_eq!(
-                    format!("{below}/t").len(),
-                    run_s.as_os_str().len() + 10,
-                    "{stage}"
-                );
-                seen.push(places.path().to_owned());
-                drop(places);
+                seen.extend(held_in_its_places(said, places, stage));
             } else {
                 assert_eq!(stage, Stage::Docbuild);
-                assert_eq!(said, "the run's|the run's|not\n");
+                // The run's own, where a driver above this test named one.
+                let run_s = std::env::var(crate::inputs::SHALLOW);
+                assert_eq!(
+                    said,
+                    format!(
+                        "the run's|the run's|not|{}\n",
+                        run_s.as_deref().unwrap_or("none")
+                    )
+                );
             }
         }
-        assert_eq!(seen.len(), 2);
-        assert_ne!(seen[0], seen[1], "each test job's own");
+        assert_eq!(seen.len(), 4);
+        assert_ne!(seen[0], seen[2], "each test job's own");
         assert!(
             seen.iter().all(|places| !places.exists()),
             "gone with the job"

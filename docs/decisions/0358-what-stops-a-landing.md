@@ -106,6 +106,19 @@ to REQ-CI-781
 > level and 7 by the level for their work; the secrets stage's 5,188 runs
 > 343 and 98 times.
 
+> **Amended 2026-12-29** (block posttier, roadmap M0.602; the
+> coordinator's ruling of 2026-12-29 on its review): **the daily run is
+> the after-landing tier.** Point 2's scheduled job `coverage` and every
+> "daily run" below are the driver's tier `after-landing`, run on each
+> move of `develop` rather than every 24 hours: the whole tree's
+> coverage over the newest `develop` in a fresh tree, its gaps lowered
+> from that run's measure into the run's directory
+> (`ATOMOS_COVERAGE_GAPS=lower`) and a loss failed with its file named,
+> said in the attention file with the lanes that touched it and the
+> run's log, within a wall of 90 minutes; a run past its wall is cut,
+> said, and never the start of the next range
+> ([`docs/ci.md`](../ci.md#scheduled-jobs), "Scheduled jobs").
+
 ## Context
 
 Blocks waited for landing longer than they took to build

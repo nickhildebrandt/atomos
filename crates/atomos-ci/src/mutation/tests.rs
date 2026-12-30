@@ -40,6 +40,9 @@ fn each_tier_mutates_what_the_decision_gives_it() {
     assert_eq!(Scope::of(Tier::Commit, base), Ok(change.clone()));
     assert_eq!(Scope::of(Tier::Feature, base), Ok(change.clone()));
     assert_eq!(Scope::of(Tier::Release, base), Ok(Scope::Core));
+    // The tier after a landing runs no mutation, and judges the whole
+    // tree as the release tier does.
+    assert_eq!(Scope::of(Tier::AfterLanding, base), Ok(Scope::Core));
     // The whole core asks no base; a change's base that cannot be told
     // is the stage's failure.
     assert_eq!(
