@@ -839,6 +839,18 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .arg(crate::task::JOB)
             .arg(job.id())
             .env(crate::inputs::SKIPS, &slot.skips),
+        // In a delegated scope of its own as well, named for the fuzz
+        // stage's runs (crate::fuzzing::unit), whose control groups the job
+        // lays there.
+        Work::Fuzz => Program::new(crate::plan::FLAKES_SCOPE[0])
+            .args(&crate::plan::FLAKES_SCOPE[1..])
+            .arg(crate::fuzzing::unit(std::process::id()))
+            .arg("--")
+            .arg(setting.driver)
+            .arg(crate::task::JOB)
+            .arg(job.id())
+            .env(crate::inputs::SKIPS, &slot.skips)
+            .env(crate::inputs::WORK, &slot.work),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
@@ -2402,6 +2414,24 @@ mod tests {
             program(&job, &slot, &setting, 1).said(),
             "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- \
              /bin/atomos-xtask job flakes/rounds"
+        );
+        // The fuzz stage's job too, in a scope named for its runs, which
+        // its control groups are laid in.
+        let fuzz = Job {
+            stage: Stage::Fuzz,
+            name: "campaign",
+            work: Work::Fuzz,
+            need: crate::plan::OWN,
+            why: String::new(),
+            handed: &[],
+        };
+        assert_eq!(
+            program(&fuzz, &slot, &setting, 1).said(),
+            format!(
+                "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes \
+                 --unit=atomos-fuzz-{}.scope -- /bin/atomos-xtask job fuzz/campaign",
+                std::process::id()
+            )
         );
     }
 

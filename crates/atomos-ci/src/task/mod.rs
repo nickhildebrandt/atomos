@@ -403,7 +403,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 keep <history> <tier> <tree> <seconds> <result> <name>\n\
     \x20                    a run the shell script timed, kept in the history as a row\n\
     \x20 control-groups lay <shell> <processors>, exec <scope> <test> -- <program> [<argument>...]\n\
-    \x20                    the control groups of a run of acceptance tests: its guests\n\
+    \x20                    the control groups of a run of acceptance tests or fuzz targets: its guests\n\
     \x20                    weighed above its builds, a test born in its own\n\
     \x20 acceptance <memory> <tier> <jobs> <room> <scope|-> <directory> <binary> <results>\n\
     \x20   [--ignored]      the tests on standard input run, admitted by what their machines\n\
@@ -1107,6 +1107,20 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     }
     Ok(true)
 }
+
+/// The work the run asks of its stages ([`deadline::Work::asked`]), the
+/// fuzz stage's campaign as long as its runs take it: the campaign times
+/// the host's processors over the cores the stage is granted, the
+/// machine's (`crate::fuzzing::stretched`).
+fn work_asked(plan: &Plan) -> deadline::Work {
+    let mut work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let available = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let host = crate::fuzzing::shared(&crate::machine::Told::from_environment(), available)
+        .unwrap_or(plan.machine.cores);
+    work.campaign = crate::fuzzing::stretched(work.campaign, (host, plan.machine.cores));
+    work
+}
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
 /// hook's where `hook`: its status. A whole commit tier over stage 1's
 /// bound on a loaded machine counts only once the driver ran it again on
@@ -1195,7 +1209,7 @@ fn once(
     // Each job's deadline, drawn as it starts from its stage's runs here in
     // the run's tier (decision 0144, point 4, and decision 0200).
     let (stages, anew) = stages_kept(&history)?;
-    let work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let work = work_asked(plan);
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
     let directory = run_directory(root, output)?;
