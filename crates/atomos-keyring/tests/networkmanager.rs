@@ -1129,6 +1129,13 @@ fn network_manager_there_first_is_registered_with_at_once() {
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
+/// Verifies: REQ-VAULT-291. Technique: fault-injection -- a stranger on
+/// the bus flooding the keyring's connection with more than it keeps
+/// while NetworkManager holds back its answer to the registration, and
+/// small signals after. Oracle: specification (decision 0150 as amended
+/// 2026-12-21): the connection lets messages go and says so at the warning
+/// level, the keyring asks again who holds NetworkManager's name, and
+/// NetworkManager is answered after.
 #[test]
 fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again() {
     let bus = flooded_network_manager_s_bus("flood");
@@ -1219,6 +1226,11 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     assert_eq!(let_go[0].priority, Priority::Warning);
 }
 
+/// Verifies: REQ-VAULT-131. Technique: fault-injection, state-transition
+/// -- NetworkManager gone from the bus after the registration, and another
+/// in its place, as a restart leaves it. Oracle: specification (decision
+/// 0150 as amended 2026-12-21): the keyring registers with the new one and
+/// answers it, and the one that went is no longer answered.
 #[test]
 fn network_manager_coming_back_is_registered_with_again() {
     let bus = network_manager_s_bus("restarted");
@@ -1242,6 +1254,11 @@ fn network_manager_coming_back_is_registered_with_again() {
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
+/// Verifies: REQ-VAULT-131. Technique: fault-injection -- NetworkManager's
+/// agent manager refusing the registration with an error, then going, and
+/// another in its place. Oracle: specification (decision 0150 as amended
+/// 2026-12-21): the refusal is no taking, said once at the error level,
+/// and the next NetworkManager is registered with.
 #[test]
 fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let bus = network_manager_s_bus("refused");

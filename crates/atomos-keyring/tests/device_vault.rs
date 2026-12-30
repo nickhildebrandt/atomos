@@ -2696,7 +2696,7 @@ fn kept_in_memory(key: DeviceVaultKey, vault: &Vault) {
     assert!(memory.holds("ssh_host_ed25519_key"));
 }
 
-/// Verifies: REQ-VAULT-343, D-20261225-0413-3. Technique: fault injection,
+/// Verifies: REQ-VAULT-343, D-20261225-0413-3. Technique: fault-injection,
 /// a file that comes between the keyring's look and its making, and one
 /// there that does not open. Oracle: the coordinator's ruling of
 /// 2026-12-29 (the keyring keeps its own wall: a `make` where a vault file

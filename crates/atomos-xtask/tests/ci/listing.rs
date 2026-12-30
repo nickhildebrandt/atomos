@@ -87,14 +87,15 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
         "{said:?}"
     );
 
-    // The measurements stage's: the ignored of the module `real_world`,
-    // and a module that holds none refused rather than a run of none.
-    let said = tests_to_run(&program, &["--ignored", "--module", "real_world"]);
+    // The measurements stage's, asked as the stage asks: the ignored of
+    // the module `real_world` of a target the driver's list names none of;
+    // of the target whose tests it names, refused while the program lists
+    // them not -- a test renamed or moved fails the stage, never leaves it.
+    let said = tests_to_run(&program, &["--measured", "atomos-cli", "elsewhere"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(said.output, "real_world::asks_the_real_quad9\n", "{said:?}");
-    let said = tests_to_run(&program, &["--ignored", "--module", "renamed"]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert_eq!(said.output, "", "{said:?}");
+    let said = tests_to_run(&program, &["--measured", "atomos-cli", "qemu"]);
+    assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
 
     // Whichever listing fails, or whatever the driver cannot read, the
     // function fails, and its caller runs nothing.
@@ -104,7 +105,7 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
         for asked in [
             &[][..],
             &["--ignored"],
-            &["--ignored", "--module", "real_world"],
+            &["--measured", "atomos-cli", "elsewhere"],
         ] {
             let said = tests_to_run(&program, asked);
             assert_eq!(said.code, Some(1), "{fault} {asked:?}: {said:?}");
@@ -122,17 +123,15 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
         &["gating"][..],
         &["gating", "--ignored"],
         &["gating", "-x", "y", "z"],
-        &["gating", "--ignored", "--module"],
-        &["gating", "--ignored", "--module", "real_world"],
-        &["gating", "--module", "real_world", "ignored"],
-        &["gating", "--ignored", "--module", "--x", "ignored"],
-        &["gating", "--ignored", "--module", "real_world", "--x"],
+        &["gating", "--ignored", "--module", "real_world", "ignored"],
+        &["gating", "--measured", "atomos-cli", "qemu"],
+        &["gating", "--measured", "atomos-cli", "--x", "ignored"],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
             said.errors
-                .contains("gating [--ignored [--module <module>]] <ignored>"),
+                .contains("gating [--ignored] <ignored>, or gating --measured"),
             "{said:?}"
         );
     }
@@ -175,28 +174,25 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
         (Some(0), "b\n"),
         "{said:?}"
     );
-    // The ignored of a module alone; a module that holds none refused,
-    // naming it.
-    std::fs::write(&ignored, "m::b: test\nc: test\n").expect("written");
+    // The measurements stage's: the ignored of the module `real_world`,
+    // and the tests the list names of the target; one of those the program
+    // does not list as ignored refused, naming it.
+    std::fs::write(&ignored, "real_world::b: test\nc: test\n").expect("written");
     let said = gated(
-        &["gating", "--ignored", "--module", "m", &path],
-        b"a: test\nm::b: test\nc: test\n",
+        &["gating", "--measured", "atomos-cli", "elsewhere", &path],
+        b"a: test\nreal_world::b: test\nc: test\n",
     );
     assert_eq!(
         (said.code, said.output.as_str()),
-        (Some(0), "m::b\n"),
+        (Some(0), "real_world::b\n"),
         "{said:?}"
     );
     let said = gated(
-        &["gating", "--ignored", "--module", "gone", &path],
-        b"a: test\nm::b: test\nc: test\n",
+        &["gating", "--measured", "atomos-cli", "qemu", &path],
+        b"a: test\nreal_world::b: test\nc: test\n",
     );
     assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
-    assert!(
-        said.errors
-            .contains("no test of the module gone is among those asked for"),
-        "{said:?}"
-    );
+    assert!(said.errors.contains("pools::"), "{said:?}");
     std::fs::write(&ignored, "b: test\n").expect("written");
     // A program whose every test is ignored has none a stage runs by name.
     let said = gated(&["gating", &path], b"b: test\n");

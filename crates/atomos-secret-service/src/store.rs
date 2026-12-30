@@ -515,7 +515,12 @@ impl Store {
     /// open under `key` or does not read.
     pub fn open(directory: &Path, key: &Key, now: u64) -> Result<Self, Error> {
         let path = directory.join(FILE);
-        let file = match std::fs::read(&path) {
+        // Opened as a vault's file is, held to being a regular file: a named
+        // pipe in its place is refused, never waited on by the session.
+        let file = match atomos_syscall_process::file::regular(&path).and_then(|mut file| {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut file, &mut bytes).map(|_| bytes)
+        }) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Self::first(now));
@@ -1136,6 +1141,92 @@ mod tests {
             .expect_err("unwritten")
             .to_string();
         assert!(said.ends_with("/secrets could not be written"), "{said}");
+    }
+
+    /// Verifies: REQ-VAULT-249. Technique: fault-injection -- the store's
+    /// directory one the provider cannot write in, a crash before each step
+    /// of its one writer, a named pipe and a link in its file's place, a byte
+    /// of it changed. Oracle: invariant (REQ-FILE-1: old or new, never
+    /// neither; Q-315): a keep refused or cut leaves the store before or the
+    /// one kept, whole, and beside it at most the new one under a name of
+    /// the writer's own; what is no file is refused at once, by its kind; a
+    /// changed byte opens nothing; no secret is in any file in the clear.
+    #[test]
+    fn a_store_the_world_fails_is_the_one_before_or_the_one_kept_whole() {
+        use atomos_syscall_process::replacement::{STAGING_PREFIX, Step, injected};
+        use atomos_testkit::faults::{Placed, Tree, changed, cores_refused, holding, placed};
+        use atomos_testkit::read_only::ReadOnly;
+
+        assert_eq!(cores_refused().current, Some(0));
+        let (old, new) = (Store::first(1), full());
+        let either = |at: &std::path::Path, step: &str| {
+            let opened = Store::open(at, &key(1), 0).expect(step);
+            assert!(same(&opened, &old) || same(&opened, &new), "{step}");
+            assert_eq!(
+                holding(at, b"a password"),
+                Vec::<std::path::PathBuf>::new(),
+                "{step}"
+            );
+            for name in Tree::of(at).names() {
+                let name = name.to_string_lossy();
+                assert!(
+                    name == FILE || name.starts_with(STAGING_PREFIX),
+                    "{step}: {name}"
+                );
+            }
+        };
+        let dir = tempfile::tempdir().expect("a directory");
+        let at = dir.path();
+        keep(&old.bytes(), at, &key(1)).expect("kept");
+        let before = Tree::of(at);
+        let unwritable = ReadOnly::of([at.to_owned()]).expect("unwritable");
+        let said = keep(&new.bytes(), at, &key(1)).expect_err("refused");
+        drop(unwritable);
+        assert_eq!(
+            atomos_error::said(&said),
+            format!(
+                "{} could not be written: Permission denied (os error 13)",
+                at.join(FILE).display()
+            )
+        );
+        assert_eq!(Tree::of(at), before);
+        either(at, "unwritable");
+        for step in Step::ALL {
+            let crash = injected::crash_before(step);
+            let cut = keep(&new.bytes(), at, &key(1));
+            drop(crash);
+            assert_eq!(
+                cut.as_ref().map_err(|why| atomos_error::said(why)),
+                Err(format!(
+                    "{} could not be written: a crash injected before the step {step:?}",
+                    at.join(FILE).display()
+                )),
+                "{step:?}"
+            );
+            either(at, &format!("{step:?}"));
+            keep(&old.bytes(), at, &key(1)).expect("kept again");
+        }
+        let whole = std::fs::read(at.join(FILE)).expect("read");
+        changed(&at.join(FILE), whole.len() / 2);
+        assert!(matches!(
+            Store::open(at, &key(1), 0),
+            Err(Error::Shut { .. })
+        ));
+        for (kind, why) in [
+            (Placed::NamedPipe, "it is a named pipe, not a regular file"),
+            (Placed::Link, "it is a symbolic link, not a regular file"),
+        ] {
+            let elsewhere = tempfile::tempdir().expect("a directory");
+            placed(kind, &elsewhere.path().join(FILE));
+            let refused = Store::open(elsewhere.path(), &key(1), 0).expect_err("refused");
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "{} could not be read: {why}",
+                    elsewhere.path().join(FILE).display()
+                )
+            );
+        }
     }
 
     /// What the child of [`a_store_at_its_bounds_is_served_within_the_memory_lock_limit`]

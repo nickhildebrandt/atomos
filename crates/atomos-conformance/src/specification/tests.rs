@@ -283,16 +283,17 @@ fn a_table_is_read_with_each_cell_s_column() {
 /// Verifies: REQ-CI-69. Technique: partition. Oracle: specification.
 ///
 /// The requirements the traceability check reads are every row of rule
-/// 1's table on a page, with its level and whether it is in force -- in
-/// force, not met yet, or in force until a row supersedes it --; the
-/// README and the inventory hold none.
+/// 1's table on a page, with its level, whether it is in force -- in
+/// force, not met yet, or in force until a row supersedes it -- and the
+/// techniques of its verification's `test:` clauses; the README and the
+/// inventory hold none.
 #[test]
 fn the_requirements_are_the_rows_of_the_pages() {
     let header = "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n";
     let mut tree = Tree::new();
     tree.insert(
         "docs/specification/vault.md",
-        format!("{header}| REQ-VAULT-1 | x | y | in force | security | critical | test: partition |\n| REQ-VAULT-2 | x | y | superseded by Q-1 | security | minor |\n| REQ-VAULT-3 | x | y | in force; not met until M8.30 | security | major |\n| REQ-VAULT-4 | x | y | in force until M24.29; then superseded by Q-2 | security | minor |\n| not an id | x |\n"),
+        format!("{header}| REQ-VAULT-1 | x | y | in force | security | critical | test: partition, fault-injection; inspection: the review, its test: none; test: property |\n| REQ-VAULT-2 | x | y | superseded by Q-1 | security | minor |\n| REQ-VAULT-3 | x | y | in force; not met until M8.30 | security | major |\n| REQ-VAULT-4 | x | y | in force until M24.29; then superseded by Q-2 | security | minor |\n| not an id | x |\n"),
     );
     tree.insert(
         "docs/specification/README.md",
@@ -330,6 +331,19 @@ fn the_requirements_are_the_rows_of_the_pages() {
     assert_eq!(read[0].path, "docs/specification/vault.md");
     let carried: Vec<Option<&str>> = read.iter().map(|found| found.carrier.as_deref()).collect();
     assert_eq!(carried, [None, None, Some("M8.30"), None]);
+    let designed: Vec<Vec<&str>> = read
+        .iter()
+        .map(|found| found.techniques.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(
+        designed,
+        [
+            vec!["partition", "fault-injection", "property"],
+            vec![],
+            vec![],
+            vec![]
+        ]
+    );
 }
 
 /// Verifies: REQ-CI-680. Technique: partition. Oracle: specification.
