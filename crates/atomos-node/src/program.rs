@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-node ship-journal`: the machine's journal shipped to the
-//! project's receiver, for as long as the machine runs (roadmap M7.5).
+//! project's receiver, for as long as the machine runs (roadmap M7.5) --
+//! and `atomos-node ship-security`, the same program in a unit of its own:
+//! the security events alone to the project's security receiver (roadmap
+//! M7.55; [`Selection`]).
 //!
 //! It starts from what its unit gives it:
 //!
-//! - its settings, [`settings::FILE`]: the receiver and the journal's
+//! - its settings, [`Selection::settings`]: the receiver and the journal's
 //!   directory;
 //! - its certificate, the chain and the key the internal CA issued the
 //!   machine, as the credential [`settings::CREDENTIAL`] the keyring gives
 //!   it from the vault (decision 0033) -- shown to the receiver, which
 //!   takes nothing from a client without one;
-//! - its state directory, which keeps the cursor ([`CURSOR`]).
+//! - its state directory, which keeps the cursor ([`Selection::cursor`]).
 //!
 //! Each round looks at the journal's directory again, reads up to
 //! [`MOST`] entries after the cursor ([`Journal::after`]), leaves out what
-//! the selection keeps on the machine ([`selection::shipped`]), sends the
+//! the selection keeps from its receiver ([`Selection::admits`]), sends the
 //! rest as one request of OpenTelemetry's logs, and keeps the cursor once
 //! the receiver took them ([`shipping`]). A round that found nothing waits
 //! until journald writes again ([`Watch`]), and then [`LINGER`], so that a
@@ -50,7 +53,7 @@ use crate::journal::cursor::Cursor;
 use crate::journal::file::ENTRY_LARGEST;
 use crate::journal::{Bound, Journal};
 use crate::records::{self, Machine};
-use crate::selection;
+use crate::selection::Selection;
 use crate::settings::{self, RENEWED_WITHIN, Settings};
 use crate::shipping::{self, Backoff, Outcome};
 use crate::watching::Watch;
@@ -132,12 +135,13 @@ pub const LOOK: Duration = Duration::from_mins(10);
 /// once ([`crate::sampling`]).
 pub(crate) const BEAT: Duration = Duration::from_secs(60);
 
-/// The cursor's file in the state directory.
+/// The journal shipper's cursor's file in the state directory
+/// ([`Selection::cursor`]).
 pub const CURSOR: &str = "cursor";
 
 /// What the name of the cursor a round is keeping begins with until it
-/// takes [`CURSOR`]: the shipper's own, which the next start takes away
-/// where a stop left it.
+/// takes [`CURSOR`]: the journal shipper's own, which its next start takes
+/// away where a stop left it ([`Selection::staging`]).
 pub const CURSOR_STAGING: &str = ".cursor-";
 
 /// The file the machine's ID is in.
@@ -204,6 +208,8 @@ pub enum Error {
 /// Where the program finds what its unit gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
+    /// What it ships.
+    pub selection: Selection,
     /// Its settings.
     pub settings: PathBuf,
     /// The directory systemd put its credentials in
@@ -216,11 +222,12 @@ pub struct Context {
 }
 
 impl Context {
-    /// As the unit runs it.
+    /// As the unit of `selection` runs it.
     #[must_use]
-    pub fn of_the_process() -> Self {
+    pub fn of_the_process(selection: Selection) -> Self {
         Self {
-            settings: PathBuf::from(settings::FILE),
+            selection,
+            settings: PathBuf::from(selection.settings()),
             credentials: atomos_secret::credential::directory(),
             // systemd names one directory per `StateDirectory=` line, colon
             // apart; the unit names one.
@@ -277,8 +284,11 @@ pub struct Shipper<R> {
     pub journal: Journal,
     /// What is shipped of each file.
     pub cursor: Cursor,
-    /// The state directory the cursor is kept in, as [`CURSOR`].
+    /// The state directory the cursor is kept in, as its selection's
+    /// ([`Selection::cursor`]).
     pub kept: Directory,
+    /// What it sends: [`Selection::Journal`] unless it is told otherwise.
+    pub selection: Selection,
     /// The most entries the next request carries: [`MOST`], or fewer after
     /// a request that was too large.
     pub most: usize,
@@ -342,8 +352,23 @@ impl<R: Receiver> Shipper<R> {
         kept: Directory,
         out: &mut dyn atomos_journal::Journal,
     ) -> Self {
-        let shown = kept.shown(OsStr::new(CURSOR)).to_string();
-        if let Err(error) = kept.swept(CURSOR_STAGING) {
+        Self::selecting(Selection::Journal, receiver, machine, directory, kept, out)
+    }
+
+    /// As [`Shipper::new`], a shipper of what `selection` sends, from its
+    /// own cursor ([`Selection::cursor`]): what a round of it a stop cut
+    /// short left is taken away first ([`Selection::staging`]), and the
+    /// other shipper's, in the same state directory, left to it.
+    pub fn selecting(
+        selection: Selection,
+        receiver: R,
+        machine: Machine,
+        directory: &Path,
+        kept: Directory,
+        out: &mut dyn atomos_journal::Journal,
+    ) -> Self {
+        let shown = kept.shown(OsStr::new(selection.cursor())).to_string();
+        if let Err(error) = kept.swept(selection.staging()) {
             say(
                 out,
                 Priority::Error,
@@ -354,7 +379,7 @@ impl<R: Receiver> Shipper<R> {
                 ),
             );
         }
-        let read = kept.read(OsStr::new(CURSOR)).and_then(|bytes| {
+        let read = kept.read(OsStr::new(selection.cursor())).and_then(|bytes| {
             String::from_utf8(bytes)
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
         });
@@ -391,6 +416,7 @@ impl<R: Receiver> Shipper<R> {
             journal: Journal::of(directory),
             cursor,
             kept,
+            selection,
             most: MOST,
             largest: LARGEST_REQUEST,
             budget: BUDGET,
@@ -454,13 +480,14 @@ impl<R: Receiver> Shipper<R> {
             say(out, Priority::Warning, format_args!("not shipped: {line}"));
         }
         self.unreadable = unreadable;
+        let selection = self.selection;
         let batch = self.journal.after_within(
             &self.cursor,
             Bound {
                 entries: self.most,
                 bytes: self.budget,
             },
-            &selection::shipped,
+            &|entry| selection.admits(entry),
             alive,
         );
         // What a batch passed over or waits for is said once while it
@@ -617,17 +644,18 @@ impl<R: Receiver> Shipper<R> {
             return;
         }
         self.cursor = cursor;
-        if let Err(error) = self
-            .cursor
-            .keep(&self.kept, OsStr::new(CURSOR), CURSOR_STAGING)
-        {
+        let (name, staging) = (
+            OsStr::new(self.selection.cursor()),
+            self.selection.staging(),
+        );
+        if let Err(error) = self.cursor.keep(&self.kept, name, staging) {
             say(
                 out,
                 Priority::Error,
                 format_args!(
                     "the cursor cannot be kept at {}, and what was shipped since it last was \
                      is shipped again after a restart: {}",
-                    self.kept.shown(OsStr::new(CURSOR)),
+                    self.kept.shown(name),
                     said(&error)
                 ),
             );
@@ -828,15 +856,17 @@ pub struct Started {
     pub root: Vec<u8>,
     /// The machine.
     pub machine: Machine,
-    /// Its state directory, which systemd made: where `ship-journal` keeps
-    /// its cursor ([`CURSOR`]) and `ship-metrics` its buffer.
+    /// Its state directory, which systemd made: where `ship-journal` and
+    /// `ship-security` keep their cursors ([`Selection::cursor`]) and
+    /// `ship-metrics` its buffer.
     pub state: PathBuf,
 }
 
 /// What the program starts from, as `context` names it: its settings, the
 /// certificate it shows, the project's root its settings name, the machine,
-/// and its state directory -- where `ship-journal` keeps its cursor
-/// ([`CURSOR`]) and `ship-metrics` its buffer ([`crate::buffer`]).
+/// and its state directory -- where `ship-journal` and `ship-security` keep
+/// their cursors ([`Selection::cursor`]) and `ship-metrics` its buffer
+/// ([`crate::buffer`]).
 ///
 /// # Errors
 ///
@@ -989,7 +1019,11 @@ pub fn shipper(
         out,
         Priority::Info,
         format_args!(
-            "shipping {} to {} as {}",
+            "shipping {}{} to {} as {}",
+            match context.selection {
+                Selection::Journal => "",
+                Selection::Security => "the security events of ",
+            },
             directory.display(),
             settings.to,
             machine.name
@@ -1009,16 +1043,17 @@ pub fn shipper(
         url,
         coding: settings.coding,
     };
-    let mut shipper = Shipper::new(https, machine, &directory, kept, out);
+    let mut shipper = Shipper::selecting(context.selection, https, machine, &directory, kept, out);
     shipper.ends = Some(ends);
     Ok((shipper, directory))
 }
 
-/// `atomos-node ship-journal`, as its unit runs it: what it exits with,
-/// which is a failure only where it could not start -- once it has, it
-/// ships for as long as the machine runs, or for `rounds`, a test's. The
-/// receiver's chain is judged as `checked` says ([`shipper`]).
-pub fn ship_journal(
+/// `atomos-node ship-journal` or `ship-security`, as its unit runs it --
+/// `context` names which: what it exits with, which is a failure only
+/// where it could not start -- once it has, it ships for as long as the
+/// machine runs, or for `rounds`, a test's. The receiver's chain is judged
+/// as `checked` says ([`shipper`]).
+pub fn ship(
     context: &Context,
     out: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
@@ -1058,11 +1093,12 @@ mod tests {
     use super::{
         BEAT, BUDGET, CODED, CURSOR, CURSOR_STAGING, Context, ENTRY_LARGEST, Https, LARGEST,
         LARGEST_REQUEST, LOOK, MEMORY, MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle,
-        serve, ship_journal, shipper, started, waited, watched,
+        serve, ship, shipper, started, waited, watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
     use crate::records::Machine;
+    use crate::selection::Selection;
     use crate::shipping::Outcome;
 
     /// A receiver that answers as it is told, and keeps what it was sent.
@@ -1182,7 +1218,8 @@ mod tests {
         assert_eq!(said, "");
         assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
         assert_eq!(records(&shipper), [11]);
-        let kept = std::fs::read_to_string(state.path().join(CURSOR)).expect("kept");
+        let kept =
+            std::fs::read_to_string(state.path().join(Selection::Journal.cursor())).expect("kept");
         assert_eq!(kept.lines().count(), 2, "{kept}");
         // Nothing new: nothing sent.
         assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
@@ -1191,6 +1228,24 @@ mod tests {
         let (mut again, _) = shipping(journal.path(), state.path(), Vec::new());
         assert_eq!(round(&mut again), (Round::Idle, String::new()));
         assert_eq!(again.receiver.bodies, Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn a_security_shipper_sends_no_entry_that_is_no_security_event_and_keeps_its_cursor() {
+        // The fixtures are journald's own lines, none a security event of
+        // the table's: the security receiver is sent nothing, and the
+        // cursor of its own moves past them all, so that they are not
+        // read for it again.
+        let (journal, state) =
+            journal(&[("system@a.journal", ARCHIVED), ("user.journal", UNSEALED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        shipper.selection = Selection::Security;
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        assert_eq!(shipper.receiver.bodies, Vec::<Vec<u8>>::new());
+        let kept =
+            std::fs::read_to_string(state.path().join(Selection::Security.cursor())).expect("kept");
+        assert_eq!(kept.lines().count(), 2, "{kept}");
+        assert!(!state.path().join(Selection::Journal.cursor()).exists());
     }
 
     #[test]
@@ -1229,7 +1284,7 @@ mod tests {
             "<4>atomos-node: the receiver did not take the journal, which waits on the machine \
              until it does: connection refused\n"
         );
-        assert!(!state.path().join(CURSOR).exists());
+        assert!(!state.path().join(Selection::Journal.cursor()).exists());
         assert_eq!(
             round(&mut shipper),
             (Round::Wait(Duration::from_secs(7)), String::new())
@@ -1243,7 +1298,7 @@ mod tests {
         );
         // Every entry, once taken: nothing lost while the receiver was away.
         assert_eq!(records(&shipper), [8, 8, 8]);
-        assert!(state.path().join(CURSOR).exists());
+        assert!(state.path().join(Selection::Journal.cursor()).exists());
     }
 
     #[test]
@@ -1574,13 +1629,13 @@ mod tests {
             said.starts_with(&format!(
                 "<3>atomos-node: the cursor {} is not one, and the journal is shipped from its \
                  beginning: ",
-                state.path().join(CURSOR).display()
+                state.path().join(Selection::Journal.cursor()).display()
             )),
             "{said}"
         );
         // A directory where the cursor is: neither read nor kept.
-        std::fs::remove_file(state.path().join(CURSOR)).expect("removed");
-        std::fs::create_dir(state.path().join(CURSOR)).expect("made");
+        std::fs::remove_file(state.path().join(Selection::Journal.cursor())).expect("removed");
+        std::fs::create_dir(state.path().join(Selection::Journal.cursor())).expect("made");
         let (mut shipper, said) = shipping(journal.path(), state.path(), Vec::new());
         assert!(
             said.contains("cannot be read, and the journal is shipped"),
@@ -1592,7 +1647,7 @@ mod tests {
             said.starts_with(&format!(
                 "<3>atomos-node: the cursor cannot be kept at {}, and what was shipped since it \
                  last was is shipped again after a restart: ",
-                state.path().join(CURSOR).display()
+                state.path().join(Selection::Journal.cursor()).display()
             )),
             "{said}"
         );
@@ -1787,9 +1842,14 @@ mod tests {
 
     #[test]
     fn the_process_s_context_is_the_unit_s() {
-        let context = Context::of_the_process();
+        let context = Context::of_the_process(Selection::Journal);
         assert_eq!(context.settings, PathBuf::from("/etc/atomos/telemetry"));
         assert_eq!(context.machine_id, PathBuf::from("/etc/machine-id"));
+        let context = Context::of_the_process(Selection::Security);
+        assert_eq!(
+            context.settings,
+            PathBuf::from("/etc/atomos/telemetry-security")
+        );
     }
 
     #[test]
@@ -1887,6 +1947,7 @@ mod tests {
         // The state directory, as systemd makes it before the program starts.
         std::fs::create_dir_all(at.join("state")).expect("made");
         Context {
+            selection: Selection::Journal,
             settings: at.join("telemetry"),
             credentials: Some(at.join("credentials")),
             state: Some(at.join("state")),
@@ -1991,8 +2052,42 @@ mod tests {
         // One round, for the program as its unit runs it: its journal's
         // directory is no test's, and nothing of it is sent.
         assert_eq!(
-            ship_journal(&context, &mut Vec::new(), Some(1), unchecked()),
+            ship(&context, &mut Vec::new(), Some(1), unchecked()),
             std::process::ExitCode::SUCCESS
+        );
+    }
+
+    #[test]
+    fn a_security_shipper_says_it_ships_the_security_events_and_keeps_a_cursor_of_its_own() {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let context = Context {
+            selection: Selection::Security,
+            ..context(temporary.path())
+        };
+        let Started { machine, .. } = started(&context).expect("started");
+        let mut out = Vec::new();
+        let (shipper, directory) = shipper(&context, &mut out, unchecked()).expect("a shipper");
+        assert_eq!(shipper.selection, Selection::Security);
+        assert_eq!(
+            shipper
+                .kept
+                .shown(std::ffi::OsStr::new(Selection::Security.cursor()))
+                .to_string(),
+            temporary
+                .path()
+                .join("state/security-cursor")
+                .display()
+                .to_string()
+        );
+        assert!(
+            String::from_utf8_lossy(&out).starts_with(&format!(
+                "<6>atomos-node: shipping the security events of {} to https://localhost:1 as \
+                 {}\n",
+                directory.display(),
+                machine.name
+            )),
+            "{}",
+            String::from_utf8_lossy(&out)
         );
     }
 
@@ -2088,7 +2183,7 @@ mod tests {
         assert!(refused(&whole).contains("telemetry-client cannot be read"));
         let mut out = Vec::new();
         assert_eq!(
-            ship_journal(&whole, &mut out, Some(1), unchecked()),
+            ship(&whole, &mut out, Some(1), unchecked()),
             std::process::ExitCode::FAILURE
         );
         assert!(String::from_utf8_lossy(&out).starts_with("<3>atomos-node: "));

@@ -172,6 +172,10 @@ pub struct Place {
     /// the service manager's own, which systemd writes itself and no unit
     /// names.
     pub unit: Option<&'static str>,
+    /// The units that keep state there beside it, under the same account
+    /// and in the same words: the same program's, each with its own files
+    /// in the place.
+    pub beside: &'static [&'static str],
     /// Who it belongs to, as the unit's `User=` gives it.
     pub user: &'static str,
     /// Its group, as the unit's `Group=` -- or the user's own -- gives it.
@@ -213,17 +217,18 @@ impl Place {
     }
 
     /// Whether the unit file `file` is one that keeps state there: the
-    /// unit's own, or -- for a unit named up to its `@` -- one of its
-    /// instances'.
+    /// unit's own or one [`Self::beside`] it, or -- for a unit named up to
+    /// its `@` -- one of its instances'.
     #[must_use]
     pub fn kept_by(&self, file: &str) -> bool {
-        self.unit.is_some_and(|unit| {
-            file == unit
-                || (unit.ends_with('@')
-                    && file.starts_with(unit)
-                    && file.len() > unit.len() + ".service".len()
-                    && file.ends_with(".service"))
-        })
+        self.beside.contains(&file)
+            || self.unit.is_some_and(|unit| {
+                file == unit
+                    || (unit.ends_with('@')
+                        && file.starts_with(unit)
+                        && file.len() > unit.len() + ".service".len()
+                        && file.ends_with(".service"))
+            })
     }
 }
 
@@ -275,6 +280,7 @@ pub const LEASES: Place = Place {
     path: "/var/lib/kea",
     dataset: "atomos-kea",
     unit: Some("atomos-kea@"),
+    beside: &[],
     user: "_kea",
     group: "_kea",
     // Each network's Kea says `StateDirectoryMode=0750` (decision 0086).
@@ -329,6 +335,7 @@ pub const FEEDS: Place = Place {
     path: "/var/lib/atomos-feeds",
     dataset: "atomos-feeds",
     unit: Some("atomos-feeds.service"),
+    beside: &[],
     user: crate::threats::ACCOUNT,
     group: crate::threats::ACCOUNT,
     mode: 0o755,
@@ -353,15 +360,17 @@ pub const FEEDS: Place = Place {
 };
 
 /// The journal shipper's cursor (roadmap M7.5): how far each of journald's
-/// files was shipped to the project's telemetry receiver. It shares the
-/// journal's fate -- kept on the pool the journal is kept on, so that a
-/// start ships on from where the last left off, rather than everything the
-/// pool keeps again.
+/// files was shipped to the project's telemetry receiver -- and, beside it,
+/// the security events' shipper's to the project's security receiver
+/// (roadmap M7.55), a file of its own. It shares the journal's fate -- kept
+/// on the pool the journal is kept on, so that a start ships on from where
+/// the last left off, rather than everything the pool keeps again.
 pub const CURSOR: Place = Place {
     keeper: Keeper::Shipper,
     path: "/var/lib/atomos-node",
     dataset: crate::schema::telemetry::STATE,
     unit: Some(crate::schema::telemetry::UNIT),
+    beside: &[crate::schema::telemetry::SECURITY_UNIT],
     // An account of its own, named as its directory is, as the fetcher's
     // is: what it keeps outlives each run, and a user of the moment would
     // leave it to whoever is given its uid next (§12b).
@@ -378,9 +387,9 @@ pub const CURSOR: Place = Place {
     // The cursor moves with every batch shipped: the place's own outliving
     // is what the claim asks.
     content: None,
-    holds: "the journal shipper's cursor",
+    holds: "the journal shippers' cursors",
     lost: "how far each of the journal's files was shipped, which the journal it shares its fate \
-           with outlives: every start ships the whole journal the pool keeps again, so that the \
+           with outlives: every start ships the whole journal the pool keeps again, so that each \
            receiver holds every entry many times over",
     reach: Reach::Required,
     loss: Loss::Holding,
@@ -396,6 +405,7 @@ pub const CLOCK: Place = Place {
     path: crate::schema::time::SAVED_TIME,
     dataset: "atomos-timesync",
     unit: Some(crate::schema::time::SYNCHRONISER_UNIT),
+    beside: &[],
     user: crate::schema::time::ACCOUNT,
     group: crate::schema::time::ACCOUNT,
     // As the image carries it, the synchronising account's: systemd's own
@@ -435,6 +445,7 @@ pub const TIMERS: Place = Place {
     path: "/var/lib/systemd/timers",
     dataset: "atomos-timers",
     unit: None,
+    beside: &[],
     // systemd's own, as it makes the directory: PID 1 writes it as root.
     user: "root",
     group: "root",
@@ -468,6 +479,7 @@ pub const BONDS: Place = Place {
     path: "/var/lib/bluetooth",
     dataset: "atomos-bluetooth",
     unit: Some("bluetooth.service"),
+    beside: &[],
     // bluetoothd runs as a user of its own, whose bonds they are.
     user: crate::schema::hardware::BLUETOOTH_ACCOUNT,
     group: crate::schema::hardware::BLUETOOTH_ACCOUNT,
@@ -507,6 +519,7 @@ pub const SCANNER_KEYS: Place = Place {
     path: "/var/lib/atomos-scand",
     dataset: "atomos-scand",
     unit: Some(crate::schema::desktop::SCAND_UNIT),
+    beside: &[],
     // The scan service's own account, named as its directory is, as the
     // fetcher's is: what it keeps outlives each run (section 12b).
     user: "atomos-scand",
@@ -546,6 +559,7 @@ pub const BUFFER: Place = Place {
     path: "/var/lib/atomos-node-metrics",
     dataset: crate::schema::telemetry::METRICS_STATE,
     unit: Some(crate::schema::telemetry::METRICS_UNIT),
+    beside: &[],
     // The journal shipper's account, which both of the agent's units run
     // as.
     user: crate::schema::telemetry::STATE,
@@ -582,6 +596,7 @@ pub const NETWORK: Place = Place {
     path: "/var/lib/atomos-network-manager",
     dataset: "atomos-network-manager",
     unit: Some("atomos-network-manager.service"),
+    beside: &[],
     // The service's account of its own (decision 0290), as its unit's
     // `User=` names it.
     user: "atomos-network",
@@ -622,6 +637,7 @@ pub const PERSONS: Place = Place {
     path: "/var/lib/atomos-persons",
     dataset: "atomos-persons",
     unit: Some("atomos-login.service"),
+    beside: &[],
     // The login daemon's own account, as its unit's `User=` will name it
     // once the wiring lays it (roadmap M22.16).
     user: "atomos-login",
@@ -661,6 +677,7 @@ pub const SITES_MEMBER: Place = Place {
     path: crate::project::sitesgroup::MEMBER_DATA,
     dataset: "atomos-sites-member",
     unit: Some(crate::project::sitesgroup::MEMBER_UNIT),
+    beside: &[],
     user: crate::project::sitesgroup::MEMBER_ACCOUNT,
     group: crate::project::sitesgroup::MEMBER_ACCOUNT,
     // systemd's own mode for a state directory: the unit says none, and
@@ -1077,10 +1094,13 @@ mod tests {
                 .is_some_and(|content| content.contains("/var/lib/atomos-feeds -maxdepth 1"))
         );
         // The shipper's directory, as its unit names it, kept by its unit
-        // alone, as the account of its own name.
+        // and the security events' beside it alone, as the account of its
+        // own name.
         assert_eq!(CURSOR.directory(), crate::schema::telemetry::STATE);
         assert!(CURSOR.kept_by(crate::schema::telemetry::UNIT));
+        assert!(CURSOR.kept_by(crate::schema::telemetry::SECURITY_UNIT));
         assert!(!CURSOR.kept_by("atomos-node.service"));
+        assert!(!FEEDS.kept_by(crate::schema::telemetry::SECURITY_UNIT));
         assert_eq!(
             (CURSOR.user, CURSOR.group),
             (CURSOR.dataset, CURSOR.dataset)
