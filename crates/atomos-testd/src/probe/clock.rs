@@ -7,9 +7,10 @@
 //! The prober runs no keeper of its own clock: this daemon holds it to a
 //! true clock itself, one way on either clock -- stepped by how far the
 //! true clock is ahead of it at every time request it serves and every
-//! [`RESET`] besides, the kernel's clock marked synchronised, and the record
-//! the world's time servers serve written anew ([`RECORD`]) -- the prober's
-//! own `atomos-time.service` stopped first, which would steer it as well.
+//! [`RESET`] besides, the kernel's clock marked synchronised, and the
+//! synchronisation the world's time servers serve published anew
+//! ([`INTERFACE`]) -- the prober's own `atomos-time.service` stopped first,
+//! which would steer it as well.
 //! Stepped by a length, not set to a time read before: the kernel adds it
 //! to the clock as it is when the step is made, so that a prober held off
 //! its processor after its clock was read against the true one -- as a
@@ -45,8 +46,12 @@
 //! the Unix epoch answered under its number, or `!` and why there are none.
 //!
 //! The world's time servers are atomos's own, `atomos-time serve`, which
-//! speaks NTS and serves the clock of the kernel it runs on as [`RECORD`]
-//! says it is kept (`super::world`). On the virtual clock each listens at
+//! speaks NTS and serves the clock of the kernel it runs on as this daemon
+//! says it is kept: over the time service's own interface,
+//! `de.ts13.atomos.Time`, served at [`INTERFACE`] by the interface's one
+//! server ([`atomos_time_interface::server`]) as the time service serves
+//! its own, which every server it starts follows (`atomos-time serve
+//! INTERFACE`, `super::world`). On the virtual clock each listens at
 //! [`SERVED_AT`] behind this daemon run again as `serve-time`, which answers
 //! at every address of the world's time servers in its namespace: a time
 //! request has the world's clock stepped and is handed on, its answer handed
@@ -56,11 +61,12 @@
 //! themselves.
 
 use std::fs::File;
-use std::io::{BufRead as _, BufReader, Read, Write};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::AsFd;
+use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -74,7 +80,9 @@ use atomos_syscall::time::{
 };
 use atomos_syscall_process::Errno;
 use atomos_test_world::clock::{question, read, serve};
-use atomos_time_record::{LeapSecond, Status};
+use atomos_time_interface::server::Product;
+use atomos_time_interface::serving::Serving;
+use atomos_time_interface::{LeapSecond, Standing, Synchronisation};
 
 /// Where the harness answers the machine's time, on the virtual clock: the
 /// port QEMU's virtio console names `de.ts13.atomos.clock`, which udev links
@@ -87,10 +95,12 @@ pub(crate) const PORT: &str = concat!(
 /// Where the daemon answers the world's time.
 pub(crate) const SOCKET: &str = "/run/atomos-probe/time.sock";
 
-/// Where the record of the world's clock is, which the world's time servers
-/// answer with (`atomos-time serve RECORD`): the time service's own record
-/// ([`atomos_time_record`]), written anew at every step.
-pub(crate) const RECORD: &str = "/run/atomos-probe/clock/status";
+/// Where the daemon serves the world's clock's synchronisation, which the
+/// world's time servers answer with (`atomos-time serve INTERFACE`): the
+/// time service's own interface, `de.ts13.atomos.Time`
+/// ([`atomos_time_interface::INTERFACE`], whose name the socket bears, as
+/// the time service's own does), published anew at every step.
+pub(crate) const INTERFACE: &str = "/run/atomos-probe/clock/de.ts13.atomos.Time";
 
 /// Where udev names KVM's clock, the hypervisor's: a PTP clock the guest
 /// reads alone, which the host keeps.
@@ -104,17 +114,18 @@ const SAMPLES: usize = 5;
 /// Nanoseconds in a second.
 const NANOSECONDS: i128 = 1_000_000_000;
 
-/// How closely the prober's clock is kept to the true one, which the record
-/// says as its root dispersion and the kernel as its errors: the relay's
-/// milliseconds on the virtual clock, between the harness's answer and the
-/// server's reading of the clock (decision 0132) -- far more than a reading
-/// of the hypervisor's clock is off on the real one, some microseconds. One
-/// bound for both, the worse one's.
+/// How closely the prober's clock is kept to the true one, which the
+/// synchronisation says as its root dispersion and the kernel as its
+/// errors: the relay's milliseconds on the virtual clock, between the
+/// harness's answer and the server's reading of the clock (decision 0132)
+/// -- far more than a reading of the hypervisor's clock is off on the real
+/// one, some microseconds. One bound for both, the worse one's.
 pub(crate) const KEPT_WITHIN: Duration = Duration::from_millis(10);
 
 /// Where the world's clock is kept from and answered: the harness's port,
-/// the hypervisor's clock, the daemon's socket, the record, and how the
-/// prober's clock is stepped and read.
+/// the hypervisor's clock, the daemon's socket, the interface its
+/// synchronisation is served on, and how the prober's clock is stepped and
+/// read.
 pub(super) struct Keeping {
     /// The harness's port, which a prober on the virtual clock alone has.
     pub(super) port: &'static str,
@@ -122,8 +133,8 @@ pub(super) struct Keeping {
     pub(super) hypervisor: &'static str,
     /// Where the daemon answers the world's time.
     pub(super) socket: &'static str,
-    /// Where the record of the world's clock is written.
-    pub(super) record: &'static str,
+    /// Where the world's clock's synchronisation is served.
+    pub(super) interface: &'static str,
     /// How the prober's clock is stepped by a length, in nanoseconds.
     pub(super) step: fn(i128) -> Result<(), String>,
     /// How the prober's clock is read.
@@ -133,13 +144,13 @@ pub(super) struct Keeping {
     pub(super) ahead: i64,
 }
 
-/// The prober's: [`PORT`], [`HYPERVISOR`], [`SOCKET`], [`RECORD`],
+/// The prober's: [`PORT`], [`HYPERVISOR`], [`SOCKET`], [`INTERFACE`],
 /// [`step`] and [`wall`].
 pub(super) const PROBER: Keeping = Keeping {
     port: PORT,
     hypervisor: HYPERVISOR,
     socket: SOCKET,
-    record: RECORD,
+    interface: INTERFACE,
     step,
     wall,
     ahead: 0,
@@ -335,38 +346,38 @@ const SERVED_WITHIN: Duration = Duration::from_secs(2);
 
 /// The world's clock as the daemon keeps it: how far the true clock is
 /// ahead of the prober's, and the world ahead of that, the prober's clock
-/// stepped by both by `step` and read back by `wall`, and the record of the
-/// world's clock written anew at `record`.
+/// stepped by both by `step` and read back by `wall`, and the world's
+/// clock's synchronisation published anew by `serving`.
 struct Keeper {
     truth: Mutex<Box<dyn Truth>>,
     ahead: i64,
     step: Step,
     wall: Wall,
-    record: PathBuf,
+    serving: Serving,
 }
 
 impl Keeper {
     /// The world's clock read from `truth`, `ahead` nanoseconds ahead of
     /// it, the prober's clock stepped by `step` and read by `wall`, its
-    /// record at `record`.
+    /// synchronisation published by `serving`.
     fn new(
         (truth, ahead): (Box<dyn Truth>, i64),
         (step, wall): (Step, Wall),
-        record: &Path,
+        serving: Serving,
     ) -> Self {
         Self {
             truth: Mutex::new(truth),
             ahead,
             step,
             wall,
-            record: record.to_path_buf(),
+            serving,
         }
     }
 
     /// The world's time now: the prober's clock stepped by how far the
-    /// world's is ahead of it, read back, and the record written with that
-    /// one reading, so that the prober's clock, the record its time servers
-    /// serve and every date the prober judges move together. A step, not a
+    /// world's is ahead of it, read back, and its synchronisation published
+    /// with that one reading, so that the prober's clock, what its time
+    /// servers serve and every date the prober judges move together. A step, not a
     /// time set: however long the prober is held between the reading and
     /// the step, the kernel adds the length to the clock as it is then.
     fn now(&self) -> Result<u128, String> {
@@ -378,34 +389,60 @@ impl Keeper {
             (self.wall)().map_err(|error| format!("the prober's clock: {}", said(&error)))?;
         let time = u128::try_from(nanoseconds(read))
             .map_err(|_| "the prober's clock reads a time before 1970".to_owned())?;
-        recorded(&self.record, time, truth.reference())?;
+        self.serving
+            .publish(synchronisation(time, truth.reference()));
         Ok(time)
     }
 }
 
-/// The record of the world's clock, set to `time` from the true clock of
-/// the kind `reference` names, written at `record` as the time service
-/// writes its own ([`atomos_time_record::write`]), in a directory made for
-/// it where there is none: kept to within [`KEPT_WITHIN`] at stratum 1, with
-/// no leap second ahead (RFC 5905, 7.3), updated at `time`.
-///
-/// # Errors
-///
-/// It could not be written.
-fn recorded(record: &Path, time: u128, reference: [u8; 4]) -> Result<(), String> {
-    let status = Status {
-        synchronised: true,
+/// The world's clock's synchronisation, set to `time` from the true clock
+/// of the kind `reference` names, as the time service says its own:
+/// synchronised, kept to within [`KEPT_WITHIN`] at stratum 1, with no leap
+/// second ahead (RFC 5905, 7.3), updated at `time`.
+fn synchronisation(time: u128, reference: [u8; 4]) -> Synchronisation {
+    Synchronisation {
+        standing: Standing::Synchronised,
         stratum: 1,
         reference: u32::from_be_bytes(reference),
         root_delay: Some(0),
         root_dispersion: i64::try_from(KEPT_WITHIN.as_nanos()).ok(),
         updated: i64::try_from(time).ok(),
         leap: LeapSecond::None,
-        ..Status::default()
-    };
-    let failed = |error: std::io::Error| format!("{}: {}", record.display(), said(&error));
-    std::fs::create_dir_all(record.parent().unwrap_or(Path::new("/"))).map_err(failed)?;
-    atomos_time_record::write(record, &status).map_err(failed)
+        ..Synchronisation::default()
+    }
+}
+
+/// What the daemon says it is, serving the world's clock's synchronisation
+/// (`org.varlink.service.GetInfo`).
+const PRODUCT: Product = Product {
+    name: "atomos-testd",
+    version: atomos_version::STATED,
+};
+
+/// The interface's socket bound at `interface`, in a directory made for it
+/// where there is none -- a socket left from before taken away first --
+/// and everyone's to connect to (0666): the world's time servers run under
+/// an account systemd makes for each (`DynamicUser=`).
+///
+/// # Errors
+///
+/// The directory or the socket could not be made.
+pub(crate) fn bound(interface: &Path) -> Result<UnixListener, String> {
+    let failed = |error: std::io::Error| format!("{}: {}", interface.display(), said(&error));
+    std::fs::create_dir_all(interface.parent().unwrap_or(Path::new("/"))).map_err(failed)?;
+    match std::fs::remove_file(interface) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(failed(error)),
+        _ => {}
+    }
+    let listener = UnixListener::bind(interface).map_err(failed)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the world's socket, just bound, everyone's to connect to as the time \
+                  service's own socket unit makes its socket (0666); granted to this file by \
+                  D-20270101-2139"
+    )]
+    std::fs::set_permissions(interface, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
+    Ok(listener)
 }
 
 /// Whether the world keeps the machine's clock: the harness answers it at
@@ -611,12 +648,13 @@ pub(super) fn opened(port: &Path) -> Result<Option<std::fs::File>, String> {
 
 /// The world's clock kept from `truth`, and answered at `socket`: the
 /// prober's clock stepped by each of its readings and read back by
-/// `clock`'s two, and the record at `record` written anew, at every time
-/// asked and every [`RESET`] besides -- until the harness closes its port.
+/// `clock`'s two, and its synchronisation served at `interface` and
+/// published anew, at every time asked and every [`RESET`] besides -- until
+/// the harness closes its port.
 ///
 /// # Errors
 ///
-/// The socket cannot be made.
+/// A socket cannot be made.
 #[expect(
     clippy::disallowed_macros,
     clippy::print_stderr,
@@ -624,10 +662,22 @@ pub(super) fn opened(port: &Path) -> Result<Option<std::fs::File>, String> {
 )]
 pub(super) fn kept(
     truth: (Box<dyn Truth>, i64),
-    (socket, record): (&Path, &Path),
+    (socket, interface): (&Path, &Path),
     clock: (Step, Wall),
 ) -> Result<(), String> {
-    let keeper = Arc::new(Keeper::new(truth, clock, record));
+    // A clock unset until the keeper's first step, served by the
+    // interface's one server on a thread of its own; what it says goes to
+    // the console the daemon's lines go to.
+    let started = Serving::started(
+        bound(interface)?,
+        PRODUCT,
+        Synchronisation::default(),
+        Box::new(|(_, _, note): atomos_journal::Said| {
+            eprintln!("the world's clock's interface: {note}");
+        }),
+    );
+    let serving = started.map_err(|error| format!("{}: {}", interface.display(), said(&error)))?;
+    let keeper = Arc::new(Keeper::new(truth, clock, serving));
     answering(socket, &keeper)?;
     std::thread::spawn(move || {
         loop {
@@ -951,13 +1001,35 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_test_world::clock;
     use atomos_testkit::timeout::Timeout;
-    use atomos_time_record::Status;
+    use atomos_time_interface::client::Client;
+    use atomos_time_interface::serving::Serving;
+    use atomos_time_interface::{LeapSecond, Synchronisation};
 
     use super::{
-        Harness, Keeper, Keeping, LONGEST_LINE, Lines, Truth, answered_by, answering, asked,
+        Harness, Keeper, Keeping, LONGEST_LINE, Lines, Truth, answered_by, answering, asked, bound,
         counting, emulated, handing_on, joined, kept, now_at, on_the_machine_s, opened, piped,
-        serving, step, wall,
+        serving, step, synchronisation, wall,
     };
+
+    /// The world's clock's interface served at `interface`, as the daemon
+    /// serves it: a clock unset until a synchronisation is published.
+    fn served_at(interface: &std::path::Path) -> Serving {
+        Serving::started(
+            bound(interface).expect("bound"),
+            super::PRODUCT,
+            Synchronisation::default(),
+            Box::new(drop),
+        )
+        .expect("served")
+    }
+
+    /// What the world's clock's interface at `interface` says now, asked
+    /// by the interface's one client as the world's time servers ask it.
+    fn said_at(interface: &std::path::Path) -> Synchronisation {
+        Client::connect(interface)
+            .and_then(|mut client| client.status(Timeout::Answer.duration()))
+            .expect("answered")
+    }
 
     /// The harness at `port`, as a true clock, its answers compared with
     /// `clock`.
@@ -1272,18 +1344,18 @@ mod tests {
         let (port, harness) = UnixStream::pair().expect("a pair");
         let (prober, machine) = (1_700_000_000_000_000_000_i128, 1_800_000_000_000_000_000);
         let clock = Simulated::at(prober);
-        let record = directory.path().join("clock").join("status");
+        let interface = directory.path().join("de.ts13.atomos.Time");
         let keeper = Arc::new(Keeper::new(
             (harnessed(port, &clock), 0),
             clock.kept(Some(2 - machine)),
-            &record,
+            served_at(&interface),
         ));
         let socket = directory.path().join("time.sock");
         answering(&socket, &keeper).expect("answering");
         let harness = std::thread::spawn(move || {
             let mut writer = harness.try_clone().expect("cloned");
             let mut reader = BufReader::new(harness);
-            for (asked, time) in [(1, 1_800_000_000_000_000_000), (2, 2), (3, 3)] {
+            for (asked, time) in [(1, 1_800_000_000_000_000_000), (2, 2)] {
                 let mut line = String::new();
                 reader.read_line(&mut line).expect("asked");
                 let number = clock::asked(&line).expect("a question");
@@ -1294,24 +1366,22 @@ mod tests {
             }
         });
         assert_eq!(now_at(&socket), Ok(1_800_000_000_000_000_000));
-        // The record the world's time servers serve, written as the time
-        // service writes its own: synchronised at stratum 1 to the machine's
+        // The synchronisation the world's time servers serve, as the time
+        // service says its own: synchronised at stratum 1 to the machine's
         // clock as its hypervisor accounts it, kept within the bound, no
         // leap second ahead, updated at the time it was set to (RFC 5905,
         // 7.3).
-        let written = Status::read(&std::fs::read_to_string(&record).expect("the record"))
-            .expect("a record the time service reads");
         assert_eq!(
-            written,
-            Status {
-                synchronised: true,
+            said_at(&interface),
+            Synchronisation {
+                standing: atomos_time_interface::Standing::Synchronised,
                 stratum: 1,
                 reference: u32::from_be_bytes(*b"QEMU"),
                 root_delay: Some(0),
                 root_dispersion: Some(10_000_000),
                 updated: Some(1_800_000_000_000_000_000),
-                leap: atomos_time_record::LeapSecond::None,
-                ..Status::default()
+                leap: LeapSecond::None,
+                ..Synchronisation::default()
             }
         );
         assert_eq!(
@@ -1319,28 +1389,17 @@ mod tests {
             Err("the world's clock: not permitted".to_owned())
         );
         assert_eq!(
-            Status::read(&std::fs::read_to_string(&record).expect("the record"))
-                .map(|status| status.updated),
-            Ok(Some(1_800_000_000_000_000_000)),
-            "a time the clock was not set to is not recorded"
+            said_at(&interface).updated,
+            Some(1_800_000_000_000_000_000),
+            "a time the clock was not set to is not published"
         );
-        // A record whose directory cannot be made, beneath a file: said.
-        let beneath = record.with_file_name("a-file").join("status");
-        std::fs::write(record.with_file_name("a-file"), "").expect("a file");
-        assert!(
-            super::recorded(&beneath, 1, *b"QEMU")
-                .is_err_and(|why| why.starts_with(&format!("{}: ", beneath.display())))
-        );
-        // A record that cannot be written: the time is not answered, as no
-        // server could serve it.
-        std::fs::remove_file(&record).expect("the record taken away");
-        std::fs::create_dir(&record).expect("a directory in its place");
-        assert!(now_at(&socket).is_err_and(|why| {
-            why.starts_with(&format!("the world's clock: {}: ", record.display()))
-        }));
         harness.join().expect("the harness's side");
-        assert_eq!(clock.steps(), [machine - prober, 2 - machine, 3 - machine]);
-        assert_eq!(clock.time(), 3, "stepped to the third answer");
+        assert_eq!(clock.steps(), [machine - prober, 2 - machine]);
+        assert_eq!(
+            clock.time(),
+            machine,
+            "the second answer's step refused, the clock where the first left it"
+        );
         // What is not asked for, said so.
         let mut stream = UnixStream::connect(&socket).expect("connected");
         stream.write_all(b"when\n").expect("asked");
@@ -1510,11 +1569,11 @@ mod tests {
             }
         });
         let socket = directory.path().join("time.sock");
-        let record = directory.path().join("status");
+        let interface = directory.path().join("clock").join("de.ts13.atomos.Time");
         assert_eq!(
             kept(
                 (harnessed(port, &clock), 0),
-                (&socket, &record),
+                (&socket, &interface),
                 clock.kept(None)
             ),
             Ok(())
@@ -1522,21 +1581,130 @@ mod tests {
         answering.join().expect("the harness's side");
         assert_eq!(clock.steps(), [100_000_000_000_000_000]);
         assert_eq!(clock.time(), 1_800_000_000_000_000_000);
+        // The time it was stepped to, served on the time service's
+        // interface as the world's time servers ask it: published before
+        // the next question was asked, and so before any call after it.
+        assert_eq!(
+            said_at(&interface),
+            synchronisation(1_800_000_000_000_000_000, *b"QEMU")
+        );
         // Asked of the daemon now, the port closed.
         assert_eq!(
             now_at(&socket),
             Err("the world's clock: the world's clock closed its port".to_owned())
         );
-        // A socket that cannot be made.
+        // Sockets that cannot be made: the daemon's, and the interface's
+        // beneath a file.
         let (port, _harness) = UnixStream::pair().expect("a pair");
+        let elsewhere = directory
+            .path()
+            .join("elsewhere")
+            .join("de.ts13.atomos.Time");
         assert!(
             kept(
                 (harnessed(port, &clock), 0),
-                (&directory.path().join("no/time.sock"), &record),
+                (&directory.path().join("no/time.sock"), &elsewhere),
                 clock.kept(None)
             )
-            .is_err()
+            .is_err_and(|why| why.contains("no/time.sock: "))
         );
+        let (port, _harness) = UnixStream::pair().expect("a pair");
+        std::fs::write(directory.path().join("a-file"), "").expect("a file");
+        let beneath = directory.path().join("a-file").join("de.ts13.atomos.Time");
+        assert!(
+            kept(
+                (harnessed(port, &clock), 0),
+                (&socket, &beneath),
+                clock.kept(None)
+            )
+            .is_err_and(|why| why.starts_with(&format!("{}: ", beneath.display())))
+        );
+    }
+
+    #[test]
+    fn the_world_s_synchronisation_is_served_to_everyone_and_each_one_published_is_told() {
+        // Requirement: the world's time servers follow the world's clock
+        // on the time service's own interface, under an account systemd
+        // makes for each. Technique: state transitions of the served
+        // synchronisation -- none published, one, the same again, a later
+        // one; oracle: what a watcher is told, by the interface's one
+        // client, and the socket's mode.
+        let directory = atomos_testkit::shallow::directory("testd-clock")
+            .expect("a directory of the test's own");
+        let interface = directory.path().join("clock").join("de.ts13.atomos.Time");
+        // A socket left from before, taken away.
+        std::fs::create_dir_all(interface.parent().expect("a directory")).expect("made");
+        drop(std::os::unix::net::UnixListener::bind(&interface).expect("left"));
+        let listener = bound(&interface).expect("bound");
+        // A directory in its place is not taken away, and said.
+        let in_the_way = directory.path().join("in-the-way");
+        std::fs::create_dir(&in_the_way).expect("a directory");
+        assert!(
+            bound(&in_the_way)
+                .is_err_and(|why| why.starts_with(&format!("{}: ", in_the_way.display())))
+        );
+        let mode = std::fs::metadata(&interface)
+            .expect("its file")
+            .permissions();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&mode) & 0o777,
+            0o666
+        );
+        // A prober's clock that stands still, and a true clock read as
+        // nought ahead, then nought again, then a nanosecond ahead.
+        let clock = Simulated::at(1);
+        let keeper = Keeper::new(
+            (Box::new(Told(vec![0, 0, 1])), 0),
+            clock.kept(None),
+            Serving::started(
+                listener,
+                super::PRODUCT,
+                Synchronisation::default(),
+                Box::new(drop),
+            )
+            .expect("served"),
+        );
+        let within = Timeout::Answer.duration();
+        let mut watching = Client::connect(&interface)
+            .and_then(|client| client.watch(within))
+            .expect("watched");
+        // Nothing published yet: a clock unset, which no server serves.
+        assert_eq!(
+            watching.next(within).expect("told"),
+            Synchronisation::default()
+        );
+        assert_eq!(keeper.now(), Ok(1));
+        assert_eq!(
+            watching.next(within).expect("told"),
+            synchronisation(1, *b"TEST")
+        );
+        // The same again is no change; a later one is told once.
+        assert_eq!(keeper.now(), Ok(1));
+        assert_eq!(keeper.now(), Ok(2));
+        assert_eq!(
+            watching.next(within).expect("told"),
+            synchronisation(2, *b"TEST")
+        );
+        assert!(
+            watching
+                .next(Duration::from_millis(100))
+                .is_err_and(|error| error.timed_out())
+        );
+        assert!(super::INTERFACE.ends_with(&format!("/{}", atomos_time_interface::INTERFACE)));
+    }
+
+    /// A true clock that tells how far ahead of the prober's it is, one of
+    /// the lengths it holds at each reading.
+    struct Told(Vec<i128>);
+
+    impl Truth for Told {
+        fn ahead(&mut self) -> Result<i128, String> {
+            Ok(self.0.remove(0))
+        }
+
+        fn reference(&self) -> [u8; 4] {
+            *b"TEST"
+        }
     }
 
     /// Verifies: REQ-TEST-886. Technique: partition. Oracle: specification.
@@ -1600,10 +1768,10 @@ mod tests {
         // file's `offset`. Technique: equivalence classes of the offset --
         // nought, ahead, behind -- and the boundary of 1970; oracle: the
         // true time plus the offset, read back from what the daemon
-        // returns, steps the prober's clock to and records for its time
+        // returns, steps the prober's clock to and publishes for its time
         // servers alike.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let record = directory.path().join("status");
+        let interface = |name: &str| directory.path().join(name);
         let (prober, truth) = (1_800_000_000_000_000_000_i128, 5_000_000_000);
         let day = 86_400_000_000_000_i64;
         for ahead in [0, 91 * day, -day] {
@@ -1613,33 +1781,46 @@ mod tests {
                 clock: clock.clone(),
                 hold: 0,
             };
-            let keeper = Keeper::new((Box::new(true_clock), ahead), clock.kept(None), &record);
+            let served = interface(&ahead.to_string());
+            let keeper = Keeper::new(
+                (Box::new(true_clock), ahead),
+                clock.kept(None),
+                served_at(&served),
+            );
             let world = prober + truth + i128::from(ahead);
             assert_eq!(keeper.now(), Ok(u128::try_from(world).expect("after 1970")));
             assert_eq!(clock.steps(), [truth + i128::from(ahead)], "{ahead}");
             assert_eq!(clock.time(), world, "{ahead}");
             assert_eq!(
-                Status::read(&std::fs::read_to_string(&record).expect("the record"))
-                    .map(|status| status.updated),
-                Ok(i64::try_from(world).ok()),
+                said_at(&served).updated,
+                i64::try_from(world).ok(),
                 "{ahead}"
             );
         }
         // No world's time before 1970: the step refused as the kernel
-        // refuses it, nothing recorded.
-        std::fs::remove_file(&record).expect("the record taken away");
+        // refuses it, nothing published.
+        let served = interface("before-1970");
         let clock = Simulated::at(1);
         let true_clock = Held {
             ahead: 0,
             clock: clock.clone(),
             hold: 0,
         };
-        let keeper = Keeper::new((Box::new(true_clock), -2), clock.kept(None), &record);
+        let keeper = Keeper::new(
+            (Box::new(true_clock), -2),
+            clock.kept(None),
+            served_at(&served),
+        );
         assert_eq!(keeper.now(), Err("Invalid argument".to_owned()));
         assert_eq!(clock.time(), 1);
-        assert!(!record.exists(), "nothing recorded");
+        assert_eq!(
+            said_at(&served),
+            Synchronisation::default(),
+            "nothing published"
+        );
         // A prober's clock that reads before 1970, or cannot be read: said,
-        // nothing recorded.
+        // nothing published.
+        let served = interface("unread");
         let clock = Simulated::at(prober);
         let true_clock = Held {
             ahead: 0,
@@ -1655,7 +1836,7 @@ mod tests {
         let keeper = Keeper::new(
             (Box::new(true_clock), 0),
             (clock.step(None), before),
-            &record,
+            served_at(&served),
         );
         assert_eq!(
             keeper.now(),
@@ -1667,10 +1848,11 @@ mod tests {
             hold: 0,
         };
         let unreadable: super::Wall = Arc::new(|| Err(Errno::PERM));
+        let unread = interface("unreadable");
         let keeper = Keeper::new(
             (Box::new(true_clock), 0),
             (clock.step(None), unreadable),
-            &record,
+            served_at(&unread),
         );
         assert_eq!(
             keeper.now(),
@@ -1679,7 +1861,16 @@ mod tests {
                 atomos_error::said(&Errno::PERM)
             ))
         );
-        assert!(!record.exists(), "nothing recorded");
+        assert_eq!(
+            said_at(&served),
+            Synchronisation::default(),
+            "nothing published"
+        );
+        assert_eq!(
+            said_at(&unread),
+            Synchronisation::default(),
+            "nothing published"
+        );
     }
 
     /// Verifies: REQ-TEST-886, M5.276. Technique: fault-injection. Oracle: specification.
@@ -1693,7 +1884,6 @@ mod tests {
         // after the step is the true clock, whatever the hold -- a time set
         // instead of a length stepped by would leave it behind by the hold.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let record = directory.path().join("status");
         let (prober, truth) = (1_800_000_000_000_000_000_i128, 3_000_000);
         for held in [0, 1, 15_000_000, 250_000_000] {
             let clock = Simulated::at(prober);
@@ -1702,7 +1892,12 @@ mod tests {
                 clock: clock.clone(),
                 hold: held,
             };
-            let keeper = Keeper::new((Box::new(true_clock), 0), clock.kept(None), &record);
+            let served = directory.path().join(held.to_string());
+            let keeper = Keeper::new(
+                (Box::new(true_clock), 0),
+                clock.kept(None),
+                served_at(&served),
+            );
             // The true clock when the step is made: the prober's then,
             // which the hold moved on, and how far ahead it was read.
             let true_time = prober + held + truth;
@@ -1803,7 +1998,7 @@ mod tests {
             port,
             hypervisor,
             socket: at("time.sock"),
-            record: at("status"),
+            interface: at("de.ts13.atomos.Time"),
             step,
             wall,
             ahead: 0,
@@ -2007,13 +2202,13 @@ mod tests {
                     keeping.port,
                     keeping.hypervisor,
                     keeping.socket,
-                    keeping.record
+                    keeping.interface
                 ),
                 (
                     super::PROBER.port,
                     super::PROBER.hypervisor,
                     super::PROBER.socket,
-                    super::PROBER.record
+                    super::PROBER.interface
                 )
             );
             assert!(std::ptr::fn_addr_eq(keeping.step, super::PROBER.step));

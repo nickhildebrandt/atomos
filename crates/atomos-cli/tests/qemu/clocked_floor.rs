@@ -149,9 +149,14 @@ fn vouched_and_left(at: &Path, prober_at: &Path, forgotten: bool) -> u64 {
         // of the wait's end.
         a_second_s_pause();
     };
-    // Stopped first, so that nothing asks the steerer to keep a time once
-    // the record is read back.
-    as_root(port, &root, "systemctl stop atomos-time.service");
+    // Stopped first, its socket with it so that no ask starts it again, so
+    // that nothing asks the steerer to keep a time once the record is read
+    // back.
+    as_root(
+        port,
+        &root,
+        "systemctl stop atomos-time.socket atomos-time.service",
+    );
     if forgotten {
         as_root(port, &root, &format!("{THE_TIME_SERVICE} vouched forget"));
         assert_eq!(
@@ -407,7 +412,11 @@ fn a_synchroniser_taken_over_that_steps_years_ahead_and_asks_at_once_is_refused(
     // floor of the next start is the old one.
     let _machines = qemu::declared(beside_the_world());
     let (_, port, root, vouched, ([mut machine, prober], workspace)) = attacked(false);
-    as_root(port, &root, "systemctl stop atomos-time.service");
+    as_root(
+        port,
+        &root,
+        "systemctl stop atomos-time.socket atomos-time.service",
+    );
     let asked = as_root(
         port,
         &root,
