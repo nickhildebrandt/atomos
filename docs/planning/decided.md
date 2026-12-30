@@ -1043,7 +1043,11 @@ below says what replaced it.
   fixtures, long AFL campaigns, mutation tests, measurements. Its failures are
   failures like any other, fixed before the next merge. **Built in part**:
   `ci/run-all.sh --tier long` runs every stage of the merge tier with the
-  acceptance tests leaving nothing out -- every disturbance, every claim --
+  acceptance tests leaving nothing out a merge leaves out to save its time --
+  every disturbance, every claim, each once: per gateway, each claim,
+  disturbance and step world is asked by one test, the tests of steps
+  keeping their selection (the coordinator's ruling D-R19-1 (a),
+  2026-12-30) --
   each fuzz target for half an hour, and the `mutation` stage, every mutant
   of the core every night ([measurement 0062](../measurements/0062-mutants-of-the-core.md)).
   How it starts every night is Q-235's; the long run waits on Q-266. The
