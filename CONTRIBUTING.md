@@ -6432,7 +6432,12 @@ other reader, review: until M0.2 (01-standardsregistry).
     rather than to a journal, and has no other form: no free text, no
     constructor of its own (decision 0256 as amended 2026-12-28); a test
     hears them through its capture (rule 43) and matches them by message
-    (`atomos_testkit::heard::Heard::of`).
+    (`atomos_testkit::heard::Heard::of`). At debug it says a debug line,
+    as a program does (decision 0352):
+    `atomos_journal::event!(Debug, fields = &[(NAME, value)], TEXT)`, its
+    text a constant and its facts its fields, an instance of no message,
+    which a test matches by its text and its fields
+    (`atomos_testkit::heard::Heard::debug`).
     A test reads what a program said through the journal's one recording:
     a program that hands its journal through its code is handed, by a test
     that reads its entries, an `atomos_journal::Recording`, which keeps each

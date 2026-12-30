@@ -2745,9 +2745,13 @@ fn killed_build(beside: &Path) -> ExitCode {
             );
         }));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if log.awaited(
-            &atomos_journal::message::build::PROGRAM_WROTE,
-            |line| line.trim() == STARTED,
+        if log.awaited_debug(
+            sandbox::PROGRAM_WROTE,
+            |fields| {
+                fields.iter().any(|(name, line)| {
+                    name == sandbox::PROGRAM_LINE.word() && line.trim() == STARTED
+                })
+            },
             until,
         ) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
@@ -2908,11 +2912,11 @@ fn its_warden_killed(work: &Path) {
         kept.join("root/base/run/systemd/netif").exists(),
         "left behind"
     );
-    let heard = log.of(&atomos_journal::message::build::SANDBOX_DIRECTORY_LEFT);
+    let heard = log.debug(sandbox::SANDBOX_DIRECTORY_LEFT);
     assert!(
-        heard.iter().any(|line| line.starts_with(
-            "the sandbox's directory was not taken away, and the next build clears it: "
-        ) && line.contains("the warden could not take it away")),
+        heard.iter().any(|fields| fields.iter().any(|(name, why)| {
+            name == sandbox::WHY.word() && why.contains("the warden could not take it away")
+        })),
         "{heard:?}"
     );
     let next = sandbox_in(&beside);

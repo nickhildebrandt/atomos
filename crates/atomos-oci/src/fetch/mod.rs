@@ -91,6 +91,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_journal::entry::FieldName;
 use atomos_uri::Reference;
 
 use crate::client::body_budget_at;
@@ -474,6 +475,72 @@ const BUSY_PAUSE: Duration = Duration::from_millis(100);
 
 /// What is read of a body at once.
 const CHUNK: usize = 256 << 10;
+
+/// What the fetcher says at debug of a host whose ranges cannot be relied
+/// on, of which whole files are fetched from then on: the host in its
+/// [`HOST`] field.
+const HOST_RANGES_NOT_RELIED_ON: &str = "a host's ranges not relied on";
+
+/// What the fetcher says at debug of a range cut short after its bytes
+/// came at the line's floor, asked again at once: its address ([`URL`])
+/// and why it was cut short ([`REASON`]).
+const TRANSFER_TOO_SLOW: &str = "a transfer at the line's floor asked again";
+
+/// What the fetcher says at debug of a file that went on from an earlier
+/// transfer's bytes, which were not its own, fetched anew: its address
+/// ([`URL`]).
+const TRANSFER_BEGUN_ANEW: &str = "a transfer begun anew";
+
+/// What the fetcher says at debug of a place that served other bytes than
+/// the file named, passed over for the next: its address ([`URL`]) and the
+/// error ([`REASON`]).
+const SOURCE_SERVED_OTHER_BYTES: &str = "a source served other bytes";
+
+/// What the fetcher says at debug of a file's last place failed: its error,
+/// which names the place ([`REASON`]).
+const LAST_SOURCE_FAILED: &str = "the last source failed";
+
+/// What the fetcher says at debug of a place of a file failed, passed over
+/// for the next: its error, which names the place ([`REASON`]).
+const SOURCE_FAILED: &str = "a source failed";
+
+/// What the fetcher says at debug of a file that cannot be had: the place
+/// it was last asked of ([`URL`]) and why ([`REASON`]).
+const FILE_NOT_HAD: &str = "a file not had";
+
+/// What the fetcher says at debug of a transfer that failed in a way that
+/// may pass, asked again: its address ([`URL`]) and why it failed
+/// ([`REASON`]).
+const TRANSFER_ASKED_AGAIN: &str = "a transfer asked again";
+
+/// What the fetcher says at debug of a host asked over another number of
+/// connections: the host ([`HOST`]), the number now ([`CONNECTIONS`]) and
+/// before ([`CONNECTIONS_BEFORE`]), and why ([`REASON`]).
+const HOST_CONNECTIONS_CHANGED: &str = "a host's connections changed";
+
+/// A host, as its files' lanes key it: scheme and authority.
+const HOST: FieldName = FieldName::new("ATOMOS_HOST");
+
+/// The address asked.
+const URL: FieldName = FieldName::new("ATOMOS_URL");
+
+/// Why: an error, or what was answered.
+const REASON: FieldName = FieldName::new("ATOMOS_REASON");
+
+/// How many connections a host is asked over now.
+const CONNECTIONS: FieldName = FieldName::new("ATOMOS_CONNECTIONS");
+
+/// How many connections a host was asked over before.
+const CONNECTIONS_BEFORE: FieldName = FieldName::new("ATOMOS_CONNECTIONS_BEFORE");
+
+/// How many bytes of a transfer came.
+const BYTES: FieldName = FieldName::new("ATOMOS_BYTES");
+
+/// How long a transfer took.
+const TOOK: FieldName = FieldName::new("ATOMOS_TOOK");
+
+/// The bytes of a file a transfer asked for, `from-to`, or `whole`.
+const RANGE: FieldName = FieldName::new("ATOMOS_RANGE");
 
 /// The one fetch scheduler of an invocation: every build of it fetches
 /// through a [`Fetcher`] of this one, every machine of a project and the
@@ -1407,11 +1474,7 @@ impl Inner {
                 // The place gives no ranges one can rely on: whatever its
                 // ranges hold is not taken, and every file is fetched
                 // whole from it from now on.
-                atomos_journal::event!(
-                    Debug,
-                    &atomos_journal::message::build::HOST_RANGES_NOT_RELIED_ON,
-                    "{host}: its ranges are not to be relied on; whole files from now"
-                );
+                atomos_journal::event!(Debug, fields = &[(HOST, host)], HOST_RANGES_NOT_RELIED_ON);
                 lane.ranges = false;
                 files::discard(&entry.wanted);
                 self.recut(state, &job.sha256);
@@ -1539,8 +1602,8 @@ impl Inner {
         if gained {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::TRANSFER_TOO_SLOW,
-                "GET {url}: {why}; its bytes came at the line's floor: asked again"
+                fields = &[(URL, url.as_str()), (REASON, why.as_str())],
+                TRANSFER_TOO_SLOW
             );
             part.state = PartState::Queued;
             self.push(state, host, &job.sha256, (job.part, job.cut), None);
@@ -1602,11 +1665,7 @@ impl Inner {
         };
         files::discard(&entry.wanted);
         if entry.resumed && !entry.refetched {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::TRANSFER_BEGUN_ANEW,
-                "{url}: an earlier transfer's bytes were not its own; anew"
-            );
+            atomos_journal::event!(Debug, fields = &[(URL, url)], TRANSFER_BEGUN_ANEW);
             entry.refetched = true;
             entry.resumed = false;
             self.recut(state, sha256);
@@ -1623,8 +1682,8 @@ impl Inner {
             let why = atomos_error::said(&error);
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::SOURCE_SERVED_OTHER_BYTES,
-                "{why}"
+                fields = &[(URL, url), (REASON, why.as_str())],
+                SOURCE_SERVED_OTHER_BYTES
             );
             let passed = PassedOver {
                 place: url.to_owned(),
@@ -1664,8 +1723,8 @@ impl Inner {
             let why = atomos_error::said(&error);
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::LAST_SOURCE_FAILED,
-                "{why}"
+                fields = &[(REASON, why.as_str())],
+                LAST_SOURCE_FAILED
             );
             entry.tried.push(error);
             let mut tried = std::mem::take(&mut entry.tried);
@@ -1691,9 +1750,8 @@ impl Inner {
         };
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SOURCE_FAILED,
-            "{}",
-            passed.why
+            fields = &[(REASON, passed.why.as_str())],
+            SOURCE_FAILED
         );
         let askers = entry.askers.keys().copied().collect();
         entry.source += 1;
@@ -1726,9 +1784,11 @@ impl Inner {
         let why = atomos_error::said(&error);
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::FILE_NOT_HAD,
-            "{}: {why}",
-            entry.wanted.sources[entry.source]
+            fields = &[
+                (URL, entry.wanted.sources[entry.source].as_str()),
+                (REASON, why.as_str()),
+            ],
+            FILE_NOT_HAD
         );
         let ahead: Vec<u64> = entry
             .askers
@@ -2014,24 +2074,29 @@ fn host_of(url: &str) -> String {
 }
 
 /// A GET of `url` that failed as `why` says, in a way that may pass: said
-/// as asked again (`transfer-asked-again`) -- the one place the fetcher
+/// as asked again ([`TRANSFER_ASKED_AGAIN`]) -- the one place the fetcher
 /// says so, of a file of one transfer or of a range.
 fn asked_again(url: &str, why: &str) {
     atomos_journal::event!(
         Debug,
-        &atomos_journal::message::build::TRANSFER_ASKED_AGAIN,
-        "GET {url}: {why}; asked again"
+        fields = &[(URL, url), (REASON, why)],
+        TRANSFER_ASKED_AGAIN
     );
 }
 
 /// `host` asked over `after` connections, not `before`, for `why`: said
-/// (`host-connections-changed`) -- the one place the fetcher says so, of a
-/// host probed after a quiet or judged as a transfer ended.
+/// ([`HOST_CONNECTIONS_CHANGED`]) -- the one place the fetcher says so, of
+/// a host probed after a quiet or judged as a transfer ended.
 fn connections_changed(host: &str, (before, after): (usize, usize), why: &dyn std::fmt::Display) {
     atomos_journal::event!(
         Debug,
-        &atomos_journal::message::build::HOST_CONNECTIONS_CHANGED,
-        "{host}: {after} connections, from {before} {why}"
+        fields = &[
+            (HOST, host),
+            (CONNECTIONS, after.to_string().as_str()),
+            (CONNECTIONS_BEFORE, before.to_string().as_str()),
+            (REASON, why.to_string().as_str()),
+        ],
+        HOST_CONNECTIONS_CHANGED
     );
 }
 
