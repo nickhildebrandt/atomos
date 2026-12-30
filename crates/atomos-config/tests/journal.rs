@@ -400,6 +400,131 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
     );
 }
 
+/// Whether the script of `journal:synchronised_at_stop` holds where systemd
+/// says it runs `stop`, a command each, to stop journald's flush, and the
+/// package ships `shipped` as its unit: `systemctl` stood in for, answering
+/// as systemd answers `show -P ExecStop`, and the package's unit a file of
+/// the test's own.
+fn synchronised_at_stop_holds(script: &str, stop: &[&str], shipped: &str) -> bool {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-synchronised-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let said = stop
+        .iter()
+        .map(|command| {
+            format!(
+                "{{ path=/usr/bin/journalctl ; argv[]={command} ; ignore_errors=no ; \
+                 start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(at.join("said"), said).expect("what systemd says");
+    std::fs::write(at.join("shipped"), shipped).expect("the package's unit");
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        "#!/bin/sh\n[ \"$*\" = 'show -P ExecStop systemd-journal-flush.service' ] || exit 2\n\
+         cat \"$SAID\"\n",
+        0o755,
+    );
+    let shipped = at.join("shipped").display().to_string();
+    atomos_testkit::run::command("sh")
+        .arg("-c")
+        .arg(script.replace(
+            "/usr/lib/systemd/system/systemd-journal-flush.service",
+            &shipped,
+        ))
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .env("SAID", at.join("said"))
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
+/// Verifies: REQ-OBSERVE-391. Technique: decision-table, fault-injection. Oracle: specification.
+///
+/// The claim's script run against a stand-in for `systemctl` answering as
+/// systemd answers `show -P ExecStop` (systemctl(1)), each row a stop the
+/// machine could run or a package's unit it could ship; the breaker the
+/// fault a machine is given, the package's stop put back alone.
+#[test]
+fn journald_is_claimed_synchronised_before_it_leaves_the_pool_over_the_package_s_stop() {
+    // REQ-OBSERVE-391: what systemd runs to stop journald's flush is the
+    // synchronisation, then the package's own stop -- and the package
+    // still stops with that one command, which the drop-in restates.
+    // Broken by the package's stop put back alone, mended by taking that
+    // away.
+    use atomos_config::expectations::Breaker;
+    let claims = journal_claims(WITH_A_POOL);
+    let synchronised = claim(&claims, "journal:synchronised_at_stop");
+    assert_eq!(synchronised.level, Level::Two);
+    assert_eq!(synchronised.origin.field, "pools.name");
+    let Check::CommandSucceeds { argv } = &synchronised.check else {
+        panic!("{:?}", synchronised.check);
+    };
+    let script = &argv[2];
+    let (sync, relinquish) = (
+        "/usr/bin/journalctl --sync",
+        "/usr/bin/journalctl --smart-relinquish-var",
+    );
+    let shipped = "[Unit]\nDescription=Flush Journal to Persistent Storage\n\n[Service]\n\
+                   ExecStart=journalctl --flush\nExecStop=journalctl --smart-relinquish-var\n";
+    assert!(
+        synchronised_at_stop_holds(script, &[sync, relinquish], shipped),
+        "{script}"
+    );
+    for (stop, why) in [
+        (
+            &["journalctl --smart-relinquish-var"][..],
+            "the package's stop alone",
+        ),
+        (&[relinquish, sync][..], "synchronised after it left"),
+        (&[sync][..], "never asked to leave"),
+        (&[sync, relinquish, sync][..], "a command more"),
+    ] {
+        assert!(!synchronised_at_stop_holds(script, stop, shipped), "{why}");
+    }
+    for (shipped, why) in [
+        (
+            "[Service]\nExecStop=journalctl --smart-relinquish-var\nExecStop=journalctl --rotate\n",
+            "a package that stops with more",
+        ),
+        (
+            "[Service]\nExecStop=journalctl --relinquish-var\n",
+            "a package that stops otherwise",
+        ),
+        ("[Service]\n", "a package without a stop"),
+    ] {
+        assert!(
+            !synchronised_at_stop_holds(script, &[sync, relinquish], shipped),
+            "{why}"
+        );
+    }
+    let Breaker::Commands { breaks, mends } = &synchronised.breaker else {
+        panic!("{:?}", synchronised.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mkdir -p '/run/systemd/system/systemd-journal-flush.service.d' && printf %s \
+         '[Service]\nExecStop=\nExecStop=journalctl --smart-relinquish-var\n' > \
+         '/run/systemd/system/systemd-journal-flush.service.d/atomos-broken.conf' && systemctl \
+         daemon-reload"
+    );
+    assert_eq!(
+        mends,
+        "rm '/run/systemd/system/systemd-journal-flush.service.d/atomos-broken.conf' && \
+         systemctl daemon-reload"
+    );
+    // In memory journald never leaves a pool: nothing to claim.
+    assert!(
+        journal_claims("")
+            .iter()
+            .all(|claim| claim.id != "journal:synchronised_at_stop")
+    );
+}
+
 /// Whether the script of `journal:read_by_whom` holds on a machine whose
 /// journald keeps each person's entries apart where `split`, and where
 /// `leaks` lets every person read everything: `setpriv`, `systemd-cat`,
