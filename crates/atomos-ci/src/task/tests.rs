@@ -1190,7 +1190,7 @@ fn read(words: &[&str]) -> Result<Asked, Misused> {
 
 /// What `cargo xtask` writes to standard error refusing `words`, and the
 /// status it exits with.
-fn refusal(words: &[&str]) -> (String, u8) {
+pub(super) fn refusal(words: &[&str]) -> (String, u8) {
     let error = reading(words).expect_err("refused");
     let said = String::from_utf8(error.report(std::ffi::OsStr::new(grammar::NAME))).expect("text");
     (said, error.status)

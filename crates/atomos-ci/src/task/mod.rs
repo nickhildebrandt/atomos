@@ -69,6 +69,7 @@
 mod claims;
 mod error;
 mod readiness;
+mod workspaces;
 
 pub mod manual;
 pub mod standard;
@@ -265,6 +266,7 @@ fn own_runner(path: &[&str]) -> Option<Runner> {
         ["__gating"] => |invocation, _, output| gating(invocation, output),
         ["__conservation"] => |invocation, _, output| conservation(invocation, output),
         ["__shares"] => |invocation, _, output| shares(invocation, output),
+        ["__workspaces"] => |invocation, _, output| workspaces::run(invocation, output),
         ["__claims", "counted"] => |invocation, _, output| claims::run(invocation, output),
         ["__coverage"] => |invocation, _, output| crate::coverage::run(invocation, output),
         ["__acceptance"] => |invocation, _, output| crate::admission::started(invocation, output),

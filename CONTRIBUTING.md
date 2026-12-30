@@ -3030,6 +3030,7 @@ can test.
 | `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-quantity-notation` | atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain, and the one reader of a size a person writes: a whole number and its unit's symbol written out (CONTRIBUTING §5d, roadmap M22.628) |
+| `atomos-test-workspaces` | Where a QEMU test's workspace lies, said once: a directory of each user's own under /var/tmp and in it the test's name, digits of its checkout and of the test, for the harness that makes it and the CI's command that tells a script where a checkout's lie; test tooling, in no image |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's |
@@ -6403,6 +6404,11 @@ inherited from the workspace, each by the crate it is:
   line it says to `--version`, and on nothing else of this project. It is
   harness: a development dependency, or a dependency of the harness crates
   `atomos-testkit` and `atomos-desktop-testkit` (§5d rule 3).
+  `atomos-test-workspaces` depends on `atomos-checksum` alone of this project,
+  whose FNV-1a names a checkout and a test: the one place a QEMU test's
+  workspace's path is made, which the harness `atomos-testkit` makes it by
+  and the CI's driver `atomos-ci` says to a script by (`cargo xtask
+  __workspaces`), a leaf both may link, as neither may link the other.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -7842,7 +7848,13 @@ C, `en_US` and `de_DE` to CLDR 49's.
     fstatfs(2), that it is tmpfs. Where
     the code reaches a socket in a directory deeper than an address holds,
     rule 40's way, the test makes it deep on purpose
-    (`atomos_testkit::qemu::deeper_than_an_address`).
+    (`atomos_testkit::qemu::deeper_than_an_address`). A test whose
+    process of another user -- one of the person's subordinate IDs --
+    reaches its directory by its path makes the directory under
+    `/var/tmp`, which every user may enter (FHS 3.0, 5.15), where the
+    test's own temporary directory may lie in one only the person may
+    enter, says why in a comment, and takes away, as the directory's
+    owner, what the other user left in it.
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the
     oracles and the QEMU tests -- in a directory deeper than an address
@@ -7855,9 +7867,12 @@ C, `en_US` and `de_DE` to CLDR 49's.
     itself -- digits of its checkout, and of the source file that asks, its
     test program and its own name, never a name its author chose -- so that
     no two tests share one (two named alike built into one, 2026-12-22),
-    and locked for as long as the test holds it, so that no two runs share
-    one either; a test of several machines gives each a directory of the
-    workspace (`Workspace::directory`). A failed test's workspace is kept,
+    in a directory of its user's own, `atomos-qemu-<user ID>`, mode 700 and
+    refused where it is not theirs alone, so that no two users testing one
+    checkout share one either (2026-12-25), and locked for as long as the
+    test holds it, so that no two runs share one either; a test of
+    several machines gives each a directory of the workspace
+    (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test. Passed or
     failed, the test keeps its record (`atomos_testkit::evidence`): its
     phases' times and its machines' consoles, bounded and with every secret
