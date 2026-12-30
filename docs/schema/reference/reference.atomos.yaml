@@ -367,6 +367,16 @@ services:
     # The other services of the project's it requires: started after each,
     # not where one fails to start. Default: none.
     requires: [readings]
+    # The secrets it is handed as it starts, read from the vault by the
+    # keyring into its own credentials directory in memory, never into
+    # its environment (Q-128); none to a service granted root, which the
+    # keyring gives nothing (CONTRIBUTING §12b). Default: none.
+    credentials:
+      # The name its program reads it under, $CREDENTIALS_DIRECTORY/<name>:
+      # the staff's passwords intranet.conf asks of /staff/. Required.
+      - name: htpasswd
+        # The vault's entry it is. Required.
+        secret: vault:intranet-htpasswd
   - name: readings
     # A program the image has -- coreutils' dd -- copying what the sensor
     # sends on its serial line into what the service keeps, its own
@@ -381,15 +391,6 @@ services:
     # A program the project brings itself, under /usr or /opt: its unit
     # executes native code from those trees alone, the image's (D-30).
     command: [/opt/tunnel/bin/tunnel, --interface, tun0]
-    # The secrets it is handed as it starts, read from the vault by the
-    # keyring into its own credentials directory in memory, never into
-    # its environment (Q-128). Default: none.
-    credentials:
-      # The name its program reads it under, $CREDENTIALS_DIRECTORY/<name>.
-      # Required.
-      - name: auth-key
-        # The vault's entry it is. Required.
-        secret: vault:tunnel-auth-key
     # What its program makes at its first start where it insists on it,
     # in or below /etc/<name>, /opt/<name> or /usr/lib/<name>: left out of
     # the image, which links it to the same path in the service's state
@@ -406,8 +407,8 @@ services:
     # each the held finding service-granted. Default: none.
     families: [AF_NETLINK]
     # Root, only where no narrower grant does: full root, the critical held
-    # finding service-as-root. Default: an account of its own; written only
-    # as true.
+    # finding service-as-root, handed no credential. Default: an account of
+    # its own; written only as true.
     root: true
 
 # What the machine shows on its screen. Default: nothing.

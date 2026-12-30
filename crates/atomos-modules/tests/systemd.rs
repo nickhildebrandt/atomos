@@ -2761,3 +2761,51 @@ fn a_socket_for_root_that_is_no_socket_or_cannot_be_said_is_refused() {
         assert!(rootfs.entries().is_empty(), "{unit:?}");
     }
 }
+
+/// Verifies: M4.116, M3.242. Technique: partition. Oracle: specification.
+/// The ceiling the unit module shows of a service is the one
+/// [`systemd::install`] writes into its unit, by the one derivation; and a
+/// service `install` refuses is refused, naming it, whether before the unit
+/// is said (root by its name) or as it is said (a description of two lines,
+/// which a unit file cannot carry).
+#[test]
+fn the_ceiling_shown_of_a_service_is_the_one_its_unit_says() {
+    let mut rootfs = Rootfs::new();
+    systemd::install(&mut rootfs, BUILDER, &plain_service()).expect("installed");
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing.service")
+            .expect("written")
+            .to_vec(),
+    )
+    .expect("UTF-8");
+    assert_eq!(
+        systemd::ceiling(&plain_service()).ok(),
+        systemd::exposure::said(&unit),
+        "{unit}"
+    );
+    for (refused, named) in [
+        (
+            ProgramManifest {
+                user: User::Fixed("root".to_owned()),
+                ..plain()
+            },
+            "is root",
+        ),
+        (
+            ProgramManifest {
+                description: "two\nlines".to_owned(),
+                ..plain()
+            },
+            "Description",
+        ),
+    ] {
+        let said = systemd::ceiling(&Service::declared(refused))
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            said.contains("the thing service") && said.contains(named),
+            "{said}"
+        );
+    }
+}

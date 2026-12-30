@@ -13963,7 +13963,7 @@ knowingly, and every build that does says so (§6a).
 | Plaintext logins — telnet, FTP and the like — as services atomos writes | No Secure Boot keys |
 | Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | Persistent data without a pool |
 | TLS below 1.3 wherever atomos writes the TLS | |
-| A kiosk running as root | A service of the project's own granted a capability, an address family or a tunnel's device beyond the baseline (`service-granted`) |
+| A kiosk running as root | A service of the project's own granted a capability, an address family or a device beyond the baseline (`service-granted`) |
 | A service atomos writes running as root, but as a case §12b argues | A service of the project's own running as root, acknowledged (`service-as-root`) |
 | An unsigned package | |
 
@@ -13972,7 +13972,7 @@ What is insecure or unsupported and on neither list is forbidden.
 **Amended 2026-12-29** (the owner's F2, 2026-12-22 22:23, "mach es";
 roadmap M3.242): a service someone brings into their project gets exactly
 the rights it needs, as atomos's own do, whoever wrote it. Each capability,
-address family or tunnel's device beyond the baseline is a held finding,
+address family or device beyond the baseline is a held finding,
 acknowledged with its reason (`service-granted`); full root only where
 narrower rights provably do not do, as the critical held finding
 `service-as-root`, acknowledged with its reason -- a process of root's that
@@ -14788,8 +14788,17 @@ the same list, said in the drop-in atomos lays over it (§12a): NetworkManager
 until atomos's own network manager takes its place (M21.27) -- beside the
 container host, the only case that reaches the network --, smartd and zed
 until an account of their own is measured to do what they do, and
-sshd-keygen, whose host key is root's. Root adds ownership and nothing
-else; its powers stay the capabilities it is granted,
+sshd-keygen, whose host key is root's. **Amended 2026-12-30** (the owner's
+F2 of 2026-12-22 22:23; roadmap M3.242): beside the cases atomos argues, a
+service of the project's own whose project granted it root and acknowledged
+it (`Root::Granted`, the critical held finding `service-as-root`, §6's list)
+runs as root -- full root, and its unit says so: it reaches the network its
+program's network and granted families say, and it keeps running, the first
+process of a PID namespace of its own, stopped within seconds; its
+capabilities stay those it is granted, the rest of the baseline holds, and
+the running machine holds its unit at the exposure ceiling its grants make
+(M4.116). No unit of atomos's own is that case. Root adds ownership and
+nothing else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`) but where its case answers or asks over a
 local one and says why -- the keyring, its early half and the password agent,
