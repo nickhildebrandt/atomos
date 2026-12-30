@@ -16,10 +16,13 @@
 //!   manual.
 //! - **Its words read against it.** `manual/pictures.lock` holds, for each
 //!   picture, the SHA-256 of the pixels its alt text and caption were last
-//!   read against, as `cargo xtask manual pin` writes it. A picture whose
-//!   pixels changed since fails the build, naming it, until its words are
-//!   read against it again and pinned: a window that changed while the
-//!   words describing it did not is the drift this rule stops.
+//!   read against, and of its source's bytes then, as `cargo xtask manual
+//!   pin` writes it (`atomos_manual_pictures`, the one reading of the list
+//!   and the lock). A picture whose pixels changed since fails the build,
+//!   naming it, until its words are read against it again and pinned: a
+//!   window that changed while the words describing it did not is the
+//!   drift this rule stops. The repository's rule C-PICTURES-1 holds the
+//!   source's bytes to their pin at every commit, before this build runs.
 //! - **The same bytes from the same pixels.** Each picture is decoded to
 //!   its pixels and written as PNG by the one encoder of atomos's own
 //!   pictures (`atomos_png::picture::encoded`, decision 0251): its rows
@@ -44,9 +47,11 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use serde::Deserialize;
+use atomos_manual_pictures::Pin;
 
 use super::directives;
+
+pub(super) use atomos_manual_pictures::Entry;
 
 /// The list of the pictures, beneath the manual's directory.
 pub(super) const LIST: &str = "pictures.yaml";
@@ -87,29 +92,6 @@ const SELF_NAMED: [&str; 5] = [
 /// QEMU test holds it, a binary PPM compressed by gzip.
 const ENDINGS: [&str; 2] = [".png", crate::pictures::SCREEN];
 
-/// `pictures.yaml`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Listed {
-    /// Every picture of the manual.
-    pictures: Vec<Entry>,
-}
-
-/// One picture, as `pictures.yaml` names it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Entry {
-    /// Its name, which a page names it by and its file is called.
-    pub(super) id: String,
-    /// The reference picture it is, from the workspace's root:
-    /// `crates/<crate>/tests/golden/<topic>/<name>.png` or `.ppm.gz`.
-    pub(super) source: String,
-    /// What it shows, for whoever cannot see it.
-    pub(super) alt: String,
-    /// What to notice in it, under it.
-    pub(super) caption: String,
-}
-
 /// A picture made: its entry, its size, its PNG file and the SHA-256 of
 /// its pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +107,9 @@ pub(super) struct Picture {
     /// The framed SHA-256 ([`DOMAIN`]) of its width, its height and its
     /// pixels, in hexadecimal: what its words are pinned to.
     pub(super) digest: String,
+    /// The SHA-256 of its source's bytes, in hexadecimal
+    /// ([`atomos_manual_pictures::source`]): pinned beside its pixels.
+    pub(super) source: String,
 }
 
 /// Every picture of the manual in `root`, made from the workspace
@@ -191,9 +176,9 @@ pub(super) fn made(
     }
     if !pinning {
         faults.extend(match std::fs::read_to_string(root.join(LOCK)) {
-            Ok(text) => match pins(&text) {
+            Ok(text) => match atomos_manual_pictures::pins(&text) {
                 Ok(pinned) => unpinned(&pictures, &pinned),
-                Err(why) => vec![format!("{LOCK}: {why}")],
+                Err(why) => vec![why.to_string()],
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 unpinned(&pictures, &BTreeMap::new())
@@ -211,8 +196,7 @@ pub(super) fn made(
 /// there is no such file; or why it does not read.
 pub(super) fn listed(root: &Path) -> Result<Vec<Entry>, String> {
     match std::fs::read_to_string(root.join(LIST)) {
-        Ok(text) => atomos_yaml::read::<Listed>(&text)
-            .map(|listed| listed.pictures)
+        Ok(text) => atomos_manual_pictures::listed(&text)
             .map_err(|error| format!("{LIST} does not read: {}", atomos_error::said(&error))),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(format!(
@@ -346,50 +330,19 @@ fn picture(workspace: &Path, entry: Entry) -> Result<Picture, String> {
         height: pixels.height,
         png,
         digest: atomos_hexadecimal::encode(digest),
+        source: atomos_manual_pictures::source(&bytes),
         entry,
     })
 }
 
-/// What `pictures.lock` says: each line a picture's id and the SHA-256 of
-/// the pixels its words were read against, after a comment; or what it is
-/// not.
-fn pins(text: &str) -> Result<BTreeMap<String, String>, String> {
-    let mut pinned = BTreeMap::new();
-    for (number, line) in text.lines().enumerate() {
-        if line.starts_with('#') || line.is_empty() {
-            continue;
-        }
-        match line.split_once(' ') {
-            Some((id, digest))
-                if digest.len() == 64
-                    && digest
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')) =>
-            {
-                pinned.insert(id.to_owned(), digest.to_owned());
-            }
-            _ => {
-                return Err(format!(
-                    "line {} is not a picture's id and its SHA-256: {line:?}",
-                    number + 1
-                ));
-            }
-        }
-    }
-    Ok(pinned)
-}
-
 /// Every picture of `pictures` whose words are not pinned to its pixels as
 /// they are, and every pin of `pinned` of no picture, a line each.
-fn unpinned(
-    pictures: &BTreeMap<String, Picture>,
-    pinned: &BTreeMap<String, String>,
-) -> Vec<String> {
+fn unpinned(pictures: &BTreeMap<String, Picture>, pinned: &BTreeMap<String, Pin>) -> Vec<String> {
     let mut faults = Vec::new();
     for (id, picture) in pictures {
         let source = &picture.entry.source;
         match pinned.get(id) {
-            Some(digest) if *digest == picture.digest => {}
+            Some(pin) if pin.pixels == picture.digest => {}
             Some(_) => faults.push(format!(
                 "{LIST}: the picture {id}, {source}, changed since its alt text and caption were \
                  read against it: look at it, mend what its words no longer say, then run `cargo \
@@ -410,18 +363,23 @@ fn unpinned(
 }
 
 /// `pictures.lock` as `cargo xtask manual pin` writes it: every picture of
-/// `pictures`, by its id, with the SHA-256 of its pixels.
+/// `pictures`, by its id, with the SHA-256 of its pixels and of its
+/// source's bytes ([`atomos_manual_pictures::lock`]).
 pub(super) fn lock(pictures: &BTreeMap<String, Picture>) -> String {
-    let mut text = String::from(
-        "# The pictures of the manual (pictures.yaml), each with the SHA-256 of the pixels\n\
-         # its alt text and caption were last read against. @generated by\n\
-         # `cargo xtask manual pin`; the manual's build names every picture that changed\n\
-         # since.\n",
-    );
-    for (id, picture) in pictures {
-        let _ = writeln!(text, "{id} {}", picture.digest);
-    }
-    text
+    atomos_manual_pictures::lock(
+        &pictures
+            .iter()
+            .map(|(id, picture)| {
+                (
+                    id.clone(),
+                    Pin {
+                        pixels: picture.digest.clone(),
+                        source: picture.source.clone(),
+                    },
+                )
+            })
+            .collect(),
+    )
 }
 
 /// `text` escaped for HTML, within an element or an attribute's quotes.
@@ -517,7 +475,7 @@ pub(crate) mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        Entry, LIST, LOCK, entry_faults, escaped, figure, golden, inline, listed, lock, made, pins,
+        Entry, LIST, LOCK, Pin, entry_faults, escaped, figure, golden, inline, listed, lock, made,
         unpinned, unshown, worded,
     };
     use crate::pictures::{Pixels, decoded, encoded};
@@ -633,8 +591,15 @@ pub(crate) mod tests {
         let directory = workspace(LISTED);
         let (root, space) = (directory.path().join("manual"), directory.path());
         let (pictures, _) = made(&root, space, true);
-        let mut pinned = BTreeMap::from([("gone".to_owned(), "0".repeat(64))]);
-        pinned.insert("desktop".to_owned(), pictures["desktop"].digest.clone());
+        let pin = |pixels: String| Pin {
+            pixels,
+            source: "0".repeat(64),
+        };
+        let mut pinned = BTreeMap::from([("gone".to_owned(), pin("0".repeat(64)))]);
+        pinned.insert(
+            "desktop".to_owned(),
+            pin(pictures["desktop"].digest.clone()),
+        );
         assert_eq!(
             unpinned(&pictures, &pinned),
             [
@@ -653,7 +618,8 @@ pub(crate) mod tests {
         assert_eq!(
             made(&root, space, false).1,
             [format!(
-                "{LOCK}: line 3 is not a picture's id and its SHA-256: \"app-main 1234\""
+                "manual/{LOCK}, line 3, is not a picture's id, the SHA-256 of its pixels and the \
+                 SHA-256 of its source: \"app-main 1234\""
             )]
         );
         std::fs::remove_file(root.join(LOCK)).expect("removed");
@@ -662,16 +628,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_lock_reads_back_what_pin_wrote_and_refuses_a_digest_not_written_as_pin_writes_it() {
+    fn the_lock_reads_back_what_pin_wrote_each_picture_s_pixels_and_source() {
         let directory = workspace(LISTED);
         let (pictures, _) = made(&directory.path().join("manual"), directory.path(), true);
         let written = lock(&pictures);
         assert!(written.starts_with("# The pictures of the manual"));
-        let read = pins(&written).expect("read");
+        let read = atomos_manual_pictures::pins(&written).expect("read");
         assert_eq!(read.len(), 2);
-        assert_eq!(read["app-main"], WINDOW);
-        assert!(pins(&format!("app-main {}\n", WINDOW.to_uppercase())).is_err());
-        assert!(pins("app-main\n").is_err());
+        assert_eq!(read["app-main"].pixels, WINDOW);
+        let source = std::fs::read(
+            directory
+                .path()
+                .join("crates/app/tests/golden/main/window.png"),
+        )
+        .expect("the source");
+        assert_eq!(
+            read["app-main"].source,
+            atomos_manual_pictures::source(&source)
+        );
     }
 
     #[test]
