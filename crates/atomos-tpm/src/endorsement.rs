@@ -344,7 +344,7 @@ fn makers(
     {
         departures.push(departure);
     }
-    let contents = tpm.nv_contents(parent.handle(), index, &found.name)?;
+    let contents = tpm.nv_contents(parent.handle(), index, &found)?;
     Ok(Some(contents))
 }
 
