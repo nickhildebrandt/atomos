@@ -526,3 +526,12 @@ pub(crate) fn counting_variable(at: &Path, name: &str) {
 pub(crate) fn runs_of(at: &Path, name: &str) -> usize {
     std::fs::read_dir(at.join("runs").join(name)).map_or(0, Iterator::count)
 }
+
+/// `text` as systemd-boot's variables hold it: UTF-16, little-endian, a
+/// nought after it.
+pub(crate) fn utf16(text: &str) -> Vec<u8> {
+    text.encode_utf16()
+        .chain([0])
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}

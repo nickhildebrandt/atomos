@@ -1254,7 +1254,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
     let cmdline = crate::slot::as_given(&cmdline);
-    let fitted = atomos_test_image::fitting::fitted_for_a_test(cmdline);
+    let fitted = atomos_image_names::fitted_for_a_test(cmdline);
     let system = match image.format {
         Format::Uki => Some(crate::slot::beside(path, cmdline)?),
         _ => None,

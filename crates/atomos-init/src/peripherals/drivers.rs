@@ -36,6 +36,8 @@ use std::path::{Path, PathBuf};
 use atomos_kernel_modules::aliases::Aliases;
 use atomos_kernel_modules::{Name, aliases, builtin, dependencies};
 
+use crate::boot::ModuleTable;
+
 /// How many drivers of each family match an interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Matched {
@@ -99,10 +101,6 @@ pub enum Family {
     /// Anywhere else.
     Other,
 }
-
-/// The file of the aliases of the modules built into the kernel, of
-/// `modules.alias`'s form (`modules.builtin.alias`).
-const BUILTIN_ALIASES: &str = "modules.builtin.alias";
 
 /// The kernel's tables, read once. The default is a kernel with none of
 /// them, whose drivers match nothing.
@@ -188,8 +186,8 @@ impl Families {
     /// [`Error::Unread`] where a table the kernel has could not be read,
     /// and [`Error::Unformed`] where a table is not of its file's form.
     pub fn read(directory: &Path) -> Result<Self, Error> {
-        let read = |name: &str| {
-            let path = directory.join(name);
+        let read = |table: ModuleTable| {
+            let path = directory.join(table.word());
             match std::fs::read_to_string(&path) {
                 Ok(text) => Ok(text),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -197,10 +195,10 @@ impl Families {
             }
         };
         Ok(Self::of(
-            &read(aliases::FILE)?,
-            &read(BUILTIN_ALIASES)?,
-            &read(dependencies::FILE)?,
-            &read(builtin::FILE)?,
+            &read(ModuleTable::Aliases)?,
+            &read(ModuleTable::BuiltinAliases)?,
+            &read(ModuleTable::Dependencies)?,
+            &read(ModuleTable::Builtin)?,
         )?)
     }
 
