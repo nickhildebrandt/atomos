@@ -503,12 +503,25 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     }
 
     /// Reads a number's fraction, its decimal point next, into the
-    /// significand of the integer before it, each digit counted down in
-    /// the count that [`saturated_exponent`] makes the exponent.
-    fn parse_decimal(&mut self, positive: bool, mut significand: u64) -> Result<f64, Error> {
+    /// significand of the integer before it.
+    fn parse_decimal(&mut self, positive: bool, significand: u64) -> Result<f64, Error> {
         self.eat_char();
+        self.parse_fraction(positive, significand, 0)
+    }
 
-        let mut count: i64 = 0;
+    /// Reads a fraction's digits into `significand`, each counted down
+    /// from `read`, the count of the fraction's digits before them, in the
+    /// count that [`saturated_exponent`] makes the exponent. A number
+    /// starts it at none; the tests of the bound start it beside
+    /// `i32::MIN`, as 2^31 digits would leave it, without reading them.
+    #[inline]
+    fn parse_fraction(
+        &mut self,
+        positive: bool,
+        mut significand: u64,
+        read: i64,
+    ) -> Result<f64, Error> {
+        let mut count = read;
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
             let digit = u64::from(c - b'0');
 
@@ -522,7 +535,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         }
 
         // Error if there is not at least one digit after the decimal point.
-        if count == 0 {
+        if count == read {
             match self.peek()? {
                 Some(_) => return Err(self.peek_error(ErrorCode::InvalidNumber)),
                 None => return Err(self.peek_error(ErrorCode::EofWhileParsingValue)),
@@ -2186,7 +2199,50 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{exponent_overflows, saturated_exponent, significand_overflows};
+    use super::{Deserializer, exponent_overflows, saturated_exponent, significand_overflows};
+
+    /// The count of a fraction's digits after 2^31 + 1 of them: one past
+    /// the least `i32`, where an `i32` count stopped the program.
+    const PAST_THE_LEAST: i64 = -(1 << 31) - 1;
+
+    /// Requirement: R96-9 and M3.333 -- a fraction's count of digits holds
+    /// past `i32::MIN`, and the written exponent is added to it before the
+    /// sum is bounded, on the short path, where the significand fits 64
+    /// bits. Technique: boundary value, the count started two digits
+    /// before it is one past the least `i32`, as `0.`, 2^31 - 1 zeros would
+    /// leave it, then `001e2147483647`; the greatest exponent. Oracle: the
+    /// value written short, 10^-(2^31 + 2) * 10^(2^31 - 1). Each breaker of
+    /// M3.333 on this path fails it: an `i32` count stops at its overflow,
+    /// and a count bounded before the exponent reads 0.1.
+    #[test]
+    fn a_fraction_counted_past_the_least_i32_scales_by_its_exponent() {
+        let mut deserializer = Deserializer::from_str("001e2147483647");
+        let read = deserializer
+            .parse_fraction(true, 0, PAST_THE_LEAST + 2)
+            .unwrap();
+        assert_eq!(read, 1e-3);
+    }
+
+    /// Requirement: R96-9 and M3.333 -- on the long path, where the
+    /// fraction's digits no longer fit 64 bits, its leading zeros are kept
+    /// as a shift of the exponent, never written out, counted past
+    /// `i32::MIN` and added to the written exponent before the sum is
+    /// bounded. Technique: boundary value, the significand of 20 digits
+    /// the 21st no longer fits, after 2^31 + 1 zeros, then
+    /// `123e2147483647`. Oracle: `str::parse` of the value written short,
+    /// 0.12345678901234567890123 * 10^-2, and the 23 digits alone in the
+    /// scratch space. Each breaker of M3.333 on this path fails it: the
+    /// count bounded where the digits overflow, and the shift bounded
+    /// before the written exponent.
+    #[test]
+    fn a_long_fraction_counted_past_the_least_i32_scales_by_its_exponent() {
+        let mut deserializer = Deserializer::from_str("123e2147483647");
+        let read = deserializer
+            .parse_decimal_overflow(true, 12_345_678_901_234_567_890, PAST_THE_LEAST - 20)
+            .unwrap();
+        assert_eq!(read, "1.2345678901234567890123e-3".parse::<f64>().unwrap());
+        assert_eq!(deserializer.scratch, b"12345678901234567890123");
+    }
 
     #[test]
     fn a_number_s_exponent_saturates_at_the_bounds_of_an_i32() {
