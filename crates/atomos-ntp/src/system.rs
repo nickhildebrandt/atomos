@@ -147,6 +147,10 @@ pub struct System {
     sources: HashMap<SourceId, Option<SourceSnapshot>>,
     /// The sources the last selection took, the most certain first.
     used: Vec<SourceId>,
+    /// The sources the last selection left out for their distance from the
+    /// time before the clock's first step, each with its server's root
+    /// distance, where it set nothing.
+    distant: Vec<(SourceId, NtpDuration)>,
     /// The clock's control.
     controller: KalmanClockController,
 }
@@ -164,6 +168,7 @@ impl System {
             state: SystemSnapshot::default(),
             sources: HashMap::new(),
             used: Vec::new(),
+            distant: Vec::new(),
             controller: KalmanClockController::new(synchronisation, algorithm, frequency),
         }
     }
@@ -180,6 +185,16 @@ impl System {
     #[must_use]
     pub fn used_sources(&self) -> &[SourceId] {
         &self.used
+    }
+
+    /// The sources the last selection left out for their distance from the
+    /// time, each with its server's root distance: before the clock's first
+    /// step, where nothing was set -- an honest server's interval that wide
+    /// would agree with any liar's (decision 0207, amended 2026-12-30);
+    /// none otherwise.
+    #[must_use]
+    pub fn distant_sources(&self) -> &[(SourceId, NtpDuration)] {
+        &self.distant
     }
 
     /// A source `id` of the server of `operator` -- none where it is not
@@ -338,6 +353,9 @@ impl System {
         if let Some(used) = update.used_sources {
             self.used = used;
         }
+        if let Some(distant) = update.distant_sources {
+            self.distant = distant;
+        }
         if let Some(time_snapshot) = update.time_snapshot {
             self.state.time_snapshot = time_snapshot;
         }
@@ -364,6 +382,7 @@ mod tests {
     use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
     use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
     use crate::identifiers::ReferenceId;
+    use crate::packet::Answer;
     use crate::packet::NtpLeapIndicator;
     use crate::packet::tests::said;
     use crate::source::tests::{address, answered, local, polled, session};
@@ -395,11 +414,21 @@ mod tests {
         (id, later): (u32, f64),
         ahead: f64,
     ) -> Vec<SystemAction> {
+        answer_saying(system, source, (id, later), (ahead, said()))
+    }
+
+    /// As [`answer`], the server saying what `told` says of itself.
+    fn answer_saying(
+        system: &mut System,
+        source: &mut NtpSource,
+        (id, later): (u32, f64),
+        (ahead, told): (f64, Answer),
+    ) -> Vec<SystemAction> {
         let now = NtpInstant::now();
         let bytes = polled(source, now);
         let sent = send() + NtpDuration::from_seconds(later);
         let received = receive() + NtpDuration::from_seconds(later);
-        let back = answered(&bytes, sent, ahead, said());
+        let back = answered(&bytes, sent, ahead, told);
         let actions = source.handle_incoming(&back, now, sent, received);
         let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
@@ -417,6 +446,39 @@ mod tests {
                 session(8, 100),
             )
             .0
+    }
+
+    /// Verifies: REQ-TIME-265, REQ-TIME-264. Technique: scenario. Oracle: specification.
+    ///
+    /// Before the first step, an operator whose server says it is 3 s of
+    /// root dispersion from its reference is left out, and a liar 2.5 s
+    /// ahead alone sets nothing: the system holds the server left out and
+    /// its root distance, half its root delay of 1/4096 s and its
+    /// dispersion, for the caller to say.
+    #[test]
+    fn a_server_far_from_its_reference_is_held_as_left_out_where_nothing_is_set() {
+        let mut system = system();
+        assert_eq!(system.distant_sources(), []);
+        let mut far = mobilise(&mut system, 1);
+        let mut liar = mobilise(&mut system, 2);
+        let degraded = Answer {
+            root_dispersion: NtpDuration::from_seconds(3.0),
+            ..said()
+        };
+        assert_eq!(
+            answer_saying(&mut system, &mut far, (1, 0.0), (0.0, degraded)),
+            []
+        );
+        assert_eq!(answer(&mut system, &mut liar, (2, 0.0), 2.5), []);
+        assert_eq!(system.used_sources(), []);
+        let [(id, root)] = system.distant_sources() else {
+            panic!("one left out: {:?}", system.distant_sources());
+        };
+        assert_eq!(*id, SourceId(1));
+        assert!(
+            (root.to_seconds() - (3.0 + 1.0 / 8192.0)).abs() < 1e-6,
+            "{root:?}"
+        );
     }
 
     /// Verifies: REQ-TIME-34, REQ-TIME-14, REQ-TIME-225. Technique: scenario. Oracle: specification.

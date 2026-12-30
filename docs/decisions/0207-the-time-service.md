@@ -65,7 +65,20 @@ without its wait -- 4 s after its last exchange began at the latest --,
 its waits started over. Written in *A network that comes late*.
 **Amended 2026-12-29** (the coordinator's ruling on block timeburst): a
 hypervisor's clock registered after the first look is read at the next
-start, a gap written in *Consequences*. ·
+start, a gap written in *Consequences*. **Amended 2026-12-30** (the
+coordinator's brief centrerule, M5.279, after timeburst's runs of
+2026-12-29): until the clock is first set, operators agree where their
+*correctness intervals* -- half a round trip, which an honest server's
+offset lies within, what its estimate has grown less sure of since, and
+its root distance -- share a time, by Marzullo's algorithm, a tie taken
+at its lowest stretch, and the step lands within what they share; a
+source whose interval's half is over 250 ms takes no part, which bounds
+what a single liar gains, and where nothing is set without the sources
+left out they are said with their root distances; RFC 5905's count of
+centres stays for the slews once the clock is set. Two honest operators
+whose round trips differ were refused for the closeness of one of them,
+and the clock set a poll late. Written where agreement is counted per
+operator. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -236,16 +249,109 @@ runs in an image.
 Two servers of one operator share its fate -- its reference clocks, its
 network, its mistakes -- so they are one vote. Every source carries its
 operator; the selection (decision 0153's change to ntp-proto's
-`select.rs`) is RFC 5905's clock select (section 11.2.1, Marzullo's
-algorithm) over one interval per operator -- the intersection of its
-servers' intervals, an operator whose servers do not meet counted as
-wrong -- and sets the clock only where the operators that survive are a
+`select.rs`) runs over one interval per operator -- the intersection of
+its servers' intervals, an operator whose servers do not meet counted as
+wrong -- and sets the clock only where the operators that agree are a
 strict majority of the operators answering, and at least the quorum of
 *known* operators: two wherever the configuration names servers of two
 known operators or more, one where it names one. On a virtual machine the
 hypervisor's clock alone is enough -- the host holds the guest's clock in
 its hands anyway -- and is still outvoted by a majority of operators that
 agree elsewhere.
+
+How operators agree depends on whether the clock is set (amended
+2026-12-30, M5.279). **Until it is first set** -- the step that takes the
+whole offset -- a server's interval is its *correctness interval*: its
+offset give or take half its round trip, which an honest server's offset
+lies within however unevenly the delay falls on the way there and back
+(RFC 5905 sections 8 and 10, lambda's `delta / 2`); two standard
+deviations of what its estimate has grown less sure of beyond that since
+it measured, added, as a clock's drift since adds to a path's asymmetry;
+and the server's own root distance (half its root delay and its root
+dispersion, lambda's `epsilon`). A source whose correctness interval's
+half is over the 250 ms a source may be off by
+(`maximum_source_uncertainty`, REQ-TIME-220) takes no part: nothing else
+bounds a server's root distance -- an answer may say up to 65,536 s, and
+a server that lost its reference grows it while it still says it is
+synchronised -- and an interval that wide agrees with any liar's (the
+review of 2026-12-30). The operators agree by Marzullo's
+algorithm: the most whose intervals share one time, where they are a
+strict majority; where two such stretches tie, the lowest is taken. The
+step lands within the time they share: their sources' mean, weighted by
+their uncertainties -- which a liar's own answers set --, is held there,
+and what it was held by stays counted in the clock's error. So two honest
+operators measured together agree -- each interval holds the true time --
+and a liar agreeing with an honest operator moves the step no further than
+that operator's own interval, half its round trip and its root distance
+from its centre; a stretch a majority shares holds an honest operator,
+whichever is taken, and a tie refused would let one liar of three keep the
+clock from being set.
+
+What a single hostile server gains before the first step is bounded, and
+the bound is derived so. (1) An honest server's correctness interval holds
+the true time: its offset lies within half its round trip of the true
+offset to its clock, and its clock within its root distance of the true
+time (RFC 5905 sections 8 and 10); an operator's interval, the
+intersection of its servers', holds it too. (2) The step is held within
+the stretch the agreeing operators share, which lies inside each of their
+intervals. (3) The agreeing operators are a strict majority and at least
+the quorum of two known operators -- or the hypervisor's clock among them
+-- so with one hostile operator at most, at least one of them is honest.
+(4) No interval that votes is wider than 250 ms either way. So the step
+lies within an honest operator's interval of half-width `r` (half its
+round trip, the growth of its estimate and its root distance): at most `r`
+from that operator's centre and `2r` from the true time, and `r` is never
+over 250 ms -- a hostile server moves the first step at most 250 ms from
+an honest centre and 500 ms from the true time, where the honest
+operators alone may already set it up to `r` off. Where the honest root
+distance is nought, `r` is half the honest round trip, against the
+centres' 0.625 to 1.25 round trips; the centres counted no root
+distance, so with an honest root distance over an eighth to three
+quarters of the round trip the new bound is the wider -- a server 0.5 ms
+away whose root distance is 20 ms: about 0.6 ms under the centres, up to
+20.25 ms now. The breakers, in `select.rs`: two operators, an honest one
+whose server lost its reference and says 3 s of root dispersion and a
+liar 2.5 s ahead over a short round trip, which the honest interval holds
+-- without the bound the two agree and the step lands on the liar's time;
+and three, the same honest server, an honest one at the time and a liar
+100 ms behind -- without it the two stretches of two tie and the liar's,
+the lowest, is taken. With it neither sets anything.
+
+Where the sources left out leave no agreement -- none at all, or too few
+to agree -- the machine does not step the clock, and `atomos-time` says
+so once while the same sources are left out, naming each server and its
+root distance (`time-servers-distant`, REQ-TIME-265); the clock waits for
+the next answers, for a server whose reference comes back, and for the
+operators configured beside it. **Once the clock is set** -- only slews follow --
+the selection is RFC 5905's clock select (section 11.2.1, after Marzullo)
+over intervals of two standard deviations and a quarter of the round
+trip: the span where `m - f` operators overlap, taken only with no more
+than `f` centres outside, and the operators whose centre lies in it. A
+settled filter knows its offset to far less than its path's asymmetry,
+which its interval no longer holds; the centres bound what a liar steers,
+and the slews after the step keep that bound, not the step's.
+
+The first form counted centres before the first step as well, which
+refused two agreeing operators whose round trips differ: an asymmetric
+path put the farther one's centre outside the closer one's interval, and
+the clock was set a poll, 16 s, late -- 2.49 ms apart against PTB's
+1.99 ms in `clocked::a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree`
+on 2026-12-29. Measured by a simulation of the selection (M5.279; 200,000
+pairs a row, a liar by a search over its offset, round trip and
+deviation): two honest operators at a start were refused in 22.7 % of
+pairs over paths of any asymmetry and 7.3 % over typical internet paths,
+none now; the 73 selections of two operators recorded in timeburst's runs,
+8 refused, none now; a liar beside one honest operator whose server is at
+its reference moved the step up to 0.625 times that operator's round trip
+from its centre while the liar's own filter was starting and 1.25 times
+once it had settled, 0.5 now -- plus the honest root distance, which the
+simulation held at nought; beside two honest operators, up to 1.7 times
+the longer honest round trip from the true time, at most 1.0 now, again
+plus a root distance, and one liar of three could
+block the start in 23 % of its placements, none now. Wider intervals with
+the centres kept still refused pairs (17.6 %), and counting overlap alone
+without holding the step let a settled liar move it as far as its own
+interval reached.
 
 An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's

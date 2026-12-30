@@ -30,6 +30,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::{Validity, Window};
 
 use self::combiner::combine;
+use self::select::{Agreed, Agreement};
 use self::source::{AveragingBuffer, FixedMeasurementNoise, KalmanState};
 use super::{ClockAction, ObservableSourceTimedata, StateUpdate};
 use crate::configuration::{Origin, SourceConfiguration, SourceId, Synchronisation};
@@ -316,6 +317,34 @@ impl KalmanClockController {
         })
     }
 
+    /// What the operators among `candidates` agree on: before the first
+    /// step, where their correctness intervals share a time, and the step
+    /// lands in it; once the clock is set, by RFC 5905's centres (decision
+    /// 0207, amended 2026-12-30; the selection's module doc). A source
+    /// whose server's certificate had lapsed counts only where a second,
+    /// independent operator agrees with it (decision 0207): where the
+    /// operators selected are fewer than two, the selection is made again
+    /// without such sources.
+    fn agreed(&self, mut candidates: Vec<SourceSnapshot<SourceId>>) -> Option<Agreed<SourceId>> {
+        let agreement = if self.set {
+            Agreement::Midpoints
+        } else {
+            Agreement::Intersection
+        };
+        let agree = |candidates: &[SourceSnapshot<SourceId>]| {
+            select::select(self.synchronisation, agreement, &self.algorithm, candidates)
+        };
+        let agreed = agree(&candidates);
+        if agreed
+            .as_ref()
+            .is_some_and(|agreed| self.vouched_alone(&agreed.sources))
+        {
+            candidates.retain(|snapshot| !self.lapsed(snapshot));
+            return agree(&candidates);
+        }
+        agreed
+    }
+
     /// The end of a slew, at `now`: back to the frequency the estimate
     /// says.
     pub fn time_update(&mut self, now: NtpTimestamp) -> StateUpdate {
@@ -367,36 +396,32 @@ impl KalmanClockController {
         // In a fixed order, so that the merge and its rounding do not
         // follow the map's.
         candidates.sort_by_key(|snapshot| snapshot.index);
-        let mut selection = select::select(self.synchronisation, &self.algorithm, &candidates);
-        // A source whose server's certificate had lapsed counts only where
-        // a second, independent operator agrees with it (decision 0207):
-        // where the operators selected are fewer than two, the selection is
-        // made again without such sources.
-        if self.vouched_alone(&selection) {
-            candidates.retain(|snapshot| !self.lapsed(snapshot));
-            selection = select::select(self.synchronisation, &self.algorithm, &candidates);
-        }
-        // No agreement: none of them is used now, and the clock is left.
-        let Some(combined) = combine(&selection, &self.algorithm) else {
-            return StateUpdate {
-                time_snapshot: Some(self.timedata),
-                used_sources: Some(Vec::new()),
-                ..StateUpdate::default()
-            };
+        let distant = self.distant(&candidates);
+        let agreed = self.agreed(candidates);
+        let Some((agreed, combined)) = agreed.and_then(|agreed| {
+            combine(&agreed.sources, &self.algorithm).map(|combined| (agreed, combined))
+        }) else {
+            return self.unagreed(distant);
         };
 
         let frequency_delta = combined.estimate.frequency() - self.desired_frequency;
         let frequency_uncertainty = combined.estimate.frequency_variance().sqrt();
-        let offset_delta = combined.estimate.offset();
+        // The estimate, and what the clock is moved by: before the first
+        // step, the estimate held within the time the operators share --
+        // their mean, weighted by uncertainties a liar's own answers set,
+        // may lie outside it (the selection's module doc).
+        let estimated = combined.estimate.offset();
+        let offset_delta = agreed.held(estimated);
         let offset_uncertainty = combined.estimate.offset_variance().sqrt();
         let beyond =
             offset_delta.abs() > offset_uncertainty * self.algorithm.steer_offset_threshold;
         let mut update = if !self.set && beyond {
-            // Not set since the boot: the whole offset is stepped, however
-            // small, so that the clock first reported synchronised is right
-            // to within the estimate's uncertainty -- not off by what a
-            // slew still has to take away (decision 0207, amended
-            // 2026-12-24).
+            // Not set since the boot: the offset is stepped whole, however
+            // small -- not left to a slew that still has to take it away
+            // (decision 0207, amended 2026-12-24) -- as far as the operators
+            // share it: held within that, the clock first reported
+            // synchronised may be off by what the hold kept back, which its
+            // error estimate below counts (amended 2026-12-30).
             self.step(offset_delta)
         } else if self.desired_frequency == 0.0 && beyond {
             // The offset is likely an extreme estimate just past the
@@ -439,8 +464,9 @@ impl KalmanClockController {
         // now; a slew begun has all of it yet to take away. A clock not set
         // is stepped wherever the estimate is beyond its threshold, so the
         // leap state below marks it synchronised only with this within the
-        // estimate's uncertainty.
-        let remaining = offset_delta - stepped;
+        // estimate's uncertainty -- and a step held short of the estimate
+        // leaves what it was held by counted.
+        let remaining = estimated - stepped;
         update.clock.push(ClockAction::ErrorEstimates {
             dispersion: self
                 .timedata
@@ -454,8 +480,34 @@ impl KalmanClockController {
         update.clock.push(ClockAction::Leap(leap));
         self.timedata.leap_indicator = leap;
         update.used_sources = Some(combined.sources);
+        update.distant_sources = Some(Vec::new());
         update.time_snapshot = Some(self.timedata);
         update
+    }
+
+    /// The sources among `candidates` left out of the selection for their
+    /// distance from the time, each with its server's root distance: before
+    /// the first step alone -- once the clock is set none is left out for
+    /// it ([`select::left_out`]).
+    fn distant(&self, candidates: &[SourceSnapshot<SourceId>]) -> Vec<(SourceId, NtpDuration)> {
+        if self.set {
+            return Vec::new();
+        }
+        select::left_out(&self.algorithm, candidates)
+            .into_iter()
+            .map(|(id, root)| (id, NtpDuration::from_seconds(root)))
+            .collect()
+    }
+
+    /// No agreement: none of the sources is used now, the clock is left,
+    /// and those left out for their distance, `distant`, are told.
+    fn unagreed(&self, distant: Vec<(SourceId, NtpDuration)>) -> StateUpdate {
+        StateUpdate {
+            time_snapshot: Some(self.timedata),
+            used_sources: Some(Vec::new()),
+            distant_sources: Some(distant),
+            ..StateUpdate::default()
+        }
     }
 
     /// The clock, not set since the boot, stepped by `change` seconds,
@@ -1292,6 +1344,117 @@ pub(super) mod tests {
         };
         assert!((left.to_seconds() - 0.0013).abs() < 1e-9, "{left:?}");
         assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
+    }
+
+    /// Verifies: REQ-TIME-264, REQ-TIME-11, REQ-TIME-14. Technique: state-transition, boundary. Oracle: specification.
+    #[test]
+    fn a_clock_not_set_is_stepped_within_what_two_operators_share_and_a_set_one_left_by_their_centres()
+     {
+        // Source `id`, of an operator of its own, `centre` seconds off over
+        // a round trip of `delay`, still starting.
+        let starting = |id: u32, centre: f64, delay: f64| KalmanSourceMessage {
+            inner: SourceSnapshot {
+                delay,
+                ..snapshot(SourceId(id), server(id), centre, delay / 2.0)
+            },
+        };
+        // The two operators' words to a controller, and what the second
+        // made of them.
+        let told = |controller: &mut KalmanClockController, words: [KalmanSourceMessage; 2]| {
+            let [first, second] = words;
+            controller.source_message(SourceId(1), first, now());
+            controller.source_message(SourceId(2), second, now())
+        };
+        // The step, and what it leaves counted in the clock's error.
+        let stepped = |update: &StateUpdate| match update.clock.as_slice() {
+            [
+                ClockAction::Step(step),
+                ClockAction::ErrorEstimates { offset, .. },
+                ClockAction::Leap(_),
+            ] => (step.to_seconds(), offset.to_seconds()),
+            other => panic!("a step, the estimates and the leap: {other:?}"),
+        };
+        // The red of 2026-12-29: two seconds ahead, PTB over 1.594 ms,
+        // Netnod 2.486 ms further over 6.654 ms. Before the first step the
+        // two agree, and the clock is stepped by their mean, each weighted
+        // by its variance -- inside what they share, PTB's interval.
+        let red = || {
+            [
+                starting(1, 2.0, 0.001_594),
+                starting(2, 2.002_486, 0.006_654),
+            ]
+        };
+        let (ptb, netnod) = (1.0 / sqr(0.000_797), 1.0 / sqr(0.003_327));
+        let mean = 2.0 + 0.002_486 * netnod / (ptb + netnod);
+        let (step, left) = stepped(&told(&mut controller(0.0), red()));
+        assert!((step - mean).abs() < 1e-9, "{step} for {mean}");
+        assert!((2.0 - 0.000_797..=2.0 + 0.000_797).contains(&step));
+        assert!(left.abs() < 1e-12, "{left}");
+        // Where the mean lies outside what they share -- a narrow interval
+        // beside a wide one that only just reaches it -- the step is held
+        // at its edge: 2.0004, where the wide one's begins, not the mean's
+        // 2.0000535; what it was held by stays counted in the clock's
+        // error.
+        let wide = 1.0 / sqr(0.005);
+        let mean = 2.0 + 0.005_4 * wide / (1.0 / sqr(0.000_5) + wide);
+        let (step, left) = stepped(&told(
+            &mut controller(0.0),
+            [starting(1, 2.0, 0.001), starting(2, 2.005_4, 0.01)],
+        ));
+        assert!((step - 2.000_4).abs() < 1e-9, "{step}");
+        assert!((left - (2.000_4 - mean)).abs() < 1e-9, "{left} for {mean}");
+        // Once the clock is set, the same pair is steered by RFC 5905's
+        // centres: Netnod's lies outside PTB's interval, and nothing is
+        // done.
+        let mut set = controller(0.0);
+        set.clock_set();
+        let left = told(&mut set, red());
+        assert_eq!(left.clock, []);
+        assert_eq!(left.used_sources, Some(Vec::new()));
+    }
+
+    /// Verifies: REQ-TIME-265, REQ-TIME-264. Technique: state-transition. Oracle: specification.
+    ///
+    /// Before the first step, a source left out for its distance from the
+    /// time -- its server's root delay 0.5 s and its dispersion grown to 3
+    /// s -- is told with its root distance, 3.25 s, where nothing is set
+    /// for want of it; where two operators agree none is told, nor once
+    /// the clock is set, where none is left out for it.
+    #[test]
+    fn a_source_left_out_for_its_distance_is_told_with_its_root_distance_where_nothing_is_set() {
+        // Source `id`'s word, `centre` seconds off over a round trip of 2
+        // ms, its server `root` seconds of root delay and dispersion from
+        // its reference.
+        let word = |id: u32, centre: f64, root: (f64, f64)| KalmanSourceMessage {
+            inner: SourceSnapshot {
+                delay: 0.002,
+                source_delay: NtpDuration::from_seconds(root.0),
+                source_uncertainty: NtpDuration::from_seconds(root.1),
+                ..snapshot(SourceId(id), server(id), centre, 0.001)
+            },
+        };
+        // An honest operator gone far from its reference, and a liar 2.5 s
+        // ahead.
+        let told = |controller: &mut KalmanClockController| {
+            controller.source_message(SourceId(1), word(1, 0.0, (0.5, 3.0)), now());
+            controller.source_message(SourceId(2), word(2, 2.5, (0.0, 0.0)), now())
+        };
+        let update = told(&mut controller(0.0));
+        assert_eq!(update.clock, []);
+        assert_eq!(update.used_sources, Some(Vec::new()));
+        assert_eq!(
+            update.distant_sources,
+            Some(vec![(SourceId(1), NtpDuration::from_seconds(3.25))])
+        );
+        // Both near: they agree at nought, and none is told.
+        let mut near = controller(0.0);
+        near.source_message(SourceId(1), word(1, 0.0, (0.0, 0.0)), now());
+        let update = near.source_message(SourceId(2), word(2, 0.0, (0.0, 0.0)), now());
+        assert_eq!(update.distant_sources, Some(Vec::new()));
+        assert_eq!(update.used_sources.map(|used| used.len()), Some(2));
+        let mut set = controller(0.0);
+        set.clock_set();
+        assert_eq!(told(&mut set).distant_sources, Some(Vec::new()));
     }
 
     /// Verifies: REQ-TIME-14. Technique: boundary. Oracle: invariant.

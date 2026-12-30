@@ -10,7 +10,10 @@
 //! source is taken from its first answer, its offset as uncertain as half
 //! its round trip, wherever the selection's interval -- two standard
 //! deviations and a quarter of the round trip, 1.25 round trips -- stays
-//! within its quarter of a second: up to 200 ms. Breakers: a liar far off
+//! within its quarter of a second: up to 200 ms. Until the clock is set,
+//! operators agree where their correctness intervals -- half the round
+//! trip and the root distance -- share a time, and the step lands there
+//! (decision 0207, amended 2026-12-30). Breakers: a liar far off
 //! with the shortest round trip beside honest operators, and an answer
 //! held back on its way, set the clock no further than the honest ones and
 //! half that round trip say, and one operator alone sets nothing.
@@ -228,7 +231,7 @@ fn first_answers_of_up_to_200_ms_set_the_clock_and_of_more_do_not() {
     assert_eq!(system.used_sources(), &[] as &[SourceId]);
 }
 
-/// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: partition, fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-264, REQ-TIME-34. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_liar_far_off_with_the_shortest_round_trip_does_not_set_the_clock() {
     // Two honest operators two seconds ahead over 40 ms, and a third an
@@ -253,7 +256,7 @@ fn a_liar_far_off_with_the_shortest_round_trip_does_not_set_the_clock() {
     assert!(!system.system_snapshot().synchronised);
 }
 
-/// Verifies: REQ-TIME-10, REQ-TIME-11, REQ-TIME-34. Technique: partition, fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-264, REQ-TIME-34. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn an_answer_held_back_moves_the_clock_no_further_than_half_its_round_trip() {
     // Who holds an answer back on its way, 150 ms one way, makes it read
@@ -272,28 +275,40 @@ fn an_answer_held_back_moves_the_clock_no_further_than_half_its_round_trip() {
     assert!((step - 2.0).abs() <= held_back, "{step}");
     assert_eq!(system.used_sources().len(), 2);
     // Beside an operator measured more closely, whose interval leaves out
-    // the time it says, the two do not agree (RFC 5905's count of centres
-    // outside the span): nothing is set.
+    // the time it says but meets its own: the two agree -- an honest
+    // operator's time may lie so, by its path's asymmetry -- and the step
+    // lands within what they share, inside the closer operator's interval:
+    // half its 10 ms round trip and its root distance of the true time
+    // (decision 0207, amended 2026-12-30). RFC 5905's count of centres
+    // refused the two, and the clock waited a poll.
     let (clock, system) = first_answers(&[(2, delayed), (1, Travel::even(2.0, 0.010))]);
-    assert_eq!(stepped(&clock), None, "{clock:?}");
-    assert!(!system.system_snapshot().synchronised);
+    let step = stepped(&clock).expect("a step");
+    assert!((step - 2.0).abs() <= 0.005 + 0.0015, "{step}");
+    assert_eq!(system.used_sources().len(), 2);
     // Alone -- one operator, however many of its servers -- it sets nothing.
     let (clock, system) = first_answers(&[(2, delayed), (2, Travel::even(2.0, 0.010))]);
     assert_eq!(stepped(&clock), None, "{clock:?}");
     assert!(!system.system_snapshot().synchronised);
 }
 
-/// Verifies: REQ-TIME-10. Technique: boundary, fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-264. Technique: boundary, fault-injection. Oracle: specification.
 #[test]
 fn a_liar_near_with_the_shortest_round_trip_pulls_the_clock_no_further_than_the_honest_allow() {
     // A liar whose time lies just inside the honest operators' intervals,
     // over a millisecond -- it chooses its own round trip, the time it
     // says it held the request being its word -- and so the most certain
-    // of the three: the step may lean towards it, never past where the
-    // honest operators' interval ends, 1.25 of their 40 ms round trip.
-    // Just past that end, its centre outside both, it is outvoted and the
-    // honest operators set the clock.
-    for (lie, honest_bound) in [(0.049, 0.050), (0.051, 0.020)] {
+    // of the three: the step leans towards it, never past where the
+    // honest operators' interval ends, half their 40 ms round trip and
+    // their root distance of some 1.5 ms (its 16.16 bits on the wire).
+    // Inside it, the step is the weighted mean, about 18.9 ms; across its
+    // end, the mean, about 21.9 ms, is held at the end; just past it, the
+    // liar's interval meeting neither, it is outvoted and the honest
+    // operators set the clock where they agree.
+    for (lie, nearest, furthest) in [
+        (0.019, 0.018, 0.0195),
+        (0.022, 0.0214, 0.0215),
+        (0.0236, -0.001, 0.001),
+    ] {
         let (clock, system) = first_answers(&[
             (3, Travel::even(2.0 + lie, 0.001)),
             (1, Travel::even(2.0, 0.040)),
@@ -301,7 +316,7 @@ fn a_liar_near_with_the_shortest_round_trip_pulls_the_clock_no_further_than_the_
         ]);
         let step = stepped(&clock).unwrap_or_else(|| panic!("no step, the liar {lie} s off"));
         assert!(
-            (step - 2.0).abs() <= honest_bound,
+            (nearest..=furthest).contains(&(step - 2.0)),
             "the liar {lie} s off: {step}"
         );
         assert!(system.system_snapshot().synchronised, "{lie}");
@@ -477,7 +492,7 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: property, metamorphic. Oracle: relation.
+    /// Verifies: REQ-TIME-264, REQ-TIME-34. Technique: property, metamorphic. Oracle: relation.
     #[test]
     fn answers_handed_over_in_any_order_set_the_clock_alike(
         moments in proptest::collection::vec(floats::within(-0.020..0.020f64), 3),

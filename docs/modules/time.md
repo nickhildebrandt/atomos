@@ -267,6 +267,28 @@ still the writable layer in memory and no pool is imported
   asking the time at <address>, in a burst of up to three requests until it
   answers`.
 
+- **Two operators that agree set it, however their round trips differ.**
+  Until the clock is first set, each server stands for its correctness
+  interval -- its offset give or take half its round trip, what its
+  estimate has grown less sure of since it measured, and its own distance
+  from its reference -- which an honest server's time lies in, and
+  operators agree where their intervals share a time; the step lands
+  within what they share
+  ([decision 0207](../decisions/0207-the-time-service.md), amended
+  2026-12-30; REQ-TIME-264). RFC 5905's count of centres, which the
+  slews after keep, refused two honest operators whose paths differ --
+  PTB's answer over 1.6 ms, Netnod's 2.5 ms further over 6.7 ms -- and the
+  clock was set a poll, 16 s, late. A server whose interval reaches more
+  than 250 ms either way takes no part -- an interval that wide agrees
+  with any liar's -- and where nothing is set without it, it is said with
+  its root distance (REQ-TIME-265). A liar beside one honest operator
+  moves the step no further than that operator's own interval -- half its
+  round trip, its estimate's growth and its root distance, never over 250
+  ms -- from its centre: less than the centres allowed where the honest
+  server is near its reference, more where its root distance exceeds an
+  eighth to three quarters of its round trip, which the centres counted
+  not at all. The slews after the step keep the centres' bound.
+
 A saved time rolled back raises the clock less; one in the future is
 bounded by the image's horizon and stepped back by the first authenticated
 time; and the raise gives the synchroniser nothing it did not have, as it
@@ -542,6 +564,7 @@ What was decided:
 | Security | One time service, a configured source, enabled, on every machine | CIS 2.3.1.1: one daemon keeps the clock, and it runs |
 | Security | The process that talks to the network sets nothing; the steerer holds `CAP_SYS_TIME` alone and bounds every request | Decision 0207: a process taken over by whoever answers it moves the clock only within the image's dates, once a boot |
 | Security | Every server over NTS, agreement counted per operator | Q-150, decision 0207: a clock anybody on the path can set decides which certificates are valid |
+| Security | Before the first step, agreement where correctness intervals share a time, the step held within it; RFC 5905's centres for the slews after | Decision 0207, amended 2026-12-30 (M5.279): two honest operators agree whatever their round trips; a source whose interval reaches more than 250 ms takes no part, and a liar moves the step no further than an honest interval from its centre: half its round trip and its root distance, at most 250 ms -- less than the centres allowed where the honest root distance is small, more where it is over an eighth to three quarters of the round trip |
 | Security | The server a process and an account of its own, no capability, its sockets systemd's | Decision 0207: the key exchange's key and the cookie keys never in the process that parses the internet, the steerer's socket never in the one that parses a served network |
 | Security | The key exchange's TLS 1.3 alone, the two hybrids alone, `ntske/1` required | Q-249 and decision 0066 as amended on 2026-12-28: every TLS server of the machine's holds 128 bits at every step it chooses, and a post-quantum exchange with every client, a classical one only where a declared exception names the server |
 | Security | The cookie keys in memory alone, rotated daily, kept a week | RFC 8915 section 6: no key on a disk; a restart costs a client one key exchange |
