@@ -68,8 +68,21 @@ fn says_held(unit: &str) -> bool {
 
 /// The units on the console `said` systemd started that are to say what
 /// they held at most ([`says_held`]), and every unit that said it, each
-/// with the most it said ([`Peak::said_in`]).
+/// with the most it said ([`Peak::said_in`]). A unit systemd stopped is
+/// none of them: it did not end, it was ended -- a receiver `atomos
+/// publish` asked the machine's report through as its restart came, which
+/// the restart's shutdown stops (M9.63: the restart is a unit of its own
+/// now, and the reboot after it a moment later) -- and says nothing.
 fn started_and_held(said: &str) -> (BTreeSet<&str>, BTreeMap<String, u64>) {
+    let named = |line: &str, by: &str| {
+        line.split_once(by)
+            .and_then(|(_, unit)| unit.split(' ').next())
+            .map(|unit| unit.trim_end_matches('.').to_owned())
+    };
+    let stopped: BTreeSet<String> = said
+        .lines()
+        .filter_map(|line| named(line, "systemd[1]: Stopped "))
+        .collect();
     let started = said
         .lines()
         .filter_map(|line| {
@@ -79,7 +92,7 @@ fn started_and_held(said: &str) -> (BTreeSet<&str>, BTreeMap<String, u64>) {
         })
         .filter_map(|unit| unit.split(' ').next())
         .map(|unit| unit.trim_end_matches('.'))
-        .filter(|unit| says_held(unit))
+        .filter(|unit| says_held(unit) && !stopped.contains(*unit))
         .collect();
     let mut held = BTreeMap::new();
     for peak in said.lines().filter_map(Peak::said_in) {
