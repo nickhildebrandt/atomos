@@ -54,50 +54,52 @@ the points below.
 `version` in `Cargo.toml`, the version every release is named by -- a
 landing on `develop` is proven in two parts:
 
-1. **Before the landing**, on the exact tree, side by side, in about an
-   hour: every commit's product code builds (`cargo check --locked
-   --workspace`), the tip and each prefix's end with all targets; stage 1,
-   whose secrets check stays before every landing -- `develop` is public
-   within minutes, and no revert takes a secret back; contract, clippy and
-   docbuild; affected; and by QEMU the start set -- a machine installs,
-   starts, signs a person in, updates and falls back, and keeps its data:
-   every row of the coordination's `landing-until-1.0.start-set.tsv`, the
-   one list, the landing's word naming the rows that did not run or
-   saying that all did -- with the tests the change itself brings or
-   names, and the tests of the security modules (`protection`, `signer`,
-   `pcr7`, `vault_*`, `sealed`, `floor`, `sandboxed` of `atomos-testkit`)
-   whose own crate the change edits. Beside them, the count of `atomos
-   validate` (archreview R117-2): `cargo xtask bench --count-validate` on
-   the tip, one core, against `ci/budgets.tsv`'s
-   `validate-instructions-reference`, and the same command on `develop` on
-   the same host beside it. A change that raises the count by more than
-   the noise (0.1 %) says why or is mended; one that crosses the bound from
-   below does not land. Where `develop` itself stands over the bound, a
-   change that does not raise the count lands, and the excess is
-   `develop`'s own debt with a carrier; the bound is never raised for it.
-   A train's own additions stand beside it. Evidence green on an earlier
-   tree counts where the change since cannot touch what it proved; a run
-   cut by its deadline is no verdict, green or red.
-2. **After the landing**, on `develop`, from the same hour: coverage,
-   the replay, the flakes stage, the rest of the QEMU stage and stage 3 --
-   and first of all the tests of the security modules reached by the
-   change only through a shared crate. This part's narrowed bound: it
-   runs within three landings or six hours of the landing, whichever comes
-   first. A real machine (the test laptop) takes a `develop` only when
-   that `develop`'s effect stage after the landing has run whole and no
-   red in it is of installing, choosing a disk, starting, updating,
-   falling back, data or security; another sorted red with its row does
-   not hold it.
+1. **Before `develop`**, from cut 3 on (the owner, 2026-12-30: adopt
+   first, prove after), on the wave's last tree only -- the tree every
+   landing taken in it lays together -- side by side on the fixed hosts,
+   in about two hours from the cut: the generators, the derived files and
+   their fold check, the workspace's clippy with all targets, contract and
+   docbuild (decisions-r45 N2), the fuzz targets' check, stage 1 with its
+   secrets check -- `develop` is public within minutes, and no revert
+   takes a secret back -- and by QEMU the short start set: a machine
+   installs, starts, signs a person in, updates and falls back, and keeps
+   its data (every row of the coordination's
+   `landing-until-1.0.start-set.tsv`, the one list, the landing's word
+   naming the rows that did not run or saying that all did); and the
+   tests of every security module (`protection`, `signer`, `pcr7`,
+   `vault_*`, `sealed`, `floor`, `sandboxed` of `atomos-testkit`) whose
+   crate a landing of the wave edits. Every commit's product code building
+   (`cargo check --locked --workspace`) runs beside it and does not hold
+   it. Evidence green on an earlier tree counts where the change since
+   cannot touch what it proved; a run cut by its deadline is no verdict,
+   green or red.
+2. **After, on `develop`**, from the same hour: affected, the rest of the
+   QEMU stage, coverage, the replay, the flakes stage, the count of
+   `atomos validate` and stage 3 -- and first of all the tests of the
+   security modules reached by a landing only through a shared crate. The
+   count (archreview R117-2) is `cargo xtask bench --count-validate` on
+   `develop`, one core, against `ci/budgets.tsv`'s
+   `validate-instructions-reference`: a landing that raised it by more
+   than the noise (0.1 %) says why or is mended, one that crossed the
+   bound from below is mended first, and the bound is never raised for
+   it. A red there gets its row at once with an owner's lane (point 5);
+   the next wave does not wait for it, and a red that turns the other
+   lanes' runs red goes before all other work. A real machine (the test
+   laptop) takes a `develop` only when that `develop`'s effect stage has
+   run whole and no red in it is of installing, choosing a disk,
+   starting, updating, falling back, data or security; another sorted red
+   with its row does not hold it.
 3. **A red before the landing** is sorted. One that repeats alone within
    15 minutes is run five times alone on the same tree and mended if it
    is real: the repetition says what it is and never turns it green. A
    long one lands, with its row in `ci/quarantine.tsv` in the same act
    and a worker started within the hour.
-4. **Never lands:** what does not build or start; a loss or damage of
-   data; a security property the change itself breaks; a red that would
-   make the other lanes' runs red; a check weakened to pass. A security
-   red `develop` already has stops no other change, but no machine gets
-   an image until it is mended.
+4. **What never goes in**, wave or not: what does not build or start; a
+   loss of a person's data; a security property weakened, or a security
+   module red; a secret (`develop` is public); a check weakened to pass;
+   a grant only the owner gives that they have not given; an entry marked
+   "do not join". A security red `develop` already has stops no other
+   change, but no machine gets an image until it is mended.
 5. **The one list.** A red landed is a row of `ci/quarantine.tsv` of the
    kind `landed` (`kind: landed`), beside the flaky tests' (`kind:
    flaky`): its test, its signature, its sorter's class (`class:
