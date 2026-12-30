@@ -12,7 +12,7 @@
 //! the settings -- this crate depends on nothing (§5) -- and carried here, so
 //! that the modules that write them see one configuration.
 
-use atomos_hardware_address::HardwareAddress;
+use atomos_network_plan::Socket;
 
 use crate::schema::Config;
 
@@ -36,9 +36,10 @@ pub struct Machine {
     /// The networks whose socket is a bond of sockets (Q-116).
     pub bonds: Vec<Bonded>,
     /// The socket each bound network is on, as the settings name it: a
-    /// hardware address, a PCI slot (`pci-0000:00:10.0`) or a bond's name.
-    /// What a test run gives the machine to find its networks on.
-    pub sockets: Vec<(String, String)>,
+    /// hardware address, a PCI slot (`pci-0000:00:10.0`) or a bond's name,
+    /// read once as the settings are read. What a test run gives the
+    /// machine to find its networks on.
+    pub sockets: Vec<(String, Socket)>,
 }
 
 /// The atomos Network Manager's unit, on a machine whose links it owns
@@ -90,9 +91,10 @@ pub struct Bonded {
     /// The mode, as the kernel's bonding driver calls it: `802.3ad`.
     pub mode: String,
     /// The sockets it bundles, each by its hardware address or its PCI
-    /// slot, as the settings name them: the cards the XDP ingress program
-    /// judges the bond's networks on (decision 0086).
-    pub sockets: Vec<String>,
+    /// slot, as the settings name them, read once as they are read: the
+    /// cards the XDP ingress program judges the bond's networks on
+    /// (decision 0086).
+    pub sockets: Vec<Socket>,
 }
 
 /// One file of a machine's profiles, and where in the image it goes.
@@ -161,7 +163,7 @@ impl Machine {
     pub fn hardware_of(&self, network: &str) -> Vec<String> {
         self.arrives_on(network)
             .into_iter()
-            .map(str::to_owned)
+            .map(|socket| socket.written().to_owned())
             .collect()
     }
 
@@ -176,9 +178,10 @@ impl Machine {
         let mut cards: Vec<(&str, Vec<&str>)> = Vec::new();
         for (network, _) in &self.sockets {
             for socket in self.arrives_on(network) {
-                if HardwareAddress::read_lower_case(socket).is_err() {
+                if socket.card().is_none() {
                     continue;
                 }
+                let socket = socket.written();
                 match cards.iter_mut().find(|(address, _)| *address == socket) {
                     Some((_, networks)) => networks.push(network),
                     None => cards.push((socket, vec![network.as_str()])),
@@ -188,10 +191,12 @@ impl Machine {
         cards
     }
 
-    /// The sockets `network` arrives on: its own, or its bond's.
-    fn arrives_on(&self, network: &str) -> Vec<&str> {
+    /// The sockets `network` arrives on, as they were read: its own, or its
+    /// bond's. None where it is not bound.
+    #[must_use]
+    pub fn arrives_on(&self, network: &str) -> Vec<&Socket> {
         match (self.bond_of(network), self.socket_of(network)) {
-            (Some(bond), _) => bond.sockets.iter().map(String::as_str).collect(),
+            (Some(bond), _) => bond.sockets.iter().collect(),
             (None, Some(socket)) => vec![socket],
             (None, None) => Vec::new(),
         }
@@ -199,11 +204,11 @@ impl Machine {
 
     /// The socket the settings bind `network` to: a hardware address, a PCI
     /// slot or a bond's name.
-    fn socket_of(&self, network: &str) -> Option<&str> {
+    fn socket_of(&self, network: &str) -> Option<&Socket> {
         self.sockets
             .iter()
             .find(|(bound, _)| bound == network)
-            .map(|(_, socket)| socket.as_str())
+            .map(|(_, socket)| socket)
     }
 }
 
@@ -253,7 +258,7 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bonded, Machine};
+    use super::{Bonded, Machine, Socket};
 
     /// A machine bound by `sockets`, with `bonds`.
     fn wired(sockets: &[(&str, &str)], bonds: Vec<Bonded>) -> Machine {
@@ -268,7 +273,7 @@ mod tests {
             bonds,
             sockets: sockets
                 .iter()
-                .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+                .map(|(network, socket)| ((*network).to_owned(), Socket::from(*socket)))
                 .collect(),
         }
     }
@@ -291,10 +296,7 @@ mod tests {
             vec![Bonded {
                 network: "uplink".to_owned(),
                 mode: "802.3ad".to_owned(),
-                sockets: vec![
-                    "02:00:00:00:00:01".to_owned(),
-                    "02:00:00:00:00:02".to_owned(),
-                ],
+                sockets: vec!["02:00:00:00:00:01".into(), "02:00:00:00:00:02".into()],
             }],
         );
         assert_eq!(
