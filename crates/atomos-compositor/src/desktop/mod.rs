@@ -1368,7 +1368,8 @@ impl Desktop {
     /// holds. A buffer that cannot be read leaves the surface's old
     /// pixels, and is said.
     pub fn upload(&mut self, renderer: &mut Renderer) {
-        // Only what a frame shows is read: a surface of no window, or of a
+        // Only what a frame shows is read -- and the overview's component
+        // held ready, below --: a surface of no window, or of a
         // window not placed, keeps its buffer until it is. A window
         // withheld is read too, though not drawn: it is reckoned as drawn
         // for what is seen ([`Desktop::update_occlusion`]), by its pixels --
@@ -1379,8 +1380,16 @@ impl Desktop {
         // shown, before the passage moves ([`Self::icons_to_read`]).
         let mut read = self.trees_of(self.placed_withheld_too());
         read.extend(self.icons_to_read());
+        // And the overview's component held ready unseen, as it draws
+        // (`ready`): the opening's first frame finds its picture.
+        let held_ready = self.held_ready();
+        if !held_ready.is_empty() {
+            read.push(held_ready);
+        }
         self.reads_waiting.clear();
         self.upload_surfaces(renderer, read);
+        // What an opening held for its component, once its picture is read.
+        self.hand_on_once_read();
         self.upload_handover(renderer);
         // What changed is drawn: each surface told where it is now where
         // something moved, the pointer's own where it did, and what moves
@@ -2769,6 +2778,10 @@ impl XdgShellHandler for Desktop {
             }
             kept
         });
+        // What was held for the overview's component is dropped for its
+        // window's going before the keyboard follows anyone else, which
+        // would drop it for that.
+        self.overview_component_gone();
         for (shown, gone) in gone {
             if shown {
                 self.changed = Changed::Places;

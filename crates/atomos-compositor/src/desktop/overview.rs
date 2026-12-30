@@ -103,7 +103,7 @@ use atomos_wayland_server::Resource;
 
 use super::chrome::CLOSE_DIAMETER;
 use super::expose;
-use super::ready::{Awaited, Typing};
+use super::ready::{Awaited, Dropped, Typing};
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 use super::transition::{FrameTime, Transition};
 use super::{Changed, Desktop};
@@ -242,9 +242,17 @@ pub(super) struct Overview {
     /// The component's window whose first configure is held until the
     /// content is revealed, by its surface (`ready`).
     pub(super) held_configure: Option<ObjectId>,
-    /// What becomes of what is typed while an opening awaits its
-    /// component: held for it alone, in order, until it shows (`ready`).
+    /// What becomes of what is typed and pressed as the overview opens:
+    /// held for its component alone, in order, until a frame reads its
+    /// picture (`ready`).
     pub(super) typing: Typing,
+    /// When what is held for the opening's component is dropped, unless a
+    /// frame read its picture by then, in microseconds of
+    /// `CLOCK_MONOTONIC` (`ready`).
+    pub(super) hold_until: Option<i64>,
+    /// Why what is held is dropped, where the one rule, judging the
+    /// keyboard again now, drops it (`ready`).
+    pub(super) dropping: Dropped,
 }
 
 /// What moved the overview's highlight last, and whether the pointer may
@@ -366,6 +374,8 @@ impl Default for Overview {
             awaited: None,
             held_configure: None,
             typing: Typing::Free,
+            hold_until: None,
+            dropping: Dropped::Elsewhere,
         }
     }
 }

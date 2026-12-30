@@ -2572,6 +2572,26 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     target that lost the keyboard is never handed on, so that letters
     typed for the search after a question came and went, in the same wait,
     are lost with the rest.
+  - **A click made on what the overview shows goes to what it shows**
+    (the brief firstoverviewclick, 2026-12-29: a guest's click on the dock
+    half a second after Super opened nothing; M22.751). The component's
+    picture drawn unseen is read as it comes, so that the overview's
+    first frame has it to judge a press by; where no frame read it yet, a
+    press is held with the keys, in one order, and handed on in the frame
+    that reads it to what the component drew under its point -- judged by
+    the overview's place at rest, never by a place its moving picture
+    only passes, so that a press on the dock as it slides in opens what
+    the dock holds there --, its release with it, once; a press where the
+    component has nothing reaches no one, never the window behind nor the
+    overview's own press, which would leave it. What is held follows the
+    keys' rule above: handed only to the component it was made for,
+    dropped where anything else takes the keyboard, its window goes or no
+    frame read its picture within the three seconds of the wait, never
+    handed on to whoever has the keyboard then; what was dropped is said,
+    and why, never how much. A search result pressed as another
+    provider's answer comes keeps its row, which only moves, and opens
+    what was pressed or nothing, never its neighbour; the mark of what
+    Return opens goes to the new first result.
   - **Return opens what is marked first, of whatever kind** (the
     coordinator, 2026-12-29: "filesgrid" typed, Return before the answer,
     nothing opened; M22.738): the first app found, else the first result

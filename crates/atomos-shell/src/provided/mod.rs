@@ -507,14 +507,17 @@ impl Provided {
     /// `section` shown at `at` among the sections, the place the search's
     /// state gave it ([`Search::place`](atomos_shell_model::search::Search::place)),
     /// which holds the providers of the sections shown in the list's order:
-    /// both are changed together, with nothing awaited between. The list
-    /// is replaced whole, so that every row is made again with its
-    /// section's place: a row's actions name its section by its place.
+    /// both are changed together, with nothing awaited between. It alone
+    /// is inserted: the sections shown keep their rows, so that a press on
+    /// a result while another answer comes -- its row moved, never made
+    /// again -- opens the result pressed, as a row's actions name its
+    /// section by its provider, never by its place (the brief
+    /// firstoverviewclick: a click on a search result while the answer
+    /// comes is never lost, never a neighbour's).
     fn add_section(&self, at: usize, section: &SearchSection) {
         let sections = &self.imp().sections;
-        let mut shown: Vec<SearchSection> = sections.iter::<SearchSection>().flatten().collect();
-        shown.insert(at, section.clone());
-        sections.splice(0, sections.n_items(), &shown);
+        let at = u32::try_from(at).map_or(sections.n_items(), |at| at.min(sections.n_items()));
+        sections.insert(at, section);
     }
 
     /// Opens a result of `section` in its provider, or with no result the

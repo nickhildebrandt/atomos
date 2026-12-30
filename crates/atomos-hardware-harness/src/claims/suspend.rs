@@ -536,6 +536,7 @@ mod tests {
                 cycles: Some(2),
                 seconds: Some(10),
                 samples: None,
+                app: None,
             },
             &mut pace,
             &mut sleep,

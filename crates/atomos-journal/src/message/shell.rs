@@ -362,4 +362,22 @@ messages! {
         remedy: "Nothing: the entry records what the menu offered.",
         finding: None,
     };
+
+    /// Return pressed in the overview's search: how many characters the
+    /// search held then, never which.
+    SHELL_OVERVIEW_SEARCH_ENTERED = Message {
+        id: 0xaab5_4005_64fb_4dde_940a_1740_6b6d_b866,
+        name: "shell-overview-search-entered",
+        subject: "Return was pressed in the overview's search",
+        explanation: "Return pressed in the overview's search opens what is \
+                      marked first among the results of what was typed. Said \
+                      at debug priority as it is pressed: how many \
+                      characters the search held then -- a number, never the \
+                      text, which stays out of the logs. A typist's letters \
+                      lost as the overview opened show as fewer characters \
+                      than were typed (the hardware harness's \
+                      typed-at-once).",
+        remedy: "Nothing: the entry is what a claim reads of the search.",
+        finding: None,
+    };
 }
