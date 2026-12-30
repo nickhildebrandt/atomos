@@ -42,7 +42,7 @@ manual's [retention](../../manual/src/concepts/retention.md).
 
 | What decides | What follows |
 | --- | --- |
-| A pool in `pools` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
+| A pool in `pools` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent`; as the machine stops, journald synchronised before it leaves the pool ([what a stop keeps](#what-a-stop-keeps)) |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
 | Every machine | `RuntimeMaxUse=64M`; `SystemMaxFileSize=16M`, the files the journal's room on a full pool is proven for (decision 0094 as amended 2026-12-25); `Compress=yes`; `ForwardToSyslog=no`; `SplitMode=uid` ([who reads it](#who-reads-the-journal)); `Seal=no` ([not sealed](#not-sealed-not-tamper-evident)); `MaxRetentionSec=0`, `MaxFileSec=` a tenth of `retention.security_evidence` at most a month, and `atomos-time-retain-journal.service` hourly from its timer ([kept for its days](#kept-for-its-days)) |
 
@@ -171,6 +171,62 @@ directories to write:
 With no step, every date is the stamp: an entry goes once its days have
 passed, within the hour and at most a tenth of the days later. journald's
 own bounds on its share of the disk and of memory stay journald's.
+
+## What a stop keeps
+
+A restart a machine orders itself -- the restore order's restart, an
+update's, a trial's: a unit with `SuccessAction=reboot` -- ends with that
+unit's own record that it ended, and the record is what an administrator
+reads afterwards. Where the journal is kept on a pool, every record sent to
+journald before it leaves the pool is in the journal the next start reads
+(REQ-OBSERVE-391), within the two limits below.
+
+As the machine stops, systemd's `systemd-journal-flush.service` asks journald
+to leave the pool (`journalctl --smart-relinquish-var`) before the journal's
+dataset is unmounted, and journald writes what it reads after that to
+memory, which the restart empties. journald serves such a request before the
+records waiting on its sockets: its Varlink server runs at systemd's normal
+priority, the native socket PID 1 writes its records to five below it
+(systemd v263, `src/journal/journald-varlink.c`, `journald-native.c`). A
+journald behind its records -- 2 s on a loaded machine in a QEMU test,
+2026-12-29 -- so left the pool with the records of the stop's first seconds
+still waiting, a restore order's fetch, check and restart among them.
+
+The module lays a drop-in over the unit's stop,
+`20-atomos-synchronised.conf`: journald synchronised first
+(`journalctl --sync`, which answers once every record sent before it is
+written: `src/journal/journald-sync.c` follows each socket's queue to the
+moment of the request), then asked to leave as the package asks it. Each
+command is bounded by the unit's own `TimeoutSec=90s`, which systemd sets
+anew for each command of a stop: where journald does not answer the
+synchronisation within it, `journalctl` is ended, systemd says so on the
+console, the request to leave is not made, and the stop -- and the
+restart -- goes on; journald writes on to the pool until the machine's last
+step ends it. Its active file is then left marked as in use, and the next
+start sets it aside as uncleanly shut down (`system.journal~`) and begins
+another, the records in it still read. A stop waits 90 s at most for a
+journald that never answers, 180 s for one that answers the first command
+alone. systemd's own unit for a
+journal namespace, `systemd-journald-sync@.service`, synchronises at its
+stop the same way (`ExecStop=journalctl --namespace=%i --sync`, v263's
+`units/systemd-journald-sync@.service`).
+
+The image's drop-in restates the package's stop after the synchronisation,
+since the reset is the only way to run a command before it: the claim
+`journal:synchronised_at_stop` asks that what systemd runs to stop the unit
+is exactly the two, and that the package still ships that one command, so
+that a package that stops otherwise is seen, never left out unseen.
+
+What the synchronisation keeps is what reached journald's sockets. PID 1
+hands journald each of its records with a send timeout of 10 ms
+(`src/basic/log.c`): where journald is so far behind that a socket's queue
+is full, the record is never queued, and no synchronisation brings it
+into the journal.
+
+What the stop says after journald has left goes to memory as before: the
+last lines of a stop, the unmounts after the journal's, are on the console
+alone. Where the journal is kept in memory, journald leaves nothing, and
+the package's unit stands as shipped.
 
 ## Files of 16 MiB
 
@@ -335,6 +391,10 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `atomos_time::retention` and `tests/retention.rs`: journal files journald's format holds (a boot set right, a boot a year behind stepped forward 253 days, a boot nothing set and one set after it in one file, written by systemd-journal-remote with their stamps, `atomos_testkit::stepped`; journald's own) -- the boot a year behind kept ten minutes after its step, removed two days after; each file dated by its newest entry (a file begun by a boot never set kept by its newest of a set boot); a boot never set dated by the first record that follows it in its sequence, never by one in another sequence or before it, and never earlier than written (property); such a file with none after it, or stamped after the set clock, held and named with its bytes, exit 4, also where no running boot is named; an active file of an earlier boot past its days named and kept, the running boot's own not; the running boot taken from the last directory holding a `system.journal`, none where it cannot be read; exactly the archives older than the days removed (property); a line of another unit saying a step no record; a step recorded in one of journald's directories dating the boot's beginning archived in the other; the state after a step dating the boot where the step's line was lost; a suspend dating an entry later, never earlier; an unreadable file never dated by its name -- kept where it could not be opened, under either dating, and where damaged dated only by the first record after the next file of its kind (unit partition and property, never early); the moment judged by read only after the clock is known set, and nothing removed where the clock was stepped either way since the judgement (slewed, the round goes on; property: every step beyond a slew seen); a boot recorded set judged however long the kernel has not called its clock synchronised; a clock not set holding everything and naming what its stamps would remove, with room, bound and what to do; the running boot's setting said, stepped or found right; a required directory missing warned of; a file unread said and kept; boundary at exactly the days kept; dating of entries before, in the window after and after a step's record, forward and back (properties for any step) | The days kept, by the clock as set; what cannot be judged held and said |
 | The QEMU tests `a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_slewed_after` and `..._days_ahead_is_stepped_back_once_...`: after the step the journal still begins with the boot's first line, the kernel's; journald's `MaxRetentionSec=` is 0, `MaxFileSec=` nine days, and the retention's timer active; the journal of a boot the time service set on 2026-12-01 (`atomos_testkit::stepped::SET`, journald's format, its record in it) put in the journal's directory is kept by the build's unit, its timer stopped meanwhile and started after, its days changed by a drop-in in `/run`, told as many days as it is old and thirty more, and removed -- alone, said -- by it told a day; that run says the running boot's clock was stepped by the steerer's step and ends `success`, as does the unit as built; `journalctl --verify` passes after it; the journal's files with their bytes kept as evidence | The record of a step survives it, on the machine as built, removed by the unit in its own sandbox |
 | With a pool: `Storage=persistent`, the mount of `atomos-journal` from the first pool's label at `/var/log/journal`, `nodev,nosuid,noexec` | The first pool, and nothing run from it |
+| With a pool, the flush unit's stop is `journalctl --sync` and then `journalctl --smart-relinquish-var`, the package's reset first; in memory, the unit as shipped (`journald_is_synchronised_before_it_leaves_the_pool_as_the_machine_stops`) | Every record sent before journald leaves the pool is written there ([what a stop keeps](#what-a-stop-keeps)) |
+| `journal:synchronised_at_stop`'s script against a stand-in for `systemctl` and a package's unit of the test's own: it holds where systemd runs the synchronisation and then the package's stop, and fails on the package's stop alone, the two the other way round, the synchronisation alone, a command more, and a package that stops otherwise, with more or with nothing; its breaker and mender; no such claim in memory (`crates/atomos-config/tests/journal.rs`) | The claim asks what it says, and its breaker bites |
+| The QEMU test `a_stop_keeps_every_record_sent_before_journald_leaves_the_pool_and_waits_for_it_ninety_seconds_at_most` (`crates/atomos-cli/tests/qemu/stop_kept.rs`): one machine with a pool, a unit its test image lays at boot (`Fitting::Laid`) whose stop, just before the flush unit's, gives journald 2 % of a processor, stops it, sends it 30 lines and lets it go; stopped three times by its power button, each image a refit of the one built. Under the package's stop laid back over the image's (the breaker), and its claim `journal:synchronised_at_stop` failed, lines are lost; as built, every line and systemd's record that the unit stopped are in the journal of the start before; journald never let go, the flush unit's stop runs its 90 s and the machine stops on | Every record sent before journald leaves the pool is kept, however far behind journald is, and the stop waits for it 90 s at most |
+| The QEMU test `a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside` ([backup](backup.md)): the restore order's fetch and check each said their line in the start before, beside systemd's records of their jobs and the restart's, and the next start says the order in place | A restart's records survive it, on the machine as built |
 | The evidence's period and the bound in memory are written as journald reads them | `64MiB` is `64M` to journald |
 | `/etc/systemd/journald.conf.d/syslog.conf` says `ForwardToSyslog=no` | Debian's file of that name is taken the place of, not changed |
 | The first pool holds the dataset, the second does not | Made where the pool is made |
@@ -354,6 +414,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
 | `journal:dataset`, `journal:noexec` | L3 | `/var/log/journal` is the dataset `<pool>/atomos-journal`, mounted `noexec` |
 | `journal:read_by_whom` | L3 | With a pool: two persons and the system each write a line; an administrator of `adm` reads all three, a person their own and neither the other's nor the system's. Broken by `SplitMode=none` in a drop-in and journald restarted; mended by taking it away and restarting journald (Q-557) |
+| `journal:synchronised_at_stop` | L2 | With a pool: what systemd runs to stop `systemd-journal-flush.service` (`systemctl show -P ExecStop`) is `/usr/bin/journalctl --sync` and then `/usr/bin/journalctl --smart-relinquish-var`, and nothing else, and the package's unit says `ExecStop=journalctl --smart-relinquish-var` alone. Broken by a drop-in in `/run` that puts the package's stop back alone; mended by taking it away (REQ-OBSERVE-391) |
 | `journal:boot_kept` | L3 | A line said now, and synced, is in the kept journal under `/var/log/journal`, of this boot: journald writes there still. Broken by `journalctl --relinquish-var`, which sends it to memory; mended by `journalctl --flush` (Q-287) |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
 | `journal:in_memory_at_most`, `journal:compressed`, `journal:files_at_most` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes` and `SystemMaxFileSize=16M` in effect — not only written somewhere in it, where a later file could say otherwise; the last broken by `SystemMaxFileSize=128M`, journald's own largest |
