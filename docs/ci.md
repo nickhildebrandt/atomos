@@ -1338,9 +1338,12 @@ fail the budget, the machine quiet again before each program. A test its
 program does not run, ignores or filters away fails the stage; the whole
 step ends within twenty minutes. The `lint` stage holds these rows to the
 code both ways (C-BUDGETS-3): every `Absolute` a crate declares is a row's
-test, and every such row names a test declared beside one. On the release
-machine the stage-3 loop runs it as it runs every stage, by its name,
-after the others.
+test, and every such row names a test declared beside one. The stage fails
+too on a decided trade of the table past its last day -- a row's cell,
+`accepted: ... until <day>` ([the cell](#a-decided-trade-the-rows-cell))
+--, said with its row before anything runs: the release holds no trade
+beyond the day it was decided until. On the release machine the stage-3
+loop runs it as it runs every stage, by its name, after the others.
 
 Each run of the stage keeps what became of every absolute budget it was to
 judge in the machine's history, `budgets-judged.tsv` beside its stages'
@@ -1458,12 +1461,16 @@ whose program valgrind wrote no file of fails the stage.
 
 A count above its row's shift fails the stage on a line that begins with
 the row's place, followed by the functions whose instructions changed
-most, by `callgrind_annotate` of both sides. A row's cell,
-`accepted: +<n> %` with the owner's grant, lets a shift up to it pass for
-the change that writes it: it holds while the base's row lacks it,
-however often that change's base moves -- a rebase, a fold, the landing
--- and is spent once it has landed, said in the red with the advice to
-take it out; a count that grows past the cell names the cell too. `+0 %`
+most, by `callgrind_annotate` of both sides. A row's cell
+([the decided trade](#a-decided-trade-the-rows-cell)),
+`accepted: +<n> % by <decision> for <row> until <day>`, decided by the
+owner's grant, lets a shift up to it pass for the change that writes it,
+said with its decision: it holds while the base's row lacks its trade and
+until its last day, however often that change's base moves -- a rebase, a
+fold, the landing -- and is spent once it has landed, said in the red with
+the advice to take it out; a count that grows past the cell names the
+cell too. A base whose table, or a row of it, the candidate's reader
+refuses holds no cell there, said once, as the bench's release before. `+0 %`
 holds a count that may not grow at all, one the scenario's own inputs
 fix.
 
@@ -2175,8 +2182,11 @@ over a copy of its `docs/schema/reference`, by Valgrind's callgrind, and
 judges the count by its row of `ci/budgets.tsv`,
 `validate-instructions-reference`, a count gate (roadmap M15.144,
 measurement 0492) -- and beside it the count of many machines, below, by
-its two rows: no version before is needed for it, and a count more than
-a row allows fails the bench as a scenario slower does. A count is
+its two rows: no version before is needed for it, and a figure more than
+its row allows -- its bound, or its cell's number where a decided trade
+stands on that row ([the row's cell](#a-decided-trade-the-rows-cell)),
+said with the cell where it held the figure -- fails the bench as a
+scenario slower does. A count is
 the work itself, not the machine's load: it moves from run to run by
 less than 0.05 % and with the length of the paths counted (as "Reading
 the count" says), so it
@@ -2191,8 +2201,11 @@ figure is within its bound and the bound lies no more than twice the
 bench's margin of 0.5 % above it (archreview-r139 R139-12): a bound
 further above lets a regression of the difference pass unseen, and is
 said with the bound the row is to hold, the figure and the margin above
-it. A row that does not hold its figure is said with its bound, and the
-command that counts again (`recount: cargo xtask budget verify
+it. Above its bound a figure is held by its row's cell alone, where one
+stands on that row and accepts it -- said with the cell; every row
+without such a cell is judged as above. A row that does not hold its
+figure is said with its bound, and the command that counts again
+(`recount: cargo xtask budget verify
 validate-instructions-reference --candidate <checkout> --into <a
 directory not there yet>`).
 
@@ -2540,21 +2553,26 @@ the version it measures, so that a change and its bounds are judged
 together, and refuses a scenario without both rows.
 
 **A slowdown on purpose** -- an example grown, a feature that costs time, a
-build made longer for the running machine's speed (§11a) -- is accepted for
-one release beside its row's own shift, which stands: `accepted: +<n> % for
-<the commit of the bench's base in full>` -- `main`'s, or the one
-`ci/bench-base.tsv` pins --; for processor time only by the owner's grant,
-`granted: Q-<n>`, a question settled on the change's base that names the
-table and the row; for wall time by a measurement record the change brings,
-named in the row's measurement column (C-BUDGETS-2). Where the bench's
-`--base` is that commit and the time is not slower by its own criterion
-against the accepted shift, the scenario is held and said as accepted, and
-fails nothing -- and a wall time's resolution is judged against the accepted
-shift too, so that a slowdown accepted is never held as not resolved;
-without `--base` it is judged by the row's own shift. An acceptance holds
-for its base alone: once the base moves, the bench refuses to run until it
-is taken out -- nothing is accepted for good, and no base but the stage's
-is compared with.
+build made longer for the running machine's speed (§11a) -- is the decided
+trade of its row's cell ([below](#a-decided-trade-the-rows-cell)) beside
+the row's own shift, which stands: `accepted: +<n> % by <decision> for <row>
+until <day>`; for processor time decided by the owner's grant: the cell's
+decision is a question settled on the change's base, `Q-<n>`, that names
+the table and the row; for wall time with a measurement record the change
+brings, named in the row's measurement column (C-BUDGETS-2). Where the time
+is not slower by its own criterion against the accepted shift, the scenario
+is held and said as accepted with the cell, and fails nothing -- and a wall
+time's resolution is judged against the accepted shift too, so that a
+slowdown accepted is never held as not resolved. The cell accepts its
+release's step once and until its last day: where the release before -- the
+`--before` checkout, the bench's base -- holds its trade it is spent, and past its day
+it lapses; either accepts nothing, the bench says so for the scenario before
+it measures, with what to do, and a scenario slower than its own shift fails
+-- nothing is accepted for good, and no base but the stage's is compared with.
+A release before whose table, or a row of it, the candidate's reader refuses
+-- its columns another version's -- holds no cell there, said once: the
+release before passed its own lint, and its step cannot be told any other
+way (the counts stage's rule, `atomos_conformance::budgets::Before`).
 
 ### The table of budgets
 
@@ -2603,9 +2621,79 @@ own. The rule refuses the mark on any other row, and a mark the base had
 not is a loosening that takes the owner's grant. A new row's `accepted:`
 takes the grant as an old row's does.
 
+#### A decided trade: the row's cell
+
+A regression is mended, reverted, or decided -- and a decided one is
+written in one place, the cell of its row (study qualityconcept §7.2
+item 3; CONTRIBUTING §5d rule 45):
+
+```text
+accepted: <bound> by <decision> for <row> until <day>
+```
+
+- **the bound** accepted beside the row's own, which stands: looser, and
+  of its kind -- `+<n> %` on a row held by a shift, `<= <n>` on a row held
+  to a number;
+- **the decision** that made the trade, which is its justification: a
+  question settled in `docs/QUESTIONS.md`, `Q-<n>`, or a decision of the
+  register, `D-<YYYYMMDD>-<HHMM>`, recorded on the change's base before the
+  cell cites it, its text or its entry naming `ci/budgets.tsv` and the
+  row, and of the row's class -- for processor time and counts the
+  owner's grant, a settled question no row cited before; for wall time
+  either, with a measurement record the change brings, named in the row's
+  measurement column. The row's `granted:` justifies the row's own bound,
+  never the cell;
+- **the roadmap row** whose work the trade is for, which the roadmap
+  holds;
+- **its last day**, `YYYY-MM-DD`, at most 92 days after the change that
+  writes it, as a list's debt (CONTRIBUTING §10); the reason is the row's
+  why.
+
+A cell stands only on a gate whose verdict reads it, and every such
+verdict fails above the row's own bound unless the cell accepts it,
+naming the cell it used: the bench's A/B regressions, the `counts`
+stage's counted scenarios, and the instruments
+`atomos_conformance::budgets::READERS` names -- stage 1's bound
+(`atomos_ci::times`), the counts of `atomos validate`'s instructions --
+the reference's, the grown reference's and what a machine more costs,
+each row by its own cell alone (`atomos_ci::bench::instructions`) --, the warm builds' fetched files and
+kept entries, the synthetic project's growth, the tests among them judged
+by `Budget::held_by`. A measurement judges nothing, and an
+absolute budget is judged by its test's own number: neither takes a
+cell. On a row compared with a version before, a cell accepts the step
+once: the bench's is spent once the release before holds its trade, a
+counted scenario's once the change's base holds it -- and a verdict that
+would need a spent cell fails, saying to take it out. A version before
+whose table, or a row of it, the candidate's reader refuses holds no cell
+there, said once (`Before`, one rule for both). The version before holds
+the trade unless the cell steps beyond its cell: a second step takes a
+decision of its own **and** a looser bound, never the decision alone,
+and a day or a roadmap row written anew decides no step. Past its last
+day a cell accepts nothing in any reader -- the bench, the `counts`
+stage, stage 1's bound, the counts the tests hold -- and the release
+tier's `budgets` stage fails, said beside any fault that ends the stage
+early. To keep a trade longer, its cell is **renewed**: its decision
+kept, its day moved alone, by a fresh grant in the row's `granted:` --
+a settled question that names the table and the row and no row cited
+before; never a new decision, which would accept a second step nobody
+decided.
+
+C-BUDGETS-1 holds the cell's form, its reader and its roadmap row;
+C-BUDGETS-2 holds a cell on a new row, or stepping beyond the base's, to
+a decision the base records of that row and of the row's class, and to a
+last day still to come and within 92 days; a renewal to its fresh grant
+and its days; a bound tightened, its day kept, to a decision the base
+records, its own or another (tightening gives nothing away); and refuses
+any other decision changed without a looser bound, and a bound loosened
+by the same decision. A tolerated red is no trade and never a cell: a test red by time on
+a shared machine goes to the quarantine of reds (landingdesign §3.6,
+01-redcourse), a list apart.
+
 Its programs read it through `atomos_conformance::budgets`, the one
 reader: the bench each scenario's shifts, the driver stage 1's bound, the
-acceptance tests the warm rebuilds' and the images' counts.
+acceptance tests the warm rebuilds' and the images' counts, the `counts`
+stage its scenarios, the `budgets` stage its absolute budgets and every
+cell's last day.
 
 **Every example image's components** are a count gate (decision 0279,
 question 12.4, decided 2026-12-22): rows `components-<example>-<machine>`,
