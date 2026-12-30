@@ -303,7 +303,11 @@ messages! {
         remedy: "Where one server stays so, see that the machine reaches it \
                  on port 4460 and that its certificate is current; `atomos-time \
                  status` says what every server last said. While a quorum of \
-                 operators agrees, the clock is kept all the same.",
+                 operators agrees, the clock is kept all the same. Where the \
+                 entry names the latest time the machine vouches for and every \
+                 server's certificate seems to have ended, that time lies ahead \
+                 of the true one (decision 0207): as root, `atomos-time vouched \
+                 forget`, and the machine started again.",
         finding: None,
     };
 
