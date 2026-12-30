@@ -2,9 +2,11 @@
 
 //! What the listener's integration tests share: the request an instance
 //! sends first, and the issuer they stand in for -- each call it reads,
-//! what the call asks, and a reply written as the wire carries it.
+//! what the call asks, and a reply written as the wire carries it --, and
+//! a connection with no room left for what is sent on it.
 
-use std::io::BufRead;
+use std::io::{BufRead, ErrorKind, Write};
+use std::os::unix::net::UnixStream;
 
 use atomos_instance_channel::{Enrolment, Octets, Request};
 use atomos_varlink::message::{Call, Message};
@@ -73,4 +75,19 @@ pub(crate) fn sent(json: &str) -> Vec<u8> {
     let mut bytes = json.as_bytes().to_vec();
     bytes.push(0);
     bytes
+}
+
+/// Fills what the kernel holds for `stream`'s peer with bytes the peer has
+/// not read, until it takes no more: how many.
+pub(crate) fn filled(stream: &UnixStream) -> usize {
+    stream.set_nonblocking(true).expect("not waiting");
+    let block = [0xaa; 4096];
+    let mut written = 0;
+    loop {
+        match (&mut &*stream).write(&block) {
+            Ok(count) => written += count,
+            Err(error) if error.kind() == ErrorKind::WouldBlock => return written,
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    }
 }
