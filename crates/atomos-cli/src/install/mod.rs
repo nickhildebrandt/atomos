@@ -143,15 +143,14 @@ pub(crate) struct Installed {
 }
 
 /// Refused where the vault of `config`, the machine `name`, opens at boot --
-/// by its TPM, or by a passphrase typed or handed over by the hypervisor --
-/// as the installer refuses it
-/// ([`atomos_installer::installation::not_keyed_yet`]): it opens with the
-/// device's own key (D-20261224-0120), which atomos Setup alone makes as it
-/// installs the machine. Said before anything is built or written, by every
-/// command that writes a machine's disk; the warning `unbuilt-tpm-staging`
-/// says it at every build of such a machine, asking the same check
-/// ([`atomos_config::schema::Config::vault_opened_at_boot`]) -- held where
-/// the TPM opens the vault, said alone where a passphrase or the hypervisor
+/// by its TPM, or by a passphrase typed at its console -- as the installer
+/// refuses it ([`atomos_installer::installation::not_keyed_yet`]): it opens
+/// with the device's own key (D-20261224-0120), which atomos Setup alone
+/// makes as it installs the machine. Said before anything is built or
+/// written, by every command that writes a machine's disk; the warning
+/// `unbuilt-tpm-staging` says it at every build of such a machine, asking
+/// the same check ([`atomos_config::schema::Config::vault_opened_at_boot`])
+/// -- held where the TPM opens the vault, said alone where a passphrase
 /// does -- and both go when atomos Setup makes the device's key
 /// (06-setupseals, roadmap M8.30).
 ///

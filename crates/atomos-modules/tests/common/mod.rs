@@ -737,7 +737,7 @@ pub(crate) fn pair() -> (atomos_config::schema::Config, atomos_config::schema::C
 
 /// A site's cluster of three servers (decision 0148): `node1`, `node2` and
 /// `node3` on `lab`, nobody providing it, each a virtual machine with a
-/// pool and a vault its hypervisor opens.
+/// pool and a vault its virtual TPM opens.
 pub(crate) const CLUSTERED: &str = "\
 name: clustered
 sites:
@@ -763,7 +763,7 @@ pub(crate) fn member(address: &str) -> String {
     format!(
         "target: vm\nnetworks:\n  - network: lab\n    address: {address}\n\
          pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-         encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+         encrypted: true\nvault:\n  unlock: tpm\nacknowledge:\n  - warning: \
          pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the disk on redundant storage\n"
     )
 }

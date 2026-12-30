@@ -5,7 +5,7 @@
 //! taking sshd with it and signing with the same key again.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, card, described, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -20,7 +20,19 @@ use crate::acceptance::kept::{
     with_ssh_forwarded,
 };
 use crate::acceptance::login::a_machine_to_log_in_to;
+use crate::acceptance::slots::after_the_last;
 use crate::acceptance::vaulted::PASSPHRASE;
+
+/// What a machine `said` from its start after the test's stand-in for atomos
+/// Setup sealed its vault, where the boot is the `sealing` one: the start the
+/// claims are read of. All of it otherwise.
+fn since_the_seal(said: &str, sealing: bool) -> &str {
+    if sealing {
+        after_the_last(said, &atomos_test_image::fitting::setup_installed())
+    } else {
+        said
+    }
+}
 
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
@@ -34,8 +46,10 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // the same one there.
     //
     // A machine of a project (round 15): its build makes the vault it
-    // carries from the project's, under a passphrase of its own -- which its
-    // hypervisor is handed, and which the project's vault keeps.
+    // carries from the project's, under a passphrase of its own -- which
+    // gives the unlock key the test's stand-in for atomos Setup seals to its
+    // TPM at the first start, and which the project's vault keeps. Both
+    // starts share the one TPM, as one machine's do.
     //
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
@@ -53,7 +67,9 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let file = its_raw_disk(&at);
 
-    let boot = |name: &str| {
+    // The boot named `name`; where `sealing`, the one the stand-in seals in
+    // first, its claims read from the start after the seal.
+    let boot = |name: &str, sealing: bool| {
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
         let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -64,24 +80,26 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
                     memory: atomos_qemu::machine::mebibytes(2048),
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:01", Some(0x10), network)],
-                    // Beside its passphrase, the image's key the stand-in
-                    // for atomos Setup installs its vault with at the first
-                    // start (D-20261224-0120).
-                    credentials: vec![
-                        credential("atomos.vault", &own),
-                        setup_credential(&at, &vault, &own),
-                    ],
+                    // The image's key the stand-in for atomos Setup installs
+                    // its vault with at the first start, sealed to the TPM
+                    // (D-20261224-0120).
+                    credentials: vec![setup_credential(&at, &vault, &own)],
+                    tpm: described(&at).tpm,
+                    directory: enclosing(&[workspace.as_path(), &at]),
                     ..described(&workspace)
                 },
             )
         });
+        // The daemon's lines, as its transcript holds them, are the
+        // installed system's alone: the stand-in for atomos Setup starts
+        // the machine again before the daemon runs.
         let said = machine
             .until(
                 &["TESTD summary", "Reached target multi-user.target"],
-                Timeout::Boot.duration(),
+                Timeout::Boot.duration() * if sealing { 2 } else { 1 },
             )
             .plain();
-        it_handed_over(&said);
+        it_handed_over(since_the_seal(&said, sealing));
         for claim in KEPT_CLAIMS {
             assert!(
                 reported(&said)
@@ -104,7 +122,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (said, keys[0].clone())
     };
 
-    let (first, key) = boot("first");
+    let (first, key) = boot("first", true);
     assert!(
         first.contains("Finished sshd-keygen.service"),
         "the first boot made no key:\n{}",
@@ -117,7 +135,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
 
     created_on_its_member(&first, "data", &file, "/dev/vda");
-    let (again, kept) = boot("again");
+    let (again, kept) = boot("again", false);
     the_first_start_made_the_device_vault_and_said_so(&first, &again);
     assert_eq!(kept, key, "the second boot answered with another host key");
     assert!(

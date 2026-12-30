@@ -2572,12 +2572,76 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
     }
 }
 
+/// The fixtures' machines whose vault opens by a passphrase typed at their
+/// console: the passphrase's way, which stays until it is removed in its
+/// turn (roadmap M20.4, Q-484), as `<fixture>/<machine file>`.
+const OPENED_BY_A_PASSPHRASE: [&str; 2] =
+    ["backup/keeper.atomos.yaml", "mirrored/mirrored.atomos.yaml"];
+
+/// Verifies: REQ-VAULT-86. Technique: property, over every machine of every
+/// fixture. Oracle: decision 0063 as amended 2026-12-20 -- the TPM opens
+/// the vault on every target, a virtual machine's through its virtual TPM:
+/// every fixture's machine with a vault opens it by its TPM, but those
+/// [`OPENED_BY_A_PASSPHRASE`] names, which open it by the passphrase.
+fn every_fixture_s_vault_opens_by_its_tpm() {
+    use atomos_config::schema::vault::Unlock;
+
+    let mut machines: Vec<std::path::PathBuf> = std::fs::read_dir("data/machines")
+        .expect("the fixtures")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|fixture| fixture.is_dir())
+        .flat_map(|fixture| {
+            std::fs::read_dir(fixture)
+                .expect("the fixture")
+                .map(|entry| entry.expect("an entry").path())
+        })
+        .filter(|path| path.to_string_lossy().ends_with(".atomos.yaml"))
+        .collect();
+    machines.sort();
+    let mut vaulted = 0;
+    for path in &machines {
+        let named = path
+            .strip_prefix("data/machines")
+            .expect("beneath the fixtures")
+            .display()
+            .to_string();
+        let text = std::fs::read_to_string(path).expect("the machine");
+        let image = atomos_config::project::image(&named, &text)
+            .unwrap_or_else(|error| panic!("{named}: {}", atomos_error::said(&error)));
+        let Some(vault) = image.vault else {
+            continue;
+        };
+        vaulted += 1;
+        let way = if OPENED_BY_A_PASSPHRASE.contains(&named.as_str()) {
+            Unlock::Passphrase
+        } else {
+            Unlock::Tpm
+        };
+        assert_eq!(vault.value.unlock.value, way, "{named}");
+    }
+    // Every machine of the list read among them, and a vault each.
+    for listed in OPENED_BY_A_PASSPHRASE {
+        assert!(
+            Path::new("data/machines").join(listed).is_file(),
+            "{listed} is no fixture's machine"
+        );
+    }
+    assert!(
+        vaulted > OPENED_BY_A_PASSPHRASE.len(),
+        "{vaulted} vault(s) read"
+    );
+}
+
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
 }
 
 /// This target's tests, each named as its function is.
 const TESTS: &[Test] = &[
+    Test {
+        name: "every_fixture_s_vault_opens_by_its_tpm",
+        body: every_fixture_s_vault_opens_by_its_tpm,
+    },
     Test {
         name: "a_vault_is_made_filled_and_listed",
         body: a_vault_is_made_filled_and_listed,

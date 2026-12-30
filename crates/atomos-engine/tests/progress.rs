@@ -325,7 +325,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
     // is one of the programs the build installs.
     let stage = "Install the vault".to_owned();
     for (unlock, target, carried) in [
-        ("hypervisor", "vm", true),
+        ("tpm", "vm", true),
         ("passphrase", "vm", true),
         ("tpm", "installation", true),
     ] {

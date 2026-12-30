@@ -1320,7 +1320,7 @@ fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {
         (
             "    cluster:\n      machines: [node1]\n      advertised_on: lab\n",
             "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-             encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+             encrypted: true\nvault:\n  unlock: tpm\nacknowledge:\n  - warning: \
              pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
              disk\n",
         )

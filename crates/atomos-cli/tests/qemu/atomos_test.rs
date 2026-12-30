@@ -13,7 +13,7 @@ use std::path::Path;
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{
@@ -27,7 +27,9 @@ use crate::acceptance::building::{
     atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, setup_credential,
     signing_keys, started_from, tampered_copy,
 };
-use crate::acceptance::kept::{kept_in_its_project, machine_own, machine_vault_file};
+use crate::acceptance::kept::{
+    kept_in_its_project, kept_typed_in_its_project, machine_own, machine_vault_file,
+};
 use crate::acceptance::prober::gateway_as_it_ships;
 use crate::acceptance::projects::PLACED;
 use crate::acceptance::record::every_file_is_the_one_the_record_names;
@@ -35,7 +37,6 @@ use crate::acceptance::vaulted::{
     PASSPHRASE, admitted, atomos_stored, atomos_typed, its_provider, vaulted_card,
 };
 use crate::acceptance::vm::{assembled, changed_in_its_project};
-use crate::common;
 use crate::common::summary::report_line;
 
 /// The gateway's claims whose breaking is named: the two whose breakers no
@@ -401,30 +402,32 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // Q-170 from the command line: a machine whose vault opens at boot,
     // tested as `atomos test` tests a configuration -- the vault's passphrase
-    // asked for once, given on standard input here, and the machine handed a
-    // copy of the vault under a passphrase of the run's own: as its
-    // hypervisor's credential, or typed at its console when it asks. The
-    // operator's vault is the same file afterwards, and its passphrase is in
-    // nothing that was said.
+    // asked for once, given on standard input here, and the machine's vault
+    // a copy under a passphrase of the run's own: sealed to its TPM at its
+    // first start by `atomos test`'s stand-in for atomos Setup, or typed at
+    // its console when it asks. The operator's vault is the same file
+    // afterwards, and its passphrase is in nothing that was said.
     //
     // A machine of a project (round 15): the project's vault's passphrase is
     // asked once, by the build, which makes the machine's own vault from it;
     // the test opens a copy of that one by the passphrase the build had.
     let at = workspace();
-    for unlock in ["hypervisor", "passphrase"] {
+    for unlock in ["tpm", "passphrase"] {
         let project = at.join(unlock);
-        let configuration = kept_in_its_project(&project, |fixture| {
-            common::fixtures::kept_unlocked_by(&fixture, unlock)
-        });
+        let configuration = if unlock == "tpm" {
+            kept_in_its_project(&project, |fixture| fixture)
+        } else {
+            kept_typed_in_its_project(&project, |fixture| fixture)
+        };
         let vault = project.join("atomos.project.vault");
         let before = std::fs::read(&vault).expect("the vault");
-        // Booted twice, the second time to break what it claims: handed the
-        // copy again, its pools and the keyring's claims broken and mended.
-        // Its power lost once, with the pool mounted and its journal on it
-        // -- the fault the pool and the journal are to come back from --
-        // where its hypervisor hands it the copy
-        // again; the rest of the world is the vaulted machine's to disturb.
-        let disturbed: &[&str] = if unlock == "hypervisor" {
+        // Booted twice, the second time to break what it claims: the copy
+        // opened again, its pools and the keyring's claims broken and
+        // mended. Its power lost once, with the pool mounted and its journal
+        // on it -- the fault the pool and the journal are to come back from
+        // -- where its TPM opens the copy again; the rest of the world is
+        // the vaulted machine's to disturb.
+        let disturbed: &[&str] = if unlock == "tpm" {
             LOSES_ITS_POWER
         } else {
             &["--leave-out", "disturbing"]
@@ -450,7 +453,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
         assert!(said.contains("Breaking passed"), "{unlock}: {said}");
         zfs_loaded_under_secure_boot(&said);
-        if unlock == "hypervisor" {
+        if unlock == "tpm" {
             assert!(said.contains("Disturbing passed"), "{said}");
             assert!(said.contains("its reset button pressed"), "{said}");
             // Its pool filled and emptied (Q-265), the journal whole after
@@ -544,8 +547,10 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let named = configuration.as_os_str();
     admitted(named);
     atomos_stored((named, "isp"), "the ISP's password");
-    // A machine of a project whose vault its hypervisor opens: built with
-    // the project's passphrase, its own vault opened by its own.
+    // A machine of a project whose vault its TPM opens: built with the
+    // project's passphrase, its own vault sealed to its TPM at its first
+    // start by the test's stand-in for atomos Setup, with the unlock key its
+    // own passphrase gives.
     built_answering(
         &at,
         &configuration.display().to_string(),
@@ -566,13 +571,10 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
                 network: provider.card().clone(),
                 ..vaulted_card()
             }],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: vec![
-                credential("atomos.vault", &own),
-                setup_credential(&at, &vault, &own),
-            ],
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            credentials: vec![setup_credential(&at, &vault, &own)],
             ..described(&at)
         },
     );

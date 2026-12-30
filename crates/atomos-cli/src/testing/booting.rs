@@ -474,10 +474,10 @@ impl Boot<'_> {
             .prober
             .map(|prober| prober.disk(at).map(|disk| (prober, disk)))
             .transpose()?;
-        let (installed, credential) = (at.join("setup.credential"), at.join("vault.credential"));
+        let installed = at.join("setup.credential");
         let opened = self
             .shadow
-            .map(|shadow| opened(shadow, (&installed, &credential)))
+            .map(|shadow| opened(shadow, &installed))
             .transpose()?;
         // A provider in front of every network the image dials, the prober
         // beyond it (Q-157).
@@ -726,13 +726,11 @@ impl Boot<'_> {
                 atomos_cryptography::digest::content(&fitted),
             ));
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
-            let (installed, credential) = (
-                at.join(format!("{}.setup.credential", neighbour.name)),
-                at.join(format!("{}.vault.credential", neighbour.name)),
-            );
-            let files = (installed.as_path(), credential.as_path());
+            let installed = at.join(format!("{}.setup.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.vault) {
-                (Some(way), Some(copy)) => Some(super::handing::vault_handed(way, copy, files)?),
+                (Some(way), Some(copy)) => {
+                    Some(super::handing::vault_handed(way, copy, &installed)?)
+                }
                 (Some(_), None) => bail!(
                     "{} opens its vault at boot, and nothing beside it has its passphrase",
                     neighbour.name
@@ -1580,7 +1578,7 @@ mod tests {
     fn the_stand_in_is_laid_only_where_the_vault_opens_at_boot() {
         use atomos_config::schema::vault::Unlock;
         let program = &b"the stand-in"[..];
-        for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
+        for way in [Unlock::Tpm, Unlock::Passphrase] {
             assert_eq!(
                 super::laid_for(Some(program), Some(way)),
                 Some((program, way))
@@ -2367,7 +2365,7 @@ mod tests {
         // its card's address, through a switch of its own, and one bound to
         // a slot, which another machine shares through a switch; every frame
         // of its cards kept; its vault
-        // opened by a credential, the claims left out another; a line to its
+        // opened by its TPM, the claims left out a credential; a line to its
         // daemon; a disk stood in for a file system it mounts. And the
         // prober on the other end of each wire, handed what it asks by.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -2401,7 +2399,7 @@ mod tests {
         let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let (image_disk, prober_disk) =
             (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
-        let (installed, credential) = (run.join("setup.credential"), run.join("vault.credential"));
+        let installed = run.join("setup.credential");
         let (image, prober) = super::machines(
             &carried,
             (run, &firmware),
@@ -2409,7 +2407,7 @@ mod tests {
                 (&image_disk, atomos_image::sector::Size::Bytes512),
                 Some(super::qemu::Opened {
                     installed: &installed,
-                    by: super::qemu::By::Credential(&credential),
+                    by: super::qemu::By::Tpm,
                 }),
                 vec![run.join("left-out.credential")],
             ),
@@ -2528,7 +2526,7 @@ mod tests {
         let own = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\n";
         let desk = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\
                     page\tstatus.example.net\t443\t/health\t200\tall well\n\
-                    gateway\tuplink\t198.51.100.1\nvault\thypervisor\n";
+                    gateway\tuplink\t198.51.100.1\nvault\ttpm\n";
         let other = "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t8443\t/\t204\t\n";
         let (world, certified) = super::beside_worlds(own, [desk, other].into_iter());
         assert_eq!(
@@ -2641,7 +2639,7 @@ mod tests {
                 .expect("a vault");
         let mut shadow = super::Shadow {
             copy: super::super::VaultCopy::new(String::new(), passphrase),
-            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            way: atomos_config::schema::vault::Unlock::Tpm,
             vault,
         };
         let missing = super::providers(&carried, Some(&shadow), temporary.path())
@@ -2739,7 +2737,7 @@ mod tests {
             "keeper opens its vault at boot, and nothing beside it has its passphrase"
         );
         assert!(
-            !at.join("keeper.vault.credential").exists(),
+            !at.join("keeper.setup.credential").exists(),
             "no credential written"
         );
     }

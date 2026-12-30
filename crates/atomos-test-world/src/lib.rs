@@ -143,7 +143,7 @@ pub enum Kind {
     /// A way out the machine is on at a fixed address: the network and the
     /// provider's router.
     Gateway,
-    /// How the machine's vault opens at boot: `hypervisor` or `passphrase`.
+    /// How the machine's vault opens at boot: `tpm` or `passphrase`.
     Vault,
     /// A provider a network dials: the network, the account and the vault
     /// entry the password is in.

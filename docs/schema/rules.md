@@ -1352,7 +1352,7 @@ today, with what ends it.
 | `tunnel` | What a WireGuard peer sends through its tunnel, `split` for the network it joins alone or `full` for everything. | singular; value | English | `allowed_ips`, `route_all` |
 | `uid` | The id an account has, POSIX's user ID -- the number the files it owns on a pool or a mount keep -- which may be written on any account and is needed where the one its name leads to would be another account's. | singular; value | standard: POSIX.1-2017 | `id`, `user_id`, `number` |
 | `unit` | In a test, a systemd unit asked to be active, by its name (`wiki.service`). | singular; value | tool: systemd | `service`, `daemon` |
-| `unlock` | How the machine's vault opens at boot, `tpm` by a key the TPM releases, `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual machine's hypervisor hands it. | verb; value | English | `open`, `decrypt`, `unseal` |
+| `unlock` | How the machine's vault opens at boot, `tpm` by a key the TPM releases -- a virtual machine's virtual TPM too -- or `passphrase` typed at the console. | verb; value | English | `open`, `decrypt`, `unseal` |
 | `updates` | How new versions reach the machine, the networks on which its receiver takes the versions an administrator publishes. *Departs:* A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it. | plural; block | English | `upgrades`, `rollout` |
 | `upgrade` | Among a test's steps, a machine or a workload moved to its next version, as atomos Migrations rehearses it. | verb; reference | English | `update`, `migrate` |
 | `upload` | A rate held one way, apart from the other, for what a network's clients send out through the machine, for the network as a whole or for one forwarding permission. | singular; value | English | `egress`, `outbound` |
@@ -1405,7 +1405,6 @@ today, with what ends it.
 | `google` | Positions are looked up with Google's geolocation service, under the project's key. | `lookup` | singular | tool: the Google Geolocation API |  |
 | `graphical` | A kiosk shows its page or application on a graphical display. | `display` | adjective | English | `wayland`, `gui` |
 | `high` | The protection need whose loss can do considerable harm, BSI 200-2's middle category; for availability, a tolerable downtime of one hour to 24. | `availability`, `confidentiality`, `integrity` | adjective | standard: BSI 200-2 | `elevated`, `important` |
-| `hypervisor` | A virtual machine's vault opens at boot by a passphrase the hypervisor passes to it. | `unlock` | singular | English | `vm`, `host` |
 | `installation` | The image reaches its machine by the installer, written to the machine's disks. | `target` | singular | English | `bare_metal`, `pxe`, `disk` |
 | `many` | A machine entry is a class, as many devices from one file as are installed. | `instances` | determiner | English | `class`, `fleet` |
 | `ms_chap_v2` | A PPP link authenticates by Microsoft's Challenge Handshake Authentication Protocol, version 2. | `authentication` | singular | standard: RFC 2759 | `mschap`, `mschapv2` |

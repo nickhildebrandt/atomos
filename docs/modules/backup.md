@@ -18,7 +18,7 @@ clear). Every vault opens at boot, the TPM's too
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)), and gives the units their keys.
 
 **A backup opens with the keys of the installation that made it.** However
-the vault opens -- by the TPM, by a passphrase or by the hypervisor -- the
+the vault opens -- by the TPM or by a passphrase -- the
 pools' keys are derived from the key atomos Setup makes for that one
 installation (D-20261224-0120): a raw send keeps them, and nothing escrows
 them with the backup until the escrow of every key is built (roadmap
@@ -769,7 +769,7 @@ the machine it tests; the acceptance harness does
 (`crates/atomos-cli/tests/acceptance/restored.rs`). It builds the same
 project, `files` administered on a network of its own -- its receiver and
 root's SSH on QEMU's network -- and both machines' vaults opened by their
-hypervisor, boots `keeper` and `files` beside each other on a wire, and
+virtual TPMs, boots `keeper` and `files` beside each other on a wire, and
 asks `keeper`'s daemon for its pull whenever `files` starts and once the
 witness is snapshotted. Root writes a witness into `/srv`, the pool is
 snapshotted by its own unit and pulled, and what a restore is, is read beside
@@ -892,7 +892,7 @@ yes`; the next start, with a trusted time, thins what the jump held back,
 nobody asked; the clock then set ten years ahead destroys nothing; and a start
 with the real-time clock ten years ahead and no time source at all destroys
 nothing, as no time is trusted. `keeper`, the hub, started alone twice,
-its vault opened by the hypervisor rather than a passphrase typed at its
+its vault opened by its virtual TPM rather than a passphrase typed at its
 console, has a part of the test's own laid below what it received -- named
 as no machine can be, an earlier generation and the current one's older
 snapshot received past keeping: with the clock set five minutes ahead inside

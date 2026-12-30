@@ -116,9 +116,13 @@ profile "atomos-early-unlock" {
   # RuntimeDirectory=atomos-early
   /run/atomos-early/ rwkl,
   /run/atomos-early/** rwkl,
-  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
-  /run/credentials/atomos-early-unlock.service/ r,
-  /run/credentials/atomos-early-unlock.service/* r,
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  /run/systemd/tpm2-pcr-public-key.pem r,
+  /run/systemd/tpm2-pcr-public-key.pem/ r,
+  /run/systemd/tpm2-pcr-public-key.pem/** r,
+  /run/systemd/tpm2-pcr-signature.json r,
+  /run/systemd/tpm2-pcr-signature.json/ r,
+  /run/systemd/tpm2-pcr-signature.json/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -129,6 +133,8 @@ profile "atomos-early-unlock" {
   owner /var/tmp/** rwkl,
   /dev/shm/ r,
   owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
   /proc/ r,
   /proc/[0-9]*/** r,
@@ -164,17 +170,17 @@ profile "atomos-keyring" {
   # RuntimeDirectory=atomos-keyring
   /run/atomos-keyring/ rwkl,
   /run/atomos-keyring/** rwkl,
-  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
-  /run/credentials/atomos-keyring.service/ r,
-  /run/credentials/atomos-keyring.service/* r,
   # ReadWritePaths=/var/lib/atomos-keyring/vault
   /var/lib/atomos-keyring/vault rwkl,
   /var/lib/atomos-keyring/vault/ rwkl,
   /var/lib/atomos-keyring/vault/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/atomos-early
-  /run/atomos-early r,
-  /run/atomos-early/ r,
-  /run/atomos-early/** r,
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  /run/systemd/tpm2-pcr-public-key.pem r,
+  /run/systemd/tpm2-pcr-public-key.pem/ r,
+  /run/systemd/tpm2-pcr-public-key.pem/** r,
+  /run/systemd/tpm2-pcr-signature.json r,
+  /run/systemd/tpm2-pcr-signature.json/ r,
+  /run/systemd/tpm2-pcr-signature.json/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -185,6 +191,8 @@ profile "atomos-keyring" {
   owner /var/tmp/** rwkl,
   /dev/shm/ r,
   owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
   /proc/ r,
   /proc/[0-9]*/** r,
@@ -390,11 +398,12 @@ X-AtomosStartedBecause=the device vault's entry in its pool's record is told the
 Description=Derive this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
 FailureAction=halt
+RefuseManualStart=yes
 Requires=atomos-pool-import-data.service
 Conflicts=shutdown.target
-BindsTo=atomos-keyring.service
-After=atomos-pool-import-data.service
-Before=atomos-early-key.service shutdown.target
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service atomos-pool-import-data.service
+Before=sysinit.target atomos-early-key.service shutdown.target
+ConditionPathIsMountPoint=!/var/log/journal
 
 [Service]
 Type=notify
@@ -402,7 +411,7 @@ Slice=base-storage.slice
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor
+ExecStart=/usr/lib/atomos/atomos-keyring early tpm
 Restart=no
 SuccessExitStatus=69
 TimeoutStartSec=1min
@@ -411,11 +420,13 @@ User=root
 Group=root
 PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it for the early key from /proc/<pid>, the process the kernel names by its pidfd
-ImportCredential=atomos.vault
+SupplementaryGroups=tss
 RuntimeDirectory=atomos-early
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -425,7 +436,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
-PrivateDevices=yes
+DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -452,14 +463,21 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.7
+X-AtomosExposure=0.9
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=the early key is derived at every start, before the local filesystems it opens
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
+DefaultDependencies=no
+Conflicts=shutdown.target
 Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
-After=dbus.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
+Before=sysinit.target shutdown.target
 
 [Service]
 Type=notify
@@ -467,22 +485,23 @@ Slice=base-trust.slice
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
+ExecStart=/usr/lib/atomos/atomos-keyring tpm /var/lib/atomos-keyring/vault
 Restart=no
-TimeoutStartSec=infinity
+TimeoutStartSec=1min
 # As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
 User=root
 Group=root
 X-AtomosManagerByBus=it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
 PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
-ImportCredential=atomos.vault
+SupplementaryGroups=tss
 RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=/run/dbus
-BindReadOnlyPaths=-/run/atomos-early
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 ReadWritePaths=-/var/lib/atomos-keyring/vault
 MemorySwapMax=0
 MemoryZSwapMax=0
@@ -493,7 +512,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
-PrivateDevices=yes
+DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -520,7 +539,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.7
+X-AtomosExposure=0.9
 
 [Install]
 WantedBy=multi-user.target
@@ -702,10 +721,21 @@ X-AtomosExposure=0.7
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=what needs a secret of the vault is held back at every start until the vault is open
+== /etc/systemd/system/local-fs.target.wants/atomos-early-unlock.service  link to ../atomos-early-unlock.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-kept.service  link to ../atomos-device-vault-kept.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-record.service  link to ../atomos-device-vault-record.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
+== /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: decision 0065's barrier, before any network.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# Decision 0065: what is sealed to the image's signed PCR policy opens
+# until this unit measures sysinit into PCR 11. Where that fails the
+# moment stays open, so the machine stops; and nothing that configures
+# a network starts before it.
+FailureAction=halt
+Before=network-pre.target
 == /etc/tmpfiles.d/atomos-keyring.conf  file, 0644, 0:0
 # Written by atomos: the system bus's directory, there before the keyring starts, which it is shown whatever starts first (decision 0327 as amended 2026-12-28).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -751,6 +781,7 @@ enable keyboard-setup.service
 # The units the keyring module runs:
 enable atomos-device-vault-kept.service
 enable atomos-device-vault-record.service
+enable atomos-early-unlock.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

@@ -153,7 +153,7 @@ pub fn apart() -> Vec<Refusal> {
         .iter()
         .map(|each| {
             let mut row = vec![0; FACTORS.len()];
-            for (factor, level) in each.with.iter().chain(&each.pair) {
+            for (factor, level) in &each.pair {
                 let (index, at) = level_of(factor, level);
                 row[index] = at;
             }
@@ -520,7 +520,6 @@ const FACTORS: &[Factor] = &[
         name: "vault",
         levels: &[
             ("passphrase", |d| d.unlock = "passphrase"),
-            ("hypervisor", |d| d.unlock = "hypervisor"),
             ("tpm", |d| d.unlock = "tpm"),
         ],
     },
@@ -931,46 +930,26 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's
-/// name, with the levels beside them their refusal needs to be the one it
-/// is, and what it says: in no row, and tried on their own.
+/// name, and what it says: in no row, and tried on their own.
 struct Apart {
     pair: [(&'static str, &'static str); 2],
-    with: &'static [(&'static str, &'static str)],
     says: &'static str,
 }
-
-/// A secret, for a vault to be written: there is none without one.
-const A_SECRET: &[(&str, &str)] = &[("networks:wifi", "joined")];
 
 /// Every two levels the schema refuses together.
 const APART: &[Apart] = &[
     Apart {
         pair: [("target", "vm"), ("pools", "two disks")],
-        with: &[],
         says: "a pool on a virtual machine asks for more than one disk",
-    },
-    Apart {
-        pair: [("target", "installation"), ("vault", "hypervisor")],
-        with: A_SECRET,
-        says: "the vault opens by hypervisor, which a target of installation cannot",
     },
     // A resolver on the internet, from a machine with no way to it (Q-268).
     Apart {
         pair: [("networks:uplink", "none"), ("dns", "upstream")],
-        with: &[],
         says: "nothing on this machine reaches the resolver",
     },
     Apart {
         pair: [("networks:uplink", "none"), ("dns", "unchecked")],
-        with: &[],
         says: "nothing on this machine reaches the resolver",
-    },
-    // Which follows from the first and the one before: a hypervisor is a
-    // virtual machine's, which has one disk.
-    Apart {
-        pair: [("vault", "hypervisor"), ("pools", "two disks")],
-        with: &[("target", "vm")],
-        says: "a pool on a virtual machine asks for more than one disk",
     },
 ];
 
@@ -1158,26 +1137,26 @@ mod tests {
     #[test]
     fn pairs_left_in_no_variant_are_said_by_their_names() {
         let (target, vm) = level_of("target", "vm");
-        let (vault, hypervisor) = level_of("vault", "hypervisor");
+        let (vault, tpm) = level_of("vault", "tpm");
         let (pools, disks) = level_of("pools", "two disks");
         let level = |factor, level| pairwise::Level { factor, level };
         let pair = |one, other| Pair::of(one, other).expect("two factors");
         let said = unfitted(&Unfitted {
             implied: vec![
-                pair(level(target, vm), level(vault, hypervisor)),
+                pair(level(target, vm), level(vault, tpm)),
                 pair(level(pools, disks), level(target, vm)),
             ],
         });
         assert_eq!(
             said,
-            "the table's pairs apart leave no variant for target=vm vault=hypervisor, \
+            "the table's pairs apart leave no variant for target=vm vault=tpm, \
              target=vm pools=two disks: name each pair they imply in APART"
         );
         let alone = unfitted(&Unfitted {
-            implied: vec![pair(level(vault, hypervisor), level(target, vm))],
+            implied: vec![pair(level(vault, tpm), level(target, vm))],
         });
         assert!(
-            alone.contains("leave no variant for target=vm vault=hypervisor:"),
+            alone.contains("leave no variant for target=vm vault=tpm:"),
             "{alone}"
         );
     }

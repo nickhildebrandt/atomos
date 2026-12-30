@@ -198,9 +198,9 @@ provider's or a cafe's. A machine that this leaves on no network runs no
 receiver, and `atomos publish` refuses it before it asks anything.
 
 So a reboot never changes the identity, and no key is ever trusted because
-it came first. The key needs a vault that opens at boot: an installation's
-by its TPM, which atomos Setup seals the vault to when it installs the
-machine, and a virtual machine's by its hypervisor's credential. A machine
+it came first. The key needs a vault that opens at boot: by the machine's
+TPM -- a virtual machine's virtual TPM -- which atomos Setup seals the vault
+to when it installs the machine. A machine
 with no vault has nothing to give, and neither has one whose vault fails to
 open. Such a machine runs no receiver, the build warns (`unbuilt-receiver`),
 and `atomos publish` refuses to push to it. Its installer stick does not

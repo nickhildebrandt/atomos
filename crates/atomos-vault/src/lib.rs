@@ -86,8 +86,7 @@ pub fn usable_name(name: &str) -> Result<(), Error> {
 
 /// A passphrase nobody chose and nobody types: 32 random bytes, as hex. What
 /// a test's copy of a vault is sealed under ([`Vault::under`], Q-170), and
-/// handed to the machine as its hypervisor or its console would hand the
-/// operator's.
+/// handed to the machine as its console would hand the operator's.
 ///
 /// # Errors
 ///

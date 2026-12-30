@@ -49,3 +49,6 @@ acknowledge:
   - warning: unbuilt-workloads
     because: the buckets are entries the version keeps, whose objects nobody asks of here
     digest: 3eaa2e0bb8cd0f04f459869309667fa8b73260642befa5b9e078926eea006e95
+  - warning: unlock-key-without-escrow
+    digest: 35c6c4a6aaab84c483381ae525d52e83ce0e725ca6104f4d02fa87977d641f0e
+    because: a test's machine keeps nothing past its run, so nothing needs its key back

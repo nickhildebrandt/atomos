@@ -1677,7 +1677,11 @@ struct Loading<'a> {
 /// early unit, the early key (Q-399) -- in memory of the unit's own that
 /// systemd takes away as the unit ends, read by `atomos-pools key` into
 /// memory it wipes, handed to ZFS's library from there, and written
-/// nowhere. A oneshot, so that it does end. Where what gives it opened
+/// nowhere. A oneshot, so that it does end: once it ran, the key lies in
+/// the kernel alone, loaded into its datasets -- ZFS's, until a
+/// `zfs unload-key` or the machine's stop -- and the early key in no unit,
+/// the early unit ended too, its socket gone with it (the claim
+/// `storage:early_key_prompted`). Where what gives it opened
 /// nothing, it does not start, and the datasets it opens stay shut; nothing
 /// else stops (Q-499): the early key's waits for the early unit alone --
 /// never for the vault, which needs the datasets it opens first -- and a key
@@ -1732,12 +1736,19 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
         service.after.push(EARLY_KEY_UNIT.to_owned());
     }
     if loading.early {
-        service.requires.push(EARLY_UNIT.to_owned());
+        // After the early unit, which the boot's target pulls in, never
+        // this unit: what stands on the datasets it opens requires it, and
+        // starts it again after the boot -- the reservations' unit, run
+        // again by an administrator or a claim's mend -- which would start
+        // the early unit again too, whose TPM's seal opens before
+        // `sysinit.target` alone, and halt the machine.
         service.after.push(EARLY_UNIT.to_owned());
         // Not started where the early unit gives nothing: its socket is
         // there once it is ready, and never where the machine's measured
         // state kept the vault shut, for which it ends with the status
-        // declared its success (Q-499).
+        // declared its success (Q-499) -- nor once it ended, its directory
+        // gone with it: started again after the boot, this unit runs
+        // nothing, and what requires it starts.
         service
             .conditions
             .push(("ConditionPathExists".to_owned(), EARLY_GIVE.to_owned()));

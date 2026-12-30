@@ -3063,7 +3063,7 @@ What to do: Read why the entry gives. Where the ESP's disk was replaced or its f
 Subject: The device's key is opened from its wraps
 Defined-By: atomos
 
-A passphrase -- a person's, or the hypervisor's credential -- opened this device's own key from its wrap at the place of the boot set the entry names, and the vault's master key from the wrap beside it (D-20261224-0120).
+The passphrase a person typed opened this device's own key from its wrap at the place of the boot set the entry names, and the vault's master key from the wrap beside it (D-20261224-0120).
 
 What to do: Nothing.
 
@@ -3087,7 +3087,7 @@ What to do: Nothing for the passphrase. A kernel that gives no node name is a fa
 Subject: The device's key the early unit reached opens no master wrap
 Defined-By: atomos
 
-The early unit reached this device's own key with the passphrase a person typed, or with the hypervisor's credential, and handed it to the keyring so that the start derives it once; no master wrap of the boot set opens with it. The keyring opens it by its own way instead, as the entry says: the passphrase is asked for again, or the credential read.
+The early unit reached this device's own key with the passphrase a person typed, and handed it to the keyring so that the start derives it once; no master wrap of the boot set opens with it. The keyring asks for the passphrase again instead, as the entry says.
 
 What to do: Nothing where the vault opened after it. Where it recurs, the early unit opened another vault than the keyring's: read the entries of atomos-early-unlock.service before this one.
 
@@ -7417,6 +7417,7 @@ enable keyboard-setup.service
 # The units the keyring module runs:
 enable atomos-device-vault-kept.service
 enable atomos-device-vault-record.service
+enable atomos-early-unlock.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

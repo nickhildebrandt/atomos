@@ -146,13 +146,6 @@ fn keyring_writes_its_goldens() {
                   encrypted: true\n    datasets:\n      - name: srv\n        \
                   path: /srv\n";
     built(pooled).golden("keyring", "keyring/asked-on-an-encrypted-pool");
-    // The same machine whose hypervisor hands the passphrase in: no agent,
-    // the credential imported, a span for the derivation (decision 0031).
-    let mut handed = common::alone(pooled);
-    if let Some(vault) = handed.vault.as_mut() {
-        vault.value.unlock.value = atomos_config::schema::vault::Unlock::Hypervisor;
-    }
-    built_assembled(handed).golden("keyring", "keyring/handed-in-by-the-hypervisor");
     // A vault its TPM opens (decision 0258): the keyring after the unit that
     // opens the passphrase, the units that open, seal and mark it and keep
     // its directory, and decision 0065's barrier.

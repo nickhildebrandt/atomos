@@ -855,6 +855,12 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     }
 }
 
+/// Why a vault its TPM opens stays shut at a start: no seal on the boot set
+/// that its TPM opens, as the keyring says it.
+fn shut_by_its_tpm() -> Cause {
+    Cause::Unsealed("no ESP of the boot set keeps a seal this TPM opens".to_owned())
+}
+
 /// Requirement: Q-499 and roadmap M7.34 -- where the vault did not open,
 /// the keyring still makes itself known and answers NetworkManager at
 /// once, for every network the table names, that it has no secret and
@@ -868,7 +874,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
 fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() {
     let bus = network_manager_s_bus("shut");
     let (known, taken) = mpsc::channel();
-    answering(&bus, known, Secrets::Shut(Cause::NoCredential), REFUSED);
+    answering(&bus, known, Secrets::Shut(shut_by_its_tpm()), REFUSED);
     let mut nm = NetworkManager::start_for_a_shut_vault(&bus);
     let (agent_name, _) = nm.registration();
     taken.recv_timeout(PATIENCE).expect("taken");
@@ -892,7 +898,7 @@ fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() 
                     text.contains("the vault is not open at this start"),
                     "{text}"
                 );
-                assert!(text.contains(&Cause::NoCredential.to_string()), "{text}");
+                assert!(text.contains(&shut_by_its_tpm().to_string()), "{text}");
             }
             other => panic!("{setting}: refused, not {other:?}"),
         }

@@ -18,13 +18,16 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 
 # What its services keep is in memory, with no pool (decision 0094).
 acknowledge:
   - warning: state-in-memory
     digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: a test machine, started for its claims and thrown away with all it handed out
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 updates: { reachable_from: [lan-ber] }  # the networks a pushed version may arrive on; [] for versions by stick alone

@@ -2657,13 +2657,11 @@
           "type": "string",
           "enum": [
             "passphrase",
-            "tpm",
-            "hypervisor"
+            "tpm"
           ],
           "x-atomos-words": {
             "passphrase": "Typed at the console, at every boot.",
-            "tpm": "Released by the TPM, bound to the boot's measurements: sealed once by atomos Setup at installation, for the machine's next start, and opened by the keyring itself (decision 0258 as amended 2026-12-23). On every target, a virtual machine's through its virtual TPM (Q-405).",
-            "hypervisor": "The passphrase, handed over by the hypervisor as the credential `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback after another way failed."
+            "tpm": "Released by the TPM, bound to the boot's measurements: sealed once by atomos Setup at installation, for the machine's next start, and opened by the keyring itself (decision 0258 as amended 2026-12-23). On every target, a virtual machine's through its virtual TPM (Q-405)."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "choice",

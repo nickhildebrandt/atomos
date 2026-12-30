@@ -60,8 +60,8 @@ pub(crate) struct Beyond {
 /// servers it keeps its clock from, `clock` and the name or the address, and
 /// the pages the project's tests ask it for, `page` and where it is and how
 /// it is answered (M1.7). A `provider` line names the account a provider lets in, which the provider
-/// in front of the network checks, and a `vault` line what its hypervisor or
-/// its console hands it: neither is the prober's to stand for.
+/// in front of the network checks, and a `vault` line what its TPM or its
+/// console hands it: neither is the prober's to stand for.
 ///
 /// # Errors
 ///
@@ -137,10 +137,10 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     index + 1
                 )
             })?),
-            // The TPM's too: the passphrase it seals is handed by the test,
+            // The vault's way, not the prober's to stand for: the passphrase
+            // a person types, or the one the TPM seals, handed by the test,
             // which stands in for atomos Setup (decision 0258).
-            (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase" | "tpm") => {
-            }
+            (Kind::Vault, [way]) if matches!(way.as_str(), "passphrase" | "tpm") => {}
             // Not the prober's to stand for, each by its kind alone -- how many
             // fields it has is the world's format's to say, and was read so: a
             // provider in front of the network, which checks the account it
@@ -1006,7 +1006,7 @@ mod tests {
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
                  gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\t-\n\
-                 hub\tkeeper\tfiles\nvault\thypervisor\n"
+                 hub\tkeeper\tfiles\nvault\ttpm\n"
             )
             .expect("read"),
             super::Beyond {
@@ -1078,6 +1078,10 @@ mod tests {
         assert!(
             super::world("vault\tpin").is_err(),
             "a PIN is nothing a test hands"
+        );
+        assert!(
+            super::world("vault\thypervisor").is_err(),
+            "a hypervisor hands no vault anything"
         );
         // The passphrase the TPM's seal holds is, the test standing in for
         // atomos Setup (decision 0258).

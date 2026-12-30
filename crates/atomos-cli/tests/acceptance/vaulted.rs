@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A machine whose vault opens at boot: built with its vault, behind the
-//! provider it dials, opened by its hypervisor, and tested by `atomos test`;
-//! and the machine that joins a WLAN beside its wire.
+//! provider it dials, opened by its TPM, and tested by `atomos test`; and
+//! the machine that joins a WLAN beside its wire.
 
 use std::path::{Path, PathBuf};
 
@@ -21,13 +21,13 @@ use super::kept::{machine_id, vault_secret};
 use super::login::output_as;
 use super::vm::{in_its_project, root_logs_in};
 use crate::common::administrator::Acknowledged;
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{edited, unlocked_by_a_passphrase, with_no_machine_sealed};
 
 /// A machine on a wire that joins a WLAN too, with a radio and a sound
 /// card: the drivers module's scenario.
 pub(crate) const RADIO_CONFIGURATION: &str = "data/machines/radio/radio.atomos.yaml";
 
-/// A virtual machine that opens its vault from its hypervisor.
+/// A virtual machine that opens its vault by its virtual TPM.
 const VAULTED_CONFIGURATION: &str = "data/machines/vaulted/vaulted.atomos.yaml";
 
 /// Its one card, in the slot its configuration names: on QEMU's own network
@@ -234,8 +234,33 @@ pub(crate) fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
 /// key of each `WireGuard` access and the internal CA's root are the build's
 /// to make. Answers the machine's file.
 pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    vaulted_with_its_project(at, changed, str::to_owned)
+}
+
+/// [`vaulted`], the machine's file as `changed` makes it of the fixture's
+/// with its vault opened by a passphrase typed at its console rather than
+/// by its TPM ([`unlocked_by_a_passphrase`]), and its project's file
+/// without what only a machine its TPM opens raises
+/// ([`with_no_machine_sealed`]). Answers the machine's file.
+pub(crate) fn vaulted_typed(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    vaulted_with_its_project(
+        at,
+        |fixture| unlocked_by_a_passphrase(&changed(fixture)),
+        with_no_machine_sealed,
+    )
+}
+
+/// [`vaulted`], its project's file as `project` makes it of the fixture's.
+fn vaulted_with_its_project(
+    at: &Path,
+    changed: impl FnOnce(String) -> String,
+    project: fn(&str) -> String,
+) -> PathBuf {
     std::fs::create_dir_all(at).expect("a directory for the project");
     in_its_project(at, VAULTED_CONFIGURATION);
+    let declared = at.join(atomos_config::project::FILE);
+    let fixture = std::fs::read_to_string(&declared).expect("the project");
+    std::fs::write(&declared, project(&fixture)).expect("a writable project");
     let configuration = at.join("vaulted.atomos.yaml");
     std::fs::write(
         &configuration,
@@ -256,7 +281,9 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
 /// A build of the vaulted machine's project in `at`, its disk written by
 /// the installer ([`super::building::its_raw_disk`]): the project's vault's
 /// passphrase typed, from which the build makes the machine's own vault.
-/// The machine's own passphrase, which its hypervisor is handed.
+/// The machine's own passphrase, which gives the unlock key the test's
+/// stand-in for atomos Setup seals to its TPM
+/// ([`super::building::setup_credential`]).
 pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> String {
     built_answering(
         at,
@@ -272,14 +299,15 @@ pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> String {
 /// What the vaulted machine answers of what its vault opens, each by its
 /// claim.
 pub(crate) const VAULTED_CLAIMS: &[&str] = &[
-    "vault:held_open/hypervisor",
-    "vault:opened_by/hypervisor",
-    "vault:not_opened_stops_itself/hypervisor",
-    "vault:not_opened_falls_back/hypervisor",
-    "vault:network_never_waits/hypervisor",
-    // Ordered after the system bus, as the machine's systemd loaded the
-    // keyring's unit: it stops before the bus.
-    "vault:ordered_after_the_bus",
+    "vault:held_open/tpm",
+    "vault:opened_by/tpm",
+    "vault:not_opened_stops_itself/tpm",
+    "vault:not_opened_falls_back/tpm",
+    "vault:network_never_waits/tpm",
+    // Its seal on the ESP it started from, which atomos Setup's stand-in
+    // made at its first start. The moment the seal opens in is claimed by
+    // its SSH host key's claims, which is sealed too.
+    "vault:sealed/tpm",
     // NetworkManager took the keyring, asked it for the PPPoE password once
     // the provider answered, and was given it (decision 0032) -- and the
     // session is up, which the provider lets happen with that password

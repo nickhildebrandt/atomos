@@ -36,9 +36,9 @@ project's one certificate authority (M18.32, with the key model and M8.4).
 
 ## What to do
 
-Give a single machine a vault that opens at boot -- `vault: { unlock:
-passphrase }`, or `unlock: hypervisor` on a virtual machine -- and the build
-makes the receiver's key in the project's vault. Or say
+Give a single machine a vault that opens at boot -- `vault: { unlock: tpm }`,
+on a virtual machine too, or `unlock: passphrase` -- and the build makes the
+receiver's key in the project's vault. Or say
 `updates.reachable_from: []`, which says that versions reach the machine
 by stick alone, and acknowledge
 [`updates-by-stick-alone`](updates-by-stick-alone.md); or acknowledge this

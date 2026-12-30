@@ -18,8 +18,8 @@
 //!   Q-225), bound to its subject where the entry raises once per subject.
 //!   One held entry is raised as said alone where its facts hold nothing
 //!   ([`Warning::said_alone`]): `unbuilt-tpm-staging` on the passphrase's
-//!   and the hypervisor's ways, which no installer takes either (the
-//!   coordinator's ruling of 2026-12-28 on devicekeypassphrase).
+//!   way, which no installer takes either (the coordinator's ruling of
+//!   2026-12-28 on devicekeypassphrase).
 //! - [`Kind::Operational`]: what the operation met -- one build's archive
 //!   answer, a key's validity, a use of the recovery key, a test that did not
 //!   run. Recorded with the run and shown, never acknowledged: an
@@ -92,8 +92,8 @@ impl Warning {
     /// command ([`Warning::holds`]). Where the entry's own facts hold
     /// elsewhere and not here -- `unbuilt-tpm-staging` holds the build of a
     /// machine its TPM opens, which would stop at every start, and is said
-    /// alone for one whose passphrase or hypervisor opens it, which no
-    /// installer takes either until 06-setupseals (the coordinator's ruling
+    /// alone for one whose passphrase opens it, which no installer takes
+    /// either until 06-setupseals (the coordinator's ruling
     /// of 2026-12-28 on devicekeypassphrase).
     #[must_use]
     pub fn said_alone(entry: &'static Entry, text: impl Into<String>) -> Self {
@@ -623,13 +623,13 @@ entries! {
     /// about what the configuration describes.
     UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, Operational, Configuration, None,
         "A network without a socket does not come up";
-    /// A vault that opens at boot -- by the TPM, a passphrase or the
-    /// hypervisor -- opens with the device's own key, which only atomos
-    /// Setup makes as it installs the machine (decision 0258,
-    /// D-20261224-0120), and Setup does not make it yet (06-setupseals,
-    /// M8.30): every installer refuses the machine until it does. Held where
-    /// the TPM opens it, which installed any other way would stop at every
-    /// start; said alone where a passphrase or the hypervisor opens it
+    /// A vault that opens at boot -- by the TPM or a passphrase -- opens
+    /// with the device's own key, which only atomos Setup makes as it
+    /// installs the machine (decision 0258, D-20261224-0120), and Setup
+    /// does not make it yet (06-setupseals, M8.30): every installer refuses
+    /// the machine until it does. Held where the TPM opens it, which
+    /// installed any other way would stop at every start; said alone where a
+    /// passphrase opens it
     /// ([`Warning::said_alone`]), which no installer takes either.
     /// 06-setupseals ends both.
     UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held(High), Configuration, None,

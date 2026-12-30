@@ -24,7 +24,7 @@
 //! what each `failmode`, normalised names and `/dev/zfs` do (0529).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
+use atomos_testkit::qemu::{Machine, Said, booted_from, card, described, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -57,6 +57,7 @@ use crate::acceptance::pooled_states::{
     data_pool_failing_writes_measured, dev_zfs_narrowed_measured, pool_states_measured,
 };
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
+use crate::acceptance::slots::after_the_last;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
@@ -65,7 +66,9 @@ use crate::common;
 #[test]
 fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
     // Q-399 and Q-370 on a booted machine: the kept machine's pool
-    // encrypted, its vault opened by its hypervisor. Its first start creates
+    // encrypted, its vault opened by its TPM -- sealed by the test's
+    // stand-in for atomos Setup at the first start, which starts it again,
+    // the TPM the one both starts share. Its first start creates
     // the pool, derives the early key from the unlock key that opened the
     // vault the image carries -- kept nowhere (decision 0258 as amended
     // 2026-12-23) -- and makes the journal's and the device vault's
@@ -73,6 +76,9 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // pool. The start after derives the same key the same way, loads it and
     // mounts its two datasets, opens the vault, and gives the rest its key.
     // On both, every claim of the early key's holds, and every other. Then
+    // the pool's reservations, broken and mended after the boot, run
+    // neither early unit again -- the TPM's seal, shut by then, would halt
+    // the machine -- nor is the early unit started by hand. Then
     // the key unit loads a key let go into its dataset again, refuses a key
     // that is no longer a dataset's, and a dataset it cannot make for want of
     // room (roadmap M0.358).
@@ -93,7 +99,11 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let (vault, own) = machine_own(&at, "kept");
     let file = its_raw_disk(&at);
 
+    let installed = atomos_test_image::fitting::setup_installed();
+    // The boot named `name`, the last where `last`; the first's claims read
+    // from the start after the one the stand-in seals in.
     let boot = |name: &str, last: bool| {
+        let sealing = !last;
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
         let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -104,20 +114,32 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     memory: atomos_qemu::machine::mebibytes(2048),
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
-                    // Beside its passphrase, the image's key the stand-in
-                    // for atomos Setup installs its vault with at the first
-                    // start (D-20261224-0120).
-                    credentials: vec![
-                        credential("atomos.vault", &own),
-                        setup_credential(&at, &vault, &own),
-                    ],
+                    // The image's key the stand-in for atomos Setup installs
+                    // its vault with at the first start, sealed to the TPM
+                    // (D-20261224-0120).
+                    credentials: vec![setup_credential(&at, &vault, &own)],
+                    tpm: described(&at).tpm,
+                    directory: enclosing(&[workspace.as_path(), &at]),
                     ..described(&workspace)
                 },
             )
         });
-        let said = machine
-            .until(&["TESTD summary"], Timeout::Boot.duration())
+        let since = |said: &str| -> String {
+            if sealing {
+                after_the_last(said, &installed).to_owned()
+            } else {
+                said.to_owned()
+            }
+        };
+        let whole = machine
+            .until(
+                &["TESTD summary"],
+                Timeout::Boot.duration() * if sealing { 2 } else { 1 },
+            )
             .plain();
+        // The console's words from the start after the seal, beside the
+        // daemon's transcript, which is that start's alone.
+        let said = Said::new(since(&whole), whole.transcript().clone());
         it_handed_over(&said);
         let answers = reported(&said);
         for claim in [
@@ -159,12 +181,13 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             "{status}"
         );
         if last {
+            runs_no_early_unit_again_after_the_boot(port, &key);
             refuses_a_key_that_is_not_the_dataset_s(port, &key);
         }
         machine
             .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
-        said
+        whole
     };
     let first = boot("first", false);
     created_on_its_member(&first, "data", &file, "/dev/vda");
@@ -172,6 +195,72 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // key it derived open with the key this one derives -- the same.
     let again = boot("again", true);
     assert!(!again.contains("creating the pool"), "{}", tail(&again));
+}
+
+/// The early units (Q-399) of the machine reached through `port` as root
+/// by `root`'s key, its vault opened by its TPM at the boot, after it: the
+/// pool's reservations broken and their unit restarted -- the mend of the
+/// claim `storage:reserved/data` -- puts them back and runs neither early
+/// unit again, the early unit refusing a start by hand: run again, it would
+/// find the TPM's seal shut since `sysinit.target` and halt the machine.
+/// The unit that loads the early key, started again with the reservations'
+/// that require it, is skipped by its condition, the early unit's socket
+/// gone; and the local filesystems' target started again, which wants the
+/// early unit, runs it not, skipped by its own, the journal's dataset
+/// mounted. Neither holds the key, in a credential or a directory. The
+/// machine stays up.
+fn runs_no_early_unit_again_after_the_boot(port: u16, root: &std::path::Path) {
+    let early = "atomos-early-unlock.service atomos-early-key.service";
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "runs=$(systemctl show -P ExecMainStartTimestampMonotonic {early}); \
+             zfs set reservation=none data/atomos-journal && \
+             systemctl restart atomos-pool-reserve-data.service && echo RESTARTED; \
+             zfs get -Hp -o value reservation data/atomos-journal | sed 's/^/RESERVED /'; \
+             [ \"$(systemctl show -P ExecMainStartTimestampMonotonic {early})\" = \"$runs\" ] \
+               && echo 'RUN ONCE'; \
+             systemctl show -P ConditionResult atomos-early-key.service | sed 's/^/MET /'; \
+             systemctl restart local-fs.target && echo 'TARGET RESTARTED'; \
+             [ \"$(systemctl show -P ExecMainStartTimestampMonotonic {early})\" = \"$runs\" ] \
+               && echo 'STILL ONCE'; \
+             systemctl show -P ConditionResult atomos-early-unlock.service | \
+               sed 's/^/EARLY MET /'; \
+             systemctl start atomos-early-unlock.service || echo REFUSED; \
+             for held in /run/credentials/atomos-early-key.service /run/atomos-early; do \
+               [ ! -e $held ] || echo \"HELD $held\"; \
+             done; \
+             zfs get -H -o value keystatus data/atomos-journal | sed 's/^/KEY /'"
+        ),
+    );
+    let lines = said.lines().collect::<Vec<_>>();
+    for line in [
+        "RESTARTED",
+        "RUN ONCE",
+        "MET no",
+        "TARGET RESTARTED",
+        "STILL ONCE",
+        "EARLY MET no",
+        "REFUSED",
+        "KEY available",
+    ] {
+        assert!(ran && lines.contains(&line), "no {line:?}:\n{said}");
+    }
+    assert!(
+        lines.iter().any(|line| line
+            .strip_prefix("RESERVED ")
+            .is_some_and(|bytes| bytes != "0")),
+        "the reservation broken was not put back:\n{said}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("HELD ")),
+        "the early key is held after the boot:\n{said}"
+    );
+    // Up after it: a machine halted answers no login.
+    let (up, status) = logged_in_as("root", port, root, "systemctl is-system-running || true");
+    assert!(up, "the machine did not stay up:\n{status}");
 }
 
 #[test]
@@ -182,8 +271,9 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // signer is the db certificate's, nothing is tainted as unsigned, and
     // the programs are of the same build as the module.
     //
-    // A machine of a project whose vault its hypervisor opens: its build
-    // makes the machine's own passphrase, which the hypervisor is handed.
+    // A machine of a project whose vault its TPM opens: its build makes the
+    // machine's own passphrase, which gives the unlock key the test's
+    // stand-in for atomos Setup seals to its TPM.
     loads_the_openzfs_its_build_signed(&workspace());
 }
 

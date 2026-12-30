@@ -256,10 +256,10 @@ dyndns:
   # dyndns2's password, a vault reference. Required with dyndns2.
   password: vault:dyndns-password
 
-# How the vault opens at boot: `tpm`, sealed to an installation's TPM by its
-# installer; `passphrase`, typed at the console; or `hypervisor`, a virtual
-# machine's. Required wherever something is kept in the vault, and
-# `atomos validate` says what needed it; no default.
+# How the vault opens at boot: `tpm`, sealed to the machine's TPM by its
+# installer -- a virtual machine's to its virtual TPM (branch.atomos.yaml);
+# or `passphrase`, typed at the console. Required wherever something is
+# kept in the vault, and `atomos validate` says what needed it; no default.
 vault:
   unlock: passphrase
 

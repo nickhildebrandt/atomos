@@ -5,8 +5,8 @@ image wherever the vault opens at boot. It starts before anything that needs a
 secret, opens the vault the image carries the way the configuration says — the
 unlock key its TPM keeps, which it opens itself from the seal on the ESP
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
-as amended 2026-12-23), a passphrase asked through systemd's password agents,
-or the credential a virtual machine's hypervisor passes (Q-123) — and tells
+as amended 2026-12-23), on a virtual machine its virtual TPM (Q-405), or a
+passphrase asked through systemd's password agents (Q-123) — and tells
 systemd it is ready only then. Nothing below it waits for it: it stands in the base's trust layer,
 above the network, and NetworkManager asks it as its secret agent, so a
 connection that needs a secret comes up once the agent is there and the
@@ -266,7 +266,7 @@ its credentials empty, decides as above.
 
 Q-499 (the owner, 2026-12-16; roadmap M7.34): failure is local. Where the
 vault does not open -- no seal that reads, a seal refused, another TPM or
-Secure Boot state, a credential that does not open it, nobody to ask -- the
+Secure Boot state, nobody to ask -- the
 keyring's outcome is `Degraded` with its cause (`atomos_keyring::state`),
 never a halt:
 
@@ -474,7 +474,7 @@ layout before it where a person is asked, as above), by
 `/usr/lib/atomos/vault`, the way the vault opens -- the unlock key it opens
 from the TPM's seal itself, as the keyring's unit does (below); the
 passphrase asked through the password agents, asked again where it is
-wrong; or the hypervisor's credential tried once -- derives the machine's
+wrong -- derives the machine's
 early key from the unlock key that opened it (HKDF-SHA256 under the label
 `atomos early key`), and tells systemd it is ready. Nothing of the early key
 is kept anywhere: the pool holds no line of it, and the same key is derived
@@ -482,14 +482,14 @@ at every start, the first included (Q-370), where `atomos-early-key.service`
 makes the datasets with it. Then it answers at `/run/atomos-early/give`:
 `atomos-early-key.service` alone is given the key, as the credential `key`
 its `LoadCredential=` names, and `atomos-keyring.service` alone the
-device's own key a passphrase reached -- a person's, or the hypervisor's
-([below](#where-a-passphrase-opens-the-vault)) -- which the keyring
+device's own key a typed passphrase reached
+([below](#where-a-passphrase-opens-the-vault)), which the keyring
 opens the vault with rather than asking or deriving again: a start derives
 from a passphrase once, and where the TPM opens the vault, never (decision
 0258, as amended 2026-12-23). Where the TPM opens it, the early unit gives
 the keyring nothing: each opens the seal in its own process. An unlock key
 handed over that does not open the vault is said and passed over for the
-way's own means: the hypervisor's credential read, or the passphrase asked.
+way's own means: the passphrase asked.
 Each is given once; it ends when both are, saying what was not taken
 where it was not: after five minutes for the early key, and for the unlock
 key a minute at most after the early key was given -- the keyring starts
@@ -569,11 +569,11 @@ machine's measured state changed -- and said as that.
 on every ESP of the boot set beside the master wrap and the escrow, as
 `EFI/ATOMOS/vault/unlock` -- the key wrap: K sealed under a key derived by
 HKDF-SHA256 from the image's unlock key, under the label `atomos device
-key wrapping`. The passphrase -- typed, or the hypervisor's credential -- is
-derived once by Argon2id at the cost and salt of the vault's header to the
-image's unlock key, which opens the key wrap and nothing else. The key wrap
-gives K, K opens the master wrap beside it, and the device vault's key, each
-pool's and the early key are derived from K, so two installations of one
+key wrapping`. The passphrase typed is derived once by Argon2id at the cost
+and salt of the vault's header to the image's unlock key, which opens the
+key wrap and nothing else. The key wrap gives K, K opens the master wrap
+beside it, and the device vault's key, each pool's and the early key are
+derived from K, so two installations of one
 image share none; the keyring says the key's fingerprint, as on the TPM's
 way. Each place of the boot set that keeps no key wrap or master wrap that
 reads -- 0 to 106 bytes of text for the key wrap, to 108 for the master
@@ -673,7 +673,7 @@ than argued: a security invariant of class S ([decision
 0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md)).
 
 The vaulted machine's acceptance test,
-`a_virtual_machine_opens_its_vault_from_its_hypervisor`, searches four places
+`a_virtual_machine_opens_its_vault_by_its_virtual_tpm`, searches four places
 for every secret its vault holds -- each entry of the vault the image carries,
 opened with the machine's own passphrase, with that passphrase and the
 administrator's -- each as its bytes, in base64 wherever it lies against the

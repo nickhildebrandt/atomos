@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The vault a machine opens at its start (Q-115): from the passphrase its
-//! hypervisor hands it (Q-120, Q-123), and by a passphrase asked on its
-//! console, again until it is the one.
+//! The vault a machine opens at its start (Q-115): by its virtual TPM, from
+//! the seal the test's stand-in for atomos Setup makes at its first start
+//! (Q-405, decision 0063), and by a passphrase asked on its console, again
+//! until it is the one.
 
 #![expect(
     clippy::print_stderr,
@@ -23,9 +24,7 @@ use atomos_pppoe::redial::REFUSED_FIRST;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{
-    self, Machine, Transcript, booted_from, credential, described, plain, workspace,
-};
+use atomos_testkit::qemu::{self, Machine, Transcript, booted_from, described, plain, workspace};
 use atomos_testkit::timed::{POWERING_OFF, stopped_within};
 use atomos_testkit::timeout::Timeout;
 
@@ -34,19 +33,20 @@ use crate::acceptance::booted::{
     claim_held, every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{
-    enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, setup_credential,
-    started_from,
+    enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, said_after_sealing,
+    setup_credential, started_from,
 };
 use crate::acceptance::kept::{machine_vault, said_times, with_ssh_forwarded_to};
 use crate::acceptance::keyring_order;
 use crate::acceptance::login::output_as;
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
+use crate::acceptance::slots::on_the_esp_making;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
     VAULTED_CLAIMS, WITHOUT_ITS_VAULT, every_secret_reaches_only_its_consumer,
     its_journal_and_powered_off, its_provider, named, on_its_office, the_sensor_is_handed_its_file,
     the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
-    vaulted_office, vaulted_office_on, with_root_over_ssh,
+    vaulted_office, vaulted_office_on, vaulted_typed, with_root_over_ssh,
 };
 use crate::acceptance::vm::root_logs_in;
 use crate::common::administrator::acknowledging;
@@ -69,14 +69,16 @@ const VAULTED: &[Measured] = &[
     UPDATER,
 ];
 
-/// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.
+/// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-86, REQ-VAULT-132. Technique: scenario.
+/// Oracle: observation.
 #[test]
-fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
-    // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
-    // the hypervisor hands the machine its passphrase as the credential
-    // `atomos.vault`, and the keyring opens the vault and holds it, and
-    // NetworkManager asks it the network's secrets. With a credential that
-    // does not open it, the machine runs without its secrets and says why:
+fn a_virtual_machine_opens_its_vault_by_its_virtual_tpm() {
+    // Q-115, Q-405 and decision 0063 on a booted machine: the image carries
+    // the vault, the test's stand-in for atomos Setup seals its unlock key
+    // to the machine's virtual TPM at the first start and starts it again,
+    // and the keyring opens the vault from the seal and holds it, and
+    // NetworkManager asks it the network's secrets. Where its TPM opens no
+    // seal, the machine runs without its secrets and says why:
     // [`a_vault_that_stays_shut_leaves_the_machine_serving_its_networks`].
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
@@ -106,27 +108,31 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                 ..behind(
                     &at,
                     (&provider, vaulted_office_on(office)),
-                    // Beside its passphrase, the image's key the stand-in
-                    // for atomos Setup installs its vault with at the first
-                    // start (D-20261224-0120).
-                    [
-                        credential("atomos.vault", &own),
-                        setup_credential(&at, &vault, &own),
-                    ]
-                    .into_iter()
-                    .chain(qemu::failing(&behind_the_provider))
-                    .collect(),
+                    // The image's key the stand-in for atomos Setup installs
+                    // its vault with at the first start, sealed to the TPM,
+                    // the machine then starting again (D-20261224-0120).
+                    std::iter::once(setup_credential(&at, &vault, &own))
+                        .chain(qemu::failing(&behind_the_provider))
+                        .collect(),
                     None,
                 )
             },
         )
     });
-    let said = machine
+    // Two starts: the one the stand-in seals in, and the one after.
+    let started = machine
         .until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot.duration() * 2,
         )
         .plain();
+    // The start after the sealing, which opened the vault from the seal.
+    let said = said_after_sealing(&started);
+    assert!(
+        said.contains(&super::vault_sealed::opened_by_the_tpm()),
+        "the keyring did not open the vault from its seal:\n{}",
+        tail(&said)
+    );
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
         assert!(
@@ -172,7 +178,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
-    every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
+    every_secret_reaches_only_its_consumer(&at, &own, (&started, &journal));
     refusals_said_once(&journal);
 
     runs_on_without_its_secrets(&at, &configuration);
@@ -386,8 +392,8 @@ fn refusals_said_once(journal: &[u8]) {
     );
 }
 
-/// The vaulted machine of `at`'s disk booted with a credential that is not
-/// its passphrase, and nothing to set its clock: it runs on without its
+/// The vaulted machine of `at`'s disk booted with a seal its TPM opens no
+/// unlock key from, and nothing to set its clock: it runs on without its
 /// secrets, and hands none out; its version is held to its minimum without
 /// a time server; and a power cut in between loses nothing -- powered off
 /// while the raise of its minimum waits for the clock, its stop held up by
@@ -615,11 +621,42 @@ fn drop_in(unit: &str, text: &str) -> Laid {
     Laid::file(&path, 0o644, text.as_bytes().to_vec()).unwrap_or_else(|why| panic!("{path}: {why}"))
 }
 
+/// The disk the vaulted machine of `at` starts from with a seal on its ESP
+/// that does not read, in the seal's place: three bytes no TPM opens. The
+/// disk is laid out afresh and never sealed, so the seal's directories are
+/// made first where they are not there, in atomos's one spelling of them
+/// ([`atomos_image_names::ESP_DIRECTORY`]).
+fn a_damaged_seal_laid_on_its_fresh_disk(at: &Path) {
+    let damaged = at.join("seal.damaged");
+    std::fs::write(&damaged, [0, 5, 1]).expect("written");
+    let place = atomos_config::schema::vault::SEALED
+        .strip_prefix("/efi")
+        .expect("the seal is on the ESP");
+    let directory = format!("::{}", atomos_image_names::ESP_DIRECTORY);
+    let vault = format!("{directory}/vault");
+    on_the_esp_making(
+        &started_from(at),
+        &[&directory, &vault],
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                "-o".to_owned(),
+                damaged.display().to_string(),
+                format!("::{place}"),
+            ],
+        )],
+    );
+    std::fs::remove_file(&damaged).expect("the copy removed");
+}
+
 /// The vaulted machine of `at`'s disk, built of `configuration`, started
-/// in `wrong` with a credential that is not the passphrase and `laid` over
-/// its root: its disk laid out afresh around that test image ([`laying`]),
-/// its TPM, kept in `wrong`, as its last start there left it. Stopped, it
-/// holds its memory no more: gone before the test starts the next.
+/// in `wrong` with `laid` over its root: its disk laid out afresh around
+/// that test image ([`laying`]), a seal on its ESP that does not read
+/// ([`a_damaged_seal_laid_on_its_fresh_disk`]), and nothing handed, so
+/// that the stand-in for atomos Setup, which seals only where the ESP keeps
+/// no seal, seals nothing; its TPM, kept in `wrong`, as its last start
+/// there left it. Stopped, it holds its memory no more: gone before the test starts
+/// the next.
 fn started_without_its_secrets(
     at: &Path,
     configuration: &Path,
@@ -628,6 +665,7 @@ fn started_without_its_secrets(
 ) -> Machine {
     std::fs::create_dir_all(wrong).expect("a directory for the machine");
     laying(at, configuration, laid);
+    a_damaged_seal_laid_on_its_fresh_disk(at);
     // On the floor of its image, a plane's, as every machine of it.
     Machine::start(
         &enrolled_firmware(&at.join("keys"), wrong),
@@ -638,7 +676,6 @@ fn started_without_its_secrets(
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![vaulted_card()],
-                credentials: vec![credential("atomos.vault", "not the passphrase")],
                 ..described(wrong)
             },
         ),
@@ -708,11 +745,11 @@ fn ran_on_without_its_secrets(
     );
     // The reason, as a person at the console reads it: the keyring's alarm
     // of a vault that did not open (its stream carries the message's name,
-    // decision 0256), naming its cause as the keyring says it -- the
-    // passphrase refused (`PassphraseRefused`), not another way to fail;
-    // the line's priority is the journal's to keep, not the screen's to
-    // show.
-    let refused = "the passphrase it was given does not open it";
+    // decision 0256), naming its cause as the keyring says it -- no seal
+    // that reads (`Unsealed`), not another way to fail; the line's priority
+    // is the journal's to keep, not the screen's to show.
+    let refused = "the TPM opened no unlock key of the vault: no ESP keeps a seal of the vault \
+                   that reads";
     assert!(
         said.lines().any(|line| {
             line.contains("atomos-keyring")
@@ -729,19 +766,20 @@ fn ran_on_without_its_secrets(
 /// keeps running without its secrets: its LAN served by DHCP, its resolver
 /// and firewall up, and exactly what needs a secret of the vault down.
 /// Technique: scenario -- the vaulted machine, its office served by DHCP,
-/// started once with the passphrase its hypervisor hands it and once more,
-/// the same disk, with a credential that does not open its vault. Oracle:
+/// started once on the TPM its seal is made for and once more, the same
+/// disk, beside a TPM of its own, which opens no unlock key from that seal.
+/// Oracle:
 /// the start that opened the vault, whose claims that held each hold again
 /// but those [`without_its_vault`] names; and each claim the DHCP server
 /// brings ([`SERVED_BY_DHCP`]) broken and mended on the daemon's line, the
 /// vault still shut. The machine's other claims are broken and mended by
-/// `atomos test` in [`a_virtual_machine_opens_its_vault_from_its_hypervisor`],
+/// `atomos test` in [`a_virtual_machine_opens_its_vault_by_its_virtual_tpm`],
 /// on the office as it is without a DHCP server.
 #[test]
 fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
     let at = workspace();
-    // Root logs in from the office, as on the hypervisor's machine: its
-    // host key, sealed to the first machine's TPM, opens on no other.
+    // Root logs in from the office, as on the first machine: its host key,
+    // sealed to the first machine's TPM, opens on no other.
     let configuration = vaulted(&at, |fixture| {
         with_root_over_ssh(&edited(&fixture, IN_MEMORY, IN_MEMORY_SERVING))
     });
@@ -758,25 +796,22 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
         &behind(
             &at,
             (&provider, vaulted_office()),
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            [
-                credential("atomos.vault", &own),
-                setup_credential(&at, &vault, &own),
-            ]
-            .into_iter()
-            .chain(qemu::failing(&behind_the_provider))
-            .collect(),
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            std::iter::once(setup_credential(&at, &vault, &own))
+                .chain(qemu::failing(&behind_the_provider))
+                .collect(),
             None,
         ),
     );
     let said = machine
         .until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot.duration() * 2,
         )
         .plain();
+    let said = said_after_sealing(&said);
     it_handed_over(&said);
     let opened = held_claims(&said);
     machine
@@ -813,14 +848,12 @@ fn serving_its_office(at: &Path) {
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:
 /// systemd built the boot's transaction over the image's own units -- the
-/// keyring after the system bus and before `network-pre.target` among them
-/// -- without deleting a job to break one, which it says on the console
-/// (`ForwardToConsole=yes`, a test image's drop-in) as "Found ordering cycle". That
-/// the directive is in force on the machine is the claim
-/// `vault:ordered_after_the_bus`, read back from its systemd; that it is
-/// written is the keyring module's goldens'. The order the units then started
-/// or stopped in is not asserted: the socket starts the bus long before the
-/// keyring is ready, so chance would give it too.
+/// keyring its TPM opens before `sysinit.target` among them -- without
+/// deleting a job to break one, which it says on the console
+/// (`ForwardToConsole=yes`, a test image's drop-in) as "Found ordering
+/// cycle". The order the keyring is written in is the keyring module's
+/// goldens'; the order the units then started or stopped in is not
+/// asserted here.
 fn built_without_an_ordering_cycle(said: &str) {
     let cycles: Vec<&str> = said
         .lines()
@@ -829,9 +862,10 @@ fn built_without_an_ordering_cycle(said: &str) {
     assert_eq!(cycles, Vec::<&str>::new(), "{}", tail(said));
 }
 
-/// The vaulted machine of the disk started from `at`, given a credential
-/// that is not the passphrase: the vault does not open, and the machine runs
-/// without its secrets (Q-499, roadmap M7.34) -- the provider there as
+/// The vaulted machine of the disk started from `at`, beside a TPM of its
+/// own, which opens no unlock key from the seal made for the first
+/// machine's: the vault does not open, and the machine runs without its
+/// secrets (Q-499, roadmap M7.34) -- the provider there as
 /// before, the office's wire too. The oracle is the same disk's start that
 /// opened the vault, whose claims that held are `opened`: each holds again
 /// but those of what needs a secret of the vault, which the list names and
@@ -865,10 +899,9 @@ fn without_its_vault(at: &Path, opened: &[String]) {
                     },
                     vaulted_office(),
                 ],
-                credentials: [credential("atomos.vault", "not the passphrase")]
-                    .into_iter()
-                    .chain(qemu::failing(&named(&without)))
-                    .collect(),
+                // Nothing the stand-in for atomos Setup takes: the ESP keeps
+                // the first machine's seal, so it seals nothing.
+                credentials: qemu::failing(&named(&without)).into_iter().collect(),
                 ..described(&shut)
             },
         ),
@@ -878,9 +911,9 @@ fn without_its_vault(at: &Path, opened: &[String]) {
         .plain();
     it_handed_over(&said);
     for line in [
-        "[keyring-vault-not-opened] the vault did not open at this start: the passphrase it \
-         was given does not open it",
-        "start the machine again with the vault's passphrase",
+        "[keyring-vault-not-opened] the vault did not open at this start: the TPM opened no \
+         unlock key of the vault: ",
+        "recover it through atomos Setup, `atomos machine recover-vault` (M8.24)",
         "Failed to start atomos-vault-opened.service",
     ] {
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
@@ -892,9 +925,9 @@ fn without_its_vault(at: &Path, opened: &[String]) {
         assert!(!said.contains(line), "{line}:\n{}", tail(&said));
     }
     for claim in [
-        "vault:not_opened_stops_itself/hypervisor",
-        "vault:network_never_waits/hypervisor",
-        "vault:opened_by/hypervisor",
+        "vault:not_opened_stops_itself/tpm",
+        "vault:network_never_waits/tpm",
+        "vault:opened_by/tpm",
         "vault:serves_without/NetworkManager.service",
         "vault:serves_without/nftables.service",
         "vault:serves_without/unbound.service",
@@ -1056,14 +1089,14 @@ fn held_claims(said: &impl AsRef<Transcript>) -> Vec<String> {
 
 #[test]
 fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
-    // Q-115's other way: nobody hands the machine its passphrase, so it asks
-    // on its console -- a virtual machine's, the first serial line, which
-    // its test image keeps its console and the harness reads it on (Q-075,
-    // archreview-r9 item 3) -- through systemd's password agents, and asks
-    // again when what was typed there does not open the vault.
+    // Q-115's other way: a passphrase typed at the console opens the vault,
+    // so the machine asks on its console -- a virtual machine's, the first
+    // serial line, which its test image keeps its console and the harness
+    // reads it on (Q-075, archreview-r9 item 3) -- through systemd's
+    // password agents, and asks again when what was typed there does not
+    // open the vault.
     let at = workspace();
-    let configuration = vaulted(&at, |fixture| {
-        let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
+    let configuration = vaulted_typed(&at, |fixture| {
         // A layout the kernel's own map is not: the question names it.
         let fixture = edited(&fixture, "keyboard: us ", "keyboard: de ");
         // PAP admitted beside CHAP, acknowledged for `external` (A-7, Q-547's
@@ -1312,20 +1345,18 @@ fn stays_down_against(refusal: Refusal) {
         &behind(
             &at,
             (&provider, vaulted_office()),
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            vec![
-                credential("atomos.vault", &own),
-                setup_credential(&at, &vault, &own),
-            ],
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            vec![setup_credential(&at, &vault, &own)],
             Some(captured(&line)),
         ),
     );
+    // Two starts: the one the stand-in seals in, and the one after.
     let said = machine
         .until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot.duration() * 2,
         )
         .plain();
     let reported = reported(&said);

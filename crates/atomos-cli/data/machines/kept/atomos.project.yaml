@@ -20,6 +20,11 @@ machines:
   - name: kept
     instances: one
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: d105bc11c3abdc592128576cf8f361986a6e260c0edfdc2795330c11cdebefa9
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture kept
 language: en

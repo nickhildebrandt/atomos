@@ -51,11 +51,11 @@
 //!   tagged with no network untagged beside them (Q-121), which only the
 //!   image says;
 //! - `keyed` where the machine's vault opens at boot -- by its TPM, or by a
-//!   passphrase typed or handed over by the hypervisor -- with the
-//!   device's own key, which atomos Setup alone makes there as it installs
-//!   the machine (decision 0258, D-20261224-0120) and does not make yet
-//!   (roadmap M8.30): no installation writes its disks until it does, as no
-//!   command of the build PC does;
+//!   typed passphrase -- with the device's own key, which atomos Setup
+//!   alone makes there as it installs the machine (decision 0258,
+//!   D-20261224-0120) and does not make yet (roadmap M8.30): no
+//!   installation writes its disks until it does, as no command of the
+//!   build PC does;
 //! - what the configuration asks of the machine's hardware, the UKI the
 //!   image is installed with aside, as one record of its lines
 //!   ([`atomos_hardware::asked`]): the two levels, the UKI's copies, each

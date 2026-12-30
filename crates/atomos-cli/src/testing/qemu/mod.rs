@@ -266,10 +266,10 @@ pub(crate) struct Lines {
 }
 
 /// What a machine's vault is handed at boot by the test, which stands in
-/// for what atomos Setup, the machine's hypervisor or a person at its
-/// console would hand it, of the copy the test made (Q-170): the image's
-/// key the stand-in for atomos Setup installs the device's vault with at
-/// the first start, and what opens it at every start after.
+/// for what atomos Setup or a person at its console would hand it, of the
+/// copy the test made (Q-170): the image's key the stand-in for atomos Setup
+/// installs the device's vault with at the first start, and what opens it at
+/// every start after.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Opened<'a> {
     /// The credential `atomos.test.setup`, from a file in the run's
@@ -290,8 +290,6 @@ pub(crate) struct Opened<'a> {
 pub(crate) enum By<'a> {
     /// Its TPM, by the seal the installation made: nothing handed.
     Tpm,
-    /// The credential `atomos.vault`, from such a file.
-    Credential(&'a Path),
     /// Typed on its own serial line each time it asks, as a person at it
     /// types it there.
     Typed(&'a SecretBox<str>),
@@ -586,9 +584,6 @@ impl Machine<'_> {
         let mut credentials: Vec<Credential> = Vec::new();
         if let Some(vault) = self.vault {
             credentials.push(Credential::File(vault.installed.to_owned()));
-            if let By::Credential(file) = vault.by {
-                credentials.push(Credential::File(file.to_owned()));
-            }
         }
         credentials.extend(self.credentials.iter().cloned().map(Credential::File));
         let disk = |file: &Path, format, written, boot_order| Disk {
@@ -645,7 +640,7 @@ impl Machine<'_> {
                     log: own,
                     listens: true,
                 },
-                Some(By::Credential(_) | By::Tpm) | None => Serial::Logged { log: own },
+                Some(By::Tpm) | None => Serial::Logged { log: own },
             },
             harness_line: (!self.serial_console).then(|| Serial::Logged {
                 log: file(HARNESS_LOG),

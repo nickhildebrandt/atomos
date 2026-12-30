@@ -25,9 +25,9 @@ pub(crate) struct Slotted {
     /// Its project's file as a build of it that takes pushed versions
     /// carries it.
     pub(crate) wired: fn(&str) -> String,
-    /// What its machine's file raises as it is carried, which a test builds
-    /// anyway and acknowledges.
-    pub(crate) acknowledges: &'static [Acknowledged],
+    /// What its machine's file raises as a build made as `fitted` says
+    /// carries it, which a test builds anyway and acknowledges.
+    pub(crate) acknowledges: fn(Fitted) -> &'static [Acknowledged],
     /// Whether its form adds a pool to a fixture sized without one: it is
     /// started with as much memory as the pooled machine, which OpenZFS
     /// asks more of the machine for.
@@ -54,9 +54,6 @@ pub(crate) struct Fitted {
     pub(crate) pushed: bool,
     /// Whether the claims are broken after they are asked (Q-230).
     pub(crate) breaking: bool,
-    /// Whether its vault is the one its TPM opens (decision 0258), where it
-    /// is pushed to: the hypervisor's otherwise.
-    pub(crate) sealed: bool,
     /// What its test image lays over it besides
     /// ([`atomos_test_image::fitting::TestFitting::laid`]): a fault no
     /// configuration says, which a check of the boot's assessment meets.
@@ -70,7 +67,7 @@ pub(crate) const FLIPPED: Slotted = Slotted {
     named: ("flipped", "flipped"),
     carried: flipped_carried,
     wired: fixtures::flipped_project_wired,
-    acknowledges: &[],
+    acknowledges: flipped_acknowledges,
     pooled: false,
 };
 
@@ -81,7 +78,7 @@ pub(crate) const FLIPPED: Slotted = Slotted {
 pub(crate) const KEEPING: Slotted = Slotted {
     carried: |fixture, _| fixtures::flipped_keeping(&fixture),
     wired: fixtures::flipped_project_planed,
-    acknowledges: fixtures::KEEPING_ON_A_POOL,
+    acknowledges: |_| fixtures::KEEPING_ON_A_POOL,
     pooled: true,
     ..FLIPPED
 };
@@ -98,34 +95,43 @@ pub(crate) const KEPT: Slotted = Slotted {
 /// pool whose partition the installer lays on its disk, at the address
 /// QEMU's network forwards the receiver's port to, its version keeping
 /// twelve buckets ([`fixtures::member_s_bucket`]). Its files carry its
-/// network, its vault and its receiver themselves.
+/// network, its vault and its receiver themselves, and acknowledge what
+/// they raise.
 pub(crate) const MEMBER: Slotted = Slotted {
     file: "data/machines/member/member.atomos.yaml",
     named: ("member", "member"),
     carried: member_carried,
     wired: str::to_owned,
-    acknowledges: &[],
+    acknowledges: |_| &[],
     pooled: false,
 };
 
 /// The member's file as a build of it carries it: as it is, as it carries
-/// its network, its receiver and the vault its hypervisor opens itself --
-/// never one its TPM opens, which it is not built with.
+/// its network, its receiver and the vault its TPM opens itself.
 fn member_carried(fixture: String, fitted: Fitted) -> String {
-    assert!(
-        fitted.pushed && !fitted.sealed,
-        "the member is built to take pushed versions, its vault the one its hypervisor opens"
-    );
+    assert!(fitted.pushed, "the member is built to take pushed versions");
     fixture
 }
 
 /// The flipped machine's file as a build made as `fitted` says carries it:
-/// on its network with the vault and the receiver of a machine that takes
-/// pushed versions, its TPM's vault where it is sealed.
+/// on its network with the vault its TPM opens and the receiver of a
+/// machine that takes pushed versions, where it takes them.
 fn flipped_carried(fixture: String, fitted: Fitted) -> String {
-    match (fitted.pushed, fitted.sealed) {
-        (true, false) => fixtures::flipped_pushed(&fixture),
-        (true, true) => fixtures::flipped_sealed(&fixture),
-        (false, _) => fixture,
+    if fitted.pushed {
+        fixtures::flipped_pushed(&fixture)
+    } else {
+        fixture
+    }
+}
+
+/// What the flipped machine's file raises as a build made as `fitted` says
+/// carries it ([`flipped_carried`]): its vault's findings where it takes
+/// pushed versions ([`fixtures::SEALED_ACKNOWLEDGES`]), and nothing where it
+/// is its fixture alone.
+fn flipped_acknowledges(fitted: Fitted) -> &'static [Acknowledged] {
+    if fitted.pushed {
+        fixtures::SEALED_ACKNOWLEDGES
+    } else {
+        &[]
     }
 }

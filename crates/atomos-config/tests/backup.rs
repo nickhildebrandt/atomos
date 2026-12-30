@@ -919,13 +919,13 @@ machines:
 const NOTES: &str = "services:\n  - name: notes\n    command: [/usr/bin/true]\n";
 
 /// The member's file: its one pool encrypted, holding its state and a
-/// declared dataset, its vault opened by the hypervisor, and [`NOTES`].
+/// declared dataset, its vault opened by its virtual TPM, and [`NOTES`].
 fn node() -> String {
     format!(
         "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  - name: \
          data\n    capacity: 8GiB\n    disks: 1\n    encrypted: true\n    datasets:\n      - \
          name: srv\n        path: /srv\nvault:\n  unlock: \
-         hypervisor\nacknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    \
+         tpm\nacknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    \
          because: the hypervisor keeps the disk on redundant storage\n{NOTES}"
     )
 }

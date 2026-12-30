@@ -400,10 +400,9 @@ pub struct CredentialImport {
 /// does, `systemd-resolved`'s, `systemd-homed`'s or a unit
 /// `systemd-cryptsetup-generator` writes, is a row here before an image
 /// carries it: atomos hands its programs what they need by `LoadCredential=` from
-/// its own files and the vault, and takes one credential from outside the
-/// image, `atomos.vault`, for the keyring alone (decision 0031). Read
-/// again at every systemd version the image takes ([`SYSTEMD_READ_AT`],
-/// decision 0337).
+/// its own files and the vault, and takes no credential from outside the
+/// image (decision 0337 as amended 2026-12-29). Read again at every systemd
+/// version the image takes ([`SYSTEMD_READ_AT`], decision 0337).
 pub const CREDENTIAL_IMPORTS: &[CredentialImport] = &[
     CredentialImport {
         unit: "systemd-tmpfiles-setup.service",

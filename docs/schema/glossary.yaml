@@ -1926,7 +1926,7 @@ keys:
     not: [service, daemon]
 
   - word: unlock
-    sense: How the machine's vault opens at boot, `tpm` by a key the TPM releases, `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual machine's hypervisor hands it.
+    sense: How the machine's vault opens at boot, `tpm` by a key the TPM releases -- a virtual machine's virtual TPM too -- or `passphrase` typed at the console.
     form: verb
     shape: value
     source: english
@@ -2281,13 +2281,6 @@ values:
     source: standard
     reference: BSI 200-2
     not: [elevated, important]
-
-  - value: hypervisor
-    sense: A virtual machine's vault opens at boot by a passphrase the hypervisor passes to it.
-    form: singular
-    keys: [unlock]
-    source: english
-    not: [vm, host]
 
   - value: installation
     sense: The image reaches its machine by the installer, written to the machine's disks.

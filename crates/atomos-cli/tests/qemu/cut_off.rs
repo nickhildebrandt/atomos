@@ -150,8 +150,8 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
 
 /// The wired router built in `router_at` and the prober in `world_at`, at
 /// once, each with a cache of its own: the router's file, and its own vault
-/// and passphrase ([`machine_own`]): its hypervisor is handed the
-/// passphrase.
+/// and passphrase ([`machine_own`]): the passphrase gives the unlock key the
+/// test's stand-in for atomos Setup seals to its TPM.
 fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, (String, String)) {
     let (project, settings) = the_router_s_project(router_at);
     let router_file = std::thread::scope(|all| {

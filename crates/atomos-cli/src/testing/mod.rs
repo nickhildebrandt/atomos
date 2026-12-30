@@ -373,7 +373,7 @@ struct Carried {
     /// ([`atomos_test_image::fitting::read_on_its_serial_console`]).
     serial_console: bool,
     /// How its vault is opened at boot, where it opens one: what the test
-    /// hands it in place of its hypervisor or a person at its console.
+    /// hands it in place of atomos Setup or a person at its console.
     vault: Option<Unlock>,
     /// The providers it dials, which the test stands in front of their
     /// networks (Q-157).

@@ -325,13 +325,13 @@ impl Installed {
 }
 
 /// Refused where the vault of the machine `name` opens at boot (`keyed`) --
-/// by its TPM, or by a passphrase typed or handed over by the hypervisor:
-/// it opens with the device's own key (D-20261224-0120), which atomos Setup
-/// makes there as it installs the machine -- sealed to the TPM, or wrapped
-/// under the image's key -- and does not make yet: the image's key reaches
-/// Setup only in the installation bundle (05-setupbundle, roadmap M8.14),
-/// and Setup seals or wraps the device's key only once 06-setupseals builds
-/// it (roadmap M8.30). Installed now, the machine would find no key of its
+/// by its TPM, or by a typed passphrase: it opens with the device's own key
+/// (D-20261224-0120), which atomos Setup makes there as it installs the
+/// machine -- sealed to the TPM, or wrapped under the image's key -- and
+/// does not make yet: the image's key reaches Setup only in the
+/// installation bundle (05-setupbundle, roadmap M8.14), and Setup seals or
+/// wraps the device's key only once 06-setupseals builds it (roadmap
+/// M8.30). Installed now, the machine would find no key of its
 /// own at its first start, and the image's key, which every device of the
 /// image shares, is put on no device in its place (the coordinator's
 /// ruling of 2026-12-27 on devicekeypassphrase). The one check every

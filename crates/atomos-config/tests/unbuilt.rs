@@ -57,24 +57,17 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
 }
 
 /// Verifies: REQ-VAULT-347, REQ-CONFIG-194. Technique: decision-table.
-/// Oracle: every way a vault opens at boot -- tpm, passphrase, hypervisor --
-/// is said to wait for atomos Setup by the one part `unbuilt-tpm-staging`,
-/// in words of its own way; held, so that the build stops until it is
-/// acknowledged, on the TPM's way alone, and said holding nothing on the
-/// other two (the coordinator's ruling of 2026-12-28 on
-/// devicekeypassphrase).
+/// Oracle: each way a vault opens at boot -- tpm, passphrase -- is said
+/// to wait for atomos Setup by the one part `unbuilt-tpm-staging`, in words
+/// of its own way; held, so that the build stops until it is acknowledged,
+/// on the TPM's way alone, and said holding nothing on the passphrase's
+/// (the coordinator's ruling of 2026-12-28 on devicekeypassphrase).
 #[test]
 fn a_vault_that_opens_at_boot_is_said_to_wait_for_setup_and_held_on_the_tpm_s_way_alone() {
-    // A virtual machine's pool is sized, its hypervisor the way's own.
     let source = |unlock: &str| {
-        let (machine, size) = if unlock == "hypervisor" {
-            ("target: vm\n", "    capacity: 1GiB\n")
-        } else {
-            ("", "")
-        };
         format!(
-            "{machine}pools:\n  - name: data\n    disks: 1\n{size}    encrypted: true\n    \
-             datasets:\n      - name: work\n        path: /srv/work\nvault:\n  unlock: {unlock}\n"
+            "pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    datasets:\n      \
+             - name: work\n        path: /srv/work\nvault:\n  unlock: {unlock}\n"
         )
     };
     let said = |unlock: &str| {
@@ -103,15 +96,6 @@ fn a_vault_that_opens_at_boot_is_said_to_wait_for_setup_and_held_on_the_tpm_s_wa
             &[
                 "wraps it under the key the passphrase gives",
                 "`atomos install`, an installer medium and Setup itself refuse the machine",
-                "Said, and not held as on the TPM's way",
-            ][..],
-        ),
-        (
-            "hypervisor",
-            false,
-            &[
-                "the passphrase the hypervisor hands",
-                "`atomos installer write` of its disk",
                 "Said, and not held as on the TPM's way",
             ][..],
         ),
@@ -234,12 +218,8 @@ fn a_host_key_is_kept_however_the_vault_opens() {
     // kept on the pool, is not tamper-evident either way: nothing seals it
     // until atomos's own sealer (Q-439 as amended 2026-12-22, M4.123).
     assert_eq!(
-        with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
-        [
-            "networks",
-            "vault: unlock: hypervisor",
-            "the journal's seal"
-        ]
+        with(&format!("{virtual_machine}vault:\n  unlock: tpm\n")),
+        ["networks", "vault: unlock: tpm", "the journal's seal"]
     );
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),

@@ -302,8 +302,8 @@ pub struct Warning {
     pub acknowledged: Option<String>,
     /// Said without holding the build, though its entry is one a build is
     /// held by (`atomos_config::warnings::Warning::said_alone`):
-    /// `unbuilt-tpm-staging` where a passphrase or the hypervisor opens the
-    /// vault (the coordinator's ruling of 2026-12-28). Written only then.
+    /// `unbuilt-tpm-staging` where a passphrase opens the vault (the
+    /// coordinator's ruling of 2026-12-28). Written only then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub said_alone: bool,
 }
