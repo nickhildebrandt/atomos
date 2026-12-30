@@ -307,7 +307,13 @@ pub const QUIET: Duration = Duration::from_mins(30);
 pub fn starts_apps_anew(asked: &[&str]) -> bool {
     matches!(
         asked,
-        ["app-motion" | "click-after-drag"] | ["capture", "frames"]
+        ["app-motion"
+            | "click-after-drag"
+            | "app-memory"
+            | "app-starts"
+            | "app-starts-uncached"
+            | "app-searches"]
+            | ["capture", "frames"]
     )
 }
 
@@ -325,7 +331,11 @@ pub fn acts_in_the_session(asked: &[&str]) -> bool {
             | "window-switcher"
             | "app-motion"
             | "click-after-drag"
-            | "lid"]
+            | "lid"
+            | "app-memory"
+            | "app-starts"
+            | "app-starts-uncached"
+            | "app-searches"]
             | ["capture", "frames"]
     )
 }
