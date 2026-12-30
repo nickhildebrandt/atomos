@@ -2305,6 +2305,9 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
         written::Error::Refused(Refusal::Requires { .. } | Refusal::Hardware { .. }) => {
             &update::UPDATE_UNSUITED
         }
+        written::Error::RankedBehind { .. } | written::Error::Unentered { .. } => {
+            &update::UPDATE_RANKED_BEHIND
+        }
         written::Error::Refused(Refusal::Twin { .. })
         | written::Error::Asked { .. }
         | written::Error::Cut { .. }

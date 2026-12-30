@@ -285,11 +285,29 @@ pub(crate) fn uki(line: &str) -> Vec<u8> {
 }
 
 /// The `os-release` the build writes into the image of `version` that
-/// declares `declared`: its version, and the digest of its declaration
-/// (decision 0078, amended 2026-12-23).
+/// declares `declared`: the machine's name, `gw`, its version, and the
+/// digest of its declaration (decision 0078, amended 2026-12-23).
 pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
     format!(
-        "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={version}\n{}={}\n",
+        "NAME=\"atomos\"\nIMAGE_ID=gw\n{}",
+        fields_of(version, declared)
+    )
+}
+
+/// The `.osrel` the build makes of [`os_release`] for the UKI's system:
+/// without the machine's name and sorted by the one sort key of every
+/// image, `ID=atomos` (REQ-BOOT-257, `atomos_engine::deliver::SORT_KEY`).
+pub(crate) fn osrel(version: &str, declared: &Declared) -> String {
+    format!(
+        "NAME=\"atomos\"\n{}ID=atomos\n",
+        fields_of(version, declared)
+    )
+}
+
+/// What the image of `version` says of itself that declares `declared`.
+fn fields_of(version: &str, declared: &Declared) -> String {
+    format!(
+        "IMAGE_VERSION={version}\n{}={}\n",
         atomos_brake::declaration::FIELD,
         hex::encode(declared.declaration().digest())
     )
@@ -302,14 +320,17 @@ pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
 /// of it ([`atomos_testkit::uki`]) -- signed with the project's key, as the
 /// build signs it ([`signed_as_built`]).
 pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
+    image_uki_saying(root_hash, &osrel(version, declared))
+}
+
+/// The UKI of the image verified against `root_hash` whose `.osrel` says
+/// `release`, as [`image_uki`] makes one.
+pub(crate) fn image_uki_saying(root_hash: &[u8; 32], release: &str) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
         hex::encode(root_hash)
     );
-    signed_as_built(atomos_testkit::uki::with_release(
-        &os_release(version, declared),
-        &line,
-    ))
+    signed_as_built(atomos_testkit::uki::with_release(release, &line))
 }
 
 /// `uki`, one of [`atomos_testkit::uki`]'s, signed with the project's key
@@ -324,13 +345,20 @@ fn signed_as_built(mut uki: Vec<u8>) -> Vec<u8> {
 }
 
 /// The UKI of the version that runs, [`RUNNING`]: its `.osrel` says the
-/// version, under the image's own name, `IMAGE_ID`, which every version of
-/// one machine's says alike ([`os_release`]) -- the sort key systemd-boot
-/// ranks by before the version -- and its command line names
-/// [`RUNNING_ROOT`].
+/// version, under the one sort key of every image, `ID=atomos` ([`osrel`]),
+/// which systemd-boot ranks by before the version, and its command line
+/// names [`RUNNING_ROOT`].
 pub(crate) fn running_uki() -> Vec<u8> {
+    running_uki_saying(&format!(
+        "NAME=\"atomos\"\nIMAGE_VERSION={RUNNING}\nID=atomos\n"
+    ))
+}
+
+/// The UKI of the version that runs, as [`running_uki`] makes one, its
+/// `.osrel` saying `release`.
+pub(crate) fn running_uki_saying(release: &str) -> Vec<u8> {
     atomos_testkit::uki::with_release(
-        &format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={RUNNING}\n"),
+        release,
         &format!(
             "quiet roothash={} systemd.verity_root_options=superblock=false",
             hex::encode(RUNNING_ROOT)

@@ -6825,6 +6825,14 @@ The version pushed needs more of the machine's hardware than it has, or is taken
 
 What to do: Push the version it is taken from first, and mark it good; or give the machine what the version needs.
 
+-- 93c93bd90cb144e9816b3795039a1a75
+Subject: An update is refused as the boot loader would not start it first
+Defined-By: atomos
+
+systemd-boot ranks its entries by their sort key before their version, and would rank the system of the version pushed after an entry already on the machine -- the version that runs, or the pushed image's own atomos Setup -- or would make no entry of it at all: put in place, it would never start by itself. Nothing is written, and the version that runs stays. The entry names the entry ranked before it and both sort keys.
+
+What to do: Where the version that runs is sorted by another key than `atomos`, install the machine anew with atomos Setup from a medium of the version pushed; otherwise push an image built by atomos, whose system is sorted by `atomos`.
+
 -- 5167f9a1c00e476e9065393972f58e67
 Subject: A push is not taken
 Defined-By: atomos
