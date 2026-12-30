@@ -151,8 +151,16 @@ overview:
   runs, and under an app that reports progress -- a download, a copy -- a
   bar of how far it got, with a count where the app gives one. A click
   starts the app, or brings its window to the front where it runs. The
-  dock is shown in the overview only; while you work in an app, it is out
-  of the way.
+  dock is shown in the overview only: it slides in from below as the
+  overview opens and out again as it closes, and while you work in an app
+  it is out of the way. Clicking it as it slides in counts where it
+  comes to rest. While you search it slides out below too, leaving
+  the screen to the results, and comes back when the search is empty
+  again.
+
+<!-- The dock slides out as the overview closes once the shell keeps the
+     overview's window mapped while it is left (the firstoverview block,
+     which this text lands after); until then it vanishes at once. -->
 
 {{#picture shell-overview-search}}
 
