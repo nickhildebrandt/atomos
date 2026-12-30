@@ -439,6 +439,7 @@ pub(crate) mod tests {
             uki,
             loader: b"MZ, systemd-boot".to_vec(),
             record: record.to_owned(),
+            finished: atomos_engine::manifest::Finished::read(record).expect("a record"),
             image: Held::opened(&root).expect("opened"),
             verity: Held::opened(&verity).expect("opened"),
             certificate: None,
@@ -450,7 +451,12 @@ pub(crate) mod tests {
         assert!(said.contains("names no slot"), "{said}");
         let said = refused(built(b"not a UKI".to_vec(), &record));
         assert!(said.contains("reading the command line of"), "{said}");
-        let said = refused(built(uki.clone(), "{}"));
+        let unversioned = atomos_engine::manifest::Manifest {
+            version: "a b".to_owned(),
+            ..a_record_of("gw")
+        }
+        .json();
+        let said = refused(built(uki.clone(), &unversioned));
         assert!(said.contains("names no version"), "{said}");
         // Its slot, read through what was opened (decision 0141); refused
         // where the UKI holds no command line, or one that does not say how

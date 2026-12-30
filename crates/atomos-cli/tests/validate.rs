@@ -1411,23 +1411,12 @@ fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
     }
 }
 
-/// `said` with each step's time, which differs from run to run, as `[..]`:
-/// a line that ends with a number of seconds ends with `[..] s` after one
-/// space.
+/// `said` with each step's time, which differs from run to run, and the gap
+/// before it as one `[..]` after one space
+/// ([`atomos_terminal_text::transcript::time_as_field`]).
 fn seconds_elided(said: &str) -> String {
     said.lines()
-        .map(|line| {
-            let Some(before) = line.strip_suffix(" s") else {
-                return line.to_owned();
-            };
-            let (rest, last) = before.rsplit_once(' ').unwrap_or(("", before));
-            if last.parse::<f64>().is_ok() {
-                format!("{} [..] s", rest.trim_end())
-            } else {
-                line.to_owned()
-            }
-        })
-        .map(|line| line + "\n")
+        .map(|line| atomos_terminal_text::transcript::time_as_field(line) + "\n")
         .collect()
 }
 

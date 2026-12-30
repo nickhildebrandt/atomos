@@ -83,6 +83,9 @@ pub(crate) struct Build {
     pub(crate) loader: Vec<u8>,
     /// The record beside it, as it was read.
     pub(crate) record: String,
+    /// The record, as the build was held to it: whose build it is, the
+    /// files it names and the findings it keeps.
+    pub(crate) finished: atomos_engine::manifest::Finished,
     /// The system image, opened.
     pub(crate) image: Held,
     /// Its verity partition, opened.
@@ -127,13 +130,14 @@ impl Build {
         let held = route.add(format!("Hold it to {}", record_at.display()));
         let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
         route.plan();
-        let [file, loader, image, verity] =
+        let (finished, [file, loader, image, verity]) =
             route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
         let signed = route.run(signed, || signed_by((&file, &loader), &certificate, output))?;
         Ok(Self {
             uki: signed.uki,
             loader: signed.loader,
             record,
+            finished,
             image,
             verity,
             certificate: signed.certificate,
@@ -144,12 +148,12 @@ impl Build {
 /// The build at `uki` held to `record`, read from `record_at`: of the
 /// machine `machine`, and every file installed from it -- the file named,
 /// its boot loader, its system and its verity partition, each opened once
-/// ([`Held`]) -- the one the record names.
+/// ([`Held`]) -- the one the record names; with the record as it was read.
 fn held_to(
     record: &str,
     (uki, record_at): (&Path, &Path),
     machine: &str,
-) -> Result<[Held; 4], Error> {
+) -> Result<(atomos_engine::manifest::Finished, [Held; 4]), Error> {
     let record = atomos_engine::manifest::Finished::read(record)
         .with_context(|| format!("{}", record_at.display()))?;
     if record.configuration != machine {
@@ -176,7 +180,7 @@ fn held_to(
         }
         Ok(opened)
     };
-    Ok([
+    let files = [
         held(uki.to_path_buf(), record.sha256s(|format| format == "uki"))?,
         held(
             uki.with_extension("loader.efi"),
@@ -190,7 +194,8 @@ fn held_to(
             uki.with_extension("root-verity.raw"),
             record.sha256s(|format| format == "root-verity"),
         )?,
-    ])
+    ];
+    Ok((record, files))
 }
 
 /// What [`signed_by`] held to the db certificate, as it held it.
@@ -303,6 +308,18 @@ pub(crate) mod tests {
         (uki, beside): (&[u8], [&[u8]; 3]),
         recorded: (&str, &str),
     ) -> PathBuf {
+        a_build_saying(at, (name, of), (uki, beside), recorded, Vec::new())
+    }
+
+    /// [`a_build`], its record keeping the findings `said`, as its build
+    /// said them.
+    pub(crate) fn a_build_saying(
+        at: &Path,
+        (name, of): (&str, &str),
+        (uki, beside): (&[u8], [&[u8]; 3]),
+        recorded: (&str, &str),
+        said: Vec<atomos_engine::manifest::Warning>,
+    ) -> PathBuf {
         let path = at.join(format!("{name}.efi"));
         std::fs::write(&path, uki).expect("written");
         let output = |format, bytes: &[u8]| atomos_engine::manifest::Output {
@@ -326,11 +343,11 @@ pub(crate) mod tests {
             .expect("a UKI with a command line");
         let verity = atomos_image::verity::named(&String::from_utf8_lossy(cmdline), beside[1])
             .expect("a command line that holds the system");
-        std::fs::write(
-            path.with_extension("manifest.json"),
-            crate::slot::tests::a_record(of, recorded, (uki, &verity), outputs).json(),
-        )
-        .expect("written");
+        let record = atomos_engine::manifest::Manifest {
+            warnings: said,
+            ..crate::slot::tests::a_record(of, recorded, (uki, &verity), outputs)
+        };
+        std::fs::write(path.with_extension("manifest.json"), record.json()).expect("written");
         path
     }
 

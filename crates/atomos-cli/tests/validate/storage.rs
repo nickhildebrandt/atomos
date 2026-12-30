@@ -8,28 +8,15 @@ use super::{atomos, directory, one};
 
 /// What `validate` said of a machine, the way a golden copy holds it: the
 /// exit code, then standard output and standard error, the project's
-/// directory as `<project>` and each step's seconds as `[..]`.
+/// directory as `<project>` and each step's time and the gap before it as
+/// `[..]` ([`atomos_terminal_text::transcript::time_as_field`]).
 fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
     let directory = at.display().to_string();
-    let timed = |line: &str| -> String {
-        let Some(rest) = line.strip_suffix(" s") else {
-            return line.to_owned();
-        };
-        match rest.rsplit_once(' ') {
-            Some((before, seconds))
-                if !seconds.is_empty()
-                    && seconds.chars().all(|c| c.is_ascii_digit() || c == '.') =>
-            {
-                format!("{before} [..] s")
-            }
-            _ => line.to_owned(),
-        }
-    };
     let lines = |bytes: &[u8]| -> String {
         String::from_utf8_lossy(bytes)
             .replace(&directory, "<project>")
             .lines()
-            .map(|line| timed(line) + "\n")
+            .map(|line| atomos_terminal_text::transcript::time_as_field(line) + "\n")
             .collect()
     };
     format!(
