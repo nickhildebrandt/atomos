@@ -128,6 +128,9 @@ atomos-desktop-testkit = { workspace = true }
 # daemon's reader of de.ts13.atomos.Power is held to, and the service itself
 # run on a test's machine -- the contract, in no build of the daemon.
 atomos-power = { workspace = true }
+# The power service's interface (CONTRIBUTING §5d rule 4): the profiles,
+# the batteries and the held-back performance the played states carry.
+atomos-power-interface = { workspace = true }
 # The screen lock's delay as the desktop declares it, which the one reader
 # of a stored delay is held to (roadmap M22.617), and the declaration's
 # types it is read with.

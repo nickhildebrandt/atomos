@@ -10,7 +10,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::process::Stdio;
 
-use atomos_power::interface::LONGEST;
+use atomos_power_interface::LONGEST;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, command};
 use atomos_testkit::timeout::Timeout;

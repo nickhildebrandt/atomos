@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::fs::File;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -16,8 +17,10 @@ use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
+use atomos_hardware::pressure::Opener;
 use atomos_portal::command_line::COMMAND_LINE;
 use atomos_portal::dconf;
+use atomos_portal::memory::{self, Level};
 use atomos_portal::service::{PATIENCE, Places, Portal};
 use atomos_portal_interface::Direction;
 use atomos_portal_interface::desktop::NAME;
@@ -34,6 +37,13 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::from(status);
     }
     let journal: &mut dyn atomos_journal::Journal = &mut atomos_journal::Process;
+    // What the unit's service manager handed, taken on the one thread
+    // before any other runs: the machine's memory pressure file, once a
+    // level (`OpenFile=`, decision 0227 as amended).
+    let pressure = memory::handed(
+        atomos_syscall::io::take_inherited(&[]).map(|mut inherited| inherited.listening()),
+        journal,
+    );
     let address = match address::of_the_process(Bus::Session) {
         Ok(address) => address,
         Err(error) => {
@@ -44,7 +54,7 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let places = match places() {
+    let places = match places(pressure) {
         Ok(places) => places,
         Err(error) => {
             atomos_portal::journal::ended(
@@ -106,8 +116,9 @@ fn main() -> std::process::ExitCode {
 
 /// Where the person's files are, as the session's environment says --
 /// the XDG Base Directory Specification's defaults where it says nothing,
-/// by the one reader of a person's directories.
-fn places() -> Result<Places, atomos_directories::Error> {
+/// by the one reader of a person's directories -- and `pressure`, the
+/// machine's memory pressure file its unit handed.
+fn places(pressure: Vec<(Level, File)>) -> Result<Places, atomos_directories::Error> {
     let directories = Directories::of_this_process();
     let uid = atomos_syscall::process::getuid().as_raw();
     Ok(Places {
@@ -132,5 +143,12 @@ fn places() -> Result<Places, atomos_directories::Error> {
         data: directories.base(Base::Data)?.to_path_buf(),
         processes: PathBuf::from("/proc"),
         mount_table: PathBuf::from(atomos_mounts::MOUNTINFO),
+        pressure,
+        // The system's service manager opened them, which holds
+        // `CAP_SYS_RESOURCE`: the portal is a unit of the system's manager
+        // in the person's slice (D-20261223-0720; decision 0227), and
+        // `OpenFile=` is opened before the unit's credentials are taken.
+        opener: Opener::Privileged,
+        power: PathBuf::from(atomos_power_interface::SOCKET),
     })
 }
