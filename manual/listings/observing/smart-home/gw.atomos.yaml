@@ -24,5 +24,8 @@ services:
       - dashboards/home/climate.json
       - dashboards/home/energy.json
 
+# A version the household's administrator publishes arrives from `home`.
+updates: { reachable_from: [home] }
+
 vault:
   unlock: passphrase
