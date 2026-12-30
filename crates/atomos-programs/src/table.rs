@@ -1108,7 +1108,7 @@ pub const PORTAL: Program = Program {
     data: &[],
     desktop: false,
     set: None,
-    needs: &[],
+    needs: &[&POWER],
     recommends: &[],
     command: None,
     packages: &[],

@@ -4,7 +4,7 @@
 //! serving loop ([`atomos_serving::Serving`]) and held on the one form of
 //! a Varlink service ([`atomos_varlink::server`]) -- which reads their
 //! calls and answers the service interface --, each call read by
-//! [`crate::interface`] and answered from the policy, a person's choice
+//! [`atomos_power_interface::call`] and answered from the policy, a person's choice
 //! and a program's hold handed to it where [`MAY_CHANGE`] admits the
 //! caller, and each new state sent to the subscribers.
 //!
@@ -49,13 +49,15 @@ use atomos_error::said;
 use atomos_event_loop::LoopHandle;
 use atomos_journal::Priority;
 use atomos_json::Map;
+use atomos_power_interface::call::{self as interface, Request};
+use atomos_power_interface::state::State;
+use atomos_power_interface::{DEFINITION, LONGEST};
 use atomos_serving::{Caps, HighWater};
 use atomos_varlink::connection::Descriptors;
 use atomos_varlink::message::Reply;
 use atomos_varlink::server::{self, Answer, Bounds, Called, End, Handler};
 use atomos_varlink::service::{Failure, Info};
 
-use crate::interface::{self, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};
 
 /// Who may change the profile, in order: root, and the person in front of
@@ -195,8 +197,8 @@ impl Round<'_> {
         request: Request,
     ) -> Answer<Stream> {
         match request {
-            Request::State => Answer::Reply(self.state.wire().into()),
-            Request::Subscribe => Answer::Stream(self.state.wire().into(), Stream::Subscribed),
+            Request::State => Answer::Reply(self.state.reply().into()),
+            Request::Subscribe => Answer::Stream(self.state.reply().into(), Stream::Subscribed),
             Request::SetProfile(_) | Request::HoldProfile { .. }
                 if let Err(refusal) = caller.admitted(self.roots, &MAY_CHANGE) =>
             {
@@ -212,7 +214,7 @@ impl Round<'_> {
             }
             Request::SetProfile(profile) => Answer::Reply(
                 match self.policy.choose(profile) {
-                    Err(refused) => refusal(refused),
+                    Err(refused) => refused.reply(),
                     Ok(ended) => {
                         self.served.changed = true;
                         self.served.chose = true;
@@ -234,7 +236,7 @@ impl Round<'_> {
                     uid: caller.user().uid(),
                 };
                 if let Err(refused) = self.policy.hold(id, hold) {
-                    Answer::Reply(refusal(refused).into())
+                    Answer::Reply(refused.reply().into())
                 } else {
                     self.served.changed = true;
                     Answer::Stream(Reply::new(Map::new()).into(), Stream::Holding)
@@ -362,7 +364,7 @@ impl<Data: 'static> Server<Data> {
         self.published = Some(state.clone());
         let notes = &mut self.notes;
         self.form.publish(
-            &state.wire(),
+            &state.reply(),
             |_, stream| *stream == Stream::Subscribed,
             |end| noted(notes, &end),
         );
