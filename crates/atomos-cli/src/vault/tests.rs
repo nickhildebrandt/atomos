@@ -17,8 +17,8 @@ use atomos_vault::{DeviceVault, Vault, project};
 use super::{
     Asking, BuiltWith, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT, Reason,
     anchor_now, beside, delete, existing, held_to, key_file_from, locked, made_by, names,
-    of_the_machine, opened, opened_as_read, read_secret, secret_of, shadow, strong, verify,
-    witness, witnessed_as_kept,
+    of_the_machine, opened, opened_as_read, read_secret, secret_of, secure_boot_kept, shadow,
+    strong, verify, witness, witnessed_as_kept,
 };
 use crate::material::tests::LettingGo;
 
@@ -1105,6 +1105,82 @@ fn verifying_reads_the_ca_root_its_compartment_keeps() {
         } else {
             checked.expect("the root reads");
         }
+    }
+}
+
+/// Verifies: REQ-VAULT-187, REQ-SIGN-62. Technique: state transition -- a
+/// set's PK and KEK kept, kept again, checked; a compartment holding a key
+/// of another size, or none. Oracle: crypto-policy section 3.6 and decision
+/// 0063 -- each half in a compartment of its own, a set made once and never
+/// written over, and each read back as an RSA key of its set's size.
+#[test]
+fn a_key_set_s_pk_and_kek_are_kept_once_each_and_checked_by_their_size() {
+    use atomos_cryptography::policy::SecureBootSet as Set;
+    use atomos_engine::secure_boot::set;
+    let (_at, project, theirs, key) = a_project_s_vault();
+    let output = atomos_output::Output::new(false);
+    let made = set::made("office", Set::Rsa2048).expect("a set");
+    secure_boot_kept(&project, &theirs, made.vaulted).expect("kept");
+    assert_eq!(
+        the_project_s(&project, &key)
+            .compartments()
+            .map(Compartment::name)
+            .collect::<Vec<_>>(),
+        [
+            "signing/secure_boot_rsa_2048_pk",
+            "signing/secure_boot_rsa_2048_kek"
+        ]
+    );
+    verify(&project, &theirs, &output).expect("each reads as an RSA-2048 key");
+    // Made again: refused, the vault as it was.
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    let again = set::made("office", Set::Rsa2048).expect("another set");
+    let said = format!(
+        "{:#}",
+        secure_boot_kept(&project, &theirs, again.vaulted).expect_err("kept")
+    );
+    // Said with what is done where the set's files are lost: copied back,
+    // or the set replaced by part 2's rotation (its db key is in no vault).
+    assert!(
+        said.contains("keeps signing/secure_boot_rsa_2048_pk already")
+            && said.contains("never made over")
+            && said.contains("`secure-boot-db.key`, `secure-boot-db.crt`")
+            && said.contains("`atomos key rotate secure-boot` (roadmap M4.26 part 2"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+    // A key of another size where the rsa-4096 set's PK belongs, and a
+    // compartment that holds no key: each refused by the check.
+    let platform = atomos_cryptography::key::PrivateKey::made_for_secure_boot(
+        atomos_cryptography::policy::keys::KeyKind::SecureBootPlatform,
+        Set::Rsa2048,
+    )
+    .and_then(|key| key.pem())
+    .expect("an RSA-2048 PK");
+    let platform = platform.expose_secret().to_owned();
+    let compartment = Compartment::signing(Signing::SecureBootPlatform(Set::Rsa4096));
+    for (kept, refusal) in [
+        (
+            platform.as_bytes(),
+            "signing/secure_boot_rsa_4096_pk keeps no RSA key of the set rsa-4096's size",
+        ),
+        (
+            b"no key".as_slice(),
+            "signing/secure_boot_rsa_4096_pk keeps no key that reads",
+        ),
+    ] {
+        let mut body = Body::default();
+        body.put(Signing::ENTRY, kept).expect("put");
+        let mut project_s = the_project_s(&project, &key);
+        project_s.keep(&compartment, &body).expect("kept");
+        Guard::taken(&project)
+            .and_then(|mut guard| guard.write(&project_s))
+            .expect("written");
+        let said = format!(
+            "{:#}",
+            verify(&project, &theirs, &output).expect_err("refused")
+        );
+        assert!(said.contains(refusal), "{said}");
     }
 }
 

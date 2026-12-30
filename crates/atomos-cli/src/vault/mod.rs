@@ -1759,6 +1759,21 @@ pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<
                     crate::derived::root_of(&vault)
                         .with_context(|| format!("{compartment} keeps no CA root that reads"))?;
                 }
+                // A Secure Boot set's PK or KEK, read as an RSA key of the
+                // set's size (crypto-policy section 3.6).
+                Keeps::Signing(
+                    Signing::SecureBootPlatform(set) | Signing::SecureBootKeyExchange(set),
+                ) => {
+                    let body = vault.compartment(compartment)?;
+                    let key = atomos_cryptography::key::PrivateKey::read_pem(
+                        body.get(Signing::ENTRY)?.expose_secret(),
+                    )
+                    .with_context(|| format!("{compartment} keeps no key that reads"))?;
+                    anyhow::ensure!(
+                        key.kind() == Some(atomos_cryptography::key::Kind::Rsa(set.bits())),
+                        "{compartment} keeps no RSA key of the set {set}'s size"
+                    );
+                }
             }
         }
         Ok::<_, anyhow::Error>(())
@@ -1979,9 +1994,9 @@ fn compartment_deleted(
         Keeps::Machine(machine) => machine,
         Keeps::Signing(key) => anyhow::bail!(
             "{compartment} keeps the project's {}; no build makes it where it is missing: it is \
-             made anew by `atomos key rotate {}`, never taken out -- nothing was changed",
+             made anew by {}, never taken out -- nothing was changed",
             signing_said(key),
-            crate::key::word(signing_rotated(key))
+            signing_made_anew(key)
         ),
     };
     let witnessed = witness(config, machine);
@@ -2040,18 +2055,90 @@ fn compartment_deleted(
 }
 
 /// What a key the project signs with is, as a person reads it.
-pub(crate) fn signing_said(key: Signing) -> &'static str {
+pub(crate) fn signing_said(key: Signing) -> String {
     match key {
-        Signing::CaRoot => "CA root, which signs every machine's issuing intermediate",
+        Signing::CaRoot => "CA root, which signs every machine's issuing intermediate".to_owned(),
+        Signing::SecureBootPlatform(set) => format!(
+            "Secure Boot {set} PK, which owns the firmware's keys of every machine enrolled with \
+             the set"
+        ),
+        Signing::SecureBootKeyExchange(set) => format!(
+            "Secure Boot {set} KEK, which signs updates of the db and dbx of every machine \
+             enrolled with the set"
+        ),
     }
 }
 
-/// The kind `atomos key rotate` makes a key the project signs with anew
-/// by.
-pub(crate) const fn signing_rotated(key: Signing) -> crate::command_line::arguments::Rotated {
+/// How a key the project signs with is made anew: the CA root by `atomos
+/// key rotate`; a Secure Boot set's PK and KEK by a new set, enrolled on
+/// every machine of it by a signed update of its firmware's variables
+/// (roadmap M4.26, part 2).
+pub(crate) fn signing_made_anew(key: Signing) -> String {
     match key {
-        Signing::CaRoot => crate::command_line::arguments::Rotated::CaRoot,
+        Signing::CaRoot => format!(
+            "`atomos key rotate {}`",
+            crate::key::word(crate::command_line::arguments::Rotated::CaRoot)
+        ),
+        Signing::SecureBootPlatform(_) | Signing::SecureBootKeyExchange(_) => {
+            "a new Secure Boot key set, enrolled on every machine of it by a signed update of \
+             its firmware's variables (roadmap M4.26, part 2)"
+                .to_owned()
+        }
     }
+}
+
+/// What follows a key the project signs with made anew, said after
+/// [`signing_made_anew`]: the CA root's machines built again, whose images
+/// carry what it issued; nothing for a Secure Boot set's PK and KEK, which
+/// sign no image.
+pub(crate) const fn signing_then(key: Signing) -> &'static str {
+    match key {
+        Signing::CaRoot => {
+            ", then `atomos build` of every machine, whose images carry what it issued"
+        }
+        Signing::SecureBootPlatform(_) | Signing::SecureBootKeyExchange(_) => "",
+    }
+}
+
+/// The private halves of PK and KEK of a project's key set, `vaulted`,
+/// kept in the vault beside `project`, each in its compartment of its own
+/// (crypto-policy section 3.6, Q-489): the vault's lock taken before it is
+/// read, the vault opened with the administrator's key, and written once
+/// with both before the lock is let go (REQ-VAULT-287). A
+/// compartment of the set's that is there already is never written over:
+/// a set is made once (decision 0063), and a set whose files are lost is
+/// copied back or replaced ([`crate::material::secure_boot_set_lost`]).
+///
+/// # Errors
+///
+/// No vault, a key that does not open it, its lock not had in time, a
+/// compartment of the set's there, or a vault that cannot be written.
+pub(crate) fn secure_boot_kept(
+    project: &Path,
+    asking: &Asking,
+    vaulted: atomos_engine::secure_boot::set::Vaulted,
+) -> Result<(), Error> {
+    use atomos_engine::secure_boot::Error as Refused;
+    let (mut guard, mut vault) = guarded(project, asking)?;
+    let path = guard.path().to_owned();
+    let set = vaulted.set();
+    vaulted
+        .into_compartment(&mut vault)
+        .map_err(|refused| match refused {
+            Refused::KeptAlready(compartment) => anyhow::anyhow!(
+                "{} keeps {compartment} already: the project's Secure Boot key set {set} is made \
+                 once and never made over (decision 0063). {}",
+                path.display(),
+                crate::material::secure_boot_set_lost()
+            ),
+            other => anyhow::Error::new(other).context(format!("keeping the key set {set}")),
+        })?;
+    guard.write(&vault).with_context(|| {
+        format!(
+            "keeping the Secure Boot key set {set} in {}",
+            path.display()
+        )
+    })
 }
 
 /// The deletion of `compartment`, a machine's own vault, confirmed by the

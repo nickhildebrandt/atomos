@@ -211,10 +211,12 @@ atomos journal verify
 atomos key
 
 atomos key create
-    <KEY>  one of recovery|pcr-policy|secure-boot-db
+    <KEY>  one of recovery|pcr-policy|secure-boot
     -p, --project <PATH>
     -m, --machine <NAME>
     --keys <KEYS>
+    --set <SET>  one of rsa-4096|rsa-3072|rsa-2048
+    --firmware <FIRMWARE>
     --recovery-key-file <RECOVERY_KEY_FILE>
     --blank-sheet-output <FILE>
     -n, --dry-run

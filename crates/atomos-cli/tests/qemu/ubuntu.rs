@@ -342,8 +342,15 @@ fn started_on_ubuntu(
         .and_then(|file| file.set_len(40 << 30))
         .expect("the person's disk, sparse");
 
-    let firmware =
-        Firmware::enrolled_beside(MICROSOFT_UEFI_CA_2023, &[MICROSOFT_UEFI_CA_2011], &at);
+    // A PC as sold: Microsoft's certificates alone, its UEFI CAs in db.
+    let firmware = Firmware::enrolled(
+        &atomos_qemu::variables::Enrolment {
+            pk: MICROSOFT_UEFI_CA_2023,
+            kek: MICROSOFT_UEFI_CA_2023,
+            db: &[MICROSOFT_UEFI_CA_2023, MICROSOFT_UEFI_CA_2011],
+        },
+        &at,
+    );
     let machine = Machine::start(
         &firmware,
         &at,

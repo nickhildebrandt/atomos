@@ -1174,7 +1174,9 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     }
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(ok && !said.contains("recovery-key-used"), "{said}");
-    // Replaced before the vault holds anything, nothing is to be rotated.
+    // Replaced before the vault holds an entry: what is to be rotated is
+    // what `init` kept in it, the PK and the KEK of the project's
+    // `rsa-4096` Secure Boot key set, each in its compartment.
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
@@ -1182,7 +1184,9 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
         &[PHRASE],
     );
     assert!(
-        ok && said.contains("nothing: the vault holds no entry"),
+        ok && !said.contains("nothing: the vault holds no entry")
+            && said.contains("signing/secure_boot_rsa_4096_pk")
+            && said.contains("signing/secure_boot_rsa_4096_kek"),
         "{said}"
     );
     let (ok, said) = run(&at, &["admin", "list"], &[]);

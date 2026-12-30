@@ -37,6 +37,8 @@ mod monitors;
 
 mod said;
 
+mod firmware;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -48,15 +50,16 @@ use atomos_qemu::machine::{
     Identity, JOURNAL_PORT, Monitor, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber,
     Sound, Start, TESTD_PORT, TRANSCRIPT_PORT, Written,
 };
+use atomos_qemu::monitor;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
-use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
 use monitors::MonitorBus;
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
+pub use firmware::Firmware;
 pub use refusals::{
     FITTING, Records, Refused, judged, judged_provoking, refused_nothing,
     refused_nothing_in_the_journal,
@@ -92,104 +95,6 @@ pub enum Unstopped {
         /// How it ended.
         status: std::process::ExitStatus,
     },
-}
-
-/// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
-/// its variables enrolling a db certificate -- the only firmware a machine
-/// here starts in (decision 0063): there is no plain OVMF, and no store
-/// that enrols nothing. Made by [`Self::enrolled`], and changed from that by
-/// [`Self::changed`] alone: a test of what a machine meets where its owner
-/// switched Secure Boot off (decision 0102) starts in the same firmware,
-/// enrolling the same keys.
-#[derive(Debug, Clone)]
-pub struct Firmware {
-    /// Its variables, which it writes — so each machine gets a copy.
-    variables: PathBuf,
-    /// What the kernel of a machine started on it says of Secure Boot, as
-    /// its variables have it ([`atomos_qemu::variables::Store::secure_boot`]):
-    /// read from the store it was made with, never told by a test.
-    verdict: Verdict,
-}
-
-impl Firmware {
-    /// Debian's OVMF built for Secure Boot, starting from a store that
-    /// enrols `certificate`, an X.509 certificate in DER, in PK, KEK and db
-    /// -- written by atomos's own writer into `workspace`, as `atomos test`
-    /// starts a machine whose keys hold a db key (roadmap M0.47) -- so that
-    /// it enforces Secure Boot and trusts what that certificate's key signs.
-    ///
-    /// The `effect` stage checks for Debian's files and skips with a name
-    /// when they are missing, so a test that gets here and finds nothing
-    /// says which stage should have stopped it.
-    ///
-    /// # Panics
-    ///
-    /// If the firmware or Debian's empty store is absent, naming it and the
-    /// stage that should have caught it; or where the store cannot be
-    /// enrolled or written.
-    #[must_use]
-    pub fn enrolled(certificate: &[u8], workspace: &Path) -> Self {
-        Self::enrolled_beside(certificate, &[], workspace)
-    }
-
-    /// [`Self::enrolled`], each of `beside` -- X.509 certificates in DER --
-    /// in db beside `certificate`: a PC whose db trusts a vendor's
-    /// certificate too, as every PC sold trusts Microsoft's UEFI CA, which
-    /// signs the shim another distribution's image starts from (Ubuntu's,
-    /// for atomos on Ubuntu: roadmap M15.117).
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::enrolled`].
-    #[must_use]
-    pub fn enrolled_beside(certificate: &[u8], beside: &[&[u8]], workspace: &Path) -> Self {
-        let blank = std::fs::read(VARIABLES).unwrap_or_else(|why| {
-            panic!("{VARIABLES}: {why}; the effect stage checks for it and should have skipped")
-        });
-        let variables = workspace.join("enrolled.vars.fd");
-        let enrolled = atomos_qemu::variables::enrolled(&blank, certificate, beside)
-            .expect("Debian's empty store has room for the certificates");
-        let verdict = Verdict::of(
-            atomos_qemu::variables::read(&enrolled)
-                .expect("the store atomos_qemu enrolled reads back as one")
-                .secure_boot(),
-        );
-        std::fs::write(&variables, enrolled).expect("a writable workspace");
-        assert!(
-            Path::new(SECURE_FIRMWARE).exists(),
-            "{SECURE_FIRMWARE} is missing; the effect stage checks for it and should have skipped"
-        );
-        Self { variables, verdict }
-    }
-
-    /// This firmware with its store changed as `changed` changes it -- a
-    /// boot entry of the test's own, Secure Boot no longer enforced, as a
-    /// machine's owner may leave it (decision 0102) -- written into
-    /// `workspace` as `name`: the store a machine of the test starts from,
-    /// this one left as it was.
-    ///
-    /// # Panics
-    ///
-    /// Where the store cannot be read, has no room for the change, or cannot
-    /// be written.
-    #[must_use]
-    pub fn changed(
-        &self,
-        workspace: &Path,
-        name: &str,
-        changed: impl FnOnce(&mut atomos_qemu::variables::Store),
-    ) -> Self {
-        let held = std::fs::read(&self.variables).expect("the firmware's variables are readable");
-        let mut store = atomos_qemu::variables::read(&held)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        changed(&mut store);
-        let variables = workspace.join(name);
-        std::fs::write(&variables, store.bytes()).expect("a writable workspace");
-        Self {
-            variables,
-            verdict: Verdict::of(store.secure_boot()),
-        }
-    }
 }
 
 /// How much memory a machine gets when nobody says, in mebibytes.

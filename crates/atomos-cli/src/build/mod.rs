@@ -287,20 +287,110 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The two keys a build of `place` signs with, from `kept_in`: the db key --
-/// every build signs with it, and none is built without it (Q-405, decision
-/// 0063), the command that makes it said where there is none -- and the
-/// machine's own PCR policy key (decision 0065), which `atomos key create
-/// pcr-policy` makes where there is none.
-fn signing(place: &Place, kept_in: &Path, display: &str) -> Result<Signing, Error> {
-    let (key, certificate) = material::secure_boot(kept_in, || {
-        crate::key::secure_boot_db_made_by(place, kept_in)
-    })
-    .with_context(|| display.to_owned())?;
+/// The two keys a build of `place` signs with, from `kept_in`: the db key of
+/// the machine's Secure Boot key set -- every build signs with it, and none
+/// is built without it (Q-405, decision 0063), the command that makes it
+/// said where there is none -- held to the set the machine's enrolment
+/// record names, which the first build writes where there is none
+/// (crypto-policy section 3.6), a set weaker than `rsa-4096` said as its
+/// finding, naming the firmware that wanted it; and the machine's own PCR
+/// policy key (decision 0065), which `atomos key create pcr-policy` makes
+/// where there is none.
+fn signing(
+    place: &Place,
+    kept_in: &Path,
+    display: &str,
+    output: &Output,
+) -> Result<Signing, Error> {
+    let (key, certificate) =
+        material::secure_boot(kept_in, || crate::key::secure_boot_made_by(place, kept_in))
+            .with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
+    material::secure_boot_whole(kept_in).with_context(|| display.to_owned())?;
+    let record = crate::enrolment::kept(kept_in)
+        .with_context(|| display.to_owned())?
+        .unwrap_or(crate::enrolment::Record::DEFAULT);
+    signed_by_its_set(&db, &record, kept_in).with_context(|| display.to_owned())?;
     let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
+    // Written once the build has every key it signs with: a build refused
+    // for its keys writes nothing into them.
+    crate::enrolment::recorded(kept_in).with_context(|| display.to_owned())?;
+    if let Some(finding) = weaker_set(&record) {
+        output.finding(finding.0, &finding.1);
+    }
     Ok(Signing { db, policy })
+}
+
+/// Refused where `db`, the db key in `kept_in`, is of another set than the
+/// one `record`, the machine's enrolment record, names: a machine is signed
+/// by its recorded set's db key alone (crypto-policy section 3.6), and an
+/// RSA-2048 db key made before the sets is refused, never kept (decision
+/// 0082).
+///
+/// # Errors
+///
+/// As said, naming both sets and what to do.
+fn signed_by_its_set(
+    db: &atomos_engine::secure_boot::Signer,
+    record: &crate::enrolment::Record,
+    kept_in: &Path,
+) -> Result<(), Error> {
+    if db.set() == record.set {
+        return Ok(());
+    }
+    let mend = if db.set() == crate::enrolment::Record::DEFAULT.set {
+        // The stronger set's db key, the record a weaker one's: a firmware
+        // that takes it now.
+        "Where the machine is enrolled with it, record it with `atomos key create secure-boot`"
+            .to_owned()
+    } else {
+        format!(
+            "Where the machine's firmware refused the stronger sets, record the set it takes \
+             with `atomos key create secure-boot --set {} --firmware <firmware>`",
+            db.set()
+        )
+    };
+    anyhow::bail!(
+        "the Secure Boot db key in {} is of the key set {} and the machine's enrolment record, \
+         {}, names {}: a machine is signed by its recorded set's db key alone (crypto-policy \
+         section 3.6). {mend}; otherwise move the set's files -- {} -- out of the directory, \
+         keeping the record, and give it the set the record names: copied from a keys directory \
+         that holds it, or made with {}",
+        kept_in.display(),
+        db.set(),
+        kept_in.join(crate::enrolment::RECORD).display(),
+        record.set,
+        crate::material::secure_boot_files_said(),
+        crate::material::secure_boot_made_as(record),
+    );
+}
+
+/// The finding a build of a machine whose enrolment record names a set
+/// weaker than `rsa-4096` raises, once, naming the firmware (crypto-policy
+/// section 3.6; Q-338): none for `rsa-4096`.
+fn weaker_set(
+    record: &crate::enrolment::Record,
+) -> Option<(&'static atomos_catalogue::Entry, String)> {
+    use atomos_cryptography::policy::SecureBootSet as Set;
+    let (entry, firmware) = match (record.set, record.firmware.as_deref()) {
+        (Set::Rsa3072, Some(firmware)) => {
+            (&atomos_config::warnings::SECURE_BOOT_RSA_3072, firmware)
+        }
+        (Set::Rsa2048, Some(firmware)) => {
+            (&atomos_config::warnings::SECURE_BOOT_RSA_2048, firmware)
+        }
+        // `rsa-4096`, which no firmware wanted ([`crate::enrolment::Record::of`]).
+        _ => return None,
+    };
+    Some((
+        entry,
+        format!(
+            "the machine is signed by the project's {} Secure Boot key set, recorded for its \
+             firmware {firmware:?}, which refused the stronger",
+            record.set
+        ),
+    ))
 }
 
 /// The key material the configuration wants, loaded from where the build
@@ -478,7 +568,7 @@ fn ready(
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
 
-    let keys = signing(place, &kept_in, &display)?;
+    let keys = signing(place, &kept_in, &display, output)?;
     let sources = crate::program::sources_beside(place.file());
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
         atomos_engine::build::prepare(config, &registry, &sources, made)

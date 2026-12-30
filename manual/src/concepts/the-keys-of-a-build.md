@@ -35,10 +35,14 @@ is a key the image would let in.
 
 ## Signed for Secure Boot
 
-The keys directory holds the **db key**, `secure-boot-db.key`, and its
-certificate `secure-boot-db.crt` beside it, which [The keys an image is
-signed with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes.
-The build signs with the key:
+A machine is signed by the project's **Secure Boot key set** it is
+enrolled with: three keys apart, PK, KEK and db, of one size, which [The
+keys an image is signed
+with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. The
+keys directory holds the set's **db key**, `secure-boot-db.key`, and the
+certificates of all three -- `secure-boot-db.crt`, `secure-boot-pk.crt`
+and `secure-boot-kek.crt`. PK's and KEK's private halves are never there:
+the project's vault keeps them. The build signs with the db key:
 
 - The unified kernel image, last and whole, with Authenticode, as the
   firmware checks it.
@@ -50,12 +54,27 @@ The signed command line names the root hash of the system in its slot, so
 one changed byte of the system is a byte the machine refuses to read. The
 summary names the directory of the key the image is signed with.
 
+The set is the machine's **enrolment record**'s,
+`secure-boot-enrolment.yaml` in its keys directory, a public file that says
+`set: rsa-4096`, or a weaker set and the firmware that refused the
+stronger. It is a recorded fact, not a choice, so it is never in the
+machine's file. A machine without a record is built with `rsa-4096`, and
+its first build writes the record. A db key of another size than the
+record's set stops the build before it starts. A machine recorded with
+`rsa-3072` or `rsa-2048` is built, and every build of it warns that it is
+(`secure-boot-rsa-3072`, `secure-boot-rsa-2048`), naming the firmware.
+
 No build is unsigned. A machine whose keys directory holds no db key is
 refused before anything is built, and the refusal names the directory and
-the two files. A project has one db key, made once: another machine of the
-project takes a copy of the first machine's key and certificate, and
-`atomos key create secure-boot-db` makes the pair for a project that has
-none. A key that does not belong to its
+the files. A project makes each set once: another machine enrolled with it
+takes a copy of the first machine's db key and certificates, and `atomos
+key create secure-boot --machine <name>` makes the `rsa-4096` set for a
+project that has none, its PK and KEK into the vault. For a machine whose
+firmware refuses RSA-4096, `atomos key create secure-boot --machine <name>
+--set rsa-3072 --firmware "<vendor model version>"` makes the project's
+`rsa-3072` set, or records the machine with it where its keys hold it. A
+set is never made over one that is there, and a machine changes its set
+only from keys that hold none. A key that does not belong to its
 certificate, or a certificate without its key, also stops the build before
 it starts.
 

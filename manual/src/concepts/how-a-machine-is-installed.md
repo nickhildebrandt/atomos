@@ -301,10 +301,12 @@ $ atomos installer write office-medium.img office --settings gw01=gw01.yaml --se
 ```
 
 The firmware starts one systemd-boot from the medium, so every machine's
-firmware has to trust it. Each machine trusts what the project's Secure
-Boot db key signed: `atomos init` makes that key pair once, and every
-machine of the project takes a copy of it. Machines whose db certificates
-differ are refused, and the message names them.
+firmware has to trust it. Each machine trusts what the db key of the
+Secure Boot key set it is enrolled with signed: `atomos init` makes the
+project's set once, and every machine of the project takes a copy of it.
+Machines whose db certificates differ, such as a machine enrolled with
+the `rsa-3072` set beside one with `rsa-4096`, are refused, and the
+message names them: each set's machines take a medium of their own.
 
 The medium holds:
 

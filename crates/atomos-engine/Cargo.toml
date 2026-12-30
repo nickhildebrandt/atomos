@@ -215,6 +215,10 @@ atomos-unit-file = { workspace = true }
 # An address apt prints percent-decoded, and a package URL's components
 # percent-encoded, by the one codec (decision 0366).
 atomos-uri = { workspace = true }
+# The project's vault, the one home of a Secure Boot key set's PK and KEK
+# (crypto-policy section 3.6): the set's maker hands them to the vault's
+# `signing/` compartments and to nothing else.
+atomos-vault = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

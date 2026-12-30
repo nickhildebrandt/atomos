@@ -140,6 +140,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::Identifiers,
             Purpose::PasswordDerivation,
             Purpose::Randomness,
+            Purpose::SecureBoot,
             Purpose::LinkKeyAgreement,
             Purpose::QuicPacketProtection,
             Purpose::ProtocolChecksum,

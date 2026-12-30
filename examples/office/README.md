@@ -63,15 +63,15 @@ acknowledge:
 ```
 
 Then each machine is given its keys, which a checkout does not hold: its
-PCR policy key, and the project's one Secure Boot db key, made for the
-first machine and copied for the other. Then the project is checked and
+PCR policy key, and the project's Secure Boot key set, made for the
+first machine -- its PK and KEK into the vault -- and copied for the other. Then the project is checked and
 built; the build asks the passphrase of your administrator key.
 
 ```console
 $ atomos key create pcr-policy --machine gw01
-$ atomos key create secure-boot-db --machine gw01
+$ atomos key create secure-boot --machine gw01
 $ atomos key create pcr-policy --machine files
-$ cp atomos.project.keys/gw01/secure-boot-db.key atomos.project.keys/gw01/secure-boot-db.crt atomos.project.keys/files/
+$ cp atomos.project.keys/gw01/secure-boot-db.key atomos.project.keys/gw01/secure-boot-pk.crt atomos.project.keys/gw01/secure-boot-kek.crt atomos.project.keys/gw01/secure-boot-db.crt atomos.project.keys/files/
 $ atomos validate
 $ atomos build
 ```
