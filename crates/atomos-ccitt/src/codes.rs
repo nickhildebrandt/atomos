@@ -36,7 +36,7 @@ impl BitReader<'_> {
     ///
     /// [`Error::InvalidCode`] when the bits begin no code, having moved
     /// past the bits that could still have been one;
-    /// [`Error::UnexpectedEnd`] when the data ends inside the code.
+    /// [`Error::Truncated`] when the data ends inside the code.
     pub(crate) fn run_code(&mut self, lookup: &[u32]) -> Result<u32, Error> {
         let index = usize::try_from(self.peek() >> (32 - LOOKUP_BITS)).unwrap_or(0);
         let entry = lookup.get(index).copied().unwrap_or(LOOKUP_INVALID);
@@ -54,7 +54,7 @@ impl BitReader<'_> {
     ///
     /// [`Error::InvalidCode`] for six zeros or more, an extension code or
     /// an end of line, having moved past six bits;
-    /// [`Error::UnexpectedEnd`] when the data ends inside the code.
+    /// [`Error::Truncated`] when the data ends inside the code.
     pub(crate) fn mode(&mut self) -> Result<Mode, Error> {
         let bits = self.peek();
         if bits >> 31 == 1 {
