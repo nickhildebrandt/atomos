@@ -26,8 +26,10 @@
 //! was granted its grab for -- and goes back to the popup's parent, a
 //! window or a popup, as the popup ends; a window is given it no other
 //! way. A grab is that focus alone: a press elsewhere dismisses no popup,
-//! and the pointer goes where it is moved. A surface gone from under the
-//! pointer gives it to the surface beneath. It presents as a 60 Hz
+//! and the pointer goes where it is moved. A pointer standing still goes
+//! to what is under it once the clients' requests are read: a surface
+//! shown under it is entered, and one gone gives it to the surface
+//! beneath, as the compositor picks again. It presents as a 60 Hz
 //! screen does: a frame callback is answered at its next refresh, never
 //! sooner, by a timer of its loop. It draws nothing: a buffer is let go as
 //! its commit is applied.
@@ -477,8 +479,9 @@ struct Compositor {
     /// The top bar's windows sized across the output already, by their
     /// surfaces ([`Compositor::across`]).
     across: Vec<ObjectId>,
-    /// The surface under the pointer, where one is.
-    pointer: Option<WlSurface>,
+    /// The surface under the pointer, where one is, and where on it the
+    /// pointer was given, in its own coordinates.
+    pointer: Option<(WlSurface, f64, f64)>,
     /// Where the pointer is on the output, once it was moved.
     position: Option<(f64, f64)>,
 }
@@ -679,10 +682,11 @@ impl Served {
     }
 }
 
-/// What a turn of the loop leaves to do: the shell's state told, what the
-/// world said to its clients flushed, and each state waited for that
-/// holds told.
+/// What a turn of the loop leaves to do: the pointer given to what is
+/// under it now, the shell's state told, what the world said to its
+/// clients flushed, and each state waited for that holds told.
 fn turned(served: &mut Served, said: &Mutex<Vec<String>>) {
+    served.compositor.repick();
     served.compositor.shell.tell(|_| PIECE_BYTES);
     // Said before it is flushed: a client that hears the world's answer
     // reads what the world said of what it asked.
@@ -747,8 +751,9 @@ impl Compositor {
     fn point(&mut self, x: f64, y: f64, time: u32) {
         let under = self.under(x, y);
         let over = under.as_ref().map(|(surface, _, _)| surface);
+        let focus = self.pointer.as_ref().map(|(surface, _, _)| surface);
         match &under {
-            Some((_, local_x, local_y)) if over == self.pointer.as_ref() => {
+            Some((_, local_x, local_y)) if over == focus => {
                 self.seat.pointer_motion(time, *local_x, *local_y);
             }
             _ => self.seat.set_pointer_focus(
@@ -758,16 +763,20 @@ impl Compositor {
                 time,
             ),
         }
-        self.pointer = under.map(|(surface, _, _)| surface);
+        self.pointer = under;
         self.position = Some((x, y));
     }
 
-    /// `gone` no longer shown: where the pointer was over it, it is over
-    /// what is beneath it now.
-    fn gone_from_under_the_pointer(&mut self, gone: &WlSurface) {
-        if let Some((x, y)) = self
-            .position
-            .filter(|_| self.pointer.as_ref() == Some(gone))
+    /// The pointer, standing still, given to what is under it now, where
+    /// that changed: a surface shown, moved or gone under it is entered,
+    /// moved on or left as by a motion, as the compositor picks again
+    /// once its clients' requests are read (`Desktop::repick_if_stale`).
+    /// No order holds a client's commit before the test's hand, which
+    /// comes over a channel of its own: a pointer put where a popup is
+    /// about to be shown goes to the popup once it is.
+    fn repick(&mut self) {
+        if let Some((x, y)) = self.position
+            && self.under(x, y) != self.pointer
         {
             let time = self.milliseconds();
             self.point(x, y, time);
@@ -973,7 +982,6 @@ impl XdgShellHandler for Compositor {
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
         self.windows
             .retain(|window| window.wl_surface() != toplevel.wl_surface());
-        self.gone_from_under_the_pointer(toplevel.wl_surface());
     }
 
     fn popup_destroyed(&mut self, popup: PopupSurface) {
@@ -981,7 +989,6 @@ impl XdgShellHandler for Compositor {
             .retain(|menu| menu.wl_surface() != popup.wl_surface());
         let id = popup.wl_surface().id();
         self.grabs.retain(|(grabbing, _)| *grabbing != id);
-        self.gone_from_under_the_pointer(popup.wl_surface());
         // The grab ends with its popup: the keyboard goes back to the
         // popup it was over, or its window.
         if self.seat.keyboard_focus().as_ref() == Some(popup.wl_surface()) {
