@@ -934,4 +934,27 @@ messages! {
                  thins. Where it never does, read the time service's entries of this boot.",
         finding: None,
     };
+
+    /// Before the clock's first step, servers too far from their
+    /// references were left out, and without them nothing set the clock.
+    TIME_SERVERS_DISTANT = Message {
+        id: 0x41d6_a165_7874_4659_97c7_a9de_a357_4699,
+        name: "time-servers-distant",
+        subject: "Time servers too far from their references were left out",
+        explanation: "Until the clock is first set, each server counts for \
+                      the stretch of time its answers allow: its offset give \
+                      or take half its round trip and its root distance, how \
+                      far it says it is from its own reference. A server \
+                      whose stretch is over 250 ms either way takes no part, \
+                      as a stretch that wide agrees with any wrong time, and \
+                      without the servers left out no operators agreed: the \
+                      clock is not set. The entry names each server left out \
+                      with its root distance, said once while the same are \
+                      left out.",
+        remedy: "Nothing, where a server's reference comes back and its root \
+                 distance falls. Where it lasts, that server has lost its \
+                 reference: write servers of another operator beside it, \
+                 or see why it is unsynchronised.",
+        finding: None,
+    };
 }

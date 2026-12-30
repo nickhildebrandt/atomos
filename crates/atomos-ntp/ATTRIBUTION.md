@@ -257,10 +257,10 @@ test's case it is named here.
 - `ntp-proto:src/algorithm/kalman/source.rs` `test_steer_during_init` -> `src/algorithm/kalman/source.rs` `steps_and_frequency_changes_move_the_estimates_with_the_clock`
 - `ntp-proto:src/algorithm/kalman/source.rs` `test_poll_duration_variation` -> `src/algorithm/kalman/source.rs` `measurements_that_teach_little_lengthen_the_poll_and_a_jump_shortens_it`
 - `ntp-proto:src/algorithm/kalman/source.rs` `test_wander_estimation` -> `src/algorithm/kalman/source.rs` `the_poll_and_wander_scores_move_by_their_hysteresis`
-- `ntp-proto:src/algorithm/kalman/select.rs` `test_weighing` -> `src/algorithm/kalman/select.rs` `two_operators_agree_where_each_centre_lies_in_the_other_s_interval` -- an interval's radius from its uncertainty and round trip, weighed by the constants
+- `ntp-proto:src/algorithm/kalman/select.rs` `test_weighing` -> `src/algorithm/kalman/select.rs` `once_the_clock_is_set_two_operators_agree_where_each_centre_lies_in_the_other_s_interval` -- an interval's radius from its uncertainty and round trip, weighed by the constants
 - `ntp-proto:src/algorithm/kalman/select.rs` `test_rejection` -> `src/algorithm/kalman/select.rs` `unsynchronised_and_uncertain_sources_take_no_part`
 - `ntp-proto:src/algorithm/kalman/select.rs` `test_min_survivors` -> `src/algorithm/kalman/select.rs` `each_condition_of_the_quorum_decides_the_selection_alone` -- counted by operator
-- `ntp-proto:src/algorithm/kalman/select.rs` `test_tie` -> `src/algorithm/kalman/select.rs` `a_tie_or_centres_outside_each_other_s_interval_set_nothing`
+- `ntp-proto:src/algorithm/kalman/select.rs` `test_tie` -> `src/algorithm/kalman/select.rs` `once_the_clock_is_set_a_tie_or_centres_outside_each_other_s_interval_set_nothing`
 - `ntp-proto:src/algorithm/kalman/select.rs` `test_periodic_is_ignored` -- not ported: tests a periodic source, PPS's, which the crate does not take (decision 0153)
 - `ntp-proto:src/algorithm/kalman/combiner.rs` `test_none` -> `src/algorithm/kalman/combiner.rs` `the_more_certain_source_weighs_more_and_comes_first`
 - `ntp-proto:src/algorithm/kalman/combiner.rs` `test_single` -> `src/algorithm/kalman/combiner.rs` `the_more_certain_source_weighs_more_and_comes_first`
