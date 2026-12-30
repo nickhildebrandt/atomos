@@ -16,10 +16,11 @@ use atomos_vault::{DeviceVault, Vault, project};
 
 use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
-    Reason, anchor_now, as_written, beside, carried, delete, existing, generations, held_to,
-    kept_off_the_machine, key_file_from, locked, machine_own, made_by, names, of_the_machine,
-    of_the_project_keys, opened, opened_as_read, opened_for_a_test, passphrase_asked, read_secret,
-    rename, secret_of, set, shadow, strong, unasked, verify, witness, witnessed_as_kept,
+    Reason, administrator_key_if_there, anchor_now, as_written, beside, carried, delete, existing,
+    generations, held_to, kept_off_the_machine, key_at, key_file_from, key_if_at, locked,
+    machine_own, made_by, names, of_the_machine, of_the_project_keys, opened, opened_as_read,
+    opened_for_a_test, passphrase_asked, read_secret, rename, secret_of, set, shadow, strong,
+    unasked, verify, witness, witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
 
@@ -61,6 +62,58 @@ fn yes_at_the_terminal_names_each_answer_it_would_read_in_its_number() {
         "--yes says nobody is there to ask, so the passphrase, then its repetition come from \
          standard input, a line each, in that order -- and standard input is this terminal. \
          Pipe them in"
+    );
+}
+
+/// Verifies: REQ-UPDATE-160. Technique: partition. Oracle: specification.
+#[test]
+fn a_key_not_there_is_none_asked_and_one_there_is_opened_once_for_the_command() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = directory.path().join("id_atomos");
+    let asking = Asking::new(true);
+    // No key: none, and nothing asked.
+    assert!(key_if_at(&file, &asking).expect("looked for").is_none());
+    assert!(
+        asking
+            .key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_none()
+    );
+    // Asked where it must be there, its absence says how one is made.
+    let absent = format!("{:#}", key_at(&file, &asking).expect_err("not there"));
+    assert!(
+        absent.starts_with(&format!(
+            "there is no administrator key at {}: `atomos admin init <your name>` makes one",
+            file.display()
+        )),
+        "{absent}"
+    );
+    // A key under its passphrase, the passphrase as the person gave it.
+    let key = PrivateKey::generate().expect("a key");
+    let passphrase = || SecretBox::from("the passphrase of a test".to_owned().into_boxed_str());
+    let written = key.written(&passphrase()).expect("written");
+    std::fs::write(&file, written.expose_secret()).expect("written");
+    *asking
+        .key
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(passphrase());
+    let opened = key_if_at(&file, &asking).expect("opened").expect("there");
+    assert_eq!(opened.public().ok(), key.public().ok());
+    // Opened once for the command: the file is not read again.
+    std::fs::remove_file(&file).expect("taken away");
+    assert_eq!(
+        key_if_at(&file, &asking)
+            .expect("kept")
+            .and_then(|kept| kept.public().ok()),
+        key.public().ok()
+    );
+    // As a command asks it: the key the command holds open already.
+    assert_eq!(
+        administrator_key_if_there(&Asking::holding(key.clone()))
+            .expect("held")
+            .and_then(|held| held.public().ok()),
+        key.public().ok()
     );
 }
 
