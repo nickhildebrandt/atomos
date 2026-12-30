@@ -39,7 +39,7 @@ use std::{
     sync::Arc,
 };
 
-use atomos_cryptography::random::Seeded;
+use atomos_syscall_process::random::Seeded;
 use bytes::Bytes;
 use thiserror::Error;
 

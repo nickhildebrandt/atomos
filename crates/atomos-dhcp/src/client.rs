@@ -41,8 +41,8 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use atomos_cryptography::random::Seeded;
 use atomos_publicsuffix::SuffixList;
+use atomos_syscall_process::random::Seeded;
 
 use crate::acd::{self, Authority};
 use crate::lease::{Lease, Lifetime, Link, Refusal};

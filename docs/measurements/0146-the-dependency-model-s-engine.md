@@ -45,7 +45,8 @@ three orders above both.
   machine, 2,300 services of one to six instances needing one to all of
   them, six agents a machine -- 115,537 nodes and 276,556 edges. Since
   2026-12-23 (roadmap M3.186) it draws from the workspace's one seeded
-  stream, `atomos_cryptography::random::Seeded`, whose multiply-shift
+  stream, `Seeded` (in atomos-cryptography then, in
+  `atomos_syscall_process::random` since 2026-12-29), whose multiply-shift
   reduction takes the high bits of a draw where the generator's own
   remainder took the low: the same shape from the same seed is 121,183
   nodes and 294,139 edges. Of the tests' figures below, the first are

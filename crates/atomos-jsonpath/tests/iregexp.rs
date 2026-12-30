@@ -23,10 +23,10 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use atomos_cryptography::random::Seeded;
 use atomos_json::json;
 use atomos_jsonpath::iregexp::{LARGEST_PROGRAM, Regexp};
 use atomos_jsonpath::{MOST_DEPTH, Query};
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::*;
 
 use common::{pinned, sha256};
