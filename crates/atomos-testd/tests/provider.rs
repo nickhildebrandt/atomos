@@ -12,7 +12,8 @@
 //! of it, or a provider that took anything would pass every claim.
 //!
 //! The test of BIND's tools is marked `#[ignore]`, and run by the
-//! `mechanism` stage where `openssl`, `nsupdate` and `dig` are.
+//! `mechanism` stage, which lays out Debian's `nsupdate` and `dig`, pinned
+//! (decision 0077).
 
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -121,7 +122,7 @@ fn authority(at: &Path) -> std::path::PathBuf {
 /// `nsupdate`, over DNS over TLS to the primary by its name, the world's
 /// authority its one root, with the key `secret`, sending `commands`.
 fn nsupdate(port: u16, root: &Path, secret: &str, commands: &str) -> std::process::Output {
-    let mut child = atomos_testkit::run::command("nsupdate")
+    let mut child = atomos_testkit::run::pinned("nsupdate")
         .args([
             "-v",
             "-S",
@@ -177,7 +178,7 @@ fn zone_server(at: &Path) -> (u16, Running, std::path::PathBuf) {
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, nsupdate and dig, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nsupdate and dig, and unshare, and the mechanism stage runs it"]
 fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
     let temporary = workspace("rfc2136");
     let at = temporary.path();
@@ -194,7 +195,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     );
     assert_eq!(record(at), "203.0.113.7\n");
     // And asked by dig over TLS, the address it now holds.
-    let asked = atomos_testkit::run::command("dig")
+    let asked = atomos_testkit::run::pinned("dig")
         .args([
             "@127.0.0.1",
             "-p",
