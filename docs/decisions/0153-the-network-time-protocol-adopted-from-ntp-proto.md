@@ -6,7 +6,9 @@ per operator, time-service Q1); the crate's shape, its interface and the
 changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 §7, §11d · roadmap M5.151 · amended 2026-12-25, a starting filter's
 uncertainty and the moment of the estimates (item 6's third and fourth,
-the builder's; M5.197) ·
+the builder's; M5.197); amended 2026-12-29, the hypervisor's clock
+taken from its first reading wherever nothing waits for it (item 4's
+last paragraph, the builder's; roadmap M0.621, measurement 0522) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -111,6 +113,37 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    second is inserted or deleted at the end of (ITU-R TF.460-6): servers
    announce one up to a month ahead, and the kernel would take it at the
    first midnight after it is told.
+   The hypervisor's clock, a source read directly, is taken from its
+   first reading wherever nothing waits for it (amended 2026-12-29,
+   measurement 0522): once the clock is set -- a keeper started again in
+   the boot, after which every offset is slewed whoever gives it -- and
+   where no server is written. Until the clock is set where servers are
+   written, it is taken from its eighth reading, seven seconds after its
+   first, so that servers answering in that time take the boot's one
+   step before the host's clock is taken (`KalmanClockController::taken`);
+   a majority of operators that agree elsewhere outvotes the hypervisor's
+   clock from then on as before (decision 0207). While a slew runs, an estimate
+   a starting filter is part of -- the hypervisor's or a server's --
+   changes no frequency: a starting filter's estimate has none and
+   follows no change of it, so it would undo the slew's at each reading
+   (a server's has done so since the amendment of 2026-12-25 counted its
+   first answers, every sixteen seconds); a slew lasts eight seconds at
+   least. Its filter starts with the round
+   trip it runs with, four times a reading's accuracy -- microseconds, a
+   reading's error being the guest's in reading the host's clock
+   (decision 0207) -- where the builder's placeholder second stood from
+   2026-12-23, whose quarter alone filled the selection's interval and
+   kept it out until its eighth reading whatever the clock's state. Every
+   start of the keeper on a virtual machine waited those seven seconds
+   before the clock was set again: some 9 to 10 s of each
+   `updates:clock_wait_unprivileged`, and the alarm (LI 3) a router's
+   server answered after its keeper's restart. A first form took the
+   hypervisor's clock at its first reading at the boot too; it stepped a
+   router to its host's time before the servers answered, which the
+   servers, 60 ms away, could then only slew, and the link's test waited
+   some 75 s longer for its time's claims (measurement 0522). Nothing
+   else changes: the hypervisor's clock votes on no leap second, and the
+   quorum of operators and the steerer's bounds are as they were.
 5. **No panic threshold, and a step above a second.** The controller steps
    where the correction exceeds a second -- at the start or later, once a
    quorum agrees -- and slews below it; it never ends the process.

@@ -18,9 +18,9 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
 use atomos_monotonic::{Clock, Moved};
 use atomos_testkit::tpm::{
-    Emulator, Interposed, TPM_CC_GET_CAPABILITY, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC,
-    TPM_CC_NV_WRITE, TPM_CC_PCR_EXTEND, TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY,
-    TPM_RC_TESTING,
+    Emulator, Interposed, TPM_CC_GET_CAPABILITY, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ,
+    TPM_CC_NV_READ_PUBLIC, TPM_CC_NV_WRITE, TPM_CC_PCR_EXTEND, TPM_CC_START_AUTH_SESSION,
+    TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,
 };
 use atomos_tpm::Error;
 use atomos_tpm::nv::{self, Held};
@@ -530,12 +530,8 @@ fn each_nv_command_the_tpm_refuses_is_said_refused_by_its_name() {
     let (minimum, begun) = (NvIndex::Minimum, NvIndex::AnchorBegun);
     nv::define(&mut tpm, &parent, minimum, &[]).expect("defined");
     nv::define(&mut tpm, &parent, begun, &[]).expect("defined");
-    let (command, answer) = refusal_of(tpm.nv_read(
-        parent.handle(),
-        minimum.handle(),
-        &minimum.name(&[], false),
-        8,
-    ));
+    let (command, answer) =
+        refusal_of(tpm.nv_count(parent.handle(), minimum.handle(), &minimum.name(&[], false)));
     assert_eq!(command, "TPM2_NV_Read");
     assert!(answer.contains("used before being initialized"), "{answer}");
     let (command, answer) =
@@ -627,6 +623,63 @@ fn a_counter_the_tpm_cannot_count_for_now_is_said_busy() {
     assert_eq!(
         nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
         Held::Unwritten
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: scenario -- the minimum, counted once,
+/// raised by 3 days and then by 30, behind a stand-in that counts what is
+/// sent. Oracle: specification: each day is one `TPM2_NV_Increment`, read
+/// before it and read once more at the end, the count stops at the day
+/// asked, and the sessions a raise starts are as many for 30 days as for
+/// 3: the days are counted in one (measurement 0522).
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_raise_counts_every_day_in_one_session_and_stops_at_the_day_asked() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-raise").expect("a directory");
+    let emulator = machine(directory.path());
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("defined");
+    nv::increment(&mut tpm, &parent, Counter::Minimum).expect("counted");
+    let Held::Written(first) = nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read")
+    else {
+        panic!("the minimum counted")
+    };
+    let codes = [
+        TPM_CC_NV_INCREMENT,
+        TPM_CC_NV_READ,
+        TPM_CC_START_AUTH_SESSION,
+    ];
+    let mut target = first;
+    let mut sessions = Vec::new();
+    for days in [3_u64, 30] {
+        target += days;
+        let _forgotten = interposed.asked_each(codes);
+        assert_eq!(
+            nv::raised(&mut tpm, &parent, Counter::Minimum, target).expect("raised"),
+            target
+        );
+        let [increments, reads, started] = interposed.asked_each(codes);
+        let days = usize::try_from(days).expect("a few days");
+        assert_eq!(increments, days, "one count a day");
+        // The read that finds the count short, one before each count after
+        // it, and the one that finds it there.
+        assert_eq!(reads, days + 2, "{days} days");
+        sessions.push(started);
+    }
+    assert_eq!(
+        sessions[0], sessions[1],
+        "as many sessions for 30 days as for 3"
+    );
+    // A raise to a day it holds already counts nothing.
+    let _forgotten = interposed.asked_each(codes);
+    assert_eq!(
+        nv::raised(&mut tpm, &parent, Counter::Minimum, target - 1).expect("raised"),
+        target
+    );
+    assert_eq!(interposed.asked(TPM_CC_NV_INCREMENT), 0);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Written(target)
     );
 }
 

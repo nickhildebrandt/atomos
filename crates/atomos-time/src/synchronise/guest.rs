@@ -196,33 +196,27 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Recording::default();
-        let ((first, last, rounds), changes, _) =
-            steering(directory.path(), (&behind, EPOCH), || {
-                let mut synchroniser = synchroniser(&[], true, directory.path());
-                let mut hypervisor = Ahead {
-                    behind: Arc::clone(&behind),
-                    second: 0,
-                };
-                due(&mut synchroniser);
-                synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                let first = synchroniser.status();
-                let mut rounds = 1;
-                while !synchroniser.status().synchronised && rounds < 64 {
-                    due(&mut synchroniser);
-                    synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                    rounds += 1;
-                }
-                (first, synchroniser.status(), rounds)
-            });
-        // Its first reading is the source's alone, not yet trusted: the
-        // clock is unsynchronised, the offset recorded.
-        assert!(!first.synchronised);
+        let ((first, last), changes, _) = steering(directory.path(), (&behind, EPOCH), || {
+            let mut synchroniser = synchroniser(&[], true, directory.path());
+            let mut hypervisor = Ahead {
+                behind: Arc::clone(&behind),
+                second: 0,
+            };
+            due(&mut synchroniser);
+            synchroniser.hypervisor(&mut hypervisor, &mut journal);
+            let first = synchroniser.status();
+            due(&mut synchroniser);
+            synchroniser.hypervisor(&mut hypervisor, &mut journal);
+            (first, synchroniser.status())
+        });
+        // No server is written, so nothing waits for its first reading,
+        // which is taken (decision 0153, as amended 2026-12-29): the clock was
+        // stepped by the three seconds it was behind, once, and is
+        // synchronised with nothing left to take -- and stays so at the
+        // next reading, nothing stepped again.
+        assert!(first.synchronised, "{first:?}");
         assert_eq!(first.sources[0].name, "hypervisor");
-        assert_eq!(first.sources[0].state, State::Outvoted);
-        assert_eq!(first.sources[0].offset, Some(3 * NANOSECONDS));
-        // A few readings on, the clock was stepped by the three seconds it
-        // was behind, once, and is synchronised with nothing left to take.
-        assert!(rounds < 64, "{rounds} readings");
+        assert_eq!(first.sources[0].state, State::Agreeing);
         assert!(last.synchronised, "{last:?}");
         assert_eq!(last.sources[0].state, State::Agreeing);
         assert_eq!(last.offset, Some(0));
@@ -240,8 +234,8 @@ mod tests {
     }
 
     /// A guest `behind` nanoseconds behind its hypervisor's clock, read
-    /// forty times -- the filter trusts the clock after 7 to 12 readings,
-    /// the more the further it is off: it is stepped once, by the whole of it, marked
+    /// forty times, no server written -- so its first reading is taken: it
+    /// is stepped once, by the whole of it, marked
     /// synchronised only after that, and every maximum error told from
     /// then on is the estimate's, under 10 microseconds -- no offset left
     /// to slew is counted in it.

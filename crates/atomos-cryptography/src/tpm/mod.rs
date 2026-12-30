@@ -47,7 +47,7 @@ mod sealed;
 
 pub use attestation::{Attestation, Endorsement, EndorsementRole};
 pub use context::{Device, RANDOM, Tpm};
-pub use nv::{NvFound, NvWriter};
+pub use nv::{COUNT_SIZE, NvFound, NvWriter};
 pub use object::{KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
 pub use sealed::{LARGEST_SECRET, Sealing};
