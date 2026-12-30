@@ -60,6 +60,13 @@ pub const TEST_PARTS: &str = "/usr/lib/atomos/test-parts";
 /// lays, so that no start makes it beside `/var` (STD-STRUCT-27).
 pub const ESP: &str = "/efi";
 
+/// atomos's own directory on the ESP, from the ESP's root: its one
+/// spelling, which `atomos_init::esp::DIRECTORY` is and every unit's place
+/// there is made of -- the kernel names the directory as the first lookup
+/// spelt it, and systemd compares a unit's places with that name byte for
+/// byte.
+pub const ESP_DIRECTORY: &str = "EFI/ATOMOS";
+
 /// The kernel parameter that asks for the breaking run (Q-230): the test
 /// daemon breaks what it asked, once it has, and asks again.
 pub const BREAK: &str = "atomos.break";

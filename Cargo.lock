@@ -3834,6 +3834,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

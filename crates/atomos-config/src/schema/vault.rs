@@ -215,14 +215,14 @@ pub fn receiver_public_file(machine: &str) -> String {
 /// sealed data object `atomos_tpm::vault::Sealed` writes, its public area
 /// and its private part, and the PCR 7 it was sealed for (Q-499), as atomos
 /// Setup puts it on every ESP of the boot set at installation.
-pub const SEALED: &str = "/efi/EFI/atomos/vault/vault.tpm";
+pub const SEALED: &str = "/efi/EFI/ATOMOS/vault/vault.tpm";
 
 /// Where the device's own unlock key is kept wrapped under the image's
 /// unlock key, beside [`SEALED`]'s place, where a passphrase opens the vault
 /// -- typed, or handed over by the hypervisor (D-20261224-0120): the key
 /// wrap `atomos_vault::KeyWrap` writes, which atomos Setup puts on every ESP
 /// of the boot set last, in place of the seal.
-pub const WRAPPED: &str = "/efi/EFI/atomos/vault/unlock";
+pub const WRAPPED: &str = "/efi/EFI/ATOMOS/vault/unlock";
 
 /// The `vault` block: how the machine's vault opens (Q-123). Required
 /// wherever something needs a vault, and without a default: the way decides

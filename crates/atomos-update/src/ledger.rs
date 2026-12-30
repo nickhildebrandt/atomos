@@ -7,12 +7,12 @@
 //! so that a restart reads it again, a pool or none.
 //!
 //! ```text
-//! EFI/atomos/brake/checkpoint      the head: the tree's size and root, `anchored`, `pruned`
-//! EFI/atomos/brake/tile/...        the tree and the entries, as C2SP's tlog-tiles lays them
-//! EFI/atomos/brake.key             the seed of the composite key that signs each checkpoint
-//! EFI/atomos/brake.vkey            its verifier key, which every reader holds the log to
-//! EFI/atomos/brake.unread/<sha256> each log put aside that did not read, under its head's digest
-//! EFI/atomos/brake.unread/<sha256>.vkey  the verifier key it was held to then
+//! EFI/ATOMOS/brake/checkpoint      the head: the tree's size and root, `anchored`, `pruned`
+//! EFI/ATOMOS/brake/tile/...        the tree and the entries, as C2SP's tlog-tiles lays them
+//! EFI/ATOMOS/brake.key             the seed of the composite key that signs each checkpoint
+//! EFI/ATOMOS/brake.vkey            its verifier key, which every reader holds the log to
+//! EFI/ATOMOS/brake.unread/<sha256> each log put aside that did not read, under its head's digest
+//! EFI/ATOMOS/brake.unread/<sha256>.vkey  the verifier key it was held to then
 //! ```
 //!
 //! **One writer at a time**, under the ESP's lock ([`crate::esp::Esp::locked`]):
@@ -50,11 +50,11 @@ use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacemen
 
 /// Where the log is, below the ESP: a directory as C2SP's tlog-tiles lays
 /// a log out.
-pub const LOG: &str = "EFI/atomos/brake";
+pub const LOG: &str = "EFI/ATOMOS/brake";
 
 /// Where each log that did not read is put aside, as it was, with the
 /// verifier key it was held to ([`aside`]).
-pub const ASIDE: &str = "EFI/atomos/brake.unread";
+pub const ASIDE: &str = "EFI/ATOMOS/brake.unread";
 
 /// Where the log whose head is `head` is put aside below the ESP, under
 /// the SHA-256 its epoch names (decision 0097): `<ASIDE>/<sha256>`, and
@@ -71,13 +71,13 @@ pub fn aside(head: &[u8]) -> String {
 
 /// Where a log begun anew is written, its epoch its first checkpoint,
 /// before it is named in place of one that did not read.
-pub const STAGED: &str = "EFI/atomos/brake.new";
+pub const STAGED: &str = "EFI/ATOMOS/brake.new";
 
 /// Where the seed of the key that signs the log's checkpoints is.
-pub const SEED: &str = "EFI/atomos/brake.key";
+pub const SEED: &str = "EFI/ATOMOS/brake.key";
 
 /// Where the key that checks them is, as a signed note's verifier key.
-pub const VERIFIER: &str = "EFI/atomos/brake.vkey";
+pub const VERIFIER: &str = "EFI/ATOMOS/brake.vkey";
 
 /// The log's origin, its checkpoints' first line, and its key's name.
 pub const ORIGIN: &str = "atomos-brake";
@@ -677,7 +677,7 @@ mod tests {
         // A seed's copy a cut left beside it: taken away by the next
         // writer.
         let left = esp
-            .join("EFI/atomos")
+            .join("EFI/ATOMOS")
             .join(format!("{}left", super::STAGING));
         std::fs::write(&left, [7; 32]).expect("left");
         assert_eq!(
@@ -893,7 +893,7 @@ mod tests {
     fn no_room_on_the_esp_is_said_as_a_fault_and_another_failure_as_the_store_s() {
         let full = super::stored(
             std::io::Error::from(std::io::ErrorKind::StorageFull),
-            Path::new("/efi/EFI/atomos/brake"),
+            Path::new("/efi/EFI/ATOMOS/brake"),
         );
         assert!(matches!(full, Error::Room { .. }));
         assert!(
@@ -903,13 +903,13 @@ mod tests {
         );
         let other = super::stored(
             std::io::Error::from(std::io::ErrorKind::PermissionDenied),
-            Path::new("/efi/EFI/atomos/brake"),
+            Path::new("/efi/EFI/ATOMOS/brake"),
         );
         assert!(matches!(other, Error::Io { .. }));
         // A directory where the log's directory is to be read: the store's
         // failure, not an unread log.
         let directory = tempfile::tempdir().expect("a directory");
-        std::fs::create_dir_all(directory.path().join("EFI/atomos")).expect("made");
+        std::fs::create_dir_all(directory.path().join("EFI/ATOMOS")).expect("made");
         std::fs::write(directory.path().join(LOG), b"a file").expect("a file");
         assert!(matches!(read(directory.path()), Err(Error::Io { .. })));
         assert!(matches!(
@@ -919,7 +919,7 @@ mod tests {
         // A file where the ESP's directory of atomos is: its listing fails.
         let directory = tempfile::tempdir().expect("a directory");
         std::fs::create_dir_all(directory.path().join("EFI")).expect("made");
-        std::fs::write(directory.path().join("EFI/atomos"), b"a file").expect("a file");
+        std::fs::write(directory.path().join("EFI/ATOMOS"), b"a file").expect("a file");
         assert!(matches!(
             written(directory.path(), at(0)),
             Err(Error::Io {
@@ -1020,14 +1020,14 @@ mod tests {
         assert!(unread.is_none(), "{unread:?}");
         assert!(matches!(held.pruned(1_000), Err(Error::Log { .. })));
         // A failure that is no I/O error: said as the cause of one.
-        let failed = super::failed("making the key of", Path::new("/efi/EFI/atomos/brake.key"))(
+        let failed = super::failed("making the key of", Path::new("/efi/EFI/ATOMOS/brake.key"))(
             std::fmt::Error,
         );
         let Error::Io { what, path, source } = &failed else {
             panic!("{failed:?}");
         };
         assert_eq!(*what, "making the key of");
-        assert_eq!(path, Path::new("/efi/EFI/atomos/brake.key"));
+        assert_eq!(path, Path::new("/efi/EFI/ATOMOS/brake.key"));
         assert_eq!(source.to_string(), std::fmt::Error.to_string());
     }
 

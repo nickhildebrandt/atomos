@@ -744,11 +744,11 @@ impl Faked {
     /// with the labels' tests, which lay their members in one.
     pub(crate) fn new() -> Self {
         let directory = tempfile::tempdir().expect("a directory");
-        for place in ["sys", "dev", "etc", "efi/EFI/atomos"] {
+        for place in ["sys", "dev", "etc", "efi/EFI/ATOMOS"] {
             std::fs::create_dir_all(directory.path().join(place)).expect("made");
         }
         std::fs::write(directory.path().join("etc/hostid"), HOSTID.to_ne_bytes()).expect("written");
-        std::fs::write(directory.path().join("efi/EFI/atomos/members.id"), "").expect("written");
+        std::fs::write(directory.path().join("efi/EFI/ATOMOS/members.id"), "").expect("written");
         Self { directory }
     }
 
@@ -796,8 +796,8 @@ impl Faked {
             block: self.directory.path().join("sys"),
             dev: self.directory.path().join("dev"),
             hostid: self.directory.path().join("etc/hostid"),
-            record: self.directory.path().join("efi/EFI/atomos/pools.id"),
-            members: self.directory.path().join("efi/EFI/atomos/members.id"),
+            record: self.directory.path().join("efi/EFI/ATOMOS/pools.id"),
+            members: self.directory.path().join("efi/EFI/ATOMOS/members.id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
         }

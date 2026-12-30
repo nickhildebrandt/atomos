@@ -267,7 +267,7 @@ fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
     // Where PID 1 lays it and the unit that opens it looks.
     assert_eq!(HOST_KEY.handed, "run/atomos-init/ssh-host-key.tpm");
     assert_eq!(HOST_KEY.refused, "run/atomos-init/ssh-host-key-refused");
-    assert_eq!(HOST_KEY.sealed, "EFI/atomos/ssh/host.tpm");
+    assert_eq!(HOST_KEY.sealed, "EFI/ATOMOS/ssh/host.tpm");
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn an_esp_with_the_installation_s_mark_and_no_key_is_one_to_make_a_key_and_says_
     // put.
     assert!(mark.exists());
     assert_eq!(HOST_KEY.to_make, "run/atomos-init/ssh-host-key-to-make");
-    assert_eq!(HOST_KEY.mark, "EFI/atomos/ssh/host.new");
+    assert_eq!(HOST_KEY.mark, "EFI/ATOMOS/ssh/host.new");
     assert_eq!(
         Path::new(HOST_KEY.mark).parent(),
         Path::new(HOST_KEY.sealed).parent()
@@ -425,8 +425,8 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
     );
     // Where the directory it lies in is a file: not opened at all.
     let (esp, root) = (directory(), directory());
-    std::fs::create_dir_all(esp.path().join("EFI/atomos")).expect("made");
-    std::fs::write(esp.path().join("EFI/atomos/ssh"), b"a file").expect("written");
+    std::fs::create_dir_all(esp.path().join("EFI/ATOMOS")).expect("made");
+    std::fs::write(esp.path().join("EFI/ATOMOS/ssh"), b"a file").expect("written");
     assert_eq!(
         hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),
         Handed::Refused(Refusal::Unread {

@@ -228,7 +228,7 @@ pub fn owns_the_fallback(fallback: Option<&[u8]>, loader: Option<&[u8]>) -> bool
 }
 
 /// Where on the ESP the machine finds the partitions it may create its
-/// pools on (Q-370): `EFI/atomos/members.id`, in the eight-and-three name
+/// pools on (Q-370): `EFI/ATOMOS/members.id`, in the eight-and-three name
 /// atomos's FAT writer writes, beside the machine's ID.
 pub const MEMBERS_FILE: &str = "EFI/ATOMOS/MEMBERS.ID";
 
@@ -814,7 +814,7 @@ pub struct Present {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
     /// An EFI System Partition: shared, atomos writing only its own files on
-    /// it -- `EFI/atomos/` and the fallback path, where it already owns it.
+    /// it -- `EFI/ATOMOS/` and the fallback path, where it already owns it.
     Esp,
     /// atomos's own data, of which `used` bytes are taken: room may be made
     /// at its end, never more than leaves it what it holds and a margin.

@@ -153,7 +153,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
 /// first where it is not there, the key sealed into it by `atomos-init`,
 /// which says so, nothing opened -- and its record beside it naming the key
 /// served and the TPM's storage root key, the installation's mark taken
-/// away. The key, and the ESP's `EFI/atomos/ssh` after.
+/// away. The key, and the ESP's `EFI/ATOMOS/ssh` after.
 fn made_once_and_sealed(
     at: &Path,
     firmware: &Firmware,
@@ -165,7 +165,7 @@ fn made_once_and_sealed(
     // (D-20261227-1526-11: nothing made silently).
     let made = format!(
         "atomos-init: the SSH host key made at this start, {key}, is sealed at \
-         /efi/EFI/atomos/ssh/host.tpm, its record beside it at /efi/EFI/atomos/ssh/host.rec"
+         /efi/EFI/ATOMOS/ssh/host.tpm, its record beside it at /efi/EFI/ATOMOS/ssh/host.rec"
     );
     for line in [
         "Finished sshd-keygen.service",
@@ -272,7 +272,7 @@ fn kept_unopened(said: &Said, name: &str, cause: &str, key: &str, next: &str) {
     );
 }
 
-/// Every file of the ESP's `EFI/atomos/ssh` on the disk the machine built
+/// Every file of the ESP's `EFI/ATOMOS/ssh` on the disk the machine built
 /// in `at` starts from, by its name in lowercase -- FAT's names are the
 /// same in whichever case, and the image writer's and the kernel's are
 /// written in each -- as it lies there between two boots: copied out by

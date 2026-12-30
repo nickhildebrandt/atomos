@@ -744,7 +744,7 @@ pub const CHECKER: &str = atomos_programs::POOLS.path;
 /// (Q-370), a line each, `<pool> <guid>`: on the ESP, where `atomos-init`
 /// mounts it for the running machine. Its directory is what the creating
 /// unit may write; the pool's import and its claim hold the pool to it.
-pub const RECORD: &str = "/efi/EFI/atomos/pools.id";
+pub const RECORD: &str = "/efi/EFI/ATOMOS/pools.id";
 
 /// How long a pool's partition's name may make the pool's: a GPT entry holds
 /// 36 characters, and a member's name is the pool's, a colon and its number

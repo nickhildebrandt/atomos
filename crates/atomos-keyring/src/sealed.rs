@@ -27,7 +27,7 @@ use atomos_vault::{MasterWrap, UNLOCK_KEY, UnlockKey};
 
 /// Where the running machine keeps the vault's seal, on the ESP it started
 /// from: `atomos_config::schema::vault::SEALED`.
-pub const SEALED: &str = "/efi/EFI/atomos/vault/vault.tpm";
+pub const SEALED: &str = "/efi/EFI/ATOMOS/vault/vault.tpm";
 
 /// The image's PCR public key, as `atomos-init` hands it to systemd: the
 /// key the seal's policy names for PCR 11 (decision 0065).
