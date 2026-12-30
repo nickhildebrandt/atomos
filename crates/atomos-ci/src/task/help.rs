@@ -201,7 +201,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the second run writes a file\n\
     \x20 binding [<crate>...]\n\
     \x20                    the generated bindings to C libraries written again from their\n\
-    \x20                    headers, those of the crates named or every one (decision 0261)\n\n";
+    \x20                    headers, those of the crates named or every one (decision 0261)\n\
+    \x20 workspaces <user ID>\n\
+    \x20                    where the user's QEMU tests' workspaces of this checkout lie: the\n\
+    \x20                    user's directory and the prefix of their names, a tab between\n\n";
 
 /// What `cargo xtask help` says.
 pub(super) fn usage() -> String {

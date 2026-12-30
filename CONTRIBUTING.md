@@ -2667,6 +2667,7 @@ can test.
 | `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
 | `atomos-drafts` | The one store of unsaved work for every app of the atomos Desktop, without a toolkit: each draft a directory of parts written once and never replaced, named by an index that is replaced last, each file on the disk before it is named, kept until its app ends it, and read whole by the app or by another program of the person's |
 | `atomos-mime` | The shared MIME database: its cache read and written |
+| `atomos-test-workspaces` | Where a QEMU test's workspace lies, said once: a directory of each user's own under /var/tmp and in it the test's name, digits of its checkout and of the test, for the harness that makes it and the CI's command that tells a script where a checkout's lie; test tooling, in no image |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
@@ -5635,6 +5636,11 @@ inherited from the workspace, each by the crate it is:
   line it says to `--version`, and on nothing else of this project. It is
   harness: a development dependency, or a dependency of the harness crates
   `atomos-testkit` and `atomos-desktop-testkit` (§5d rule 3).
+  `atomos-test-workspaces` depends on `atomos-checksum` alone of this project,
+  whose FNV-1a names a checkout and a test: the one place a QEMU test's
+  workspace's path is made, which the harness `atomos-testkit` makes it by
+  and the CI's driver `atomos-ci` says to a script by (`cargo xtask
+  workspaces`), a leaf both may link, as neither may link the other.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -6850,7 +6856,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     harness's home (the release host's do, on purpose; 2026-12-27). Where
     the code reaches a socket in a directory deeper than an address holds,
     rule 40's way, the test makes it deep on purpose
-    (`atomos_testkit::qemu::deeper_than_an_address`).
+    (`atomos_testkit::qemu::deeper_than_an_address`). A test whose
+    process of another user -- one of the person's subordinate IDs --
+    reaches its directory by its path makes the directory under
+    `/var/tmp`, which every user may enter (FHS 3.0, 5.15), where the
+    test's own temporary directory may lie in one only the person may
+    enter, says why in a comment, and takes away, as the directory's
+    owner, what the other user left in it.
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the
     oracles and the QEMU tests -- in a directory deeper than an address
@@ -6863,9 +6875,12 @@ again to write it (`atomos_syscall_process::file::openat2`,
     itself -- digits of its checkout, and of the source file that asks, its
     test program and its own name, never a name its author chose -- so that
     no two tests share one (two named alike built into one, 2026-12-22),
-    and locked for as long as the test holds it, so that no two runs share
-    one either; a test of several machines gives each a directory of the
-    workspace (`Workspace::directory`). A failed test's workspace is kept,
+    in a directory of its user's own, `atomos-qemu-<user ID>`, mode 700 and
+    refused where it is not theirs alone, so that no two users testing one
+    checkout share one either (2026-12-25), and locked for as long as the
+    test holds it, so that no two runs share one either; a test of
+    several machines gives each a directory of the workspace
+    (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test. Passed or
     failed, the test keeps its record (`atomos_testkit::evidence`): its
     phases' times and its machines' consoles, bounded and with every secret

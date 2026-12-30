@@ -222,6 +222,7 @@ members = [
     "crates/atomos-checksum",
     "crates/atomos-monotonic",
     "crates/atomos-erasure",
+    "crates/atomos-test-workspaces",
     "crates/atomos-png",
     "crates/atomos-append",
     "crates/atomos-setting-lines",
@@ -895,6 +896,7 @@ atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-handed = { path = "crates/atomos-test-handed", version = "0.1.0" }
 atomos-test-harness = { path = "crates/atomos-test-harness", version = "0.1.0" }
 atomos-test-image = { path = "crates/atomos-test-image", version = "0.1.0" }
+atomos-test-workspaces = { path = "crates/atomos-test-workspaces", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
