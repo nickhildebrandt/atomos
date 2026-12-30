@@ -12,6 +12,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use atomos_config::schema::services::{GrantedCapability, GrantedFamily};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::Legacy as _;
@@ -847,11 +848,15 @@ const TUNNEL: &str = "/etc/systemd/system/tunnel.service";
 /// the stand-in image: its units, its links and its part of the keyring's
 /// table, apart from every other module's.
 fn module_built(source: &str) -> Result<Rootfs, String> {
+    module_built_on(source, common::image())
+}
+
+/// [`module_built`], on `image`: a stand-in a test made ready first.
+fn module_built_on(source: &str, mut image: Rootfs) -> Result<Rootfs, String> {
     let config = common::assembled_case((common::RELEASE_PAGE.0, source));
     let steps = Services
         .steps(&config, &atomos_modulekit::material::Generated::default())
         .map_err(|error| atomos_error::said(&error))?;
-    let mut image = common::image();
     for step in &steps {
         run_step(step, &mut image, &common::sandboxes::Nothing)?;
     }
@@ -1162,6 +1167,11 @@ mod grants {
                     words(families.iter().map(|family| family.word()).collect())
                 ));
             }
+            // Raw I/O stands only beside the device it reaches (`validate`
+            // refuses it alone); the stand-in has the group of kvm's file.
+            if capabilities.contains(&GrantedCapability::SysRawio) {
+                fields.push("    devices: [kvm]\n".to_owned());
+            }
             if root {
                 fields.push("    root: true\n".to_owned());
             }
@@ -1195,4 +1205,258 @@ mod grants {
             prop_assert_eq!(said, granted);
         }
     }
+}
+
+// --- a project's own service: the ceiling its grants make ----------------
+// (M3.242 and M4.116: foreignceiling; the owner's F2, its exposure measured
+// and shown)
+
+/// The check of systemd's -- its `json_field` in `security_assessor_table`,
+/// analyze-security.c at v257 -- whose list of capabilities names the
+/// capability `granted`: what a grant of it opens beyond the bounding set
+/// of a service granted nothing.
+fn check_of_capability(granted: GrantedCapability) -> &'static str {
+    match granted {
+        GrantedCapability::NetAdmin => "CapabilityBoundingSet_CAP_NET_ADMIN",
+        GrantedCapability::NetRaw => "CapabilityBoundingSet_CAP_NET_BIND_SERVICE_BROADCAST_RAW)",
+        GrantedCapability::Chown => "CapabilityBoundingSet_CAP_CHOWN_FSETID_SETFCAP",
+        GrantedCapability::SysTime => "CapabilityBoundingSet_CAP_SYS_TIME",
+        GrantedCapability::DacOverride | GrantedCapability::DacReadSearch => {
+            "CapabilityBoundingSet_CAP_DAC_FOWNER_IPC_OWNER"
+        }
+        GrantedCapability::Kill => "CapabilityBoundingSet_CAP_KILL",
+        GrantedCapability::AuditWrite => "CapabilityBoundingSet_CAP_AUDIT",
+        GrantedCapability::SysAdmin => "CapabilityBoundingSet_CAP_SYS_ADMIN",
+        GrantedCapability::SysRawio => "CapabilityBoundingSet_CAP_SYS_RAWIO",
+        GrantedCapability::Bpf => "CapabilityBoundingSet_CAP_BPF",
+        GrantedCapability::SysNice => "CapabilityBoundingSet_CAP_SYS_NICE_RESOURCE",
+        GrantedCapability::WakeAlarm => "CapabilityBoundingSet_CAP_WAKE_ALARM",
+    }
+}
+
+/// The check of systemd's that an address family `granted` opens: netlink's
+/// and the packet socket's their own, any other the one of every family
+/// beyond the five it names.
+fn check_of_family(granted: GrantedFamily) -> &'static str {
+    match granted {
+        GrantedFamily::Netlink => "RestrictAddressFamilies_AF_NETLINK",
+        GrantedFamily::Packet => "RestrictAddressFamilies_AF_PACKET",
+        GrantedFamily::Pppox | GrantedFamily::Bluetooth | GrantedFamily::Alg => {
+            "RestrictAddressFamilies_OTHER"
+        }
+    }
+}
+
+/// Every grant a project may give its own service, each alone, as the
+/// tunnel's field that gives it, with the checks of systemd's it opens
+/// beyond the tunnel granted nothing -- and every grant at once, with all
+/// of them: each capability its bounding set's check and the ambient
+/// capabilities', each family its own, each device the private `/dev`'s
+/// (the device policy's check stays where it was: the clock's protection
+/// already adds the real-time clock to the policy's list), root the
+/// account's.
+fn every_grant() -> Vec<(String, Vec<&'static str>)> {
+    use atomos_config::schema::devices::Device;
+    let mut grants: Vec<(String, Vec<&'static str>)> = Vec::new();
+    for granted in GrantedCapability::ALL {
+        grants.push(if granted == GrantedCapability::SysRawio {
+            // Raw I/O stands only beside the device it reaches.
+            (
+                format!(
+                    "    capabilities: [{}]\n    devices: [kvm]\n",
+                    granted.word()
+                ),
+                vec![
+                    check_of_capability(granted),
+                    "AmbientCapabilities",
+                    "PrivateDevices",
+                ],
+            )
+        } else {
+            (
+                format!("    capabilities: [{}]\n", granted.word()),
+                vec![check_of_capability(granted), "AmbientCapabilities"],
+            )
+        });
+    }
+    for granted in GrantedFamily::ALL {
+        grants.push((
+            format!("    families: [{}]\n", granted.word()),
+            vec![check_of_family(granted)],
+        ));
+    }
+    for granted in Device::ALL {
+        grants.push((
+            format!("    devices: [{}]\n", granted.word()),
+            vec!["PrivateDevices"],
+        ));
+    }
+    grants.push(("    root: true\n".to_owned(), vec!["UserOrDynamicUser"]));
+    let all = |words: Vec<&str>| format!("[{}]", words.join(", "));
+    let opened: Vec<&'static str> = grants
+        .iter()
+        .flat_map(|(_, opened)| opened.iter().copied())
+        .collect();
+    grants.push((
+        format!(
+            "    capabilities: {}\n    families: {}\n    devices: {}\n    root: true\n",
+            all(GrantedCapability::ALL.map(GrantedCapability::word).to_vec()),
+            all(GrantedFamily::ALL.map(GrantedFamily::word).to_vec()),
+            all(Device::ALL.map(Device::word).to_vec()),
+        ),
+        opened,
+    ));
+    grants
+}
+
+/// The tunnel built with `fields`, by the module alone, on the stand-in
+/// with the groups the distribution's packages make -- every device word's
+/// files' group among them.
+fn granted_tunnel(fields: &str) -> Rootfs {
+    module_built_on(&tunnel(fields), common::with_the_packages_groups())
+        .unwrap_or_else(|why| panic!("{why}\n{fields}"))
+}
+
+/// The checks of systemd's the tunnel's unit `granted` leaves more open
+/// than `ungranted`, by their fields, as the running machine reads both.
+fn opened(granted: &str, ungranted: &str) -> Vec<&'static str> {
+    use atomos_modules::systemd::exposure::{Reading, badnesses};
+    let before: BTreeMap<&str, u64> = badnesses(&[ungranted], Reading::Running)
+        .into_iter()
+        .map(|(field, badness)| (field, badness.unwrap_or(0)))
+        .collect();
+    badnesses(&[granted], Reading::Running)
+        .into_iter()
+        .filter(|(field, badness)| badness.unwrap_or(0) > before[field])
+        .map(|(field, _)| field)
+        .collect()
+}
+
+/// Verifies: M3.242, M4.116, REQ-SEC-152. Technique: partition. Oracle: specification.
+/// A service granted a right is held to the ceiling its grant makes (the
+/// owner's F2; foreignservices' review, finding 1): for every grant a
+/// project may give -- each capability, each family, each device, root,
+/// and all at once -- the check of systemd's assessment table the grant
+/// names is open in the unit the services module writes, beyond the same
+/// service granted nothing, and the ceiling the unit says is never below
+/// the ungranted one; the risk analysis is shown exactly these two
+/// ceilings ([`atomos_modules::services::exposures`]). The specification
+/// is systemd's table (analyze-security.c at v257: which check each
+/// capability and family falls in); the badness of each check is the
+/// derivation's, held to systemd's own check by check by the oracle
+/// `systemd_scores_a_granted_service_at_its_ceiling_and_one_step_below_is_red`.
+#[test]
+fn a_service_s_ceiling_is_derived_from_every_grant_its_project_gives() {
+    use atomos_modules::systemd::exposure::said;
+    let ungranted = text(&granted_tunnel(""), TUNNEL);
+    let floor = said(&ungranted).expect("a ceiling");
+    for (fields, checks) in every_grant() {
+        let unit = text(&granted_tunnel(&fields), TUNNEL);
+        let ceiling = said(&unit).unwrap_or_else(|| panic!("no ceiling:\n{unit}"));
+        let open = opened(&unit, &ungranted);
+        for check in &checks {
+            assert!(
+                open.contains(check),
+                "{fields}{check} is not open: {open:?}\n{unit}"
+            );
+        }
+        assert!(ceiling >= floor, "{fields}{ceiling} below {floor}");
+        let shown = atomos_modules::services::exposures(&common::assembled_case((
+            common::RELEASE_PAGE.0,
+            &tunnel(&fields),
+        )))
+        .expect("scored");
+        assert_eq!(
+            shown,
+            [atomos_modules::services::Exposed {
+                service: "tunnel".to_owned(),
+                ceiling,
+                ungranted: floor,
+            }],
+            "{fields}"
+        );
+    }
+}
+
+/// Verifies: M3.242. Technique: boundary. Oracle: specification.
+/// `CAP_SYS_RAWIO`, the one capability a project may grant that
+/// `PrivateDevices=` takes out of the bounding set again (systemd.exec(5)),
+/// stands only beside a device word (the coordinator's ruling of
+/// 2026-12-30 05:10, which `validate` holds): granted beside one, the unit
+/// gives up the private `/dev` the device word gives up anyway, so that the
+/// capability stays in the bounding set systemd gives the service and its
+/// ambient raise is not refused as the service starts -- and the device
+/// policy stays closed, with the one device named. No system call of port input and output is opened: the filter
+/// stays the baseline's. The derivation's reading of the bounding set is
+/// held to systemd's by the oracle of the grants.
+#[test]
+fn raw_hardware_access_beside_its_device_stays_in_the_bounding_set() {
+    use atomos_modules::systemd::exposure::{Reading, badnesses};
+    let unit = text(
+        &granted_tunnel("    capabilities: [CAP_SYS_RAWIO]\n    devices: [kvm]\n"),
+        TUNNEL,
+    );
+    assert!(!unit.contains("PrivateDevices="), "{unit}");
+    assert!(unit.contains("DevicePolicy=closed\n"), "{unit}");
+    assert!(unit.contains("DeviceAllow=/dev/kvm rw\n"), "{unit}");
+    assert!(
+        unit.contains("SystemCallFilter=@system-service memfd_secret\n"),
+        "{unit}"
+    );
+    assert!(!unit.contains("@raw-io"), "{unit}");
+    let held = badnesses(&[&unit], Reading::Running)
+        .into_iter()
+        .find(|(field, _)| *field == "CapabilityBoundingSet_CAP_SYS_RAWIO")
+        .and_then(|(_, badness)| badness);
+    assert_eq!(held, Some(1), "{unit}");
+}
+
+/// Verifies: M3.242, M4.116, REQ-SEC-152. Technique: boundary. Oracle: reference.
+/// A service granted a right is scored by systemd at exactly the ceiling
+/// its unit says, check by check, and so held at it: `--threshold=` at the
+/// ceiling passes, and one step below it, a tenth, is red -- a unit one
+/// step above its ceiling fails `services:confined/<name>`, which reads the
+/// ceiling the unit says and asks `systemd-analyze security --threshold=`
+/// of it on the running machine. Its reading there is the offline one for
+/// every such unit (neither `PrivateMounts=no` nor an address allowed but
+/// the loopback's), which the test holds too, so that the boundary is the
+/// claim's. Over every grant alone, all at once, and none. The reference:
+/// `systemd-analyze security --offline`, Debian's systemd 257, pinned
+/// (decision 0077).
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+fn systemd_scores_a_granted_service_at_its_ceiling_and_one_step_below_is_red() {
+    use atomos_modules::systemd::exposure::{Reading, exposure_read, said};
+    const UNIT: &str = "tunnel.service";
+    const PROGRAM: [&str; 1] = ["/usr/local/bin/tunnel"];
+    let mut differ = Vec::new();
+    let mut grants = every_grant();
+    grants.push((String::new(), Vec::new()));
+    for (fields, _) in grants {
+        let image = granted_tunnel(&fields);
+        let unit = text(&image, TUNNEL);
+        let ceiling = said(&unit).expect("a ceiling");
+        assert_eq!(
+            exposure_read(&[&unit], Reading::Offline),
+            exposure_read(&[&unit], Reading::Running),
+            "{fields}the two readings differ:\n{unit}"
+        );
+        let scores = common::oracle::scored(&image, &[UNIT.to_owned()]);
+        let (systemd, checks) = &scores[UNIT];
+        let checks_differing = common::oracle::differing(&[&unit], checks);
+        if *systemd != ceiling || !checks_differing.is_empty() {
+            differ.push(format!(
+                "{fields}says {ceiling}, systemd scores {systemd}:{checks_differing}"
+            ));
+        }
+        let (held, _, said_at) = common::oracle::exposure(&image, UNIT, &PROGRAM, ceiling.0);
+        let below = ceiling.0.checked_sub(1).expect("a ceiling above 0.0");
+        let (above, score, _) = common::oracle::exposure(&image, UNIT, &PROGRAM, below);
+        if !held || above {
+            differ.push(format!(
+                "{fields}at {ceiling} held {held}, a tenth below held {above}: {score}\n{said_at}"
+            ));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }

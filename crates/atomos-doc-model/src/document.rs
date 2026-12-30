@@ -533,6 +533,9 @@ pub struct MachineRisk {
     pub factors: List<Factor>,
     /// The findings its configuration raises, or why there is none.
     pub findings: Listing<Finding>,
+    /// The services of its project's own it runs, each with the exposure
+    /// its unit is held to, or why there is none.
+    pub services: Listing<ServiceExposure>,
 }
 
 impl Element for MachineRisk {
@@ -543,6 +546,37 @@ impl Element for MachineRisk {
                 ("level", Severity::schema(definitions)),
                 ("factors", List::<Factor>::schema(definitions)),
                 ("findings", Listing::<Finding>::schema(definitions)),
+                ("services", Listing::<ServiceExposure>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A service of its project's own a machine runs, by the exposure its unit
+/// is held to (the owner's F2: what its grants open, measured and shown):
+/// `systemd-analyze security`'s score of the walls its unit says, which the
+/// unit builder derives and the running machine holds the unit to, and the
+/// score the same service would have were its project to grant it nothing
+/// beyond the baseline. Each in tenths of systemd's scale of 0 to 10, as
+/// systemd prints it with one decimal: 23 is 2.3.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceExposure {
+    /// The service, by its name.
+    pub service: Text,
+    /// The exposure its unit is held to, its grants among its walls.
+    pub ceiling: Count,
+    /// The exposure it would be held to granted nothing.
+    pub ungranted: Count,
+}
+
+impl Element for ServiceExposure {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("service_exposure", |definitions| {
+            record(vec![
+                ("service", Text::schema(definitions)),
+                ("ceiling", Count::schema(definitions)),
+                ("ungranted", Count::schema(definitions)),
             ])
         })
     }

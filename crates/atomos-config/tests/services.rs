@@ -1735,6 +1735,33 @@ fn a_service_is_handed_its_credentials_by_name_from_the_vault() {
     assert!(!refused.found.contains("hunter2"), "{}", refused.found);
 }
 
+/// Verifies: M3.193, M3.242. Technique: partition. Oracle: specification.
+/// A service granted root is handed no credential, refused at the
+/// credential's line: the keyring takes a process of root's that asks it for
+/// systemd setting a unit's credentials up and gives a unit of root's none
+/// (CONTRIBUTING §12b, the finished image's audit `no_root_asks_the_keyring`)
+/// -- the same service as its own account is handed it, and root without a
+/// credential is taken.
+#[test]
+fn a_service_granted_root_is_handed_no_credential() {
+    const HANDED: &str =
+        "    credentials:\n      - name: auth-key\n        secret: vault:tunnel-auth\n";
+    let refused = refused_at_home(&tunnel(&format!("{HANDED}    root: true\n")));
+    assert_eq!(refused.field, "services.credentials.name");
+    assert_eq!(
+        refused.problem,
+        "a credential handed to a service granted root"
+    );
+    assert_eq!(refused.location.line, 11);
+    assert!(
+        refused.remedy.contains("instead of root"),
+        "{}",
+        refused.remedy
+    );
+    accepted_at_home(&tunnel(HANDED));
+    accepted_at_home(&tunnel("    root: true\n"));
+}
+
 /// Requirement M3.193 (state, D-26): a path the program makes at its first
 /// start is a file or a directory in the directory of the service's name
 /// in a tree the image lays, kept at the same path below the state
@@ -1865,13 +1892,25 @@ fn each_grant_beyond_the_baseline_is_a_held_finding_of_its_own() {
     // Each capability, each family.
     for capability in GrantedCapability::ALL {
         let word = capability.word();
-        assert_eq!(
-            subjects_raised(
-                &tunnel(&format!("    capabilities: [{word}]\n")),
-                "service-granted"
-            ),
-            [format!("tunnel {word}")]
+        // Raw I/O stands only beside the device it reaches, its finding
+        // of its own beside the device's.
+        let (device, devices) = if capability == GrantedCapability::SysRawio {
+            (
+                "    devices: [serial]\n",
+                vec!["tunnel device serial".to_owned()],
+            )
+        } else {
+            ("", Vec::new())
+        };
+        let mut expected = vec![format!("tunnel {word}")];
+        expected.extend(devices);
+        let mut raised = subjects_raised(
+            &tunnel(&format!("    capabilities: [{word}]\n{device}")),
+            "service-granted",
         );
+        raised.sort();
+        expected.sort();
+        assert_eq!(raised, expected, "{word}");
     }
     for family in GrantedFamily::ALL {
         let word = family.word();
@@ -2041,8 +2080,15 @@ fn a_grant_close_to_root_s_power_or_the_kernel_s_weighs_high() {
         } else {
             judged
         };
+        // Raw I/O stands only beside the device it reaches; the
+        // capability's finding comes first.
+        let device = if word == "CAP_SYS_RAWIO" {
+            "    devices: [serial]\n"
+        } else {
+            ""
+        };
         assert_eq!(
-            weighed(&tunnel(&format!("    capabilities: [{word}]\n"))),
+            weighed(&tunnel(&format!("    capabilities: [{word}]\n{device}"))),
             expected,
             "{word}"
         );
@@ -2061,6 +2107,35 @@ fn a_grant_close_to_root_s_power_or_the_kernel_s_weighs_high() {
             "{word}"
         );
     }
+}
+
+/// Verifies: M3.242. Technique: partition. Oracle: specification.
+/// `CAP_SYS_RAWIO` stands only beside a device word, which names the
+/// hardware it reaches (the coordinator's ruling of 2026-12-30 05:10):
+/// alone it is refused at its line, with the reason -- a service granted no
+/// device has a /dev of its own, which takes the capability out of its
+/// bounding set again (systemd.exec(5)) -- and beside any device word it is
+/// taken; every other capability is taken alone.
+#[test]
+fn raw_hardware_access_stands_only_beside_its_device() {
+    let refused = refused_at_home(&tunnel(
+        "    capabilities: [CAP_NET_ADMIN, CAP_SYS_RAWIO]\n",
+    ));
+    assert_eq!(refused.field, "services.capabilities");
+    assert_eq!(refused.problem, "CAP_SYS_RAWIO granted with no device");
+    assert_eq!(refused.location.line, 8);
+    assert!(
+        refused.remedy.contains("name the device"),
+        "{}",
+        refused.remedy
+    );
+    for device in atomos_config::schema::devices::Device::ALL {
+        accepted_at_home(&tunnel(&format!(
+            "    capabilities: [CAP_SYS_RAWIO]\n    devices: [{}]\n",
+            device.word()
+        )));
+    }
+    accepted_at_home(&tunnel("    capabilities: [CAP_NET_ADMIN]\n"));
 }
 
 /// Requirement M3.242: the grants are closed lists by the kernel's names,
@@ -2148,16 +2223,18 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
     );
 }
 
-/// Requirement M3.193, M3.242: the claims a project's service's grants,
-/// credentials and state derive, each held where it should be and broken
-/// as it says. Technique: partition over each field written and not;
-/// oracle: the unit the module writes (systemd.exec(5)) and the keyring's
-/// table (decision 0033).
+/// Requirement M3.193, M3.242: the claims a project's service's grants and
+/// state derive, each held where it should be and broken as it says --
+/// root among the grants, which is handed no credential
+/// (`a_service_granted_root_is_handed_no_credential`; the credentials'
+/// claims are `its_credentials_are_claimed_where_its_program_reads_them`'s).
+/// Technique: partition over each field written and not; oracle: the unit
+/// the module writes (systemd.exec(5)) and the keyring's table (decision
+/// 0033).
 #[test]
-fn its_grants_credentials_and_state_are_claimed_on_the_running_machine() {
+fn its_grants_and_state_are_claimed_on_the_running_machine() {
     let claims = claims_at_home(&tunnel(
-        "    speaks: [https]\n    reachable_from: [home]\n    credentials:\n      - name: \
-         auth-key\n        secret: vault:tunnel-auth\n    state:\n      - file: \
+        "    speaks: [https]\n    reachable_from: [home]\n    state:\n      - file: \
          /etc/tunnel/node.key\n      - directory: /etc/tunnel/peers\n    capabilities: \
          [CAP_NET_ADMIN]\n    families: [AF_NETLINK]\n    root: true\n",
     ));

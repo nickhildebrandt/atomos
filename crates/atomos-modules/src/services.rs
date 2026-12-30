@@ -89,6 +89,7 @@ use atomos_program_manifest::{
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
+use crate::systemd::exposure::Exposure;
 use crate::systemd::{self, DIRECTORY, PACKAGED, Service, Stage};
 use crate::systemfile;
 
@@ -183,53 +184,20 @@ impl Legacy for Services {
         if let Some(granted) = step.inputs.get(GRANTED) {
             return give_the_devices_groups(build, &words(granted)?);
         }
-        let input = |name: &str| {
-            step.inputs
-                .get(name)
-                .map(String::as_str)
-                .ok_or_else(|| Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "a step with no {name} in it, which the planner does not produce"
-                    ),
-                })
-        };
-        let name = input("name")?;
-        let command: Vec<String> = input("command")?
-            .split(SEPARATOR)
-            .map(str::to_owned)
-            .collect();
-        let reads: Vec<String> = input("reads")?
-            .split(SEPARATOR)
-            .filter(|read| !read.is_empty())
-            .map(str::to_owned)
-            .collect();
-        let privileged = input("privileged")? == "yes";
-        let devices = words(input("devices")?)?;
-        let requires: Vec<String> = input("requires")?
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        let credentials: Vec<String> = input(CREDENTIALS)?
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        let kept = kept(input(KEPT)?)?;
-        let capabilities = capabilities(input(CAPABILITIES)?)?;
-        let families = families(input(FAMILIES)?)?;
-        let root = input(ROOT)? == "yes";
+        let described = described(step)?;
+        let name = described.name.as_str();
         nothing_of_a_package_s_is_its_own(build.image, name)?;
-        nothing_it_keeps_is_the_image_s(build.image, name, &kept)?;
-        its_devices_groups_are_the_image_s(build.image, name, &devices)?;
+        nothing_it_keeps_is_the_image_s(build.image, name, &described.granted.kept)?;
+        its_devices_groups_are_the_image_s(build.image, name, &described.granted.devices)?;
         // Its own account, which owns what it keeps (§12b) -- but where its
         // project granted it root, which owns it then.
-        if !root {
+        if !described.granted.root {
             account::install(build.image, &Account::declared_service(name))?;
         }
         // The links to what it keeps of what its program makes outside its
         // state directory: each where the program insists on it, laid by
         // the image, the place it leads to the state directory's.
-        for kept in &kept {
+        for kept in &described.granted.kept {
             build
                 .image
                 .link(&kept.path(), &kept.kept_in(name))
@@ -237,26 +205,139 @@ impl Legacy for Services {
                     Error::tree(ID, format!("the link to what {name} keeps"), error)
                 })?;
         }
-        systemd::install(
-            build.image,
-            ID,
-            &unit(
-                name,
-                command,
-                privileged,
-                reads,
-                Granted {
-                    devices,
-                    requires,
-                    credentials,
-                    kept,
-                    capabilities,
-                    families,
-                    root,
-                },
-            ),
+        systemd::install(build.image, ID, &described.unit())
+    }
+}
+
+/// A service as the step that writes its unit describes it: what [`unit`]
+/// is made from.
+#[derive(Clone)]
+struct Described {
+    /// Its name.
+    name: String,
+    /// Its program and the program's words.
+    command: Vec<String>,
+    /// Whether it binds a port below 1024.
+    privileged: bool,
+    /// What it reads beyond the system's files.
+    reads: Vec<String>,
+    /// What it is granted beyond the baseline.
+    granted: Granted,
+}
+
+impl Described {
+    /// The unit it runs under.
+    fn unit(self) -> Service {
+        unit(
+            &self.name,
+            self.command,
+            self.privileged,
+            self.reads,
+            self.granted,
         )
     }
+}
+
+/// The service the step that writes its unit describes, read from the
+/// step's inputs: the one reading of them, which the build runs and
+/// [`exposures`] scores.
+fn described(step: &Step) -> Result<Described, Error> {
+    let input = |name: &str| {
+        step.inputs
+            .get(name)
+            .map(String::as_str)
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!("a step with no {name} in it, which the planner does not produce"),
+            })
+    };
+    let name = input("name")?.to_owned();
+    let command: Vec<String> = input("command")?
+        .split(SEPARATOR)
+        .map(str::to_owned)
+        .collect();
+    let reads: Vec<String> = input("reads")?
+        .split(SEPARATOR)
+        .filter(|read| !read.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let privileged = input("privileged")? == "yes";
+    let devices = words(input("devices")?)?;
+    let requires: Vec<String> = input("requires")?
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let credentials: Vec<String> = input(CREDENTIALS)?
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let kept = kept(input(KEPT)?)?;
+    let capabilities = capabilities(input(CAPABILITIES)?)?;
+    let families = families(input(FAMILIES)?)?;
+    let root = input(ROOT)? == "yes";
+    Ok(Described {
+        name,
+        command,
+        privileged,
+        reads,
+        granted: Granted {
+            devices,
+            requires,
+            credentials,
+            kept,
+            capabilities,
+            families,
+            root,
+        },
+    })
+}
+
+/// What a service the configuration declares is held to, for the risk
+/// analysis to show beside its grants (the owner's F2: the exposure
+/// measured and shown): the ceiling its unit says, which the running
+/// machine holds it to (`services:confined/<name>`), and the one the same
+/// service would say were its project to grant it nothing beyond the
+/// baseline -- no capability, family, device or root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exposed {
+    /// The service, by its name.
+    pub service: String,
+    /// The ceiling its unit says, its grants among its walls.
+    pub ceiling: Exposure,
+    /// The ceiling it would say granted nothing.
+    pub ungranted: Exposure,
+}
+
+/// Each service `config` declares, in its order, with the ceiling the unit
+/// builder derives for its unit ([`systemd::ceiling`]) -- the unit the
+/// build writes, read from the step that writes it, and so by the one
+/// derivation of M4.116 -- and the one it would derive granted nothing.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where a service's unit says what a unit file
+/// cannot carry, which the build refuses too.
+pub fn exposures(config: &Config) -> Result<Vec<Exposed>, Error> {
+    config
+        .services
+        .iter()
+        .map(|service| {
+            let granted = described(&step(service))?;
+            let mut ungranted = granted.clone();
+            ungranted.granted = Granted {
+                devices: Vec::new(),
+                capabilities: Vec::new(),
+                families: Vec::new(),
+                root: false,
+                ..ungranted.granted
+            };
+            Ok(Exposed {
+                service: service.name.value.clone(),
+                ceiling: systemd::ceiling(&granted.unit())?,
+                ungranted: systemd::ceiling(&ungranted.unit())?,
+            })
+        })
+        .collect()
 }
 
 /// What a step that writes a service's unit is told of the credentials it
@@ -610,7 +691,7 @@ fn words(said: &str) -> Result<Vec<Word>, Error> {
 /// of the project's says: its devices, the services it requires, its
 /// credentials, what its program makes outside its state directory, and
 /// the capabilities, families and root its project grants it.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 struct Granted {
     /// The words of the device vocabulary it is granted.
     devices: Vec<Word>,
@@ -743,6 +824,9 @@ fn unit(
         // the manifest names it, the named one where one is (decision
         // 0323). None granted, a /dev of its own, with the pseudo devices
         // alone.
+        // `CAP_SYS_RAWIO`, which `PrivateDevices=` takes out of the bounding
+        // set again, stands only beside a device word (`validate` refuses it
+        // alone), so it is never beside a /dev of its own.
         private_devices: devices.is_empty(),
         devices: devices
             .into_iter()
