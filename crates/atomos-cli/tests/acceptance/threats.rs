@@ -43,7 +43,7 @@ use atomos_feeds::floor;
 use atomos_modulekit::download::{MONTH, Pin};
 
 use super::atomos_test::{
-    atomos_test_narrowed, broken_and_mended, held_when_first_told, leaving_nothing_out,
+    atomos_test_narrowed, broken_and_mended, held_when_first_told, in_the_tier,
 };
 use super::building::{
     PinnedDownload, built_answering, its_lock_list, output, pinned_in_its_project,
@@ -417,13 +417,12 @@ pub(crate) struct Narrowed {
 }
 
 impl Narrowed {
-    /// What the test says in the release tier: what it leaves out
-    /// elsewhere's, the merge's said, as `atomos_test_narrowed` hands it on.
-    fn released(&self) -> Vec<&str> {
+    /// What the test says in the tier `release` says, as
+    /// `atomos_test_narrowed` hands it on ([`in_the_tier`]).
+    fn told(&self, release: bool) -> Vec<&str> {
         let merge: Vec<&str> = self.merge.iter().map(String::as_str).collect();
-        let mut told = leaving_nothing_out(&merge);
-        told.extend(self.elsewhere.iter().map(String::as_str));
-        told
+        let elsewhere: Vec<&str> = self.elsewhere.iter().map(String::as_str).collect();
+        in_the_tier((&merge, &elsewhere), release)
     }
 }
 
@@ -547,7 +546,8 @@ fn claims_of(gateway: &Path) -> Vec<String> {
 /// and the eight [`step_taken`] -- says in the release tier: each of its claims
 /// asked by exactly one of them, a test of steps taken whole, and the gateway
 /// disturbed by exactly one, which leaves no disturbance out. Nothing is asked
-/// twice, and nothing is left unasked.
+/// twice, and nothing is left unasked. And in both tiers: a test of steps
+/// says the same selection, and every other test leaves its step out.
 pub(crate) fn each_asked_once_in_the_release_tier(at: &Path) {
     use atomos_test_world::selection::names;
     let gateway = guarding_gateway_s_project(at);
@@ -565,7 +565,7 @@ pub(crate) fn each_asked_once_in_the_release_tier(at: &Path) {
     }
     let released: Vec<(&str, Vec<&str>)> = tests
         .iter()
-        .map(|(test, narrowed)| (test.as_str(), narrowed.released()))
+        .map(|(test, narrowed)| (test.as_str(), narrowed.told(true)))
         .collect();
     let named = |told: &[&str]| -> Vec<String> {
         told.chunks(2)
@@ -623,6 +623,28 @@ pub(crate) fn each_asked_once_in_the_release_tier(at: &Path) {
         [("refused_and_let_through", Vec::new())],
         "the gateway disturbed in the release tier by exactly one test, which leaves no disturbance out"
     );
+    // A test of steps keeps its selection in both tiers (the coordinator's
+    // ruling D-R19-1 (a), 2026-12-30), and the test of the feeds leaves the
+    // steps out in both: each step world is asked by its own test alone.
+    for (test, narrowed) in &tests {
+        let (merge, release) = (named(&narrowed.told(false)), named(&narrowed.told(true)));
+        if test.starts_with("step_taken") {
+            assert_eq!(
+                merge, release,
+                "{test} says another selection in the release tier"
+            );
+        }
+        for step in &steps {
+            if !test.ends_with(step.as_str()) {
+                for tier in [&merge, &release] {
+                    assert!(
+                        tier.contains(step),
+                        "{test} asks the step {step} in a tier, where its own test alone asks it"
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// The guarding gateway of [`guarding_gateway`] on its pool
