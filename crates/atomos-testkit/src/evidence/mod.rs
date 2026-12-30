@@ -1498,6 +1498,47 @@ pub(crate) fn begin(test: &str, workspace: &Path) -> Result<(), Unkept> {
     )
 }
 
+/// The directory the record of this test program's test `test` is kept in
+/// ([`begin`], [`placed`]): what a test reads its own record back from once
+/// it gave its workspace back and the record was kept -- as the CI's claims
+/// job reads every test's.
+///
+/// # Errors
+///
+/// Where it cannot be placed: this program not found, or a test's name
+/// that is no directory's.
+pub fn kept_at(test: &str) -> Result<PathBuf, Unkept> {
+    let program = std::env::current_exe().map_err(at(Path::new("/proc/self/exe")))?;
+    placed(std::env::var_os(RECORDS), &program, test).map(|(record, _)| record)
+}
+
+/// What a transcript a record keeps may unpack to, by the workspace's one
+/// bounded decoder (decision 0114): a transcript is cut, as a console, to
+/// its head and its tail, 16 MiB in all, before it is packed; twice that
+/// leaves room for the cut's line, as the CI's claims job reads it.
+const KEPT_TRANSCRIPT: atomos_archive_decoder::Bounds = atomos_archive_decoder::Bounds {
+    expanded_bytes: 32 << 20,
+    memory_bytes: atomos_archive_decoder::PRESET_MEMORY,
+};
+
+/// What the transcript a record keeps at `file` says
+/// (`<record>/`[`KEPT_TRANSCRIPTS`]`/<number>-<where>.gz`), unpacked: what
+/// a test reads its own record's transcripts back by, as the CI's claims
+/// job reads them.
+///
+/// # Errors
+///
+/// Where it could not be read, is no gzip, unpacks past its bound, or is
+/// no text.
+pub fn kept_transcript(file: &Path) -> Result<String, Unkept> {
+    let packed = std::fs::File::open(file).map_err(at(file))?;
+    let mut said = String::new();
+    atomos_archive_decoder::Decoder::new(Gzip::default(), packed, KEPT_TRANSCRIPT)
+        .read_to_string(&mut said)
+        .map_err(at(file))?;
+    Ok(said)
+}
+
 /// [`begin`] for the test program `program`, into the directory of a run's
 /// records `records` where the driver names one, at `now`.
 fn begin_for(

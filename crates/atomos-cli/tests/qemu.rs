@@ -375,6 +375,11 @@ mod networks_read;
 // ran until.
 #[path = "qemu/journal_written.rs"]
 mod journal_written;
+// A round its daemon held open as the test cut the machine's power: the
+// test's own end by the word its record keeps, and red without it
+// (`atomos_test_answer::lost`, decision 0277 as amended 2026-12-29).
+#[path = "qemu/ended.rs"]
+mod ended;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement
