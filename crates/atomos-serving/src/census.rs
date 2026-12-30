@@ -30,13 +30,38 @@
 //! kind of source says ([`Source::COUNTERS`]): a machine's users are few,
 //! a server's peers many.
 //!
-//! The caps hold exactly where one thread admits. An admission adds to the
-//! total and to a source's two counters one after the other, not in one
-//! step: where several threads admit one source at once, each may read a
-//! count its neighbours have not yet raised, so that `k` threads admitting
-//! together let a source, or the service, past its cap by at most `k - 1`
-//! -- atomos-reactor's threads, one a processor, at most one connection
-//! each beyond it. What is held is still counted exactly, and given back.
+//! The caps hold however many threads admit at once. The total is one
+//! counter, and each addition to it answers what the changes before it in
+//! that counter's order left: of the admissions held together, the last to
+//! add found all the others. A source's two counters are two: admissions of
+//! one source on several threads interleave their additions, so an
+//! admission is not judged by what its own two additions answered -- two
+//! can each be the first on one row and both be let in. It adds to row 0,
+//! then to row 1, then looks at row 0 again, and is judged by the lesser of
+//! that second look, less its own addition, and what its addition on row 1
+//! answered. Of the admissions let in together, the one whose addition on
+//! row 1 comes last finds all the others in both -- in row 1 by their
+//! additions before its own, in row 0 by the ordering that addition takes
+//! from theirs -- so no source is let past its cap whatever the threads do;
+//! [`Census::admit`] holds the proof. What is held is counted exactly, and
+//! given back.
+//!
+//! An admission counts in the total and its source's counters from its
+//! additions until it is let in, and then holds a place, or is refused and
+//! gives its count back before its `admit` returns. Admissions under way at
+//! once can so refuse one another below a cap: of several of one source
+//! with room for them all, the first to add on row 1 is let in, and a later
+//! one may be refused, counting the others still under way. The total
+//! likewise counts an admission that its source then refuses. Such a
+//! refusal lasts no longer than the admissions under way beside it, each
+//! its own `admit`, however long its thread takes over it, a pause the
+//! scheduler puts it in included. A source is refused only where what its
+//! addition on row 1 answered is at its cap: the second look, judged by the
+//! lesser, lets in where row 1 alone would refuse and refuses none that row
+//! 1 lets in. And an addition answers its counter as the last change left
+//! it: the places held there, and the admissions under way whose addition
+//! came first and that have not yet given back. Beyond them a source is
+//! refused below its cap only where both its counters are shared, as above.
 
 use std::hash::{BuildHasher, DefaultHasher, RandomState};
 use std::marker::PhantomData;
@@ -206,18 +231,39 @@ impl<S: Source, H: BuildHasher> Census<S, H> {
     /// -- or, the total reached, where the reserve is not and `reserved`
     /// says the service's rule admits its caller.
     ///
+    /// Why no source is let past its cap, whatever the threads do: take the
+    /// admissions let in for one source and held together -- none giving
+    /// its place back before the others are judged -- and among them the
+    /// one whose addition on row 1 comes last in that counter's order of
+    /// changes. That addition answers all the others' additions on row 1.
+    /// Each of them added on row 0 before it added on row 1, and every
+    /// change of a counter is a read-modify-write, which continues the
+    /// release sequence of each addition before it: the last addition's
+    /// acquire half takes the others' release halves, so their additions
+    /// on row 0 happen before its second look at row 0, which by coherence
+    /// reads none older. Both its answers count every other admission held,
+    /// so were the others as many as the cap, it would have been refused:
+    /// at most the cap are let in together. A give-back takes away only
+    /// what its own addition put, so no counter reads less than the places
+    /// still counted in it. The total needs no second look: it is one
+    /// counter, whose order alone makes the last of the admissions held
+    /// together find the others. An admission that meets no other is judged
+    /// by what is held, and is let in where that is below the cap; the
+    /// first of several to add on row 1 is let in where the source held
+    /// fewer than the cap before them.
+    ///
     /// # Errors
     ///
     /// [`Full`]: the cap that is reached, the total first. What the
-    /// admission counted is given back. Exact on one thread; threads that
-    /// admit at once may each pass a cap by one (the module's doc).
+    /// admission counted is given back. Admissions under way on other
+    /// threads at once may refuse it early, for no longer than their own
+    /// (the module's doc); none lets it past a cap.
     pub fn admit(&self, source: &S, reserved: impl FnOnce() -> bool) -> Result<Place, Full> {
         let counters = &self.counters;
-        // Every count is its own: each counter's additions are ordered
-        // among themselves, and nothing else is read beside them.
         let total = self.caps.total.map(|cap| {
-            // Ordering: Relaxed -- a count; its read-modify-writes are
-            // ordered among themselves, and nothing else is read beside it.
+            // Ordering: Relaxed -- the cap rests on this counter's own order of changes alone,
+            // which every read-modify-write keeps whatever its ordering, and nothing else is
+            // read beside it.
             let held = counters.total.fetch_add(1, Ordering::Relaxed);
             (cap, held)
         });
@@ -233,19 +279,62 @@ impl<S: Source, H: BuildHasher> Census<S, H> {
             // Dropped, the place gives the total back.
             return Err(Full::Total(cap));
         }
-        let at = self.counters_of(source);
-        // Ordering: Relaxed -- counts; each counter's read-modify-writes are
-        // ordered among themselves, and nothing else is read beside them.
-        let counted = [0, 1].map(|row| counters.rows[row][at[row]].fetch_add(1, Ordering::Relaxed));
-        place.counters_held = Some(at);
+        let mut counting = Counting {
+            counters,
+            at: self.counters_of(source),
+            counted: [0; 2],
+        };
+        counting.add(0);
+        counting.add(1);
+        place.counters_held = Some(counting.at);
         let cap = self.caps.source_cap();
-        if counted[0].min(counted[1]) >= cap.get() {
+        if counting.least() >= cap.get() {
             return Err(Full::Source {
                 source_name: S::NAME,
                 cap,
             });
         }
         Ok(place)
+    }
+}
+
+/// An admission's steps on its source's two counters, in the order
+/// [`Census::admit`] takes them: [`Self::add`] on row 0, then on row 1,
+/// then [`Self::least`]. Its tests take several admissions' steps
+/// interleaved.
+#[derive(Debug)]
+struct Counting<'census> {
+    counters: &'census Counters,
+    /// The counter of each row the source is counted in.
+    at: [usize; 2],
+    /// What each row's addition answered. Row 1's is judged by; row 0's is
+    /// not, the second look standing for it (the module's doc).
+    counted: [u32; 2],
+}
+
+impl Counting<'_> {
+    /// Adds the admission to its counter of `row`, 0 or 1.
+    fn add(&mut self, row: usize) {
+        // Ordering: AcqRel -- on row 1 the chain the cap rests on: the release half publishes
+        // this admission's addition on row 0 to every admission whose addition on row 1 comes
+        // later, and the acquire half takes the additions on row 0 of every admission whose
+        // addition on row 1 came before. On row 0 it is paired with the others' second look
+        // (Acquire); what the cap needs of it there is that it comes before this admission's
+        // addition on row 1, whose release half publishes it.
+        self.counted[row] = self.counters.rows[row][self.at[row]].fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The count the admission is judged by, once it has added to both
+    /// rows: the lesser of a second look at row 0, less its own addition,
+    /// and what its addition on row 1 answered.
+    fn least(&self) -> u32 {
+        // Ordering: Acquire -- paired with the additions on row 0 (AcqRel); it follows this
+        // admission's acquiring addition on row 1, so it reads every addition on row 0 that
+        // addition took. Less its own addition, which it reads too.
+        let first = self.counters.rows[0][self.at[0]]
+            .load(Ordering::Acquire)
+            .saturating_sub(1);
+        first.min(self.counted[1])
     }
 }
 
@@ -264,14 +353,17 @@ pub struct Place {
 impl Drop for Place {
     fn drop(&mut self) {
         if self.total {
-            // Ordering: Relaxed -- a count given back; its read-modify-writes
-            // are ordered among themselves, and nothing else is read beside it.
+            // Ordering: Relaxed -- as the total's addition: its cap rests on the counter's own
+            // order of changes alone, and a give-back takes away only what its addition put.
             self.counters.total.fetch_sub(1, Ordering::Relaxed);
         }
         if let Some(at) = self.counters_held {
             for (row, index) in at.into_iter().enumerate() {
-                // Ordering: Relaxed -- a count given back, as the total.
-                self.counters.rows[row][index].fetch_sub(1, Ordering::Relaxed);
+                // Ordering: Release -- paired with the admissions' acquiring additions and second
+                // looks: the connection's end comes before the place it frees is counted free. A
+                // give-back is a read-modify-write, so it continues the release sequence of every
+                // addition before it on its counter and breaks no admission's chain.
+                self.counters.rows[row][index].fetch_sub(1, Ordering::Release);
             }
         }
     }
@@ -284,12 +376,13 @@ mod tests {
     use std::hash::{BuildHasher as _, BuildHasherDefault};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     use std::num::NonZeroU32;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Barrier};
 
     use atomos_peer::User;
     use proptest::prelude::*;
 
-    use super::{Census, Full, Keyed, Prefix, Source};
+    use super::{Census, Counting, Full, Keyed, Place, Prefix, Source};
     use crate::Caps;
 
     /// The same hash for every census: a test's counters are where it can
@@ -322,8 +415,8 @@ mod tests {
 
     /// The census's count of everything held.
     fn total<S: Source, H>(census: &Census<S, H>) -> u32 {
-        // Ordering: Relaxed -- read on the test's one thread, after every
-        // admission it made.
+        // Ordering: Relaxed -- read on the thread that counted and gave back, after it did, or
+        // after the threads that did are joined; the counter publishes no other data.
         census.counters.total.load(Ordering::Relaxed)
     }
 
@@ -331,12 +424,243 @@ mod tests {
     fn count<S: Source, H: std::hash::BuildHasher>(census: &Census<S, H>, source: &S) -> u32 {
         let at = census.counters_of(source);
         [0, 1]
-            // Ordering: Relaxed -- read on the test's one thread, after every
-            // admission it made.
-            .map(|row| census.counters.rows[row][at[row]].load(Ordering::Relaxed))
+            .map(|row| {
+                // Ordering: Relaxed -- read on the thread that counted and gave back, after it
+                // did, or after the threads that did are joined; the counters publish no other
+                // data.
+                census.counters.rows[row][at[row]].load(Ordering::Relaxed)
+            })
             .into_iter()
             .min()
             .unwrap_or(0)
+    }
+
+    /// How an admission is judged, in the test of every interleaving.
+    #[derive(Debug, Clone, Copy)]
+    enum Judging {
+        /// The census's: [`Counting::least`], by a second look at row 0
+        /// and what the addition on row 1 answered.
+        SecondLook,
+        /// The form before it: by what its own two additions answered
+        /// alone.
+        OwnAdditions,
+    }
+
+    /// What every interleaving of one configuration came to.
+    #[derive(Debug, Default)]
+    struct Outcome {
+        /// Whether any held more than the cap at once.
+        past_cap: bool,
+        /// Whether any ended with none of the admissions let in.
+        none_let_in: bool,
+        /// Whether any admission was refused though what was held and
+        /// what was under way as it added on row 1 left it room.
+        refused_with_room: bool,
+        /// The interleavings run.
+        interleavings: usize,
+    }
+
+    /// Calls `each` with every order of the steps of threads that have
+    /// `left` steps each: an order lists whose step comes next.
+    fn orders(left: &mut [u8], order: &mut Vec<usize>, each: &mut dyn FnMut(&[usize])) {
+        if left.iter().all(|&steps| steps == 0) {
+            each(order);
+            return;
+        }
+        for thread in 0..left.len() {
+            if left[thread] > 0 {
+                left[thread] -= 1;
+                order.push(thread);
+                orders(left, order, each);
+                order.pop();
+                left[thread] += 1;
+            }
+        }
+    }
+
+    /// One interleaving, `order`, of `admissions` admissions of one source
+    /// in `census`, judged by `judging` against `most`, and of the drop of
+    /// a place held from the start where `held`: `outcome` told what it
+    /// came to. An admission's steps are [`Census::admit`]'s: 0 adds on
+    /// row 0, 1 on row 1, 2 judges -- one let in holds its place -- and 3
+    /// gives back what one refused counted; the drop is one step, after the
+    /// admissions'.
+    fn interleave(
+        census: &Census<Uid, Fixed>,
+        order: &[usize],
+        admissions: usize,
+        judging: Judging,
+        most: u32,
+        held: bool,
+        outcome: &mut Outcome,
+    ) {
+        let source = Uid(1);
+        let mut first = held.then(|| census.admit(&source, || false).expect("the place held"));
+        let mut countings: Vec<_> = (0..admissions)
+            .map(|_| Counting {
+                counters: &census.counters,
+                at: census.counters_of(&source),
+                counted: [0; 2],
+            })
+            .collect();
+        let mut next = vec![0_u8; admissions];
+        let mut places: Vec<Option<Place>> = (0..admissions).map(|_| None).collect();
+        let mut let_in = vec![false; admissions];
+        // What was held and under way as each added on row 1.
+        let mut room_taken = vec![0_u32; admissions];
+        let mut holding = u32::from(held);
+        for &thread in order {
+            let Some(counting) = countings.get_mut(thread) else {
+                drop(first.take());
+                holding -= 1;
+                continue;
+            };
+            match next[thread] {
+                0 => counting.add(0),
+                1 => {
+                    // Under way: added on row 1, neither let in nor given back.
+                    let under_way = (0..admissions)
+                        .filter(|&other| matches!(next[other], 2 | 3) && !let_in[other])
+                        .count();
+                    room_taken[thread] = holding + u32::try_from(under_way).expect("a few");
+                    counting.add(1);
+                }
+                2 => {
+                    let count = match judging {
+                        Judging::SecondLook => counting.least(),
+                        Judging::OwnAdditions => counting.counted[0].min(counting.counted[1]),
+                    };
+                    places[thread] = Some(Place {
+                        counters: Arc::clone(&census.counters),
+                        total: false,
+                        counters_held: Some(counting.at),
+                    });
+                    if count < most {
+                        let_in[thread] = true;
+                        holding += 1;
+                        outcome.past_cap |= holding > most;
+                    } else {
+                        outcome.refused_with_room |= room_taken[thread] < most;
+                    }
+                }
+                _ if !let_in[thread] => drop(places[thread].take()),
+                _ => {}
+            }
+            next[thread] += 1;
+        }
+        outcome.none_let_in |= !let_in.contains(&true);
+        outcome.interleavings += 1;
+        drop(places);
+        drop(first);
+        assert_eq!(
+            count(census, &source),
+            0,
+            "{order:?}: a count not given back"
+        );
+    }
+
+    /// Every interleaving of `admissions` admissions' steps of one source
+    /// capped at `most`, which holds one place from the start, whose drop
+    /// is among them, where `held`.
+    fn interleavings(judging: Judging, admissions: usize, most: u32, held: bool) -> Outcome {
+        let census = census(Caps::per_source(cap(most)));
+        let mut left = vec![4_u8; admissions];
+        if held {
+            left.push(1);
+        }
+        let mut outcome = Outcome::default();
+        orders(&mut left, &mut Vec::new(), &mut |order| {
+            interleave(
+                &census,
+                order,
+                admissions,
+                judging,
+                most,
+                held,
+                &mut outcome,
+            );
+        });
+        outcome
+    }
+
+    /// Verifies: REQ-SERVING-3. Technique: exhaustive. Oracle: invariant.
+    ///
+    /// Two and three admissions of one source, capped at one and at two,
+    /// with none held or with one held whose drop runs among them, their
+    /// steps on the census's own counters: in every interleaving none is
+    /// let past the cap, where the source held fewer than the cap one at
+    /// least is let in, and none is refused but where what was held and
+    /// the admissions under way beside it as it added on row 1 filled its
+    /// cap -- a refusal below the cap lasts no longer than they are under
+    /// way. The form before, judged by what its own two additions answered
+    /// alone, is caught past its cap in every configuration whose
+    /// admissions and held place are more than the cap -- two let in past
+    /// a cap of one among them -- and in no other.
+    ///
+    /// Breaker: with the second look taken out of [`Counting::least`] --
+    /// judged by what the addition on row 0 answered in its place -- the
+    /// census is the form before, and the first assertion fails.
+    #[test]
+    fn no_interleaving_of_admissions_and_a_drop_lets_a_source_past_its_cap() {
+        for admissions in [2, 3] {
+            for most in [1, 2] {
+                for held in [false, true] {
+                    let case = format!("{admissions} admissions, cap {most}, held {held}");
+                    let mended = interleavings(Judging::SecondLook, admissions, most, held);
+                    assert!(!mended.past_cap, "{case}: let past its cap");
+                    assert!(mended.interleavings > 1, "{case}: no interleaving run");
+                    if u32::from(held) < most {
+                        assert!(!mended.none_let_in, "{case}: none let in");
+                    }
+                    assert!(!mended.refused_with_room, "{case}: refused with room");
+                    let before = interleavings(Judging::OwnAdditions, admissions, most, held);
+                    let can_pass =
+                        u32::try_from(admissions).expect("a few") + u32::from(held) > most;
+                    assert_eq!(before.past_cap, can_pass, "{case}: the form before");
+                }
+            }
+        }
+    }
+
+    /// Verifies: REQ-SERVING-3. Technique: scenario. Oracle: invariant.
+    ///
+    /// Sixteen threads started together admit one address over and over,
+    /// each holding what it is let in a moment and dropping it: the most
+    /// held at once, counted between each let-in and its drop, never
+    /// passes the cap, and the census counts none once all have ended.
+    #[test]
+    fn many_threads_admitting_one_address_at_once_never_hold_past_its_cap() {
+        const THREADS: usize = 16;
+        const ROUNDS: usize = 20_000;
+        const MOST: u32 = 2;
+        let census = Census::<Prefix>::new(Caps::per_source(cap(MOST)));
+        let peer = Prefix::from(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)));
+        let held = AtomicU32::new(0);
+        let most_held = AtomicU32::new(0);
+        let start = Barrier::new(THREADS);
+        std::thread::scope(|scope| {
+            for _ in 0..THREADS {
+                scope.spawn(|| {
+                    start.wait();
+                    for _ in 0..ROUNDS {
+                        if let Ok(place) = census.admit(&peer, || false) {
+                            // Ordering: SeqCst -- the test's own tally of the places held, one
+                            // order of every thread's changes, read by the most below.
+                            let now = held.fetch_add(1, Ordering::SeqCst) + 1;
+                            // Ordering: SeqCst -- as the tally's.
+                            most_held.fetch_max(now, Ordering::SeqCst);
+                            // Ordering: SeqCst -- as the tally's, before the place is given back.
+                            held.fetch_sub(1, Ordering::SeqCst);
+                            drop(place);
+                        }
+                    }
+                });
+            }
+        });
+        let most_held = most_held.into_inner();
+        assert!(most_held <= MOST, "{most_held} held at once, past {MOST}");
+        assert!(most_held > 0, "none let in");
+        assert_eq!(count(&census, &peer), 0);
     }
 
     /// Verifies: REQ-SERVING-3. Technique: partition. Oracle: observation.
