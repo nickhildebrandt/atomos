@@ -1963,6 +1963,7 @@ can test.
 | `atomos-ip-address` | An IP address's prefix and scope, said one way (decision 0364): the prefix with every computation on its bits, and the scopes of IANA's special-purpose and address space registries held as data, held to dated copies of them -- whence every set of addresses a program admits or refuses, the local network, the firewall's bogons, a resolver's refusals, is drawn |
 | `atomos-intrusion-rules` | Suricata 8's rule language read into one typed, normal form (decision 0402): every keyword of the carried set its own type, every content bound to its buffer, the fast pattern chosen as Suricata chooses it, and a rule outside the set refused whole with its keyword named, never read in part |
 | `atomos-packet` | A packet's headers, read and written once (decision 0440): Ethernet and its IEEE 802.1Q and 802.1ad tags, ARP, IPv4 and its options, IPv6 and its extension headers, ICMP, UDP and TCP, RFC 1071's Internet checksum with IPv4's and IPv6's pseudo-headers, a frame walked through them as far as its bytes go, and pcap's captures -- readers that refuse what is not there and writers that take raw fields, so a forged frame can still be malformed |
+| `atomos-traffic-synthesis` | Traffic with a known answer, made by atomos's own generator (roadmap M5.255): seeded flows over Ethernet, IPv4 and IPv6, TCP and UDP, with HTTP/1.1, DNS and TLS in them, written as pcap; for each carried rule of the intrusion detection's rule language a flow that must raise it and near misses that each break one of its conditions, and the evasions of the stream, the fragments and HTTP with the verdict the target's policy implies -- the corpus the own engine and Suricata are compared on |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages and the IPv4 and UDP around them, on `atomos-packet`'s headers, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
@@ -3172,6 +3173,22 @@ inherited from the workspace, each by the crate it is:
   what a protocol above them decides -- DHCP's message, PPPoE's header --
   stays with that protocol's crate, and what an odd header means to the
   intrusion detection engine stays the engine's.
+- `atomos-traffic-synthesis` depends on `atomos-packet`, by which every header below
+  the application's and pcap's capture are written (decision 0440), on
+  `atomos-http`, `atomos-dns` and `atomos-archive-encoder`, the one
+  writers of HTTP/1.1 (decision 0336), of DNS's wire format (decision
+  0271) and of gzip (decision 0039), on `atomos-cryptography`, whose
+  seeded stream every number of a flow is drawn from and which makes a
+  TLS server's certificate from a seed, on `atomos-intrusion-rules`,
+  whose one typed form each rule's flows are made from (decision 0402),
+  and on `atomos-tsv`, which writes the corpus's manifest. It is pure:
+  the same seed gives the same bytes, and a capture is handed to its
+  caller as bytes. Its verdicts come from the rule language's
+  documentation and the RFCs, through an evaluator of the documentation's
+  meaning of its own -- never from the engine it judges, whose crate it
+  does not link. It is harness (§5d rule 3): `atomos-manual-build`'s task
+  `intrusion-rules traffic` and tests are its users, and no build ships
+  it.
 - `atomos-ruleset` depends on nothing of this project, and of the
   libraries on `thiserror` alone. It reads the text the kernel loads and
   proves it against an intent its caller says (decision 0309): what
@@ -4476,7 +4493,10 @@ inherited from the workspace, each by the crate it is:
   whose move lays a tree into its name, and on `atomos-png`, the one owner
   of a PNG's framing and of the pixels of atomos's own pictures, which
   reads and writes the website's pictures (decision 0251 as amended
-  2026-12-27). Its `rust verify` task believes a release of Rust's through
+  2026-12-27), and on `atomos-intrusion-rules` and
+  `atomos-traffic-synthesis`, by which its `intrusion-rules traffic`
+  task reads the pinned ET Open set and writes the corpus of traffic with
+  known answers for it (roadmap M5.255). Its `rust verify` task believes a release of Rust's through
   the engine's reader and the release key it pins (Q-283), for the CI's
   toolchain snapshot, whose scheduled job runs a copy of it beside the task
   program (roadmap M0.279); nothing depends on it. It runs in the
@@ -5437,6 +5457,11 @@ rule.
    other dependents are `atomos-ci`, the CI's driver, itself never
    shipped, whose `cargo xtask frametrace` runs it (decision 0225), and
    the hardware test harness below.
+   `atomos-traffic-synthesis`, the generator of traffic with known
+   answers (roadmap M5.255), is harness too: the engine's tests take it
+   only as a development dependency, and its other dependent is
+   `atomos-manual-build`, the workspace's tasks, never shipped, whose
+   `intrusion-rules traffic` writes its corpus.
    `atomos-hardware-harness`, the hardware test harness, is harness too:
    a program no crate depends on and no image carries, copied by `cargo
    xtask hardware` to a machine under test for one run (decision 0263).

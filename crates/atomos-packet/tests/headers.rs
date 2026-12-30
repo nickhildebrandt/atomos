@@ -319,6 +319,63 @@ fn an_ipv6_header_is_read_and_written_and_a_short_one_refused() {
 }
 
 /// Verifies: REQ-NET-836. Technique: partition, boundary. Oracle:
+/// specification (RFC 8200 section 4.2: `Pad1` pads one byte and `PadN` the
+/// rest, so that a header of options is whole words of eight; section 4.4:
+/// a routing header's length the same; section 4.5: a fragment header's
+/// offset above two reserved bits and `M`).
+#[test]
+fn an_extension_header_is_written_whole_words_and_reads_back() {
+    // A body that fills the first word: no padding.
+    let filled = ipv6::write_extension(ipv6::HOP_BY_HOP, protocol::TCP, &[0xc2, 4, 1, 2, 3, 4]);
+    assert_eq!(filled, [protocol::TCP, 0, 0xc2, 4, 1, 2, 3, 4]);
+    // One byte short: a Pad1.
+    let one = ipv6::write_extension(
+        ipv6::DESTINATION_OPTIONS,
+        protocol::UDP,
+        &[0xc2, 3, 1, 2, 3],
+    );
+    assert_eq!(one, [protocol::UDP, 0, 0xc2, 3, 1, 2, 3, ipv6::PAD1]);
+    // Two to seven short: a PadN of what is left, its data nought.
+    let empty = ipv6::write_extension(ipv6::DESTINATION_OPTIONS, protocol::UDP, &[]);
+    assert_eq!(empty, [protocol::UDP, 0, ipv6::PADN, 4, 0, 0, 0, 0]);
+    let two = ipv6::write_extension(
+        ipv6::HOP_BY_HOP,
+        protocol::UDP,
+        &[0xc2, 6, 1, 2, 3, 4, 5, 6, 7, 8],
+    );
+    assert_eq!(two.len(), 16);
+    assert_eq!(two[1], 1, "two words, the first not counted");
+    assert_eq!(&two[12..], [ipv6::PADN, 2, 0, 0]);
+    for written in [&filled, &one, &empty, &two] {
+        let read = ipv6::extension(ipv6::HOP_BY_HOP, written).expect("read back");
+        assert_eq!(read.length(), written.len());
+        assert!(!ipv6::options(read.body).malformed());
+    }
+    // A routing header is padded with noughts, as it carries no options.
+    let routing = ipv6::write_extension(ipv6::ROUTING, protocol::TCP, &[0, 0]);
+    assert_eq!(routing, [protocol::TCP, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(
+        ipv6::extension(ipv6::ROUTING, &routing)
+            .expect("read back")
+            .routing_type(),
+        Some(0)
+    );
+    // A fragment header's eight bytes read back as their fields.
+    let fragment = ipv6::Fragment {
+        offset: 0x1fff,
+        more: true,
+        identification: 0x0102_0304,
+    };
+    let written = fragment.write(protocol::UDP);
+    assert_eq!(written, [protocol::UDP, 0, 0xff, 0xf9, 1, 2, 3, 4]);
+    let read = ipv6::extension(ipv6::FRAGMENT, &written).expect("read back");
+    assert_eq!(
+        (read.next_header, read.fragment()),
+        (protocol::UDP, Some(fragment))
+    );
+}
+
+/// Verifies: REQ-NET-836. Technique: partition, boundary. Oracle:
 /// specification (RFC 8200 section 4: a hop-by-hop, routing or destination
 /// options header's length in words of eight bytes past its first, a
 /// fragment header's eight bytes, its offset's thirteen bits and `M`;
