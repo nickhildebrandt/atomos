@@ -122,6 +122,7 @@ fn every_algorithm_atomos_openssl_fetches_by_name_has_its_known_answer() {
         "AES-256-CFB",
         "AES-128-CBC",
         "AES-256-CBC",
+        "RC4",
         "SHA1",
         "SHA2-224",
         "SHA2-256",

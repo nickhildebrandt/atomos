@@ -211,7 +211,7 @@ workspace keeps the regression inputs that reach them in its own
 - `hayro-syntax:hayro-syntax/src/xref.rs` `object_stream_chain` -> `tests/object_streams.rs` `a_chain_of_object_streams_as_deep_as_its_bound_is_read_whole` -- the bound itself, 32, and the value beyond it, 33; `a_chain_of_object_streams_deeper_than_its_bound_is_cut` held only the far side
 - `hayro-syntax:hayro-syntax/src/xref.rs` `object_stream_depending_on_itself` -> `tests/object_streams.rs` `an_object_stream_whose_dictionary_names_its_own_member_is_stopped_and_said` -- its second case
 - `hayro-syntax:hayro-syntax/src/xref.rs` `object_stream_with_wrong_offset` -> `tests/object_streams.rs` `a_member_of_a_stream_whose_entry_is_wrong_reads_the_same_each_time` -- upstream's case
-- `hayro-syntax:hayro-syntax/src/xref.rs` `repair_keeps_encrypted_object_streams` -- not ported: it reads an encrypted file's objects through its security handler; this crate refuses an encrypted document by its handler as long as its security handlers are not built (REQ-PDF-8, roadmap M22.189), which `tests/repair.rs` `a_trailer_naming_encrypt_refuses_the_repaired_document` and `tests/documents.rs` `an_encrypted_document_is_refused_by_its_handler` hold, a repaired one too
+- `hayro-syntax:hayro-syntax/src/xref.rs` `repair_keeps_encrypted_object_streams` -> `tests/encryption.rs` `every_revision_qpdf_writes_reads_as_qpdf_decrypts_it` -- held already: `r6-aes-256-object-streams.pdf`, qpdf's encryption of a document whose objects are in an object stream, its members read through the decrypted stream and never decrypted again (REQ-PDF-218); the repair of an encrypted file decides its encryption by the one rule before any object stream is read (REQ-PDF-220), `tests/repair.rs` `a_trailer_naming_encrypt_refuses_the_repaired_document`
 - `hayro-syntax:hayro-syntax/src/xref.rs` `circular_prev_chain` -> `tests/cross_reference.rs` `a_prev_chain_that_returns_to_itself_is_stopped_and_said` -- held otherwise: where upstream gives the chain up, this crate stops the walk at the revisit, keeps the sections read and says it (REQ-PDF-4)
 - `hayro-syntax:hayro-syntax/src/xref.rs` `hybrid_xref_ignores_prev_of_supplement` -> `tests/cross_reference.rs` `the_prev_of_a_hybrid_supplement_is_not_followed` -- upstream's case
 - `hayro-syntax:hayro-syntax/src/xref.rs` `hybrid_xref_supplement_shared_by_two_sections` -> `tests/cross_reference.rs` `a_hybrid_supplement_two_sections_share_is_read_for_each` -- upstream's case
@@ -672,8 +672,8 @@ pdf.rs 9, page.rs 2, reader.rs 1, util.rs 1; in `object/` array.rs 21,
 date.rs 16, dict.rs 14, mod.rs 14, name.rs 21, null.rs 3, number.rs 31,
 ref.rs 7, stream.rs 5, string.rs 28; in `filter/` ascii_hex.rs 4,
 run_length.rs 2, lzw_flate.rs 3; in `content/` ops.rs 10): 79 ported
-with upstream's input or case, 110 held already by a test of this
-crate's own, 11 held otherwise (this crate answers differently) and 8
+with upstream's input or case, 111 held already by a test of this
+crate's own, 11 held otherwise (this crate answers differently) and 7
 not ported. The files of the units not taken hold 25 (bit_reader.rs 12,
 crypto/ 13), none ported. hayro-postscript's hold 93 (token.rs 20,
 string.rs 32, procedure.rs 8, number.rs 9, name.rs 14, lib.rs 10): 70
@@ -793,7 +793,7 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 `ci/adopted/hayro-postscript.units` holds a file followed.
 
 - `hayro-syntax:hayro-syntax/src/bit_reader.rs` -- it read LZW's codes alone; LZW is `atomos-archive-decoder`'s, the one LZW of atomos (C-TECHNOLOGIES-1), which reads its codes itself and carries the attribution of the LZW it took from this crate
-- `hayro-syntax:hayro-syntax/src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted, since cryptography is OpenSSL's alone; PDF's security handlers are roadmap M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4), and until then this crate refuses an encrypted document by its handler
+- `hayro-syntax:hayro-syntax/src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted, since cryptography is OpenSSL's alone; PDF's security handlers are this crate's `encryption` module (roadmap M22.189), on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4)
 - `hayro-syntax:hayro-syntax/src/metadata.rs` -- the document's Info dictionary is read from the trailer this crate gives (`CrossReference::trailer`), its text strings decoded by `object::string::text`, by the code that shows them; this crate keeps no second reading of it
 - `hayro-syntax:hayro-syntax/src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (hayro-syntax pull request 2177); where this crate shares state between threads, it uses the standard library's types
 - `hayro-syntax:hayro-syntax/src/transform.rs` -- a page's transform is the interpreter's (roadmap M22.192), on the display list's geometry (`atomos-paint`)
@@ -801,7 +801,7 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 ## Files
 
 - `hayro-syntax:hayro-syntax/src/lib.rs` -> `src/lib.rs` -- the crate's description and its modules, the root re-exporting none of another crate's items and keeping no `std`, `images` or `unsafe` feature: a reader of a PDF's objects holds the syntax alone (decision 0254), and atomos always has `std` and forbids `unsafe` here
-- `hayro-syntax:hayro-syntax/src/pdf.rs` -> `src/document.rs` -- a document opened from its bytes and a context, encryption recognised and refused by its handler in place of hayro's decryption, a page index: the security handlers are roadmap M22.189's on `atomos-cryptography` (decision 0254 section 4), and every read draws on the document's budget
+- `hayro-syntax:hayro-syntax/src/pdf.rs` -> `src/document.rs` -- a document opened from its bytes and a context, an encrypted one opened by this crate's `encryption` module in place of hayro's decryption, a page index: the security handlers are atomos's own on `atomos-cryptography`'s PDF module (roadmap M22.189, decision 0254 section 4), and every read draws on the document's budget
 - `hayro-syntax:hayro-syntax/src/xref.rs` -> `src/cross_reference/mod.rs` -- cross-reference tables, streams and hybrids and object streams read with the revisions, the diagnostics and the budget, `/Prev` walked with a cycle check, and the file's table kept in force for every entry the repair does not prove wrong: the same object reads the same whatever was read before it (REQ-PDF-2, REQ-PDF-4, REQ-PDF-5); and the offset the last `startxref` names given to the writer, whose update's `/Prev` names it; forwarded: https://github.com/LaurenzV/hayro/issues/1746
 - `hayro-syntax:hayro-syntax/src/xref.rs` -> `src/cross_reference/section.rs` -- the sections, entries of 19, 20 and 21 bytes, walked along `/Prev` and `/XRefStm` without recursion: a chain of sections a file states cannot exhaust the stack, and the entries real writers produce are read
 - `hayro-syntax:hayro-syntax/src/xref.rs` -> `src/cross_reference/repair.rs` -- hayro's repair rebuilt as one deterministic pass with scored candidates, each choice said as a diagnostic: a damaged file reads the same whatever was read before, and a person is told what was repaired (REQ-PDF-2, REQ-PDF-9); forwarded: https://github.com/LaurenzV/hayro/issues/1746
@@ -843,6 +843,10 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 - own -> `src/object/string/text.rs` -- the one decoder of text strings (ISO 32000-2 section 7.9.2.2); upstream has none
 - own -> `src/object/string/pdf_doc_encoding.rs` -- `PDFDocEncoding`, generated by `tests/tables.rs` from `data/pdfbox/PDFDocEncoding.java`
 - own -> `src/held.rs` -- lists and tallies whose memory is reserved from the document's budget before it grows
+- own -> `src/encryption/mod.rs` -- the one rule for an encrypted document and the security handlers' state, on `atomos-cryptography`'s PDF module in place of hayro's `crypto` (M22.189)
+- own -> `src/encryption/dictionary.rs` -- the encryption dictionary read and checked
+- own -> `src/encryption/password.rs` -- a password in the forms its revision reads
+- own -> `src/wrapper.rs` -- the unencrypted wrapper document of ISO 32000-2 section 7.6.7 and its encrypted payload, reported; upstream has none
 - `hayro-postscript:hayro-postscript/src/lib.rs` -> `src/postscript/mod.rs` -- the surface of one lexer with one reading method, typed errors with byte offsets, 32-bit integers, strings checked when lexed, procedures lexed whole under a bound on their nesting, and the work and the strings' bytes of a budget; here in the syntax crate: the fonts and the interpreter reach it in the lowest crate both depend on, and a hostile CMap or Type 4 function is lexed within its budget
 - `hayro-postscript:hayro-postscript/src/lib.rs` -> `src/postscript/lexer.rs` -- its `Scanner` as `Lexer`, with one reading method that ends in a token, the end or an error after which the lexer stays at its end, and the work it spends of its budget: one way to read, and a program cannot make the lexer spin
 - `hayro-postscript:hayro-postscript/src/reader.rs` -> `src/postscript/reader.rs` -- a cursor that cannot step past its end and slices that cannot panic: no program's bytes can make the lexer panic

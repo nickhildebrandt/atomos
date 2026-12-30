@@ -12,7 +12,7 @@ use atomos_budget::{Cancelled, Exhausted, Resource, Stop};
 use atomos_pdf_syntax::context::Limits;
 use atomos_pdf_syntax::diagnostic::{Class, Code, Diagnostic, Diagnostics, MOST_DIAGNOSTICS};
 use atomos_pdf_syntax::object::ObjectIdentifier;
-use atomos_pdf_syntax::{Bytes, Error, SecurityHandler};
+use atomos_pdf_syntax::{Bytes, Error, Locked, SecurityHandler};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
 /// Verifies: REQ-PDF-2. Technique: equivalence partitioning (with and
@@ -213,15 +213,24 @@ proptest! {
     }
 }
 
-/// Verifies: REQ-PDF-8. Technique: equivalence partitioning. Oracle:
-/// specification (the refusal names the handler and what is missing: its
-/// security handlers, not built yet).
+/// Verifies: REQ-PDF-220. Technique: equivalence partitioning. Oracle:
+/// specification (the refusal names the handler of a form atomos does not
+/// read, and why an encrypted document stayed closed).
 #[test]
 fn every_refusal_says_why() {
     assert_eq!(
         Error::Encrypted(SecurityHandler::Standard).to_string(),
-        "the document is encrypted with the standard security handler, and atomos reads no \
-         encrypted document yet: its security handlers are not built"
+        "the document is encrypted with the standard security handler, in a form atomos does \
+         not read"
+    );
+    assert_eq!(
+        Error::Locked(Locked::PasswordNeeded).to_string(),
+        "the document is encrypted, and a password opens it"
+    );
+    assert_eq!(
+        Error::Locked(Locked::PermissionsForged).to_string(),
+        "the document is encrypted, and its permissions were changed after it was encrypted, \
+         so it is not opened"
     );
     assert_eq!(
         SecurityHandler::PublicKey.to_string(),
