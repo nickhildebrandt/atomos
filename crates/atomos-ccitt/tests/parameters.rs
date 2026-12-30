@@ -10,7 +10,7 @@
 
 mod common;
 
-use atomos_ccitt::{Coding, Decoded};
+use atomos_ccitt::{Coding, Extent};
 
 use common::{Bitmap, check, check_consumed, decoded, parameters};
 
@@ -93,9 +93,10 @@ fn no_columns_or_no_rows_decode_to_nothing() {
             let (result, rows) = decoded(&[0xFF; 4], &parameters);
             assert_eq!(
                 result,
-                Ok(Decoded {
+                Ok(Extent {
                     consumed: 0,
-                    rows: 0
+                    rows: 0,
+                    truncated: false,
                 })
             );
             assert_eq!(rows, Bitmap::new());
@@ -120,9 +121,10 @@ fn data_of_nothing_but_zeros_holds_no_row() {
             let (result, rows) = decoded(data, &parameters);
             assert_eq!(
                 result,
-                Ok(Decoded {
+                Ok(Extent {
                     consumed: 0,
-                    rows: 0
+                    rows: 0,
+                    truncated: false,
                 }),
                 "{coding:?}"
             );

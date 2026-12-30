@@ -10,36 +10,35 @@
 //! The patterns are decoded as one collective bitmap, all of them side
 //! by side, and cut apart.
 
-use atomos_budget::Budget;
+use atomos_budget::HeldVec;
 
 use super::{AdaptivePixel, Template, generic};
 use crate::arithmetic_decoder::ArithmeticDecoder;
 use crate::bitmap::{Bitmap, WORD_BITS, Word};
 use crate::error::Error;
-use crate::fuel;
-use crate::held::Held;
-use crate::reader::Reader;
+use crate::fuel::{self, Fuel};
+use crate::segment_reader::SegmentReader;
 
 /// Decodes a pattern dictionary segment's patterns.
 ///
 /// # Errors
 ///
-/// [`Error::BitmapSize`] for a collective bitmap wider than a page may
+/// [`Error::BitmapTooLarge`] for a collective bitmap wider than a page may
 /// be, [`Error::Truncated`] when the arithmetic data is exhausted early,
 /// [`Error::Stopped`] when the budget refuses.
 pub(crate) fn decode(
     header: &PatternDictionaryHeader<'_>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<PatternDictionary, Error> {
     let pattern_width = u32::from(header.pattern_width);
     let pattern_height = u32::from(header.pattern_height);
     let pattern_count = header
         .largest_grey_value
         .checked_add(1)
-        .ok_or(Error::BitmapSize)?;
+        .ok_or(Error::BitmapTooLarge)?;
     let collective_width = pattern_count
         .checked_mul(pattern_width)
-        .ok_or(Error::BitmapSize)?;
+        .ok_or(Error::BitmapTooLarge)?;
 
     let mut collective = Bitmap::new(collective_width, pattern_height, budget)?;
 
@@ -67,11 +66,11 @@ pub(crate) fn decode(
         )?;
     }
 
-    let mut patterns = Held::with_capacity(budget, pattern_count as usize)?;
+    let mut patterns = HeldVec::with_capacity(Some(&**budget), pattern_count as usize)?;
     let source_stride = collective.stride as usize;
 
     for grey in 0..pattern_count {
-        fuel::spend(budget, u64::from(pattern_width) * u64::from(pattern_height))?;
+        budget.charge(fuel::STEP.saturating_add(fuel::words(pattern_width, pattern_height)))?;
 
         let start_x = grey * pattern_width;
         let mut pattern = Bitmap::new(pattern_width, pattern_height, budget)?;
@@ -119,7 +118,7 @@ pub(crate) fn decode(
 #[derive(Debug)]
 pub(crate) struct PatternDictionary {
     /// The patterns.
-    pub(crate) patterns: Held<Bitmap>,
+    pub(crate) patterns: HeldVec<Bitmap>,
     /// HDPW.
     pub(crate) pattern_width: u32,
     /// HDPH.
@@ -149,7 +148,9 @@ pub(crate) struct PatternDictionaryHeader<'a> {
 ///
 /// [`Error::Truncated`] when the data ends in the header or a pattern
 /// size is 0.
-pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<PatternDictionaryHeader<'a>, Error> {
+pub(crate) fn read<'a>(
+    reader: &mut SegmentReader<'a>,
+) -> Result<PatternDictionaryHeader<'a>, Error> {
     let flags = reader.read_byte().ok_or(Error::Truncated)?;
     let pattern_width = reader.read_nonzero_byte().ok_or(Error::Truncated)?;
     let pattern_height = reader.read_nonzero_byte().ok_or(Error::Truncated)?;

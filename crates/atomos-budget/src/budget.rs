@@ -118,6 +118,19 @@ impl std::fmt::Debug for Account {
 }
 
 impl Account {
+    /// The least that this account or any ancestor has left of
+    /// `resource`.
+    fn available(self: &Arc<Self>, resource: Resource) -> u64 {
+        let mut least = u64::MAX;
+        let mut account = Some(self);
+        while let Some(current) = account {
+            let (counter, limit) = current.counter(resource);
+            least = least.min(limit.saturating_sub(counter.load(Ordering::SeqCst)));
+            account = current.parent.as_ref();
+        }
+        least
+    }
+
     fn new(limits: Limits, parent: Option<Arc<Self>>) -> Self {
         Self {
             limits,
@@ -314,14 +327,7 @@ impl Budget {
     /// what a draw could take now, if nothing else draws first.
     #[must_use]
     pub fn available(&self, resource: Resource) -> u64 {
-        let mut least = u64::MAX;
-        let mut account = Some(&self.account);
-        while let Some(current) = account {
-            let (counter, limit) = current.counter(resource);
-            least = least.min(limit.saturating_sub(counter.load(Ordering::SeqCst)));
-            account = current.parent.as_ref();
-        }
-        least
+        self.account.available(resource)
     }
 
     /// Whether anything can ever stop work drawn from this budget: a
@@ -431,6 +437,13 @@ impl Reservation {
     #[must_use]
     pub fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// The bytes the account it holds of, or any ancestor, has left: what
+    /// a growth could take now, if nothing else draws first.
+    #[must_use]
+    pub fn available(&self) -> u64 {
+        self.account.available(Resource::Bytes)
     }
 
     /// Holds `more` bytes as well, or refuses and holds what it held.
