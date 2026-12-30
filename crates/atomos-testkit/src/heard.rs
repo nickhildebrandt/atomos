@@ -37,6 +37,13 @@ use std::time::Instant;
 /// `tests/heard_alone.rs`, whose one capture is the only one its process
 /// knows, and by `tests/own_subscriber_alone.rs` for a test's own
 /// subscriber ([`unheard_known`]).
+///
+/// What it cannot hold: `tracing` asks that single log under no lock, so a
+/// thread still asking as the process's first capture opens can keep its
+/// "never" past the capture's own answer (`tests/heard_first.rs`). A binary
+/// whose every test opens its capture as its first act never meets that
+/// (`tests/heard_first_act.rs`); atomos-engine's `tests/variables_logged.rs`
+/// is one.
 static UNHEARD: OnceLock<tracing::Dispatch> = OnceLock::new();
 
 /// Make `UNHEARD`, the log nobody speaks to, known to `tracing`, once for
