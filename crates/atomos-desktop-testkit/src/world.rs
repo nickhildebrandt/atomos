@@ -1133,9 +1133,14 @@ impl ShellHandler for Compositor {
             .push(format!("asked: window {window} moved to workspace {index}"));
     }
 
-    fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>) {
+    fn set_overview_areas(
+        &mut self,
+        windows: Option<Area>,
+        strip: Option<Area>,
+        dock: Option<Area>,
+    ) {
         self.said.push(format!(
-            "asked: the overview's areas {windows:?} and {strip:?}"
+            "asked: the overview's areas {windows:?}, {strip:?} and {dock:?}"
         ));
     }
 

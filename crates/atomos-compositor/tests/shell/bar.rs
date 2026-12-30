@@ -119,7 +119,8 @@ fn scene(refresh: u32, workspaces: u32, opaque: bool) -> (World, (Guest, Window)
     } else {
         (rect(0, 50, WIDTH_I32, 136), Rectangle::default())
     };
-    desktop.set_overview_areas(windows, strip);
+    // No dock: the bar's colour follows the overview's progress alone.
+    desktop.set_overview_areas(windows, strip, Rectangle::default());
     (world, shown_bar, [light, dark])
 }
 
