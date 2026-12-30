@@ -299,6 +299,9 @@ atomos-fat = { path = "../crates/atomos-fat" }
 # The append form of a program's state, its records read raw and with
 # each CRC-32C taken anew (`read_appended`, §5d rule 52).
 atomos-append = { path = "../crates/atomos-append" }
+# A program's part of the SELinux policy, read back from its text alone
+# (`read_selinux_policy`, roadmap M4.311).
+atomos-selinux-policy = { path = "../crates/atomos-selinux-policy" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -3740,3 +3743,7 @@ path = "targets/read_subordinate_ids.rs"
 [[bin]]
 name = "read_sssd_reply"
 path = "targets/read_sssd_reply.rs"
+
+[[bin]]
+name = "read_selinux_policy"
+path = "targets/read_selinux_policy.rs"

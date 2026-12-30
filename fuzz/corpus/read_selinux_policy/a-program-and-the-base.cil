@@ -1,0 +1,16 @@
+; the base: MLS
+(sensitivity s0)
+(sensitivityorder (s0))
+(category c0)
+(categoryorder (c0))
+(sensitivitycategory s0 (c0))
+(mlsconstrain (file (open read)) (or (dom h1 h2) (eq t1 (mls_trusted))))
+(mlsvalidatetrans file (neq t3 (init_t relabeller)))
+
+; unbound: its state directory
+(type unbound_state_t)
+(type unbound_t)
+(allow unbound_t unbound_state_t (dir (read search)))
+(typetransition unbound_t self file "root.key" unbound_state_t)
+(filecon "/var/lib/unbound(/.*)?" any (system_u object_r unbound_state_t ((s0) (s0 (range c0 c1023)))))
+(portcon udp 53 (system_u object_r unbound_state_t ((s0) (s0))))

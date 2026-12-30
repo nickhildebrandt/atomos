@@ -1374,6 +1374,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-secret-service",
  "atomos-security-documents",
+ "atomos-selinux-policy",
  "atomos-setting-lines",
  "atomos-settings",
  "atomos-settingsd",
@@ -3131,6 +3132,14 @@ dependencies = [
  "hex",
  "jiff",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-selinux-policy"
+version = "0.1.0"
+dependencies = [
+ "atomos-text-location",
  "thiserror",
 ]
 

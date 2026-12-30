@@ -2601,6 +2601,7 @@ can test.
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
+| `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -4857,6 +4858,15 @@ inherited from the workspace, each by the crate it is:
   that `atomos-conformance` may link it (decision 0200) and the product's
   crates read the format by the same rules; a Desktop Entry's key file is
   another dialect, `atomos-desktop-entry`'s (decision 0342).
+- `atomos-selinux-policy` depends of this project on `atomos-text-location`
+  alone, the one place type its refusals name: the SELinux policy atomos
+  writes as a typed model, printed as one canonical CIL text and read back
+  from that text alone (roadmap M4.311, D-20261229-2247). A leaf, because
+  the program manifest is to build each program's part of the policy with
+  it (07-selinuxmanifest1) and so lies beneath every module's epoch
+  (simpler-r22-2): the compiler, the base and the binary policy
+  (04-cilresolve, 05-cilbinary) are to link it from above and never lie
+  below it. Nothing links it yet.
 - `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
   a plan, and on `atomos-update-interface` for the grammar of a machine's
   name, a version and a digest, which the updater's manifest is written in
