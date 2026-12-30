@@ -111,13 +111,17 @@ pub(crate) fn said(
     Ok((said, program.said()))
 }
 
+/// The variables by which Git's caller points it at another repository,
+/// working tree or index than the directory it is asked in holds: what a
+/// question of [`Git::Alone`] takes none of -- the mutation stage's every
+/// question among them.
+pub(crate) const LOCATING: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
+
 /// Git, to be asked in `directory` with `arguments`, of `git`.
 fn git_of(directory: &Path, arguments: &[&str], git: Git<'_>) -> Program {
     let mut program = Program::new("git").args(arguments).current_dir(directory);
     if let Git::Alone(index) = git {
-        program = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]
-            .into_iter()
-            .fold(program, Program::env_remove);
+        program = LOCATING.into_iter().fold(program, Program::env_remove);
         if let Some(index) = index {
             program = program.env("GIT_INDEX_FILE", index);
         }

@@ -4,14 +4,15 @@
 //! `cargo xtask continuous import` reads it (decision 0059): the input's
 //! first byte picks the reader -- a list of cargo-mutants' mutants, a
 //! run's `outcomes.json`, a run directory's name, the fuzzing job's record
-//! of its campaigns -- and the rest is read by it. The router's VM writes
+//! of its campaigns, the mutation job's record of its parts -- and the rest
+//! is read by it. The router's VM writes
 //! them, and anyone with its account could. Whatever they are, each is
 //! refused or read; a mutant read is named as it was written, and a
-//! campaign read is written as a line that reads as itself.
+//! campaign or a part read is written as a line that reads as itself.
 //!
 //! Checksums: none.
 
-use atomos_ci::continuous::{campaigns, mutants, outcomes, runs};
+use atomos_ci::continuous::{campaigns, mutants, mutate, outcomes, runs};
 
 /// One run: read the input by the reader its first byte picks.
 fn exercise(data: &[u8]) {
@@ -19,7 +20,7 @@ fn exercise(data: &[u8]) {
         return;
     };
     let text = String::from_utf8_lossy(rest);
-    match pick % 4 {
+    match pick % 5 {
         0 => {
             if let Ok(read) = mutants::read(&text) {
                 for mutant in &read {
@@ -39,6 +40,16 @@ fn exercise(data: &[u8]) {
             if let Ok(name) = runs::read(&text) {
                 assert!(!name.revision().is_empty());
                 assert!(!name.said().is_empty());
+            }
+        }
+        4 => {
+            if let Ok(read) = mutate::read(&text) {
+                for part in &read {
+                    assert_eq!(
+                        mutate::read(&part.line().expect("what reads is written")).expect("a line reads"),
+                        std::slice::from_ref(part)
+                    );
+                }
             }
         }
         _ => {

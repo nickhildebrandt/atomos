@@ -67,8 +67,9 @@ PIPELINE_ROOT="$REPO_ROOT"
 
 # The stages the driver still runs through this script, a job each, in
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
-# since CI-3 (decision 0200), and flakes since the block flakesbase.
-STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect package readme bench outstanding measurements mutation)
+# since CI-3 (decision 0200), flakes since the block flakesbase, and
+# mutation since the block mutationeverywhere2.
+STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect package readme bench outstanding measurements)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -758,7 +759,6 @@ check_skips_allowed() {
         "cargo machete: cargo-machete is not installed"
         "coverage: cargo-llvm-cov is not installed"
         "fuzz smoke run: cargo-afl is not installed"
-        "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
         "the manual's style: Vale is not installed"
         "the README: python3 is not installed"
         "atomos-modules oracle tests: kea-dhcp4 not installed"
@@ -6966,33 +6966,6 @@ stage_measurements() {
     [ "$failed" -eq 0 ]
 }
 
-# ---------------------------------------------------------------------------
-# Stage: mutation — a mutant that survives is a missing test (round 14)
-# ---------------------------------------------------------------------------
-
-# What the mutants are made of (Q-326):
-# - changed, the release tier's: every file of the workspace, mutated only
-#   where the code changed since the last release -- MUTATION_BASE, main by
-#   default, which moves to every release;
-# - core: the core alone, whole (§7);
-# - all: every file of the workspace, whole -- what a machine given to it runs
-#   round after round, which is no tier.
-MUTATION_SCOPE="${ATOMOS_MUTATION_SCOPE:-}"
-MUTATION_BASE="${ATOMOS_MUTATION_BASE:-main}"
-
-# How many runs it takes to try every mutant once: one -- the whole core is
-# under two hours of this machine's, four at a time (measurement 0062). A
-# machine that runs shorter splits it, a part a run by the day of the week.
-MUTATION_SHARDS="${ATOMOS_MUTATION_SHARDS:-1}"
-
-# How many mutants are built and tested at once: each its own copy of the
-# workspace and its own build directory, each test run already parallel.
-MUTATION_JOBS="${ATOMOS_MUTATION_JOBS:-4}"
-
-# The memory all of them may hold together: four compilers and their tests
-# take under ten gigabytes, and the rest of the machine keeps the rest.
-MUTATION_MEMORY="${ATOMOS_MUTATION_MEMORY:-24G}"
-
 stage_package() {
     # The release's Debian package (decision 0069): made of the effect
     # stage's programs, made again from a second checkout compiled anew and
@@ -7065,155 +7038,6 @@ stage_readme() {
         fi
     fi
     rm -f "$said"
-}
-
-stage_mutation() {
-    if ! have_workspace; then skip "mutation: no workspace yet"; return; fi
-    if ! command -v cargo-mutants >/dev/null 2>&1; then
-        skip "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
-        return
-    fi
-    # A mutant can make a loop that never ends and a list that never stops
-    # growing: one grew for thirteen minutes before it was stopped. Run in a
-    # scope of the user's own with a bound, the kernel stops that one program
-    # -- a test that fails -- and nothing else on the machine.
-    local bound
-    bound="$(user_scope_bound)"
-    case "$bound" in
-        bounded) ;;
-        none)
-            skip "mutation: no user scope to bound the mutants' memory (systemd-run --user)"
-            return ;;
-        *)
-            fail "mutation: a scope of the person's own is $bound in the job's environment, where both buses are closed"
-            action "systemd-run --user --scope reaches the service manager by its own socket; see user_scope_bound"
-            return ;;
-    esac
-    # Where a line every test runs is still a line no test checks, a mutant
-    # says so: over what changed since the last release in the release tier,
-    # over the core (round 14) where the stage is named alone, over all of it
-    # on a machine given to it.
-    local scope="${MUTATION_SCOPE:-core}"
-    [ -z "$MUTATION_SCOPE" ] && [ "$TIER" = release ] && scope=changed
-    local files=() path
-    case "$scope" in
-        core)
-            core_paths || return
-            for path in "${CORE_PATHS[@]}"; do
-                files+=(--file "$path")
-            done ;;
-        all) ;;
-        changed)
-            local diff="$REPO_ROOT/target/mutants-since-release.diff"
-            mkdir -p "$REPO_ROOT/target"
-            if ! git -C "$REPO_ROOT" diff --no-ext-diff "$MUTATION_BASE...HEAD" -- '*.rs' >"$diff" 2>/dev/null; then
-                fail "mutation: cannot tell what changed since the last release ($MUTATION_BASE)"
-                action "name the last release with ATOMOS_MUTATION_BASE"
-                return
-            fi
-            if [ ! -s "$diff" ]; then
-                note "mutation: no Rust changed since the last release ($MUTATION_BASE)"
-                return
-            fi
-            files+=(--in-diff "$diff") ;;
-        *)
-            fail "mutation: unknown scope \"$scope\" (changed, core or all)"
-            return ;;
-    esac
-    local shard="${ATOMOS_MUTATION_SHARD:-$(( $(date +%u) % MUTATION_SHARDS ))}"
-    local out="$REPO_ROOT/target/mutants" home="$REPO_ROOT/target/mutants-home"
-    # The mutants' temporary directory: on a disk, as the acceptance tests'
-    # workspaces are (§10), since the copies of the workspace go there and
-    # /tmp is memory; and at a path as short wherever the checkout lies,
-    # one of its own a run: made by mktemp, exclusively, of mode 0700 and
-    # under a name nobody can foresee, as /var/tmp is every user's to write
-    # in and a name fixed there is one another user can make first. Left
-    # behind by a run that was stopped, it goes with systemd-tmpfiles' age
-    # for /var/tmp. The tests make the directories of the
-    # sockets they reach by path in it (atomos_testkit::shallow, §5d rule
-    # 31), which a socket's address holds only where its path is short --
-    # nested twice, a display's harness in a test's, with 32 bytes left for
-    # a socket's name -- and read paths in it back whole. In the build
-    # directory, as it was, a checkout 86 bytes deep failed those tests
-    # before any mutant was made; a short link to it under /tmp made the
-    # paths short as given, but not as resolved -- `pwd`, `canonicalize`
-    # and `..` -- and a test of the manual's build then copied a tree into
-    # itself; /var/tmp/atomos-mutants-<12 digits> left too little room for
-    # the nested display (2026-12-21).
-    local work
-    # Again: only what the last run did not catch, for whoever wrote the tests
-    # for what survived it -- the last run's answers kept for that.
-    local again=()
-    if [ -n "${ATOMOS_MUTATION_AGAIN:-}" ] && [ -d "$out/mutants.out" ]; then
-        again=(--iterate)
-    else
-        rm -rf -- "$out"
-    fi
-    # What a test a mutant stopped left: directories it had closed to show a
-    # refusal among them, which its end would have opened again.
-    chmod -R u+rwx -- "$home" 2>/dev/null
-    rm -rf -- "$home"
-    mkdir -p "$out" "$home"
-    if ! work="$(mktemp -d /var/tmp/mutants-XXXXXXXX)"; then
-        fail "mutation: no temporary directory of the run's own could be made under /var/tmp (§10)"
-        return
-    fi
-
-    # Each mutant is code nobody wrote, run with the tests' rights: its own
-    # home under the build directory and its own temporary directory, so
-    # that a path a mutant got wrong is a path in there.
-    # In a scope of its own, which is stopped when the run is done: a test a
-    # mutant hung is killed, and what it started in the sandbox's namespaces,
-    # waiting on a pipe nobody writes, is left behind -- and goes with the
-    # scope.
-    local status=0 scope="atomos-mutation-$$"
-    # The kernel stops the one program past the bound, and the scope goes on:
-    # systemd would otherwise stop all of it with that one.
-    systemd-run --user --scope --slice-inherit -q --unit="$scope" \
-        -p MemoryMax="$MUTATION_MEMORY" -p MemorySwapMax=0 -p OOMPolicy=continue -- \
-        env CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
-        HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
-        XDG_DATA_HOME="$home/.local/share" TMPDIR="$work" \
-        cargo mutants --workspace "${files[@]}" --shard "$shard/$MUTATION_SHARDS" \
-        "${again[@]}" -j "$MUTATION_JOBS" --output "$out" </dev/null >"$out/run.log" 2>&1 \
-        || status=$?
-    systemctl --user stop "$scope.scope" 2>/dev/null || true
-    # The copies of the workspace and what the tests left: gone with the
-    # run, as /var/tmp is no build directory a sweep empties.
-    chmod -R u+rwx -- "$work" 2>/dev/null
-    rm -rf -- "$work"
-    local results="$out/mutants.out"
-
-    # cargo-mutants: 0 every mutant caught, 2 one survived, 3 one ran into the
-    # time it was given -- caught, as a test that never ends is a test that
-    # does not pass -- and 4 the tests failing before anything was changed.
-    case "$status" in
-        0|2|3) ;;
-        4)
-            fail "mutation: the tests do not pass on the unchanged workspace"
-            action "see $(rel "$out")/run.log"
-            return ;;
-        *)
-            fail "mutation: cargo mutants stopped with status $status"
-            action "see $(rel "$out")/run.log"
-            return ;;
-    esac
-
-    local mutant missed=0
-    while IFS= read -r mutant; do
-        [ -n "$mutant" ] || continue
-        fail "a mutant survived the tests: $mutant"
-        missed=$((missed + 1))
-    done <"$results/missed.txt"
-    if [ "$missed" -gt 0 ]; then
-        action "write the test that tells it from the code, or name it in .cargo/mutants.toml with why nothing can"
-        action "rerun one: cargo mutants --file <its file> --re '<what it changed>'"
-    fi
-    local caught timeouts unviable
-    caught="$(grep -c . "$results/caught.txt" 2>/dev/null)"
-    timeouts="$(grep -c . "$results/timeout.txt" 2>/dev/null)"
-    unviable="$(grep -c . "$results/unviable.txt" 2>/dev/null)"
-    note "$scope, shard $shard of $MUTATION_SHARDS: ${caught:-0} caught, ${timeouts:-0} by running out of time, ${unviable:-0} that do not compile, $missed survived"
 }
 
 # ---------------------------------------------------------------------------
