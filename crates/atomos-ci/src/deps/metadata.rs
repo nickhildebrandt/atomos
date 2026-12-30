@@ -31,7 +31,7 @@ use crate::process::{self, Program};
 
 /// How long Cargo may take to say a graph: about a second on the
 /// workspace, offline.
-const WITHIN: Duration = Duration::from_secs(300);
+pub(crate) const WITHIN: Duration = Duration::from_secs(300);
 
 /// A package of the graph.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

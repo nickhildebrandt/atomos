@@ -362,8 +362,6 @@ version = "0.1.0"
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
- "atomos-archive-methods",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
@@ -3185,6 +3183,15 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-test-handed"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-harness"
 version = "0.1.0"
 dependencies = [
@@ -3197,8 +3204,6 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
- "atomos-archive-methods",
  "hex",
  "thiserror",
 ]
@@ -3253,6 +3258,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-test-handed",
  "atomos-test-world",
  "atomos-time-record",
  "atomos-uri",
