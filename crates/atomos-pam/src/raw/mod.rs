@@ -241,25 +241,28 @@ fn responses(
                     release(array.cast());
                     return None;
                 };
-                // SAFETY: PAM-4 -- `copy` holds `len + 1` bytes; the answer
-                // is copied into its first `len` and the NUL after them.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        bytes.as_ptr(),
-                        copy.as_ptr().cast::<u8>(),
-                        bytes.len(),
-                    );
-                    copy.as_ptr().cast::<u8>().add(bytes.len()).write(0);
-                }
+                let target = copy.as_ptr().cast::<u8>();
+                // SAFETY: PAM-4 -- `copy` holds `len + 1` bytes of the
+                // allocator's, not yet written and ours alone until handed
+                // to PAM: the answer is copied into its first `len`.
+                unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len()) };
+                // SAFETY: PAM-4 -- the place after the answer, the last of
+                // the `len + 1` bytes `copy` holds.
+                let end = unsafe { target.add(bytes.len()) };
+                // SAFETY: PAM-4 -- that byte, written as the answer's NUL.
+                unsafe { end.write(0) };
                 made.push((copy, bytes.len()));
                 copy.as_ptr().cast::<c_char>()
             }
             None => std::ptr::null_mut(),
         };
         // SAFETY: PAM-4 -- the array holds `answers.len()` responses, and
-        // `index` is below that; each is written whole before PAM reads it.
+        // `index` is below that, so the place is inside the allocation.
+        let place = unsafe { array.as_ptr().add(index) };
+        // SAFETY: PAM-4 -- a response's place of the array, written whole
+        // before PAM reads it.
         unsafe {
-            array.as_ptr().add(index).write(ffi::pam_response {
+            place.write(ffi::pam_response {
                 resp,
                 resp_retcode: 0,
             });
@@ -380,8 +383,10 @@ mod tests {
         let mut read = Vec::new();
         for index in 0..count {
             // SAFETY: PAM-4 -- test-only: the array converse allocated,
-            // `count` long.
-            let response = unsafe { array.add(index).read() };
+            // `count` long, and `index` below `count`.
+            let place = unsafe { array.add(index) };
+            // SAFETY: PAM-4 -- test-only: a response converse wrote whole.
+            let response = unsafe { place.read() };
             read.push(NonNull::new(response.resp).map(|resp| {
                 // SAFETY: PAM-4 -- test-only: an answer converse wrote,
                 // NUL-terminated.
