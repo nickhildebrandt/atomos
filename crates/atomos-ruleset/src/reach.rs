@@ -37,7 +37,7 @@ use crate::evaluation::{
 use crate::proof::{ECHO_REQUEST, MARTIANS, SYN, ordinary, whole};
 use crate::rules::{Interval, Ruleset, families, protocols, states};
 use crate::space::{
-    Atoms, Boundaries, Class, DIMENSIONS, Dimension, NO_INTERFACE, Space, destination,
+    Boundaries, Class, DIMENSIONS, Dimension, Inconsistent, NO_INTERFACE, Space, destination,
 };
 
 /// Whether a new conversation reaches the machine, or crosses it.
@@ -162,7 +162,7 @@ pub fn answers(
 ) -> Result<Vec<Answer>, Unmodelled> {
     whole(ruleset)?;
     let evaluation = Evaluation::new(ruleset, included, &[], &boundaries(questions))?;
-    Ok(answered(&evaluation, questions))
+    Ok(answered(&evaluation, questions)?)
 }
 
 /// What `evaluation` answers each of `questions`, in order. The
@@ -172,46 +172,52 @@ pub fn answers(
 /// and mark, never where it arrives, whence, whither or what it carries, so
 /// a question's outcomes are the hull's cut to its classes as they were
 /// asked ([`asked`]).
-pub(crate) fn answered(evaluation: &Evaluation, questions: &[Question]) -> Vec<Answer> {
+///
+/// # Errors
+///
+/// [`Inconsistent`] where the evaluation's own sets do not hold together.
+pub(crate) fn answered(
+    evaluation: &Evaluation,
+    questions: &[Question],
+) -> Result<Vec<Answer>, Inconsistent> {
     let space = evaluation.space();
-    let asked_as: Vec<Vec<Class>> = questions
-        .iter()
-        .map(|question| {
-            classes(space, question)
-                .iter()
-                .map(|class| asked(space, class))
-                .collect()
-        })
-        .collect();
-    let hull = questions
-        .iter()
-        .flat_map(|question| classes(space, question))
-        .reduce(|hull, class| {
-            DIMENSIONS.iter().fold(hull, |hull, dimension| {
-                let atoms = hull.atoms(*dimension).or(class.atoms(*dimension));
-                hull.set(*dimension, atoms)
-            })
-        });
-    let outcomes: Vec<Outcome> =
-        hull.map_or_default(|hull| evaluation.arriving(&hull, Load::Within));
-    asked_as
-        .iter()
-        .map(|parts| {
-            let own: Vec<Outcome> = outcomes
-                .iter()
-                .flat_map(|outcome| {
-                    parts.iter().filter_map(|part| {
-                        Some(Outcome {
-                            class: outcome.class.and(part)?,
-                            fate: outcome.fate.clone(),
-                            trail: outcome.trail.clone(),
-                        })
-                    })
-                })
-                .collect();
-            answer(evaluation, &own)
-        })
-        .collect()
+    let mut asked_as: Vec<Vec<Class>> = Vec::new();
+    let mut hull: Option<Class> = None;
+    for question in questions {
+        let mut parts = Vec::new();
+        for class in classes(space, question)? {
+            parts.push(asked(space, &class)?);
+            hull = Some(match hull {
+                None => class,
+                Some(hull) => DIMENSIONS.iter().try_fold(hull, |hull, dimension| {
+                    let atoms = hull.atoms(*dimension).or(class.atoms(*dimension))?;
+                    hull.set(*dimension, atoms)
+                })?,
+            });
+        }
+        asked_as.push(parts);
+    }
+    let outcomes: Vec<Outcome> = match hull {
+        Some(hull) => evaluation.arriving(&hull, Load::Within)?,
+        None => Vec::new(),
+    };
+    let mut answers = Vec::new();
+    for parts in &asked_as {
+        let mut own: Vec<Outcome> = Vec::new();
+        for outcome in &outcomes {
+            for part in parts {
+                if let Some(class) = outcome.class.and(part)? {
+                    own.push(Outcome {
+                        class,
+                        fate: outcome.fate.clone(),
+                        trail: outcome.trail.clone(),
+                    });
+                }
+            }
+        }
+        answers.push(answer(evaluation, &own)?);
+    }
+    Ok(answers)
 }
 
 /// What the questions cut the space at: their interfaces, addresses,
@@ -274,7 +280,7 @@ pub(crate) fn boundaries(questions: &[Question]) -> Boundaries {
 }
 
 /// The answer to a question whose first packets met `outcomes`.
-fn answer(evaluation: &Evaluation, outcomes: &[Outcome]) -> Answer {
+fn answer(evaluation: &Evaluation, outcomes: &[Outcome]) -> Result<Answer, Inconsistent> {
     let space = evaluation.space();
     // Each fate's outcomes, those whose path a set filled at run time holds
     // the packet on last: the way an answer says is an ordinary sender's,
@@ -284,7 +290,7 @@ fn answer(evaluation: &Evaluation, outcomes: &[Outcome]) -> Answer {
         .partition(|outcome| outcome.fate == Fate::Accepted);
     accepted.sort_by_key(|outcome| listed(outcome));
     refused.sort_by_key(|outcome| listed(outcome));
-    let as_asked = |outcomes: &[&Outcome]| -> Vec<Class> {
+    let as_asked = |outcomes: &[&Outcome]| -> Result<Vec<Class>, Inconsistent> {
         outcomes
             .iter()
             .map(|outcome| asked(space, &outcome.class))
@@ -292,8 +298,8 @@ fn answer(evaluation: &Evaluation, outcomes: &[Outcome]) -> Answer {
     };
     // A packet accepted in a state it meets and refused in none is accepted
     // whatever the sets hold; one refused and accepted in none, never.
-    let certain = first_beyond(space, &accepted, &as_asked(&refused));
-    let never = first_beyond(space, &refused, &as_asked(&accepted));
+    let certain = first_beyond(space, &accepted, &as_asked(&refused)?)?;
+    let never = first_beyond(space, &refused, &as_asked(&accepted)?)?;
     let way = |outcome: &Outcome, class: &Class| Way {
         packet: class.packet(space).to_string(),
         decided: evaluation.decision(outcome),
@@ -313,13 +319,13 @@ fn answer(evaluation: &Evaluation, outcomes: &[Outcome]) -> Answer {
         (false, false, true) => Verdict::Partly,
         (false, false, false) => Verdict::Depends,
     };
-    Answer {
+    Ok(Answer {
         verdict,
         certain: certain.is_some(),
         unlisted: accepted.first().is_some_and(|outcome| listed(outcome) == 0),
         accepted: accepted_way,
         refused: refused_way,
-    }
+    })
 }
 
 /// The first of `outcomes` with packets, as they were asked, no class of
@@ -328,14 +334,15 @@ fn first_beyond<'o>(
     space: &Space,
     outcomes: &[&'o Outcome],
     others: &[Class],
-) -> Option<(&'o Outcome, Class)> {
-    outcomes.iter().find_map(|outcome| {
-        let beyond = asked(space, &outcome.class)
-            .without_all(others)
-            .into_iter()
-            .find_map(|piece| piece.and(&outcome.class))?;
-        Some((*outcome, beyond))
-    })
+) -> Result<Option<(&'o Outcome, Class)>, Inconsistent> {
+    for outcome in outcomes {
+        for piece in asked(space, &outcome.class)?.without_all(others)? {
+            if let Some(beyond) = piece.and(&outcome.class)? {
+                return Ok(Some((*outcome, beyond)));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// How many sets filled at run time `outcome`'s path took to hold its
@@ -353,23 +360,25 @@ fn listed(outcome: &Outcome) -> usize {
 /// connection's state `notrack` sets, the mark -- taken as anything, so
 /// that a packet a path rewrote is the same packet as on a path that did
 /// not.
-fn asked(space: &Space, class: &Class) -> Class {
+fn asked(space: &Space, class: &Class) -> Result<Class, Inconsistent> {
     [Dimension::State, Dimension::Mark]
         .into_iter()
-        .fold(class.clone(), |class, dimension| {
-            class.set(dimension, Atoms::all(space.size(dimension)))
+        .try_fold(class.clone(), |class, dimension| {
+            class.set(dimension, space.all(dimension))
         })
 }
 
 /// Every packet arriving where `question` arrives, from its sources.
-fn arriving(space: &Space, question: &Question) -> Class {
-    let interfaces = question.arriving_on.iter().fold(
-        Atoms::none(space.size(Dimension::InputInterface)),
-        |atoms, name| atoms.or(&space.matching(name)),
-    );
+fn arriving(space: &Space, question: &Question) -> Result<Class, Inconsistent> {
+    let interfaces = question
+        .arriving_on
+        .iter()
+        .try_fold(space.none(Dimension::InputInterface), |atoms, name| {
+            atoms.or(&space.matching(name))
+        })?;
     space
         .everything()
-        .narrowed(Dimension::InputInterface, &interfaces)
+        .narrowed(Dimension::InputInterface, &interfaces)?
         .narrowed(
             Dimension::Ipv4Source,
             &space.covering(Dimension::Ipv4Source, &question.sources),
@@ -378,16 +387,16 @@ fn arriving(space: &Space, question: &Question) -> Class {
 
 /// The packets of `question` before what they carry: arriving where it
 /// arrives, from its sources, toward the machine or across it.
-fn toward(space: &Space, question: &Question) -> Class {
+fn toward(space: &Space, question: &Question) -> Result<Class, Inconsistent> {
     let point = |dimension, value: u128| space.covering(dimension, &[Interval::of(value)]);
-    let base = arriving(space, question);
+    let base = arriving(space, question)?;
     match &question.toward {
         Toward::Machine { address, elsewhere } => {
             let base = base
                 .narrowed(
                     Dimension::OutputInterface,
-                    &Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE),
-                )
+                    &space.only(Dimension::OutputInterface, NO_INTERFACE),
+                )?
                 .narrowed(
                     Dimension::Destination,
                     &point(
@@ -398,42 +407,43 @@ fn toward(space: &Space, question: &Question) -> Class {
                             destination::ARRIVAL
                         },
                     ),
-                );
+                )?;
             match address {
                 Some(address) => base
                     .narrowed(
                         Dimension::Ipv4Destination,
                         &space.covering(Dimension::Ipv4Destination, &[*address]),
-                    )
+                    )?
                     .narrowed(
                         Dimension::Ipv4Source,
                         &space
                             .covering(Dimension::Ipv4Source, &[*address])
                             .complement(),
                     ),
-                None => base,
+                None => Ok(base),
             }
         }
         Toward::Across {
             interfaces,
             destinations,
         } => {
-            let leaving = interfaces.iter().fold(
-                Atoms::none(space.size(Dimension::OutputInterface)),
-                |atoms, name| atoms.or(&space.matching(name)),
-            );
+            let leaving = interfaces
+                .iter()
+                .try_fold(space.none(Dimension::OutputInterface), |atoms, name| {
+                    atoms.or(&space.matching(name))
+                })?;
             let base = base
-                .narrowed(Dimension::OutputInterface, &leaving)
+                .narrowed(Dimension::OutputInterface, &leaving)?
                 .narrowed(
                     Dimension::Destination,
                     &point(Dimension::Destination, destination::REMOTE),
-                );
+                )?;
             match destinations {
                 Some(destinations) => base.narrowed(
                     Dimension::Ipv4Destination,
                     &space.covering(Dimension::Ipv4Destination, destinations),
                 ),
-                None => base,
+                None => Ok(base),
             }
         }
     }
@@ -441,51 +451,51 @@ fn toward(space: &Space, question: &Question) -> Class {
 
 /// The classes of `question`'s first packets: one for each protocol it
 /// carries.
-fn classes(space: &Space, question: &Question) -> Vec<Class> {
+fn classes(space: &Space, question: &Question) -> Result<Vec<Class>, Inconsistent> {
     let point = |dimension, value: u128| space.covering(dimension, &[Interval::of(value)]);
-    let base = ordinary(space, toward(space, question), states::NEW, SYN);
-    let to_port = |class: Class, protocol: u128, port: u16| {
+    let base = ordinary(space, toward(space, question)?, states::NEW, SYN)?;
+    let to_port = |class: Class, protocol: u128, port: u16| -> Result<Class, Inconsistent> {
         class
-            .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+            .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))?
             .narrowed(
                 Dimension::DestinationPort,
                 &point(Dimension::DestinationPort, port.into()),
-            )
+            )?
             .narrowed(
                 Dimension::OriginalDestinationPort,
                 &point(Dimension::OriginalDestinationPort, port.into()),
             )
     };
-    let echo = |class: Class| {
+    let echo = |class: Class| -> Result<Class, Inconsistent> {
         class
             .narrowed(
                 Dimension::Protocol,
                 &point(Dimension::Protocol, protocols::ICMP),
-            )
-            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+            )?
+            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))?
             .narrowed(
                 Dimension::IcmpType,
                 &point(Dimension::IcmpType, ECHO_REQUEST),
             )
     };
     let carried = match question.carrying {
-        Carrying::Tcp(port) => vec![to_port(base, protocols::TCP, port)],
-        Carrying::Udp(port) => vec![to_port(base, protocols::UDP, port)],
-        Carrying::Echo => vec![echo(base)],
+        Carrying::Tcp(port) => vec![to_port(base, protocols::TCP, port)?],
+        Carrying::Udp(port) => vec![to_port(base, protocols::UDP, port)?],
+        Carrying::Echo => vec![echo(base)?],
         Carrying::Ordinary => vec![
             base.clone().narrowed(
                 Dimension::Protocol,
                 &point(Dimension::Protocol, protocols::TCP),
-            ),
+            )?,
             base.clone().narrowed(
                 Dimension::Protocol,
                 &point(Dimension::Protocol, protocols::UDP),
-            ),
-            echo(base),
+            )?,
+            echo(base)?,
         ],
     };
-    carried
+    Ok(carried
         .into_iter()
         .filter(|class| !class.is_empty())
-        .collect()
+        .collect())
 }

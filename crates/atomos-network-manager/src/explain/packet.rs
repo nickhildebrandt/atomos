@@ -43,7 +43,8 @@ use atomos_network_plan::InterfaceName;
 use atomos_ruleset::evaluation::{self, Assumption, Evaluation, Included, Load, Outcome, Place};
 use atomos_ruleset::rules::{self, Field, Interval, Ruleset, families, states};
 use atomos_ruleset::space::{
-    Atoms, Boundaries, Class, Dimension, NO_INTERFACE, Space, destination, reverse_path,
+    Atoms, Boundaries, Class, Dimension, Inconsistent, NO_INTERFACE, Space, destination,
+    reverse_path,
 };
 use serde::Serialize;
 
@@ -313,18 +314,20 @@ fn class_of(space: &Space, packet: &Packet, model: &Model) -> Result<Class, Unex
     let own = held
         .iter()
         .any(|(_, held)| held.address() == IpAddr::V4(packet.source));
-    let interfaces = space.size(Dimension::OutputInterface);
     let mut class = space
         .everything()
         .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+        .map_err(inconsistent)?
         .narrowed(
             Dimension::Protocol,
             &point(Dimension::Protocol, packet.protocol.into()),
         )
+        .map_err(inconsistent)?
         .narrowed(
             Dimension::Ipv4Source,
             &point(Dimension::Ipv4Source, u32::from(packet.source).into()),
         )
+        .map_err(inconsistent)?
         .narrowed(
             Dimension::Ipv4Destination,
             &point(
@@ -332,16 +335,21 @@ fn class_of(space: &Space, packet: &Packet, model: &Model) -> Result<Class, Unex
                 u32::from(packet.destination).into(),
             ),
         )
+        .map_err(inconsistent)?
         .narrowed(Dimension::Destination, &point(Dimension::Destination, kind))
+        .map_err(inconsistent)?
         .narrowed(
             Dimension::Source,
             &point(Dimension::Source, u128::from(!own)),
         )
+        .map_err(inconsistent)?
         .narrowed(
             Dimension::State,
             &point(Dimension::State, packet.state.number()),
         )
-        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0));
+        .map_err(inconsistent)?
+        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+        .map_err(inconsistent)?;
     let said = [
         (Dimension::SourcePort, packet.source_port.map(u128::from)),
         (
@@ -353,38 +361,56 @@ fn class_of(space: &Space, packet: &Packet, model: &Model) -> Result<Class, Unex
     ];
     for (dimension, number) in said {
         if let Some(number) = number {
-            class = class.narrowed(dimension, &point(dimension, number));
+            class = class
+                .narrowed(dimension, &point(dimension, number))
+                .map_err(inconsistent)?;
         }
     }
     // A connection's first packet goes its original way, to the port it
     // begins to.
     if packet.state == State::New {
-        class = class.narrowed(Dimension::Direction, &point(Dimension::Direction, 0));
+        class = class
+            .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+            .map_err(inconsistent)?;
         if let Some(port) = packet.destination_port {
-            class = class.narrowed(
-                Dimension::OriginalDestinationPort,
-                &point(Dimension::OriginalDestinationPort, port.into()),
-            );
+            class = class
+                .narrowed(
+                    Dimension::OriginalDestinationPort,
+                    &point(Dimension::OriginalDestinationPort, port.into()),
+                )
+                .map_err(inconsistent)?;
         }
     }
-    let none = Atoms::only(interfaces, NO_INTERFACE);
-    let none_in = none.clone();
+    let none = space.only(Dimension::OutputInterface, NO_INTERFACE);
+    let none_in = space.only(Dimension::InputInterface, NO_INTERFACE);
     // What arrives for the machine leaves by no interface; what crosses it,
     // and what it sends, by one.
     let to_the_machine = packet.input.is_some() && kind != destination::REMOTE;
     let leaving = match (&packet.output, to_the_machine) {
         (Some(_), true) => return Err(Unexplained::Addressed(packet.destination)),
-        (Some(output), false) => Atoms::only(interfaces, space.interface(output.word())),
+        (Some(output), false) => {
+            space.only(Dimension::OutputInterface, space.interface(output.word()))
+        }
         (None, true) => none,
         (None, false) => none.complement(),
     };
-    class = class.narrowed(Dimension::OutputInterface, &leaving);
+    class = class
+        .narrowed(Dimension::OutputInterface, &leaving)
+        .map_err(inconsistent)?;
     // What the machine sends arrives on none.
     let arriving = match &packet.input {
-        Some(input) => Atoms::only(interfaces, space.interface(input.word())),
+        Some(input) => space.only(Dimension::InputInterface, space.interface(input.word())),
         None => none_in,
     };
-    Ok(class.narrowed(Dimension::InputInterface, &arriving))
+    class
+        .narrowed(Dimension::InputInterface, &arriving)
+        .map_err(inconsistent)
+}
+
+/// The evaluation's sets found not to hold together, as the explanation
+/// refuses them: a ruleset it cannot model.
+fn inconsistent(error: Inconsistent) -> Unexplained {
+    Unexplained::Unmodelled(error.into())
 }
 
 /// The rule or policy `place` names in `evaluation`.
@@ -613,7 +639,8 @@ pub fn fates(
         evaluation.arriving(&class, Load::Any)
     } else {
         evaluation.sending(&class, Load::Any)
-    };
+    }
+    .map_err(inconsistent)?;
     let mut fates: Vec<Fate> = Vec::new();
     for outcome in &outcomes {
         let Some(mut assuming) = assumed(outcome, (packet, model, enforced_sets)) else {
@@ -672,7 +699,7 @@ mod tests {
 
     use atomos_ruleset::rules::{Field, Interval};
     use atomos_ruleset::space::{
-        Atoms, Boundaries, DIMENSIONS, Dimension, NO_INTERFACE, Space, UNNAMED_INTERFACE,
+        Boundaries, DIMENSIONS, Dimension, NO_INTERFACE, Space, UNNAMED_INTERFACE,
     };
 
     use super::{Fate, Rule, Verdict, address_of, dimension_word, distinct, number_word, values};
@@ -769,8 +796,7 @@ mod tests {
             ],
             accounts: vec!["unbound".to_owned()],
         });
-        let size = space.size(Dimension::OutputInterface);
-        let mut interfaces = Atoms::none(size);
+        let mut interfaces = space.none(Dimension::OutputInterface);
         for atom in [
             NO_INTERFACE,
             UNNAMED_INTERFACE,
@@ -784,22 +810,25 @@ mod tests {
             "none, an interface the plan does not name, wan, an interface the plan does not \
              name, its name beginning `veth`"
         );
-        let accounts = Atoms::all(space.size(Dimension::SocketUser));
+        let accounts = space.all(Dimension::SocketUser);
         assert_eq!(
             values(&space, Dimension::SocketUser, &accounts),
             "no process's socket, an account the plan does not name, unbound"
         );
-        let paths = Atoms::all(space.size(Dimension::ReversePath));
+        let paths = space.all(Dimension::ReversePath);
         assert_eq!(
             values(&space, Dimension::ReversePath, &paths),
             "through the interface it arrives on, through another interface alone, none"
         );
         // 0 to 21, 22 to 23, 24 to 79, 80, 81 to 65535: the runs of all but
         // the first.
-        let mut ports = Atoms::all(space.size(Dimension::DestinationPort));
-        ports = ports.without(&space.covering(Dimension::DestinationPort, &[Interval::of(0)]));
-        let mut gap = ports.clone();
-        gap = gap.without(&space.covering(Dimension::DestinationPort, &[Interval::of(80)]));
+        let ports = space
+            .all(Dimension::DestinationPort)
+            .without(&space.covering(Dimension::DestinationPort, &[Interval::of(0)]))
+            .expect("of one cut");
+        let gap = ports
+            .without(&space.covering(Dimension::DestinationPort, &[Interval::of(80)]))
+            .expect("of one cut");
         assert_eq!(
             values(&space, Dimension::DestinationPort, &ports),
             "22 to 65535"

@@ -703,7 +703,9 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
             let evaluation =
                 Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
                     .expect("the family is modelled");
-            let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
+            let outcomes = evaluation
+                .arriving(&evaluation.space().everything(), Load::Within)
+                .expect("of its space");
             (evaluation, outcomes)
         })
         .collect();
@@ -898,7 +900,9 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
         let evaluation =
             Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
                 .expect("the patterns are modelled");
-        let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
+        let outcomes = evaluation
+            .arriving(&evaluation.space().everything(), Load::Within)
+            .expect("of its space");
         let kernel = kernel(text, true, before, after);
         let found = evaluated(&evaluation, &outcomes, packet, &[]);
         assert_eq!(
@@ -1290,7 +1294,9 @@ fn the_kernel_decides_what_the_machine_sends_where_the_evaluation_says() {
         let evaluation =
             Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
                 .expect("the family is modelled");
-        let outcomes = evaluation.sending(&evaluation.space().everything(), Load::Within);
+        let outcomes = evaluation
+            .sending(&evaluation.space().everything(), Load::Within)
+            .expect("of its space");
         let kernel = kernel_sent(text, before, after);
         let found = evaluated_sent(&evaluation, &outcomes, packet, SENDING_WORLDS[*world]);
         assert_eq!(

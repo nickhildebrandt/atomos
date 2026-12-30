@@ -40,7 +40,8 @@ use crate::rules::{
     Rule, Ruleset, Statement, Table, Term, Values, Verdict, families, protocols, states,
 };
 use crate::space::{
-    Atoms, Boundaries, Class, Dimension, NO_INTERFACE, NO_SOCKET, Space, destination, reverse_path,
+    Atoms, Boundaries, Class, Dimension, Inconsistent, NO_INTERFACE, NO_SOCKET, Space, destination,
+    reverse_path,
 };
 
 /// The priority of the connection tracker on the prerouting hook: a chain
@@ -162,6 +163,12 @@ pub enum Unmodelled {
         /// What, and where.
         what: String,
     },
+    /// The evaluation's own sets of packets, which do not hold together: a
+    /// class of another evaluation's handed to it, or a set put in a
+    /// dimension not its own. It proves nothing then, and goes on with
+    /// none of them.
+    #[error("the evaluation's own sets of packets do not hold together")]
+    Inconsistent(#[from] Inconsistent),
 }
 
 /// Where a packet's fate was decided.
@@ -631,17 +638,16 @@ impl Evaluation {
         dimension: Dimension,
         elements: Option<&Values>,
         additions: &Additions,
-    ) -> Atoms {
-        let size = self.space.size(dimension);
+    ) -> Result<Atoms, Inconsistent> {
         let atoms = match elements {
-            Some(values) => self.atoms(dimension, values),
-            None => Atoms::none(size),
+            Some(values) => self.atoms(dimension, values)?,
+            None => self.space.none(dimension),
         };
         let Additions::Joined(planned) = additions;
-        let mut taken = Atoms::only(size, NO_INTERFACE);
+        let mut taken = self.space.only(dimension, NO_INTERFACE);
         taken.insert(self.space.interface("lo"));
         for name in planned {
-            taken = taken.or(&self.space.matching(name));
+            taken = taken.or(&self.space.matching(name))?;
         }
         atoms.or(&taken.complement())
     }
@@ -711,8 +717,14 @@ impl Evaluation {
     /// or invalid -- or, to an `ICMPv6` message it leaves untracked
     /// ([`UNTRACKED_ICMPV6`]), untracked or invalid; `class`'s packets in
     /// any other state never arrive so.
-    #[must_use]
-    pub fn arriving(&self, class: &Class, load: Load) -> Vec<Outcome> {
+    ///
+    /// # Errors
+    ///
+    /// [`Inconsistent`] where `class` is of another space than the
+    /// evaluation's, or its own sets do not hold together: it goes on with
+    /// none of them.
+    pub fn arriving(&self, class: &Class, load: Load) -> Result<Vec<Outcome>, Inconsistent> {
+        self.space.holds(class)?;
         let mut outcomes = Vec::new();
         let states = |given: &[u128]| {
             let intervals: Vec<Interval> = given.iter().map(|state| Interval::of(*state)).collect();
@@ -728,46 +740,47 @@ impl Evaluation {
                 &self
                     .space
                     .covering(Dimension::Family, &[Interval::of(families::IPV6)]),
-            )
+            )?
             .narrowed(
                 Dimension::Protocol,
                 &self
                     .space
                     .covering(Dimension::Protocol, &[Interval::of(protocols::ICMPV6)]),
-            )
+            )?
             .narrowed(
                 Dimension::IcmpType,
                 &self
                     .space
                     .covering(Dimension::IcmpType, &UNTRACKED_ICMPV6.map(Interval::of)),
-            );
-        let initial: Vec<Path> = class
-            .without(&untracked)
-            .into_iter()
-            .map(|tracked| {
-                tracked.narrowed(
-                    Dimension::State,
-                    &states(&[
-                        states::NEW,
-                        states::ESTABLISHED,
-                        states::RELATED,
-                        states::INVALID,
-                    ]),
-                )
-            })
-            .chain(class.and(&untracked).map(|left| {
-                left.narrowed(
-                    Dimension::State,
-                    &states(&[states::UNTRACKED, states::INVALID]),
-                )
-            }))
-            .filter(|class| !class.is_empty())
-            .map(|class| (class, Trail::default()))
-            .collect();
-        if initial.is_empty() {
-            return outcomes;
+            )?;
+        let tracked = class.without(&untracked)?.into_iter().map(|tracked| {
+            tracked.narrowed(
+                Dimension::State,
+                &states(&[
+                    states::NEW,
+                    states::ESTABLISHED,
+                    states::RELATED,
+                    states::INVALID,
+                ]),
+            )
+        });
+        let left = class.and(&untracked)?.map(|left| {
+            left.narrowed(
+                Dimension::State,
+                &states(&[states::UNTRACKED, states::INVALID]),
+            )
+        });
+        let mut initial: Vec<Path> = Vec::new();
+        for narrowed in tracked.chain(left) {
+            let class = narrowed?;
+            if !class.is_empty() {
+                initial.push((class, Trail::default()));
+            }
         }
-        let routed = self.through(&self.prerouting, initial, load, &mut outcomes);
+        if initial.is_empty() {
+            return Ok(outcomes);
+        }
+        let routed = self.through(&self.prerouting, initial, load, &mut outcomes)?;
         let local = self.space.covering(
             Dimension::Destination,
             &[Interval {
@@ -775,27 +788,27 @@ impl Evaluation {
                 last: destination::MULTICAST,
             }],
         );
-        let none = Atoms::only(self.space.size(Dimension::OutputInterface), NO_INTERFACE);
+        let none = self.space.only(Dimension::OutputInterface, NO_INTERFACE);
         let mut addressed = Vec::new();
         let mut crossing = Vec::new();
         for (class, assumed) in routed {
             let to_the_machine = class
                 .clone()
-                .narrowed(Dimension::Destination, &local)
-                .narrowed(Dimension::OutputInterface, &none);
+                .narrowed(Dimension::Destination, &local)?
+                .narrowed(Dimension::OutputInterface, &none)?;
             if !to_the_machine.is_empty() {
                 addressed.push((to_the_machine, assumed.clone()));
             }
             let across = class
-                .narrowed(Dimension::Destination, &local.complement())
-                .narrowed(Dimension::OutputInterface, &none.complement());
+                .narrowed(Dimension::Destination, &local.complement())?
+                .narrowed(Dimension::OutputInterface, &none.complement())?;
             if !across.is_empty() {
                 crossing.push((across, assumed));
             }
         }
-        let accepted = self.through(&self.input, addressed, load, &mut outcomes);
-        let forwarded = self.through(&self.forward, crossing, load, &mut outcomes);
-        let left = self.through(&self.postrouting, forwarded, load, &mut outcomes);
+        let accepted = self.through(&self.input, addressed, load, &mut outcomes)?;
+        let forwarded = self.through(&self.forward, crossing, load, &mut outcomes)?;
+        let left = self.through(&self.postrouting, forwarded, load, &mut outcomes)?;
         for (class, trail) in accepted.into_iter().chain(left) {
             outcomes.push(Outcome {
                 class,
@@ -803,7 +816,7 @@ impl Evaluation {
                 trail,
             });
         }
-        outcomes
+        Ok(outcomes)
     }
 
     /// What becomes of the packets of `class` that the machine sends
@@ -821,12 +834,19 @@ impl Evaluation {
     /// destination alone there (`fib daddr type`; the kernel refuses the
     /// interface a packet came in on in the question): one of the
     /// machine's own addresses is [`destination::ARRIVAL`]'s atom.
-    #[must_use]
-    pub fn sending(&self, class: &Class, load: Load) -> Vec<Outcome> {
+    ///
+    /// # Errors
+    ///
+    /// [`Inconsistent`] where `class` is of another space than the
+    /// evaluation's, or its own sets do not hold together: it goes on with
+    /// none of them.
+    pub fn sending(&self, class: &Class, load: Load) -> Result<Vec<Outcome>, Inconsistent> {
+        self.space.holds(class)?;
         let mut outcomes = Vec::new();
         let space = &self.space;
-        let interfaces =
-            Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE).complement();
+        let interfaces = space
+            .only(Dimension::OutputInterface, NO_INTERFACE)
+            .complement();
         let initial = class
             .clone()
             .narrowed(
@@ -840,12 +860,12 @@ impl Evaluation {
                         Interval::of(states::INVALID),
                     ],
                 ),
-            )
+            )?
             .narrowed(
                 Dimension::InputInterface,
-                &Atoms::only(space.size(Dimension::InputInterface), NO_INTERFACE),
-            )
-            .narrowed(Dimension::OutputInterface, &interfaces)
+                &space.only(Dimension::InputInterface, NO_INTERFACE),
+            )?
+            .narrowed(Dimension::OutputInterface, &interfaces)?
             .narrowed(
                 Dimension::Destination,
                 &space.covering(
@@ -857,13 +877,13 @@ impl Evaluation {
                         Interval::of(destination::REMOTE),
                     ],
                 ),
-            );
+            )?;
         if initial.is_empty() {
-            return outcomes;
+            return Ok(outcomes);
         }
         let mut paths = vec![(initial, Trail::default())];
         for (table, chain) in &self.output {
-            paths = self.chain_of(*table, *chain, paths, load, &mut outcomes);
+            paths = self.chain_of(*table, *chain, paths, load, &mut outcomes)?;
             let routed = &self.tables[*table].chains[*chain];
             let routed_again = routed
                 .base
@@ -882,15 +902,15 @@ impl Evaluation {
                 paths = paths
                     .into_iter()
                     .map(|(class, trail)| {
-                        (
-                            class.set(Dimension::OutputInterface, interfaces.clone()),
+                        Ok((
+                            class.set(Dimension::OutputInterface, interfaces.clone())?,
                             trail,
-                        )
+                        ))
                     })
-                    .collect();
+                    .collect::<Result<_, Inconsistent>>()?;
             }
         }
-        let left = self.through(&self.postrouting, paths, load, &mut outcomes);
+        let left = self.through(&self.postrouting, paths, load, &mut outcomes)?;
         for (class, trail) in left {
             outcomes.push(Outcome {
                 class,
@@ -898,7 +918,7 @@ impl Evaluation {
                 trail,
             });
         }
-        outcomes
+        Ok(outcomes)
     }
 
     /// `paths` through `chains` in turn: what every chain accepted, the
@@ -909,11 +929,11 @@ impl Evaluation {
         mut paths: Vec<Path>,
         load: Load,
         outcomes: &mut Vec<Outcome>,
-    ) -> Vec<Path> {
+    ) -> Result<Vec<Path>, Inconsistent> {
         for (table, chain) in chains {
-            paths = self.chain_of(*table, *chain, paths, load, outcomes);
+            paths = self.chain_of(*table, *chain, paths, load, outcomes)?;
         }
-        paths
+        Ok(paths)
     }
 
     /// `paths` through one chain: what it accepted, the rest added to
@@ -925,7 +945,7 @@ impl Evaluation {
         paths: Vec<Path>,
         load: Load,
         outcomes: &mut Vec<Outcome>,
-    ) -> Vec<Path> {
+    ) -> Result<Vec<Path>, Inconsistent> {
         let chain = &self.tables[table].chains[index];
         let mut pending = paths;
         let mut accepted = Vec::new();
@@ -950,7 +970,7 @@ impl Evaluation {
                     load,
                     &place,
                     (&mut next, &mut accepted, outcomes),
-                );
+                )?;
             }
             pending = next;
         }
@@ -970,7 +990,7 @@ impl Evaluation {
                 }
             }
         }
-        accepted
+        Ok(accepted)
     }
 
     /// One path through one rule: what goes on to the next rule into
@@ -984,7 +1004,7 @@ impl Evaluation {
         load: Load,
         place: &Place,
         (next, accepted, outcomes): (&mut Vec<Path>, &mut Vec<Path>, &mut Vec<Outcome>),
-    ) {
+    ) -> Result<(), Inconsistent> {
         let mut matching = vec![path];
         for term in &rule.terms {
             let mut still = Vec::new();
@@ -998,10 +1018,10 @@ impl Evaluation {
                             (class, assumed),
                             load,
                             (&mut still, next),
-                        );
+                        )?;
                     }
                     Term::Statement(statement) => {
-                        self.done(statement, (class, assumed), (&mut still, next));
+                        self.done(statement, (class, assumed), (&mut still, next))?;
                     }
                     Term::Verdict(Verdict::Accept) => {
                         let mut trail = assumed;
@@ -1014,8 +1034,8 @@ impl Evaluation {
                         trail: assumed,
                     }),
                     Term::Verdict(Verdict::Synproxy) => {
-                        let taken = self.proxied();
-                        let proxied = class.and(&taken).map(|both| Outcome {
+                        let taken = self.proxied()?;
+                        let proxied = class.and(&taken)?.map(|both| Outcome {
                             class: both,
                             fate: Fate::Proxied(place.clone()),
                             trail: assumed.clone(),
@@ -1024,7 +1044,7 @@ impl Evaluation {
                         // What it does not take goes on to the next rule.
                         next.extend(
                             class
-                                .without(&taken)
+                                .without(&taken)?
                                 .into_iter()
                                 .map(|rest| (rest, assumed.clone())),
                         );
@@ -1035,6 +1055,7 @@ impl Evaluation {
         }
         // A rule without a verdict: on to the next.
         next.extend(matching);
+        Ok(())
     }
 
     /// One test of a path: where it holds into `holds`, where not into
@@ -1047,16 +1068,16 @@ impl Evaluation {
         (class, assumed): Path,
         load: Load,
         (holds, fails): (&mut Vec<Path>, &mut Vec<Path>),
-    ) {
-        let region = self.region(table, test);
+    ) -> Result<(), Inconsistent> {
+        let region = self.region(table, test)?;
         let mut inside = Vec::new();
         let mut left = vec![class];
         for part in &region {
             let mut outside = Vec::new();
             for class in left {
-                if let Some(both) = class.and(part) {
+                if let Some(both) = class.and(part)? {
                     inside.push(both);
-                    outside.extend(class.without(part));
+                    outside.extend(class.without(part)?);
                 } else {
                     outside.push(class);
                 }
@@ -1067,15 +1088,15 @@ impl Evaluation {
             fails.push((class, assumed.clone()));
         }
         let decided = self.decided(table, line, test, load);
-        let certain = self.certain(table, test);
+        let certain = self.certain(table, test)?;
         let mut asked = Vec::new();
         for class in inside {
             match &certain {
                 Some(known) => {
-                    if let Some(both) = class.and(known) {
+                    if let Some(both) = class.and(known)? {
                         holds.push((both, assumed.clone()));
                     }
-                    asked.extend(class.without(known));
+                    asked.extend(class.without(known)?);
                 }
                 None => asked.push(class),
             }
@@ -1129,14 +1150,14 @@ impl Evaluation {
                 }
             }
         }
+        Ok(())
     }
 
     /// The class the SYN proxy takes: TCP segments of the [`PROXIED`]
     /// flags.
-    fn proxied(&self) -> Class {
-        let size = self.space.size(Dimension::Flags);
-        let mut atoms = Atoms::none(size);
-        for atom in 0..size {
+    fn proxied(&self) -> Result<Class, Inconsistent> {
+        let mut atoms = self.space.none(Dimension::Flags);
+        for atom in 0..self.space.size(Dimension::Flags) {
             let bits = self.space.interval(Dimension::Flags, atom).first;
             if PROXIED
                 .iter()
@@ -1145,33 +1166,33 @@ impl Evaluation {
                 atoms.insert(atom);
             }
         }
-        self.points(Dimension::Protocol, &[protocols::TCP], false)
+        self.points(Dimension::Protocol, &[protocols::TCP], false)?
             .narrowed(Dimension::Flags, &atoms)
     }
 
     /// The classes a test's fields hold for, before what is known only at
     /// run time: for a test of a set filled at run time, of a limit or a
     /// meter, what the field implies alone.
-    fn region(&self, table: usize, test: &Match) -> Vec<Class> {
+    fn region(&self, table: usize, test: &Match) -> Result<Vec<Class>, Inconsistent> {
         let everything = self.space.everything();
-        match test {
+        Ok(match test {
             Match::Field {
                 field,
                 negated,
                 values,
             } => {
                 let (dimension, _) = dimension_of(*field);
-                let mut atoms = self.atoms(dimension, values);
+                let mut atoms = self.atoms(dimension, values)?;
                 if *negated {
                     atoms = atoms.complement();
                 }
-                vec![self.implied(everything.narrowed(dimension, &atoms), *field)]
+                vec![self.implied(everything.narrowed(dimension, &atoms)?, *field)?]
             }
             Match::Concatenation {
                 fields,
                 negated,
                 tuples,
-            } => self.concatenated(fields, *negated, tuples),
+            } => self.concatenated(fields, *negated, tuples)?,
             Match::Member {
                 field,
                 negated,
@@ -1180,20 +1201,22 @@ impl Evaluation {
                 let (dimension, _) = dimension_of(*field);
                 let key = (table, set.clone());
                 if let Some(elements) = self.fixed.get(&key) {
-                    let mut atoms = self.atoms(dimension, elements);
+                    let mut atoms = self.atoms(dimension, elements)?;
                     if *negated {
                         atoms = atoms.complement();
                     }
-                    return vec![self.implied(everything.narrowed(dimension, &atoms), *field)];
+                    return Ok(vec![
+                        self.implied(everything.narrowed(dimension, &atoms)?, *field)?,
+                    ]);
                 }
                 match self.bounded.get(&key) {
                     // In it only where it may hold the value; not in it
                     // anywhere, some of it known ([`Self::certain`]).
                     Some((elements, additions)) if !*negated => {
-                        let atoms = self.may_hold(dimension, elements.as_ref(), additions);
-                        vec![self.implied(everything.narrowed(dimension, &atoms), *field)]
+                        let atoms = self.may_hold(dimension, elements.as_ref(), additions)?;
+                        vec![self.implied(everything.narrowed(dimension, &atoms)?, *field)?]
                     }
-                    _ => vec![self.implied(everything, *field)],
+                    _ => vec![self.implied(everything, *field)?],
                 }
             }
             Match::Flags {
@@ -1201,17 +1224,16 @@ impl Evaluation {
                 value,
                 negated,
             } => {
-                let size = self.space.size(Dimension::Flags);
-                let mut atoms = Atoms::none(size);
-                for atom in 0..size {
+                let mut atoms = self.space.none(Dimension::Flags);
+                for atom in 0..self.space.size(Dimension::Flags) {
                     let bits = self.space.interval(Dimension::Flags, atom).first;
                     if (bits & u128::from(*mask) == u128::from(*value)) != *negated {
                         atoms.insert(atom);
                     }
                 }
                 vec![
-                    self.points(Dimension::Protocol, &[protocols::TCP], false)
-                        .narrowed(Dimension::Flags, &atoms),
+                    self.points(Dimension::Protocol, &[protocols::TCP], false)?
+                        .narrowed(Dimension::Flags, &atoms)?,
                 ]
             }
             Match::Fragment | Match::Ipv6Fragment => {
@@ -1221,12 +1243,12 @@ impl Evaluation {
                     families::IPV6
                 };
                 vec![
-                    self.points(Dimension::Fragment, &[1], false).narrowed(
+                    self.points(Dimension::Fragment, &[1], false)?.narrowed(
                         Dimension::Family,
                         &self
                             .space
                             .covering(Dimension::Family, &[Interval::of(family)]),
-                    ),
+                    )?,
                 ]
             }
             Match::Destination {
@@ -1238,83 +1260,100 @@ impl Evaluation {
                     .iter()
                     .flat_map(|kind| destinations(*kind, *per_interface))
                     .collect();
-                vec![self.points(Dimension::Destination, &points, *negated)]
+                vec![self.points(Dimension::Destination, &points, *negated)?]
             }
-            Match::Source { negated, .. } => vec![self.points(Dimension::Source, &[0], *negated)],
+            Match::Source { negated, .. } => {
+                vec![self.points(Dimension::Source, &[0], *negated)?]
+            }
             Match::ReversePathMissing { strict } => {
                 let points: &[u128] = if *strict {
                     &[reverse_path::LOOSE, reverse_path::NONE]
                 } else {
                     &[reverse_path::NONE]
                 };
-                vec![self.points(Dimension::ReversePath, points, false)]
+                vec![self.points(Dimension::ReversePath, points, false)?]
             }
-            Match::Update { key, .. } => vec![self.implied(everything, *key)],
+            Match::Update { key, .. } => vec![self.implied(everything, *key)?],
             Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
-        }
+        })
     }
 
     /// The packets a test holds for whatever run time holds, where it asks
     /// the run time of others: a set changed at run time within a bound is
     /// known not to hold a value outside its elements and the bound, so
     /// that a test of not being in it holds there without asking.
-    fn certain(&self, table: usize, test: &Match) -> Option<Class> {
+    fn certain(&self, table: usize, test: &Match) -> Result<Option<Class>, Inconsistent> {
         let Match::Member {
             field,
             negated: true,
             set,
         } = test
         else {
-            return None;
+            return Ok(None);
         };
-        let (elements, additions) = self.bounded.get(&(table, set.clone()))?;
+        let Some((elements, additions)) = self.bounded.get(&(table, set.clone())) else {
+            return Ok(None);
+        };
         let (dimension, _) = dimension_of(*field);
         let outside = self
-            .may_hold(dimension, elements.as_ref(), additions)
+            .may_hold(dimension, elements.as_ref(), additions)?
             .complement();
-        Some(self.space.everything().narrowed(dimension, &outside))
+        Ok(Some(self.space.everything().narrowed(dimension, &outside)?))
     }
 
     /// `class` held to what reading `field` implies: an IPv4 address of
     /// the family, a TCP port of the protocol.
-    fn implied(&self, class: Class, field: Field) -> Class {
+    fn implied(&self, class: Class, field: Field) -> Result<Class, Inconsistent> {
         let (_, implied) = dimension_of(field);
         implied
             .into_iter()
-            .fold(class, |class, (dimension, intervals)| {
+            .try_fold(class, |class, (dimension, intervals)| {
                 class.narrowed(dimension, &self.space.covering(dimension, &intervals))
             })
     }
 
     /// The classes a concatenation holds for: one of its tuples, or,
     /// `negated`, none of them, where its fields are read at all.
-    fn concatenated(&self, fields: &[Field], negated: bool, tuples: &[Vec<Values>]) -> Vec<Class> {
-        let read = fields.iter().fold(self.space.everything(), |class, field| {
-            self.implied(class, *field)
-        });
-        let listed: Vec<Class> = tuples
+    fn concatenated(
+        &self,
+        fields: &[Field],
+        negated: bool,
+        tuples: &[Vec<Values>],
+    ) -> Result<Vec<Class>, Inconsistent> {
+        let read = fields
             .iter()
-            .map(|tuple| {
+            .try_fold(self.space.everything(), |class, field| {
+                self.implied(class, *field)
+            })?;
+        let mut listed: Vec<Class> = Vec::new();
+        for tuple in tuples {
+            let class =
                 fields
                     .iter()
                     .zip(tuple)
-                    .fold(read.clone(), |class, (field, values)| {
+                    .try_fold(read.clone(), |class, (field, values)| {
                         let (dimension, _) = dimension_of(*field);
-                        class.narrowed(dimension, &self.atoms(dimension, values))
-                    })
-            })
-            .filter(|class| !class.is_empty())
-            .collect();
+                        class.narrowed(dimension, &self.atoms(dimension, values)?)
+                    })?;
+            if !class.is_empty() {
+                listed.push(class);
+            }
+        }
         if negated {
             read.without_all(&listed)
         } else {
-            listed
+            Ok(listed)
         }
     }
 
     /// The class of every packet whose `dimension` is one of `points`, or,
     /// `negated`, none of them.
-    fn points(&self, dimension: Dimension, points: &[u128], negated: bool) -> Class {
+    fn points(
+        &self,
+        dimension: Dimension,
+        points: &[u128],
+        negated: bool,
+    ) -> Result<Class, Inconsistent> {
         let intervals: Vec<Interval> = points.iter().map(|point| Interval::of(*point)).collect();
         let mut atoms = self.space.covering(dimension, &intervals);
         if negated {
@@ -1324,23 +1363,23 @@ impl Evaluation {
     }
 
     /// The atoms of `dimension` that `values` name.
-    fn atoms(&self, dimension: Dimension, values: &Values) -> Atoms {
+    fn atoms(&self, dimension: Dimension, values: &Values) -> Result<Atoms, Inconsistent> {
         match values {
             Values::Names(names) if dimension == Dimension::SocketUser => {
-                let mut atoms = Atoms::none(self.space.size(dimension));
+                let mut atoms = self.space.none(dimension);
                 for name in names {
                     atoms.insert(self.space.account(name));
                 }
-                atoms
+                Ok(atoms)
             }
             Values::Names(names) => {
-                let mut atoms = Atoms::none(self.space.size(dimension));
+                let mut atoms = self.space.none(dimension);
                 for name in names {
-                    atoms = atoms.or(&self.space.matching(name));
+                    atoms = atoms.or(&self.space.matching(name))?;
                 }
-                atoms
+                Ok(atoms)
             }
-            Values::Intervals(intervals) => self.space.covering(dimension, intervals),
+            Values::Intervals(intervals) => Ok(self.space.covering(dimension, intervals)),
         }
     }
 
@@ -1400,34 +1439,36 @@ impl Evaluation {
         statement: &Statement,
         (class, assumed): Path,
         (still, next): (&mut Vec<Path>, &mut Vec<Path>),
-    ) {
+    ) -> Result<(), Inconsistent> {
         let space = &self.space;
         match statement {
             Statement::Notrack => still.push((
                 class.set(
                     Dimension::State,
                     space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
-                ),
+                )?,
                 assumed,
             )),
             Statement::Mark(mark) => still.push((
                 class.set(
                     Dimension::Mark,
                     space.covering(Dimension::Mark, &[Interval::of((*mark).into())]),
-                ),
+                )?,
                 assumed,
             )),
             Statement::MarkByInterface(map) => {
                 let mut rest = class;
                 for (name, mark) in map {
                     let interface = space.matching(name);
-                    let on = rest.clone().narrowed(Dimension::InputInterface, &interface);
+                    let on = rest
+                        .clone()
+                        .narrowed(Dimension::InputInterface, &interface)?;
                     if !on.is_empty() {
                         let marked =
                             space.covering(Dimension::Mark, &[Interval::of((*mark).into())]);
-                        still.push((on.set(Dimension::Mark, marked), assumed.clone()));
+                        still.push((on.set(Dimension::Mark, marked)?, assumed.clone()));
                     }
-                    rest = rest.narrowed(Dimension::InputInterface, &interface.complement());
+                    rest = rest.narrowed(Dimension::InputInterface, &interface.complement())?;
                 }
                 // An interface the map does not hold ends the rule there.
                 if !rest.is_empty() {
@@ -1440,6 +1481,7 @@ impl Evaluation {
             | Statement::ClampSegment
             | Statement::Masquerade => still.push((class, assumed)),
         }
+        Ok(())
     }
 }
 
