@@ -41,8 +41,8 @@ use atomos_feeds::feed::Feed;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::at;
 use super::vault_ref::VaultRef;
+use super::{Read, at};
 use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
@@ -57,7 +57,7 @@ pub struct Threat {
     /// The organisation's own TAXII 2.1 collection, by its URL
     /// ([`atomos_feeds::collection`]).
     #[serde(default)]
-    pub collection: Option<Spanned<String>>,
+    pub collection: Option<Read<atomos_feeds::collection::Collection>>,
     /// The account's key a feed that needs one is fetched with -- for the
     /// collection, the credentials of an account of its server: a vault
     /// entry. Refused beside a free feed.
@@ -150,9 +150,7 @@ impl Threat {
     /// The collection's URL, where it names the project's collection.
     #[must_use]
     pub fn collection(&self) -> Option<atomos_feeds::collection::Collection> {
-        self.collection
-            .as_ref()
-            .and_then(|url| atomos_feeds::collection::read(&url.value).ok())
+        self.collection.as_ref().and_then(|url| url.read()).cloned()
     }
 
     /// Where it is written: at its kind's key, or at its key where it names
@@ -161,7 +159,7 @@ impl Threat {
     pub fn at(&self) -> Option<Location> {
         self.feed
             .as_ref()
-            .or(self.collection.as_ref())
+            .or(self.collection.as_ref().map(Read::written))
             .map(at)
             .or_else(|| self.key.as_ref().map(at))
     }
@@ -237,7 +235,7 @@ pub fn validate(path: &str, list: &Spanned<Vec<Threat>>) -> Result<(), Error> {
             (None, Some(url)) => (None, Some(url)),
             (Some(word), Some(url)) => {
                 return refuse(
-                    at(url),
+                    at(url.written()),
                     "threats.collection",
                     format!(
                         "a feed and a collection in one entry, the feed at line {}",

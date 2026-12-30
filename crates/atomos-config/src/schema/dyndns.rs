@@ -17,11 +17,12 @@
 //! [`EVERY`] seconds: atomos's standard and the providers' etiquette, asked
 //! often and updated only on a change, which no field changes (Q-518).
 
+use atomos_uri::{Authority, Reference};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::removed::{DyndnsEvery, Removed};
-use super::{VaultRef, at};
+use super::{Read, VaultRef, at};
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
@@ -102,14 +103,14 @@ pub struct Dyndns {
     /// `https://…/nic/update`. This or `rfc2136`, the kind as the field's
     /// name (Q-337).
     #[serde(default)]
-    pub dyndns2: Option<Spanned<String>>,
+    pub dyndns2: Option<Read<Reference>>,
 
     /// The record kept by a DNS UPDATE (RFC 2136) over TLS (RFC 7858) to
     /// this server, the zone's primary: a name or an IPv4 address, which its
     /// certificate proves, and a port where it is not 853 -- never 53, DNS's
     /// port in the clear.
     #[serde(default)]
-    pub rfc2136: Option<Spanned<String>>,
+    pub rfc2136: Option<Read<Authority>>,
 
     /// How the record is kept: the kind the block writes, `dyndns2` or
     /// `rfc2136`, at its line -- set as the file is read.
@@ -272,21 +273,21 @@ impl Dyndns {
     /// [`Error::Invalid`] where neither is.
     pub(crate) fn settle(&mut self, path: &str) -> Result<(), Error> {
         let (protocol, server) = match (&self.dyndns2, &self.rfc2136) {
-            (Some(url), None) => (Protocol::Dyndns2, url),
-            (None, Some(server)) => (Protocol::Rfc2136, server),
+            (Some(url), None) => (Protocol::Dyndns2, url.written()),
+            (None, Some(server)) => (Protocol::Rfc2136, server.written()),
             (Some(url), Some(server)) => {
                 return Err(crate::error::Contradiction {
                     path: path.to_owned(),
                     problem: "the record kept two ways".to_owned(),
                     primary: crate::error::Anchor {
                         file: None,
-                        location: at(server),
+                        location: at(server.written()),
                         field: "dyndns.rfc2136".to_owned(),
                         note: format!("rfc2136: {}", server.value),
                     },
                     related: vec![crate::error::Anchor {
                         file: None,
-                        location: at(url),
+                        location: at(url.written()),
                         field: "dyndns.dyndns2".to_owned(),
                         note: format!("dyndns2: {}", url.value),
                     }],
@@ -310,6 +311,28 @@ impl Dyndns {
         self.protocol = Spanned::new(protocol, server.defined);
         self.server = server.clone();
         Ok(())
+    }
+
+    /// The host of the server the record is kept at, in lower case, as
+    /// [`url_at`] and [`primary_at`] read it, from what was read of the
+    /// field that names it as the file was read: none where it names none.
+    #[must_use]
+    pub fn server_host(&self) -> Option<String> {
+        match self.protocol.value {
+            Protocol::Dyndns2 => self
+                .dyndns2
+                .as_ref()?
+                .read()
+                .and_then(super::address::Page::of)
+                .filter(|page| page.secure)
+                .map(|page| page.site.name()),
+            Protocol::Rfc2136 => self
+                .rfc2136
+                .as_ref()?
+                .read()
+                .and_then(|read| super::address::Site::of(read, super::dns::TLS_PORT))
+                .map(|site| site.name()),
+        }
     }
 }
 

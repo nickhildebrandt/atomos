@@ -284,7 +284,7 @@ impl Legacy for Kiosk {
         let (shows, declared, summary) = match (&kiosk.url, &kiosk.command) {
             (Some(url), _) => (
                 format!("{PAGE}{}", url.value),
-                ("kiosk.url", at(url)),
+                ("kiosk.url", at(url.written())),
                 url.value.clone(),
             ),
             (None, Some(command)) => (

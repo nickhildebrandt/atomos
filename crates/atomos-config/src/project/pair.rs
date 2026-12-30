@@ -416,7 +416,8 @@ fn nothing_of_one_machine(
         let location = dyndns
             .dyndns2
             .as_ref()
-            .or(dyndns.rfc2136.as_ref())
+            .map(crate::schema::Read::written)
+            .or(dyndns.rfc2136.as_ref().map(crate::schema::Read::written))
             .map_or(at(&entry.instances), at);
         return Err(unbuilt(location, "dyndns", "a dynamic name"));
     }

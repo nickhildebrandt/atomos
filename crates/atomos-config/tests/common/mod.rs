@@ -46,7 +46,12 @@ pub(crate) fn declared(config: &Config) -> Machine {
         sockets: config
             .networks
             .iter()
-            .filter_map(|network| Some((named(network), network.socket.as_ref()?.value.clone())))
+            .filter_map(|network| {
+                Some((
+                    named(network),
+                    network.socket.as_ref()?.value.clone().into(),
+                ))
+            })
             .collect(),
     }
 }

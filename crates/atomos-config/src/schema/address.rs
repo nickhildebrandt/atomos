@@ -5,8 +5,95 @@
 //! reference (decision 0366, amended 2026-12-29): by the check, and by every
 //! claim built from what the check let through, so that an IPv6 literal's
 //! colons are never taken for a port's and a host is read alike everywhere.
+//! A field that names an address is a [`Read`]: its text is read once, as
+//! the file is read, and every later check takes what was read.
+
+use std::ops::Deref;
 
 use atomos_uri::{Authority, Host, Reference};
+use atomos_yaml::Spanned;
+use serde::{Deserialize, Deserializer};
+
+/// What a field's text is read as, once, as the file is read: atomos-uri's
+/// reference or authority, or a reading of one.
+pub trait Reading: Sized {
+    /// What `text` reads as: none where it does not, which the field's
+    /// check says, from the text, as it says every refusal.
+    fn of(text: &str) -> Option<Self>;
+}
+
+impl Reading for Reference {
+    fn of(text: &str) -> Option<Self> {
+        Self::read(text).ok()
+    }
+}
+
+impl Reading for Authority {
+    fn of(text: &str) -> Option<Self> {
+        Self::read(text).ok()
+    }
+}
+
+impl Reading for atomos_feeds::collection::Collection {
+    fn of(text: &str) -> Option<Self> {
+        atomos_feeds::collection::read(text).ok()
+    }
+}
+
+/// A field that names an address: its text as the file writes it, where
+/// every refusal of it points, and what it reads as, read once as the file
+/// is read -- so that the checks and claims that ask of it many times read
+/// it no second time. The text is the field's, by [`Deref`], for what says
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read<T> {
+    /// The text, where it is written.
+    written: Spanned<String>,
+    /// What it reads as.
+    read: Option<T>,
+}
+
+impl<T: Reading> Read<T> {
+    /// `written`, read.
+    #[must_use]
+    pub fn new(written: Spanned<String>) -> Self {
+        let read = T::of(&written.value);
+        Self { written, read }
+    }
+}
+
+impl<T> Read<T> {
+    /// What the text reads as: none where it does not.
+    #[must_use]
+    pub fn read(&self) -> Option<&T> {
+        self.read.as_ref()
+    }
+
+    /// The text, where it is written.
+    #[must_use]
+    pub fn written(&self) -> &Spanned<String> {
+        &self.written
+    }
+}
+
+/// A field that names an address is written as text.
+impl<T> super::registry::Shaped for Read<T> {
+    const SHAPE: super::registry::Shape = <String as super::registry::Shaped>::SHAPE;
+}
+
+impl<T> Deref for Read<T> {
+    type Target = Spanned<String>;
+
+    fn deref(&self) -> &Spanned<String> {
+        &self.written
+    }
+}
+
+impl<'de, T: Reading> Deserialize<'de> for Read<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Spanned::<String>::deserialize(deserializer).map(Self::new)
+    }
+}
 
 /// A host and the port it is reached on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +113,7 @@ impl Site {
     }
 
     /// The site `authority` names, `default` its port where it names none.
-    fn of(authority: &Authority, default: u16) -> Option<Self> {
+    pub(crate) fn of(authority: &Authority, default: u16) -> Option<Self> {
         match (authority.userinfo(), authority.host(), authority.port()) {
             (None, Some(host), port) if port != Some(0) => Some(Self {
                 host: host.clone(),
@@ -71,7 +158,12 @@ impl Page {
     /// The page `url` names: none for anything but an `http` or `https`
     /// URI with a host, no user information and no port 0.
     pub(crate) fn read(url: &str) -> Option<Self> {
-        let reference = Reference::read(url).ok()?;
+        Self::of(&Reference::read(url).ok()?)
+    }
+
+    /// The page `reference` names: none for anything but an `http` or
+    /// `https` URI with a host, no user information and no port 0.
+    pub(crate) fn of(reference: &Reference) -> Option<Self> {
         let secure = match reference.scheme()? {
             "https" => true,
             "http" => false,
@@ -86,23 +178,44 @@ impl Page {
     }
 }
 
-/// The host and port of the site `written` names as a claim takes them, or
-/// -- where it names none, which the check refuses before a claim is built
-/// -- the text whole at `default`.
-pub(crate) fn site_or_written(written: &str, default: u16) -> (String, u16) {
-    Site::read(written, default).map_or_else(
-        || (written.to_owned(), default),
-        |site| (site.name(), site.port),
-    )
+/// The host and port of the site the field `site` names as a claim takes
+/// them, from what was read of it, or -- where it names none, which the
+/// check refuses before a claim is built -- its text whole at `default`.
+pub(crate) fn read_site_or_written(site: &Read<Authority>, default: u16) -> (String, u16) {
+    site.read()
+        .and_then(|read| Site::of(read, default))
+        .map_or_else(
+            || (site.value.clone(), default),
+            |site| (site.name(), site.port),
+        )
+}
+
+/// The host of the URI `reference`, without its port and an IPv6 address
+/// without its brackets: none for a reference with no host.
+pub(crate) fn host_of(reference: &Reference) -> Option<String> {
+    reference
+        .authority()
+        .and_then(Authority::host)
+        .map(Host::bare)
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
 
+    use atomos_text_location::Location;
     use atomos_uri::Host;
+    use atomos_yaml::Spanned;
 
-    use super::{Page, Site, site_or_written};
+    use super::{Page, Read, Site, read_site_or_written};
+
+    /// The site `written` names as a claim takes it, read as a field is.
+    fn site_or_written(written: &str, default: u16) -> (String, u16) {
+        read_site_or_written(
+            &Read::new(Spanned::new(written.to_owned(), Location::UNKNOWN)),
+            default,
+        )
+    }
 
     /// Verifies: REQ-FORMAT-279. Technique: partition, each kind of host
     /// with and without a port, and the refusals. Oracle: specification,
