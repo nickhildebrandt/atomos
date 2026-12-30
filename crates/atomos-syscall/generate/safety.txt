@@ -1,0 +1,6 @@
+#[link(name = "c")]
+// SAFETY: SC-22. Declaring a foreign function is unsafe because the compiler
+// cannot check it against the library; these declarations are bindgen's
+// translation of glibc's own headers, which the C library is built from and
+// whose interface its soname keeps. Each call made through them is an
+// `unsafe` block of its own, with its own comment.
