@@ -29,6 +29,10 @@ atomos-error = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }
+# A row's files that are upstream's bytes, named by the one content digest
+# of a tree (roadmap M15.77), so that a file of them that changes, comes or
+# goes is the row's finding (§5d rule 47): a leaf on atomos-cryptography.
+atomos-tree-digest = { workspace = true }
 # The lists of `ci/` and every table a rule reads, by the workspace's one
 # reader of tab-separated values: a list's declaration and its rows, and a
 # table's rows by the form its reader declares once (decision 0200): a
@@ -43,6 +47,9 @@ atomos-unit-file = { workspace = true }
 # settings is held to (R1.8), read by atomos's one XML reader (decision
 # 0248): a leaf.
 atomos-xml = { workspace = true }
+# A digest the rule computes, said in the hexadecimal a row writes it in,
+# through the one hexadecimal of the workspace (decision 0053).
+hex = { workspace = true }
 # The calendar a debt's last day is read and counted in: the workspace's
 # one calendar, in place of one written here.
 jiff = { workspace = true }

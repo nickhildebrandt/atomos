@@ -1146,7 +1146,22 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     (
         "C-ORIGIN-1",
         "a line naming a file the crate does not have, of an upstream it does not declare",
-        "names src/gone.rs, which is no file of crates/atomos-a's src/",
+        "names src/gone.rs, which is no file of crates/atomos-a",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a file below a directory of upstream's bytes changed by one byte",
+        "is upstream's bytes by the digest",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a file come below a directory of upstream's bytes",
+        "but its files digest to",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a directory listed with a relation other than upstream's bytes",
+        "names the directory share/, which a line lists only as upstream's bytes",
     ),
     (
         "C-ORIGIN-1",
