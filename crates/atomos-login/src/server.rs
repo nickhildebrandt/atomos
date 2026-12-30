@@ -934,14 +934,7 @@ impl Connection<'_> {
                 };
                 // Asked only where the answer can be tried: held, the
                 // person is let in, their store shut until a later sign-in.
-                match self.daemon.store_keys.held() {
-                    Ok(None) => self.ask_previous(asked, Vec::new()),
-                    Ok(Some(lockout)) => self.held(asked, &lockout),
-                    Err(error) => {
-                        self.not_opened(&asked.account, &error);
-                        self.opened(asked.account, None, asked.notes)
-                    }
-                }
+                self.ask_previous(asked, Vec::new())
             }
             Ok(Opened::Replaced(key, aside)) => self.replaced(account, uid, key, &aside, notes),
             Err(error) => {
@@ -1051,7 +1044,10 @@ impl Connection<'_> {
             Ok(Resealed::Held(lockout)) => {
                 // The TPM was not asked: the guess was none.
                 self.settle(&asked.account, false);
-                self.held(asked, &lockout)
+                let wait = store_key::offline_wait(&lockout).unwrap_or_default();
+                Reply::Error(Error::LockedOut {
+                    seconds: wait.as_secs(),
+                })
             }
             Err(error) => {
                 self.settle(&asked.account, false);
