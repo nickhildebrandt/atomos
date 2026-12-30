@@ -404,9 +404,14 @@ its section *What a machine is held to at least*.
 - **Not built**: the guided move from an image project to a managed one
   (roadmap M9.59), and the measurement that replaces the floor (roadmap
   M9.57).
+- **Decided, not built** (roadmap M9.97): the plane at every site of the
+  project, each site's place written, its state kept alike through
+  PostgreSQL with one writer, and a router on the plane of its own site.
+  Until then a project writes one `plane`, as this page describes.
 
 ## Related
 
+- [What atomos offers](../overview/what-atomos-offers.md)
 - [Projects, machines and settings](projects-machines-and-settings.md)
 - [Administrators and their rights](administrators-and-rights.md)
 - [The velocity brake](the-velocity-brake.md)
