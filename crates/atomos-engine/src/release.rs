@@ -224,9 +224,7 @@ pub enum Unverified {
 /// its pin; the other kinds' releases wait for the facility that runs plans
 /// (M24.4). For a tag, `tag` is the recipe's tag, which the tag
 /// object must name; `released` is the moment the recipe says the release
-/// was signed at, which the project's signature must say -- none for a release
-/// beside a recipe's own, whose moment no recipe says and whose
-/// `SOURCE_DATE_EPOCH` is its recipe's. The key that made
+/// was signed at, which the project's signature must say. The key that made
 /// it is judged at that moment, its revocations at `now`.
 ///
 /// # Errors
@@ -234,7 +232,7 @@ pub enum Unverified {
 /// [`Unverified`], saying which part does not hold.
 pub fn verify(
     source: &Source,
-    tagged: (&str, Option<&Moment>),
+    tagged: (&str, &Moment),
     file: &[u8],
     evidence: Evidence<'_>,
     now: SystemTime,
@@ -260,14 +258,7 @@ pub fn admit(
     evidence: Evidence<'_>,
     now: SystemTime,
 ) -> Result<Verified, Unverified> {
-    let (tag, released) = tagged;
-    verified(
-        source,
-        (tag, Some(released)),
-        file,
-        evidence,
-        (now, Judged::Admitted),
-    )
+    verified(source, tagged, file, evidence, (now, Judged::Admitted))
 }
 
 /// When the key that signed a release is judged.
@@ -283,7 +274,7 @@ enum Judged {
 /// [`verify`] and [`admit`], the key judged as `judged` says.
 fn verified(
     source: &Source,
-    (tag, released): (&str, Option<&Moment>),
+    (tag, released): (&str, &Moment),
     file: &[u8],
     evidence: Evidence<'_>,
     (now, judged): (SystemTime, Judged),
@@ -345,9 +336,7 @@ fn verified(
             (&found.to_string(), name),
             (now, judged),
         )?;
-        if let Some(released) = released {
-            dated(&list, released, &listing.moments)?;
-        }
+        dated(&list, released, &listing.moments)?;
         return Ok(Verified {
             kind,
             signers: listing.signers,
@@ -380,9 +369,7 @@ fn verified(
     } else {
         verify_detached(&keyring, file, said, now).map_err(refused)?
     };
-    if let Some(released) = released {
-        dated(&url, released, &held.moments)?;
-    }
+    dated(&url, released, &held.moments)?;
     Ok(Verified {
         kind,
         signers: held.signers,

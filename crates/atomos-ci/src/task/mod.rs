@@ -291,6 +291,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
         crate::pdf_corpus::NAME => crate::pdf_corpus::main(rest, &Program::cargo(), output),
+        crate::compilers::TASK => crate::compilers::main(rest, output),
         "claims" => crate::claims::main(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),
@@ -372,6 +373,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 pdf-corpus readers, pdf-corpus lay <history> <kept> [<tier>]\n\
     \x20                    the crates whose tests read the PDF corpus, and the corpus laid\n\
     \x20                    before them within a deadline of its own\n\
+    \x20 compilers <reference> <tree>...\n\
+    \x20                    whether compilers made the same files of the same sources: each\n\
+    \x20                    tree held to the reference's byte for byte, an ELF file's sections\n\
+    \x20                    that differ named; 0 the same, 1 one differs, 2 unreadable\n\
     \x20 claims counted <records> <ran>\n\
     \x20                    the claims a run's machine tests judged, counted by kind, and\n\
     \x20                    each test whose record does not keep its machines' answers named\n\

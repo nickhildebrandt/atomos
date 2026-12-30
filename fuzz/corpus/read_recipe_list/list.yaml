@@ -40,19 +40,18 @@
 # its source with dpkg-query (the basesdk report, "Evidence").
 
 # The toolchain's recipes, whose passes ship into the line's root.
-binutils:
-  recipe: [binutils]
 # Debian's gcc-14 is the source of the runtime every program links,
 # libgcc_s.so.1: the line's is llvm-runtimes' (llvm-libgcc, decision 0300
-# point 2 as amended 2026-12-28, D-20261227-0946); GCC itself only builds
-# the C library until 01-toolchaindebian, and ships nothing.
+# point 2 as amended 2026-12-28, D-20261227-0946). GCC itself is not built:
+# Debian stable's, a package of the build environment, compiles glibc and
+# the recipes that say `compiler: gcc`, and ships nothing.
 # libc++.so.1 and libunwind.so.1 stand under gcc-14 only by the list's rule
 # that every recipe is one entry's (the coordinator's ruling of 2026-12-28):
 # no Debian source builds them as the line does. The list's answer for them
 # is read only by its checks -- whether some source provides a library a
 # program needs -- never by a record, a licence text or an SBOM.
 gcc-14:
-  recipe: [gcc, llvm-runtimes]
+  recipe: [llvm-runtimes]
 glibc:
   recipe: [glibc]
 linux:
