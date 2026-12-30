@@ -1028,32 +1028,6 @@ pub fn working_tree(
 /// No directory could be made for the objects, or Git could not be asked
 /// or refused.
 pub fn tree_name(root: &Path, within: &Path) -> Result<String, Error> {
-    named(root, within, true)
-}
-
-/// The name of the tree the index at `root` holds -- what `git write-tree`
-/// would name, the working directory as it may differ left aside -- its
-/// objects written in a directory made in the cache directory `directories`
-/// names, as [`working_tree`]'s are, so that the repository's are left as
-/// they are.
-///
-/// # Errors
-///
-/// No directory could be made for the objects, or Git could not be asked
-/// or refused.
-pub fn index_tree(
-    root: &Path,
-    directories: &atomos_directories::Directories,
-) -> Result<String, Error> {
-    scratch(directories.base(atomos_directories::Base::Cache))
-        .and_then(|within| named(root, &within, false))
-}
-
-/// The name of the tree of `root`'s index, its objects written in a
-/// directory made in `within`: with every file of the working directory
-/// added first where `whole`, as [`tree_name`] names it, else as the index
-/// holds them ([`index_tree`]).
-fn named(root: &Path, within: &Path, whole: bool) -> Result<String, Error> {
     use std::os::unix::fs::DirBuilderExt as _;
     let line = |said: Vec<u8>| String::from_utf8_lossy(&said).trim().to_owned();
     let objects = line(asked(
@@ -1111,9 +1085,7 @@ fn named(root: &Path, within: &Path, whole: bool) -> Result<String, Error> {
             })
         }
     };
-    if whole {
-        git(&["add", "--all", "--", "."])?;
-    }
+    git(&["add", "--all", "--", "."])?;
     Ok(line(git(&["write-tree"])?))
 }
 
@@ -2723,18 +2695,6 @@ mod tests {
         std::fs::write(root.join("crates/a/src/new.rs"), "one\ntwo").expect("written");
         git(&["mv", "crates/a/src/moved.rs", "crates/a/src/there.rs"]);
         std::fs::write(root.join("README"), "changed\n").expect("written");
-        // The index's tree: the move staged, the changes beside it not --
-        // Git's own `git write-tree`, made in the cache directory the
-        // environment names.
-        let cache = directory.path().join("cache");
-        let cache_said = cache.display().to_string();
-        let directories = atomos_directories::Directories::of(|variable| match variable {
-            atomos_directories::Variable::CacheHome => Some(cache_said.clone().into()),
-            _ => None,
-        });
-        let staged = super::index_tree(root, &directories).expect("named");
-        assert_ne!(staged, committed);
-        assert_eq!(staged, git(&["write-tree"]));
         let index = std::fs::read(root.join(".git/index")).expect("the index");
         let lines = super::changed_lines(root, &base).expect("read");
         assert_eq!(
