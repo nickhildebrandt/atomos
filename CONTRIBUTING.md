@@ -10774,12 +10774,20 @@ rest, a job of the driver's own: every test target and every feature of
 rule 33 a crate declares in a suite; a gate no suite runs, a bench or an
 example (which no stage runs), a test target Cargo passes over (`test =
 false`), a feature of rule 33 that gates none of its crate's targets --
-whose tests sit where no stage that turns it on looks -- and a
-`real-world` feature that turns on none of them fail it, each named with
-what to do. A feature of the product gates no test target, but it may
-compile test functions within one -- `atomos-wayland`'s `harness`, a
-module of its library -- so the driver reads each crate's module graph
-for the features every way to a test function requires
+whose tests sit where no stage that turns it on looks -- and
+measurements that turn on no test target holding their module fail it,
+each named with what to do. The measurements' stage runs of a target its
+module `real_world` alone, and refuses a target whose listing of it is
+empty; so the driver names, of the test targets a crate's measurements
+turn on, only those whose root -- as Cargo names it -- declares
+`real_world`, inline or from a file, under the features the measurements
+turn on (`atomos_conformance::target_gates::holding`, the one reader of
+the module graph): atomos-cli's `variants_booted`, which `qemu` turns on
+as well, is the effect stage's alone. A feature of the product gates no
+test target, but it may compile test functions within one --
+`atomos-wayland`'s `harness`, a module of its library -- so the driver
+reads each crate's module graph for the features every way to a test
+function requires
 (`atomos_conformance::target_gates::within_targets`), and each set of the
 product's features found is a unit of the feature-gated suite, its stages
 building the crate's library and programs with it beside the ordinary

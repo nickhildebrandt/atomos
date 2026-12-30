@@ -33,6 +33,17 @@
 //! set of features is a unit of the suite [`Suite::FeatureGated`], whose
 //! stages build the crate's library and programs with it (CONTRIBUTING
 //! §10, "A feature that gates tests runs them in a named stage").
+//!
+//! The measurements' stage runs of each target it is given the module
+//! [`MEASURED`] alone, and refuses a target whose listing of it is empty:
+//! a module renamed or moved fails rather than leave it nothing to run. So
+//! it is given, of the test targets a crate's measurements turn on, the
+//! targets that hold the module at the top of their module graph under the
+//! features those turn on ([`atomos_conformance::target_gates::holding`]);
+//! a crate whose measurements turn on none such is a finding. A target the
+//! feature turns on for another reason -- `atomos-cli`'s `variants_booted`,
+//! behind `qemu` -- is not the measurements' (2026-12-29: named, it made the
+//! release tier's stage red).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -58,6 +69,10 @@ pub const KMS: &str = "kms";
 
 /// The feature of the measurements that ask services outside the host.
 pub const REAL_WORLD: &str = "real-world";
+
+/// The module of a test target that holds the measurements: the stage asks
+/// a target's program for its tests alone (`--module real_world`).
+pub const MEASURED: &str = "real_world";
 
 /// The features §5d rule 33 names a test's needs by: every other feature
 /// of a crate is the product's, and gates no test target -- where it
@@ -245,16 +260,38 @@ pub struct Inventory {
     /// What is in no suite, or that no stage reaches, each said with what
     /// to do.
     pub findings: Vec<String>,
+    /// What the measurements' stage runs of each crate that has them, by
+    /// the crate.
+    pub measured: BTreeMap<String, Measured>,
+}
+
+/// What the measurements' stage runs of a crate: the test targets that
+/// hold [`MEASURED`], built with the features its units of the suite are
+/// turned on by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Measured {
+    /// The features: a feature of rule 33 by its name, a target by its
+    /// gates.
+    pub features: BTreeSet<String>,
+    /// The targets, by name.
+    pub targets: BTreeSet<String>,
 }
 
 /// The source of a file, from the repository's root, where it has one.
 pub type Source<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
+/// The sets of features under which the test target whose root is the
+/// file at a path from the repository's root holds [`MEASURED`] at the top
+/// of its module graph; none where it does not
+/// ([`atomos_conformance::target_gates::holding`]).
+pub type Measuring<'a> = &'a dyn Fn(&str) -> BTreeSet<BTreeSet<String>>;
+
 impl Inventory {
     /// The units of the workspace `workspace` and of the fuzz targets'
     /// project `fuzz`, both as Cargo said them, with the repository at
-    /// `root`, each test target's file read from `source` and the test
-    /// functions features compile within the targets `within`.
+    /// `root`, each test target's file read from `source`, the test
+    /// functions features compile within the targets `within`, and where
+    /// a test target holds [`MEASURED`] said by `measuring`.
     #[must_use]
     pub fn read(
         workspace: &Metadata,
@@ -262,11 +299,12 @@ impl Inventory {
         root: &Path,
         source: Source<'_>,
         within: &Within,
+        measuring: Measuring<'_>,
     ) -> Self {
         let mut inventory = Self::default();
         for package in &workspace.packages {
             if workspace.is_member(&package.id) {
-                inventory.crate_of(package, root, source);
+                inventory.crate_of(package, root, source, measuring);
                 let directory = relative(
                     root,
                     package
@@ -299,10 +337,19 @@ impl Inventory {
         inventory
     }
 
-    /// The units of the member `package`.
-    fn crate_of(&mut self, package: &metadata::Package, root: &Path, source: Source<'_>) {
+    /// The units of the member `package`, where a test target holds
+    /// [`MEASURED`] said by `measuring`.
+    fn crate_of(
+        &mut self,
+        package: &metadata::Package,
+        root: &Path,
+        source: Source<'_>,
+        measuring: Measuring<'_>,
+    ) {
         let mut gating = BTreeSet::new();
-        let mut tests: Vec<BTreeSet<String>> = Vec::new();
+        // Each test target gated on something: its name, its gates and its
+        // root.
+        let mut tests: Vec<(String, BTreeSet<String>, String)> = Vec::new();
         for target in &package.targets {
             let Some(kind) = Kind::of(&target.kind) else {
                 continue;
@@ -358,7 +405,7 @@ impl Inventory {
             }
             gating.extend(gates.iter().cloned());
             if kind == Kind::Test && !gates.is_empty() {
-                tests.push(gates.clone());
+                tests.push((target.name.clone(), gates.clone(), place));
             }
             self.place(&package.name, &target.name, kind_word(kind), gates, &said);
         }
@@ -375,14 +422,6 @@ impl Inventory {
                         .into_iter()
                         .filter(|gate| GATES.contains(&gate.as_str()))
                         .collect();
-                    if feature == REAL_WORLD && !tests.iter().any(|test| test.is_subset(&gates)) {
-                        self.findings.push(format!(
-                            "{said} turns on none of its test targets, so the measurements \
-                             stage measures nothing of it: gate its target on no more than the \
-                             feature turns on (\u{a7}5d rule 33)"
-                        ));
-                        continue;
-                    }
                     self.place(&package.name, feature, "feature", gates, &said);
                 }
                 _ => self.findings.push(format!(
@@ -393,6 +432,67 @@ impl Inventory {
                 )),
             }
         }
+        self.measured_of(package, &tests, measuring);
+    }
+
+    /// What the measurements' stage runs of `package`, whose test targets
+    /// gated on something are `tests` (each its name, its gates and its
+    /// root): the features its units of the measurements are turned on by,
+    /// and of the targets those turn on -- gated on no more than one of the
+    /// units is -- those whose module graph holds [`MEASURED`] under the
+    /// features they turn on (`measuring`, asked of those targets alone); a
+    /// finding where that is none, whose stage would otherwise run nothing
+    /// of the crate without a word.
+    fn measured_of(
+        &mut self,
+        package: &metadata::Package,
+        tests: &[(String, BTreeSet<String>, String)],
+        measuring: Measuring<'_>,
+    ) {
+        let units: Vec<&Unit> = self
+            .units
+            .iter()
+            .filter(|unit| unit.package == package.name && unit.suite == Suite::Measurements)
+            .collect();
+        if units.is_empty() {
+            return;
+        }
+        let mut features = BTreeSet::new();
+        for unit in &units {
+            if unit.what == "feature" {
+                features.insert(unit.name.clone());
+            } else {
+                features.extend(unit.gates.iter().cloned());
+            }
+        }
+        let on: BTreeSet<String> = features
+            .iter()
+            .flat_map(|feature| closure(&package.features, feature))
+            .collect();
+        let targets: BTreeSet<String> = tests
+            .iter()
+            .filter(|(_, gates, root)| {
+                units.iter().any(|unit| gates.is_subset(&unit.gates))
+                    && measuring(root.as_str())
+                        .iter()
+                        .any(|needs| needs.is_subset(&on))
+            })
+            .map(|(name, _, _)| name.clone())
+            .collect();
+        if targets.is_empty() {
+            let named: Vec<&str> = features.iter().map(String::as_str).collect();
+            self.findings.push(format!(
+                "{}, feature {} turns on none of its test targets that hold the module \
+                 {MEASURED}, so the measurements stage measures nothing of it: gate a target on \
+                 no more than the feature turns on, and declare the module {MEASURED} at the top \
+                 of its root under no feature it does not turn on (\u{a7}5d rule 33)",
+                package.name,
+                named.join(",")
+            ));
+            return;
+        }
+        self.measured
+            .insert(package.name.clone(), Measured { features, targets });
     }
 
     /// The units of the test functions of `package`'s library and programs
@@ -509,16 +609,31 @@ impl Inventory {
     /// targets of the suite, `<crate>\t<features>\t<target>...`, the
     /// features comma-separated -- one line a crate for the network's
     /// suite, whose targets are built and run together, and for the
-    /// measurements, the crate's targets their features turn on; one a
-    /// target for the acceptance tests, each run alone (Q-188); and one a
-    /// set of features for the feature-gated tests, `<crate>\t<features>`
-    /// and what of the crate holds them (`--lib`, `--bins`).
+    /// measurements, the targets that hold [`MEASURED`] of those their
+    /// features turn on; one a target for the acceptance tests, each run
+    /// alone (Q-188); and one a set of features for the feature-gated
+    /// tests, `<crate>\t<features>` and what of the crate holds them
+    /// (`--lib`, `--bins`).
     #[must_use]
     pub fn listed(&self, suite: Suite, crates: &[String]) -> Vec<String> {
+        let asked = |package: &String| crates.is_empty() || crates.contains(package);
+        if suite == Suite::Measurements {
+            return self
+                .measured
+                .iter()
+                .filter(|(package, _)| asked(package))
+                .map(|(package, measured)| {
+                    let features: Vec<&str> =
+                        measured.features.iter().map(String::as_str).collect();
+                    let targets: Vec<&str> = measured.targets.iter().map(String::as_str).collect();
+                    format!("{package}\t{}\t{}", features.join(","), targets.join("\t"))
+                })
+                .collect();
+        }
         let mut by_crate: BTreeMap<&str, (BTreeSet<&str>, BTreeSet<&str>)> = BTreeMap::new();
         let mut lines = Vec::new();
         for unit in &self.units {
-            if unit.suite != suite || !(crates.is_empty() || crates.contains(&unit.package)) {
+            if unit.suite != suite || !asked(&unit.package) {
                 continue;
             }
             match suite {
@@ -526,18 +641,6 @@ impl Inventory {
                     let entry = by_crate.entry(&unit.package).or_default();
                     entry.0.extend(unit.gates.iter().map(String::as_str));
                     entry.1.insert(&unit.name);
-                }
-                Suite::Measurements => {
-                    // The feature a crate's measurements are turned on by:
-                    // a feature of rule 33 by its name, a target by its
-                    // gates; and the targets it turns on.
-                    let entry = by_crate.entry(&unit.package).or_default();
-                    if unit.what == "feature" {
-                        entry.0.insert(&unit.name);
-                    } else {
-                        entry.0.extend(unit.gates.iter().map(String::as_str));
-                    }
-                    entry.1.extend(self.turned_on(unit));
                 }
                 Suite::FeatureGated => lines.push(format!(
                     "{}\t{}\t{}",
@@ -582,20 +685,6 @@ impl Inventory {
             .filter(|(what, _)| has(what))
             .map(|(_, selection)| selection)
             .collect()
-    }
-
-    /// The test targets of `unit`'s crate its gates turn on: those gated on
-    /// something, and on nothing beyond them.
-    fn turned_on<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a str> {
-        self.units
-            .iter()
-            .filter(move |target| {
-                target.package == unit.package
-                    && target.what == "test"
-                    && !target.gates.is_empty()
-                    && target.gates.is_subset(&unit.gates)
-            })
-            .map(|target| target.name.as_str())
     }
 
     /// The table a person reads: every unit, its suite and the stages that
@@ -682,8 +771,9 @@ pub enum Error {
 }
 
 /// The workspace at `root` and its fuzz targets, as `cargo` says them,
-/// each test target's file and the crates' module graph read from
-/// `crates`, the files under `crates/`.
+/// each test target's file and the crates' module graphs -- of their
+/// libraries and programs, and the tops of their test targets' -- read
+/// from `crates`, the files under `crates/`.
 ///
 /// # Errors
 ///
@@ -693,7 +783,11 @@ pub fn asked(root: &Path, cargo: &Program, crates: &Tree) -> Result<Inventory, E
     let fuzz = metadata::asked(&root.join("fuzz"), "the fuzz targets", cargo, None)?;
     let source = |path: &str| crates.file(path).map(<[u8]>::to_vec);
     let within = atomos_conformance::target_gates::within_targets(crates);
-    Ok(Inventory::read(&workspace, &fuzz, root, &source, &within))
+    let measuring =
+        |target: &str| atomos_conformance::target_gates::holding(crates, target, MEASURED);
+    Ok(Inventory::read(
+        &workspace, &fuzz, root, &source, &within, &measuring,
+    ))
 }
 
 /// The contract stage's job: every test of the repository at `root` in a
@@ -858,18 +952,50 @@ mod tests {
     }
 
     /// The files of the planted workspace: a head gated on the network, one
-    /// on two features, one on a disjunction, and ungated ones.
-    fn source(path: &str) -> Option<Vec<u8>> {
-        let text = match path {
-            "crates/a/tests/names.rs" => "#![cfg(feature = \"network\")]\n#[test]\nfn t() {}\n",
-            "crates/b/tests/qemu.rs" => {
-                "#![cfg(all(feature = \"qemu\", feature = \"network\"))]\nfn t() {}\n"
-            }
-            "crates/c/tests/either.rs" => "#![cfg(any(feature = \"a\", feature = \"b\"))]\n",
-            "crates/a/tests/zfs_built.rs" | "crates/a/tests/plain.rs" => "fn main() {}\n",
-            _ => return None,
-        };
-        Some(text.as_bytes().to_vec())
+    /// on two features whose target holds the measurements' module, one on
+    /// a disjunction, and ungated ones.
+    const PLANTED: &[(&str, &str)] = &[
+        (
+            "crates/a/tests/names.rs",
+            "#![cfg(feature = \"network\")]\n#[test]\nfn t() {}\n",
+        ),
+        (
+            "crates/b/tests/qemu.rs",
+            "#![cfg(all(feature = \"qemu\", feature = \"network\"))]\nfn t() {}\nmod real_world {}\n",
+        ),
+        (
+            "crates/c/tests/either.rs",
+            "#![cfg(any(feature = \"a\", feature = \"b\"))]\n",
+        ),
+        ("crates/a/tests/zfs_built.rs", "fn main() {}\n"),
+        ("crates/a/tests/plain.rs", "fn main() {}\n"),
+    ];
+
+    /// The inventory of `workspace` and `fuzz` with the files `files`, each
+    /// a path and its text, read as [`super::asked`] reads the index: each
+    /// test target's head, and where one holds the measurements' module;
+    /// the test functions within the targets `within`.
+    fn planted(
+        workspace: &Metadata,
+        fuzz: &Metadata,
+        files: &[(&str, &str)],
+        within: &Within,
+    ) -> Inventory {
+        let mut tree = atomos_conformance::Tree::new();
+        for (path, text) in files {
+            tree.insert(*path, text.as_bytes());
+        }
+        let measuring =
+            |root: &str| atomos_conformance::target_gates::holding(&tree, root, super::MEASURED);
+        let source = |path: &str| tree.file(path).map(<[u8]>::to_vec);
+        Inventory::read(
+            workspace,
+            fuzz,
+            Path::new("/r"),
+            &source,
+            within,
+            &measuring,
+        )
     }
 
     fn fuzz() -> Metadata {
@@ -980,13 +1106,7 @@ mod tests {
                 ],
             ),
         ]);
-        let inventory = Inventory::read(
-            &workspace,
-            &fuzz(),
-            Path::new("/r"),
-            &source,
-            &Within::new(),
-        );
+        let inventory = planted(&workspace, &fuzz(), PLANTED, &Within::new());
         assert_eq!(inventory.findings, Vec::<String>::new());
         let suites: Vec<(&str, &str, &str, Suite)> = inventory
             .units
@@ -1031,7 +1151,7 @@ mod tests {
             ["b\tnetwork,qemu\tqemu"]
         );
         // The measurements' feature turns on qemu and network, which the
-        // acceptance target needs.
+        // acceptance target needs, and it holds their module.
         assert_eq!(
             inventory.listed(Suite::Measurements, &[]),
             ["b\treal-world\tqemu"]
@@ -1076,13 +1196,7 @@ mod tests {
             ],
             &[("network", &[]), ("bluetooth", &[]), ("real-world", &[])],
         )]);
-        let inventory = Inventory::read(
-            &workspace,
-            &fuzz(),
-            Path::new("/r"),
-            &source,
-            &Within::new(),
-        );
+        let inventory = planted(&workspace, &fuzz(), PLANTED, &Within::new());
         let found = inventory.findings.join("\n");
         for said in [
             "c/radio (crates/c/tests/radio.rs): its file could not be read",
@@ -1091,7 +1205,8 @@ mod tests {
             "c/skipped (crates/c/tests/skipped.rs) is a test target with `test = false`",
             "c/either (crates/c/tests/either.rs): gates the file by a predicate",
             "c, feature network gates none of its targets",
-            "c, feature real-world turns on none of its test targets",
+            "c, feature real-world turns on none of its test targets that hold the module \
+             real_world",
         ] {
             assert!(found.contains(said), "{said}\n{found}");
         }
@@ -1111,7 +1226,7 @@ mod tests {
         );
         // A gate no rule names, its file readable.
         let gated = workspace_of_gate();
-        let inventory = Inventory::read(&gated, &fuzz(), Path::new("/r"), &source, &Within::new());
+        let inventory = planted(&gated, &fuzz(), PLANTED, &Within::new());
         assert_eq!(
             inventory.findings,
             [
@@ -1198,10 +1313,8 @@ mod tests {
             vec![target("arbitrary", "lib", "elsewhere/lib.rs", &[])],
             &[],
         ));
-        let source =
-            |path: &str| (path == "crates/m/tests/world.rs").then(|| b"fn t() {}\n".to_vec());
-        let inventory =
-            Inventory::read(&workspace, &fuzz, Path::new("/r"), &source, &Within::new());
+        let files = [("crates/m/tests/world.rs", "fn t() {}\nmod real_world {}\n")];
+        let inventory = planted(&workspace, &fuzz, &files, &Within::new());
         assert_eq!(inventory.findings, Vec::<String>::new());
         let names: Vec<(&str, &str)> = inventory
             .units
@@ -1313,10 +1426,12 @@ mod tests {
                 &[("kms", &[])],
             ),
         ]);
-        let source = |path: &str| {
-            (path == "crates/k/tests/screen.rs").then(|| b"#[test]\nfn t() {}\n".to_vec())
-        };
-        let inventory = Inventory::read(&workspace, &fuzz(), Path::new("/r"), &source, &within());
+        let inventory = planted(
+            &workspace,
+            &fuzz(),
+            &[("crates/k/tests/screen.rs", "#[test]\nfn t() {}\n")],
+            &within(),
+        );
         assert_eq!(inventory.findings, Vec::<String>::new());
         let gated: Vec<(&str, &str, &str, Suite)> = inventory
             .units
@@ -1408,10 +1523,12 @@ mod tests {
                 &[("qemu", &[]), ("real-world", &["qemu"])],
             ),
         ]);
-        let source = |path: &str| {
-            (path == "crates/r/tests/machine.rs").then(|| b"#[test]\nfn t() {}\n".to_vec())
-        };
-        let inventory = Inventory::read(&workspace, &fuzz(), Path::new("/r"), &source, &within());
+        // `r`'s measurements are run of its target that holds their module.
+        let files = [(
+            "crates/r/tests/machine.rs",
+            "#[test]\nfn t() {}\nmod real_world {}\n",
+        )];
+        let inventory = planted(&workspace, &fuzz(), &files, &within());
         // Beside the five, `x`'s `network` and `m`'s `real-world` gate
         // none of their targets, each a finding of its own.
         assert_eq!(inventory.findings.len(), 7, "{:?}", inventory.findings);
@@ -1435,6 +1552,188 @@ mod tests {
         }
         let (_, outcome) = judged(&inventory);
         assert!(matches!(outcome, Outcome::Failed(_)));
+    }
+
+    /// A crate whose `real-world` turns on `qemu`, and its `targets`.
+    fn measuring(name: &str, targets: Vec<Target>) -> Package {
+        package(name, targets, &[("qemu", &[]), ("real-world", &["qemu"])])
+    }
+
+    /// Verifies: REQ-CI-588, REQ-CI-587. Technique: partition -- the
+    /// breaker of both sides: of two targets the measurements' feature
+    /// turns on, the one whose root holds `real_world` is named and the
+    /// other not (`atomos-cli`'s `variants_booted`, 2026-12-29); with
+    /// neither holding it, the crate is no line but a finding. Oracle:
+    /// specification (the stage runs the module `real_world` alone, and
+    /// refuses a target whose listing of it is empty).
+    #[test]
+    fn the_measurements_name_the_targets_that_hold_their_module_and_no_other() {
+        let workspace = workspace(vec![measuring(
+            "m",
+            vec![
+                target("measured", "test", "crates/m/tests/measured.rs", &[]),
+                target("booted", "test", "crates/m/tests/booted.rs", &["qemu"]),
+            ],
+        )]);
+        let held = [
+            (
+                "crates/m/tests/measured.rs",
+                "#![cfg(feature = \"qemu\")]\n#[path = \"measured/real_world.rs\"]\nmod real_world;\n",
+            ),
+            (
+                "crates/m/tests/measured/real_world.rs",
+                "#![cfg(feature = \"real-world\")]\n#[test]\n#[ignore]\nfn quad9() {}\n",
+            ),
+            ("crates/m/tests/booted.rs", "fn main() {}\n"),
+        ];
+        let inventory = planted(&workspace, &fuzz(), &held, &Within::new());
+        assert_eq!(inventory.findings, Vec::<String>::new());
+        // Both targets are the acceptance tests', the feature the
+        // measurements'.
+        assert_eq!(
+            inventory.listed(Suite::Acceptance, &[]),
+            ["m\tqemu\tbooted", "m\tqemu\tmeasured"]
+        );
+        assert_eq!(
+            inventory.listed(Suite::Measurements, &[]),
+            ["m\treal-world\tmeasured"]
+        );
+        assert_eq!(
+            inventory.listed(Suite::Measurements, &["m".to_owned()]),
+            ["m\treal-world\tmeasured"]
+        );
+        assert_eq!(
+            inventory.listed(Suite::Measurements, &["n".to_owned()]),
+            Vec::<String>::new()
+        );
+        // Neither holds the module.
+        let neither = [
+            (
+                "crates/m/tests/measured.rs",
+                "#![cfg(feature = \"qemu\")]\nmod acceptance {}\n",
+            ),
+            ("crates/m/tests/booted.rs", "fn main() {}\n"),
+        ];
+        let inventory = planted(&workspace, &fuzz(), &neither, &Within::new());
+        assert_eq!(
+            inventory.findings,
+            [
+                "m, feature real-world turns on none of its test targets that hold the module \
+                 real_world, so the measurements stage measures nothing of it: gate a target \
+                 on no more than the feature turns on, and declare the module real_world at \
+                 the top of its root under no feature it does not turn on (\u{a7}5d rule 33)"
+            ]
+        );
+        assert_eq!(
+            inventory.listed(Suite::Measurements, &[]),
+            Vec::<String>::new()
+        );
+        let (_, outcome) = judged(&inventory);
+        assert_eq!(
+            outcome,
+            Outcome::Failed("1 test(s) or target(s) in no stage".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-CI-588, REQ-CI-587. Technique: partition over where
+    /// the module lies -- inline, under a `cfg` of the measurements'
+    /// feature, under a product feature it turns on -- and boundary: under
+    /// a feature it does not turn on, on the declaration or in the module's
+    /// own file, declared below the top, and a target gated on `real-world`
+    /// itself without it (`what_cargo_tests_not_...` holds one with it).
+    /// Oracle: specification (the reference's `cfg`; libtest names a test
+    /// by its module path).
+    #[test]
+    fn a_target_holds_the_module_where_the_features_turned_on_compile_it_at_its_top() {
+        let machine = |name: &str| {
+            measuring(
+                name,
+                vec![target(
+                    "machine",
+                    "test",
+                    &format!("crates/{name}/tests/machine.rs"),
+                    &["qemu"],
+                )],
+            )
+        };
+        let mut turning_tls = machine("t");
+        turning_tls.features.insert(
+            "real-world".to_owned(),
+            vec!["qemu".to_owned(), "tls".to_owned()],
+        );
+        turning_tls.features.insert("tls".to_owned(), Vec::new());
+        let workspace = workspace(vec![
+            machine("i"),
+            machine("g"),
+            turning_tls,
+            package(
+                "w",
+                vec![target(
+                    "world",
+                    "test",
+                    "crates/w/tests/world.rs",
+                    &["real-world"],
+                )],
+                &[("real-world", &[])],
+            ),
+            machine("k"),
+            machine("o"),
+            machine("d"),
+        ]);
+        let files = [
+            ("crates/i/tests/machine.rs", "mod real_world {}\n"),
+            (
+                "crates/g/tests/machine.rs",
+                "#[cfg(feature = \"real-world\")]\nmod real_world {}\n",
+            ),
+            (
+                "crates/t/tests/machine.rs",
+                "#[cfg(feature = \"tls\")]\nmod real_world {}\n",
+            ),
+            ("crates/w/tests/world.rs", "fn main() {}\n"),
+            (
+                "crates/k/tests/machine.rs",
+                "#[cfg(feature = \"kms\")]\nmod real_world {}\n",
+            ),
+            ("crates/o/tests/machine.rs", "mod real_world;\n"),
+            (
+                "crates/o/tests/real_world/mod.rs",
+                "#![cfg(feature = \"kms\")]\n#[test]\nfn t() {}\n",
+            ),
+            (
+                "crates/d/tests/machine.rs",
+                "mod outer {\n    mod real_world {}\n}\n",
+            ),
+        ];
+        let inventory = planted(&workspace, &fuzz(), &files, &Within::new());
+        assert_eq!(
+            inventory.listed(Suite::Measurements, &[]),
+            [
+                "g\treal-world\tmachine",
+                "i\treal-world\tmachine",
+                "t\treal-world\tmachine"
+            ]
+        );
+        let found: Vec<&str> = inventory
+            .findings
+            .iter()
+            .map(|finding| {
+                finding
+                    .split_once(
+                        " turns on none of its test targets that hold the module real_world",
+                    )
+                    .map_or(finding.as_str(), |(said, _)| said)
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "w, feature real-world",
+                "k, feature real-world",
+                "o, feature real-world",
+                "d, feature real-world"
+            ]
+        );
     }
 
     /// Verifies: REQ-CI-587. Technique: partition. Oracle: specification.

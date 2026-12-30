@@ -43,10 +43,12 @@ impl Planted {
     /// The workspace: `atomos-alpha`, a library with a test of no gate, a
     /// test its head gates on the network, a `harness = false` target its
     /// manifest gates so, and a module of tests behind its feature
-    /// `harness`; `atomos-beta`, an acceptance target gated on
-    /// qemu and network, and the features real-world and kms, which gate
-    /// within its targets; and one fuzz target. Both locks written by the
-    /// real cargo, every file staged.
+    /// `harness`; `atomos-beta`, an acceptance target gated on qemu and
+    /// network that holds the measurements' module `real_world`, a
+    /// `harness = false` target gated on qemu that holds none (as
+    /// atomos-cli's `variants_booted`), and the features real-world and
+    /// kms, which gate within its targets; and one fuzz target. Both locks
+    /// written by the real cargo, every file staged.
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let planted = Self { directory };
@@ -83,7 +85,7 @@ impl Planted {
                 "crates/atomos-beta/Cargo.toml",
                 &manifest(
                     "atomos-beta",
-                    "\n[features]\nnetwork = []\nqemu = []\nreal-world = [\"qemu\", \"network\"]\nkms = []\n",
+                    "\n[features]\nnetwork = []\nqemu = []\nreal-world = [\"qemu\", \"network\"]\nkms = []\n\n[[test]]\nname = \"booted\"\nharness = false\nrequired-features = [\"qemu\"]\n",
                 ),
             ),
             ("crates/atomos-beta/src/main.rs", "fn main() {}\n"),
@@ -91,6 +93,11 @@ impl Planted {
                 "crates/atomos-beta/tests/qemu.rs",
                 include_str!("fixtures/suites/qemu.rs.txt"),
             ),
+            (
+                "crates/atomos-beta/tests/qemu/real_world.rs",
+                "#![cfg(feature = \"real-world\")]\n#[test]\n#[ignore]\nfn measures() {}\n",
+            ),
+            ("crates/atomos-beta/tests/booted.rs", "fn main() {}\n"),
             (
                 "fuzz/Cargo.toml",
                 "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[[bin]]\nname = \"read_a\"\npath = \"targets/read_a.rs\"\n\n[workspace]\n",
@@ -172,8 +179,8 @@ fn the_contract_job_passes_a_tree_whose_every_test_is_in_its_stages_by_the_index
     assert_eq!(outcome, Outcome::Passed, "{log}");
     assert!(
         log.contains(
-            "every test in its stages: 11 units -- 3 ordinary, 1 feature-gated, 2 over the \
-             network, 1 acceptance, 1 measured, 1 documented, 1 fuzzed, 1 by hand"
+            "every test in its stages: 12 units -- 3 ordinary, 1 feature-gated, 2 over the \
+             network, 2 acceptance, 1 measured, 1 documented, 1 fuzzed, 1 by hand"
         ),
         "{log}"
     );
@@ -242,9 +249,13 @@ fn the_stages_are_told_the_targets_of_their_suite_from_cargo_s_metadata() {
     let named = planted.suites(&["network", "atomos-beta"]);
     assert_eq!((named.code, named.output.as_str()), (Some(0), ""));
     let effect = planted.suites(&["effect"]);
-    assert_eq!(effect.output, "atomos-beta\tnetwork,qemu\tqemu\n");
-    // The measurements' feature turns on qemu and the network, which the
-    // acceptance target needs.
+    assert_eq!(
+        effect.output,
+        "atomos-beta\tqemu\tbooted\natomos-beta\tnetwork,qemu\tqemu\n"
+    );
+    // The measurements' feature turns on qemu and the network, which both
+    // acceptance targets need; of them, the one that holds the module
+    // real_world is the measurements', read from the index.
     let measured = planted.suites(&["measurements"]);
     assert_eq!(measured.output, "atomos-beta\treal-world\tqemu\n");
     // The library's tests behind the product's feature: built with it.
