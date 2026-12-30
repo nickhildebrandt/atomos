@@ -371,7 +371,7 @@ use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
-use acceptance::slots::{after_the_last, on_the_esp};
+use acceptance::slots::{after_the_last, on_the_esp, on_the_esp_making};
 use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::changed_in_its_project;

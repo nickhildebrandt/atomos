@@ -809,7 +809,7 @@ mod tests {
                 image.key_wrapped_for(device).expect("wrapped"),
                 image.wrapped_for(device).expect("wrapped"),
             )],
-            places: vec![std::path::PathBuf::from("/efi/EFI/atomos/vault/vault.tpm")],
+            places: vec![std::path::PathBuf::from("/efi/EFI/ATOMOS/vault/vault.tpm")],
             lacking: Vec::new(),
         }
     }

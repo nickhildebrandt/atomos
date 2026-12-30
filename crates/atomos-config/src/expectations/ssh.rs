@@ -257,7 +257,7 @@ pub fn authorised_keys(account: &str) -> String {
 /// in, beside its machine ID and below it: one of its own, the one place on
 /// the ESP the unit that seals the key may write -- never the machine ID
 /// beside it.
-pub const SSH_HOST_KEY_DIRECTORY: &str = "/efi/EFI/atomos/ssh";
+pub const SSH_HOST_KEY_DIRECTORY: &str = "/efi/EFI/ATOMOS/ssh";
 
 /// Where a machine whose vault keeps no host key keeps it instead: in
 /// [`SSH_HOST_KEY_DIRECTORY`], sealed to its TPM as a systemd credential
@@ -265,7 +265,7 @@ pub const SSH_HOST_KEY_DIRECTORY: &str = "/efi/EFI/atomos/ssh";
 /// PCR 12 by their values) -- an eight-and-three name, as the files beside
 /// its directory have. One name for the module that seals and opens it and
 /// the claim that asks for it.
-pub const SSH_HOST_KEY_SEALED: &str = "/efi/EFI/atomos/ssh/host.tpm";
+pub const SSH_HOST_KEY_SEALED: &str = "/efi/EFI/ATOMOS/ssh/host.tpm";
 
 /// Where PID 1 hands [`SSH_HOST_KEY_SEALED`] on to be opened: a copy of
 /// what it read, there only where the key is sealed exactly as atomos seals

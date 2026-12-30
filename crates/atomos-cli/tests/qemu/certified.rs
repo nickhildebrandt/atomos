@@ -21,7 +21,8 @@ use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
 use crate::{
     Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
     card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
-    it_handed_over, machine, on_the_esp, signing_keys, started_from, tail, with_ssh_forwarded,
+    it_handed_over, machine, on_the_esp, on_the_esp_making, signing_keys, started_from, tail,
+    with_ssh_forwarded,
 };
 
 /// What `ssh -v` says once it took a host by its certificate.
@@ -248,19 +249,12 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
             .collect::<Vec<_>>(),
     );
     built_anew(at, build);
-    let directory = (
-        "/usr/bin/mmd",
-        vec![
-            "-D".to_owned(),
-            "s".to_owned(),
-            "::/EFI/atomos".to_owned(),
-            "::/EFI/atomos/ssh".to_owned(),
-        ],
-    );
-    on_the_esp(
+    on_the_esp_making(
         &started_from(at),
-        &std::iter::once(directory)
-            .chain(kept.iter().map(|(place, file)| {
+        &["::/EFI/ATOMOS", "::/EFI/ATOMOS/ssh"],
+        &kept
+            .iter()
+            .map(|(place, file)| {
                 (
                     "/usr/bin/mcopy",
                     vec![
@@ -269,7 +263,7 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
                         format!("::/{place}"),
                     ],
                 )
-            }))
+            })
             .collect::<Vec<_>>(),
     );
 }

@@ -48,14 +48,88 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// one of atomos's own, the one name the installer writes it by and this
 /// reads it by (Q-130, V4). Spelt in capitals, an eight-and-three name, so
 /// that atomos's one FAT spelling writes that name alone, no long name
-/// beside an alias; FAT finds a name in whichever case, and so does every
-/// reader of the ESP.
+/// beside an alias; FAT finds a name in whichever case. In [`DIRECTORY`],
+/// spelt as it spells it.
 pub const ID_FILE: &str = "EFI/ATOMOS/MACHINE.ID";
 
 /// atomos's own directory on the ESP, which [`ID_FILE`] is in: what the
 /// machine keeps of itself before a pool is imported -- its ID, the GUID of
 /// each pool it created, the versions an update does not try again.
-pub const DIRECTORY: &str = "EFI/atomos";
+///
+/// The one spelling of it, as atomos's FAT writer lays it -- an
+/// eight-and-three name in capitals, no long name -- and as every path to
+/// it through the kernel's mount and every unit names it. The kernel's FAT
+/// driver finds the directory in any case, but names it, in
+/// the kernel's mount table too, as the first lookup spelt it: PID 1's, by
+/// [`ID_FILE`]. systemd compares a unit's `ReadWritePaths=` with that name
+/// byte for byte as it makes the rest of the unit's namespace read-only
+/// (`ProtectSystem=strict`), so a place spelt otherwise is left read-only
+/// and every write there fails with `EROFS` ([`spelt_otherwise`]).
+pub const DIRECTORY: &str = atomos_image_names::ESP_DIRECTORY;
+
+/// [`DIRECTORY`] where the running machine finds it, misnamed by the
+/// kernel: one of the mount `points` -- a process's, as the kernel's
+/// mount table names them (`atomos_mounts::table`) -- at or below it,
+/// named in another case, the kernel having looked the directory up by
+/// another spelling first, or again after it let go of PID 1's. Nothing
+/// where every mount there is named as [`DIRECTORY`] spells it, or none is
+/// there. What a writer there says when it is refused as on a read-only
+/// file system: the cause, which nothing on the machine mends -- an
+/// installation lays the directory anew.
+#[must_use]
+pub fn spelt_otherwise<'a>(
+    points: impl IntoIterator<Item = &'a std::path::Path>,
+) -> Option<Misspelt> {
+    let owned = format!("{RUNNING_AT}/{DIRECTORY}");
+    points.into_iter().find_map(|point| {
+        let point = point.to_str()?;
+        let named = point.get(..owned.len())?;
+        let below = point.get(owned.len()..)?;
+        let at_or_below = below.is_empty() || below.starts_with('/');
+        (at_or_below && named != owned && named.eq_ignore_ascii_case(&owned)).then(|| Misspelt {
+            named: named.to_owned(),
+        })
+    })
+}
+
+/// The first path in `text` -- a unit, a profile, a program's words --
+/// that names [`DIRECTORY`] where the running machine finds it in another
+/// case than its one spelling: nothing where every such path spells it so.
+/// What every unit atomos writes is held to (the modules' goldens, and the
+/// build's audit of the finished image), so that no place is written by
+/// hand that systemd would leave read-only ([`DIRECTORY`]).
+#[must_use]
+pub fn named_otherwise(text: &str) -> Option<String> {
+    let owned = format!("{RUNNING_AT}/{DIRECTORY}");
+    let folded = text.to_ascii_lowercase();
+    folded
+        .match_indices(&owned.to_ascii_lowercase())
+        .find_map(|(at, _)| {
+            let named = text.get(at..at + owned.len())?;
+            // A whole name: what follows is no part of it.
+            let whole = text
+                .as_bytes()
+                .get(at + owned.len())
+                .is_none_or(|next| !(next.is_ascii_alphanumeric() || b"._-~".contains(next)));
+            (whole && named != owned).then(|| named.to_owned())
+        })
+}
+
+/// [`DIRECTORY`] named otherwise by the kernel ([`spelt_otherwise`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the kernel names atomos's directory on the ESP {named}, and every unit {esp}/{directory}, \
+     which systemd compares with it byte for byte, so it left the directory read-only for the \
+     unit: the directory was looked up by the disk's other spelling before PID 1 or after the \
+     kernel let go of PID 1's lookup. Nothing on the machine mends it: an installation lays the \
+     directory anew, as {directory}",
+    esp = RUNNING_AT,
+    directory = DIRECTORY
+)]
+pub struct Misspelt {
+    /// The directory, as the kernel names it.
+    pub named: String,
+}
 
 /// What the name of a file the running machine writes into [`DIRECTORY`]
 /// begins with until it takes its own: the one replacement's name of its
@@ -516,6 +590,96 @@ mod tests {
         ] {
             assert!(!is_version(none), "{none}");
         }
+    }
+
+    /// Requirement: the ID's file is in atomos's directory spelt as every
+    /// unit spells it, byte for byte. Technique: example. Oracle: systemd
+    /// 257's namespace, which leaves writable only a mount whose
+    /// mount-table path begins with a place given, byte for byte,
+    /// and the kernel's FAT driver, which names the directory by PID 1's
+    /// lookup through [`super::ID_FILE`] (the `EROFS` of
+    /// `atomos-pool-create-data` on d28b778dd4c, whose two spellings
+    /// differed).
+    #[test]
+    fn the_id_s_file_is_in_atomos_s_directory_as_every_unit_spells_it() {
+        let (directory, name) = super::ID_FILE.rsplit_once('/').expect("a directory");
+        assert_eq!(directory, super::DIRECTORY);
+        assert_eq!(name, "MACHINE.ID");
+        assert_eq!(super::DIRECTORY, super::DIRECTORY.to_ascii_uppercase());
+    }
+
+    /// Requirement: a writer refused under atomos's directory as on a
+    /// read-only file system says the directory as the kernel names it,
+    /// against its one spelling. Technique: equivalence partitioning of the
+    /// mount points -- none there, the directory as spelt, below it, in
+    /// another case, a place below it in another case, a place only
+    /// beginning like it, one shorter. Oracle: the mount table of the unit
+    /// `atomos-pool-create-data` on d28b778dd4c (qemu run diag1), which
+    /// named its bind `/efi/EFI/ATOMOS` against the place `/efi/EFI/atomos`.
+    #[test]
+    fn the_directory_named_otherwise_by_the_kernel_is_found_and_never_one_spelt_as_its_own() {
+        use std::path::Path;
+        let found = |points: &[&str]| {
+            super::spelt_otherwise(points.iter().map(Path::new)).map(|found| found.named)
+        };
+        assert_eq!(found(&[]), None);
+        assert_eq!(found(&["/", "/efi"]), None);
+        assert_eq!(found(&["/efi", "/efi/EFI/ATOMOS"]), None);
+        assert_eq!(found(&["/efi/EFI/ATOMOS/ssh"]), None);
+        assert_eq!(
+            found(&["/efi", "/efi/EFI/atomos"]).as_deref(),
+            Some("/efi/EFI/atomos")
+        );
+        assert_eq!(
+            found(&["/efi/EFI/Atomos/ssh"]).as_deref(),
+            Some("/efi/EFI/Atomos")
+        );
+        assert_eq!(found(&["/efi/EFI/atomosx", "/efi/EFI/atomo"]), None);
+        let said = super::spelt_otherwise([Path::new("/efi/EFI/atomos")])
+            .expect("named otherwise")
+            .to_string();
+        assert!(
+            said.starts_with(
+                "the kernel names atomos's directory on the ESP /efi/EFI/atomos, and every unit \
+                 /efi/EFI/ATOMOS,"
+            ),
+            "{said}"
+        );
+    }
+
+    /// Requirement: no unit or profile names atomos's directory on the
+    /// running machine's ESP in another case than its one spelling.
+    /// Technique: equivalence partitioning -- none, the spelling itself,
+    /// below it, in small letters, in mixed ones, below it so, a longer name
+    /// beginning like it, under another root. Oracle: systemd 257's
+    /// byte-for-byte comparison of a unit's places with the kernel's name.
+    #[test]
+    fn a_path_naming_atomos_s_directory_in_another_case_is_found() {
+        assert_eq!(super::named_otherwise(""), None);
+        assert_eq!(
+            super::named_otherwise("ReadWritePaths=/efi/EFI/ATOMOS /efi/loader"),
+            None
+        );
+        assert_eq!(
+            super::named_otherwise("RequiresMountsFor=/efi/EFI/ATOMOS/ssh\n"),
+            None
+        );
+        assert_eq!(
+            super::named_otherwise("ReadWritePaths=-/efi/EFI/atomos\n").as_deref(),
+            Some("/efi/EFI/atomos")
+        );
+        assert_eq!(
+            super::named_otherwise("x /efi/EFI/ATOMOS y \"/efi/efi/Atomos/pools.id\"").as_deref(),
+            Some("/efi/efi/Atomos")
+        );
+        assert_eq!(
+            super::named_otherwise("/efi/EFI/atomosx /efi/EFI/atomos.d"),
+            None
+        );
+        assert_eq!(
+            super::named_otherwise("/mnt/merged/efi/EFI/atomos/MACHINE.ID").as_deref(),
+            Some("/efi/EFI/atomos")
+        );
     }
 
     /// Verifies: REQ-FILE-1. Technique: equivalence partitioning -- a name

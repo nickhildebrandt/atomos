@@ -2263,6 +2263,81 @@ fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() 
     ));
 }
 
+/// Requirement: no unit, drop-in or `AppArmor` profile of any writer's names
+/// atomos's directory on the ESP otherwise than by its one spelling, which
+/// the kernel names it by. Technique: equivalence partitioning over the
+/// spelling (its own, in small letters, in mixed ones, below it, a longer
+/// name beginning like it), the place in a unit (`ReadWritePaths=`, `-`
+/// before it, `RequiresMountsFor=`, a command's word) and the file (the
+/// machine's unit, a package's, a drop-in, a profile, a file elsewhere).
+/// Oracle: systemd 257, which leaves a unit's place read-only where it
+/// differs from the kernel's name by a byte (the `EROFS` of
+/// `atomos-pool-create-data` on d28b778dd4c), and `AppArmor`, which matches
+/// paths as the kernel names them.
+#[test]
+fn a_place_on_the_esp_is_spelt_as_its_owner_spells_atomos_s_directory() {
+    let spelt = |path: &str, contents: &str| {
+        audit::every_esp_place_is_spelt_as_its_owner(&unit_files(&[(path, contents)]))
+    };
+    let unit = format!("{WRITTEN}/atomos-pool-create-data.service");
+    let drop_in = format!("{WRITTEN}/atomos-pool-import-data.service.d/held.conf");
+    let shipped = format!("{SHIPPED}/bootctl-seed.service");
+    let profile = "/etc/apparmor.d/atomos-pool-create-data";
+    for (path, contents) in [
+        (unit.as_str(), "[Service]\nReadWritePaths=/efi/EFI/ATOMOS\n"),
+        (
+            unit.as_str(),
+            "[Unit]\nRequiresMountsFor=/efi/EFI/ATOMOS/ssh /efi/loader\n",
+        ),
+        (
+            unit.as_str(),
+            "[Service]\nReadWritePaths=/efi/EFI/atomosx /efi/EFI/Linux\n",
+        ),
+        (profile, "  /efi/EFI/ATOMOS/** rwkl,\n"),
+        // Not read by systemd or AppArmor: the rule's to judge no other file.
+        ("/etc/atomos/notes", "/efi/EFI/atomos\n"),
+    ] {
+        assert!(spelt(path, contents).is_ok(), "{path}: {contents}");
+    }
+    for (path, contents, named) in [
+        (
+            unit.as_str(),
+            "[Service]\nReadWritePaths=-/efi/EFI/atomos\n",
+            "/efi/EFI/atomos",
+        ),
+        (
+            unit.as_str(),
+            "[Unit]\nRequiresMountsFor=/efi/EFI/Atomos\n",
+            "/efi/EFI/Atomos",
+        ),
+        (
+            drop_in.as_str(),
+            "[Service]\nExecStart=/usr/bin/cat /efi/EFI/atomos/pools.id\n",
+            "/efi/EFI/atomos",
+        ),
+        (
+            shipped.as_str(),
+            "[Service]\nReadWritePaths=/efi/efi/atomos\n",
+            "/efi/efi/atomos",
+        ),
+        (
+            profile,
+            "  /efi/EFI/atomos/pools.id r,\n",
+            "/efi/EFI/atomos",
+        ),
+    ] {
+        match spelt(path, contents) {
+            Err(audit::Carries::EspPlaceMisspelt {
+                path: said,
+                named: found,
+            }) => {
+                assert_eq!((said.as_str(), found.as_str()), (path, named), "{contents}");
+            }
+            other => panic!("{path}: {contents}: {other:?}"),
+        }
+    }
+}
+
 /// Requirement: a stop reaches the service it stops -- no halt or shutdown
 /// waits for a unit whose program its signal cannot end (measurement 0358:
 /// the minimum's wait for the clock held every halt during its run, for 90
