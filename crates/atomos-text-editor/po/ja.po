@@ -96,14 +96,16 @@ msgstr "ファイルが外部で更新されました"
 msgid "The file has been changed by another program."
 msgstr "ファイルの内容が別のプログラムによって書き換えられました。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "変更は保存されませんでした。ファイルを開いたか保存した後に、別のプログラムがファイルを書き換えました。"
 
 msgid "_Discard Changes and Reload"
 msgstr "変更を破棄して再読み込み(_D)"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "名前を付けて保存(_C)"
 
 msgid "Document Restored"
 msgstr "文書を復元しました"
