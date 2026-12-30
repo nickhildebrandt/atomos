@@ -19,7 +19,7 @@ use atomos_node::otlp::Value;
 use atomos_node::otlp::metrics::{self, Data, Number, Request};
 use atomos_node::sources::{NODE, SERVICE};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
@@ -71,13 +71,10 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![shipped_card(network)],
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", &built.own),
-                    setup_credential(&at, &built.vault, &built.own),
-                ],
+                // The image's key the stand-in for atomos Setup installs its
+                // vault with at the first start, sealed to the TPM, the
+                // machine then starting again (D-20261224-0120).
+                credentials: vec![setup_credential(&at, &built.vault, &built.own)],
                 ..described(&at)
             },
         )
@@ -85,8 +82,10 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
 
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
-    // the project's, on the port the machine was built with.
-    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot.duration()));
+    // the project's, on the port the machine was built with. Two starts
+    // before its first attempt: the one the stand-in for atomos Setup seals
+    // in, and the one after.
+    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot.duration() * 2));
     assert_eq!(
         received.bodies(atomos_node::settings::LOGS),
         Vec::<(u16, Vec<u8>)>::new(),

@@ -11,9 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, plain,
-};
+use atomos_testkit::qemu::{Machine, asked, bench, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::said::the_entry_started;
@@ -131,13 +129,10 @@ pub(super) fn started_held(
                 card(ITS_CARD.0, Some(ITS_CARD.1), wire(at, wire_at, true)),
                 card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
             ],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: vec![
-                credential("atomos.vault", &own),
-                setup_credential(at, &vault, &own),
-            ],
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            credentials: vec![setup_credential(at, &vault, &own)],
             ports: vec![asked(at)],
             start: machine::Start::Held,
             ..described(at)

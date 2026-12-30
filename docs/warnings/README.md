@@ -25,7 +25,7 @@ Every finding is of exactly one kind (the owner, 2026-12-20, 22:38 to
 one held entry is said without holding where its facts hold nothing --
 [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) holds the build of a
 machine its TPM opens, and is said alone, holding nothing, where a
-passphrase or the hypervisor opens the vault, which no installer takes
+passphrase opens the vault, which no installer takes
 either until 06-setupseals ends both. Such a finding is said as
 `warning[<id>]`, recorded so (`said_alone` in [the record](../build/manifest.md)),
 and acknowledged by nothing: an acknowledgement of it is refused as

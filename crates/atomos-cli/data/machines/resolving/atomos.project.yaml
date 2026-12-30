@@ -31,6 +31,11 @@ threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: ca53cc3df9673b25e063e8686cdab5e069a15875fe93af2850f5f0f94e02569b
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture resolving
 language: en

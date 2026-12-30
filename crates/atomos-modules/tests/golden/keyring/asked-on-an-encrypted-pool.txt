@@ -505,12 +505,14 @@ X-AtomosStartedBecause=the device vault's entry in its pool's record is told the
 Description=Derive this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
 FailureAction=halt
+RefuseManualStart=yes
 Requires=atomos-pool-import-data.service
 Conflicts=shutdown.target
 BindsTo=atomos-keyring.service
 Wants=keyboard-setup.service
 After=atomos-pool-import-data.service keyboard-setup.service
 Before=atomos-early-key.service shutdown.target
+ConditionPathIsMountPoint=!/var/log/journal
 
 [Service]
 Type=notify
@@ -569,6 +571,10 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.7
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=the early key is derived at every start, before the local filesystems it opens
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -820,6 +826,7 @@ X-AtomosExposure=0.7
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=what needs a secret of the vault is held back at every start until the vault is open
+== /etc/systemd/system/local-fs.target.wants/atomos-early-unlock.service  link to ../atomos-early-unlock.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-kept.service  link to ../atomos-device-vault-kept.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-record.service  link to ../atomos-device-vault-record.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
@@ -878,6 +885,7 @@ enable keyboard-setup.service
 enable atomos-ask-password-serial.path
 enable atomos-device-vault-kept.service
 enable atomos-device-vault-record.service
+enable atomos-early-unlock.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

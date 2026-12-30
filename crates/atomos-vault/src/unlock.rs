@@ -24,11 +24,11 @@
 //! the vault, the installation seals K, and what the TPM unseals is the
 //! key: nothing on that path derives from a passphrase or reads a cost
 //! ([`UnlockKey::unsealed`] takes the bytes alone). Where a person types
-//! the passphrase -- or the hypervisor hands it over -- the installation
-//! wraps K under the image's unlock key ([`crate::KeyWrap`]), and a start
-//! derives the image's key from the passphrase at the cost the vault's
-//! header in the verity-protected image says, the one derivation it makes:
-//! that key opens the wrap, and nothing a start uses is derived from it.
+//! the passphrase, the installation wraps K under the image's unlock key
+//! ([`crate::KeyWrap`]), and a start derives the image's key from the
+//! passphrase at the cost the vault's header in the verity-protected image
+//! says, the one derivation it makes: that key opens the wrap, and nothing
+//! a start uses is derived from it.
 //! Argon2id is spent only on what a person types (decision 0001).
 
 use atomos_secret::{KEY, Key, SecretBox};
@@ -66,8 +66,8 @@ impl std::fmt::Debug for UnlockKey {
 impl UnlockKey {
     /// The unlock key `passphrase` gives for the vault `written`: Argon2id
     /// at the cost and under the salt its header carries -- the one
-    /// derivation of a passphrase, made where a person typed it or the
-    /// hypervisor handed it over, and where a vault's key is sealed.
+    /// derivation of a passphrase, made where a person typed it, and where
+    /// a vault's key is sealed.
     ///
     /// # Errors
     ///

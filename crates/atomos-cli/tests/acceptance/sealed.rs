@@ -55,7 +55,6 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
     let sealed = Fitted {
         pushed: true,
         breaking: false,
-        sealed: true,
         laid_over: &[],
     };
     let (fitted, before) = version_built(&first, "", sealed, &earliest);
@@ -103,8 +102,7 @@ impl Sealed {
     /// that what the stand-in for Setup left is read before the first start
     /// of the system it installed.
     pub(crate) fn sealing_start(&self, at: &Path, firmware: &qemu::Firmware) -> qemu::Said {
-        let Started { mut machine, .. } = self.started_as(at, firmware, machine::Reboot::Ends);
-        machine.finished(Timeout::Boot.duration() * 2)
+        sealing_start_of(&self.disk, at, firmware)
     }
 
     /// [`Self::started`], its machine starting again as `reboot` says.
@@ -194,6 +192,18 @@ pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
             .enrol(&own, &[&beside])
             .expect("the store has room for a second certificate in db");
     })
+}
+
+/// atomos Setup's start of the machine of [`FLIPPED`] on `disk` in `at`, in
+/// `firmware` ([`sealed_started_from`]), up to where it starts again, which
+/// ends it here: what it said. The stand-in for Setup has sealed the vault's
+/// unlock key to the TPM kept in `at`, and every start after opens the seal
+/// as the installed system's own -- what a test that names the version on
+/// the disk on trial, or counts its starts, makes before it.
+pub(crate) fn sealing_start_of(disk: &Path, at: &Path, firmware: &qemu::Firmware) -> qemu::Said {
+    let Started { mut machine, .. } =
+        sealed_started_from(disk, at, firmware, machine::Reboot::Ends);
+    machine.finished(Timeout::Boot.duration() * 2)
 }
 
 /// The machine of [`FLIPPED`] whose vault its TPM opens, started from

@@ -24,7 +24,9 @@ vault's passphrase is kept in the project vault's compartment of the
 machine, `machines/<machine>`, with the vault itself, and nowhere else;
 **amended 2026-12-27 (devicekeypassphrase)**: K is the device's own where a
 passphrase opens the vault too, wrapped on every ESP under a key of the
-image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way))
+image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way));
+**amended 2026-12-29 (hypervisorout)**: the hypervisor's way removed, the
+passphrase's kept until 05-tpmalone ([below](#amended-2026-12-29-hypervisorout-the-hypervisors-way-removed))
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
@@ -741,6 +743,25 @@ image's unlock key.
   where no installer takes the machine; 06-setupseals ends both at once. `atomos-test-setup` installs each way for the
   tests, a passphrase's machine without the reboot the TPM's seal needs, as
   the key wrap is bound to no start.
+
+## Amended 2026-12-29 (hypervisorout): the hypervisor's way removed
+
+Amended 2026-12-29 (hypervisorout): what this record says of the
+hypervisor's credential -- the passphrase a hypervisor handed a virtual
+machine as `atomos.vault`, derived once, read again where the key handed on
+did not open, and the third of the ways every installer refuses -- describes
+a way that is removed. M20.4's block hypervisorout carries out the owner's
+Q-405 ([decision 0063](0063-one-machine-type.md)): the TPM opens the vault
+on every target, a virtual machine's through its virtual TPM, and a
+configuration that writes `vault.unlock: hypervisor` is refused at its line
+(REQ-CONFIG-459). The keyring reads no credential, and neither its unit nor
+the early unit imports one; the test machines that opened by the hypervisor
+open by their virtual TPM, sealed by `atomos test`'s stand-in for atomos
+Setup as every TPM's way is. Every rule above holds for the two ways left:
+the TPM's, and the passphrase's -- its key wrap, its one Argon2id, the
+refusal of every installer and `unbuilt-tpm-staging` said without holding --
+which remains until 05-tpmalone removes it with Argon2id on the boot path
+(Q-484, roadmap M20.4).
 
 ## Open
 

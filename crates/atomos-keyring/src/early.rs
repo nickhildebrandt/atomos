@@ -7,11 +7,11 @@
 //! `atomos-keyring early <way>` is a unit of its own,
 //! `atomos-early-unlock.service`, and runs before the local filesystems are
 //! mounted: it opens the vault the image carries the way the vault opens --
-//! with the unlock key it opens from the TPM's seal itself (decision 0258
-//! as amended 2026-12-23), or with the passphrase asked of a
-//! person or handed over by the hypervisor -- derives the early key from
-//! the unlock key that opened it ([`atomos_vault::Vault::early_key`]), and
-//! then answers on a socket of its own for a while:
+//! with the unlock key it opens from the TPM's seal itself (decision 0258 as
+//! amended 2026-12-23), or with the passphrase asked of a person -- derives the
+//! early key from the unlock key that opened it
+//! ([`atomos_vault::Vault::early_key`]), and then answers on a socket of its
+//! own for a while:
 //!
 //! - **systemd**, for the unit that loads the key into the two datasets,
 //!   `atomos-early-key.service`, which says
@@ -19,10 +19,10 @@
 //!   credential, in that unit's memory alone -- the same key at every start,
 //!   which it makes the datasets with where they are not there yet (Q-370);
 //! - **the keyring**, once it starts to open the vault: the device's key a
-//!   passphrase reached -- a person's, who types it once, or the one the
-//!   hypervisor handed over -- so that the start derives it once
-//!   ([`fetch`]). Where the TPM opens the vault, the keyring opens its
-//!   seal itself, in its own unit, as this unit does: nothing is handed on.
+//!   person's passphrase reached, who types it once -- so that the start
+//!   derives it once ([`fetch`]). Where the TPM opens the vault, the keyring
+//!   opens its seal itself, in its own unit, as this unit does: nothing is
+//!   handed on.
 //!
 //! Nothing of the early key is kept anywhere: the pool holds no line of it,
 //! and what anyone holding the disk writes reaches no derivation.
@@ -67,8 +67,7 @@ pub const KEYRING_UNIT: &str = "atomos-keyring.service";
 /// How long the early unit gives what it holds once it is open: the early
 /// key to the unit that loads it, which starts as soon as the pool is
 /// imported, and the unlock key to the keyring; five minutes leave a slow
-/// machine its room, and a keyring that comes later asks the person again
-/// -- or, on the hypervisor's way, opens the vault from its own credential.
+/// machine its room, and a keyring that comes later asks the person again.
 pub const PATIENCE: Duration = Duration::from_mins(5);
 
 /// How long the unlock key is held for the keyring once the early key is

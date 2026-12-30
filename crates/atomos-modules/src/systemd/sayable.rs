@@ -413,13 +413,6 @@ fn unsayable_run(service: &Service) -> Option<String> {
     {
         return Some("what it keeps is its own alone, and its group's to reach as well".to_owned());
     }
-    if let Some(name) =
-        service.program.imported_credentials.iter().find(|name| {
-            name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/')
-        })
-    {
-        return Some(format!("{name:?} is not a credential's name"));
-    }
     None
 }
 

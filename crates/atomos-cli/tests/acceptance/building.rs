@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::Network;
 use atomos_testkit::evidence::{Phase, phase};
-use atomos_testkit::qemu::Firmware;
+use atomos_testkit::qemu::{Firmware, Said};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -278,6 +278,14 @@ pub(crate) fn after_sealing(said: &str) -> &str {
     super::slots::after_the_last(said, &installed)
 }
 
+/// [`after_sealing`] of what a machine said: its console's words from its
+/// start after the seal, beside its daemon's transcript, which holds that
+/// start's lines alone -- the stand-in for atomos Setup starts the machine
+/// again before `sysinit.target`, before the daemon runs.
+pub(crate) fn said_after_sealing(said: &Said) -> Said {
+    Said::new(after_sealing(said).to_owned(), said.transcript().clone())
+}
+
 /// That the checkout's flagship example holds nothing a build writes beside
 /// a project: no `atomos.project.*` but the project's own file.
 pub(crate) fn the_flagship_is_as_checked_out() {
@@ -508,9 +516,9 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     // its test image, which the installer refuses (`unbuilt-tpm-staging`):
     // its test image is made before its disk.
     let opens = machine.is_some() && its_vault_opens(&source).is_some();
-    // Where a passphrase or the hypervisor opens it, the build went on and
-    // said so by that name, holding nothing, and its record keeps it as said
-    // alone (the coordinator's ruling of 2026-12-28).
+    // Where a passphrase opens it, the build went on and said so by that
+    // name, holding nothing, and its record keeps it as said alone (the
+    // coordinator's ruling of 2026-12-28).
     if its_vault_opens(&source).is_some_and(|way| way != atomos_config::schema::vault::Unlock::Tpm)
     {
         assert!(said.contains("warning[unbuilt-tpm-staging]:"), "{said}");
@@ -1072,16 +1080,16 @@ pub(crate) fn signed_with((project, keys): (&Path, &Path), fitted: &[u8]) -> Vec
 }
 
 /// What the test's stand-in for atomos Setup is handed for the machine
-/// built in `at` whose vault its own passphrase `own` opens at boot -- typed
-/// at its console, or handed over by its hypervisor: every device's vault
-/// opens with its own key, which the installation makes and wraps under the
-/// image's key that passphrase gives (D-20261224-0120), and the test stands
-/// in for that installation at the machine's first start. The image's key
-/// as [`staged_unlock_key`] stages it, in `setup.credential` in `at`, from
-/// the machine's own vault its build carried, `vault`, which the
-/// project's vault keeps in the machine's compartment
-/// ([`super::kept::machine_vault`]): handed at every start, as a machine is
-/// handed what it is, and used at the first alone.
+/// built in `at` whose vault opens at boot, its own vault's passphrase
+/// `own` giving the image's key: every device's vault opens with its own
+/// key, which the installation makes and seals to the machine's TPM, or
+/// wraps under the image's key where that passphrase is typed at its
+/// console (D-20261224-0120), and the test stands in for that installation
+/// at the machine's first start. The image's key as [`staged_unlock_key`]
+/// stages it, in `setup.credential` in `at`, from the machine's own vault
+/// its build carried, `vault`, which the project's vault keeps in the
+/// machine's compartment ([`super::kept::machine_vault`]): handed at every
+/// start, as a machine is handed what it is, and used at the first alone.
 pub(crate) fn setup_credential(
     at: &Path,
     vault: &str,

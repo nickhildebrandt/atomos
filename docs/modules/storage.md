@@ -888,8 +888,8 @@ pool <pool>` ([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-open
 as amended 2026-12-24, Q-369) — which is the device's own where the TPM
 opens the vault: atomos Setup makes it at random as it installs the machine,
 so that no two installations of one image share a pool's key (decision 0258,
-as amended 2026-12-24); where a passphrase or the hypervisor opens it, it is
-the passphrase's. The keyring gives it `atomos-pool-key-<pool>` as the credential
+as amended 2026-12-24); where a passphrase opens it, it is the
+passphrase's. The keyring gives it `atomos-pool-key-<pool>` as the credential
 `key` (`LoadCredential=key:/run/atomos-keyring/give`), and nobody else: the
 keyring's table names the unit: a line `pool`, `atomos-pool-key-<pool>`,
 `key`, `<pool>`, apart by tabs.
@@ -927,7 +927,7 @@ vault's unlock key, which the start has before the vault is open.
   imported opens the vault the way it opens (the unlock key the TPM keeps,
   which the unit opens from its seal on the ESP itself, in the moment before
   `sysinit.target`; the passphrase asked once, asked again where it is
-  wrong; the hypervisor's credential once), derives the early key from the
+  wrong), derives the early key from the
   unlock key that opened it, and gives the key to `atomos-early-key.service`
   alone, as the credential `key` (`LoadCredential=key:/run/atomos-early/give`,
   named by the unit and the credential in the address it connects from). It
@@ -939,6 +939,20 @@ vault's unlock key, which the start has before the vault is open.
   the first start, creates them with it — and ends, within a minute. Both
   stay among the local filesystems: what gives their key waits for nothing
   that waits for them.
+- **Once a boot.** The early unit is pulled in by `local-fs.target`,
+  refuses a start by hand (`RefuseManualStart=yes`) and is skipped once the
+  journal's dataset is mounted (`ConditionPathIsMountPoint=!/var/log/journal`),
+  as after the boot, the target started again; the early key's unit orders
+  after it and pulls nothing of it. What stands on the early
+  datasets requires the early key's unit and starts it again after the
+  boot — the reservations' unit, which the claim `storage:reserved` mends
+  by — and the early key's unit then finds the early unit's socket gone
+  with it and runs nothing: the early unit never runs again after the
+  boot, where the TPM's seal, open before `sysinit.target` alone, would
+  refuse it and the machine halt (the coordinator's ruling of
+  2026-12-30). After the boot the early key lies in ZFS alone, loaded into
+  its datasets: both units have ended, the credential and the early unit's
+  directory gone with them (the claim `storage:early_key_prompted`).
 - A key that does not open, or does not load, ends its unit and keeps the
   datasets it opens shut, said on the console, and stops nothing else
   (Q-499, roadmap M7.34): no other way and no retry. The early unit fails,
@@ -1427,7 +1441,7 @@ What was decided:
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, no `ReadWritePaths=` and the runtime directory `atomos-pools/held` kept past it, `/dev/zfs` and the disks; one argument vector, `atomos-pools import <pool> <internal|external>`, the root's properties and the datasets of no key, no shell and no socket; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the vault opened (`atomos-vault-opened.service`, by the unit module's rule, and only where `/run/atomos-keyring/give` is there), `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
-| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` alone, root, making a dataset `-u` with it where the record never had it, the runtime directory `atomos-pools/held` kept past it, only where the early unit's socket is there, failing alone where no key is given, its errors on the console, loading the journal's and the device vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
+| An encrypted first pool: `atomos-early-key.service` early, requiring the import, after `atomos-early-unlock.service` and pulling nothing of it, `LoadCredential=key:/run/atomos-early/give` alone, root, making a dataset `-u` with it where the record never had it, the runtime directory `atomos-pools/held` kept past it, only where the early unit's socket is there, failing alone where no key is given, its errors on the console, loading the journal's and the device vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool, the device vault's 64 MiB, Kea's leases' 32 MiB and the threat zones' 128 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
 | The kept state (golden `office-gateway`): each place's dataset made early and mounted at its path, its root its service's, with room of its own; nothing else. `systemd --test` loads Kea's unit as one that requires and is ordered after the mount of `/var/lib/kea` (`systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it`) | Decision 0094: the place mounted before its service starts, never over nothing |
 | Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
@@ -1611,7 +1625,7 @@ The acceptance tests (QEMU) create real pools:
 - **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
   boots twice: the first start derives the early key and makes every
   encrypted dataset, the second derives the same key and opens them, the
-  pool keeping none -- its vault opened by its hypervisor; then the key
+  pool keeping none -- its vault opened by its virtual TPM; then the key
   unit, asked again once a dataset's key was let go, loads it again; asked
   once a person changed a dataset's key, fails by the kernel's reason; and
   asked once that dataset is gone and a reservation holds every byte the

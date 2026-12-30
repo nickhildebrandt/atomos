@@ -70,7 +70,7 @@ fn the_machine() -> (String, Reaches) {
          private\n    range: 192.168.10.0/24\n    vlan: 10\n",
         "target: vm\nnetworks:\n  - network: uplink\n  - network: \
          private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-         unlock: hypervisor\n",
+         unlock: tpm\n",
     )
     .unwrap_or_else(|error| panic!("the machine: {}", atomos_error::said(&error)));
     let world = atomos_config::expectations::wire::world(&config);

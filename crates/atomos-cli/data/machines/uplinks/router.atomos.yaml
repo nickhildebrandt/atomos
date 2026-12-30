@@ -38,7 +38,7 @@ firewall:
       to: lte
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 
 users:
   - name: ada
@@ -60,6 +60,9 @@ acknowledge:
     subject: ssh
     digest: 92a5420089f393dfad6475eb86a81f0a9afc919aa2ba75a3db2b491ee5722a65
     because: the test asks the SYN proxy on a port the internet reaches
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone

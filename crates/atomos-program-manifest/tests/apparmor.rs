@@ -327,7 +327,7 @@ fn credentials_are_read_where_systemd_puts_them_and_what_the_manager_reads_is_no
     assert_eq!(profile, profile_of(&bare));
     // An instance of a template names its own directory.
     let instance = ProgramManifest {
-        imported_credentials: vec!["key".to_owned()],
+        optional_credentials: vec!["key".to_owned()],
         ..ProgramManifest::new("atomos-kea@lan", "Kea on lan")
     };
     assert_eq!(
@@ -670,7 +670,7 @@ fn a_path_any_field_names_that_cannot_be_said_refuses_the_service_naming_it() {
         "/var/lib/private/../etc"
     );
     let credentials = ProgramManifest {
-        imported_credentials: vec!["key".to_owned()],
+        optional_credentials: vec!["key".to_owned()],
         ..ProgramManifest::new("thing?", "A thing of an unsayable name")
     };
     assert_eq!(

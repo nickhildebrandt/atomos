@@ -14,6 +14,7 @@ use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, tail};
+use super::building::after_sealing;
 use super::pooled::{as_root, started_on_its_pool_as};
 use super::slots::{
     Started, Update, held_with_the_updater, of_the_start, until_said, updated_on_a_pool,
@@ -234,12 +235,14 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
     // says from here on is the update's start's.
     let from = machine.transcript().len();
     let publishing = update.publishing(port);
+    // Again after atomos Setup's start, which its stand-in ended by starting
+    // the machine again ([`after_sealing`]).
     let said = plain(&machine.waiting_for(
         &format!("{started:?} or {before:?} again"),
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
-            said.contains(&started) || said.matches(&before).count() > 1
+            said.contains(&started) || after_sealing(&said).matches(&before).count() > 1
         },
     ));
     assert!(
@@ -335,12 +338,14 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
     // says from here on is the update's start's.
     let from = machine.transcript().len();
     let publishing = update.publishing(port);
+    // Again after atomos Setup's start, which its stand-in ended by starting
+    // the machine again ([`after_sealing`]).
     let said = plain(&machine.waiting_for(
         &format!("{started:?} or {before:?} again"),
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
-            said.contains(&started) || said.matches(&before).count() > 1
+            said.contains(&started) || after_sealing(&said).matches(&before).count() > 1
         },
     ));
     assert!(

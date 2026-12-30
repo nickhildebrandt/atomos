@@ -9,9 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Network};
-use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, failing, plain,
-};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported};
@@ -134,7 +132,8 @@ pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path)
 /// prober is the image every test with a world builds for it. The router
 /// asks a card of its bond plugged in again by a test of its own
 /// ([`card_returned_asked`]). The router's file, and its own vault and
-/// passphrase ([`machine_own`]): its hypervisor is handed the passphrase.
+/// passphrase ([`machine_own`]): the passphrase gives the unlock key the
+/// test's stand-in for atomos Setup seals to its TPM ([`setup_credential`]).
 pub(crate) fn router_client_and_world_built(
     router_at: &Path,
     client_at: &Path,
@@ -182,7 +181,9 @@ pub(crate) fn router_client_and_world_built(
     (router, machine_own(&project, "router"))
 }
 
-/// The router of `at`, opened by `own`, its way out on `way_out` and its
+/// The router of `at`, its vault sealed to its TPM at its first start by the
+/// test's stand-in for atomos Setup with the unlock key its own passphrase
+/// `own` gives, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
 /// (docs/boot/testd.md): started in its own directory, on the floor its
@@ -204,16 +205,12 @@ pub(crate) fn the_router(
                 card(PRIVATE_CARDS[0], None, wire(at, 0, true)),
                 card(PRIVATE_CARDS[1], None, wire(at, 1, true)),
             ],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: [
-                credential("atomos.vault", own),
-                setup_credential(at, vault, own),
-            ]
-            .into_iter()
-            .chain(failing(failing_where_it_boots))
-            .collect(),
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            credentials: std::iter::once(setup_credential(at, vault, own))
+                .chain(failing(failing_where_it_boots))
+                .collect(),
             ports: vec![asked(at)],
             ..described(at)
         },

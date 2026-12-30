@@ -683,10 +683,9 @@ mod tests {
     /// Verifies: REQ-TPM-19, REQ-TPM-22. Technique: partition. Oracle:
     /// specification. The stand-in for atomos Setup is read from the
     /// directory of atomos's programs only where a vault the test boots
-    /// opens at boot -- by its TPM, a passphrase or its hypervisor -- or a
-    /// machine it boots takes updates -- the machine's own or a
-    /// neighbour's -- and is said missing, by its place, where it is not
-    /// there.
+    /// opens at boot -- by its TPM or a passphrase -- or a machine it boots
+    /// takes updates -- the machine's own or a neighbour's -- and is said
+    /// missing, by its place, where it is not there.
     #[test]
     fn the_stand_in_is_read_only_where_a_vault_opens_at_boot_or_a_machine_takes_updates() {
         let at = tempfile::Builder::new()
@@ -728,7 +727,7 @@ mod tests {
             },
             ..asked_plainly(&asking)
         };
-        for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
+        for way in [Unlock::Tpm, Unlock::Passphrase] {
             assert_eq!(
                 super::stand_in(&asked, (Some(way), &plain)).expect("where it is"),
                 Some(program.clone()),

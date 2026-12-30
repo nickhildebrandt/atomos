@@ -966,41 +966,22 @@ fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     }
 }
 
-/// Requirement: section 12 -- a credential is imported by its name, and
-/// the boot's identifier handed in by the variable a program reads.
-/// Technique: equivalence partitioning of a credential's name, each way a
-/// name is broken (a variable's name is a `Variable`, its cases its own).
-/// Oracle: systemd.exec(5) -- `ImportCredential=` takes a name or a glob of
-/// names, which are file names -- and systemd.unit(5)'s `%b`, the boot's
-/// identifier.
+/// Requirement: section 12 -- the boot's identifier handed in by the
+/// variable a program reads. Technique: one case (a variable's name is a
+/// `Variable`, its cases its own). Oracle: systemd.unit(5)'s `%b`, the
+/// boot's identifier.
 #[test]
-fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
+fn the_boot_is_handed_in_by_its_variable() {
     let service = Service::declared(ProgramManifest {
-        imported_credentials: vec!["atomos.key".to_owned(), "atomos.*".to_owned()],
         boot_in: Some(BOOT),
         ..plain()
     });
     let unit = unit_of(&service);
     assert_eq!(
-        values_of(&unit, "ImportCredential"),
-        ["atomos.key", "atomos.*"],
-        "{unit}"
-    );
-    assert_eq!(
         values_of(&unit, "Environment"),
         ["ATOMOS_BOOT=%b"],
         "{unit}"
     );
-    for name in ["", "a/b", "a b", "a\u{e4}"] {
-        let said = refused(&Service::declared(ProgramManifest {
-            imported_credentials: vec![name.to_owned()],
-            ..plain()
-        }));
-        assert!(
-            said.contains(&format!("{name:?} is not a credential's name")),
-            "{said}"
-        );
-    }
 }
 
 /// Requirement: section 12 -- a device is granted by name, and a slot is
@@ -1512,7 +1493,6 @@ fn verified_shapes() -> [Service; 4] {
                 Shown::read("/run/atomos-nothing-here"),
             ]),
             dev: DevSeen::ReadOnly,
-            imported_credentials: vec!["atomos.key".to_owned()],
             boot_in: Some(BOOT),
             refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
             declared_status: Some(3),

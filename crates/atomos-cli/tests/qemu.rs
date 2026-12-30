@@ -262,8 +262,8 @@ mod pools;
 // keep through an update (M3.22, Q-193, decision 0094).
 #[path = "qemu/natives.rs"]
 mod natives;
-// The vault a machine opens, from its hypervisor and by a passphrase asked
-// on its console (Q-115).
+// The vault a machine opens, by its virtual TPM and by a passphrase asked
+// on its console (Q-115, decision 0063).
 #[path = "qemu/vault_opened.rs"]
 mod vault_opened;
 // The SSH host key a machine's first boot makes, kept and signed with by
@@ -343,8 +343,8 @@ use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_test_image::fitting::setup_installed;
 use atomos_testkit::qemu::{
-    self, Machine, Said, booted_from, card, credential, described, described_with_a_harness_line,
-    enclosing, plain, user_network, workspace,
+    self, Machine, Said, booted_from, card, described, described_with_a_harness_line, enclosing,
+    plain, user_network, workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -1728,7 +1728,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     // only say is asked elsewhere, asked by a second machine with a card on
     // each of its wires -- a client where the gateway hands out addresses, the
     // world where it takes one, a neighbour where it does neither. The
-    // gateway opens its vault from its hypervisor, and a WireGuard access
+    // gateway opens its vault by its TPM, and a WireGuard access
     // joins its private network beside the wire: whether the wire answers for
     // the peer is asked there too.
     let at = workspace();
@@ -1817,13 +1817,10 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&gateway_at))],
                 cards: gateway_cards,
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", &own),
-                    setup_credential(&gateway_at, &vault, &own),
-                ],
+                // The image's key the stand-in for atomos Setup installs its
+                // vault with at the first start, sealed to the TPM, the
+                // machine then starting again (D-20261224-0120).
+                credentials: vec![setup_credential(&gateway_at, &vault, &own)],
                 // Asked on its line what each part of it held, once the
                 // prober asked everything.
                 ports: vec![qemu::asked(&gateway_at)],
@@ -1834,7 +1831,9 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             },
         ),
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
+    // Two starts of the gateway: the one the stand-in seals in, and the one
+    // after, whose testd sums up.
+    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration() * 2);
     let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);

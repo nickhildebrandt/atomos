@@ -1,7 +1,7 @@
 # A machine its site's hub pulls (Q-454): its encrypted pool snapshotted at
 # one moment every day, each snapshot bookmarked, and sent raw to the hub
 # by its endpoint, which may send nothing else. Its keys are given by the
-# keyring from a vault the hypervisor opens.
+# keyring from a vault its TPM opens.
 
 target: vm
 
@@ -21,7 +21,12 @@ pools:
         path: /srv
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
+
+acknowledge:
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 
 # Versions an administrator pushes reach it from the network it is
 # administered on: nobody's network here is the project's own, so none

@@ -478,7 +478,7 @@ const ROWS: &[Row] = &[
         scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
         // The vaulted machine's breaking run: each tunnel's key, its port and
         // its peers taken away, and a device joined again afterwards.
-        faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
+        faults: Tests(&["a_virtual_machine_opens_its_vault_by_its_virtual_tpm"]),
     },
     Row {
         id: "time",
@@ -671,10 +671,10 @@ const ROWS: &[Row] = &[
         id: "dyndns",
         claims: Claimed::Ids(&["dyndns:"]),
         oracle: Tests(&["what_the_build_writes_is_what_the_program_reads_and_says"]),
-        scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
+        scenario: Tests(&["a_virtual_machine_opens_its_vault_by_its_virtual_tpm"]),
         // Its breaking run: another address kept at the provider, and the
         // record kept again once the program starts anew.
-        faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
+        faults: Tests(&["a_virtual_machine_opens_its_vault_by_its_virtual_tpm"]),
     },
     Row {
         id: "telemetry",
@@ -756,9 +756,9 @@ const ROWS: &[Row] = &[
         oracle: Tests(&[
             "debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs",
         ]),
-        scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
+        scenario: Tests(&["a_virtual_machine_opens_its_vault_by_its_virtual_tpm"]),
         faults: Tests(&[
-            "a_virtual_machine_opens_its_vault_from_its_hypervisor",
+            "a_virtual_machine_opens_its_vault_by_its_virtual_tpm",
             "a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one",
         ]),
     },

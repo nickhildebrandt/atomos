@@ -422,10 +422,13 @@ fn shadow(
         } else {
             "a test opens a copy of it under a passphrase of its own"
         };
+        let by = match way {
+            Unlock::Tpm => "its TPM",
+            Unlock::Passphrase => "its passphrase",
+        };
         bail!(
-            "{display} opens its vault at boot by its {}, and {how}: name the vault it was \
-             built with, --vault <file>, or test the configuration it is beside",
-            way.word()
+            "{display} opens its vault at boot by {by}, and {how}: name the vault it was built \
+             with, --vault <file>, or test the configuration it is beside"
         );
     };
     let (written, passphrase, vault) = if fitted {
@@ -451,13 +454,13 @@ pub(super) fn copy_of(vault: Option<&(String, SecretBox<str>)>) -> Option<VaultC
     })
 }
 
-/// How the machine is handed what opens the copy ([`vault_handed`]), each
-/// through the files `at` names.
+/// How the machine is handed what opens the copy ([`vault_handed`]), through
+/// the file `installed`.
 pub(super) fn opened<'a>(
     shadow: &'a Shadow,
-    at: (&'a Path, &'a Path),
+    installed: &'a Path,
 ) -> Result<qemu::Opened<'a>, Error> {
-    vault_handed(shadow.way, &shadow.copy, at)
+    vault_handed(shadow.way, &shadow.copy, installed)
 }
 
 /// How a machine whose vault, as its `copy` has it, opens `way` is handed
@@ -466,37 +469,30 @@ pub(super) fn opened<'a>(
 /// with (`atomos_test_image::fitting::SETUP_CREDENTIAL`, decision 0258 as
 /// amended 2026-12-23, D-20261224-0120), so that the installation derives
 /// nothing from a passphrase: a binary credential, its bytes in base64 as
-/// systemd reads them, from `installed`; and at every start after -- the
-/// device's key sealed to the TPM, or wrapped under that key -- nothing more
-/// where its TPM opens it, the passphrase as its hypervisor hands the
-/// credential, from `credential`, or the passphrase typed at its console.
-/// Each file one only this user reads.
+/// systemd reads them, from `installed`, a file only this user reads; and at
+/// every start after -- the device's key sealed to the TPM, or wrapped under
+/// that key -- nothing more where its TPM opens it, or the passphrase typed
+/// at its console.
 ///
 /// # Errors
 ///
-/// The unlock key cannot be derived, or a file cannot be made or written.
+/// The unlock key cannot be derived, or the file cannot be made or written.
 pub(super) fn vault_handed<'a>(
     way: Unlock,
     copy: &'a VaultCopy,
-    (installed, credential): (&'a Path, &'a Path),
+    installed: &'a Path,
 ) -> Result<qemu::Opened<'a>, Error> {
-    use atomos_qemu::machine::Credential;
     let unlock = atomos_vault::UnlockKey::derived(&copy.written, &copy.passphrase)
         .context("the unlock key of the vault the machine carries")?;
     let encoded: SecretBox<str> =
         SecretBox::from(atomos_cryptography::base64::encode(unlock.expose_secret()));
-    Credential::kept_binary(
+    atomos_qemu::machine::Credential::kept_binary(
         installed,
         atomos_test_image::fitting::SETUP_CREDENTIAL,
         encoded.expose_secret(),
     )
     .with_context(|| format!("keeping the unlock key in {}", installed.display()))?;
     let by = match way {
-        Unlock::Hypervisor => {
-            Credential::kept(credential, "atomos.vault", copy.passphrase.expose_secret())
-                .with_context(|| format!("keeping the passphrase in {}", credential.display()))?;
-            qemu::By::Credential(credential)
-        }
         Unlock::Tpm => qemu::By::Tpm,
         Unlock::Passphrase => qemu::By::Typed(&copy.passphrase),
     };
@@ -668,7 +664,7 @@ mod tests {
                 .expect("a vault");
         let shadow = super::Shadow {
             copy: super::VaultCopy::new(String::new(), passphrase),
-            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            way: atomos_config::schema::vault::Unlock::Tpm,
             vault: atomos_vault::Vault::create(
                 &SecretBox::from(String::from("another")),
                 atomos_cryptography::password::Cost::FLOOR,
@@ -835,6 +831,32 @@ mod tests {
     }
 
     #[test]
+    fn an_image_whose_vault_opens_at_boot_is_refused_a_copy_of_no_vault_named() {
+        // Technique: partition over the ways a vault opens at boot; oracle:
+        // Q-170 -- with no vault named, no copy, the refusal naming the way
+        // the image's vault opens by.
+        use atomos_config::schema::vault::Unlock;
+
+        let asking = crate::vault::Asking::new(true);
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        let plainly = crate::testing::tests::asked_plainly(&asking);
+        for (way, by) in [
+            (Unlock::Tpm, "its TPM"),
+            (Unlock::Passphrase, "its passphrase"),
+        ] {
+            carried.vault = Some(way);
+            assert_eq!(
+                refused(super::copied(&plainly, &carried, "gw")),
+                format!(
+                    "gw opens its vault at boot by {by}, and a test opens a copy of it under a \
+                     passphrase of its own: name the vault it was built with, --vault <file>, or \
+                     test the configuration it is beside"
+                )
+            );
+        }
+    }
+
+    #[test]
     fn the_copy_of_the_vault_is_opened_where_the_image_opens_one_at_boot_unfitted() {
         // Technique: decision table over `copied` (vault way x fitted x
         // built-with x WLAN); oracle: Q-170 -- a copy only where the image
@@ -868,13 +890,9 @@ mod tests {
                 .expect("none")
                 .is_none()
         );
-        carried.vault = Some(Unlock::Hypervisor);
-        assert_eq!(
-            refused(super::copied(&plainly, &carried, "gw")),
-            "gw opens its vault at boot by its hypervisor, and a test opens a copy of it under a \
-             passphrase of its own: name the vault it was built with, --vault <file>, or test the \
-             configuration it is beside"
-        );
+        // Opened at boot by its passphrase; with no vault named, refused on
+        // either way (the test before).
+        carried.vault = Some(Unlock::Passphrase);
         let mut asked = plainly;
         asked.vault = Some(crate::vault::BuiltWith::File(&built_with));
         asked.opened = Some(&wrong);
@@ -890,7 +908,7 @@ mod tests {
         let shadow = super::copied(&asked, &carried, "gw")
             .expect("copied")
             .expect("a copy");
-        assert_eq!(shadow.way, Unlock::Hypervisor);
+        assert_eq!(shadow.way, Unlock::Passphrase);
         assert_eq!(
             shadow
                 .vault
@@ -902,27 +920,27 @@ mod tests {
         // The copy is sealed under the run's own passphrase, not the build's.
         assert!(atomos_vault::Vault::open(&shadow.copy.written, &shadow.copy.passphrase).is_ok());
         assert!(atomos_vault::Vault::open(&shadow.copy.written, &passphrase).is_err());
-        let credential = directory.path().join("atomos.vault");
         let installed = directory.path().join("atomos.test.setup");
-        let opened = super::opened(&shadow, (&installed, &credential)).expect("handed");
+        let opened = super::opened(&shadow, &installed).expect("handed");
         assert!(
             matches!(
                 opened,
-                Opened { installed: at, by: By::Credential(path) }
-                    if path == credential && at == installed
+                Opened { installed: at, by: By::Typed(typed) }
+                    if at == installed
+                        && typed.expose_secret() == shadow.copy.passphrase.expose_secret()
             ),
             "{opened:?}"
         );
         // Fitted for a test already: the vault it carries is named or the
         // test is refused (what it is handed is
-        // `a_machine_fitted_for_a_test_already_is_handed_both_credentials`'s);
+        // `a_machine_fitted_for_a_test_already_is_handed_what_opens_its_vault`'s);
         // and a WLAN it joins is refused, its access point laid only into an
         // image the test makes.
         carried.fitted = true;
         let unnamed = crate::testing::tests::asked_plainly(&asking);
         assert_eq!(
             refused(super::copied(&unnamed, &carried, "gw")),
-            "gw opens its vault at boot by its hypervisor, and a test hands it what opens the \
+            "gw opens its vault at boot by its passphrase, and a test hands it what opens the \
              vault it was built with, which it carries: name the vault it was built with, \
              --vault <file>, or test the configuration it is beside"
         );
@@ -952,18 +970,18 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_fitted_for_a_test_already_is_handed_both_credentials() {
+    fn a_machine_fitted_for_a_test_already_is_handed_what_opens_its_vault() {
         // Technique: partition over the ways a vault opens at boot, of an
         // image fitted for a test already -- one `atomos test <image.img>`
         // boots as it is, which carries the vault it was built with (the
-        // look of 2026-12-29: such a machine was handed neither credential,
-        // and its stand-in for atomos Setup and its keyring failed). Oracle:
+        // look of 2026-12-29: such a machine was handed no credential, and
+        // its stand-in for atomos Setup and its keyring failed). Oracle:
         // decision 0258 as amended 2026-12-23, D-20261224-0120 -- the
         // stand-in's credential `atomos.test.setup` is the unlock key that
-        // vault gives under its own passphrase, and the hypervisor's way
-        // hands that passphrase as `atomos.vault`: each file exactly as a
-        // machine of the project's own, built from its configuration, is
-        // handed it ([`super::copy_of`], [`super::vault_handed`]).
+        // vault gives under its own passphrase, and the passphrase's way
+        // types that passphrase at its console: each exactly as a machine
+        // of the project's own, built from its configuration, is handed it
+        // ([`super::copy_of`], [`super::vault_handed`]).
         use atomos_config::schema::vault::Unlock;
         use atomos_secret::{Buffer, SecretBox};
 
@@ -996,7 +1014,7 @@ mod tests {
             atomos_cryptography::base64::encode(unlock.expose_secret())
         );
         let read = |file: &Path| std::fs::read_to_string(file).expect("handed");
-        for way in [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm] {
+        for way in [Unlock::Passphrase, Unlock::Tpm] {
             carried.vault = Some(way);
             let shadow = super::copied(&asked, &carried, "gw")
                 .expect("opened")
@@ -1014,12 +1032,9 @@ mod tests {
                 shadow.vault.get("abuse-ch").expect("held").expose_secret(),
                 b"sesame"
             );
-            let files = |whose: &str| {
-                let file = |kind: &str| at.join(format!("{way:?}.{whose}.{kind}.credential"));
-                (file("setup"), file("vault"))
-            };
-            let (installed, credential) = files("fitted");
-            let opened = super::opened(&shadow, (&installed, &credential)).expect("handed");
+            let file = |whose: &str| at.join(format!("{way:?}.{whose}.setup.credential"));
+            let installed = file("fitted");
+            let opened = super::opened(&shadow, &installed).expect("handed");
             assert_eq!(opened.installed, installed.as_path());
             assert_eq!(read(&installed), setup, "{way:?}");
             // As a machine built from its configuration is handed it.
@@ -1028,22 +1043,14 @@ mod tests {
                 SecretBox::from(String::from("the machine's own")),
             );
             let own = super::copy_of(Some(&kept)).expect("a copy");
-            let (setup_file, vault_file) = files("built");
-            let theirs = vault_handed(way, &own, (&setup_file, &vault_file)).expect("handed");
+            let setup_file = file("built");
+            let theirs = vault_handed(way, &own, &setup_file).expect("handed");
             assert_eq!(read(&installed), read(&setup_file), "{way:?}");
             match (opened.by, theirs.by) {
-                (By::Credential(file), By::Credential(built_file)) => {
-                    assert_eq!(way, Unlock::Hypervisor);
-                    assert_eq!(file, credential.as_path());
-                    assert_eq!(
-                        read(file),
-                        "io.systemd.credential:atomos.vault=the machine's own"
-                    );
-                    assert_eq!(read(file), read(built_file));
-                }
-                (By::Typed(typed), By::Typed(_)) => {
+                (By::Typed(typed), By::Typed(built_typed)) => {
                     assert_eq!(way, Unlock::Passphrase);
                     assert_eq!(typed.expose_secret(), "the machine's own");
+                    assert_eq!(typed.expose_secret(), built_typed.expose_secret());
                 }
                 (By::Tpm, By::Tpm) => assert_eq!(way, Unlock::Tpm),
                 (ours, other) => panic!("{way:?}: {ours:?} handed, and {other:?} when built"),
@@ -1458,10 +1465,9 @@ mod tests {
         // Q-170 and D-20261224-0120: on every way, the unlock key the
         // passphrase gives -- as the administrators hand Setup the image's
         // key -- for the stand-in for atomos Setup to install the device's
-        // vault with; then the hypervisor's credential, the passphrase;
-        // nothing more where the TPM opens it; typed at the console where
-        // the vault is asked for there. Each from a file only this user
-        // reads.
+        // vault with, from a file only this user reads; then nothing more
+        // where the TPM opens it, and the passphrase typed at the console
+        // where the vault is asked for there.
         use std::os::unix::fs::PermissionsExt as _;
 
         use atomos_config::schema::vault::Unlock;
@@ -1488,11 +1494,11 @@ mod tests {
             let mode = std::fs::metadata(file).expect("there").permissions().mode();
             assert_eq!(mode & 0o777, 0o600, "{}", file.display());
         };
-        for way in [Unlock::Hypervisor, Unlock::Tpm, Unlock::Passphrase] {
+        for way in [Unlock::Tpm, Unlock::Passphrase] {
             let at = temporary.path().join(format!("{way:?}"));
             std::fs::create_dir(&at).expect("made");
-            let (installed, credential) = (at.join("setup"), at.join("atomos.vault"));
-            let handed = vault_handed(way, &copy, (&installed, &credential)).expect("handed");
+            let installed = at.join("setup");
+            let handed = vault_handed(way, &copy, &installed).expect("handed");
             assert_eq!(handed.installed, installed);
             assert_eq!(
                 std::fs::read_to_string(&installed).expect("written"),
@@ -1500,23 +1506,16 @@ mod tests {
             );
             only_this_user(&installed);
             match (way, handed.by) {
-                (Unlock::Hypervisor, By::Credential(path)) => {
-                    assert_eq!(path, credential);
-                    assert_eq!(
-                        std::fs::read_to_string(&credential).expect("written"),
-                        "io.systemd.credential:atomos.vault=the copy's"
-                    );
-                    only_this_user(&credential);
-                }
-                (Unlock::Tpm, By::Tpm) => assert!(!credential.exists()),
+                (Unlock::Tpm, By::Tpm) => {}
                 (Unlock::Passphrase, By::Typed(given)) => {
                     assert_eq!(given.expose_secret(), "the copy's");
-                    assert!(!credential.exists());
                 }
                 other => panic!("{other:?}"),
             }
+            // Nothing written beside the one file.
+            assert_eq!(std::fs::read_dir(&at).expect("read").count(), 1, "{way:?}");
             // Never through a file that is there already.
-            let refused = vault_handed(way, &copy, (&installed, &credential)).expect_err("there");
+            let refused = vault_handed(way, &copy, &installed).expect_err("there");
             assert!(
                 atomos_error::said(refused.as_ref()).starts_with(&format!(
                     "keeping the unlock key in {}",
@@ -1525,19 +1524,6 @@ mod tests {
                 "{refused:?}"
             );
         }
-        let at = temporary.path().join("passphrase there");
-        std::fs::create_dir(&at).expect("made");
-        let credential = at.join("atomos.vault");
-        std::fs::write(&credential, "there").expect("written");
-        let refused = vault_handed(Unlock::Hypervisor, &copy, (&at.join("setup"), &credential))
-            .expect_err("there");
-        assert!(
-            atomos_error::said(refused.as_ref()).starts_with(&format!(
-                "keeping the passphrase in {}",
-                credential.display()
-            )),
-            "{refused:?}"
-        );
         // The unlock key decodes to the 32 bytes that open the copy.
         let decoded = atomos_cryptography::base64::decode(&unlock).expect("base64");
         let key = atomos_vault::UnlockKey::unsealed(&decoded).expect("32 bytes");
@@ -1546,8 +1532,8 @@ mod tests {
         let nothing = temporary.path().join("nothing");
         let none =
             super::VaultCopy::new("not a vault".to_owned(), SecretString::from("the copy's"));
-        for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
-            let refused = vault_handed(way, &none, (&nothing, &nothing)).expect_err("no vault");
+        for way in [Unlock::Tpm, Unlock::Passphrase] {
+            let refused = vault_handed(way, &none, &nothing).expect_err("no vault");
             assert!(
                 atomos_error::said(refused.as_ref()).starts_with("the unlock key of the vault"),
                 "{refused:?}"
@@ -1573,7 +1559,7 @@ mod tests {
         }
         super::Shadow {
             copy: super::super::VaultCopy::new(String::new(), passphrase),
-            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            way: atomos_config::schema::vault::Unlock::Tpm,
             vault,
         }
     }

@@ -10,7 +10,7 @@ use std::path::Path;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::every_claim_it_makes_about_itself;
+use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::building::refitted;
 use super::kept::vault_secret;
 use super::pooled::{as_root, booted_on_its_pool, pooled_started_as};
@@ -132,8 +132,8 @@ fn a_failed_mount_fails_the_check(port: u16, root: &Path) -> bool {
 
 /// Roadmap M19.68, the owner's D-20261225-0413-3 (REQ-ZFS-20): the pooled
 /// machine built in `at`. Its first start creates the pool with its record
-/// of its datasets and makes each dataset its image names, said in the
-/// import's journal and recorded made. Its dataset `data/srv` destroyed
+/// of its datasets and makes each dataset its image names, said by the
+/// import on the console and recorded made. Its dataset `data/srv` destroyed
 /// while it runs and the machine then stopped, the next start does not make it
 /// again: the pool's unit without root says `dataset-missing` at the error
 /// level, the pool and the dataset in its fields, ZFS lists no `data/srv`,
@@ -152,7 +152,7 @@ fn a_failed_mount_fails_the_check(port: u16, root: &Path) -> bool {
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
-    let (mut machine, port, root, _) = booted_on_its_pool(at);
+    let (mut machine, port, root, said) = booted_on_its_pool(at);
     let vault = format!(
         "data/{}",
         atomos_config::schema::vault::DEVICE_VAULT_DATASET
@@ -170,16 +170,15 @@ pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
             && entries.contains(&"data/srv=made"),
         "the pool's record is not each dataset made: {record}"
     );
-    let first = as_root(
-        port,
-        &root,
-        "journalctl -b -o cat -u atomos-pool-import-data.service",
-    );
+    // Said as the import made it, on the console: at the first start, the
+    // one the test's stand-in for atomos Setup seals the vault in and ends
+    // by starting the machine again, whose journal this boot does not hold.
     assert!(
-        first.contains(
+        said.contains(
             "[dataset-making] making data/srv: the image names it, and the pool never had it"
         ),
-        "the first start did not say it made data/srv:\n{first}"
+        "the first start did not say it made data/srv:\n{}",
+        tail(&said)
     );
     as_root(
         port,

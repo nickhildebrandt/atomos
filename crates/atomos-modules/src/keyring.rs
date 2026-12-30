@@ -220,7 +220,6 @@ impl Legacy for Keyring {
         };
         let way = match way.as_str() {
             "passphrase" => Unlock::Passphrase,
-            "hypervisor" => Unlock::Hypervisor,
             "tpm" => Unlock::Tpm,
             other => {
                 return Err(Error::Unsupported {
@@ -257,7 +256,7 @@ impl Legacy for Keyring {
                         .to_owned(),
                 });
             }
-            (Unlock::Hypervisor | Unlock::Tpm, _) => "",
+            (Unlock::Tpm, _) => "",
         };
         for service in services(way, device_vault, early, failed, keyboard) {
             systemd::install(build.image, ID, &service)?;
@@ -329,11 +328,6 @@ const NOT_KEPT: &str = "none";
 /// (Q-399), where the first pool is encrypted.
 const EARLY_POOL: &str = "early key of";
 
-/// The credential a hypervisor hands the passphrase over as (Q-120),
-/// which systemd imports from it at boot (SMBIOS type 11) and hands the
-/// keyring alone.
-const IMPORTED: &str = "atomos.vault";
-
 /// The input the keyboard layout is under, where a person types the
 /// passphrase: the configuration's `keyboard`.
 const KEYBOARD: &str = "keyboard";
@@ -374,21 +368,19 @@ fn services(
     services
 }
 
-/// What the keyring's and the early key's units share: root's
-/// ([`Root::Vault`] or [`Root::EarlyKey`]), ready once the vault or the key
-/// is open, or the keyring once it is known not to (`sd_notify`), never
-/// started again -- no other way, and no retry -- and what they say on the
-/// console as well: the cause and the way back, where it does not open
-/// (Q-499, roadmap M7.34; decision 0031's halt replaced); the passphrase
-/// imported from the hypervisor or asked of a person, local sockets alone
-/// and no capability, none of the calls that need one or change what the
-/// kernel grants it, a runtime directory its own, and nothing of its memory
-/// swapped or dumped. Of `/run` one of its own, as every case of root's that
-/// may open a local socket sees ([`Root::local_sockets`]): the password
-/// agents' directory shown to write where a person is asked, and the
-/// image's signed PCR policy to read where the TPM opens the vault, which
-/// each opens the vault's seal by itself (decision 0258 as amended
-/// 2026-12-23).
+/// What the keyring's and the early key's units share: root's ([`Root::Vault`]
+/// or [`Root::EarlyKey`]), ready once the vault or the key is open, or the
+/// keyring once it is known not to (`sd_notify`), never started again -- no
+/// other way, and no retry -- and what they say on the console as well: the
+/// cause and the way back, where it does not open (Q-499, roadmap M7.34;
+/// decision 0031's halt replaced); the passphrase asked of a person, local
+/// sockets alone and no capability, none of the calls that need one or change
+/// what the kernel grants it, a runtime directory its own, and nothing of its
+/// memory swapped or dumped. Of `/run` one of its own, as every case of root's
+/// that may open a local socket sees ([`Root::local_sockets`]): the password
+/// agents' directory shown to write where a person is asked, and the image's
+/// signed PCR policy to read where the TPM opens the vault, which each opens
+/// the vault's seal by itself (decision 0258 as amended 2026-12-23).
 fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> ProgramManifest {
     program.kind = Kind::Notify;
     program.user = User::Root(case);
@@ -401,12 +393,6 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
     program.directories.alone.runtime = true;
     program.limits.unswapped = true;
     match way {
-        Unlock::Hypervisor => {
-            program.imported_credentials = vec![IMPORTED.to_owned()];
-            // Until it is ready, as with a person: the early unit sets a span
-            // of its own over this.
-            program.start_patience = Some(Patience::ItsReadiness);
-        }
         Unlock::Tpm => {
             // Opened from its seal by this program itself, in the moment
             // before `sysinit.target` ([`holding`]), and never a question
@@ -745,12 +731,11 @@ fn gated(service: &mut Service) {
 /// unit that loads it into the datasets of the pool `pool`, once that pool
 /// is imported. Nothing is read from the pool: the key is kept nowhere. A
 /// `/dev` of its own where it is granted no device: the TPM's way grants it
-/// the TPM, whose seal it opens itself. An unlock key the TPM opens, or a
-/// passphrase the hypervisor handed over, needs no person: the start has a
-/// minute. Where the machine's measured state keeps the vault shut, it
-/// ends with [`MEASURED_STATE_CHANGED`], declared its success, and the unit
-/// that loads the key is not started, by its condition on the socket that
-/// gives it (Q-499).
+/// the TPM, whose seal it opens itself. An unlock key the TPM opens needs no
+/// person: the start has a minute. Where the machine's measured state keeps
+/// the vault shut, it ends with [`MEASURED_STATE_CHANGED`], declared its
+/// success, and the unit that loads the key is not started, by its
+/// condition on the socket that gives it (Q-499).
 fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
@@ -784,11 +769,30 @@ fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
     // Started only where the pool it is for is there: a pool that is not
     // asks nobody for a passphrase, nor holds a key for nothing.
     let imported = import_unit(pool);
-    let mut service = holding(program, way).in_layer(Layer::Storage);
+    let mut service = holding(program, way).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "the early key is derived at every start, before the local filesystems it opens",
+    );
     service.after.push(imported.clone());
     service.before.push(EARLY_KEY_UNIT.to_owned());
     service.ordering = systemd::Ordering::Early;
     service.requires = vec![imported];
+    // Run once a boot, and never by hand: the TPM opens its seal only
+    // before `sysinit.target`, so that a run after the boot would find it
+    // shut and halt the machine (the coordinator's ruling of 2026-12-30).
+    // Pulled in by the local filesystems' target -- not by the unit that
+    // loads the key, which what stands on the datasets it opens requires,
+    // and starts again after the boot, a claim's mend among them: that
+    // unit, run again, finds this one's socket gone with it, and its
+    // condition skips it. And skipped itself once the journal's dataset,
+    // one of those it opens, is mounted: the target started again after
+    // the boot -- `systemctl restart local-fs.target` -- runs nothing of
+    // it.
+    service.refuses_a_start_by_hand = true;
+    service.conditions.push((
+        "ConditionPathIsMountPoint".to_owned(),
+        format!("!{}", atomos_config::schema::journal::DIRECTORY),
+    ));
     if way.hands_on_the_unlock_key() {
         // The unlock key it holds for the keyring is held no longer than the
         // keyring runs (`BindsTo=`, systemd.unit(5)): a keyring that fails,
@@ -897,7 +901,7 @@ mod tests {
 
     /// The ways a vault opens at boot, which the keyring's units are written
     /// for: every way (decision 0258).
-    const AT_BOOT: [Unlock; 3] = [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm];
+    const AT_BOOT: [Unlock; 2] = [Unlock::Passphrase, Unlock::Tpm];
 
     /// The layout the tests' machine types its passphrase in.
     const LAYOUT: &str = "de";
@@ -1058,8 +1062,7 @@ mod tests {
     fn ordered_and_granted(unit: &str, way: Unlock) {
         // Nothing the network is up by waits for it (decision 0152 §7):
         // ordered before the agent that would stop the console's, where it
-        // asks a person there, and before nothing at all where the
-        // hypervisor hands the passphrase over.
+        // asks a person there.
         // A vault that does not open stops nothing else.
         assert!(set(unit, "FailureAction").is_empty(), "{unit}");
         assert!(set(unit, "OnFailure").is_empty(), "{unit}");
@@ -1085,10 +1088,6 @@ mod tests {
                 vec!["Before=systemd-ask-password-wall.service"],
                 vec!["After=dbus.service systemd-tmpfiles-setup.service keyboard-setup.service"],
             ),
-            Unlock::Hypervisor => (
-                Vec::new(),
-                vec!["After=dbus.service systemd-tmpfiles-setup.service"],
-            ),
         };
         assert_eq!(set(unit, "Before"), before, "{unit}");
         assert_eq!(set(unit, "After"), after, "{unit}");
@@ -1107,7 +1106,7 @@ mod tests {
         // with no device, for the others.
         let devices: Vec<&str> = match way {
             Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
-            Unlock::Hypervisor | Unlock::Passphrase => Vec::new(),
+            Unlock::Passphrase => Vec::new(),
         };
         assert_eq!(set(unit, "DeviceAllow"), devices, "{unit}");
         assert_eq!(
@@ -1127,9 +1126,8 @@ mod tests {
     /// not to, with no fallback and no retry; Q-499 -- a vault that does not
     /// open stops nothing but what needs it, its cause on the console;
     /// decision 0152 §7 -- it stands in the trust layer and nothing the
-    /// network is up by waits for it; Q-120 -- a hypervisor's passphrase is
-    /// imported as a credential; and it stops before the system bus its
-    /// secret agent talks over (the owner, 2026-12-23 07:20: no retry loop on
+    /// network is up by waits for it; and it stops before the system bus
+    /// its secret agent talks over (the owner, 2026-12-23 07:20: no retry loop on
     /// the bus). Technique: equivalence partitioning over the ways a vault
     /// opens at boot, each unit rendered through the unit module and read
     /// line by line. Oracle: systemd.service(5), systemd.unit(5)
@@ -1190,24 +1188,18 @@ mod tests {
             assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
             assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
             ordered_and_granted(&unit, way);
-            // The hypervisor's credential for the one way, the password
-            // agents' directory for the other, and neither for the rest.
-            assert_eq!(
-                holds(&unit, "ImportCredential=atomos.vault"),
-                way == Unlock::Hypervisor,
-                "{unit}"
-            );
+            // The password agents' directory where a person is asked.
             assert_eq!(
                 holds(&unit, "BindPaths=/run/systemd/ask-password"),
                 way == Unlock::Passphrase,
                 "{unit}"
             );
-            // A person's, or the wait for readiness, as the unit had it
-            // before (decision 0031); the TPM's a minute, a TPM that does not
-            // answer holding `sysinit.target` up no longer.
+            // A person's, as the unit had it before (decision 0031); the
+            // TPM's a minute, a TPM that does not answer holding
+            // `sysinit.target` up no longer.
             let patience = match way {
                 Unlock::Tpm => "TimeoutStartSec=1min",
-                Unlock::Hypervisor | Unlock::Passphrase => "TimeoutStartSec=infinity",
+                Unlock::Passphrase => "TimeoutStartSec=infinity",
             };
             assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
             // Without default dependencies, what they would say of shutdown.
@@ -1216,7 +1208,6 @@ mod tests {
                 way == Unlock::Tpm,
                 "{unit}"
             );
-            assert!(set(&unit, "ImportCredential").len() <= 1, "{unit}");
             // The TPM's: nothing handed to it by another unit, nothing of
             // `/run` it writes, the image's signed PCR policy shown to read,
             // which it opens the seal by itself -- never a question (decision
@@ -1311,10 +1302,6 @@ mod tests {
                      systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
                      var-lib-atomos\\x2dkeyring-vault.mount"
                 }
-                Unlock::Hypervisor => {
-                    "After=dbus.service systemd-tmpfiles-setup.service \
-                     var-lib-atomos\\x2dkeyring-vault.mount"
-                }
                 Unlock::Passphrase => {
                     "After=dbus.service systemd-tmpfiles-setup.service \
                      var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
@@ -1332,7 +1319,7 @@ mod tests {
             );
             let shown = match way {
                 Unlock::Passphrase => vec!["BindPaths=/run/systemd/ask-password"],
-                Unlock::Hypervisor | Unlock::Tpm => vec![],
+                Unlock::Tpm => vec![],
             };
             assert_eq!(set(&unit, "BindPaths"), shown, "{unit}");
             // The unlock key the early unit opened the vault with, taken
@@ -1342,7 +1329,7 @@ mod tests {
             // is the way the keyring is shown its socket, so that it is
             // taken and the early unit ends.
             let shown_early = match way {
-                Unlock::Hypervisor | Unlock::Passphrase => true,
+                Unlock::Passphrase => true,
                 Unlock::Tpm => false,
             };
             assert_eq!(
@@ -1618,9 +1605,12 @@ mod tests {
     /// as the vault opens, once its pool is imported, before the local
     /// filesystems and before the unit that loads the key it gives, confined
     /// as the keyring is, nothing read from the pool and no device but the
-    /// TPM where it opens the seal. Technique: equivalence partitioning over
-    /// the ways a vault opens at boot. Oracle: systemd.unit(5)
-    /// (`DefaultDependencies=no`, ordering, `BindsTo=`), systemd.service(5)
+    /// TPM where it opens the seal; run once a boot, pulled in by the local
+    /// filesystems' target and never started by hand (the coordinator's
+    /// ruling of 2026-12-30). Technique: equivalence partitioning over the
+    /// ways a vault opens at boot. Oracle: systemd.unit(5)
+    /// (`DefaultDependencies=no`, ordering, `BindsTo=`, `RefuseManualStart=`,
+    /// `WantedBy=`), systemd.service(5)
     /// (`TimeoutStartSec=`) and systemd.exec(5) (`DeviceAllow=`,
     /// `PrivateDevices=`, `RuntimeDirectoryMode=`).
     #[test]
@@ -1643,6 +1633,11 @@ mod tests {
                 "Restart=no".to_owned(),
                 "FailureAction=halt".to_owned(),
                 "SuccessExitStatus=69".to_owned(),
+                // Run once a boot, never started by hand: the TPM's seal
+                // opens before `sysinit.target` alone -- and skipped where
+                // the journal's dataset, one it opens, is mounted already.
+                "RefuseManualStart=yes".to_owned(),
+                "ConditionPathIsMountPoint=!/var/log/journal".to_owned(),
                 "Slice=base-storage.slice".to_owned(),
                 "StandardError=journal+console".to_owned(),
                 "RuntimeDirectory=atomos-early".to_owned(),
@@ -1675,7 +1670,7 @@ mod tests {
             // the seal itself; a `/dev` of its own otherwise.
             let devices: Vec<&str> = match way {
                 Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
-                Unlock::Hypervisor | Unlock::Passphrase => vec![],
+                Unlock::Passphrase => vec![],
             };
             assert_eq!(set(&unit, "DeviceAllow"), devices, "{unit}");
             assert_eq!(
@@ -1689,22 +1684,15 @@ mod tests {
             assert!(set(&unit, "ProtectProc").is_empty(), "{unit}");
             assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
             assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
-            // The hypervisor's credential for the one way, with a time limit;
-            // a person, who may be a while, for the other.
-            assert_eq!(
-                holds(&unit, "ImportCredential=atomos.vault"),
-                way == Unlock::Hypervisor,
-                "{unit}"
-            );
+            // A person, who may be a while, for the passphrase.
             assert_eq!(
                 holds(&unit, "BindPaths=/run/systemd/ask-password"),
                 way == Unlock::Passphrase,
                 "{unit}"
             );
-            // No person for the hypervisor's or the TPM's: the start has a
-            // minute.
+            // No person for the TPM's: the start has a minute.
             let patience = match way {
-                Unlock::Hypervisor | Unlock::Tpm => "TimeoutStartSec=1min",
+                Unlock::Tpm => "TimeoutStartSec=1min",
                 Unlock::Passphrase => "TimeoutStartSec=infinity",
             };
             assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
@@ -1719,10 +1707,6 @@ mod tests {
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
                      systemd-pcrfs-root.service atomos-pool-import-data.service",
                     "Before=sysinit.target atomos-early-key.service shutdown.target",
-                ),
-                Unlock::Hypervisor => (
-                    "After=atomos-pool-import-data.service",
-                    "Before=atomos-early-key.service shutdown.target",
                 ),
                 // Where it asks a person, once the console's keymap is
                 // loaded, which needs no root of its own: Debian's unit runs
@@ -1739,15 +1723,22 @@ mod tests {
             // keyring's bind of the early unit's directory reads too -- and
             // nothing bound where nothing is handed on.
             let bound: Vec<&str> = match way {
-                Unlock::Hypervisor | Unlock::Passphrase => vec!["BindsTo=atomos-keyring.service"],
+                Unlock::Passphrase => vec!["BindsTo=atomos-keyring.service"],
                 Unlock::Tpm => vec![],
             };
             assert_eq!(set(&unit, "BindsTo"), bound, "{unit}");
             assert_eq!(!bound.is_empty(), way.hands_on_the_unlock_key(), "{unit}");
             // Ended by a shutdown, as every early unit is.
             assert!(holds(&unit, "Conflicts=shutdown.target"), "{unit}");
-            // Pulled in by what needs it, never started for nothing.
-            assert!(!unit.contains("[Install]"), "{unit}");
+            // Pulled in by the local filesystems' target alone -- never by
+            // the unit that loads the key it gives, which what stands on the
+            // early datasets requires and starts again after the boot (the
+            // coordinator's ruling of 2026-12-30).
+            assert_eq!(
+                set(&unit, "WantedBy"),
+                ["WantedBy=local-fs.target"],
+                "{unit}"
+            );
         }
     }
 
@@ -1886,11 +1877,11 @@ mod tests {
             image.entry(&link).map(|entry| &entry.content),
             Some(&Content::Symlink(format!("../{watcher}")))
         );
-        // A hypervisor hands the passphrase over: nobody is asked.
-        let handed = installed(Unlock::Hypervisor, false, None);
-        assert!(!handed.exists(&format!("{UNITS}/{agent}")));
-        assert!(!handed.exists(&format!("{UNITS}/{watcher}")));
-        assert!(!handed.exists(&link));
+        // The TPM opens it: nobody is asked.
+        let sealed = installed(Unlock::Tpm, false, None);
+        assert!(!sealed.exists(&format!("{UNITS}/{agent}")));
+        assert!(!sealed.exists(&format!("{UNITS}/{watcher}")));
+        assert!(!sealed.exists(&link));
     }
 
     /// Verifies: REQ-VAULT-352. Technique: partition. Oracle: specification.
@@ -2048,9 +2039,9 @@ mod tests {
     }
 
     /// Requirement: Q-399 and decision 0258 -- the keyring's units are
-    /// written for the three ways a vault opens alone. Technique: error
+    /// written for the two ways a vault opens alone. Technique: error
     /// guessing -- a step carrying a word no way is, or none, which the
-    /// planner never gives it. Oracle: the three ways as decided -- such a
+    /// planner never gives it. Oracle: the two ways as decided -- such a
     /// step is refused by name and writes nothing.
     #[test]
     fn a_way_the_planner_never_gives_the_units_step_is_refused_and_writes_nothing() {

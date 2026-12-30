@@ -56,9 +56,8 @@ const BY_SETUP: &str = "a vault its TPM opens is never asked for on the machine 
 
 /// The way back where the passphrase was missing or wrong: the right one,
 /// at the next start, as the machine's way takes it.
-const BY_PASSPHRASE: &str = "start the machine again with the vault's passphrase -- typed where \
-                             it is asked, or handed in by the hypervisor as the credential \
-                             atomos.vault -- or recover it through atomos Setup, `atomos machine \
+const BY_PASSPHRASE: &str = "start the machine again and type the vault's passphrase where it \
+                             is asked, or recover it through atomos Setup, `atomos machine \
                              recover-vault` (M8.24)";
 
 /// The way back where what keeps the vault is damaged.
@@ -146,9 +145,6 @@ pub enum Cause {
          not open: {0}"
     )]
     Unwrapped(String),
-    /// The hypervisor handed over no passphrase (Q-123).
-    #[error("the hypervisor handed over no passphrase as the credential atomos.vault")]
-    NoCredential,
     /// A passphrase was there, and it does not open it.
     #[error("the passphrase it was given does not open it")]
     PassphraseRefused,
@@ -194,7 +190,7 @@ impl Cause {
     pub fn way_back(&self) -> &'static str {
         match self {
             Self::MeasuredStateChanged(_) | Self::Unsealed(_) => BY_SETUP,
-            Self::NoCredential | Self::PassphraseRefused | Self::NotAsked => BY_PASSPHRASE,
+            Self::PassphraseRefused | Self::NotAsked => BY_PASSPHRASE,
             Self::Unreadable(_) => BY_RECOVERY,
             Self::Unwrapped(_) => BY_RECOVERING_THE_KEY,
             Self::AnotherMaster => BY_INSTALLING,
@@ -289,7 +285,6 @@ mod tests {
         assert!(Cause::MeasuredStateChanged("PCR 7".to_owned()).is_measured_state_changed());
         for cause in [
             Cause::Unsealed("no ESP keeps a seal".to_owned()),
-            Cause::NoCredential,
             Cause::PassphraseRefused,
             Cause::NotAsked,
             Cause::Unreadable("damaged".to_owned()),
@@ -328,7 +323,6 @@ mod tests {
                 Cause::Unsealed("no ESP keeps a seal of the vault that reads".to_owned()),
                 BY_SETUP,
             ),
-            (Cause::NoCredential, BY_PASSPHRASE),
             (Cause::PassphraseRefused, BY_PASSPHRASE),
             (Cause::NotAsked, BY_PASSPHRASE),
             (
@@ -359,9 +353,9 @@ mod tests {
                 assert!(both.contains(part), "{part:?}: {both}");
             }
         }
-        assert!(alarm(Held::Vault, &Cause::NoCredential).contains("the LAN, DHCP, DNS"));
+        assert!(alarm(Held::Vault, &Cause::NotAsked).contains("the LAN, DHCP, DNS"));
         assert!(
-            alarm(Held::Vault, &Cause::NoCredential)
+            alarm(Held::Vault, &Cause::NotAsked)
                 .contains("its NTS key exchange is closed, so the time it serves them is not")
         );
         assert!(alarm(Held::EarlyKey, &Cause::NotAsked).contains("journal in /run"));

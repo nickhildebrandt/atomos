@@ -1,19 +1,18 @@
-# A virtual machine that opens its vault at boot, from the passphrase its
-# hypervisor hands it as the credential `atomos.vault` (Q-115, Q-120, Q-123):
-# the acceptance test of the device vault. Its secrets are a PPPoE
-# password, the kind of thing a vault holds, which the harness's provider
-# lets in and nothing else -- and the server keys of its project's three
-# WireGuard accesses (Q-132), two to networks of their own and one beside an
-# office's wire, which the keyring hands NetworkManager as it does the
-# password -- and the key its domain is kept with (Q-135), which the keyring
-# gives atomos-dyndns, which learns its address from the PPPoE session -- and
-# the internal CA's root (Q-201), whose servers' intermediate the keyring
-# issues at every boot and signs the certificate of the clock the machine
-# serves over NTS with (Q-263).
+# A virtual machine that opens its vault at boot by its virtual TPM (Q-115,
+# Q-405, decision 0063): the acceptance test of the device vault. Its
+# secrets are a PPPoE password, the kind of thing a vault holds, which the
+# harness's provider lets in and nothing else -- and the server keys of its
+# project's three WireGuard accesses (Q-132), two to networks of their own
+# and one beside an office's wire, which the keyring hands NetworkManager as
+# it does the password -- and the key its domain is kept with (Q-135), which
+# the keyring gives atomos-dyndns, which learns its address from the PPPoE
+# session -- and the internal CA's root (Q-201), whose servers' intermediate
+# the keyring issues at every boot and signs the certificate of the clock
+# the machine serves over NTS with (Q-263).
 #
 # A machine of a project (round 15): the vault it carries is its own, made
 # from the project's -- those entries and no other, under a passphrase of its
-# own, which the hypervisor is handed.
+# own, which gives the unlock key atomos Setup seals to its TPM.
 
 target: vm
 
@@ -42,7 +41,7 @@ users:
     service: false
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 
 dyndns:
   rfc2136: ns1.example.net
@@ -54,6 +53,9 @@ acknowledge:
   - warning: state-in-memory
     digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: a test machine, started for its claims and thrown away with all it handed out
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 updates: { reachable_from: [vpn, lab, office] }  # the networks a pushed version may arrive on; [] for versions by stick alone

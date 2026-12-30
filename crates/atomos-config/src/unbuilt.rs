@@ -185,7 +185,7 @@ pub struct Unbuilt {
     pub at: Option<(&'static str, crate::error::Location)>,
     /// Whether a held part is said alone here, holding nothing
     /// ([`Warning::said_alone`]): `unbuilt-tpm-staging` where a passphrase
-    /// or the hypervisor opens the vault. False for every other.
+    /// opens the vault. False for every other.
     pub said_alone: bool,
 }
 
@@ -249,9 +249,9 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     // D-20261224-0120) and does not make yet: every installer refuses the
     // machine, by this part's name. Held where the TPM opens it -- installed
     // any other way it would stop at every start --, said alone where a
-    // passphrase or the hypervisor opens it (the coordinator's ruling of
-    // 2026-12-28): 06-setupseals ends both at once, and a hundred
-    // acknowledgements would only be taken back.
+    // passphrase opens it (the coordinator's ruling of 2026-12-28):
+    // 06-setupseals ends both at once, and a hundred acknowledgements would
+    // only be taken back.
     if let Some(vault) = config.vault_opened_at_boot() {
         out.push(staging(vault.value.unlock.value));
     }
@@ -289,16 +289,6 @@ fn staging(way: crate::schema::vault::Unlock) -> Unbuilt {
              installer medium and Setup itself refuse the machine, and `atomos test` stands in \
              for Setup. Said, and not held as on the TPM's way: no installer takes the machine, \
              so nothing stops at a start, and 06-setupseals ends this and the TPM's at once",
-        ),
-        Unlock::Hypervisor => (
-            "vault: unlock: hypervisor",
-            "atomos Setup alone makes the device's own key and wraps it under the key the \
-             passphrase the hypervisor hands gives as it installs the virtual machine \
-             (decision 0258, D-20261224-0120), and does not yet (05-setupbundle, \
-             06-setupseals) -- until then `atomos install`, `atomos installer write` of its \
-             disk and Setup itself refuse the machine, and `atomos test` stands in for Setup. \
-             Said, and not held as on the TPM's way: no installer takes the machine, so \
-             nothing stops at a start, and 06-setupseals ends this and the TPM's at once",
         ),
     };
     Unbuilt {
