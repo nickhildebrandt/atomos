@@ -20,9 +20,10 @@ use crate::acceptance::login::{BOUNDED_CONFIGURATION, logged_in_as};
 use crate::acceptance::vm::{changed_in_its_project, filesystem, root_logs_in};
 use crate::common::fixtures::edited;
 
-/// ada's home, a filesystem of its own found by its label: what outlives
-/// every image the machine is built anew with.
-const HOME: &str = "\nmounts:\n  - path: /home/ada\n    label: atomos-home\n";
+/// ada's files, on a filesystem of its own found by its label: what
+/// outlives every image the machine is built anew with. Outside her home,
+/// which no mount may hold (D-20261229-1348).
+const KEPT: &str = "\nmounts:\n  - path: /srv/kept\n    label: atomos-kept\n";
 
 /// A person whose name leads to ada's id, 36398, and comes before hers by
 /// name: given the next free id in the order of the names, as ids were
@@ -32,53 +33,53 @@ const NEWCOMER: &str = "  - name: aabdo\n    shell: /bin/bash\n    service: fals
 /// The id written apart for [`NEWCOMER`]: the one the refusal proposes.
 const APART: &str = "    uid: 36399\n";
 
-/// The claim of ada's home.
-const HOME_CLAIM: &str = "storage:home/home/ada";
+/// The claim that her filesystem is mounted.
+const KEPT_CLAIM: &str = "mounts:mounted/srv/kept";
 
 #[test]
 fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_theirs() {
     let at = workspace();
     // Made by whoever makes it, and given to ada then.
-    let home = filesystem(
+    let kept = filesystem(
         &at,
-        "home.img",
+        "kept.img",
         &[
             "/usr/sbin/mkfs.ext4",
             "-q",
             "-L",
-            "atomos-home",
+            "atomos-kept",
             "-E",
             "root_owner=36398:36398,root_perms=0700",
         ],
     );
     // Each version a build of its own, each in a project of its own: what
-    // outlives them is the home alone. Root logs in by the key its build
+    // outlives them is her filesystem alone. Root logs in by the key its build
     // makes; ada's own is the fixture's, which nobody uses.
     let (before, after) = (at.join("before"), at.join("after"));
     let machine = changed_in_its_project(&before, BOUNDED_CONFIGURATION, |fixture| {
-        format!("{fixture}{HOME}")
+        format!("{fixture}{KEPT}")
     });
     build_from(&before, &machine.display().to_string());
     its_raw_disk(&before);
-    let kept = started_with_its_home(&before, &home, |port, key| {
+    let written = started_with_its_files(&before, &kept, |port, key| {
         let (written, said) = logged_in_as(
             "root",
             port,
             key,
-            "runuser -u ada -- sh -c 'echo kept > /home/ada/kept' && stat -c %u /home/ada/kept \
+            "runuser -u ada -- sh -c 'echo kept > /srv/kept/kept' && stat -c %u /srv/kept/kept \
              && id -u ada",
         );
         assert!(written, "ada's file was not written: {said}");
         said
     });
-    let ids: Vec<&str> = kept.split_whitespace().collect();
-    assert_eq!(ids, ["36398", "36398"], "ada's file is hers: {kept}");
+    let ids: Vec<&str> = written.split_whitespace().collect();
+    assert_eq!(ids, ["36398", "36398"], "ada's file is hers: {written}");
 
     // The newcomer, as anybody would add them: refused, naming both and a
     // free id, before anything is built.
     let added = |fixture: String| {
         edited(
-            &format!("{fixture}{HOME}"),
+            &format!("{fixture}{KEPT}"),
             "    service: false\n",
             &format!("    service: false\n{NEWCOMER}"),
         )
@@ -97,7 +98,7 @@ fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_
         "{said}"
     );
 
-    // Written apart, built, and started on the same home.
+    // Written apart, built, and started on the same filesystem.
     let written = std::fs::read_to_string(&machine).expect("the machine");
     std::fs::write(
         &machine,
@@ -106,13 +107,13 @@ fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_
     .expect("the machine, the person written apart");
     build_from(&after, &machine.display().to_string());
     its_raw_disk(&after);
-    let asked = started_with_its_home(&after, &home, |port, key| {
+    let asked = started_with_its_files(&after, &kept, |port, key| {
         let (read, said) = logged_in_as(
             "root",
             port,
             key,
-            "stat -c %u /home/ada/kept && id -u ada && id -u aabdo && \
-             if setpriv --reuid=aabdo --regid=aabdo --clear-groups cat /home/ada/kept 2>&1; \
+            "stat -c %u /srv/kept/kept && id -u ada && id -u aabdo && \
+             if setpriv --reuid=aabdo --regid=aabdo --clear-groups cat /srv/kept/kept 2>&1; \
              then echo opened; else echo closed; fi",
         );
         assert!(read, "the second start could not be asked: {said}");
@@ -125,18 +126,18 @@ fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_
             "36398",
             "36398",
             "36399",
-            "cat: /home/ada/kept: Permission denied",
+            "cat: /srv/kept/kept: Permission denied",
             "closed"
         ],
         "ada's file is still hers, and closed to the newcomer: {asked}"
     );
 }
 
-/// The machine built in `at` started from its disk with `home` beside it,
-/// once every claim it makes held -- the one of the home among them -- and
+/// The machine built in `at` started from its disk with `kept` beside it,
+/// once every claim it makes held -- the one of its mount among them -- and
 /// root logs in: what `asked_of` says of it, given the port its SSH is
 /// reached at and root's key; then powered off.
-fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &Path) -> T) -> T {
+fn started_with_its_files<T>(at: &Path, kept: &Path, asked_of: impl FnOnce(u16, &Path) -> T) -> T {
     let (mut machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -145,7 +146,7 @@ fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &
                 memory: machine::mebibytes(1024),
                 disks: vec![
                     booted_from(&started_from(at)),
-                    qemu::beside(home, Bus::Virtio, 0),
+                    qemu::beside(kept, Bus::Virtio, 0),
                 ],
                 cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
                 ports: vec![asked(at)],
@@ -160,8 +161,8 @@ fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &
     assert!(
         reported(&said)
             .iter()
-            .any(|line| line.starts_with(&format!("TESTD ok {HOME_CLAIM} "))),
-        "the claim of ada's home did not hold on the start of {}:\n{}",
+            .any(|line| line.starts_with(&format!("TESTD ok {KEPT_CLAIM} "))),
+        "the claim of ada's filesystem did not hold on the start of {}:\n{}",
         at.display(),
         tail(&said)
     );

@@ -7,8 +7,9 @@
 //! configuration names -- by the UUID or the label the kernel's own probe reads
 //! off it -- and the subvolume where one is named, and that it is mounted the
 //! way every mount of atomos's is, with no device nodes and no set-user-ID.
-//! A mount that holds a person's home is asked that the home is theirs among
-//! the storage claims, as every home a filesystem holds is.
+//! A mount never holds a person's home, which `atomos validate` refuses
+//! (D-20261229-1348); a home a pool's dataset holds is asked among the
+//! storage claims.
 
 use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
 use crate::schema::{Config, mounts::Found};

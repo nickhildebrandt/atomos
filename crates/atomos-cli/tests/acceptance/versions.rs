@@ -244,7 +244,7 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 
 /// `ada`'s home on the machine of [`a_desktop_whose_home_is_a_dataset`]
 /// is hers, as the image makes a home a dataset holds at every start
-/// ([`atomos_config::schema::mounts::HOMES_OWNED`]): the dataset's top,
+/// ([`atomos_config::schema::storage::HOMES_OWNED`]): the dataset's top,
 /// root's as ZFS made it at the machine's first start, given to her before
 /// her session. Held four ways. Its claim, `storage:home/home/ada`, held
 /// in the boot's round its daemon `said`, as its transcript holds it: hers,
@@ -342,7 +342,7 @@ pub(crate) fn her_home_is_hers(said: &Transcript, port: u16, (key, root): (&Path
         root,
         &format!(
             "systemd-tmpfiles --create {}",
-            atomos_config::schema::mounts::HOMES_OWNED
+            atomos_config::schema::storage::HOMES_OWNED
         ),
     );
     assert_eq!(as_root(port, root, asked).trim(), "ada:ada 700");

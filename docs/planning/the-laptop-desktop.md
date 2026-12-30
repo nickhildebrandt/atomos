@@ -14,7 +14,7 @@ the checks hold it as every example (`atomos-config`'s
 `every_configuration_the_repository_keeps_passes_the_check`). Its QEMU test,
 `the_laptop_s_desktop_image_boots_into_its_person_s_session`, which builds it
 and starts it as the laptop's stand-in -- its card, its screen, its work
-disk with the home's subvolume -- **is not in the repository yet**: it
+disk -- **is not in the repository yet**: it
 starts the desktop machine path's session (M12.1), was run and passed on
 that path before it landed, and is added over it once it lands and run
 again ([M0.21](roadmap.md)'s one item left). Step 0 below waits for it.
@@ -139,32 +139,29 @@ is a question for the owner, not a reason for a second system.
 project's db certificate, changes PCR 7, and the credentials no longer
 open: the key exists nowhere else.
 
-## A home that outlives a start
+## The home, anew at every start
 
-The image keeps nothing of its own across a start (it declares no pool), so
-the person's files, settings and browser profile live on the work disk: a
-btrfs subvolume `home-nick` of `atomos-work`, mounted at `/home/nick`
-(`mounts:`, Q-114). Three consequences, all built with the image:
+**Changed 2026-12-29** (the owner, 13:45, D-20261229-1348; roadmap M6.39,
+REQ-CONFIG-721): a person's home on a mount is refused, so the laptop's home
+is no longer a subvolume of its work disk -- nothing encrypts that disk, and
+whoever took it would read the person's files, browser sessions and saved
+passwords. Persistent data lies on ZFS pools, encrypted as the standard
+(Q-585). The form before that day is in the page's history.
 
-- **The keys that log in are not in the home.** A filesystem mounted over a
-  home hides what the image put there, and a home that is a person's to
-  write is one a key could be added to. Every account's keys are now root's
+The laptop declares no pool, so its file mounts `/srv/work` alone, and the
+person's home is the one the image makes: theirs, `0700`, and begun anew at
+every start, with no file, setting or browser profile kept across it. It
+outlives a start once the disk is laid anew with pools (the owner,
+2026-12-26 21:18), as a dataset of an encrypted pool (M6.39). One
+consequence stays built with the image:
+
+- **The keys that log in are not in the home.** A home that is a person's
+  to write is one a key could be added to. Every account's keys are root's
   file for it, `/etc/atomos/ssh/<account>`, `0640` in the account's own
   group, which `sshd` reads as the account
   (`AuthorizedKeysFile /etc/atomos/ssh/%u`, the [ssh](../modules/ssh.md)
   module) -- for every machine, not the laptop alone, and the home datasets
   unlocked at login ([M22.16](roadmap.md)) need it as much.
-- **The home is the person's, whoever made it.** A filesystem's top is
-  whoever made it -- root, for a subvolume made by hand. The rules
-  `/etc/tmpfiles.d/atomos-homes.conf` give a home a mount holds to its
-  person, `0700`, at every start once the local filesystems are mounted,
-  and the claim `storage:home/home/nick` asks it, broken by the home given to
-  root and mended by the rules themselves.
-- **It is not encrypted**, as nothing on the work disk is: btrfs has no
-  encryption of its own on Debian 13's kernel, and the disk was laid out
-  before atomos's encrypted pools. The person's home datasets, unlocked at
-  login, are M22.16's; until then the laptop's home is as safe as the room
-  it is in.
 
 ## Installing it, step by step
 
@@ -185,11 +182,9 @@ undone; none is taken before the one before it has been read back.
    LoadCredentialEncrypted=atomos-release-ed25519:/srv/work/release-key-ed25519.cred
    sh -c 'test -s "$CREDENTIALS_DIRECTORY/atomos-release-ed25519"'`, and the
    same for the ML-DSA-87 half. *Undone:* nothing to undo.
-2. **The home.** `btrfs subvolume create /srv/work/home-nick`. Its owner
-   and mode are the image's to give: at every start the desktop's image
-   makes the home a mount holds its person's, `0700`, once the local
-   filesystems are mounted. The running image does not use it. *Undone:*
-   `btrfs subvolume delete /srv/work/home-nick`.
+2. **Void since 2026-12-29** (D-20261229-1348): no subvolume is made for
+   the home, which no mount may hold; the step's number is kept so that the
+   others' references stand. *Undone:* nothing to undo.
 3. **The runner's slots out of the way.** Every slot partition's name and
    GUID are the ones the new installation's will have, and the installer
    refuses a disk that holds one. `sda5` and `sda6`, slot B, hold nothing:
@@ -237,12 +232,12 @@ undone; none is taken before the one before it has been read back.
    that does not start is left by the owner, choosing the runner's entry
    there. *Undone:* the runner's entry chosen in the menu.
 7. **Read back on the running desktop.** The person's session on the
-   screen and its apps drawn; `/srv/work` and `/home/nick` mounted, the home
-   the person's; SSH by key as the person and as root from the home
-   network; Wi-Fi's, the graphics' and the sound's firmware loaded (the
-   kernel's log: GuC, iwlwifi, SOF); step 1's check of the release key,
-   again; every claim of the machine asked (`atomos test`'s claims on the
-   machine itself). Two laptop checks of the media stack, which no virtual
+   screen and its apps drawn; `/srv/work` mounted, and the home the image
+   made the person's, `0700`; SSH by key as the person and as root from
+   the home network; Wi-Fi's, the graphics' and the sound's firmware
+   loaded (the kernel's log: GuC, iwlwifi, SOF); step 1's check of the
+   release key, again; every claim of the machine asked (`atomos test`'s
+   claims on the machine itself). Two laptop checks of the media stack, which no virtual
    machine can make (decision 0220): **sound on the real card** -- SOF's
    card in `/proc/asound/cards`, its UCM profile chosen (`wpctl status`
    names the speaker and the headphone jack as UCM's devices, not a plain
@@ -344,6 +339,6 @@ hardware harness, which QA runs:
 - **The home encrypted and unlocked at login** (M22.16, the storage
   design's datasets).
 - **The signer** itself, M2.14's third step, and its unit in the image.
-- **The risk analysis counts a mount as data** (M3.120): it says this
-  machine keeps no data an image does not make again, though a person's
-  home is mounted on it.
+- **The home kept across a start**, on a pool once the disk is laid anew
+  with pools (M3.120, which counted a home on a mount as data, is dropped:
+  a home on a mount is refused, D-20261229-1348).
