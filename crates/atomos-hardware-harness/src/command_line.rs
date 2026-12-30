@@ -453,9 +453,21 @@ pub static DMABUF: Command = claimed(
     &ROOT_ALONE,
     "Judge that the Calculator the person opened draws on the GPU into DMA-BUFs",
 );
+/// `typing`.
+pub static TYPING: Command = claimed(
+    Claim::Typing,
+    &TIMED,
+    "Measure what the desktop spends while prose is typed into the text editor",
+);
+/// `scrolling`.
+pub static SCROLLING: Command = claimed(
+    Claim::Scrolling,
+    &TIMED,
+    "Measure what the desktop spends while a folder of Files is scrolled with two fingers",
+);
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 46] = [
+pub static CLAIMS: [&Command; 48] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -502,6 +514,8 @@ pub static CLAIMS: [&Command; 46] = [
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
     &DMABUF,
+    &TYPING,
+    &SCROLLING,
 ];
 
 /// What a bomb of the `storm` claim describes it is.
@@ -670,7 +684,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 52] = [
+static COMMANDS: [&Command; 54] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -717,6 +731,8 @@ static COMMANDS: [&Command; 52] = [
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
     &DMABUF,
+    &TYPING,
+    &SCROLLING,
     &CAPTURE,
     &LIST,
     &SWEEP,
