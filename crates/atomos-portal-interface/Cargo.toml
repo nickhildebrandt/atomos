@@ -14,5 +14,10 @@ domain = "desktop/session/portal"
 [package.metadata.atomos.origin]
 kind = "own"
 
+[dependencies]
+# The locale a session's characters are written in, by the desktop's one
+# resolver of a category's locale (decision 0331, roadmap M22.352).
+atomos-textdomain = { workspace = true }
+
 [lints]
 workspace = true

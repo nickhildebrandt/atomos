@@ -80,8 +80,8 @@ impl AlarmSetup {
             }
             Format::Twelve => {
                 imp.h_spinbutton.set_range(1.0, 12.0);
-                imp.am_label.set_label(&words.am);
-                imp.pm_label.set_label(&words.pm);
+                imp.am_label.set_label(words.calendar.period(0));
+                imp.pm_label.set_label(words.calendar.period(12));
                 imp.period_button.set_visible(true);
                 let (hour, period) = clock_face::twelve_hour(alarm.hour);
                 self.set_period(Some(period));

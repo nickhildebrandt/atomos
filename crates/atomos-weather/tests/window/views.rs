@@ -264,7 +264,7 @@ fn details() {
         pressure.ends_with(" hPa") && !pressure.contains('.'),
         "{pressure}"
     );
-    assert_eq!(report.sunrise(), "09:18");
+    assert_eq!(report.sunrise(), "09\u{2236}18");
     // Two columns side by side at the window's width; one below the
     // two-column breakpoint (R23.7).
     assert_eq!(details.orientation(), gtk::Orientation::Horizontal);
@@ -662,7 +662,7 @@ fn clock_format() {
     });
     interface.reset(atomos_weather::clock::CLOCK_FORMAT);
     assert_eq!(written, expected);
-    assert_ne!(written, "13:00");
+    assert_ne!(written, "13\u{2236}00");
 }
 
 /// The report of Oslo at the tests' time, its step in force felt `colder`

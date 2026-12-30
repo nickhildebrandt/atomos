@@ -1,0 +1,40 @@
+[package]
+name = "atomos-time-notation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's one writer of times for a person, the desktop's and the command line's, on no GTK and no GLib: the time of day by gnome-desktop's sixteen translatable layouts on either clock, a date and a moment's age by one scheme -- the time today, \"Yesterday\", the weekday within the week, then the date, its year where it is not this year --, and a duration, its running face and its span in words, each in the crate's own message domain (roadmap M22.352)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one message type a catalogue names its messages by (§5d rule 28), and
+# the one filler of their placeholders (R9.2).
+atomos-gettext = { workspace = true }
+# The civil date and time a moment is written from, and the days between
+# two dates (decision 0107).
+jiff = { workspace = true }
+
+[dev-dependencies]
+# The catalogues of the crate's domain, held to the rulebook (R9.4, R9.5)
+# by the desktop's one reader of an app's translations.
+atomos-desktop-testkit = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any moment, any span and any pattern a writer is given.
+proptest = { workspace = true }
+# The locales the oracle compiles, in a directory of its own (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

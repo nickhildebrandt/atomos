@@ -128,12 +128,12 @@ exit: 0
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 --- standard error
 Validate ./router.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables [..] s
- ✓ [2/6] Check schema and coherence [..] s
- ✓ [3/6] Check build inputs on this machine [..] s
- ✓ [4/6] Check secret references against the vault [..] s
- ✓ [5/6] Gather the files and values the build reads [..] s
- ✓ [6/6] Derive build plan [..] s
+ ✓ [1/6] Read configuration and resolve variables [..] s
+ ✓ [2/6] Check schema and coherence [..] s
+ ✓ [3/6] Check build inputs on this machine [..] s
+ ✓ [4/6] Check secret references against the vault [..] s
+ ✓ [5/6] Gather the files and values the build reads [..] s
+ ✓ [6/6] Derive build plan [..] s
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; ./atomos.project.yaml lists no administrator yet: `atomos admin init ./atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
 warning[clients-isolated-on-a-wire]: the clients of "lan" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once an administrator states, signed, that the switch keeps its ports apart, a statement a leak found at run time revokes (M5.74)
 warning[control-plane-at-the-switch]: "lan" is served through one socket, and the switch or access point beyond it holds the link's control plane: enable DHCP snooping with dynamic ARP inspection, RA guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its ports, this machine's port the one trusted. atomos serves IPv4 alone, so the IPv6 router and the DHCPv6 server of it are vacant, and a device that advertises itself as either becomes the router and resolver of every client keeping IPv6 on -- which DHCP snooping alone does not stop. Once its intrusion detection runs (M5.269), this machine says a rogue router advertisement or DHCPv4 server its port hears; a unicast advertisement and a DHCPv6 answer never reach it, and an advertisement whose every lifetime is nought it does not say, though a host still takes its hop limit, link MTU and the flags that send it to a DHCPv6 server; it opens the protection matrix's cells C11 lan / ADM, C11 lan / NFT (`atomos protection show`)

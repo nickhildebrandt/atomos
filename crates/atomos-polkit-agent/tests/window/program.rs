@@ -44,6 +44,10 @@ pub(crate) fn program_tests() -> Vec<Test> {
             "the_machine_s_settings_are_polkit_s_own",
             the_machine_s_settings_are_polkit_s_own,
         ),
+        Test::new(
+            "the_messages_locale_is_the_one_resolver_s",
+            the_messages_locale_is_the_one_resolver_s,
+        ),
     ]
 }
 
@@ -247,4 +251,63 @@ fn the_machine_s_settings_are_polkit_s_own() {
         ])),
         "fr_FR.UTF-8"
     );
+}
+
+/// The agent's locale is the messages' by the desktop's one resolver
+/// (decision 0331): in each of the 81 environments of `LC_ALL`, `LC_CTYPE`,
+/// `LC_MESSAGES` and `LANG` unset, empty or set, each set apart from the
+/// others, it answers what `atomos_textdomain::locale_of` answers for the
+/// messages, `C` where that is none, and `LC_CTYPE` never counts.
+fn the_messages_locale_is_the_one_resolver_s() {
+    use atomos_textdomain::{Category, locale_of};
+    const STATES: [Option<&str>; 3] = [None, Some(""), Some("set")];
+    let named = |state: Option<&str>, value: &'static str| {
+        state.map(|state| if state.is_empty() { "" } else { value })
+    };
+    for all in STATES {
+        for characters in STATES {
+            for messages in STATES {
+                for lang in STATES {
+                    let set: Vec<(&'static str, &'static str)> = [
+                        ("LC_ALL", named(all, "fr_FR.UTF-8")),
+                        ("LC_CTYPE", named(characters, "el_GR.UTF-8")),
+                        ("LC_MESSAGES", named(messages, "pt_BR.UTF-8")),
+                        ("LANG", named(lang, "de_DE.UTF-8")),
+                    ]
+                    .into_iter()
+                    .filter_map(|(name, value)| value.map(|value| (name, value)))
+                    .collect();
+                    let variables = |set: Vec<(&'static str, &'static str)>| {
+                        move |name: &str| {
+                            set.iter()
+                                .find(|(key, _)| *key == name)
+                                .map(|(_, value)| (*value).to_owned())
+                        }
+                    };
+                    let expected = [
+                        (all, "fr_FR.UTF-8"),
+                        (messages, "pt_BR.UTF-8"),
+                        (lang, "de_DE.UTF-8"),
+                    ]
+                    .into_iter()
+                    .find(|(state, _)| state.is_some_and(|state| !state.is_empty()))
+                    .map(|(_, value)| value.to_owned());
+                    let case = format!(
+                        "LC_ALL {all:?}, LC_CTYPE {characters:?}, LC_MESSAGES {messages:?}, \
+                         LANG {lang:?}"
+                    );
+                    assert_eq!(
+                        locale_of(Category::Messages, variables(set.clone())),
+                        expected,
+                        "{case}"
+                    );
+                    assert_eq!(
+                        program::locale(variables(set)),
+                        expected.unwrap_or_else(|| "C".to_owned()),
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
 }

@@ -408,7 +408,7 @@ mod tests {
         };
         assert_eq!(
             said(one, None),
-            "1 file, 3\u{a0}B in 0.0 s, at most 1 connection at once"
+            "1 file, 3\u{a0}B in 0.0\u{a0}s, at most 1 connection at once"
         );
         let more = atomos_oci::fetch::Totals {
             files: 366,
@@ -419,7 +419,7 @@ mod tests {
         };
         assert_eq!(
             said(more, Some(&Settings::default())),
-            "366 files, 464\u{a0}MB in 0.0 s, at most 16 connections at once, 2 resumed"
+            "366 files, 464\u{a0}MB in 0.0\u{a0}s, at most 16 connections at once, 2 resumed"
         );
         assert_eq!(
             summary(nothing).split(';').next(),
