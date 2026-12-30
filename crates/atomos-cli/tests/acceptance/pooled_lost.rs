@@ -241,8 +241,9 @@ pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
 /// The pooled machine built in `at`, running as `started`, root's key and
 /// its passphrase `keys`, given a second image that names a dataset its pool
 /// never had, `data/added` -- the import's argument vector one dataset
-/// longer, as an image built from a configuration that adds it carries it
-/// --, and started from the same disk twice: the first start of the image
+/// longer, as an image built from a configuration that adds it carries it,
+/// marked as one that holds people's files; the making's line and the
+/// record name it without the mark --, and started from the same disk twice: the first start of the image
 /// makes it, says so and records it made; the start after makes nothing,
 /// the record as the first left it.
 ///
@@ -257,14 +258,16 @@ fn a_second_image_makes_its_new_dataset_once(
     let unit = "/etc/systemd/system/atomos-pool-import-data.service";
     let import = as_root(port, root, &format!("sed -n 's/^ExecStart=//p' {unit}"));
     let import = import.trim();
+    // `data/srv` holds people's files: the import's word for it is marked
+    // (`atomos_pools_model::datasets::PEOPLE_S`), one of its words exactly.
     assert!(
-        import.ends_with(" data/srv") || import.contains(" data/srv "),
+        import.split(' ').any(|word| word == "+data/srv"),
         "the import names the pool's datasets: {import}"
     );
     let laid = [atomos_test_image::fitting::Laid::file(
         &format!("{unit}.d/atomos-test-second-image.conf"),
         0o644,
-        format!("[Service]\nExecStart=\nExecStart={import} data/added\n").into_bytes(),
+        format!("[Service]\nExecStart=\nExecStart={import} +data/added\n").into_bytes(),
     )
     .expect("a drop-in's place")];
     machine
