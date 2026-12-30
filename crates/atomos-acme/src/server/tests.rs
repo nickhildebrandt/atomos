@@ -18,7 +18,8 @@ use crate::nonce::Nonce;
 use crate::problem::{Kind, Problem};
 use crate::renewal::{CertificateIdentifier, RenewalInformation, Window};
 use crate::resource::{
-    Account, Authorization, ChallengeKind, Directory, Identifier, IdentifierKind, Meta, Order, Url,
+    Account, Authorization, Challenge, ChallengeKind, Directory, Identifier, IdentifierKind, Meta,
+    Order, Url,
 };
 use crate::status::{AccountStatus, AuthorizationStatus, ChallengeStatus, OrderStatus, Undrawn};
 
@@ -864,21 +865,11 @@ fn a_challenge_is_answered_once_and_an_attestation_that_is_none_is_refused() {
             .clone()
     };
     let device = challenge_of(&mut a, 0);
-    for (payload, kind, detail) in [
-        (
-            &br#"{"attObj": "="}"#[..],
-            Kind::Malformed,
-            "the attestation object is not base64url",
-        ),
-        (
-            br#"{"attObj": "gA"}"#,
-            Kind::BadAttestationStatement,
-            "`the attestation object` is not of its type",
-        ),
-    ] {
-        let problem = problem_of(&a.post(device.as_str(), Some(payload)));
-        assert_eq!((problem.kind, problem.detail.as_str()), (kind, detail));
-    }
+    let problem = problem_of(&a.post(device.as_str(), Some(br#"{"attObj": "="}"#)));
+    assert_eq!(
+        (problem.kind, problem.detail.as_str()),
+        (Kind::Malformed, "the attestation object is not base64url")
+    );
     let problem = problem_of(&a.post(device.as_str(), Some(b"{}")));
     assert_eq!(problem.kind, Kind::Malformed);
     assert!(
@@ -898,6 +889,82 @@ fn a_challenge_is_answered_once_and_an_attestation_that_is_none_is_refused() {
         problem_of(&again).detail,
         "no transition from `processing` by an answer"
     );
+}
+
+/// Verifies: REQ-ACME-23, REQ-ACME-12. Technique: state-transition. Oracle: specification.
+///
+/// An answer whose attestation object fails -- CBOR's empty array, no
+/// attestation object -- is refused with `badAttestationStatement`, and
+/// the challenge is invalid, the problem kept on it
+/// (draft-ietf-acme-device-attest-10 section 5); its authorization is
+/// invalid with it (RFC 8555 section 7.1.6), and so its order; a device's
+/// own attestation sent after it is refused, the challenge still invalid.
+#[test]
+fn an_attestation_that_fails_makes_its_challenge_invalid_and_answered_no_more() {
+    let server = server(Meta::default());
+    let mut store = Memory::default();
+    let authority = Open::default();
+    let mut a = Requester {
+        server: &server,
+        store: &mut store,
+        authority: &authority,
+        key: Software::new().expect("a key"),
+        account: None,
+    };
+    a.register();
+    let response = a.post(
+        &format!("{BASE}/new-order"),
+        Some(br#"{"identifiers": [{"type": "permanent-identifier", "value": "d1"}]}"#),
+    );
+    assert_eq!(response.status, 201);
+    let order_url = Url::new(response.header("Location").expect("its URL"));
+    let order: Order = json::read_bytes("an order", &response.body).expect("an order");
+    let authorization_url = order.authorizations.first().expect("one").clone();
+    let fetched = |a: &mut Requester<'_>| -> (Challenge, Authorization, Order) {
+        let read = a.post(authorization_url.as_str(), None);
+        let authorization: Authorization =
+            json::read_bytes("an authorization", &read.body).expect("read");
+        let url = authorization
+            .challenges
+            .iter()
+            .find(|challenge| challenge.kind == ChallengeKind::DeviceAttest01)
+            .expect("a device-attest-01 challenge")
+            .url
+            .clone();
+        let read = a.post(url.as_str(), None);
+        let challenge: Challenge = json::read_bytes("a challenge", &read.body).expect("read");
+        let read = a.post(order_url.as_str(), None);
+        let order: Order = json::read_bytes("an order", &read.body).expect("read");
+        (challenge, authorization, order)
+    };
+    let (challenge, ..) = fetched(&mut a);
+    assert_eq!(challenge.status, ChallengeStatus::Pending);
+    let refused = problem_of(&a.post(challenge.url.as_str(), Some(br#"{"attObj": "gA"}"#)));
+    assert_eq!(
+        (&refused.kind, refused.detail.as_str()),
+        (
+            &Kind::BadAttestationStatement,
+            "`the attestation object` is not of its type"
+        )
+    );
+    let (challenge, authorization, order) = fetched(&mut a);
+    assert_eq!(challenge.status, ChallengeStatus::Invalid);
+    assert_eq!(
+        challenge.error.map(|kept| (kept.kind, kept.detail)),
+        Some((refused.kind, refused.detail))
+    );
+    assert_eq!(authorization.status, AuthorizationStatus::Invalid);
+    assert_eq!(order.status, OrderStatus::Invalid);
+    let object = attestation::write(&attestation::tests::device());
+    let written = atomos_cryptography::base64::encode_url(&object);
+    let answer = format!(r#"{{"attObj": "{written}"}}"#);
+    let again = problem_of(&a.post(challenge.url.as_str(), Some(answer.as_bytes())));
+    assert_eq!(
+        (again.kind, again.detail.as_str()),
+        (Kind::Malformed, "the authorization is invalid")
+    );
+    let (challenge, ..) = fetched(&mut a);
+    assert_eq!(challenge.status, ChallengeStatus::Invalid);
 }
 
 /// Verifies: REQ-ACME-13, REQ-ACME-11. Technique: state-transition, boundary. Oracle: specification.

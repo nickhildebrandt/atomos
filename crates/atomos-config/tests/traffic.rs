@@ -505,7 +505,7 @@ fn what_the_machine_answers_is_held_to_the_protocol_its_opening_declares() {
     // Class: P.
     // Technique: decision table over
     // what an opening declares x what was said (oracle: each protocol's
-    // first bytes -- RFC 8446's record, RFC 4253's banner).
+    // first bytes -- RFC 9846's record, RFC 4253's banner).
     let tls = [0x16, 0x03, 0x03, 0x00, 0x7a];
     assert_eq!(
         answered_on(Protocol::Tcp, 22, b"SSH-2.0-OpenSSH_10.0"),
@@ -1071,7 +1071,7 @@ fn of_every_row() -> Vec<Vec<u8>> {
         icmp(MACHINE, 11, OFFICE, LAPTOP),
         icmp(MACHINE, 12, OFFICE, LAPTOP),
         // A membership report of multicast DNS's group, to IGMPv3's
-        // routers' group (RFC 3376, section 4.2.14).
+        // routers' group (RFC 9776, section 4.2.15).
         ethernet(
             MACHINE,
             0x0800,
@@ -1139,7 +1139,7 @@ fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
     );
     assert_eq!(
         found(&[
-            // An MLD report (RFC 3810), behind its hop-by-hop options.
+            // An MLD report (RFC 9777), behind its hop-by-hop options.
             ipv6(
                 MACHINE,
                 0,
@@ -2832,7 +2832,7 @@ fn what_a_card_sent_is_each_kind_of_packet_once_in_the_order_it_first_sent_it() 
     // Class: P.
     // Technique: equivalence of what a frame carries -- TCP, UDP, ICMP and
     // another IP protocol, in IPv4 plain, tagged and in a session, and ARP
-    // -- and of whose card sent it (oracle: RFC 791's header, RFC 793's
+    // -- and of whose card sent it (oracle: RFC 791's header, RFC 9293's
     // and 768's ports, IEEE 802.1Q's tag and RFC 2516's session header, the
     // frames made here).
     let mut tagged = ntp_to(TAGGED_TO)[..12].to_vec();

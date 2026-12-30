@@ -7,7 +7,7 @@
 //!
 //! What a symbol's data says: its bytes in runs, each run with the
 //! character set its bytes are in -- the one an Extended Channel
-//! Interpretation designates (ISO/IEC 18004:2015 section 7.4.3; AIM's
+//! Interpretation designates (ISO/IEC 18004:2024 section 7.4.3; AIM's
 //! ECI assignments), Shift JIS for a kanji segment, or none designated --
 //! and the header of a symbol that is one part of several (section 8).
 //! No character is converted here: the bytes are as the symbol holds them,
@@ -21,7 +21,7 @@ pub enum CharacterSet {
     /// Code page 437, designators 0 and 2.
     Cp437,
     /// ISO/IEC 8859-1, Latin-1, designators 1 and 3: the standard's
-    /// default where no ECI is designated (section 7.4.3).
+    /// default where no ECI is designated (section 7.3.2).
     Iso8859_1,
     /// ISO/IEC 8859-2, designator 4.
     Iso8859_2,
@@ -77,7 +77,7 @@ pub enum CharacterSet {
 
 impl CharacterSet {
     /// The character set the standard reads a run in where no ECI is
-    /// designated: ISO/IEC 8859-1, ECI 000003 (section 7.4.3).
+    /// designated: ISO/IEC 8859-1, ECI 000003 (section 7.3.2).
     pub const DEFAULT: Self = Self::Iso8859_1;
 
     /// The character set ECI designator `designator` names, where it names

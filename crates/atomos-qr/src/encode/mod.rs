@@ -4,7 +4,7 @@
 //! panic a refusal, and the error correction level kept as the caller gives it,
 //! never raised, are atomos's own.
 //!
-//! QR codes written (ISO/IEC 18004:2015 section 7): segments put into the
+//! QR codes written (ISO/IEC 18004:2024 section 7): segments put into the
 //! data codewords of the least version that holds them at the level asked
 //! for, the codewords cut into blocks, each given its Reed-Solomon error
 //! correction codewords, the blocks interleaved and placed in the symbol
@@ -36,7 +36,7 @@ use segment::pushed;
 pub use segment::Segment;
 
 /// The pad codewords that fill the data codewords after the data, in turn
-/// (section 7.4.10).
+/// (section 7.4.11).
 const PAD: [u8; 2] = [0xEC, 0x11];
 
 /// The data masks: 0 to 7 (section 7.8.2).
@@ -97,7 +97,7 @@ pub enum Unencodable {
         total: u8,
     },
     /// A structured append header that is not the data's first segment
-    /// (section 8.2), where a reader refuses it.
+    /// (section 8.1), where a reader refuses it.
     #[error("a structured append header is not the first segment")]
     HeaderNotFirst,
     /// A second ECI designator naming another character set than the
@@ -341,7 +341,7 @@ fn held(version: u8) -> Result<&'static Version, Unencodable> {
 /// `capacity` data bits, which they fit in: the segments' bits, the
 /// terminator -- four bits of nought, or as many as there is room for --,
 /// noughts to the end of the codeword, and the pad codewords in turn to the
-/// end of the data (sections 7.4.9 and 7.4.10).
+/// end of the data (sections 7.4.10 and 7.4.11).
 fn data(segments: &[Segment], version: u8, capacity: usize) -> Vec<u8> {
     let mut bits = Vec::with_capacity(capacity);
     for segment in segments {
@@ -544,7 +544,7 @@ mod tests {
     /// Verifies: REQ-QR-9. Technique: partition. Oracle: specification.
     #[test]
     fn the_standard_s_example_writes_its_data_and_error_correction_codewords() {
-        // ISO/IEC 18004:2015 annex I.3: "01234567" at version 1-M, its 16
+        // ISO/IEC 18004:2024 annex I.2: "01234567" at version 1-M, its 16
         // data codewords and their 10 error correction codewords.
         let segment = Segment::numeric(b"01234567").expect("digits");
         let data_written = data(std::slice::from_ref(&segment), 1, 16 * 8);
@@ -596,7 +596,7 @@ mod tests {
     /// Verifies: REQ-QR-9. Technique: boundary. Oracle: specification.
     #[test]
     fn the_largest_payload_of_a_version_fits_it_and_one_more_byte_does_not() {
-        // ISO/IEC 18004:2015 table 7, bytes: 1-L 17, 1-M 14, 1-Q 11, 1-H
+        // ISO/IEC 18004:2024 table 7, bytes: 1-L 17, 1-M 14, 1-Q 11, 1-H
         // 7, 9-L 230 -- the last version of eight-bit counts --, 40-L
         // 2953 and 40-H 1273; numeric 40-L 7089, alphanumeric 40-L 4296.
         let cases = [

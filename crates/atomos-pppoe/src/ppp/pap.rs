@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! PAP's packets (RFC 1334 section 2.2): the Authenticate-Request that
+//! PAP's packets (RFC 1334 section 2.2, PAP's one definition): the Authenticate-Request that
 //! carries the account and the password, and the Authenticate-Ack or -Nak
 //! that answers it with a message, read and written -- inside a control
 //! packet's data ([`super::control`]).

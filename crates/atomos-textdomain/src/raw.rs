@@ -35,7 +35,7 @@
 //!   anything else of this crate, reads or sets the process's locale -- no
 //!   `setlocale(3)` and no `uselocale(3)` (the owner's grant of 2026-12-24,
 //!   D-20261224-0545-3). Neither call touches the process's locale,
-//!   so both are safe beside other threads (POSIX.1-2008's thread-safe
+//!   so both are safe beside other threads (POSIX.1-2008 introduced the thread-safe
 //!   locale objects, which glibc's manual marks `MT-Safe`) -- but for the
 //!   environment: the name `""` has `newlocale` read `LC_ALL`, each
 //!   category's variable and `LANG` (`MT-Safe env`), so no thread sets the

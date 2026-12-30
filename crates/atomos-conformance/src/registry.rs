@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(IDS.to_vec(), expected);
         let over_a_change = IDS.len() - STATED.len() - PENDING.len();
         assert_eq!(
-            IDS[over_a_change - 8..over_a_change],
+            IDS[over_a_change - 9..over_a_change],
             [
                 "C-LISTS-1",
                 "C-LISTS-2",
@@ -333,7 +333,8 @@ mod tests {
                 "C-TECHNOLOGY-2",
                 "C-BUDGETS-2",
                 "C-LEGACY-1",
-                "C-LEGACY-2"
+                "C-LEGACY-2",
+                "C-SPEC-6"
             ]
         );
         assert_eq!(IDS[over_a_change], "C-TREE-2", "the first rule that waits");

@@ -7,7 +7,7 @@
 //! - **the text**: each run of a code's bytes converted to UTF-8 by GLib
 //!   (`g_convert`, the Text Editor's way) from the character set the code
 //!   designates for it, a run none designates from ISO/IEC 8859-1, the
-//!   standard's default (ISO/IEC 18004:2015 section 7.4.3); never guessed
+//!   standard's default (ISO/IEC 18004:2024 section 7.3.2); never guessed
 //!   from the bytes' shape. A code a run of which does not convert is not
 //!   shown ([`text`]);
 //! - **the text shown**: every character of the Unicode general categories
@@ -231,8 +231,8 @@ pub(crate) mod tests {
 
     use super::{Reasons, Unread, text, visible};
 
-    /// The modules of the quiet zone around a symbol (ISO/IEC 18004:2015
-    /// section 6.3.8).
+    /// The modules of the quiet zone around a symbol (ISO/IEC 18004:2024
+    /// section 5.3.8).
     const QUIET_ZONE: usize = 4;
 
     /// The symbol of `segments`, written by `atomos-qr`'s encoder at level
@@ -302,7 +302,7 @@ pub(crate) mod tests {
             ]),
             "\u{00c3}\u{00a9}"
         );
-        // No ECI: the standard's default, ISO/IEC 8859-1 (section 7.4.3),
+        // No ECI: the standard's default, ISO/IEC 8859-1 (section 7.3.2),
         // never guessed from bytes that would be UTF-8.
         assert_eq!(shown(&[Segment::bytes(&latin)]), "\u{00c3}\u{00a9}");
         // ECI 26, UTF-8, as it is.

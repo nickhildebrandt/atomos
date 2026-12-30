@@ -622,7 +622,7 @@ fn every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_
 
 /// Verifies: CLI-071.
 fn a_command_line_is_read_as_a_shell_reads_it() {
-    // Technique: partition over the shell's quoting (XBD 2.2): plain
+    // Technique: partition over the shell's quoting (XCU 2.2): plain
     // words, single and double quotes, escapes inside and outside them, a
     // comment, the separators, and a quote left open. Oracle: the words
     // POSIX's shell would hand the program.
@@ -672,7 +672,7 @@ fn a_command_line_is_read_as_a_shell_reads_it() {
 
 /// Verifies: CLI-071.
 fn a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers() {
-    // Technique: partition over what stands before a program (XBD 2.9.1):
+    // Technique: partition over what stands before a program (XCU 2.9.1):
     // a prompt, assignments, `sudo` and `env` with options that take a
     // value and options that take none; and commands of another program.
     // Oracle: the program a shell runs and the words it hands it.

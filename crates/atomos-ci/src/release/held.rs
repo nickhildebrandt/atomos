@@ -243,7 +243,7 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::release) mod tests {
     use std::path::Path;
 
     use atomos_conformance::Tree;
@@ -416,8 +416,9 @@ mod tests {
         assert!(rooted("").is_err());
     }
 
-    /// `arguments` asked of Git in `root`, which must answer.
-    fn git(root: &Path, arguments: &[&str]) {
+    /// `arguments` asked of Git in `root`, which must answer: the release's
+    /// tests' one way to make a commit of their own.
+    pub(in crate::release) fn git(root: &Path, arguments: &[&str]) {
         let said = atomos_testkit::run::Run::new("git")
             .args(arguments)
             .current_dir(root)

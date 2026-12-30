@@ -181,6 +181,17 @@ the release itself, and it publishes nothing unless all of this holds:
   written, and then `atomos --version` and `atomos validate` on an example.
 - **No fuzz crash is open** on the long fuzzing runs.
 
+Beside these, and holding nothing back, the release step names what the
+commit cites of a standard that may have moved on (CONTRIBUTING §7a rule
+2): `cargo xtask release request` reads the commit's table of cited
+standards (`docs/specification/sources.md`, "Cited standards") and names
+every row replaced, with the roadmap row that moves its citations, every
+row of an older edition followed until a roadmap row moves it, and every
+other row last checked at its publisher more than 60 days before,
+which may have been replaced since. A row named is checked again, or its
+move carried; whether a lapse of a standard of security should hold a
+release is the owner's, not decided.
+
 Only then is it moved onto the page, in one step; the page is written again,
 with what was checked beside each release, and releases past their time are
 cleared.

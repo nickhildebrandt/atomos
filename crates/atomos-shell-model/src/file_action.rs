@@ -497,7 +497,7 @@ fn shown(name: &str) -> Result<String, Malformed> {
 
 /// Whether a menu shows `character` as it is: no control character, and
 /// none that moves, hides or joins what is around it or shows as nothing
-/// -- Unicode 16's format characters (`Cf`), its line and paragraph
+/// -- Unicode 18.0's format characters (`Cf`), its line and paragraph
 /// separators (`Zl`, `Zp`) and its default-ignorable code points
 /// (`DerivedCoreProperties.txt`), the variation selectors and the Hangul
 /// fillers among them. Letters that look like others stay: a name is a

@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn a_leaf_and_a_node_are_hashed_behind_their_own_byte() {
         // RFC 6962's reference leaves, as transparency-dev/merkle's
-        // testonly/constants.go holds them.
+        // testonly/constants.go holds them; RFC 9162 hashes them alike.
         assert_eq!(
             hex::encode(leaf(b"")),
             "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"

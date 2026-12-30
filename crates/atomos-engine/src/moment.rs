@@ -148,10 +148,11 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// A moment as Debian's release files write one: RFC 5322,
-/// `Wed, 07 Oct 2026 08:02:33 UTC`. None for anything else -- another zone, a
-/// day the month does not have -- because a date read wrong is a signature
-/// read as current that is not.
+/// A moment as Debian's release files write one: RFC 5322's date-time (3.3),
+/// `Wed, 07 Oct 2026 08:02:33 UTC`, in UTC by `+0000`, the obsolete `GMT`
+/// (4.3) or Debian's `UTC`, which RFC 5322 does not name. None for anything
+/// else -- another zone, `UT`, `-0000`, a day the month does not have --
+/// because a date read wrong is a signature read as current that is not.
 #[must_use]
 pub fn of_release(text: &str) -> Option<SystemTime> {
     let text = text.trim();
@@ -392,6 +393,8 @@ mod tests {
         for wrong in [
             "Wed, 07 Oct 2026 08:02:33 CEST",
             "Wed, 07 Oct 2026 08:02:33 +0200",
+            "Wed, 07 Oct 2026 08:02:33 UT",
+            "Wed, 07 Oct 2026 08:02:33 -0000",
             "29 Feb 2025 12:00:00 UTC",
             "31 Apr 2026 12:00:00 UTC",
             "07 Okt 2026 08:02:33 UTC",

@@ -244,7 +244,7 @@ pub fn file_of(variable: &str) -> String {
 }
 
 /// Whether `name` is a variable's name every shell and every program takes
-/// (POSIX.1-2017, 8.1: letters, digits and the underscore, no digit first)
+/// (POSIX.1-2024, 8.1: letters, digits and the underscore, no digit first)
 /// and a Secret's key holds.
 #[must_use]
 pub fn is_variable(name: &str) -> bool {
@@ -395,7 +395,7 @@ mod tests {
     use super::{PUBLIC_PREFIXES, file_of, is_variable, public};
 
     /// Verifies: REQ-CLUSTER-155. Technique: boundary, partition. Oracle:
-    /// POSIX.1-2017 8.1's portable names and the API's key bound.
+    /// POSIX.1-2024 8.1's portable names and the API's key bound.
     #[test]
     fn a_variable_is_a_portable_name_of_a_key_s_length() {
         for name in ["A", "_", "STRIPE_API_KEY_FILE", "a1", &"A".repeat(253)] {

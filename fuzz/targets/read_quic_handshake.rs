@@ -31,11 +31,11 @@ use atomos_cryptography::quic::harness::{IDENTITY, binder};
 use atomos_cryptography::quic::{ContactKey, Handshake, Link, Side};
 use atomos_secret::SecretBox;
 
-/// A handshake message's type of a ClientHello (RFC 8446 section 4).
+/// A handshake message's type of a ClientHello (RFC 9846 section 4).
 const CLIENT_HELLO: u8 = 1;
 
 /// The alert OpenSSL ends a handshake with whose binder does not hold (RFC
-/// 8446 sections 4.2.11 and 6.2): of a ClientHello that offers an identity
+/// 9846 sections 4.3.11 and 6.2): of a ClientHello that offers an identity
 /// the answering end knows, the binder's alone.
 const DECRYPT_ERROR: u8 = 51;
 
@@ -45,8 +45,8 @@ const DECRYPT_ERROR: u8 = 51;
 /// them is not found.
 const IDENTITIES_READ: usize = 16;
 
-/// The extension that carries the pre-shared key and its binders (RFC 8446
-/// section 4.2.11).
+/// The extension that carries the pre-shared key and its binders (RFC 9846
+/// section 4.3.11).
 const PRE_SHARED_KEY: u16 = 41;
 
 /// The target's contact key.
@@ -73,8 +73,8 @@ fn skip(message: &[u8], at: usize, width: usize) -> Option<usize> {
 }
 
 /// `bytes` with every binder of the ClientHello they begin with written as
-/// the link of the target's contact key binds it (RFC 8446 section
-/// 4.2.11.2), its other bytes as they came: where they begin with a whole
+/// the link of the target's contact key binds it (RFC 9846 section
+/// 4.3.11.2), its other bytes as they came: where they begin with a whole
 /// ClientHello whose extensions are laid out as the format says and one of
 /// them carries binders of the hash's length.
 fn bound(bytes: &[u8]) -> Option<Bound> {

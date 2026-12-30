@@ -196,13 +196,13 @@ impl fmt::Display for Offered {
     }
 }
 
-/// `handshake_failure` (RFC 8446 section 6.2).
+/// `handshake_failure` (RFC 9846 section 6.2).
 const ALERT_HANDSHAKE_FAILURE: u8 = 40;
 
-/// `protocol_version` (RFC 8446 section 6.2).
+/// `protocol_version` (RFC 9846 section 6.2).
 const ALERT_PROTOCOL_VERSION: u8 = 70;
 
-/// `insufficient_security` (RFC 8446 section 6.2).
+/// `insufficient_security` (RFC 9846 section 6.2).
 const ALERT_INSUFFICIENT_SECURITY: u8 = 71;
 
 /// Why there is no client, or no connection.
@@ -256,7 +256,7 @@ pub enum Error {
         /// The host asked for.
         host: String,
     },
-    /// The connection's exporter gave no keys (RFC 8446 section 7.5).
+    /// The connection's exporter gave no keys (RFC 9846 section 7.5).
     #[error("TLS's exporter gave no keys: {why}")]
     Unexported {
         /// What OpenSSL said.
@@ -1017,7 +1017,7 @@ impl<S> Stream<S> {
     }
 
     /// `length` bytes of keys from the connection's exporter, under
-    /// `label` and `context` (RFC 8446 section 7.5; RFC 5705): what NTS's
+    /// `label` and `context` (RFC 9846 section 7.5; RFC 5705): what NTS's
     /// keys are (RFC 8915 section 5.1), the same at both ends and nowhere
     /// else. Made in the box they are kept in.
     ///
@@ -1483,7 +1483,7 @@ pub(crate) mod tests {
     /// names for it (Q-412, D-20261227-2253-12): refused otherwise, saying
     /// so and naming the exception. Technique: one server of each old
     /// version, with and without the exception, and one for another
-    /// server. Oracle: RFC 8446 appendix D and RFC 8996 -- a client whose
+    /// server. Oracle: RFC 9846 appendix E and RFC 8996 -- a client whose
     /// oldest version is newer than the server's ends with
     /// `protocol_version`.
     #[test]
@@ -2414,7 +2414,7 @@ pub(crate) mod tests {
         let ended = handshake_with(
             |mut socket| {
                 // The hello's record read whole -- its header, then the
-                // length it gives (RFC 8446 section 5.1) -- so that the
+                // length it gives (RFC 9846 section 5.1) -- so that the
                 // close is an end, not a reset; then whatever the client
                 // says until it closes.
                 let mut header = [0u8; 5];
@@ -2488,7 +2488,7 @@ pub(crate) mod tests {
         //! 2026-12-28, finding 5). Each producer's own tests hold it to its profile
         //! and to OpenSSL's own peers; these hold the profiles to each other, so
         //! that a change in how two of them meet -- an exchange no longer agreed, a
-        //! server that asks again (RFC 8446 section 4.1.4), a refusal of a pair
+        //! server that asks again (RFC 9846 section 4.2.4), a refusal of a pair
         //! that agreed -- is red here.
         //!
         //! Not here: [`Client::machine`] and [`Client::machine_for`] trust
@@ -2512,7 +2512,7 @@ pub(crate) mod tests {
 
         /// A client's connection, counting the handshake records it writes in the
         /// clear: its `ClientHello`, and a second one where the server asked it
-        /// again for another share (RFC 8446 section 4.1.4); everything after is
+        /// again for another share (RFC 9846 section 4.2.4); everything after is
         /// encrypted, and counts nothing.
         struct Watched {
             stream: Uninterrupted<TcpStream>,
@@ -2528,7 +2528,7 @@ pub(crate) mod tests {
         impl Write for Watched {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
                 // OpenSSL hands each flight's records whole: each a type, a
-                // version and a length (RFC 8446 section 5.1).
+                // version and a length (RFC 9846 section 5.1).
                 let mut rest = bytes;
                 while let Some((head, after)) = rest.split_first_chunk::<5>() {
                     let [kind, _, _, high, low] = *head;
@@ -2776,7 +2776,7 @@ pub(crate) mod tests {
         /// servers trusting another certificate, against [`Receiver`]. Oracle: the
         /// group agreed and the `ClientHello`s sent; the second client's refusal is
         /// its check of the certificate, which TLS 1.3 makes only once a key is
-        /// agreed (RFC 8446 section 4.4.2).
+        /// agreed (RFC 9846 section 4.5.1).
         #[test]
         fn a_receiver_meets_its_client_at_once_and_refuses_a_world_s_client_by_trust_alone() {
             let (receiving, _, _) = receiver();

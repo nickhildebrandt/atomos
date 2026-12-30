@@ -194,7 +194,7 @@ mod tests {
 
     /// Verifies: REQ-QR-4. Technique: partition (both copies alike, one
     /// copy, none; as it is and mirrored). Oracle: specification
-    /// (ISO/IEC 18004:2015 7.9: the format information in two copies).
+    /// (ISO/IEC 18004:2024 7.9: the format information in two copies).
     #[test]
     fn a_grid_holds_a_format_in_both_copies_or_in_either() {
         let word = format_codeword(Format {

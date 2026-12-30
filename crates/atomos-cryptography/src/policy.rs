@@ -593,7 +593,7 @@ pub struct ForeignSignatureProfile {
 pub enum TlsVersion {
     /// TLS 1.2 (RFC 5246).
     Tls12,
-    /// TLS 1.3 (RFC 8446).
+    /// TLS 1.3 (RFC 9846).
     Tls13,
 }
 
@@ -927,7 +927,7 @@ pub const FOREIGN_SIGNATURES: ForeignSignatureProfile = ForeignSignatureProfile 
 /// HMAC-SHA-384, where a protocol fixes the digest: TPM 2.0's `KDFa` and a
 /// credential's integrity under a name algorithm of SHA-384 (TPM 2.0 Part
 /// 1, §11.4.10.2 and §24.5), and TLS 1.3's PSK binder under a suite that
-/// hashes with SHA-384 (RFC 8446 section 4.2.11.2).
+/// hashes with SHA-384 (RFC 9846 section 4.3.11.2).
 pub const MAC_SHA384: MacProfile = MacProfile {
     digest: Digest::Sha384,
     floor: MAC.floor,
@@ -987,7 +987,7 @@ pub struct LinkProfile {
 }
 
 /// The link's profile: TLS 1.3 in its external-PSK mode with a fresh key
-/// exchange alone (`psk_dhe_ke`, RFC 8446 section 4.2.9; RFC 9257 section
+/// exchange alone (`psk_dhe_ke`, RFC 9846 section 4.3.9; RFC 9257 section
 /// 6), the hybrid of P-384 and ML-KEM-1024 alone -- the one BSI TR-02102-2
 /// recommends, ML-KEM-1024 as CNSA 2.0 requires, P-384 the one classical
 /// curve atomos chooses -- under `TLS_AES_256_GCM_SHA384` alone; the
@@ -1384,7 +1384,7 @@ const PURPOSES: [Row; 36] = [
         parameters: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; only a declared \
                      exception's tls_1_2 for one server or site relaxes it, to TLS 1.2's \
                      ECDHE+AES256+AESGCM:ECDHE+CHACHA20",
-        sources: &["RFC 8446", "RFC 9325", "RFC 9151", "Q-412"],
+        sources: &["RFC 9846", "RFC 9325", "RFC 9151", "Q-412"],
         exception: Some(Exception::Ex8),
         status: Status::Held(Profile::TlsVersions),
     },
@@ -1496,7 +1496,7 @@ const PURPOSES: [Row; 36] = [
         purpose: Purpose::OneTimeAead,
         primary: "AES-256-GCM, inside HPKE, TLS and SSH",
         parameters: "ChaCha20-Poly1305 second, in TLS alone",
-        sources: &["RFC 9180", "RFC 8446"],
+        sources: &["RFC 9180", "RFC 9846"],
         exception: None,
         status: Status::Planned {
             item: Some("phase 2, item 3"),
@@ -1724,7 +1724,7 @@ const PURPOSES: [Row; 36] = [
         purpose: Purpose::DnssecSigning,
         primary: "ECDSA P-384 (algorithm 14), should atomos sign a zone",
         parameters: "DNSSEC has no post-quantum algorithm",
-        sources: &["RFC 8624"],
+        sources: &["RFC 9904"],
         exception: Some(Exception::Ex5),
         status: Status::Unbuilt,
     },
@@ -1735,7 +1735,7 @@ const PURPOSES: [Row; 36] = [
                      its contact key by HKDF-SHA-384, a label each; no certificate, no early \
                      data, no tickets; psk_ke refused; the application protocol atomos-link",
         sources: &[
-            "RFC 8446",
+            "RFC 9846",
             "RFC 9001",
             "RFC 9257",
             "RFC 10024",
@@ -1771,7 +1771,7 @@ const PURPOSES: [Row; 36] = [
                      SHA-384 or SHA-512; a signature beneath them refused by name, never judged",
         sources: &[
             "RFC 8017",
-            "RFC 6931",
+            "RFC 9231",
             "FIPS 186-5",
             "NIST SP 800-186",
             "ETSI TS 119 312",
