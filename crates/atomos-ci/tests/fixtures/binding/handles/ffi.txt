@@ -1,0 +1,89 @@
+//! The fixture library's declarations, as bindgen and rustfmt write them.
+
+/// The fixture's `fx_bus`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_bus {
+    _unused: [u8; 0],
+}
+/// The fixture's `fx_cursor`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_cursor {
+    _unused: [u8; 0],
+}
+/// The fixture's `fx_cursor_t`.
+pub type fx_cursor_t = fx_cursor;
+/// The fixture's `fx_key`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_key {
+    _unused: [u8; 0],
+}
+/// The fixture's `fx_list`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_list {
+    _unused: [u8; 0],
+}
+/// The fixture's `fx_number`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct fx_number {
+    pub size: ::core::ffi::c_int,
+    pub limbs: *mut ::core::ffi::c_ulong,
+}
+/// The fixture's `fx_number_t`.
+pub type fx_number_t = fx_number;
+/// The fixture's `fx_surface`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_surface {
+    _unused: [u8; 0],
+}
+/// The fixture's `fx_window`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_window {
+    _unused: [u8; 0],
+}
+/// The fixture's `fx_handler_t`.
+pub type fx_handler_t = ::core::option::Option<
+    unsafe extern "C" fn(bus: *mut fx_bus, code: ::core::ffi::c_int) -> ::core::ffi::c_int,
+>;
+// SAFETY: FX-1: the fixture's declarations, typed as its header declares them.
+unsafe extern "C" {
+    /// The fixture's `fx_bus_handle`.
+    pub fn fx_bus_handle(bus: *mut fx_bus, handler: fx_handler_t) -> ::core::ffi::c_int;
+    /// The fixture's `fx_bus_ref`.
+    pub fn fx_bus_ref(bus: *mut fx_bus) -> *mut fx_bus;
+    /// The fixture's `fx_bus_unref`.
+    pub fn fx_bus_unref(bus: *mut fx_bus) -> *mut fx_bus;
+    /// The fixture's `fx_cursor_free`.
+    pub fn fx_cursor_free(cursor: *mut fx_cursor);
+    /// The fixture's `fx_key_free`.
+    pub fn fx_key_free(key: *mut fx_key);
+    /// The fixture's `fx_key_up_ref`.
+    pub fn fx_key_up_ref(key: *mut fx_key) -> ::core::ffi::c_int;
+    /// The fixture's `fx_list_free`.
+    pub fn fx_list_free(list: *mut fx_list);
+    /// The fixture's `fx_list_hold`.
+    pub fn fx_list_hold(list: *mut fx_list);
+    /// The fixture's `fx_number_clear`.
+    pub fn fx_number_clear(number: *mut fx_number_t);
+    /// The fixture's `fx_number_init`.
+    pub fn fx_number_init(number: *mut fx_number_t);
+    /// The fixture's `fx_number_new`.
+    pub fn fx_number_new(number: *mut fx_number_t) -> *mut fx_number_t;
+    /// The fixture's `fx_number_set`.
+    pub fn fx_number_set(number: *mut fx_number_t) -> ::core::ffi::c_int;
+    /// The fixture's `fx_size`.
+    pub safe fn fx_size(number: ::core::ffi::c_int) -> ::core::ffi::c_int;
+    /// The fixture's `fx_surface_destroy`.
+    pub fn fx_surface_destroy(bus: *mut fx_bus, surface: *mut fx_surface);
+    /// The fixture's `fx_window_destroy`.
+    pub fn fx_window_destroy(
+        cursor: *mut fx_cursor,
+        window: *mut fx_window,
+    ) -> ::core::ffi::c_int;
+}
