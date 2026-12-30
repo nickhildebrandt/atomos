@@ -3,7 +3,7 @@
 //! The list's reader, its rule and what a run leaves out, each against the
 //! rule's points (CONTRIBUTING §9, D-20261224-0210).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 
@@ -170,7 +170,7 @@ fn requirements() -> BTreeMap<String, Requirement> {
 fn records() -> Records {
     Records {
         questions: BTreeMap::from([("Q-1".to_owned(), false), ("Q-2".to_owned(), true)]),
-        registered: BTreeSet::from(["D-20261224-0210".to_owned()]),
+        registered: BTreeMap::from([("D-20261224-0210".to_owned(), String::new())]),
         roadmap: BTreeMap::from([
             ("M0.1".to_owned(), Some("0".to_owned())),
             ("M0.2".to_owned(), Some("90".to_owned())),
@@ -700,12 +700,22 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
              the owner, D-20261224-0211, in prose\n\
              | xD-20261224-0212 | not an id |\n| D-day | not an id |\n"
         ),
-        ["D-20261223-0809-8", "D-20261223-0824"]
+        [
+            (
+                "D-20261223-0809-8".to_owned(),
+                "| D-20261223-0809-8 | an entry |".to_owned()
+            ),
+            (
+                "D-20261223-0824".to_owned(),
+                "| D-20261223-0824 |".to_owned()
+            )
+        ]
     );
     let mut base = Tree::new();
     base.insert(
         "docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md",
-        "the owner, D-20261224-0159\n| D-20261224-0200 | the owner's rule |\n",
+        "the owner, D-20261224-0159\n| D-20261224-0200 | the owner's rule |\n\
+         | D-20261224-0200 | its second row |\n",
     );
     base.insert("docs/decisions/README.txt", "| D-20261224-0201 | x |\n");
     base.insert("docs/planning/decided.md", "| D-20261224-0202 | x |\n");
@@ -721,7 +731,17 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
     let records = Records::read(&base);
     assert_eq!(
         records.registered,
-        BTreeSet::from(["D-20261224-0200".to_owned(), "D-20261224-0202".to_owned(),])
+        BTreeMap::from([
+            (
+                "D-20261224-0200".to_owned(),
+                "| D-20261224-0200 | the owner's rule |\n| D-20261224-0200 | its second row |"
+                    .to_owned()
+            ),
+            (
+                "D-20261224-0202".to_owned(),
+                "| D-20261224-0202 | x |".to_owned()
+            ),
+        ])
     );
     assert_eq!(
         records.questions,

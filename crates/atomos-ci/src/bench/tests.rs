@@ -156,10 +156,6 @@ fn valgrind(beside: &Path, count: u64) -> PathBuf {
 /// [`benched`], the candidate's instructions, where they are counted,
 /// `count`.
 fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String + use<>) {
-    let base = asked
-        .base
-        .iter()
-        .flat_map(|base| ["--base".to_owned(), base.clone()]);
     let arguments: Vec<String> = [
         "--before",
         &asked.before.display().to_string(),
@@ -182,7 +178,6 @@ fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String +
             .iter()
             .flat_map(|name| ["--scenario".to_owned(), name.clone()]),
     )
-    .chain(base)
     .collect();
     let into = asked.into.clone();
     let valgrind = valgrind(&asked.candidate, count);
@@ -211,7 +206,6 @@ fn asked(root: &Path, (before, candidate): (&Path, &Path), scenarios: &[&str]) -
         rounds: 6,
         warm_rounds: 6,
         scenarios: scenarios.iter().map(|name| (*name).to_owned()).collect(),
-        base: None,
         seed_room: 0,
     }
 }
@@ -350,9 +344,10 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     // Technique: state transition -- a candidate slow in its first six
     // measured runs alone -- and a decision table over the shift the
     // candidate's table of budgets accepts: one beyond the slowdown,
-    // one below it, one spent. Oracle: the rerun's rule (slower only
-    // where both are) and C-BUDGETS-2's (a shift accepted up to its
-    // bound, for its release before alone), and the CI's statuses.
+    // one below it, one the release before holds already. Oracle: the
+    // rerun's rule (slower only where both are) and C-BUDGETS-2's (a
+    // cell accepts up to its bound, the release's step once), and the
+    // CI's statuses.
     let root = tempfile::tempdir().expect("a directory");
     // Both versions count their runs the same way, so that their
     // programs differ in the loop's turns alone: a counter in one of
@@ -387,25 +382,25 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
             .any(|line| line.contains("\tagain\tcpu\t") && line.ends_with("\theld")),
         "{verdicts}"
     );
-    let base = "0123456789abcdef0123456789abcdef01234567";
-    for (name, shift, written, expected) in [
-        ("b", "+10000 %", base, 0),
-        ("c", "+50 %", base, 1),
-        (
-            "d",
-            "+10000 %",
-            "ffffffffffffffffffffffffffffffffffffffff",
-            1,
-        ),
+    for (name, shift, released, expected) in [
+        ("b", "+10000 %", false, 0),
+        ("c", "+50 %", false, 1),
+        ("d", "+10000 %", true, 1),
     ] {
         // The candidate's table accepts the lobby's cold build `shift`
-        // slower for the release before `written`, by the owner's grant.
+        // slower, by the owner's grant; the release before's holds the
+        // same cell where its step was `released`.
         let slow = Planted::new("0", 0)
             .busy(400_000)
             .checkout(&root.path().join(format!("{name}-slow")));
-        accepting(&slow, "lobby-cold", shift, written);
-        let mut asked = asked(&root.path().join(name), (&before, &slow), &["lobby-cold"]);
-        asked.base = Some(base.to_owned());
+        accepting(&slow, "lobby-cold", shift);
+        let earlier = Planted::new("0", 0)
+            .then(&counted(50_000, 50_000))
+            .checkout(&root.path().join(format!("{name}-before")));
+        if released {
+            accepting(&earlier, "lobby-cold", shift);
+        }
+        let asked = asked(&root.path().join(name), (&earlier, &slow), &["lobby-cold"]);
         let (status, file) = benched(&asked);
         assert_eq!(status, expected, "{name}");
         if name == "b" {
@@ -422,10 +417,12 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
             );
         }
         if name == "d" {
-            assert_eq!(
-                file("runs.tsv"),
-                "",
-                "a spent row stops the bench before it runs"
+            assert!(
+                file("verdicts.tsv")
+                    .lines()
+                    .any(|line| line.contains("\tagain\tcpu\t") && line.ends_with("\tslower")),
+                "a spent cell accepts nothing: {}",
+                file("verdicts.tsv")
             );
         }
     }
@@ -434,10 +431,12 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     let even = Planted::new("0", 0)
         .then(&counted(50_000, 50_000))
         .checkout(&root.path().join("e-even"));
-    accepting(&even, "lobby-cold", "+10000 %", base);
-    let mut asked_even = asked(&root.path().join("e"), (&before, &even), &["lobby-cold"]);
-    asked_even.base = Some(base.to_owned());
-    let (status, file) = benched(&asked_even);
+    accepting(&even, "lobby-cold", "+10000 %");
+    let (status, file) = benched(&asked(
+        &root.path().join("e"),
+        (&before, &even),
+        &["lobby-cold"],
+    ));
     assert_eq!(status, 0, "{}", file("verdicts.tsv"));
     assert!(
         file("verdicts.tsv")
@@ -448,14 +447,43 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     );
 }
 
+/// Technique: partition of a cell -- one that holds, one that accepts
+/// nothing. Oracle: docs/ci.md, a cell spent or lapsed accepts nothing and
+/// the bench says so, with why and what to do, before its scenario is
+/// measured.
+#[test]
+fn a_cell_that_accepts_nothing_is_said_with_why_and_what_to_do() {
+    let mut accepted = super::bounds::Accepted {
+        least: 0.15,
+        cell: "accepted: +15 % by Q-900 for M0.1 until 2027-01-12".to_owned(),
+        reason: "the kiosk grows".to_owned(),
+        idle: None,
+    };
+    assert_eq!(super::idle(&accepted), None);
+    accepted.idle =
+        Some("it is spent: the release before, main, holds its trade already".to_owned());
+    assert_eq!(
+        super::idle(&accepted).as_deref(),
+        Some(
+            "its row's cell of ci/budgets.tsv, accepted: +15 % by Q-900 for M0.1 until \
+             2027-01-12, accepts nothing: it is spent: the release before, main, holds its trade \
+             already"
+        )
+    );
+}
+
 /// The table of budgets of the checkout at `checkout` made to accept
-/// `scenario` `shift` slower for the release before `base`, by the
-/// owner's grant Q-900, beside its row's own shift, the rest as the
-/// repository's.
-fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
+/// `scenario` `shift` slower in its row's cell, decided by the owner's
+/// grant Q-900 until a month from today, beside its row's own shift, the
+/// rest as the repository's: the cell, as written.
+fn accepting(checkout: &Path, scenario: &str, shift: &str) -> String {
     let table = checkout.join(atomos_conformance::budgets::LIST);
     let text = std::fs::read_to_string(&table).expect("the table");
     let id = format!("bench-{scenario}\t");
+    let cell = format!(
+        "accepted: {shift} by Q-900 for M0.1 until {}",
+        crate::verdict::today().plus(30)
+    );
     let mut found = false;
     let rows: Vec<String> = text
         .lines()
@@ -466,16 +494,13 @@ fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
             found = true;
             let mut columns: Vec<String> = line.split('\t').map(str::to_owned).collect();
             let why = columns.pop().expect("its why");
-            columns.extend([
-                format!("accepted: {shift} for {base}"),
-                "granted: Q-900".to_owned(),
-                why,
-            ]);
+            columns.extend([cell.clone(), why]);
             columns.join("\t")
         })
         .collect();
     assert!(found, "{id}is a row of the repository's table");
     std::fs::write(&table, rows.join("\n") + "\n").expect("written");
+    cell
 }
 
 #[test]
@@ -1142,8 +1167,13 @@ fn a_candidate_counting_more_instructions_than_its_row_allows_fails_the_bench() 
     // callgrind's file kept in the run's directory.
     let root = tempfile::tempdir().expect("a directory");
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
-    let bound = super::instructions::bound(&planted.join(atomos_conformance::budgets::LIST))
-        .expect("the row's bound");
+    let bound = super::instructions::row(&planted.join(atomos_conformance::budgets::LIST))
+        .expect("the row")
+        .bound
+        .number()
+        .expect("its bound")
+        .thousandths()
+        / 1000;
     for (name, count, expected) in [("at", bound, 2), ("past", bound + 1, 1)] {
         let into = root.path().join(name);
         let (status, _) = benched_counting(&asked(&into, (&planted, &planted), &[]), count);
@@ -1498,7 +1528,8 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
         &["lobby-cold"],
     );
     let lobby = super::scenario::named("lobby-cold").expect("named");
-    let refused = super::planned(&[lobby], &asked)
+    let (output, kept) = atomos_output::Output::kept(false);
+    let refused = super::planned(&[lobby], &asked, &output)
         .err()
         .map(|error| atomos_error::said(&error));
     assert!(
@@ -1512,9 +1543,47 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
         .find(|scenario| scenario.outstanding.is_some())
         .expect("a scenario waits for a row");
     assert!(matches!(
-        super::planned(&[waiting], &asked).as_deref(),
+        super::planned(&[waiting], &asked, &output).as_deref(),
         Ok([super::Planned::Waiting(..)])
     ));
+    assert_eq!(kept.status(), "");
+    // A cell the release before holds already is said, once, as the
+    // scenarios are planned: spent, why, and to take it out.
+    let celled = Planted::new("0", 0).checkout(&root.path().join("celled"));
+    let cell = accepting(&celled, "lobby-cold", "+10 %");
+    let asked = Asked {
+        before: celled.clone(),
+        candidate: celled.clone(),
+        ..asked
+    };
+    let planned = super::planned(&[lobby], &asked, &output);
+    assert!(
+        matches!(planned.as_deref(), Ok([super::Planned::Measured(..)])),
+        "{:?}",
+        planned.err()
+    );
+    let said = kept.status();
+    assert!(
+        said.contains(&format!(
+            "lobby-cold: its row's cell of ci/budgets.tsv, {cell}, accepts nothing: it is spent: \
+             the release before, {}, holds its trade already -- take it out of the row",
+            celled.join(atomos_conformance::budgets::LIST).display()
+        )),
+        "{said}"
+    );
+    // A release before with no table holds no cell, and that is said.
+    let bare = root.path().join("bare");
+    std::fs::create_dir_all(&bare).expect("made");
+    let asked = Asked {
+        before: bare,
+        ..asked
+    };
+    assert!(super::planned(&[lobby], &asked, &output).is_ok());
+    let said = kept.status();
+    assert!(
+        said.contains("the release before holds no ci/budgets.tsv: no cell is spent by it"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -1587,8 +1656,7 @@ fn the_command_line_reads_as_its_usage_says() {
     assert_eq!(read(&words("--list")), Ok(Command::List));
     assert_eq!(read(&words("help")), Ok(Command::Help));
     let Ok(Command::Run(asked)) = read(&words(
-        "--before /b --candidate /c --into /i --rounds 50 --warm-rounds 6 --scenario office-cold \
-         --base abc",
+        "--before /b --candidate /c --into /i --rounds 50 --warm-rounds 6 --scenario office-cold",
     )) else {
         panic!("a run");
     };
@@ -1596,13 +1664,12 @@ fn the_command_line_reads_as_its_usage_says() {
     assert_eq!(asked.scenarios, ["office-cold"]);
     assert_eq!(asked.before, Path::new("/b"));
     assert_eq!(asked.deadline, super::DEADLINE);
-    assert_eq!(asked.base.as_deref(), Some("abc"));
     let Ok(Command::Run(defaults)) = read(&words("--before /b --candidate /c --into /i")) else {
         panic!("a run");
     };
     assert_eq!(
-        (defaults.rounds, defaults.warm_rounds, defaults.base),
-        (6, 12, None),
+        (defaults.rounds, defaults.warm_rounds),
+        (6, 12),
         "even counts, each version first as often"
     );
     assert_eq!(

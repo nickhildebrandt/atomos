@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use atomos_conformance::budgets::{COLUMNS, Tested, Unit};
+use atomos_conformance::Day;
+use atomos_conformance::budgets::{Accepted, Bound, COLUMNS, Tested, Unit};
+use atomos_conformance::obsolete::Decision;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
@@ -40,6 +42,26 @@ fn counted_row(id: &str, test: &str, unit: &str, bound: &str, more: &str) -> Str
     )
 }
 
+/// A cell accepting `thousandths` of a per cent, decided by the owner's
+/// grant Q-901, for the roadmap row M0.1, until 2027-01-12.
+fn cell(thousandths: u64) -> Accepted {
+    Accepted {
+        bound: Bound::written(&per_cent(thousandths)).expect("a shift"),
+        decision: Decision::of("Q-901").expect("a question"),
+        row: "M0.1".to_owned(),
+        until: Day::written("2027-01-12").expect("a day"),
+    }
+}
+
+/// What a cell writes after its shift.
+const CELL: &str = " by Q-901 for M0.1 until 2027-01-12";
+
+/// The cell's last day, which the verdicts are judged on unless a test
+/// says another.
+fn day() -> Day {
+    Day::written("2027-01-12").expect("a day")
+}
+
 /// The scenario `atomos-a`'s `work`, held to `bound` thousandths of a per
 /// cent, its cell accepting `accepted` where given.
 fn scenario(bound: u64, accepted: Option<u64>) -> Scenario {
@@ -53,9 +75,8 @@ fn scenario(bound: u64, accepted: Option<u64>) -> Scenario {
         },
         unit: Unit::Instructions,
         bound,
-        accepted,
+        cell: accepted.map(cell),
         inputs: Vec::new(),
-        justified: "the owner's grant Q-901".to_owned(),
         why: "the work's cost".to_owned(),
     }
 }
@@ -109,7 +130,10 @@ fn the_counted_scenarios_are_read_from_the_table_each_with_its_shift_and_its_cel
             "atomos-a/lib/atomos_a/heap::tests::work",
             "bytes",
             "+0 %",
-            "accepted: +2.5 %\tinputs: examples/a crates/atomos-a/tests/data.bin\tgranted: Q-902\t",
+            &format!(
+                "accepted: +2.5 %{CELL}\tinputs: examples/a crates/atomos-a/tests/data.bin\t\
+                 granted: Q-902\t"
+            ),
         ),
     );
     let scenarios = read(&table(&rows)).expect("read");
@@ -124,7 +148,7 @@ fn the_counted_scenarios_are_read_from_the_table_each_with_its_shift_and_its_cel
     assert_eq!(scenarios[1].unit, Unit::Bytes);
     assert_eq!((scenarios[1].bound, scenarios[1].line), (0, 6));
     assert_eq!(scenarios[1].tested.target, "lib/atomos_a");
-    assert_eq!(scenarios[1].accepted, Some(2500));
+    assert_eq!(scenarios[1].cell, Some(cell(2500)));
     assert_eq!(
         scenarios[1].inputs,
         ["examples/a", "crates/atomos-a/tests/data.bin"]
@@ -143,16 +167,6 @@ fn the_counted_scenarios_are_read_from_the_table_each_with_its_shift_and_its_cel
         unformed.starts_with("ci/budgets.tsv:4: a-work: a cpu-gate counts no instructions"),
         "{unformed}"
     );
-    // A row that names a measurement, not a grant, is justified by it.
-    let measured = read(&table(&counted_row(
-        "a-work",
-        "atomos-a/test/counted/work",
-        "instructions",
-        "+1 %",
-        "",
-    )))
-    .expect("read");
-    assert_eq!(measured[0].justified, "measurement 0498");
     assert_eq!(read(&table("")).expect("read"), Vec::new());
 }
 
@@ -211,14 +225,21 @@ proptest! {
 
 /// Verifies: REQ-CI-6143. Technique: decision-table (held; grown; grown
 /// within a cell the base's row lacks, past it, within one the base's row
-/// holds already, within one the base's row holds otherwise). Oracle:
-/// specification and the coordinator's ruling of 2026-12-28 -- a red
-/// unless the row's cell accepts the shift for the change that writes it,
-/// while the base's row lacks it, the cell and its justification named; a
-/// cell grown past or landed already named in the red.
+/// holds already). Oracle: specification and the coordinator's rulings --
+/// a red unless the row's cell accepts the shift for the change that
+/// writes it, while the base's row lacks its trade, the cell and its
+/// decision named (2026-12-28); a second step takes a decision and a
+/// looser bound, never the decision alone (2026-12-29); a cell grown past
+/// or landed already named in the red.
 #[test]
-fn a_cell_lets_a_shift_pass_for_the_change_that_brings_it_and_names_its_justification() {
-    let held = judged(&scenario(1000, None), &of(1_000_000), &of(1_010_000), None);
+fn a_cell_lets_a_shift_pass_for_the_change_that_brings_it_and_names_its_decision() {
+    let on = day();
+    let held = judged(
+        &scenario(1000, None),
+        &of(1_000_000),
+        &of(1_010_000),
+        (None, on),
+    );
     assert_eq!(
         held,
         Verdict::Held {
@@ -227,48 +248,109 @@ fn a_cell_lets_a_shift_pass_for_the_change_that_brings_it_and_names_its_justific
         }
     );
     assert!(!held.fails());
-    let grew = judged(&scenario(1000, None), &of(1_000_000), &of(1_020_000), None);
+    let grew = judged(
+        &scenario(1000, None),
+        &of(1_000_000),
+        &of(1_020_000),
+        (None, on),
+    );
     assert!(grew.fails());
     assert_eq!(
         said(&scenario(1000, None), &grew),
         "ci/budgets.tsv:4: a-work: atomos-a test/counted work, instructions: 1000000 on the \
          base, 1020000 on the candidate, +2.000 %, above its +1 %: find the cause below, mend \
-         it, or accept the shift in the row, accepted: +<n> %, with its justification \
-         (C-BUDGETS-2)"
+         it, or accept the shift in the row's cell, accepted: +<n> % by <decision> for <row> \
+         until <day>, with its justification (C-BUDGETS-2)"
     );
     let accepting = scenario(1000, Some(2500));
-    for landed in [None, Some(2000)] {
-        let accepted = judged(&accepting, &of(1_000_000), &of(1_020_000), landed);
+    let decided = |id: &str, shift: u64| Accepted {
+        decision: Decision::of(id).expect("a decision"),
+        ..cell(shift)
+    };
+    // The base's row lacks the cell's trade: none, a tighter shift by
+    // another decision.
+    for landed in [None, Some(decided("Q-902", 2000))] {
+        let accepted = judged(
+            &accepting,
+            &of(1_000_000),
+            &of(1_020_000),
+            (landed.as_ref(), on),
+        );
         assert!(!accepted.fails(), "{landed:?}");
         let line = said(&accepting, &accepted);
         assert!(
-            line.contains("accepted by its cell, accepted: +2.5 %")
-                && line.contains("justified by the owner's grant Q-901: the work's cost"),
+            line.ends_with(&format!(
+                "accepted by its cell, accepted: +2.5 %{CELL}: the work's cost"
+            )),
             "{line}"
         );
     }
-    let past = judged(&accepting, &of(1_000_000), &of(1_030_000), None);
+    let past = judged(&accepting, &of(1_000_000), &of(1_030_000), (None, on));
     assert_eq!(
         past,
         Verdict::Grew {
             base: 1_000_000,
             candidate: 1_030_000,
-            cell: Some(Cell::Exceeded(2500))
+            cell: Some(Cell::Exceeded(cell(2500)))
         }
     );
     assert!(
-        said(&accepting, &past)
-            .contains("above its +1 % and above its cell's accepted: +2.5 % too"),
+        said(&accepting, &past).contains(&format!(
+            "above its +1 % and above its cell, accepted: +2.5 %{CELL}, too"
+        )),
         "{past:?}"
     );
-    let spent = judged(&accepting, &of(1_000_000), &of(1_020_000), Some(2500));
-    assert!(spent.fails());
+    // The base's row holds its trade: the same cell, or one kept with a
+    // later day, a looser shift, or another decision alone.
+    let later = Accepted {
+        until: on.plus(1),
+        ..cell(2500)
+    };
+    for landed in [cell(2500), later, cell(3000), decided("Q-902", 2500)] {
+        let spent = judged(
+            &accepting,
+            &of(1_000_000),
+            &of(1_020_000),
+            (Some(&landed), on),
+        );
+        assert!(spent.fails());
+        assert!(
+            said(&accepting, &spent).contains(&format!(
+                "its cell, accepted: +2.5 %{CELL}, is the base's row's already, spent when it \
+                 landed: take it out of the row"
+            )),
+            "{spent:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6143. Technique: boundary value -- a shift within its
+/// cell judged the day after the cell's last. Oracle: the coordinator's
+/// ruling of 2026-12-29: a cell past its day accepts nothing, and the red
+/// names it, the day, and what to do.
+#[test]
+fn a_cell_past_its_last_day_accepts_nothing_and_says_what_to_do() {
+    let accepting = scenario(1000, Some(2500));
+    let after = day().plus(1);
+    let lapsed = judged(&accepting, &of(1_000_000), &of(1_020_000), (None, after));
+    assert_eq!(
+        lapsed,
+        Verdict::Grew {
+            base: 1_000_000,
+            candidate: 1_020_000,
+            cell: Some(Cell::Lapsed {
+                cell: cell(2500),
+                today: after
+            })
+        }
+    );
     assert!(
-        said(&accepting, &spent).contains(
-            "its cell, accepted: +2.5 %, is the base's row's already, spent when it landed: take \
-             it out of the row"
-        ),
-        "{spent:?}"
+        said(&accepting, &lapsed).contains(&format!(
+            "; its cell, accepted: +2.5 %{CELL}, is past its last day, it is 2027-01-13, and \
+             accepts nothing: {}",
+            atomos_conformance::budgets::RENEWED
+        )),
+        "{lapsed:?}"
     );
 }
 
@@ -286,7 +368,7 @@ fn a_count_of_another_processor_s_model_is_refused_and_a_moved_key_is_not_compar
         "rustc 1.101.0 (4fe83d837)",
         ("fn work () { }", b"name: a"),
     );
-    let refused = judged(&row, &of(1_000_000), &another, None);
+    let refused = judged(&row, &of(1_000_000), &another, (None, day()));
     assert!(refused.fails());
     assert!(matches!(
         refused,
@@ -305,7 +387,7 @@ fn a_count_of_another_processor_s_model_is_refused_and_a_moved_key_is_not_compar
         "rustc 1.102.0 (0123abcd)",
         ("fn work () { }", b"name: a"),
     );
-    let moved = judged(&row, &of(1_000_000), &toolchain, None);
+    let moved = judged(&row, &of(1_000_000), &toolchain, (None, day()));
     assert!(!moved.fails());
     assert!(
         said(&row, &moved).contains(
@@ -320,7 +402,7 @@ fn a_count_of_another_processor_s_model_is_refused_and_a_moved_key_is_not_compar
         "rustc 1.101.0 (4fe83d837)",
         ("fn work () { more () ; }", b"name: a"),
     );
-    let changed = judged(&row, &of(1_000_000), &rewritten, None);
+    let changed = judged(&row, &of(1_000_000), &rewritten, (None, day()));
     assert!(!changed.fails());
     assert_eq!(
         changed,
@@ -1489,7 +1571,8 @@ fn the_feature_tier_counts_the_closure_and_a_scenario_not_built_fails() {
 ///
 /// Verifies: REQ-CI-6143. Technique: example. Oracle: specification --
 /// a cell the base's row holds is spent; one the reader cannot see is
-/// said, never silently taken for none.
+/// said, never silently taken for none -- by the bench's rule too
+/// (`atomos_conformance::budgets::Before`).
 #[test]
 fn the_base_s_cells_are_its_counted_rows_and_what_its_table_refuses_is_said() {
     let base = tempfile::tempdir().expect("a directory");
@@ -1502,7 +1585,7 @@ fn the_base_s_cells_are_its_counted_rows_and_what_its_table_refuses_is_said() {
             "atomos-a/test/counted/work",
             "instructions",
             "+1 %",
-            "accepted: +2.5 %\t",
+            &format!("accepted: +2.5 %{CELL}\t"),
         ),
         counted_row(
             "b-work",
@@ -1516,19 +1599,24 @@ fn the_base_s_cells_are_its_counted_rows_and_what_its_table_refuses_is_said() {
             "atomos-a/test/counted/third",
             "minutes",
             "+1 %",
-            "accepted: +2 %\t",
+            &format!("accepted: +2 %{CELL}\t"),
         ),
     ]
     .concat();
     std::fs::write(base.path().join("ci/budgets.tsv"), table(&rows)).expect("written");
     let cells = cells_of(base.path(), &mut |line| said.push(line.to_owned()));
-    assert_eq!(cells, BTreeMap::from([("a-work".to_owned(), 2500)]));
+    assert_eq!(cells, BTreeMap::from([("a-work".to_owned(), cell(2500))]));
+    let [none, refused] = <&[_; 2]>::try_from(said.as_slice()).expect("two sentences");
     assert_eq!(
-        said,
-        [
-            "the base holds no ci/budgets.tsv: no cell of it is spent",
-            "the candidate's reader refuses 1 of the rows of the base's ci/budgets.tsv: no cell \
-             of them is spent",
-        ]
+        none,
+        "the change's base holds no ci/budgets.tsv: no cell is spent by it"
+    );
+    assert!(
+        refused.starts_with(
+            "the candidate's reader refuses 1 of the rows of the change's base's \
+             ci/budgets.tsv, the first at line "
+        ) && refused.contains(": c-work: ")
+            && refused.ends_with(": they hold no cell, and no cell of theirs is spent"),
+        "{refused}"
     );
 }

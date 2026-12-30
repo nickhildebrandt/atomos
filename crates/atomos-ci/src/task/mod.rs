@@ -1154,7 +1154,8 @@ fn pipeline(
     let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
     let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
     drop(holder);
-    let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
+    let judged_on = bound.as_ref().map(|bound| (bound, crate::verdict::today()));
+    let mut said = times::said(plan, &timed, &ran.done, took, judged_on);
     said.notes.extend(anew);
     said.notes.extend(again);
     times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;

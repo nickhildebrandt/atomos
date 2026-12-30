@@ -2524,16 +2524,20 @@ fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
             (f64::from(scale), f64::from(steps))
         })
         .collect();
-    let bound = common::budgets::bound("synthetic-steps-exponent");
-    assert!(
+    let judged = common::budgets::judged("synthetic-steps-exponent", |bound| {
         matches!(
             atomos_synthetic::growth(&points, bound),
             atomos_synthetic::Growth::Within(_)
-        ),
-        "the plan's steps grew as {:?} at scales 1 and 2 ({points:?}): beyond the bound of \
-         ci/budgets.tsv, an exponent of {bound}",
-        atomos_synthetic::exponent(&points)
-    );
+        )
+    });
+    if let Err(beyond) = judged {
+        panic!(
+            "the plan's steps grew as {:?} at scales 1 and 2 ({points:?}); its exponent, \
+             ci/budgets.tsv's row synthetic-steps-exponent: {}",
+            atomos_synthetic::exponent(&points),
+            atomos_error::said(&beyond)
+        );
+    }
 }
 
 fn main() -> ExitCode {

@@ -330,8 +330,9 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, Unread)>> {
 pub struct Records {
     /// The questions of `docs/QUESTIONS.md`, each with whether it is open.
     pub questions: BTreeMap<String, bool>,
-    /// Every registered decision the base's register holds an entry of.
-    pub registered: BTreeSet<String>,
+    /// Every registered decision the base's register holds an entry of,
+    /// with its entries' rows as written, one a line.
+    pub registered: BTreeMap<String, String>,
     /// The roadmap's rows, each with its Done column as written, none
     /// where it has none, as the roadmap's one reader reads them.
     pub roadmap: BTreeMap<String, Option<String>>,
@@ -345,10 +346,16 @@ impl Records {
             base.file(path)
                 .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned())
         };
-        let mut registered = BTreeSet::new();
+        let mut registered: BTreeMap<String, String> = BTreeMap::new();
         for (path, bytes) in base.under(RECORDS) {
             if crate::syntax::has_extension(path, "md") {
-                registered.extend(entries(&String::from_utf8_lossy(bytes)));
+                for (id, row) in entries(&String::from_utf8_lossy(bytes)) {
+                    let rows = registered.entry(id).or_default();
+                    if !rows.is_empty() {
+                        rows.push('\n');
+                    }
+                    rows.push_str(&row);
+                }
             }
         }
         Self {
@@ -362,15 +369,16 @@ impl Records {
     }
 }
 
-/// Every registered decision `text` holds an entry of: a table's row
-/// whose first cell is the decision's id, whole. A mention elsewhere -- in
-/// a row of another id, in prose -- registers nothing.
-fn entries(text: &str) -> Vec<String> {
+/// Every registered decision `text` holds an entry of, with the entry's
+/// row: a table's row whose first cell is the decision's id, whole. A
+/// mention elsewhere -- in a row of another id, in prose -- registers
+/// nothing.
+fn entries(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|line| {
             let (first, _) = line.strip_prefix('|')?.split_once('|')?;
             let id = first.trim();
-            registered(id).then(|| id.to_owned())
+            registered(id).then(|| (id.to_owned(), line.to_owned()))
         })
         .collect()
 }
@@ -583,7 +591,7 @@ fn undecided(decision: &Decision, records: &Records) -> Option<Refusal> {
             Some(false) => None,
         },
         Decision::Registered(id) => {
-            (!records.registered.contains(id)).then(|| Refusal::Unrecorded(id.clone()))
+            (!records.registered.contains_key(id)).then(|| Refusal::Unrecorded(id.clone()))
         }
     }
 }

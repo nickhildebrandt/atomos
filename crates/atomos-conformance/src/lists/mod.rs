@@ -76,7 +76,7 @@ pub(crate) const MANIFESTS: &str = ":(glob)crates/**/Cargo.toml";
 
 /// How many days ahead a debt's last day may be: about a quarter of a year
 /// (the owner's condition of 2026-12-22, a temporary exception goes soon).
-const HORIZON_DAYS: i64 = 92;
+pub(crate) const HORIZON_DAYS: i64 = 92;
 
 /// How many days ahead a debt of the list at `path` may end: each class of
 /// list its own bound (archreview-r34 R34-8) -- the quarantine of flaky

@@ -67,11 +67,25 @@ pub const STAGE_ONE: &str = "stage-one";
 
 /// Stage 1's bound in force: the row [`STAGE_ONE`] of the table of
 /// budgets, a cpu gate of processor seconds held at most to its bound
-/// (decision 0279 section 4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// (decision 0279 section 4), and the decided trade its cell accepts
+/// beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bound {
     /// The most of the processor a whole run of the commit tier may spend.
     pub within: Duration,
+    /// Its row's cell, where it has one: `accepted: <= <seconds> by
+    /// <decision> for <row> until <day>`, which holds until its day.
+    pub accepted: Option<Accepting>,
+}
+
+/// The processor time stage 1's row's cell accepts beside its bound,
+/// until its last day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accepting {
+    /// The most of the processor it accepts.
+    pub within: Duration,
+    /// The cell, which says itself as the table writes it.
+    pub cell: atomos_conformance::budgets::Accepted,
 }
 
 /// The table of budgets without stage 1's bound in its form.
@@ -121,8 +135,17 @@ impl Bound {
             })?;
         match (budget.gate, budget.unit, budget.bound) {
             (Gate::Processor, Unit::ProcessorSeconds, budgets::Bound::AtMost(seconds)) => {
+                // Held to a number, the cell holds until its day: no version
+                // before spends it (atomos_conformance::budgets::Standing).
+                let accepted = budget.accepted.as_ref().and_then(|cell| {
+                    cell.bound.number().map(|seconds| Accepting {
+                        within: Duration::from_millis(seconds.thousandths()),
+                        cell: cell.clone(),
+                    })
+                });
                 Ok(Self {
                     within: Duration::from_millis(seconds.thousandths()),
+                    accepted,
                 })
             }
             (gate, unit, bound) => Err(unbounded(format!(
@@ -741,14 +764,15 @@ pub struct Said {
 
 /// What the times of a run of `plan` say: `timed`, its stages' times; its
 /// jobs `done`; the run's `took` on the clock; `bound`, stage 1's, which a
-/// whole run of the commit tier is held to.
+/// whole run of the commit tier is held to, and the day it is judged on,
+/// past whose last day its cell accepts nothing.
 #[must_use]
 pub fn said(
     plan: &Plan,
     timed: &[Timed],
     done: &[Done],
     took: Duration,
-    bound: Option<&Bound>,
+    bound: Option<(&Bound, atomos_conformance::Day)>,
 ) -> Said {
     let mut said = Said::default();
     let mut unlevelled = Vec::new();
@@ -792,7 +816,7 @@ pub fn said(
         && done
             .iter()
             .all(|done| matches!(done.outcome, Outcome::Passed | Outcome::Skipped(_)));
-    if let Some((spent, bound)) = spent(done).zip(bound).filter(|_| whole) {
+    if let Some((spent, (bound, today))) = spent(done).zip(bound).filter(|_| whole) {
         let line = format!(
             "the commit tier spent {:.1} s of the processor, its bound {} s, in {:.1} s of the \
              clock; its goal {} s, which {} steps it down to (the owner's grant of 2026-12-23)",
@@ -802,10 +826,23 @@ pub fn said(
             STAGE_ONE_GOAL.as_secs(),
             STAGE_ONE_STEPS
         );
-        if within(spent, bound.within) {
-            said.notes.push(line);
-        } else {
-            said.failures.push(format!("{line}: above its bound"));
+        match &bound.accepted {
+            _ if within(spent, bound.within) => said.notes.push(line),
+            None => said.failures.push(format!("{line}: above its bound")),
+            Some(accepting) if accepting.cell.lapsed(today) => said.failures.push(format!(
+                "{line}: above its bound, and its row's cell, {}, is past its last day, it is \
+                 {today}, and accepts nothing: {}",
+                accepting.cell,
+                atomos_conformance::budgets::RENEWED
+            )),
+            Some(accepting) if within(spent, accepting.within) => said.notes.push(format!(
+                "{line}: above its bound, and accepted by its row's cell, {}",
+                accepting.cell
+            )),
+            Some(accepting) => said.failures.push(format!(
+                "{line}: above its bound and its row's cell, {}, too",
+                accepting.cell
+            )),
         }
     }
     said
@@ -891,7 +928,27 @@ mod tests {
     fn bound(seconds: u64) -> Bound {
         Bound {
             within: Duration::from_secs(seconds),
+            accepted: None,
         }
+    }
+
+    /// The cell's last day, which a bound of these tests is judged on.
+    fn day() -> atomos_conformance::Day {
+        atomos_conformance::Day::written("2027-01-12").expect("a day")
+    }
+
+    /// Stage 1's bound of `seconds` as its row writes it, its cell
+    /// accepting `accepted` seconds by Q-900 for M0.213 until [`day`].
+    fn celled(seconds: u64, accepted: &str) -> Bound {
+        Bound::read(&format!(
+            "# kind: data\n# columns:\t{}\nstage-one\tprocessor time of the commit tier\t\
+             processor-seconds\tstage:commit\tcpu-gate\t<= {seconds}\tspreads\t\
+             crates/atomos-ci/src/times.rs::said\t0220\tSTD-BUILD-09\t\
+             crates/atomos-ci/src/times.rs::a\taccepted: <= {accepted} by Q-900 for M0.213 until \
+             2027-01-12\tmeasured\n",
+            atomos_conformance::budgets::COLUMNS.join("\t")
+        ))
+        .expect("a bound")
     }
 
     // Requirement: stage 1's bound is the processor time its jobs spend
@@ -937,6 +994,21 @@ mod tests {
         assert_eq!(
             Bound::read(&row("cpu-gate", "processor-seconds", "<= 230")),
             Ok(bound(230))
+        );
+        // Its cell: the processor time a decided trade accepts beside it.
+        let celled = row("cpu-gate", "processor-seconds", "<= 230").replace(
+            "\tmeasured\n",
+            "\taccepted: <= 240.5 by Q-900 for M0.213 until 2027-01-12\tmeasured\n",
+        );
+        let read = Bound::read(&celled).expect("read");
+        assert_eq!(read.within, bound(230).within);
+        assert_eq!(
+            read.accepted
+                .map(|accepting| (accepting.within.as_millis(), accepting.cell.to_string())),
+            Some((
+                240_500,
+                "accepted: <= 240.5 by Q-900 for M0.213 until 2027-01-12".to_owned()
+            ))
         );
         // A bound in thousandths of a second, read to the millisecond.
         assert_eq!(
@@ -1011,6 +1083,63 @@ mod tests {
         );
     }
 
+    // Requirement: a decided trade the stage row's cell accepts holds a
+    // run above its bound within the cell's own number, said with the
+    // cell, until the cell's last day; a run above the cell's number too
+    // fails naming both, and past its day the cell accepts nothing (rule
+    // 45, the row's cell; acceptedlist's review, finding 1). Technique:
+    // boundary values around the cell's number and its last day. Oracle:
+    // the cell's words.
+    #[test]
+    fn a_commit_tier_above_its_bound_is_held_by_its_row_s_cell_and_failed_above_it() {
+        let whole = planned(&Asked::default());
+        let jobs = whole.jobs.len();
+        let each = |total: f64| total / f64::from(u32::try_from(jobs).expect("a few jobs"));
+        let over = passed(&whole, 30.0, each(60.1));
+        let timed_over = timed(&whole, &over, &[], "t");
+        let spent = "the commit tier spent 60.1 s of the processor, its bound 60 s, in 30.0 s of \
+                     the clock; its goal 60 s, which M0.213 steps it down to (the owner's grant \
+                     of 2026-12-23)";
+        let cell =
+            |seconds: &str| format!("accepted: <= {seconds} by Q-900 for M0.213 until 2027-01-12");
+        let judged = |bound: &Bound, today| {
+            said(
+                &whole,
+                &timed_over,
+                &over,
+                Duration::from_secs(30),
+                Some((bound, today)),
+            )
+        };
+        let accepted = judged(&celled(60, "60.5"), day());
+        assert_eq!(accepted.failures, Vec::<String>::new());
+        assert_eq!(
+            levelled(&accepted.notes),
+            [format!(
+                "{spent}: above its bound, and accepted by its row's cell, {}",
+                cell("60.5")
+            )]
+        );
+        let exceeded = judged(&celled(60, "60.05"), day());
+        assert_eq!(
+            exceeded.failures,
+            [format!(
+                "{spent}: above its bound and its row's cell, {}, too",
+                cell("60.05")
+            )]
+        );
+        let lapsed = judged(&celled(60, "60.5"), day().plus(1));
+        assert_eq!(
+            lapsed.failures,
+            [format!(
+                "{spent}: above its bound, and its row's cell, {}, is past its last day, it is \
+                 2027-01-13, and accepts nothing: {}",
+                cell("60.5"),
+                atomos_conformance::budgets::RENEWED
+            )]
+        );
+    }
+
     // Requirement: the bound fails a whole run of the commit tier whose
     // jobs spent more of the processor together than it, whatever the
     // clock took, and says the clock's time beside it (12.2: "wall clock
@@ -1032,7 +1161,7 @@ mod tests {
             &timed_within,
             &within,
             Duration::from_mins(10),
-            Some(&goal),
+            Some((&goal, day())),
         );
         assert_eq!(quick.failures, Vec::<String>::new());
         // A fresh machine: every stage said as held to no level.
@@ -1053,7 +1182,7 @@ mod tests {
             &timed_over,
             &over,
             Duration::from_secs(30),
-            Some(&goal),
+            Some((&goal, day())),
         );
         assert_eq!(
             past.failures,
@@ -1069,7 +1198,7 @@ mod tests {
             &timed_over,
             &over,
             Duration::from_secs(30),
-            Some(&bound(240)),
+            Some((&bound(240), day())),
         );
         assert_eq!(stepped.failures, Vec::<String>::new());
         assert_eq!(levelled(&stepped.notes).len(), 1);
@@ -1085,7 +1214,7 @@ mod tests {
             &timed(&named, &lint, &[], "t"),
             &lint,
             Duration::ZERO,
-            Some(&goal),
+            Some((&goal, day())),
         );
         assert_eq!(lint_said.failures, Vec::<String>::new());
         assert_eq!(levelled(&lint_said.notes), Vec::<&str>::new());
@@ -1104,7 +1233,7 @@ mod tests {
             &timed(&whole, &failed, &[], "t"),
             &failed,
             Duration::ZERO,
-            Some(&goal),
+            Some((&goal, day())),
         );
         assert_eq!(failed_said.failures, Vec::<String>::new());
         assert_eq!(levelled(&failed_said.notes), Vec::<&str>::new());
@@ -1122,7 +1251,7 @@ mod tests {
                 &timed(&whole, &unaccounted, &[], "t"),
                 &unaccounted,
                 Duration::ZERO,
-                Some(&goal)
+                Some((&goal, day()))
             )
             .failures,
             Vec::<String>::new()

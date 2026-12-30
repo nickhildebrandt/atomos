@@ -49,9 +49,11 @@
 //!   a run says. A scenario slower is measured again, as many rounds more,
 //!   and fails the bench only where that is slower too: so that one run's
 //!   chance -- each judged scenario's, at most half a percent -- does not
-//!   hold a release. A shift the owner granted for this release before (its
-//!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) is said
-//!   with its grant.
+//!   hold a release. A slowdown decided on purpose -- its row's cell,
+//!   `accepted: +<n> % by <decision> for <row> until <day>` -- is said with
+//!   its decision where the row's own shift alone would fail it; once the
+//!   release before holds its trade it is spent, past its last day it
+//!   lapses, and either is said ([`bounds`]).
 //!   Phases are said, never judged: compared one by one, a few dozen of
 //!   them would find a difference by chance in every run.
 //! - **The archive held still**: every run of either version fetches
@@ -106,7 +108,7 @@ use scenario::{Lock, MACHINE_LEAST, Rounds, Scenario, Start};
 pub const USAGE: &str = "\
 usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <directory>
                          [--rounds <n>] [--warm-rounds <n>] [--scenario <name>]...
-                         [--base <commit>] [--seed-room <GiB>]
+                         [--seed-room <GiB>]
        cargo xtask bench --list
        cargo xtask bench --synthetic <scale> --into <directory>
        cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
@@ -122,8 +124,6 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           to 50, so that each version goes first as often (default 6)
   --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
   --scenario <name>       this scenario alone; named again, these alone (default: all)
-  --base <commit>         the release before's commit in full, which a shift the
-                          candidate's ci/budgets.tsv accepts for one release names
   --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
                           fetched and its images: the bench refuses a directory whose file
                           system cannot hold each seed and a run's copy (default 6)
@@ -229,9 +229,6 @@ pub struct Asked {
     pub warm_rounds: usize,
     /// The scenarios named, by their names; none for every one.
     pub scenarios: Vec<String>,
-    /// The commit of the release before, in full, which a shift accepted
-    /// for one release names.
-    pub base: Option<String>,
     /// The room a seed is counted as, in bytes.
     pub seed_room: u64,
 }
@@ -281,7 +278,6 @@ pub enum Misused {
 /// A usage error, named.
 pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     let (mut before, mut candidate, mut into) = (None, None, None);
-    let mut base = None;
     let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
     let mut scenarios = Vec::new();
     let mut seed_room = SEED_ROOM;
@@ -309,7 +305,6 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             "--into" => into = Some(place()?),
             "--rounds" => rounds = count(word, &value()?)?,
             "--warm-rounds" => warm_rounds = count(word, &value()?)?,
-            "--base" => base = Some(value()?),
             "--measure-synthetic" => measure = Some(PathBuf::from(value()?)),
             "--count-validate" => count_of = Some(place()?),
             "--synthetic" => {
@@ -374,7 +369,6 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         rounds,
         warm_rounds,
         scenarios,
-        base,
         seed_room,
     }))
 }
@@ -446,7 +440,7 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
             match instructions::counted(valgrind, &checkout, &into) {
                 Ok(counted) => {
                     output.answer(&counted.said());
-                    count_status(counted)
+                    count_status(&counted)
                 }
                 Err(error) => {
                     output.error(&atomos_error::said(&error));
@@ -600,8 +594,8 @@ pub enum Error {
     /// does not read.
     #[error(transparent)]
     Machine(#[from] crate::machine::Error),
-    /// The candidate's table of budgets does not read, or holds a shift
-    /// spent.
+    /// The candidate's table of budgets does not read, or the release
+    /// before's is there and does not.
     #[error(transparent)]
     Bounds(#[from] bounds::Error),
     /// A scenario measured has no row of its shift in the candidate's
@@ -791,7 +785,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
         .copied()
         .filter(|scenario| scenario.outstanding.is_none())
         .collect();
-    let planned = planned(&chosen, asked)?;
+    let planned = planned(&chosen, asked, output)?;
     emptied(asked, seeds(&runnable) * arms.len())?;
     let store = asked.into.join("archive");
     let archive = archive::Archive::served(&store)?;
@@ -901,7 +895,7 @@ fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<
 
 /// The status of a count `counted` alone: the CI's, 0 within its bound and
 /// 1 beyond it.
-fn count_status(counted: instructions::Counted) -> ExitCode {
+fn count_status(counted: &instructions::Counted) -> ExitCode {
     if counted.held() {
         ExitCode::SUCCESS
     } else {
@@ -931,28 +925,59 @@ enum Planned {
 }
 
 /// The scenarios `chosen`, each with its bound read from the candidate's
-/// table of budgets where it is measured.
+/// table of budgets where it is measured, judged today: a cell that
+/// accepts nothing -- spent or lapsed -- said to `output` before anything
+/// runs, and what of the release before's table holds no cell, once.
 ///
 /// # Errors
 ///
 /// The table not read, or a scenario measured that has no row of it.
-fn planned(chosen: &[&'static Scenario], asked: &Asked) -> Result<Vec<Planned>, Error> {
+fn planned(
+    chosen: &[&'static Scenario],
+    asked: &Asked,
+    output: &Output,
+) -> Result<Vec<Planned>, Error> {
     let table = asked.candidate.join(atomos_conformance::budgets::LIST);
-    let bounded = bounds::read(&table, asked.base.as_deref())?;
+    let bounds = bounds::read(
+        &table,
+        &asked.before.join(atomos_conformance::budgets::LIST),
+        crate::verdict::today(),
+    )?;
+    if let Some(before) = &bounds.before {
+        output.note(before);
+    }
     chosen
         .iter()
         .map(|&scenario| match scenario.outstanding {
             Some(outstanding) => Ok(Planned::Waiting(scenario, outstanding)),
-            None => bounded
+            None => bounds
+                .scenarios
                 .get(scenario.name)
                 .cloned()
-                .map(|bound| Planned::Measured(scenario, bound))
+                .map(|bound| {
+                    if let Some(idle) = bound.accepted.as_ref().and_then(idle) {
+                        output.note(&format!("{}: {idle}", scenario.name));
+                    }
+                    Planned::Measured(scenario, bound)
+                })
                 .ok_or_else(|| Error::Unbudgeted {
                     scenario: scenario.name,
                     table: table.clone(),
                 }),
         })
         .collect()
+}
+
+/// What a cell, `accepted`, that accepts nothing says before its scenario
+/// is measured: that it accepts nothing, why, and what to do; none where
+/// it holds.
+fn idle(accepted: &bounds::Accepted) -> Option<String> {
+    accepted.idle.as_ref().map(|why| {
+        format!(
+            "its row's cell of ci/budgets.tsv, {}, accepts nothing: {why}",
+            accepted.cell
+        )
+    })
 }
 
 /// The status of a comparison whose scenarios came out as `came` says.
@@ -2068,7 +2093,7 @@ struct Measure {
     /// [`MACHINE_LEAST`].
     least: f64,
     /// Whether it is the programs' time, which the scenario's row judges
-    /// and whose shift it may accept for one release.
+    /// and whose cell may accept a shift beside its own.
     programs: bool,
     /// The version before's values and the candidate's.
     values: [Vec<Option<f64>>; 2],
@@ -2201,8 +2226,8 @@ fn measures(
 
 /// A scenario's runs compared and said: slower where a measure that gates
 /// ([`measures`]) is beyond its least change -- for the programs' time the
-/// shift of the scenario's row of the table of budgets, `bound`, and any
-/// shift that row accepts for this release before; every other measure
+/// shift of the scenario's row of the table of budgets, `bound`, and the
+/// shift its cell accepts, where the cell is neither spent nor lapsed; every other measure
 /// said beside it, with its interval, and never judged -- the other time
 /// (measurement 0191: on a shared machine the wall time varies with the
 /// others' load far beyond what a change shows), a machine's moment and
@@ -2225,12 +2250,12 @@ fn judged(
         let shift = measure.shift();
         let verdict = shift.map(|shift| shift.verdict(measure.least));
         // Where the row's own shift alone fails the programs' time, the
-        // shift the row accepts for this release judges it, and says that
-        // it was needed.
+        // shift its cell accepts judges it, and says that it was needed; a
+        // cell spent or lapsed accepts nothing.
         let accepted = bound
             .accepted
             .as_ref()
-            .filter(|_| measure.programs)
+            .filter(|accepted| measure.programs && accepted.idle.is_none())
             .zip(shift)
             .filter(|_| matches!(verdict, Some(Verdict::Slower)))
             .map(|(accepted, shift)| (accepted, shift.verdict(accepted.least)));
@@ -2252,12 +2277,11 @@ fn judged(
     }
     if let Some(accepted) = used.filter(|_| came == Came::Held) {
         output.note(&format!(
-            "{}: slower than its own shift of {:.0} %, and held within the {:.0} % ci/budgets.tsv \
-             accepts for this release by {}: {}",
+            "{}: slower than its own shift of {:.0} %, and held within its row's cell of \
+             ci/budgets.tsv, {}: {}",
             scenario.name,
             bound.least * 100.0,
-            accepted.least * 100.0,
-            accepted.justified,
+            accepted.cell,
             accepted.reason
         ));
     }
