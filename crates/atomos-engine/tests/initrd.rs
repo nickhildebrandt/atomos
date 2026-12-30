@@ -436,3 +436,46 @@ fn a_driver_modules_dep_names_has_to_be_in_the_image() {
         atomos_error::said(&error)
     );
 }
+
+/// Verifies: REQ-BOOT-255. Technique: exhaustive -- every file
+/// `atomos-init` reads from the initramfs, as its own code names them
+/// (`atomos_init::boot::read_in_the_initramfs`), in the UKI of hardware and
+/// of a virtual machine. Oracle: the archive the build writes, read back
+/// entry by entry: each a regular file of the image's own archive, which
+/// the kernel unpacks after any archive a boot loader handed it before,
+/// replacing a file of that one's at the same path; and no test's parts in
+/// an image as it ships. (A directory there the kernel cannot replace, and
+/// the dynamic loader's own reads, no archive covers: REQ-BOOT-256 refuses
+/// the stub that would hand such an archive on.)
+#[test]
+fn every_file_atomos_init_reads_from_the_initramfs_is_laid_by_the_image_s_own_archive() {
+    let reads = atomos_init::boot::read_in_the_initramfs();
+    assert!(
+        reads.contains(&atomos_image_names::COMMAND_LINE.to_owned())
+            && reads.contains(&format!(
+                "{}/modules.builtin.alias",
+                atomos_init::boot::MODULE_DIRECTORY
+            )),
+        "{reads:?}"
+    );
+    for virtual_machine in [false, true] {
+        let made = uki(&bootable(CAPABLE), b"x", virtual_machine).expect("an image");
+        let entries = common::bootable::moded_entries_of(initrd_of(&made));
+        for path in &reads {
+            let laid = entries
+                .iter()
+                .find(|(entry, _, _)| path.strip_prefix('/') == Some(entry));
+            assert!(
+                laid.is_some_and(|(_, mode, _)| mode & 0o170_000 == 0o100_000),
+                "{path} is no file of the image's own archive"
+            );
+        }
+        let test_layer = deliver::TEST_LAYER;
+        assert!(
+            !entries
+                .iter()
+                .any(|(entry, _, _)| entry.starts_with(test_layer)),
+            "an image as it ships carries a test's parts"
+        );
+    }
+}
