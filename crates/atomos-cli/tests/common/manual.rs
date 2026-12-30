@@ -268,10 +268,7 @@ fn project_file(listing: &str) -> String {
 pub(crate) fn overlaid(listing: &str, project: &Path) {
     let file = project.join("atomos.project.yaml");
     let written = std::fs::read_to_string(&file).expect("the reader's project");
-    let own = written
-        .find("\nadministrators:")
-        .map(|at| &written[at + 1..])
-        .expect("atomos init writes the reader's administrator last, and the recovery key");
+    let own = readers_own(&written);
     let shown = project_file(listing);
     assert!(
         !shown
@@ -282,6 +279,22 @@ pub(crate) fn overlaid(listing: &str, project: &Path) {
     );
     copied(&Path::new(MANUAL).join("listings").join(listing), project);
     std::fs::write(&file, format!("{shown}\n{own}")).expect("the project's file");
+}
+
+/// What `atomos init` wrote into the reader's project file `written` after
+/// the project's own lines: the reader's administrator, and the recovery
+/// key, to the file's end -- what every project a page shows has beside
+/// its listing.
+///
+/// # Panics
+///
+/// A project file with no administrator: init writes one.
+#[must_use]
+pub(crate) fn readers_own(written: &str) -> &str {
+    written
+        .find("\nadministrators:")
+        .map(|at| &written[at + 1..])
+        .expect("atomos init writes the reader's administrator last, and the recovery key")
 }
 
 /// A directory copied whole over `to`, as a listing is.

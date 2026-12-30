@@ -1,0 +1,37 @@
+# lab -- one machine of the project: a virtual machine on the network `lan`,
+# which you reach by SSH there.
+
+# How the image reaches its machine: as the disk of a virtual machine.
+target: vm
+
+# The keyboard and the language of the console.
+keyboard: gb
+locale: en_GB.UTF-8
+
+# The network it is on, at the socket of the virtual machine's first
+# network card, which hands it its address.
+networks:
+  - network: lan
+    socket: pci-0000:00:10.0
+    tagged: false
+
+# A version you publish to it arrives from `lan`. A machine with no vault
+# runs no receiver for it yet, so a new version reaches this one as its
+# disk written anew.
+updates: { reachable_from: [lan] }
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
+    because: the lab machine takes a new version as its disk written anew
+
+# Your account on it, with no password, and SSH from `lan` alone, by a key
+# the build makes for you.
+users:
+  - name: ada
+    service: false
+    shell: /bin/bash
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: ada
+      keys: [generate]
