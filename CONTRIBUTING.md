@@ -6247,11 +6247,19 @@ again to write it (`atomos_syscall_process::file::openat2`,
     Document Scanner's turned page was blessed in the cell of the page
     upright, as its view was never told of the turn; 2026-12-23). A blessing
     run holds each output to its golden as a run that does not bless holds
-    it, and says what it found; it then writes every output that is not its
-    golden byte for byte -- a reference picture within the test's slack
-    too, the count still said at the slack -- so that every golden is one
-    real output, never one assembled from several or kept from an earlier
-    run. A reference picture
+    it, and says what it found; it then writes every output that differs
+    from its golden, or has none, so that every golden is one real output
+    of one run, never one assembled from several; and it leaves a golden
+    that holds -- the output byte for byte, or alike by the test's judgement,
+    a reference picture within the test's slack among them, the count still
+    said at the slack -- as the run that wrote it made it, so that blessing
+    twice writes nothing, an output drawn anew each run (keys, a process's
+    number) among them, and two trees that each bless agree (REQ-CI-796).
+    A test's judgement of alike is its full judgement of what the golden
+    records -- a recording the same conversation in another process, a
+    signature that verifies the same chain -- never alike whatever the
+    golden holds: a golden that differs in it is written by blessing and
+    fails a run that does not bless. A reference picture
     that a drawing does not match keeps the drawing, its reference and
     where they differ in the CI driver's run (`atomos-pictures/` of
     `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), each test
