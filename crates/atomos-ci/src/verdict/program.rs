@@ -12,14 +12,15 @@
 //!
 //! What the run needs of it -- whether the stage's log found something,
 //! and the tests in quarantine it said -- and what a reader of the run
-//! needs of it -- the tests whose failure fails the job, by their names
+//! needs of it -- the tests whose failure fails the job, by their names,
+//! each with the one command that repeats it ([`super::rerun::Repeater::repeated`])
 //! ([`Judgement`]) -- is written beside the job's log, `<job>.verdict.json`,
 //! for the run to read and for whoever reads a red run's evidence after it
 //! (archreview-r55 R55-3: a red's tests read as data, never from printed
 //! text), and what it judged said in a line of the job's log; it keeps no
 //! record of each test (archreview-r48 R48-6: the record of a test run is
-//! 02-testrecord's), and so the file names each failed test and nothing
-//! more of it. It ends 0
+//! 02-testrecord's), and so the file names each failed test, and how it is
+//! repeated, and nothing more of it. It ends 0
 //! where it judged, 128 and the signal's number where a signal ended it
 //! -- its repetitions then ended early, and it writes no verdict --, 1
 //! where it could not write its verdict, and 3 where its command line
@@ -37,6 +38,7 @@ use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
 use serde::{Deserialize, Serialize};
 
+use super::rerun::{Repeat, Repeater, Repeating};
 use super::{Judging, Verdict, honoured, judged, today};
 
 /// The task's name: `cargo xtask verdict`.
@@ -73,10 +75,11 @@ pub struct Judgement {
     pub not_started: Vec<Failed>,
 }
 
-/// A test whose failure fails its job, by its names alone: what a reader
-/// of a red run names it by -- the record of the test's run, its class,
-/// signature and runs, is 02-testrecord's (archreview-r48 R48-6) -- and,
-/// where it could not be run again, why (archreview-r76 R76-7).
+/// A test whose failure fails its job, by its names alone, and how it is
+/// repeated: what a reader of a red run names it by and runs again -- the
+/// record of the test's run, its class, signature and runs, is
+/// 02-testrecord's (archreview-r48 R48-6) -- and, where it could not be run
+/// again, why (archreview-r76 R76-7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Failed {
     /// Its package, where the log says it.
@@ -92,14 +95,37 @@ pub struct Failed {
     /// Why it was not run again, where it could not be, as its keyword
     /// ([`super::Unrepeatable`]): it fails its job as a broken test does.
     pub unrepeated: Option<super::Unrepeatable>,
+    /// The one command that repeats it from the shell that started the
+    /// run, or why none does ([`super::rerun::Repeater::repeated`]).
+    pub repeat: Repeat,
 }
 
 impl Failed {
+    /// `<crate> <program> <test>`, a dash for a name not known: what a
+    /// reader of a red run names it by.
+    #[must_use]
+    pub fn names(&self) -> String {
+        format!(
+            "{} {} {}",
+            self.krate.as_deref().unwrap_or("-"),
+            self.program,
+            self.test.as_deref().unwrap_or("-")
+        )
+    }
+
     /// Its program as a reader names it: its package and its program,
     /// `-` for a package the log does not say.
     #[must_use]
     pub fn program_named(&self) -> String {
         format!("{} {}", self.krate.as_deref().unwrap_or("-"), self.program)
+    }
+}
+
+impl std::fmt::Display for Failed {
+    /// `<crate> <program> <test>: repeated by <command>` ([`Failed::names`]):
+    /// the line the run's last words say of it.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}: {}", self.names(), self.repeat)
     }
 }
 
@@ -118,6 +144,10 @@ pub struct Asked {
     /// (`ATOMOS_AFFECTED_BASE`); none for the repository's own
     /// ([`crate::base`]).
     pub base: Option<String>,
+    /// What reaches the run's tree from the shell that started the run,
+    /// where the run was told ([`crate::inputs::REPEAT_VIA`]): each failed
+    /// test's command begins with it.
+    pub via: Option<String>,
 }
 
 /// A command line of `verdict` that does not read.
@@ -128,12 +158,16 @@ pub struct Asked {
 )]
 pub struct Misused;
 
-/// `arguments` read, the run's base `base` where it named one.
+/// `arguments` read, the run's base `base` and what reaches its tree, `via`,
+/// where it named them.
 ///
 /// # Errors
 ///
 /// [`Misused`]: not four, or a share that is no number of seconds.
-pub fn read(arguments: &[String], base: Option<String>) -> Result<Asked, Misused> {
+pub fn read(
+    arguments: &[String],
+    (base, via): (Option<String>, Option<String>),
+) -> Result<Asked, Misused> {
     let [job, root, run, share] = arguments else {
         return Err(Misused);
     };
@@ -147,6 +181,7 @@ pub fn read(arguments: &[String], base: Option<String>) -> Result<Asked, Misused
             .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
             .ok_or(Misused)?,
         base,
+        via,
     })
 }
 
@@ -168,9 +203,16 @@ pub enum Unjudged {
 
 /// `cargo xtask verdict`.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    // The environment read here alone: the judging is given its base, so
-    // that no test of it depends on the environment its run was given.
-    let asked = match read(arguments, std::env::var(crate::base::VARIABLE).ok()) {
+    // The environment read here alone: the judging is given its base and
+    // what reaches its run's tree, so that no test of it depends on the
+    // environment its run was given.
+    let asked = match read(
+        arguments,
+        (
+            std::env::var(crate::base::VARIABLE).ok(),
+            crate::inputs::repeat_via(std::env::var(crate::inputs::REPEAT_VIA).ok()),
+        ),
+    ) {
         Ok(asked) => asked,
         Err(error) => {
             output.error(&error.to_string());
@@ -253,6 +295,12 @@ pub fn judging(asked: &Asked, output: &Output) -> Result<Judged, Unjudged> {
             written(
                 &crate::run::named(&asked.run, &asked.job, VERDICT),
                 &verdict,
+                &Repeater::new(Repeating {
+                    run: &asked.run,
+                    root: &asked.root,
+                    job: &asked.job,
+                    via: asked.via.as_deref(),
+                }),
             )
         })
         .transpose()?;
@@ -263,16 +311,17 @@ pub fn judging(asked: &Asked, output: &Output) -> Result<Judged, Unjudged> {
     })
 }
 
-/// What the run reads of `verdict` ([`Judgement`]) written to `path`.
+/// What the run reads of `verdict` ([`Judgement`]) written to `path`, each
+/// failed test repeated as `repeater` says.
 ///
 /// # Errors
 ///
 /// [`Unjudged::Unwritten`]: it could not be.
-fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
+fn written(path: &Path, verdict: &Verdict, repeater: &Repeater<'_>) -> Result<(), Unjudged> {
     atomos_json::to_vec(&Judgement {
         found: verdict.found,
         quarantined: verdict.quarantined.clone(),
-        failed: verdict.failed(),
+        failed: verdict.failed(repeater),
         foreign: verdict.foreign.clone(),
         not_started: verdict.not_started.clone(),
     })
@@ -469,6 +518,7 @@ pub(crate) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Asked, Failed, Judgement, Misused, VERDICT, read};
+    use crate::verdict::rerun::Repeat;
     use crate::verdict::{Class, Unrepeatable, Verdict};
 
     /// A test program of the test's own: it lists `closes` as libtest
@@ -723,6 +773,7 @@ echo 'test closes ... ok'
                 run: run.to_owned(),
                 share: Timeout::Start.duration(),
                 base: None,
+                via: None,
             },
             &atomos_output::Output::kept(false).0,
         )
@@ -845,6 +896,10 @@ echo 'test closes ... ok'
                     program: "window".to_owned(),
                     test: Some("closes".to_owned()),
                     unrepeated: None,
+                    repeat: Repeat::Command(format!(
+                        "cargo xtask rerun {} closes --job affected/legacy",
+                        run.display()
+                    )),
                 }],
                 foreign: Vec::new(),
                 not_started: Vec::new(),
@@ -862,15 +917,18 @@ printf '%s\n' "test closes ... FAILED" "---- closes stdout ----" \
 exit 101
 "#;
 
-    /// Verifies: REQ-CI-653, REQ-CI-606. Technique: scenario through the
-    /// task -- a stage's log of one test that passed, one ignored, one that
-    /// failed, a failure of a name the program does not list, and a run a
-    /// test's own child said inside the program's, its test failing.
-    /// Oracle: libtest's frames and the harness's own list -- the verdict
-    /// file names each failure of the program's own run, by its crate,
-    /// program and name, the one its program does not list with why it was
-    /// not run again, nothing of the child's, and nothing of a test's
-    /// record (its class, signature or runs; archreview-r48 R48-6).
+    /// Verifies: REQ-CI-653, REQ-CI-606, REQ-CI-6133. Technique: scenario
+    /// through the task -- a stage's log of one test that passed, one
+    /// ignored, one that failed, a failure of a name the program does not
+    /// list, and a run a test's own child said inside the program's, its
+    /// test failing; then judged for a run started from another machine's
+    /// shell. Oracle: libtest's frames and the harness's own list -- the
+    /// verdict file names each failure of the program's own run, by its
+    /// crate, program and name, with the one command that repeats it
+    /// (qualityconcept T3), begun with what reaches the run's tree where the
+    /// run was told it; the one its program does not list with why it was
+    /// not run again; nothing of the child's, and nothing of a test's record
+    /// (its class, signature or runs; archreview-r48 R48-6).
     #[test]
     fn the_verdict_file_names_every_failure_of_the_program_s_own_run_and_no_child_s() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -890,25 +948,68 @@ exit 101
         let (status, written) = task(&root, &run);
         assert_eq!(status, format!("{:?}", ExitCode::SUCCESS));
         let written = written.expect("written");
-        let failed = |test: &str, unrepeated: Option<Unrepeatable>| Failed {
+        let failed = |test: &str, unrepeated: Option<Unrepeatable>, repeat: Repeat| Failed {
             krate: Some("atomos-files".to_owned()),
             program: "window".to_owned(),
             test: Some(test.to_owned()),
             unrepeated,
+            repeat,
         };
+        let command = format!(
+            "cargo xtask rerun {} closes --job affected/legacy",
+            run.display()
+        );
+        let unlisted = Repeat::Unrepeatable(Unrepeatable::Unlisted.to_string());
         assert_eq!(
             written.failed,
             [
-                failed("closes", None),
-                failed("moves", Some(Unrepeatable::Unlisted))
+                failed("closes", None, Repeat::Command(command.clone())),
+                failed("moves", Some(Unrepeatable::Unlisted), unlisted.clone())
             ]
+        );
+        assert_eq!(
+            written.failed[0].to_string(),
+            format!("atomos-files window closes: repeated by {command}")
         );
         // Why, as data: its keyword, never the words the job's log says.
         let text = std::fs::read_to_string(run.join(format!("affected-legacy.{VERDICT}")))
             .expect("written");
         assert_eq!(
             text,
-            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes","unrepeated":null},{"crate":"atomos-files","program":"window","test":"moves","unrepeated":"unlisted"}],"foreign":[],"not_started":[]}"#
+            format!(
+                r#"{{"found":true,"quarantined":null,"failed":[{{"crate":"atomos-files","program":"window","test":"closes","unrepeated":null,"repeat":{{"command":"{command}"}}}},{{"crate":"atomos-files","program":"window","test":"moves","unrepeated":"unlisted","repeat":{{"unrepeatable":"its program lists no test of its name"}}}}],"foreign":[],"not_started":[]}}"#
+            )
+        );
+        // A run started from another machine's shell: what reaches its
+        // tree begins the command.
+        let via = "/c/vm-run.sh --gate atomos-build5 /t/atomos-lane --";
+        super::judging(
+            &Asked {
+                job: "affected/legacy".to_owned(),
+                root: root.clone(),
+                run: run.clone(),
+                share: Timeout::Start.duration(),
+                base: None,
+                via: Some(via.to_owned()),
+            },
+            &atomos_output::Output::kept(false).0,
+        )
+        .expect("judged");
+        assert_eq!(
+            self::written(&run).expect("written").failed[0].repeat,
+            Repeat::Command(format!("{via} {command}"))
+        );
+        // A program that failed naming no test: no command repeats it.
+        let unnamed = Failed {
+            krate: None,
+            program: "/w/window-01".to_owned(),
+            test: None,
+            unrepeated: None,
+            repeat: Repeat::Unrepeatable("its program failed naming no test".to_owned()),
+        };
+        assert_eq!(
+            unnamed.to_string(),
+            "- /w/window-01 -: repeated by no command: its program failed naming no test"
         );
     }
 
@@ -941,6 +1042,7 @@ exit 101
             program: "window".to_owned(),
             test: None,
             unrepeated: None,
+            repeat: Repeat::Unrepeatable(super::super::rerun::NEVER_STARTED.to_owned()),
         }];
         assert_eq!(written.not_started, not_started);
         assert!(written.failed.is_empty(), "{:?}", written.failed);
@@ -1067,6 +1169,7 @@ exit 101
                 run,
                 share: Timeout::Start.duration(),
                 base: None,
+                via: None,
             },
             &atomos_output::Output::kept(false).0,
         )
@@ -1111,7 +1214,10 @@ exit 101
         };
         let asked = read(
             &words(&["affected/legacy", "/r", "/r/target/ci/1", "1689.5"]),
-            Some("698eb21cd5".to_owned()),
+            (
+                Some("698eb21cd5".to_owned()),
+                Some("vm-run.sh --gate h /r --".to_owned()),
+            ),
         )
         .expect("read");
         // The share as the run gives it, in seconds to the millisecond.
@@ -1124,6 +1230,7 @@ exit 101
                 run: "/r/target/ci/1".into(),
                 share: asked.share,
                 base: Some("698eb21cd5".to_owned()),
+                via: Some("vm-run.sh --gate h /r --".to_owned()),
             }
         );
         for misused in [
@@ -1132,7 +1239,11 @@ exit 101
             &["affected/legacy", "/r", "/r/target/ci/1", "-1"],
             &["affected/legacy", "/r", "/r/target/ci/1", "soon"],
         ] {
-            assert_eq!(read(&words(misused), None), Err(Misused), "{misused:?}");
+            assert_eq!(
+                read(&words(misused), (None, None)),
+                Err(Misused),
+                "{misused:?}"
+            );
         }
         let (output, kept) = atomos_output::Output::kept(false);
         let usage = crate::task::dispatch(["xtask", super::TASK].map(Into::into).to_vec(), &output);
