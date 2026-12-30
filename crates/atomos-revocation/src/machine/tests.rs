@@ -15,13 +15,13 @@ use atomos_cryptography::certificate::{Certificate as Issued, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::revocation::{
-    Checked, Description, Digest, Judgement, Late, Moment, Reason, Revocation, Roots, Source,
-    Verdict,
+    Certificate, Checked, Description, Digest, Judgement, Late, Moment, Reason, Revocation, Roots,
+    Source, Verdict,
 };
 use atomos_cryptography::tls::{Client, Error, Server};
 use atomos_journal::message::revocation::{
     REVOCATION_LIST_CURRENT, REVOCATION_LIST_LATE, REVOCATION_LIST_MISSING,
-    REVOCATION_LIST_UNREADABLE,
+    REVOCATION_LIST_UNREADABLE, REVOCATION_PART_UNREAD,
 };
 use atomos_journal::{Recorded, Sending};
 use atomos_pki::domain::ProjectDomain;
@@ -34,6 +34,7 @@ use super::reader::{EVENTS_READ, MOST_EVENTS, READS, Reader, drained};
 use super::{Ended, Machine, Own, OwnChain, Place, Renewal, Unopened, Unread};
 use crate::list::{self, Contents};
 use crate::standing::{Standing, Table};
+use crate::{Anchor, Chain, Leaf};
 
 /// The name the world's servers are asked by.
 const HOST: &str = "revoked.test";
@@ -631,6 +632,230 @@ fn a_replaced_list_is_taken_without_a_restart_and_the_old_file_closed() {
     drop(source);
     drop(machine);
     assert_eq!(open_beneath(&place.lists), 0);
+}
+
+/// The issuer whose every key the filters of [`revoking`] revoke.
+const ISSUER: Digest = [0x15; 32];
+
+/// The log the filters of [`revoking`] cover, every moment of it.
+const LOGGED: Digest = [0x4c; 32];
+
+/// A CRLite filter in Mozilla's encoding 3 covering every moment of
+/// [`LOGGED`], of no columns, with a block for each of `issuers` -- in
+/// their order -- of no width and inverted, so that it answers every key
+/// of them revoked (REQ-REVOCATION-9), each block listing `exceptions`
+/// exceptions of no octets, which no serial is.
+fn revoking(issuers: &[Digest], exceptions: usize) -> Vec<u8> {
+    let long = |bytes: &mut Vec<u8>, value: u64| bytes.extend_from_slice(&value.to_le_bytes());
+    let count = |count: usize| u64::try_from(count).expect("a count");
+    let mut bytes = vec![3, 0];
+    long(&mut bytes, 1);
+    bytes.extend_from_slice(&LOGGED);
+    long(&mut bytes, 0);
+    long(&mut bytes, u64::MAX);
+    long(&mut bytes, count(issuers.len()));
+    for issuer in issuers {
+        long(&mut bytes, 32);
+        bytes.extend_from_slice(issuer);
+        bytes.extend_from_slice(&[0; 5 * 8]);
+        bytes.push(1);
+        long(&mut bytes, count(exceptions));
+        for _ in 0..exceptions {
+            long(&mut bytes, 0);
+        }
+    }
+    // No approximate column, and an exact column of no word.
+    long(&mut bytes, 0);
+    long(&mut bytes, 0);
+    bytes
+}
+
+/// The list at `moment` of `filters`, OneCRL listing nothing, written as
+/// the fetcher writes it at `path`: renamed over what lay there.
+fn write_filters(path: &Path, moment: Moment, filters: &[&[u8]]) {
+    replaced(path, &filtered(moment, filters));
+}
+
+/// The list at `moment` of `filters`, OneCRL listing nothing, laid out and
+/// not read: one a reader may refuse.
+fn filtered(moment: Moment, filters: &[&[u8]]) -> Vec<u8> {
+    list::laid(&Contents {
+        crlite_moment: moment,
+        onecrl_moment: moment,
+        issuer_serial: Vec::new(),
+        subject_and_key: Vec::new(),
+        filters: filters.to_vec(),
+    })
+}
+
+/// What `machine` answers, as it is published now, of a chain of the
+/// public web whose leaf [`ISSUER`] issued, logged in [`LOGGED`]: the
+/// chain as a handshake's description makes it, judged by the one
+/// function every path judges by, the list said as it says it.
+fn crlite_verdict(machine: &Machine) -> Verdict {
+    let leaf = Certificate {
+        subject_key: [0x1e; 32],
+        issuer_serial: [0x1f; 32],
+        subject_and_key: [0x20; 32],
+    };
+    let timestamps = [(LOGGED, 5)];
+    let chain = Chain {
+        anchor: Anchor::Public,
+        leaf: Leaf::new(ISSUER, [0x21; 32], &[1, 2, 3], &timestamps),
+        certificates: std::slice::from_ref(&leaf),
+    };
+    machine
+        .described(&machine.view(), &chain, SystemTime::now())
+        .verdict
+}
+
+/// CRLite's revocation as of `moment`.
+const fn by_crlite(moment: Moment) -> Verdict {
+    Verdict::Revoked {
+        source: Source::Crlite,
+        as_of: moment,
+    }
+}
+
+/// Verifies: REQ-REVOCATION-31. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Review R1 (2026-12-30): a list renamed over the one a program holds
+/// unlinks the held file, which moves its inode's moment; the held list is
+/// still the list that was read, and CRLite answers by it, unsaid, until
+/// the renewal takes the new one -- never not known in between.
+#[test]
+fn a_list_renamed_over_the_one_held_answers_on_by_crlite_until_the_renewal() {
+    let world = World::new();
+    let place = world.place();
+    let mut source = world.source(false);
+    let machine = Arc::clone(source.renewed());
+    let current = Moment::at(SystemTime::now());
+    let filter = revoking(&[ISSUER], 0);
+    write_filters(&place.list(), current, &[filter.as_slice()]);
+    source.renewed();
+    assert_eq!(crlite_verdict(&machine), by_crlite(current));
+    source.said();
+    let next = Moment(current.0 + 1);
+    write_filters(&place.list(), next, &[filter.as_slice()]);
+    for _ in 0..2 {
+        assert_eq!(crlite_verdict(&machine), by_crlite(current));
+    }
+    assert_eq!(source.said(), Vec::<&str>::new());
+    source.renewed();
+    assert_eq!(crlite_verdict(&machine), by_crlite(next));
+    assert_eq!(source.said(), Vec::<&str>::new());
+}
+
+/// Verifies: REQ-REVOCATION-31. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Review R1 (2026-12-30): a file renamed over the list held that does not
+/// read leaves the list held answering for good -- the part said unread,
+/// never the list said unreadable, and CRLite's revocation kept.
+#[test]
+fn a_list_renamed_over_by_one_that_does_not_read_leaves_crlite_answering() {
+    let world = World::new();
+    let place = world.place();
+    let mut source = world.source(false);
+    let machine = Arc::clone(source.renewed());
+    let current = Moment::at(SystemTime::now());
+    write_filters(&place.list(), current, &[revoking(&[ISSUER], 0).as_slice()]);
+    source.renewed();
+    assert_eq!(crlite_verdict(&machine), by_crlite(current));
+    source.said();
+    replaced(&place.list(), b"not a list");
+    assert_eq!(crlite_verdict(&machine), by_crlite(current));
+    assert_eq!(source.unread().len(), 1);
+    for _ in 0..2 {
+        assert_eq!(crlite_verdict(&machine), by_crlite(current));
+    }
+    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.name]);
+}
+
+/// A list renamed over the one `source` holds at `list`, `filters` its
+/// filters, refused at the renewal for `why`: said unread, and the list
+/// held -- CRLite revoking [`ISSUER`]'s keys as of `held` -- answering on.
+fn refused_and_the_last_answers(
+    source: &mut Tested,
+    list: &Path,
+    held: Moment,
+    filters: &[&[u8]],
+    why: &str,
+) {
+    let machine = Arc::clone(&source.machine);
+    write_filters(list, Moment(held.0 + 1), filters);
+    let unread = source.unread();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].path, list);
+    assert!(unread[0].why.contains(why), "{unread:?}");
+    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.name]);
+    for _ in 0..2 {
+        assert_eq!(crlite_verdict(&machine), by_crlite(held));
+    }
+    assert_eq!(source.said(), Vec::<&str>::new());
+}
+
+/// Verifies: REQ-REVOCATION-12. Technique: boundary. Oracle:
+/// specification.
+///
+/// Review R2 (2026-12-30), one bound over what a list has its reader hold:
+/// each filter keeps a place for every issuer of all the list's filters,
+/// and a block's exceptions are each read at a question. A list at the
+/// bound -- by places alone, or by exceptions alone -- is read; one more
+/// of either, and the list is refused as a whole, said unread, and the
+/// list held answers on.
+#[test]
+fn a_list_holding_more_than_the_bound_is_refused_whole_and_the_last_answers() {
+    let world = World::new();
+    let mut source = world.source(false);
+    let current = Moment::at(SystemTime::now());
+    write_filters(
+        &world.place().list(),
+        current,
+        &[revoking(&[ISSUER], 0).as_slice()],
+    );
+    source.renewed();
+    source.said();
+    let most = usize::try_from(list::MOST_HELD).expect("a count");
+    let issuers: Vec<Digest> = (0..=most / list::MOST_FILTERS)
+        .map(|index| {
+            let mut issuer = [0; 32];
+            issuer[..8].copy_from_slice(&u64::try_from(index).expect("an index").to_be_bytes());
+            issuer
+        })
+        .collect();
+    let empty = revoking(&[], 0);
+    let by_places = |issuers: &[Digest]| {
+        let many = revoking(issuers, 0);
+        let mut filters = vec![empty.clone(); list::MOST_FILTERS - 1];
+        filters.push(many);
+        filters
+    };
+    let at_bound = by_places(&issuers[1..]);
+    let over = by_places(&issuers);
+    for (at_bound, over) in [
+        (at_bound, over),
+        (
+            vec![revoking(&[ISSUER], most - 1)],
+            vec![revoking(&[ISSUER], most)],
+        ),
+    ] {
+        let read = |filters: &[Vec<u8>]| {
+            let filters: Vec<&[u8]> = filters.iter().map(Vec::as_slice).collect();
+            list::List::read(filtered(current, &filters))
+        };
+        assert!(read(&at_bound).is_ok());
+        assert!(read(&over).is_err());
+        let over: Vec<&[u8]> = over.iter().map(Vec::as_slice).collect();
+        refused_and_the_last_answers(
+            &mut source,
+            &world.place().list(),
+            current,
+            &over,
+            "places and exceptions, more than a list may hold",
+        );
+    }
 }
 
 /// How many of this process's open files lie beneath `directory`, a file
