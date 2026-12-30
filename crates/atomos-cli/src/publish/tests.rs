@@ -18,7 +18,7 @@ use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::manifest::Part;
 use atomos_update::push::{Files, OnQuorum, Verdict};
-use atomos_update::report::{Admission, Boot, Rejoin, Report};
+use atomos_update::report::{Admission, Boot, Pending, Rejoin, Report};
 use atomos_vault::administrator::rights::Right;
 use atomos_vault::administrator::{Administrator, Day, PrivateKey, Refusal};
 
@@ -26,6 +26,15 @@ use super::link::Link;
 use super::store::Store;
 use super::{Asked, Image, Patience, published};
 use crate::reading;
+
+/// How a test's machine restarts into a version it writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Restarting {
+    /// At once.
+    AtOnce,
+    /// Later than the patience reaches: a person or an inhibitor holds it.
+    Held,
+}
 
 /// What the machine of the test's own is, and does next.
 #[derive(Debug, Clone)]
@@ -56,6 +65,11 @@ struct State {
     lingers: u32,
     /// Whether it answers none at all.
     unreachable: bool,
+    /// How it restarts into a version it writes.
+    restarting: Restarting,
+    /// The version it wrote and has not restarted into, with the deadline
+    /// its manifest signed.
+    pending: Option<(String, Option<atomos_update::deadline::Deadline>)>,
     /// Each version pushed and written, with what it required.
     written: Vec<(String, Option<String>)>,
     /// For each push, the approval of the velocity brake handed over
@@ -114,6 +128,8 @@ impl Machine {
                 away: 0,
                 lingers: 0,
                 unreachable: false,
+                restarting: Restarting::AtOnce,
+                pending: None,
                 written: Vec::new(),
                 approvals: Vec::new(),
                 store: None,
@@ -155,6 +171,7 @@ impl Link for Machine {
                 minimum: None,
                 admission: state.admissions.pop_front().unwrap_or(Admission::None),
                 rejoin: Rejoin::None,
+                pending: None,
             }
             .text()
             .into_bytes());
@@ -186,6 +203,10 @@ impl Link for Machine {
             minimum: None,
             admission: Admission::None,
             rejoin: rejoin.unwrap_or(Rejoin::None),
+            pending: state
+                .pending
+                .clone()
+                .map(|(version, deadline)| Pending { version, deadline }),
         }
         .text();
         // Said on trial once; then it starts with no unit failed, or falls
@@ -240,6 +261,7 @@ impl Link for Machine {
             project: state.said.0.clone(),
             machine: state.named.clone(),
             cluster: None,
+            restart: None,
         };
         // A machine that carries what it is pushed: the hardware it has
         // is what the version needs at its minimum, its disk on NVMe
@@ -284,6 +306,13 @@ impl Link for Machine {
         state
             .written
             .push((manifest.version.clone(), manifest.requires.clone()));
+        // Restarting into it later: said written, not yet run.
+        if state.restarting == Restarting::Held {
+            state.pending = Some((manifest.version.clone(), manifest.deadline));
+            return Ok(Verdict::Written {
+                version: manifest.version.clone(),
+            });
+        }
         state.before = Some(state.version.clone());
         state.version = manifest.version.clone();
         state.before_root = state.root_hash;
@@ -310,7 +339,7 @@ fn hardware_at(
     let disk = |name: &str, bytes: u64, class: &str| {
         atomos_hardware::disk::Disk::from_line(&format!(
             "{name} {bytes} [{name}] {class} 512/512 write-back not-reported:none \
-             not-reported:none no-raid"
+                 not-reported:none no-raid"
         ))
         .expect("a plain disk's line")
     };
@@ -353,8 +382,8 @@ fn entry(record: &Administrator, nick: &PrivateKey, right: &str) -> String {
         .fold(String::new(), |text, line| text + "        " + line + "\n");
     format!(
         "  - name: {}\n    mail: {}\n    key: {}\n    created: {}\n    expires: {}\n    \
-         rights:\n      - right: {right}\n    admitted:\n      by: nick\n      signature: \
-         |\n{signature}",
+             rights:\n      - right: {right}\n    admitted:\n      by: nick\n      signature: \
+             |\n{signature}",
         record.name, appointment.mail, record.key, record.created, record.expires
     )
 }
@@ -364,10 +393,10 @@ fn entry(record: &Administrator, nick: &PrivateKey, right: &str) -> String {
 /// reaches sets its clock, its brake's evidence kept without end,
 /// acknowledged.
 const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
-                       nick\n    service: false\nvault:\n  unlock: passphrase\nacknowledge:\n  \
-                       - warning: brake-evidence-without-end\n    digest: \
-                       8cba5e62be9cf7ffafa0d68c741ea7d27b81920d97481edfc60e811d5a66d8ad\n    \
-                       because: the test's machine reaches no time server\n";
+                           nick\n    service: false\nvault:\n  unlock: passphrase\nacknowledge:\n  \
+                           - warning: brake-evidence-without-end\n    digest: \
+                           8cba5e62be9cf7ffafa0d68c741ea7d27b81920d97481edfc60e811d5a66d8ad\n    \
+                           because: the test's machine reaches no time server\n";
 
 /// A test's directory, with the project of `gw`, which runs its plane,
 /// its one administrator `nick` of `key`, and the db key under `keys`.
@@ -416,17 +445,18 @@ impl Project {
     /// `key` is.
     fn admitting(at: &Path, record: &Administrator, key: &PrivateKey) {
         std::fs::write(
-            at.join("atomos.project.yaml"),
-            format!(
-                "name: office\norganisation: Example office\ntitle: The office's \
-                 machines\nlanguage: en\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
-                 Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-                 vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
-                 one\nplane: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
-                entry(record, key, "full")
-            ),
-        )
-        .expect("a project");
+                at.join("atomos.project.yaml"),
+                format!(
+                    "name: office\norganisation: Example office\ntitle: The office's \
+                     machines\nlanguage: en\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+                     Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+                     vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
+                     one\nplane: gw\nproprietary: true\nretention:\n  security_evidence: \
+                     90d\nadministrators:\n{}",
+                    entry(record, key, "full")
+                ),
+            )
+            .expect("a project");
     }
 
     /// The project's file changed as `change` says, what it holds
@@ -1123,10 +1153,10 @@ fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked
     assert!(
         twin.ends_with(&format!(
             "gw runs 20240101t0000z, another system than {}: two images of the same inputs' \
-             moment are told apart by nothing a machine orders by, so gw refuses it -- lock \
-             the inputs again (`atomos lock update`) once the archive moved on, for a version \
-             of its own; a configuration changed alone gets one once it is a locked input \
-             (roadmap M9.78)",
+                 moment are told apart by nothing a machine orders by, so gw refuses it -- lock \
+                 the inputs again (`atomos lock update`) once the archive moved on, for a version \
+                 of its own; a configuration changed alone gets one once it is a locked input \
+                 (roadmap M9.78)",
             project
                 .store()
                 .join("20240101t0000z/20240101t0000z.efi")
@@ -1209,9 +1239,9 @@ fn a_barrier_built_before_the_declaration_changed_declares_its_own_and_strands_n
             assert!(
                 why.ends_with(
                     "20250101t0000z of gw is held back until an approval names its acts: \
-                     `atomos approve --machine gw` shows them and signs, and `atomos \
-                     publish` pushes it once the approval is complete -- nothing is pushed \
-                     before"
+                         `atomos approve --machine gw` shows them and signs, and `atomos \
+                         publish` pushes it once the approval is complete -- nothing is pushed \
+                         before"
                 ),
                 "{why}"
             );
@@ -1407,7 +1437,7 @@ fn a_server_back_short_of_the_quorum_or_not_back_in_time_is_said_and_a_risk_is_h
         said,
         format!(
             "gw runs 20240101t0000z, and its cluster's quorum is not whole: {ANSWERED} -- no \
-             other server of its cluster is to be published to until it is"
+                 other server of its cluster is to be published to until it is"
         )
     );
     // Not back within its patience.
@@ -1429,8 +1459,8 @@ fn a_server_back_short_of_the_quorum_or_not_back_in_time_is_said_and_a_risk_is_h
         said,
         format!(
             "gw runs 20240101t0000z, and was not back in its cluster with the quorum whole \
-             within 15 minutes; last, {ANSWERED} -- no other server of its cluster is to be \
-             published to until it is"
+                 within 15 minutes; last, {ANSWERED} -- no other server of its cluster is to be \
+                 published to until it is"
         )
     );
     // The restart risked as the administrator said: handed over, and
@@ -1700,7 +1730,7 @@ fn a_publication_cut_off_goes_on_where_the_machine_is() {
     assert_eq!(
         atomos_error::said(cut.as_ref()),
         "the machine did not run 20240101t0000z, marked good, within 60 minutes; \
-         last, it was not reached: no route to the machine"
+             last, it was not reached: no route to the machine"
     );
     assert_eq!(clock.passed(), Patience::MACHINE.settling);
     assert_eq!(machine.written(), [("20240101t0000z".to_owned(), None)]);
@@ -1721,6 +1751,86 @@ fn a_publication_cut_off_goes_on_where_the_machine_is() {
                 Some("20250101t0000z".to_owned())
             ),
         ]
+    );
+}
+
+#[test]
+fn a_hop_restarted_into_after_the_patience_ends_the_run_written_and_the_next_run_goes_on() {
+    // Requirement: M9.63 -- publish waits per hop until the machine runs
+    // the version, and a machine whose person or an inhibitor holds the
+    // restart is said "written" at the end of its patience and the run
+    // ends with no failure; run again, it goes on where the machine is,
+    // the hop written never pushed again (decision 0098's resumable
+    // chain); and D-20261229-2152-4 with the coordinator's decision of
+    // 2026-12-29 23:12 -- until 05-updateclass computes the class, every
+    // manifest signs no deadline, so that no restart is enforced.
+    // Technique: state transitions over the machine -- written and held;
+    // still held; restarted into the hop. Oracle: the brief of
+    // updatedeadlines (Do 4).
+    let project = Project::new();
+    for (version, release, seed) in [("20240101t0000z", "13.1", 1), ("20250101t0000z", "14.1", 3)] {
+        let image = project.built(version, release, seed);
+        let keeper = Machine::running(project.administrators.clone(), "20231201t0000z");
+        project.published(&image, &keeper).expect("published");
+    }
+    let machine = Machine::running(project.administrators.clone(), "20230601t0000z");
+    machine.state.borrow_mut().restarting = Restarting::Held;
+    let image = project.built("20260101t0000z", "15.1", 5);
+    // Ended at the first hop, written, once the patience is waited out.
+    let clock = Moved::new();
+    assert_eq!(
+        project
+            .publishing(&image, &machine, false, &clock)
+            .expect("written"),
+        "20240101t0000z"
+    );
+    assert_eq!(
+        clock.passed(),
+        Patience::MACHINE.settling,
+        "the patience waited out"
+    );
+    assert_eq!(machine.written(), [("20240101t0000z".to_owned(), None)]);
+    assert_eq!(
+        machine.state.borrow().pending,
+        Some(("20240101t0000z".to_owned(), None)),
+        "no deadline signed"
+    );
+    // Run again while it is held: the hop is not pushed again.
+    assert_eq!(
+        project.published(&image, &machine).expect("written"),
+        "20240101t0000z"
+    );
+    assert_eq!(machine.written().len(), 1);
+    // Restarted into it: the run goes on, hop by hop.
+    {
+        let mut state = machine.state.borrow_mut();
+        state.version = state.pending.take().expect("written").0;
+        state.restarting = Restarting::AtOnce;
+    }
+    assert_eq!(
+        project.published(&image, &machine).expect("published"),
+        "20260101t0000z"
+    );
+    assert_eq!(machine.written().len(), 3);
+    // What is said of a written hop: by when, where it has a deadline.
+    let pending = |deadline| Pending {
+        version: "20260101t0000z".to_owned(),
+        deadline,
+    };
+    assert_eq!(
+        super::written("gw", &pending(None)),
+        "gw: 20260101t0000z written, and restarted into as its person or an inhibitor allows -- \
+         run atomos publish again after it to go on"
+    );
+    assert_eq!(
+        super::written(
+            "gw",
+            &pending(Some(atomos_update::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+            }))
+        ),
+        "gw: 20260101t0000z written, and restarted into by its deadline 2027-01-01T00:00:00Z \
+         at the latest -- run atomos publish again after it to go on"
     );
 }
 
@@ -1753,7 +1863,7 @@ fn a_version_that_does_not_start_is_said_fallen_back_and_nothing_after_it_pushed
     assert_eq!(
         atomos_error::said(unsettled.as_ref()),
         "the machine did not run 20230101t0000z, marked good, within 60 minutes; \
-         last, it runs 20230101t0000z, on trial"
+             last, it runs 20230101t0000z, on trial"
     );
     // Its patience ended at its hour, and not a pause before.
     assert_eq!(clock.passed(), Patience::MACHINE.settling);
@@ -1964,16 +2074,16 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
     for (written, said) in [
         (
             "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n    service: false\n\
-             vault:\n  unlock: passphrase\nupdates:\n  reachable_from: []\nacknowledge:\n  - \
-             warning: updates-by-stick-alone\n    because: nobody reaches this machine\n",
+                 vault:\n  unlock: passphrase\nupdates:\n  reachable_from: []\nacknowledge:\n  - \
+                 warning: updates-by-stick-alone\n    because: nobody reaches this machine\n",
             "gw takes its versions by an installer stick alone -- no network reaches its \
-             receiver (updates.reachable_from) -- and nothing is pushed to it",
+                 receiver (updates.reachable_from) -- and nothing is pushed to it",
         ),
         (
             "networks:\n  - network: lan\nusers:\n  - name: nick\n    service: false\nupdates:\n  \
-             reachable_from: [lan]\n",
+                 reachable_from: [lan]\n",
             "gw has no vault to give its receiver the key its project made for it, so it runs \
-             no receiver, and nothing is pushed to it: update it by its installer stick",
+                 no receiver, and nothing is pushed to it: update it by its installer stick",
         ),
     ] {
         let project = Project::new();
@@ -2035,7 +2145,7 @@ fn a_machine_is_taken_by_the_key_its_project_made_and_by_no_other() {
     assert!(
         atomos_error::said(unmade.as_ref()).starts_with(&format!(
             "reading {}, the public half of the key {} made for gw's receiver, which it is \
-             taken by alone: `atomos build` of gw makes it",
+                 taken by alone: `atomos build` of gw makes it",
             public.display(),
             file.display()
         )),
@@ -2056,7 +2166,7 @@ fn a_machine_is_taken_by_the_key_its_project_made_and_by_no_other() {
     assert!(
         atomos_error::said(other.as_ref()).starts_with(&format!(
             "{} is not the one public key the build writes: `atomos key rotate receiver \
-             --of gw` makes the key anew",
+                 --of gw` makes the key anew",
             public.display()
         )),
         "{}",
@@ -2169,6 +2279,7 @@ impl Link for Answering {
             minimum: None,
             admission: Admission::None,
             rejoin: Rejoin::None,
+            pending: None,
         }
         .text()
         .into_bytes())
@@ -2230,6 +2341,7 @@ fn a_publication_wanting_more_than_its_count_is_held_back_and_pushed_unchanged_o
         uki: held,
         requirements: atomos_hardware::requirements::Requirements::default(),
         expires: Day::today().days_later(30),
+        deadline: None,
         declared: atomos_update::manifest::Declared::administrators(vec![anna]),
     }
     .signed(&project.key)

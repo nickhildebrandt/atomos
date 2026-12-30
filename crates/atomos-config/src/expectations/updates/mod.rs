@@ -300,6 +300,7 @@ fn published_claims(
         claims.push(pushed::units(origin.clone(), settable));
         claims.push(anchor_indices(origin.clone()));
         claims.extend(pushed::writer_claims(&origin, settable));
+        claims.extend(restarted(config));
     }
     claims.extend(hardware_claims(&origin));
     claims.extend(braked(config, &published.brake));
@@ -340,6 +341,29 @@ fn anchor_indices(origin: Origin) -> Expectation {
                 .to_vec(),
         },
     }
+}
+
+/// Where the updater reads what the build tells it
+/// (`atomos_update::settings::FILE`, the format's one owner, which the
+/// build side links not): the file the restart's claim reads.
+const SETTINGS: &str = "/etc/atomos/update";
+
+/// The claim `updates:restart` (M9.63): the updater of a machine with a
+/// desktop restarts into a version it wrote as the person in front of it
+/// allows, as its settings say; one without a desktop restarts at once,
+/// nobody to warn, and is claimed by nothing new.
+fn restarted(config: &Config) -> Option<Expectation> {
+    let desktop = config.desktop.as_ref()?;
+    Some(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "updates:restart".to_owned(),
+        level: Level::One,
+        origin: Origin::declared("desktop", desktop.defined.line()),
+        check: Check::FileContains {
+            path: SETTINGS.to_owned(),
+            needle: "restart session\n".to_owned(),
+        },
+    })
 }
 
 /// The claims of the hardware's unit (`atomos-update hardware`, decision
@@ -1361,6 +1385,36 @@ mod tests {
             .iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("no claim {id}"))
+    }
+
+    #[test]
+    fn the_restart_s_settings_are_claimed_where_a_person_s_session_decides() {
+        // Requirement: M9.63 -- the updater of a machine with a desktop
+        // restarts as the person's session there allows. Technique:
+        // equivalence partitioning over whether the machine has a desktop.
+        // Oracle: the line the settings file holds, and the field the claim
+        // names.
+        let desktop = crate::project::image(
+            "gw.atomos.yaml",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads");
+        let mut config = receiving();
+        let unsaid = super::derive(&config);
+        assert!(!unsaid.iter().any(|claim| claim.id == "updates:restart"));
+        config.desktop = desktop.desktop;
+        let session = super::derive(&config);
+        let claim = claimed(&session, "updates:restart");
+        assert_eq!(claim.origin.field, "desktop");
+        assert_eq!(
+            claim.check,
+            Check::FileContains {
+                path: "/etc/atomos/update".to_owned(),
+                needle: "restart session\n".to_owned(),
+            }
+        );
+        assert_eq!(claim.breaker, Breaker::OfItsKind);
     }
 
     #[test]
