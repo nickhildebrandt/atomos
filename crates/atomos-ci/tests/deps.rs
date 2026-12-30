@@ -267,12 +267,13 @@ impl Repository {
     }
 }
 
-/// Crates standing in for clap, `clap_builder`, regex and tss-esapi, by
-/// path, so that the real cargo-deny resolves their features and their
-/// graph offline: clap's `color` on by default and handed to
-/// `clap_builder`'s, as the real crates have it, and tss-esapi depending on
-/// regex, as the real one does. Out of the workspace's members, as a crate
-/// of the registry is: cargo-deny turns on every feature of every member.
+/// Crates standing in for clap, `clap_builder`, regex and a foreign crate
+/// built on regex, `searcher`, by path, so that the real cargo-deny
+/// resolves their features and their graph offline: clap's `color` on by
+/// default and handed to `clap_builder`'s, as the real crates have it, and
+/// `searcher` depending on regex, as tss-esapi did before M3.309 took it
+/// out. Out of the workspace's members, as a crate of the registry is:
+/// cargo-deny turns on every feature of every member.
 const STAND_INS: [(&str, &str); 8] = [
     (
         "stand-ins/clap_builder/Cargo.toml",
@@ -287,13 +288,13 @@ const STAND_INS: [(&str, &str); 8] = [
         "[package]\nname = \"regex\"\nversion = \"1.13.2\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n",
     ),
     (
-        "stand-ins/tss-esapi/Cargo.toml",
-        "[package]\nname = \"tss-esapi\"\nversion = \"7.7.0\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nregex = { path = \"../regex\" }\n",
+        "stand-ins/searcher/Cargo.toml",
+        "[package]\nname = \"searcher\"\nversion = \"1.0.0\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nregex = { path = \"../regex\" }\n",
     ),
     ("stand-ins/clap_builder/src/lib.rs", ""),
     ("stand-ins/clap/src/lib.rs", ""),
     ("stand-ins/regex/src/lib.rs", ""),
-    ("stand-ins/tss-esapi/src/lib.rs", ""),
+    ("stand-ins/searcher/src/lib.rs", ""),
 ];
 
 /// A dependency on the clap standing in, from a member, written `more`:
@@ -308,7 +309,7 @@ const STANDING_IN: &str = "\n[workspace.dependencies]\n\
      atomos-alpha = { path = \"crates/atomos-alpha\" }\n\
      clap = { path = \"stand-ins/clap\", default-features = false }\n\
      regex = { path = \"stand-ins/regex\" }\n\
-     tss-esapi = { path = \"stand-ins/tss-esapi\" }\n";
+     searcher = { path = \"stand-ins/searcher\" }\n";
 
 impl Repository {
     /// The repository with the stand-ins ([`STAND_INS`]), held by the
@@ -441,14 +442,15 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
 }
 
 /// Verifies: REQ-DEP-278. Technique: equivalence partitioning over how a
-/// shipped program comes by regex -- itself, through a member it links,
-/// through that member's build script -- against the ways it may: beneath
-/// tss-esapi, the one wrapper, and in its tests. Oracle: specification
-/// (decision 0437), judged by the pinned cargo-deny itself over the
-/// repository's own ci/deny-shipped.toml; the finding names regex and the
-/// `cargo tree` that shows a build script's edge too.
+/// shipped program comes by regex -- itself, through a member it links or
+/// that member's build script, through a foreign crate it links -- against
+/// the ways it may: in its tests and in a member it does not link. Oracle: specification (decision 0437 point 3: its one wrapper,
+/// tss-esapi, gone with M3.309, so no crate lets regex in), judged by the
+/// pinned cargo-deny itself over the repository's own
+/// ci/deny-shipped.toml; the finding names regex and the `cargo tree` that
+/// shows a build script's edge too.
 #[test]
-fn the_real_cargo_deny_refuses_regex_in_what_ships_but_beneath_tss_esapi() {
+fn the_real_cargo_deny_refuses_regex_in_every_shipped_program() {
     let cargo = Program::new(toolchain_cargo());
     let refused = "atomos-cli, a program a release ships, has regex in its graph as a release builds it, build scripts' dependencies too, and ci/deny-shipped.toml refuses it there (its entry says why): cargo tree -e no-dev -i regex -p atomos-cli names what brings it in";
     let regex = "regex = { workspace = true }";
@@ -465,9 +467,9 @@ fn the_real_cargo_deny_refuses_regex_in_what_ships_but_beneath_tss_esapi() {
             regex.to_owned(),
         ),
         (
-            "regex beside tss-esapi, a second crate bringing it in",
-            format!("tss-esapi = {{ workspace = true }}\n{alpha}"),
-            regex.to_owned(),
+            "regex beneath a foreign crate the program links",
+            "searcher = { workspace = true }".to_owned(),
+            String::new(),
         ),
         (
             "regex in the build script of a library the program links",
@@ -488,15 +490,9 @@ fn the_real_cargo_deny_refuses_regex_in_what_ships_but_beneath_tss_esapi() {
             shipped.log
         );
     }
-    // regex where it may stand: beneath tss-esapi alone, through a member,
-    // and in the program's tests and a member the program does not link.
-    let repository = Repository::standing_in(
-        alpha,
-        regex,
-        "tss-esapi = { workspace = true }",
-        regex,
-        true,
-    );
+    // regex where it may stand: in the program's tests and in a member the
+    // program does not link, beside a library the program links.
+    let repository = Repository::standing_in(alpha, regex, "", regex, true);
     let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
     assert_eq!(shipped.outcome, Outcome::Passed, "{}", shipped.log);
     assert!(

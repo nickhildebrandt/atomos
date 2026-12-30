@@ -616,13 +616,10 @@ crate	zlib-rs	-	-	a zlib compiled into a program beside the one shared libz.so.1
 # zeroize, whose volatile writes atomos-secret's box is built on. No other
 # crate can depend on it, so none can hold a secret in zeroize's own
 # `Zeroizing`, a second secret type: every secret is held in atomos-secret's
-# types by construction, and none is checked for by reading the code. Beside
-# it, two third parties' (decision 0074 as amended 2026-12-23): the TPM
-# binding, tss-esapi, wipes its own buffers of a TPM's sensitive areas with
-# it, and its ASN.1 types' picky-asn1-der derives it -- inside the binding,
-# which atomos-cryptography's module `tpm` alone reaches and whose types it
-# hands nobody.
-crate	zeroize	atomos-secret,picky-asn1-der,tss-esapi	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23)
+# types by construction, and none is checked for by reading the code. The
+# TPM binding, atomos-tss2, wipes its buffers of a TPM's sensitive areas
+# into atomos-secret's types (decision 0422).
+crate	zeroize	atomos-secret	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156)
 # The HTTP library the one client stood on, and its state machines, kept
 # out (decision 0405): atomos-http-agent drives atomos-http's client machine,
 # so no crate depends on either -- a ban with no wrappers, which keeps a

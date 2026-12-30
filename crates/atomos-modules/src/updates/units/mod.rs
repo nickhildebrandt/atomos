@@ -34,7 +34,7 @@ use crate::systemd::{Accepting, Address, Answers, Deadline, Ordering, Service, S
 
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`ProgramManifest::boot_in`]).
-const BOOT: &str = "ATOMOS_BOOT";
+const BOOT: &str = atomos_brake::clock::BOOT;
 
 /// The memory one instance of the receiver may take: the program, OpenSSL
 /// and a piece of a file in flight are a few megabytes; a connection that
@@ -162,11 +162,6 @@ fn leaving_a_reason(mut program: ProgramManifest) -> ProgramManifest {
     program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program
-}
-
-/// A command run by `/bin/sh`.
-fn shell(script: &str) -> Command {
-    Command::of(&["/bin/sh", "-c", script])
 }
 
 /// What the units that reach the TPM share: its resource manager their one
@@ -416,9 +411,12 @@ fn reboot() -> Service {
 /// a oneshot that does not stay active, so that each writer started starts
 /// it again, and requires it.
 ///
-/// Its first command reads the clocks and never fails: a TPM that does not
-/// answer leaves the boot's identifier alone, which the writer reads as a
-/// clock of one boot. Its second, `atomos-update brake anchor`, reads the
+/// Its first command, `atomos-update brake clock`, reads the TPM's clock
+/// through `atomos_cryptography::tpm` and leaves it beside the boot's
+/// identifier systemd hands it (`%b`): a TPM that does not answer leaves the
+/// boot's identifier alone, said, which the writer reads as a clock of one
+/// boot; a boot not handed, or what was read not left, fails the unit.
+/// Its second, `atomos-update brake anchor`, reads the
 /// anchor and the record of the count it was begun at beside it through
 /// `atomos-tpm`, each held to its Name, does what the ledger asks of it --
 /// begins or raises it -- and leaves what it holds for the pass; a TPM that
@@ -432,7 +430,6 @@ fn reboot() -> Service {
 /// would fail an administrator's push of several in ten seconds.
 fn brake_clock() -> Service {
     let directory = atomos_brake::clock::DIRECTORY;
-    let sense = atomos_brake::clock::sense_commands(directory, &format!("\"${BOOT}\""));
     let mut program = reaching_the_tpm(
         of_root(
             BRAKE_CLOCK,
@@ -441,12 +438,11 @@ fn brake_clock() -> Service {
         ),
         directory,
     );
-    // The clock's reader is `tpm2_readclock` until `atomos-tpm` reads it.
-    program
-        .environment
-        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
     program.boot_in = Some(BOOT.to_owned());
-    program.commands = vec![shell(&sense), Command::of(&[PROGRAM, "brake", "anchor"])];
+    program.commands = vec![
+        Command::of(&[PROGRAM, "brake", "clock"]),
+        Command::of(&[PROGRAM, "brake", "anchor"]),
+    ];
     // `atomos-update brake anchor` reads the clocks as every pass does, the
     // kernel's word on the wall clock among them.
     program.clock = ClockAccess::Read;
