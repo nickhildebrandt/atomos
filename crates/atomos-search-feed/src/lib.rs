@@ -47,6 +47,10 @@ pub mod service;
 /// Why a connection was not served.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// A capability could not be made ineffective: before the peer was
+    /// read, or after the marks it was raised for.
+    #[error("the capabilities could not be lowered")]
+    Lowered(#[source] Errno),
     /// The Varlink exchange failed: the socket, a message, or the peer gone
     /// or silent.
     #[error("the Varlink exchange failed")]
@@ -81,14 +85,14 @@ pub enum Error {
 }
 
 impl atomos_error::Sided for Error {
-    /// As the feed's service sees it. The peer's: what it asked and was
-    /// refused or not answered, what it sent that is no message, and that
-    /// it went or stayed silent. The service's own: its connection not
-    /// taken or its caller not named, its mount table not read, its
-    /// capabilities not shed, the kernel's refusal of a step of its own --
-    /// the mark among them (the [`Refusal`]'s side) -- and a group that
-    /// gave what is no events. The person's side of the exchange says its
-    /// own (`atomos_search_feed_interface::Error`).
+    /// As the feed's service sees it. The peer's: what it asked and was refused
+    /// or not answered, what it sent that is no message, and that it went or
+    /// stayed silent. The service's own: its connection not taken or its caller
+    /// not named, its mount table not read, its capabilities not lowered or not
+    /// shed, the kernel's refusal of a step of its own -- the mark among them
+    /// (the [`Refusal`]'s side) -- and a group that gave what is no events. The
+    /// person's side of the exchange says its own
+    /// (`atomos_search_feed_interface::Error`).
     fn side(&self) -> atomos_error::Side {
         use atomos_error::Side;
         match self {
@@ -96,7 +100,8 @@ impl atomos_error::Sided for Error {
             Self::Refused(refusal) => refusal.side(),
             Self::Framing(error) => Side::of_stream(error),
             Self::Called { .. } => Side::Peer,
-            Self::Caller(_)
+            Self::Lowered(_)
+            | Self::Caller(_)
             | Self::Mounts(_)
             | Self::Shed(_)
             | Self::Exchange(_)
