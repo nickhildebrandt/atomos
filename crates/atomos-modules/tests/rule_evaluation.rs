@@ -245,12 +245,95 @@ fn proxies() -> Vec<String> {
         .collect()
 }
 
+/// The senders of [`script`]'s packets, one in the client's namespace and
+/// one in the other's, each fed by a pipe of its own (file descriptors 3
+/// and 4, 5 and 6), and `asked`, which hands a sender a packet's line and
+/// waits for its answer: `sent` once the call that sent it returned, any
+/// other answer, or none, the script's end with its words. The script
+/// takes no signal for a pipe whose sender ended, so that the line it could
+/// not hand over ends it with its words and its trap at exit runs.
+const SENDERS: &str = "SENDER='import socket, struct, sys\n\
+         def send(target, port, protocol):\n\
+         \x20   if protocol == \"tcp\":\n\
+         \x20       s = socket.socket(); s.setblocking(False); s.connect_ex((target, int(port)))\n\
+         \x20   else:\n\
+         \x20       s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); \
+         s.sendto(b\"x\", (target, int(port)))\n\
+         \x20   s.close()\n\
+         def raw(source, target, port, flags, window):\n\
+         \x20   head = struct.pack(\"!HHIIBBHHH\", 40000, int(port), 1, 1, 80, int(flags), \
+         int(window), 0, 0)\n\
+         \x20   pseudo = socket.inet_aton(source) + socket.inet_aton(target) + \
+         struct.pack(\"!BBH\", 0, 6, 20)\n\
+         \x20   words = sum(struct.unpack(\"!16H\", pseudo + head))\n\
+         \x20   while words >> 16:\n\
+         \x20       words = (words & 65535) + (words >> 16)\n\
+         \x20   head = head[:16] + struct.pack(\"!H\", 65535 - words) + head[18:]\n\
+         \x20   s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP)\n\
+         \x20   s.sendto(head, (target, 0)); s.close()\n\
+         def echo(target, ident):\n\
+         \x20   head = struct.pack(\"!BBHHH\", 8, 0, 0, int(ident), 1)\n\
+         \x20   words = sum(struct.unpack(\"!4H\", head))\n\
+         \x20   while words >> 16:\n\
+         \x20       words = (words & 65535) + (words >> 16)\n\
+         \x20   head = head[:2] + struct.pack(\"!H\", 65535 - words) + head[4:]\n\
+         \x20   s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)\n\
+         \x20   s.sendto(head, (target, 0)); s.close()\n\
+         kinds = {\"send\": send, \"raw\": raw, \"echo\": echo}\n\
+         for line in sys.stdin:\n\
+         \x20   words = line.split()\n\
+         \x20   try:\n\
+         \x20       kinds[words[0]](*words[1:])\n\
+         \x20   except Exception as error:\n\
+         \x20       print(\"refused\", line.strip(), repr(error), flush=True)\n\
+         \x20   else:\n\
+         \x20       print(\"sent\", flush=True)'\n\
+         pipes=$(mktemp -d)\nsenders=\n\
+         for side in client other; do mkfifo $pipes/$side.in $pipes/$side.out; done\n\
+         nsenter --net=/proc/$client/ns/net setpriv --pdeathsig KILL python3 -u -c \"$SENDER\" \
+         < $pipes/client.in > $pipes/client.out &\nsenders=\"$senders $!\"\n\
+         exec 3> $pipes/client.in 4< $pipes/client.out\n\
+         nsenter --net=/proc/$other/ns/net setpriv --pdeathsig KILL python3 -u -c \"$SENDER\" \
+         < $pipes/other.in > $pipes/other.out &\nsenders=\"$senders $!\"\n\
+         exec 5> $pipes/other.in 6< $pipes/other.out\n\
+         trap '' PIPE\n\
+         asked() {\n\
+         \x20 to=$1; from=$2; shift 2\n\
+         \x20 if ! echo \"$*\" >&$to; then echo \"the sender ended before it was asked: $*\" >&2; \
+         exit 1; fi\n\
+         \x20 if ! read -r answer <&$from; then echo \"the sender ended before it answered: $*\" >&2; \
+         exit 1; fi\n\
+         \x20 if [ \"$answer\" != sent ]; then echo \"the sender answered $answer\" >&2; exit 1; fi\n\
+         }\n";
+
 /// The script that sends every packet through every ruleset of `files` in
 /// every state of the sets, and lists the table after each: through those
 /// marked so, the bare segments too.
+///
+/// Each namespace's holder, here and in the scripts of the other tests,
+/// sleeps without end and ends with the process namespace [`namespaced`]
+/// runs the test in. A holder that slept ten minutes ended under a loaded
+/// gate while the script still sent, and the next `nsenter` found no
+/// namespace (open-reds row 50).
+///
+/// Each packet is sent by one sender of its namespace's, the client's or
+/// the other's: a Python started once there, which the kernel kills when
+/// the script, its parent, ends however it ends (`setpriv --pdeathsig
+/// KILL`), and which reads a packet a line from its pipe and answers
+/// `sent` once the call that sent it returned. The script lists the table
+/// only after that answer, so the counters of each listing are those of
+/// the packets up to that one and no further. A call that sends over a
+/// wire returns once the packet has gone the whole way: the wire's other
+/// end hands it to its network's queue (`netif_rx`), which the kernel
+/// empties on the sending thread as the send leaves its section of soft
+/// interrupts held (`local_bh_enable`), through the router's chains and
+/// on. A sender that refuses a line, or ends, ends the script with its
+/// words. One Python and one `nsenter` a packet, some 2,700 of each, were
+/// a run that a loaded machine stretched past the test's 900 s
+/// (2026-12-30, four copies at four runnable a core).
 fn script(files: &[(std::path::PathBuf, bool)]) -> String {
     let mut out = String::from(
-        "trap 'kill $client $other $world 2>/dev/null' EXIT\n\
+        "trap 'kill $client $other $world $senders 2>/dev/null; rm -rf \"$pipes\"' EXIT\n\
          for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
          echo 0 > /proc/sys/net/ipv4/conf/$scope/rp_filter; done\n\
          echo 1 > /proc/sys/net/ipv4/ip_forward\nip link set lo up\n\
@@ -276,32 +359,9 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          echo 'transmitting: a x b'; read -r _\n\
          for side in \"$W\" \"$C\" \"$O\"; do echo 'table inet w { chain i { type filter hook \
          input priority 0; policy drop; }; }' | $side nft -f -; done\n\
-         SEND='import socket, sys, time\n\
-         target, port, tcp = sys.argv[1], int(sys.argv[2]), sys.argv[3] == \"tcp\"\n\
-         if tcp:\n    s = socket.socket(); s.setblocking(False); s.connect_ex((target, port))\n\
-         else:\n    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", \
-         (target, port))\n\
-         time.sleep(0.05); s.close()'\n\
-         RAW='import socket, struct, sys\n\
-         source, target, port, flags, window = sys.argv[1], sys.argv[2], int(sys.argv[3]), \
-         int(sys.argv[4]), int(sys.argv[5])\n\
-         head = struct.pack(\"!HHIIBBHHH\", 40000, port, 1, 1, 80, flags, window, 0, 0)\n\
-         pseudo = socket.inet_aton(source) + socket.inet_aton(target) + \
-         struct.pack(\"!BBH\", 0, 6, 20)\n\
-         words = sum(struct.unpack(\"!16H\", pseudo + head))\n\
-         while words >> 16:\n    words = (words & 65535) + (words >> 16)\n\
-         head = head[:16] + struct.pack(\"!H\", 65535 - words) + head[18:]\n\
-         s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP)\n\
-         s.sendto(head, (target, 0))'\n\
-         ECHO='import socket, struct, sys\n\
-         target, ident = sys.argv[1], int(sys.argv[2])\n\
-         head = struct.pack(\"!BBHHH\", 8, 0, 0, ident, 1)\n\
-         words = sum(struct.unpack(\"!4H\", head))\n\
-         while words >> 16:\n    words = (words & 65535) + (words >> 16)\n\
-         head = head[:2] + struct.pack(\"!H\", 65535 - words) + head[4:]\n\
-         s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)\n\
-         s.sendto(head, (target, 0))'\n",
+         ",
     );
+    out.push_str(SENDERS);
     let mut echoes = 0_u16;
     for (index, (file, bare)) in files.iter().enumerate() {
         for (world, elements) in WORLDS.iter().enumerate() {
@@ -315,15 +375,17 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
             }
             let _ = writeln!(out, "echo '%%% {index} {world} -'\nnft list table inet t");
             for (number, packet) in packets(*bare).iter().enumerate() {
-                let side = if packet.input == "a" { "$C" } else { "$O" };
+                // The sender of the namespace the packet comes from: the
+                // client's on `a`, the other's on `x`, by their pipes.
+                let side = if packet.input == "a" { "3 4" } else { "5 6" };
                 let sent = if packet.protocol == protocols::ICMP {
                     // Each echo of an identifier of its own: one the tracker
                     // saw answered before would be established, not new.
                     echoes += 1;
-                    format!("\"$ECHO\" {} {echoes}", packet.target)
+                    format!("echo {} {echoes}", packet.target)
                 } else if packet.flags == 2 || packet.protocol == protocols::UDP {
                     format!(
-                        "\"$SEND\" {} {} {}",
+                        "send {} {} {}",
                         packet.target,
                         packet.port,
                         if packet.protocol == protocols::TCP {
@@ -334,13 +396,13 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
                     )
                 } else {
                     format!(
-                        "\"$RAW\" {} {} {} {} {}",
+                        "raw {} {} {} {} {}",
                         packet.source, packet.target, packet.port, packet.flags, packet.window
                     )
                 };
                 let _ = writeln!(
                     out,
-                    "{side} python3 -c {sent}\necho '%%% {index} {world} {number}'\n\
+                    "asked {side} {sent}\necho '%%% {index} {world} {number}'\n\
                      nft list table inet t"
                 );
             }
@@ -662,7 +724,7 @@ fn listed(said: &str) -> Vec<Listing> {
 /// in every state of its set. Oracle: the kernel's nftables, its rules'
 /// counters read.
 #[test]
-#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, setpriv, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_decides_every_packet_where_the_evaluation_says() {
     if std::env::var_os(INSIDE).is_none() {
         namespaced(DECIDING);
@@ -862,7 +924,7 @@ fn patterned_script(files: &[(std::path::PathBuf, bool)]) -> String {
 /// interface is the kernel's, the plan's `vethx` inside the prefix and
 /// `vet`, `xveth0` outside it alike.
 #[test]
-#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, tee, sleep and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, setpriv, nsenter, timeout, tee, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
     if std::env::var_os(INSIDE).is_none() {
         namespaced(MATCHING);
@@ -1252,7 +1314,7 @@ fn evaluated_sent(
 /// read: the evaluation's verdict is the kernel's, and a test of the owner
 /// of a packet no process's socket sent holds neither way.
 #[test]
-#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, mount, sleep and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, setpriv, nsenter, timeout, mount, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_decides_what_the_machine_sends_where_the_evaluation_says() {
     if std::env::var_os(INSIDE).is_none() {
         namespaced(SENDING);

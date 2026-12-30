@@ -8,7 +8,8 @@
 //! unit-tested without a display, every input bounded:
 //!
 //! - what a folder holds and how it is shown: its [`listing`], sorted by
-//!   [`order`], and what a [`search`] of it and below it finds;
+//!   [`order`], kept as it is shown when it is read again ([`reread`]),
+//!   and what a [`search`] of it and below it finds;
 //! - where a person is: a [`location`] typed or given on the command line,
 //!   and where a tab has been, its [`navigation`];
 //! - what a person names: a new name judged by [`naming`];
@@ -38,6 +39,7 @@ pub mod naming;
 pub mod navigation;
 pub mod operation;
 pub mod order;
+pub mod reread;
 pub mod search;
 pub mod starred;
 pub mod thumbnail;
