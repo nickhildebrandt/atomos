@@ -149,7 +149,7 @@ an Ethernet link of 1500.
 
 - **No post-quantum key exchange.** WireGuard's handshake rests on
   Curve25519 alone. A computer able to break it could decrypt tunnels
-  recorded today. A random preshared key per pair of peers, mixed into the
+  recorded today. A preshared key per pair of peers, mixed into the
   handshake, closes that gap for as long as the preshared key stays secret;
   without it, the gap is open.
 - **A key is an identity, with nothing around it.** WireGuard has no
@@ -192,8 +192,10 @@ an Ethernet link of 1500.
   WireGuard port out of the connection table, as
   [Floods and forged senders](../../concepts/floods-and-forgeries.md)
   explains for forged senders in general.
-- atomos's cryptography policy asks for a random preshared key per pair of
-  peers, made through the vault, against a future quantum computer; it is
+- atomos's cryptography policy asks for a preshared key per pair of peers
+  against a future quantum computer: between two atomos devices derived
+  anew at every attestation of their link and never stored, for a peer
+  outside atomos entered once and kept in the project's vault. It is
   decided and not built yet.
 - When a machine's vault does not open, WireGuard stays off while the
   network's other services go on. [Connect sites and devices with WireGuard](../../guides/networking/connect-with-wireguard.md)

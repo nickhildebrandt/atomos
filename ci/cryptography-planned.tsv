@@ -15,7 +15,7 @@
 Signature	until: 2027-03-22	row: M4.20	phase 2, items 5 to 8: COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required
 KeyWrapping	until: 2027-03-22	row: M4.18	phase 2, item 3: HPKE with MLKEM1024-P384
 SshSignatures	until: 2027-03-22	row: M4.24	phase 2, item 11: Ed25519, sk-ssh-ed25519
-WireGuard	until: 2027-03-22	row: M4.22	phase 2, item 9: Noise IK over X25519 with a 32-byte random preshared key per peer pair
+WireGuard	until: 2027-03-22	row: M4.22	phase 2, item 9: Noise IK over X25519 with a 32-byte preshared key per peer pair, between atomos devices derived from the link attestation and never stored
 WiFi	until: 2027-03-22	row: M4.28	phase 2, item 15: WPA3-Personal (SAE) alone, PMF required
 OneTimeAead	until: 2027-03-22	row: M4.18	phase 2, item 3: AES-256-GCM, inside HPKE, TLS and SSH
 DiskEncryption	until: 2027-03-22	row: M8.4	no item of the phase-2 plan: ZFS's native aes-256-gcm, keyformat=raw
