@@ -7,10 +7,10 @@
 //! days, each run failing in its baseline, and nothing said so).
 //!
 //! A row a job: its name; when its last good run ended -- a fuzzing
-//! campaign that ran its time, a mutation run whose baseline passed, a
-//! sanitizer's run that ran every unit and judged its reports -- or `-`,
-//! none; the revision it ran; what it did; when its newest run ended,
-//! or `-`; and why that run is or is not good.
+//! campaign that ran its time, a mutation run whose baseline passed and
+//! that tested a mutant, a sanitizer's run that ran every unit and judged
+//! its reports -- or `-`, none; the revision it ran; what it did; when its
+//! newest run ended, or `-`; and why that run is or is not good.
 
 use super::{Misread, Second, line, revision, rows, time};
 
@@ -21,13 +21,13 @@ pub const PATH: &str = "ci/continuous-jobs.tsv";
 pub const HEADER: &str = "\
 # What each of the router's continuous jobs last did well, and what it did
 # last (decision 0059): the job; when its last good run ended -- a fuzzing
-# campaign that ran its time, a mutation run whose baseline passed, a
-# sanitizer's run that ran every unit and judged its reports, both
-# sanitizers' -- or -, none; the revision that run tested; what it did;
-# when the job's newest run ended, or -; and why that run is or is not
-# good. Written by `cargo xtask continuous import` alone, from the results
-# it imports. A job whose last good run is old has stopped working,
-# whatever it found.
+# campaign that ran its time, a mutation run whose baseline passed and
+# that tested a mutant, a sanitizer's run that ran every unit and judged
+# its reports, both sanitizers' -- or -, none; the revision that run
+# tested; what it did; when the job's newest run ended, or -; and why that
+# run is or is not good. Written by `cargo xtask continuous import` alone,
+# from the results it imports. A job whose last good run is old has
+# stopped working, whatever it found.
 # kind: data
 # columns:\tjob\tgood\trevision\tdone\tnewest\twhy
 ";

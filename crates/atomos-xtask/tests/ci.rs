@@ -24,6 +24,8 @@ mod judging;
 mod landing;
 #[path = "ci/listing.rs"]
 mod listing;
+#[path = "ci/mutation.rs"]
+mod mutation;
 #[path = "ci/reach.rs"]
 mod reach;
 #[path = "ci/replay.rs"]
@@ -1781,6 +1783,28 @@ fn the_plan_is_said_and_nothing_started() {
         "nothing ran"
     );
     assert_eq!(fixture.kept(), []);
+}
+
+/// Verifies: REQ-CI-6108. Technique: partition of the run asked for --
+/// one the machine can plan, one it cannot. Oracle: the requirement --
+/// the seconds the planned jobs' deadlines add up to, a whole number, and
+/// nothing started; a plan that cannot be made is the command's failure.
+#[test]
+fn a_run_s_bound_is_said_and_nothing_started() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(
+        &["ci", "--bound", "--tier", "feature"],
+        &[("ATOMOS_CI_CORES", "8")],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let seconds: u64 = said.output.trim_end().parse().expect("a number of seconds");
+    assert!(seconds > 0 && said.output.ends_with('\n'), "{said:?}");
+    assert!(
+        !fixture.directory.path().join("target/ci").exists(),
+        "nothing ran"
+    );
+    let said = fixture.xtask(&["ci", "--bound"], &[("ATOMOS_CI_CORES", "x")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
 }
 
 /// Verifies: REQ-CI-787. Technique: partition (a run of the mechanism
