@@ -101,7 +101,7 @@ fn images_in(directory: &Path) -> Vec<Image> {
                 .unwrap_or(&file)
                 .display()
                 .to_string();
-            let modules = atomos_engine::plan::Answers::of(
+            let modules = crate::common::answers(
                 &config,
                 &registry,
                 &atomos_modulekit::material::Generated::unknown(),

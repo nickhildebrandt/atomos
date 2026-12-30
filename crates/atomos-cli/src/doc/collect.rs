@@ -26,10 +26,10 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
-use atomos_config::expectations::{Breaker, Guarded, Level};
+use atomos_config::expectations::{Breaker, Claimed, Guarded, Level};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
 use atomos_config::protection::Layer;
-use atomos_config::protection::matrix::{Cell, Class, Row};
+use atomos_config::protection::matrix::{Cell, Class, Matrix, Row};
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
 use atomos_doc_model::{
@@ -41,16 +41,17 @@ use atomos_doc_model::{
 };
 use atomos_json::canonical::Integer;
 
-use crate::claiming::{Bindable, Claimed};
+use crate::claiming::Bindable;
 
 /// The sources the document is collected from.
 pub(crate) struct Sources<'a> {
     /// The project's file, read.
     pub(crate) project: &'a Project,
     /// Every machine of it, in the project's order, bound
-    /// ([`crate::claiming::bound`]), with what it claims and its protection
+    /// ([`crate::claiming::bound`]), with its claims derived once of it as
+    /// bound -- for its findings and its claims alike -- and its protection
     /// matrix read off those claims.
-    pub(crate) machines: &'a [(Assembled, Claimed)],
+    pub(crate) machines: &'a [(Assembled, Matrix)],
     /// The bills of materials named.
     pub(crate) bills: &'a [Bill],
 }
@@ -72,15 +73,15 @@ pub(crate) struct Bill {
 pub(crate) struct Assembled {
     /// Its name, its entry's.
     pub(crate) name: String,
-    /// Its configuration.
-    pub(crate) config: Config,
+    /// Its configuration, with its claims.
+    pub(crate) config: Claimed,
     /// What the binding says of the SSH host certificate kept for it where
     /// it ends soon (Q-485): a finding of its risk analysis.
     pub(crate) lagging: Vec<Warning>,
 }
 
 impl Bindable for Assembled {
-    fn config(&mut self) -> &mut Config {
+    fn config(&mut self) -> &mut Claimed {
         &mut self.config
     }
 
@@ -230,12 +231,12 @@ fn instances(instances: Instances) -> atomos_doc_model::Instances {
 /// (ANA, Q-494, roadmap M5.69): every row and cell of the one matrix the
 /// binding read off the machine's claims, typed -- what `atomos protection
 /// show` says of it -- and a machine no flow passes says so.
-fn protection_matrix(machines: &[(Assembled, Claimed)]) -> Result<Part, Error> {
+fn protection_matrix(machines: &[(Assembled, Matrix)]) -> Result<Part, Error> {
     let mut collected = Vec::new();
-    for (machine, claimed) in machines {
+    for (machine, protection) in machines {
         let accounts = accounts(&machine.config);
         let mut flows = Vec::new();
-        for row in &claimed.protection.rows {
+        for row in &protection.rows {
             flows.push(flow(row, &accounts)?);
         }
         collected.push(MachineProtection {
@@ -345,10 +346,7 @@ fn protection_layer(layer: Layer) -> Result<ProtectionLayer, Error> {
 /// Chapter 25: the project's scale, and each machine's level, the factors
 /// it is made of and the findings its configuration raises, with the
 /// configuration's answer to each (ANA, decision 0154).
-fn risk_analysis(
-    machines: &[(Assembled, Claimed)],
-    administrators: &[&str],
-) -> Result<Part, Error> {
+fn risk_analysis(machines: &[(Assembled, Matrix)], administrators: &[&str]) -> Result<Part, Error> {
     let Some((Assembled { config: first, .. }, _)) = machines.first() else {
         bail!("the project has no machine to analyse");
     };
@@ -507,7 +505,7 @@ fn tier(tier: atomos_config::risk::Tier) -> Tier {
 /// none where none is.
 fn software_inventory(
     bills: &[Bill],
-    machines: &[(Assembled, Claimed)],
+    machines: &[(Assembled, Matrix)],
 ) -> Result<Option<Part>, Error> {
     let mut by_machine = BTreeMap::new();
     for bill in bills {
@@ -553,12 +551,12 @@ fn inventoried(name: &str, bill: &Bill) -> Result<atomos_doc_model::Bill, Error>
 /// Chapter 30: every claim the build carries into each machine's test
 /// image, and how it is broken (TST); not applicable where no machine has
 /// a claim.
-fn test_evidence(machines: &[(Assembled, Claimed)]) -> Result<Part, Error> {
+fn test_evidence(machines: &[(Assembled, Matrix)]) -> Result<Part, Error> {
     let mut collected = Vec::new();
-    for (machine, claimed) in machines {
+    for (machine, _) in machines {
         let accounts = accounts(&machine.config);
         let mut claims = Vec::new();
-        for expectation in &claimed.claims {
+        for expectation in machine.config.claims() {
             let id = pseudonymous(&expectation.id, &accounts);
             claims.push(Claim {
                 id: text(&id, "a claim's identifier")?,
@@ -983,7 +981,7 @@ machines:
             let (name, config) = machines().swap_remove(1);
             let machine = super::Assembled {
                 name,
-                config,
+                config: config.into(),
                 lagging,
             };
             match machine_risk(&machine, &[]).expect("its risk").findings {
@@ -1164,7 +1162,7 @@ machines:
     fn bound(
         at: &std::path::Path,
         machines: Vec<(String, atomos_config::schema::Config)>,
-    ) -> Vec<(super::Assembled, crate::claiming::Claimed)> {
+    ) -> Vec<(super::Assembled, atomos_config::protection::matrix::Matrix)> {
         machines
             .into_iter()
             .map(|(name, config)| {
@@ -1175,17 +1173,17 @@ machines:
                 );
                 let mut read = super::Assembled {
                     name: name.clone(),
-                    config,
+                    config: config.into(),
                     lagging: Vec::new(),
                 };
-                let (claimed, ()) = crate::claiming::bound(
+                let (protection, ()) = crate::claiming::bound(
                     &name,
                     &mut read,
                     &crate::claiming::Binding::beside(&place, None),
                     |_| Ok(()),
                 )
                 .expect("it binds");
-                (read, claimed)
+                (read, protection)
             })
             .collect()
     }
@@ -1250,7 +1248,7 @@ machines:
         let Listing::Of(flows) = &gw.flows else {
             panic!("the router's flows");
         };
-        assert_eq!(flows.items().len(), bound[0].1.protection.rows.len());
+        assert_eq!(flows.items().len(), bound[0].1.rows.len());
         let listed: Vec<&str> = evidence.machines.items()[0]
             .claims
             .items()

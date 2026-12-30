@@ -207,7 +207,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     // where editing one runs nothing expensive again.
     let (config, sources) = common::assembled("office/gw01.atomos.yaml");
     let registry = atomos_modules::registry().expect("registers");
-    let asked = plan::Answers::of(
+    let asked = common::answers(
         &config,
         &registry,
         &atomos_modulekit::material::Generated::default(),
