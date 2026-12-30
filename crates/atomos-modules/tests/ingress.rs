@@ -68,15 +68,12 @@ fn bonded() -> atomos_config::schema::Config {
         bonds: vec![atomos_config::machine::Bonded {
             network: "servers".to_owned(),
             mode: "802.3ad".to_owned(),
-            sockets: vec![
-                "52:54:00:00:30:01".to_owned(),
-                "pci-0000:00:10.0".to_owned(),
-            ],
+            sockets: vec!["52:54:00:00:30:01".into(), "pci-0000:00:10.0".into()],
         }],
         sockets: vec![
-            ("servers".to_owned(), "trunk".to_owned()),
-            ("lan".to_owned(), "trunk".to_owned()),
-            ("uplink".to_owned(), "52:54:00:00:30:09".to_owned()),
+            ("servers".to_owned(), "trunk".into()),
+            ("lan".to_owned(), "trunk".into()),
+            ("uplink".to_owned(), "52:54:00:00:30:09".into()),
         ],
     });
     config

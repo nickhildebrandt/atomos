@@ -499,6 +499,7 @@ mod tests {
                     named: at(32 + 3 * index),
                     address: format!("10.1.{index}.1"),
                     endpoint: None,
+                    reached: None,
                     carries: vec![format!("10.1.{index}.0/24")],
                     key: None,
                 },
