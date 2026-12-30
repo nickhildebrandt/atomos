@@ -521,6 +521,34 @@ messages! {
         finding: None,
     };
 
+    /// A step another test of the run holds, waited for.
+    STEP_AWAITED = Message {
+        id: 0x53ce_bda5_f395_4b04_aff7_ae1a_44ad_9b22,
+        name: "step-awaited",
+        subject: "A step another test of the run holds is waited for",
+        explanation: "The build is one of a run of tests that share their \
+                      steps, and another test of the run holds this step's \
+                      key while it runs the step: this build waits for the \
+                      result it keeps rather than running the step twice.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A step the build could not hold in the run's share.
+    STEP_NOT_HELD = Message {
+        id: 0x71a6_f30e_5572_4227_9d97_acd1_ec34_19f1,
+        name: "step-not-held",
+        subject: "A step could not be held in the run's share",
+        explanation: "A build of a run of tests that share their steps holds \
+                      each step's key in the run's share, so that another \
+                      test of the run waits for its result. It could not \
+                      hold this one -- the line says why --, so another test \
+                      of the run may run the step too.",
+        remedy: "Nothing for the result, which is the same either way; the \
+                 step only costs a second run.",
+        finding: None,
+    };
+
     /// A program of a step left running, ended with the step.
     PROGRAM_LEFT_RUNNING = Message {
         id: 0x8d46_3f39_27a5_417d_afe4_659b_b6b5_6141,

@@ -270,7 +270,9 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
 
 /// The machine's disk written afresh by a build from nothing but its
 /// downloads, as every build of a test is: the steps the build before kept
-/// taken out, the shared downloads not -- an ESP with no sealed key on it.
+/// taken out, the shared downloads not -- nor, where the run shares its
+/// steps, what the run's tests ran under the same keys, which the run's
+/// share serves (D-20261229-1656) -- an ESP with no sealed key on it.
 fn built_anew(at: &Path, build: &dyn Fn()) {
     let steps = at.join("cache/steps");
     if steps.exists() {

@@ -319,6 +319,17 @@ impl Report {
         self.costs.push(Some(cost));
         self.wrote.push(by_module);
     }
+
+    /// What of `step` the cache could not write down, where `written` says
+    /// it could not: among the build's warnings, never fatal.
+    fn unkept(&mut self, step: &Step, written: Result<(), crate::store::Error>) {
+        if let Err(error) = written {
+            self.unstored.push(Unstored {
+                summary: step.summary.clone(),
+                why: error.to_string(),
+            });
+        }
+    }
 }
 
 /// What a build gives its steps' programs in place of a network (§15.5): the
@@ -1369,6 +1380,38 @@ fn said_of_step(
     }
 }
 
+/// A step's result from `cache` under `stored`, put into `image` by
+/// `restored` where it is `restoring`, with the run's note that it was
+/// served ([`Cache::served_in_the_run`]) -- and the step's key held in the
+/// run's share for this build first, whether its result is there or not
+/// (D-20261229-1656): a test of the run that holds it is waited for, so
+/// that the result it keeps is served rather than made twice. A result
+/// found there once the key is held is put back with the key let go of
+/// again: the tests behind the one that kept it are served side by side,
+/// never one after another. The hold is let go of as it is dropped.
+fn from_the_cache(
+    cache: &Cache,
+    (stored, restoring): (Option<&crate::keys::Key>, bool),
+    image: &mut Rootfs,
+    restored: impl Fn(&crate::keys::Key, &mut Rootfs) -> Result<Option<BTreeSet<String>>, Error>,
+) -> Result<(Option<Served>, Option<atomos_cache::arriving::Lock>), Error> {
+    let held = stored
+        .and_then(|stored| cache.step_making(stored))
+        .filter(|_| !(restoring && stored.is_some_and(|stored| cache.holds(stored))));
+    let by_module = match stored.filter(|_| restoring) {
+        Some(stored) => restored(stored, image)?,
+        None => None,
+    };
+    let served = by_module
+        .zip(stored)
+        .map(|(by_module, stored)| (by_module, cache.served_in_the_run(stored)));
+    Ok((served, held))
+}
+
+/// What a step served from the cache wrote itself, and whether the run's
+/// note that it was served could be written.
+type Served = (BTreeSet<String>, Result<(), crate::store::Error>);
+
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
 /// its place in the plan, counting from nought -- and what each cost,
 /// measured by `accounting`, which the sandbox moves the programs of the
@@ -1444,6 +1487,8 @@ pub fn stepped(
     // on, and a package step that ran again ran against the archive as it is
     // now, so the tree after it is not the one the later results were made on.
     let mut installed_afresh = false;
+    // The key of the step last held in the run's share ([`from_the_cache`]).
+    let mut holding = None;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         let Planned {
@@ -1474,23 +1519,27 @@ pub fn stepped(
         // Begun once it is its turn: the time a step waits for others' is
         // no time of its own, and its limit counts none of it.
         progress.began(index);
+        let restored = |stored: &crate::keys::Key, image: &mut Rootfs| {
+            cache
+                .restore(stored, image)
+                .map_err(|stopped| Error::Restore {
+                    position,
+                    total,
+                    summary: step.summary.clone(),
+                    declared: step.declared.clone().map(Box::new),
+                    stopped,
+                })
+        };
 
         // Asked before the module is, because a step whose result is known is
-        // a step whose module is never called at all.
-        let restored =
-            match &stored {
-                Some(stored) if !installed_afresh || landed.is_some() => cache
-                    .restore(stored, image)
-                    .map_err(|stopped| Error::Restore {
-                        position,
-                        total,
-                        summary: step.summary.clone(),
-                        declared: step.declared.clone().map(Box::new),
-                        stopped,
-                    })?,
-                _ => None,
-            };
-        if let Some(by_module) = restored {
+        // a step whose module is never called at all. Held, where the run's
+        // share holds steps, before the step before is let go of: hand over
+        // hand, so that a test of the run behind this build waits at each
+        // step this build runs, and is served it.
+        let restoring = (stored.as_ref(), !installed_afresh || landed.is_some());
+        let (from_the_cache, held) = from_the_cache(cache, restoring, image, restored)?;
+        drop(std::mem::replace(&mut holding, held));
+        if let Some((by_module, noted)) = from_the_cache {
             installed_afresh |= landed.unwrap_or(false);
             // Recorded as the step would have recorded it, so that whether a
             // second writer is refused does not depend on what was in the
@@ -1498,6 +1547,7 @@ pub fn stepped(
             // itself, whether or not the step also ran the sandbox.
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
+            report.unkept(step, noted);
             said_of_step((position, total), &step.summary, key, None);
             report.restored(&step.summary, by_module, image);
             let key = key.to_string();
@@ -1529,7 +1579,9 @@ pub fn stepped(
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
-            cache.keep(&stored, image, (&changed, &by_module), &references)
+            let step = (step.summary.as_str(), module.to_string());
+            let written = ((&changed, &by_module), &references);
+            cache.keep(&stored, image, written, (step.0, &step.1))
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
@@ -1543,12 +1595,7 @@ pub fn stepped(
         );
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
-        if let Err(error) = kept {
-            report.unstored.push(Unstored {
-                summary: step.summary.clone(),
-                why: error.to_string(),
-            });
-        }
+        report.unkept(step, kept);
         report.ran_step(&step.summary, (miss, cost), by_module);
         let key = key.to_string();
         progress.ended(index, Ended::Ran { key });

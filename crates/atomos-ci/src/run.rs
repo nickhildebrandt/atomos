@@ -61,6 +61,8 @@ use crate::plan::{FLAKES, Job, Plan, TESTS, Tests, Work};
 use crate::process::{Exit, Program, Started};
 use crate::verdict::program::Judgement;
 
+pub use crate::run_directory::{Name, SAID, SAID_AGAIN, Unfound, Unnamed, Unreadable, found, said};
+
 /// How often the run looks at its jobs.
 pub const LOOK: Duration = Duration::from_millis(25);
 
@@ -94,214 +96,6 @@ pub const RECORDS_VARIABLE: &str = "ATOMOS_CI_RECORDS";
 /// start to its landing -- so that a machine's runs of a day hold some
 /// hundreds of megabytes of them at most, not fifty runs' worth.
 pub const RECORDS_KEPT_FOR: Duration = Duration::from_hours(7 * 24);
-
-/// A run's name, its directory's: when the run started and the driver
-/// that runs it, `<seconds>.<nanoseconds>-<process>` -- the seconds since
-/// the epoch, the nanoseconds into that second in nine digits, and the
-/// driver's process ID -- the one place a run's name is made and read.
-///
-/// The runs kept are ordered by the clock alone, to the nanosecond, here
-/// and nowhere else ([`pruned`]): a process ID says nothing of when, since
-/// the kernel hands them out again from the bottom once they reach
-/// `pid_max` (on 2026-12-27 a test that took the newest of two runs of one
-/// second by their process IDs read the first, its processes' IDs at
-/// 4,151,403 of 4,194,304). The process ID only keeps apart two runs of
-/// one instant, whose order is then no one's. A name has no order of its
-/// own to find a run by: a run says its directory as it starts
-/// ([`said`]), and a reader takes it by that ([`found`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Name {
-    /// Seconds since the epoch.
-    seconds: u64,
-    /// Nanoseconds into that second, below a billion.
-    nanoseconds: u32,
-    /// The driver's process ID.
-    process: u32,
-}
-
-impl Name {
-    /// A run of this process, starting now; at the epoch where the clock
-    /// stands before it.
-    #[must_use]
-    pub fn now() -> Self {
-        let since = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default();
-        Self::at(since, std::process::id())
-    }
-
-    /// A run of the driver `process`, started `since` the epoch.
-    #[must_use]
-    pub const fn at(since: Duration, process: u32) -> Self {
-        Self {
-            seconds: since.as_secs(),
-            nanoseconds: since.subsec_nanos(),
-            process,
-        }
-    }
-
-    /// The seconds since the epoch it started at.
-    #[must_use]
-    pub const fn seconds(self) -> u64 {
-        self.seconds
-    }
-
-    /// What the runs kept are ordered by: when each started, the process
-    /// ID only between two of one instant.
-    const fn order(self) -> (u64, u32, u32) {
-        (self.seconds, self.nanoseconds, self.process)
-    }
-}
-
-/// A name of a directory that is no run's: not named as a run names its
-/// own.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a run's directory is named <seconds>.<nanoseconds>-<process>, nine digits of nanoseconds \
-     and no leading zero elsewhere: not {0:?}"
-)]
-pub struct Unnamed(pub String);
-
-/// The start a run's directory is named by, where it is named as a run
-/// names its own, byte for byte -- nine digits of nanoseconds, no leading
-/// zero elsewhere, no sign: the name made again from what was read is the
-/// one check.
-impl std::str::FromStr for Name {
-    type Err = Unnamed;
-
-    fn from_str(name: &str) -> Result<Self, Self::Err> {
-        let read = || {
-            let (stamp, process) = name.split_once('-')?;
-            let (seconds, nanoseconds) = stamp.split_once('.')?;
-            let nanoseconds = nanoseconds
-                .parse::<u32>()
-                .ok()
-                .filter(|nanoseconds| *nanoseconds < 1_000_000_000)?;
-            let since = Duration::new(seconds.parse().ok()?, nanoseconds);
-            let named = Self::at(since, process.parse().ok()?);
-            (named.to_string() == name).then_some(named)
-        };
-        read().ok_or_else(|| Unnamed(name.to_owned()))
-    }
-}
-
-impl std::fmt::Display for Name {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{}.{:09}-{}",
-            self.seconds, self.nanoseconds, self.process
-        )
-    }
-}
-
-/// What a run says before its directory, as it starts: a note of its own
-/// (`note: `, [`atomos_output::Output::note`]), before any job's line.
-pub const SAID: &str = "the run's directory: ";
-
-/// What the run the driver makes once more on a quiet machine says before
-/// its directory, in place of [`SAID`]: its verdict is the one that counts
-/// ([`crate::times::again_quiet`]).
-pub const SAID_AGAIN: &str = "the run's directory, once more on the machine quiet: ";
-
-/// The note a run whose directory is `directory` says of it as it starts.
-/// The output escapes what would move a terminal's cursor
-/// (`atomos_terminal_text::Foreign::escaped`), so that a directory whose
-/// path holds a control character, a backslash or bytes that are no UTF-8
-/// is said in a form that does not read back as it, which [`found`]
-/// refuses.
-#[must_use]
-pub fn said(directory: &Path) -> String {
-    format!("{SAID}{}", directory.display())
-}
-
-/// Why a run's directory is not found in its output ([`found`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfound {
-    /// No line of the output is the run's note of its directory.
-    #[error("the output says no run's directory: no line begins `note: {SAID}`")]
-    Unsaid,
-    /// The note says a path that does not read back as the directory's.
-    #[error(
-        "the run's directory was said as {said:?}, which does not read back as its path: it holds {holds}"
-    )]
-    Unreadable {
-        /// The path as the note says it.
-        said: String,
-        /// What in it does not read back.
-        holds: Unreadable,
-    },
-}
-
-/// What in a said path does not read back as the path's own: the output's
-/// escaping or the path's display stands in for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// U+FFFD, the display's stand-in for bytes that are no UTF-8.
-    #[error("U+FFFD, which stands for bytes of the path that are no UTF-8")]
-    Replacement,
-    /// An escape the output writes for a control character: `\t`, `\r`,
-    /// `\x` and two digits, `\u{..}`.
-    #[error(
-        "a control character's escape (\\t, \\r, \\x.., \\u{{..}}), which stands for the character"
-    )]
-    Escape,
-    /// A backslash, which the output doubles where an escape could be read
-    /// after it.
-    #[error("a backslash, which the output doubles where an escape could be read after it")]
-    Backslash,
-}
-
-/// The directory of the run whose output is `output`, as it said it
-/// ([`said`]): the first line that is that note -- the run says it before
-/// any job's line, and a job's own lines, relayed after it, may hold
-/// another run's -- or, where the driver ran it once more on a quiet
-/// machine, the first line that is the note of that run ([`SAID_AGAIN`]),
-/// whose verdict counts. Its output read as a program reads it, not a terminal's,
-/// which breaks a long line to its width.
-///
-/// # Errors
-///
-/// [`Unfound::Unsaid`]: no line is the note; [`Unfound::Unreadable`]: the
-/// path said holds what the output or the path's display stands in for,
-/// so that it is not the directory's.
-pub fn found(output: &str) -> Result<PathBuf, Unfound> {
-    let note = |said: &str| {
-        output
-            .lines()
-            .find_map(|line| line.strip_prefix("note: ")?.strip_prefix(said))
-    };
-    let said = note(SAID_AGAIN)
-        .or_else(|| note(SAID))
-        .ok_or(Unfound::Unsaid)?;
-    match unreadable(said) {
-        Some(holds) => Err(Unfound::Unreadable {
-            said: said.to_owned(),
-            holds,
-        }),
-        None => Ok(PathBuf::from(said)),
-    }
-}
-
-/// What in the path `said` does not read back as the path's own, the
-/// first found of U+FFFD, a control character's escape and a backslash;
-/// none where it reads back whole.
-fn unreadable(said: &str) -> Option<Unreadable> {
-    if said.contains('\u{fffd}') {
-        return Some(Unreadable::Replacement);
-    }
-    let mut characters = said.chars();
-    let mut backslash = false;
-    while let Some(character) = characters.next() {
-        if character == '\\' {
-            if matches!(characters.next(), Some('t' | 'r' | 'x' | 'u')) {
-                return Some(Unreadable::Escape);
-            }
-            backslash = true;
-        }
-    }
-    backslash.then_some(Unreadable::Backslash)
-}
 
 /// How a job came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -538,6 +332,9 @@ struct Slot {
     verdict: PathBuf,
     /// A test job's places of its own while it runs ([`places`]).
     places: Option<tempfile::TempDir>,
+    /// The effect stage's share of its tests' image steps while it runs
+    /// ([`crate::steps::Shared`]).
+    steps: Option<crate::steps::Shared>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -595,8 +392,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 route.fail(steps[index]);
             }
             slot.done = Some(done);
-            // Its places go with it.
-            slot.places = None;
+            let_go(slot, setting.output);
             if failed && !setting.keep_going && ending.is_none() {
                 ending = Some(Instant::now());
             }
@@ -745,6 +541,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 judging: judging(job, setting),
                 verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
                 places: None,
+                steps: None,
             }
         })
         .collect()
@@ -816,7 +613,8 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// directory ([`crate::plan::TESTS`], or the flakes rounds' of a change,
 /// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`; a job that
 /// runs tests given places of its own ([`places`]), which `slot` holds
-/// while it runs.
+/// while it runs; and the effect stage's job a share of its tests' image
+/// steps, but in a run that compares them ([`crate::steps`]).
 fn start(
     job: &Job,
     slot: &mut Slot,
@@ -826,6 +624,12 @@ fn start(
     let log = File::create(&slot.log)?;
     headed(&log, job)?;
     slot.places = places(&job.need)?;
+    slot.steps = crate::steps::shares(
+        job.stage,
+        std::env::var_os(crate::steps::COMPARED).as_deref(),
+    )
+    .then(|| crate::steps::Shared::made(setting.root))
+    .transpose()?;
     program(job, slot, setting, cores)
         .start(&log, Some(setting.jobserver))
         .map_err(std::io::Error::other)
@@ -905,6 +709,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     } else {
         program
     };
+    let program = match &slot.steps {
+        Some(shared) => program.env(crate::steps::SHARED, shared.path()),
+        None => program,
+    };
     let program = match job.need.build {
         Some(directory @ (TESTS | FLAKES)) => {
             program.env("CARGO_TARGET_DIR", setting.root.join(directory))
@@ -914,6 +722,15 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     match &slot.places {
         Some(places) => placed(program, places.path(), |name| std::env::var_os(name)),
         None => program,
+    }
+}
+
+/// What `slot`'s job held while it ran let go of as it ends: its places,
+/// and its share of image steps, what that held said ([`crate::steps`]).
+fn let_go(slot: &mut Slot, output: &Output) {
+    slot.places = None;
+    if let Some(shared) = slot.steps.take() {
+        output.note(&shared.ended());
     }
 }
 
@@ -1529,7 +1346,7 @@ mod tests {
 
     use super::{
         Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
-        event, outcome_of, placed, places, program, pruned, relay, start,
+        event, let_go, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
@@ -2017,6 +1834,7 @@ mod tests {
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
             places: None,
+            steps: None,
         };
         let bound = Instant::now() + Timeout::Build.duration();
         let done = loop {
@@ -2081,6 +1899,7 @@ mod tests {
             done: None,
             relayed: 0,
             places: None,
+            steps: None,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
         };
@@ -2139,6 +1958,7 @@ mod tests {
             done: None,
             relayed: 0,
             places: None,
+            steps: None,
             judging: Some(judging),
             verdict: directory.path().join("affected-legacy.verdict.json"),
         };
@@ -2588,6 +2408,54 @@ mod tests {
         assert_eq!(mutation, 2, "the mutation job of each tier");
     }
 
+    /// Verifies: REQ-TEST-225. Technique: scenario -- the effect stage's
+    /// job with a share of image steps, started and ended. Oracle:
+    /// D-20261229-1656: the runner names the run's share to the tests in
+    /// one variable, and takes it away at the job's end, saying what it
+    /// held.
+    #[test]
+    fn the_effect_stage_s_job_is_named_its_share_of_steps_and_lets_it_go_saying_what_it_held() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let (output, kept) = Output::kept(false);
+        let root = tempfile::tempdir().expect("a checkout");
+        let setting = Setting {
+            root: root.path(),
+            driver: Path::new("/bin/atomos-xtask"),
+            directory: Path::new("/run"),
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            opening: &opening(),
+            record: None,
+            sysroot: None,
+        };
+        let mut slot = finished(Path::new("/run/effect-legacy.log"));
+        let alone = format!("{:?}", program(&effect_job(), &slot, &setting, 1));
+        assert!(!alone.contains(crate::steps::SHARED), "{alone}");
+        slot.steps = Some(crate::steps::Shared::made(root.path()).expect("made"));
+        let shared = slot.steps.as_ref().expect("held").path().to_path_buf();
+        let named = format!("{:?}", program(&effect_job(), &slot, &setting, 1));
+        assert!(
+            named.contains(&format!("{:?}", crate::steps::SHARED))
+                && named.contains(&format!("{:?}", shared.as_os_str())),
+            "{named}"
+        );
+        let_go(&mut slot, &output);
+        assert!(slot.steps.is_none() && !shared.exists(), "taken away");
+        assert!(
+            kept.status()
+                .contains("the run's image steps (D-20261229-1656): 0 ran"),
+            "{}",
+            kept.status()
+        );
+    }
+
     /// The slot of a job that ended, its log `log`.
     fn finished(log: &Path) -> Slot {
         Slot {
@@ -2608,6 +2476,7 @@ mod tests {
             judging: None,
             verdict: log.with_extension("verdict.json"),
             places: None,
+            steps: None,
         }
     }
 
