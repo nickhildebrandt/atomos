@@ -65,11 +65,20 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 - `shared <pool> <dataset>...` — on a backup hub, each machine's dataset
   bounded by a quota, its even share of nine tenths of the room the pool's
   datasets have beside its headroom, as the hub's delegation asks it;
-- `key <pool> <encryption> <dataset>...` — the key handed as a credential
-  loaded into each dataset, or the dataset made with it -- one marked `+`
-  with its names in form D, as `import`'s --: a key the vault
-  derives, or the early key, derived at every start and kept nowhere
-  (decision 0258 as amended 2026-12-23);
+- `key <pool> <encryption> <dataset>...` — the pool's own key, a key the
+  vault derives, handed as a credential loaded into each dataset, or the
+  dataset made with it -- one marked `+` with its names in form D, as
+  `import`'s --; nothing loaded or made while the image carries a
+  restore order of the pool that the pool marks begun (`atomos-replaced`'s
+  `atomos:restore-order`), for which a dataset of the key is moved aside
+  below `atomos-replaced`, and which it does not record carried out -- a
+  restore systemd counted done while it still ran, and killed, which the
+  next start takes up -- said at the error level, the unit failed
+  (REQ-ZFS-21; the earlydone study, row D8); a restore that refused before
+  it moved anything holds nothing back;
+- `early-key <pool> <encryption> <dataset>...` — the same of the early key,
+  derived at every start and kept nowhere (decision 0258 as amended
+  2026-12-23), whose datasets no restore puts back;
 - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>` —
   a pool looked after: the room watch judges its datasets against what its
   headroom leaves them, and its warning names the headroom's release.

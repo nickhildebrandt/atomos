@@ -36,10 +36,14 @@
 //!   machine into bounded by a quota, its even share of what the pool's
 //!   datasets have beside its headroom
 //!   ([`atomos_zfs_model::state::Room::shared`]);
-//! - `key <pool> <encryption> <dataset>...`: the key handed as a
-//!   credential loaded into each dataset, or the dataset made with it of
-//!   the encryption -- one atomos makes ([`Encryption`]), any other no act;
-//!   a dataset marked `+` as `import`'s;
+//! - `key <pool> <encryption> <dataset>...`: the pool's own key handed as
+//!   a credential loaded into each dataset, or the dataset made with it of
+//!   the encryption -- one atomos makes ([`Encryption`]), any other no act
+//!   --, a dataset marked `+` as `import`'s; nothing loaded or made while
+//!   a restore order of the pool is begun, has moved a dataset aside and
+//!   is not carried out ([`crate::restoring`]);
+//!   `early-key <pool> <encryption> <dataset>...` the same of the early
+//!   key, whose datasets no restore puts back;
 //! - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool>
 //!   <full>`: a pool looked after ([`upkeep`]);
 //! - `vault <pool> <dataset>`: the device vault's entry in the pool's
@@ -143,6 +147,11 @@ pub enum Act {
         /// The datasets, each as ZFS names it and whether it holds people's
         /// files.
         datasets: Vec<crate::datasets::Named>,
+        /// Whether its datasets are those a restore order puts back -- the
+        /// pool's own key's, `key`, never the early key's, `early-key` --,
+        /// so that it loads and makes nothing while one is due
+        /// ([`crate::restoring::due`]).
+        restored: bool,
     },
     /// The pool scrubbed.
     Scrub(String),
@@ -290,10 +299,16 @@ impl Act {
                 pool: (*pool).to_owned(),
                 datasets: owned(datasets),
             },
-            ["key", pool, encryption, datasets @ ..] if !datasets.is_empty() => Self::Key {
+            [
+                verb @ ("key" | "early-key"),
+                pool,
+                encryption,
+                datasets @ ..,
+            ] if !datasets.is_empty() => Self::Key {
                 pool: (*pool).to_owned(),
                 encryption: Encryption::named(encryption)?,
                 datasets: named(datasets)?,
+                restored: *verb == "key",
             },
             ["scrub", pool] => Self::Scrub((*pool).to_owned()),
             ["trim", pool] => Self::Trim((*pool).to_owned()),
@@ -575,7 +590,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-ZFS-9. Technique: equivalence partitioning, each act
+    /// Verifies: REQ-ZFS-9, REQ-ZFS-21. Technique: equivalence partitioning, each act
     /// in its full form. Oracle: specification (the units of
     /// atomos-modules' `storage`).
     #[test]
@@ -640,7 +655,21 @@ mod tests {
                 datasets: vec![crate::datasets::Named {
                     name: "data/h".to_owned(),
                     people_s: true
-                }]
+                }],
+                restored: true,
+            })
+        );
+        // The early key's: its datasets are never put back by a restore.
+        assert_eq!(
+            Act::of(&arguments(&["early-key", "data", "aes-256-gcm", "data/j"])),
+            Some(Act::Key {
+                pool: "data".to_owned(),
+                encryption: Encryption::Aes256Gcm,
+                datasets: vec![crate::datasets::Named {
+                    name: "data/j".to_owned(),
+                    people_s: false
+                }],
+                restored: false,
             })
         );
         assert_eq!(
@@ -801,6 +830,8 @@ mod tests {
             &["properties", "data", "wait", "standard", "atime="][..],
             &["shared", "hub"][..],
             &["key", "data", "aes-256-gcm"][..],
+            &["early-key", "data", "aes-256-gcm"][..],
+            &["early-key", "data", "aes-128-ccm", "data/j"][..],
             // An encryption atomos makes no dataset with.
             &["key", "data", "aes-128-ccm", "data/h"][..],
             &["key", "data", "on", "data/j"][..],

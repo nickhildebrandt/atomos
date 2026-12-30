@@ -70,15 +70,23 @@ fn kept_for(claim: &Expectation) -> &str {
 
 /// What decision 0295 has `journal:keep` hold for `days`: journald removes
 /// nothing by age itself, `atomos-time-retain-journal` is told the days,
-/// its timer runs, and its last run ended well (review 2's second finding:
-/// a unit that fails every hour, or holds what its days would remove, is
-/// no journal kept for its days).
+/// its timer runs, and a run of it the claim starts says its own verdict
+/// that the journal is kept for them (review 2's second finding: a unit
+/// that fails every hour, or holds what its days would remove, is no
+/// journal kept for its days) -- read from the run's own lines by the test
+/// daemon, never from its `Result=`, which systemd 257 records a success
+/// for a run it counted done early and killed (the study 00-earlydone,
+/// row S4).
 fn kept_for_days(days: u32) -> String {
     format!(
         "test \"$value\" = 0 && systemctl show -P ExecStart atomos-time-retain-journal.service \
          | grep -qF 'argv[]=/usr/lib/atomos/atomos-time retain-journal {days} ' && systemctl \
-         is-active --quiet atomos-time-retain-journal.timer && test \"$(systemctl show -P Result \
-         atomos-time-retain-journal.service)\" = success"
+         is-active --quiet atomos-time-retain-journal.timer && \
+         cursor=$(/usr/lib/atomos/atomos-testd journal-cursor) && systemctl start \
+         atomos-time-retain-journal.service && /usr/lib/atomos/atomos-testd journal-says \
+         --within 30 --line '[journal-kept] the journal is kept for {days} days: every archived \
+         file past them is removed, and none is held' -- --quiet --output=cat \
+         _SYSTEMD_UNIT=atomos-time-retain-journal.service --after-cursor=\"$cursor\""
     )
 }
 

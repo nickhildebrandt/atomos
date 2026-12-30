@@ -705,6 +705,25 @@ messages! {
         finding: None,
     };
 
+    /// The journal's retention kept the journal for its days: its verdict.
+    JOURNAL_KEPT = Message {
+        id: 0x7bfb_c52f_7c00_4572_8e47_2dee_6be1_d031,
+        name: "journal-kept",
+        subject: "The journal is kept for its days",
+        explanation: "The journal's retention read every directory the \
+                      journal must be in and every file of it, judged them by \
+                      the clock as the time service set it (decision 0295), \
+                      removed every archived file past the days the security \
+                      evidence is kept (retention.security_evidence) and held \
+                      none, the clock not stepped in between. It says so last, \
+                      and only then: the run's own verdict, which the claim \
+                      journal:keep reads from the run's lines -- a run cut \
+                      short, which systemd may record as a success, never \
+                      says it.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// The journal's retention removes nothing in this run.
     JOURNAL_RETENTION_DEFERRED = Message {
         id: 0x3a56_f0e2_ca3a_4a6a_864c_8449_4d06_0798,

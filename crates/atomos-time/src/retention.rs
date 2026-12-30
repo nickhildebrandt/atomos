@@ -766,6 +766,10 @@ pub fn read(
             Ok(Some(file)) => kept.push(file),
             // No entry: journald removes an empty archive itself.
             Ok(None) => {}
+            // Gone since the directory was listed: journald archived it
+            // under another name, or removed it -- no file of the journal
+            // left unread.
+            Err(Unread::Opened(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => match named(&name) {
                 Some(moment) => {
                     let why = match error {
@@ -802,6 +806,28 @@ pub fn read(
         }
     }
     (kept, unread)
+}
+
+/// Whether a directory [`read`] read as `kept`, `unread` lines said of
+/// it, was judged whole: every line is of a file kept as damaged, one line
+/// each, which a record of the time service after it dates -- none of a
+/// directory that could not be listed, or of a file that could not be
+/// opened or names no moment, which nothing ever dates.
+#[must_use]
+pub fn judged_whole(kept: &[Kept], unread: usize) -> bool {
+    let damaged = kept
+        .iter()
+        .filter(|file| {
+            matches!(
+                file.newest,
+                Newest::Unread {
+                    why: Unreadable::Damaged,
+                    ..
+                }
+            )
+        })
+        .count();
+    unread == damaged
 }
 
 /// Why a file of the journal could not be read.

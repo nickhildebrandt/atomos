@@ -15,6 +15,13 @@ pub enum Kind {
     /// whose start does not wait for its end -- a fetch a timer starts,
     /// which neither the timer nor the boot waits for (decision 0089).
     Batch,
+    /// As `Batch`, and it stays active once its program has ended
+    /// (`RemainAfterExit`): an end systemd counts while the program still
+    /// runs -- systemd 257 may, under `PrivatePIDs=` (the earlydone study,
+    /// row S2) -- stops nothing of it, and what follows its work is started
+    /// by the program's own mark, never by its unit's end: atomos Setup's
+    /// install, which nothing waits for and which may not be cut short.
+    StandingBatch,
     /// It runs once and exits. Ordering waits for it.
     Oneshot,
     /// As `Oneshot`, and it stays active once it has exited
@@ -243,7 +250,7 @@ impl Kind {
     pub fn directive(self) -> &'static str {
         match self {
             Self::Simple => "simple",
-            Self::Exec | Self::Batch => "exec",
+            Self::Exec | Self::Batch | Self::StandingBatch => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
             Self::Notify | Self::Holding => "notify",
             Self::Forking => "forking",
@@ -255,8 +262,24 @@ impl Kind {
     #[must_use]
     pub const fn ends(self) -> bool {
         match self {
-            Self::Batch | Self::Oneshot | Self::Standing | Self::Held => true,
+            Self::Batch | Self::StandingBatch | Self::Oneshot | Self::Standing | Self::Held => true,
             Self::Simple | Self::Exec | Self::Notify | Self::Holding | Self::Forking => false,
+        }
+    }
+
+    /// Whether a service of this kind stays active once its program has
+    /// ended (`RemainAfterExit=yes`), where every other is done with it.
+    #[must_use]
+    pub const fn stays(self) -> bool {
+        match self {
+            Self::Standing | Self::Held | Self::StandingBatch => true,
+            Self::Simple
+            | Self::Exec
+            | Self::Batch
+            | Self::Oneshot
+            | Self::Notify
+            | Self::Holding
+            | Self::Forking => false,
         }
     }
 }
