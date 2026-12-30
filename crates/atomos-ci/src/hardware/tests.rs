@@ -587,6 +587,7 @@ fn the_bounds_are_the_harness_program_s() {
     assert_eq!(bound("idle-seconds"), Some(super::IDLE_SECONDS));
     assert_eq!(bound("idle-blanking"), Some(super::IDLE_BLANKING));
     assert_eq!(bound("idle-settling"), Some(super::IDLE_SETTLING));
+    assert_eq!(bound("workload-seconds"), Some(super::WORKLOAD_SECONDS));
 }
 
 /// Technique: equivalence classes. Oracle: measurement 0337 -- no look
@@ -627,6 +628,20 @@ fn a_resting_claim_is_looked_at_after_its_rest_and_once_a_minute() {
             within: given,
         }
     );
+    // A measured workload is looked at after its time, the settling
+    // and its scene's opening: never while it plays.
+    let working =
+        seconds(super::WORKLOAD_SECONDS + IDLE_SETTLING + super::WORKLOAD_OPENING) + RESTING_POLL;
+    for workload in ["typing", "scrolling"] {
+        assert_eq!(
+            looks(workload, &Numbers::default(), None),
+            Looks {
+                quiet: working,
+                every: RESTING_POLL,
+                within: working + RESTING_GRACE,
+            }
+        );
+    }
     assert_eq!(
         looks("power", &short, None),
         Looks {

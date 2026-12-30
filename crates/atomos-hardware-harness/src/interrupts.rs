@@ -7,7 +7,9 @@
 //! The file's first line names the processors, `CPU0 CPU1 ...`; every
 //! other line is a source's name and a colon, then a count a processor --
 //! or one count for the machine-wide `ERR` and `MIS` -- and then the
-//! source's description, which is not read.
+//! source's description: its controller, its line and the actions of the
+//! drivers that took it, `IR-IO-APIC 1-edge i8042`, read as its words
+//! (by which a person's own input is told, [`crate::seat`]).
 
 /// Why `/proc/interrupts` does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -26,14 +28,25 @@ pub enum Error {
     Overflow(usize),
 }
 
+/// One source of interrupts, as a line of `/proc/interrupts` says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    /// Its name: the line's number, or `LOC`, `NMI`, ...
+    pub name: String,
+    /// Its count on every processor together.
+    pub count: u64,
+    /// The words after the counts, one space between each: none for the
+    /// machine-wide `ERR` and `MIS`.
+    pub description: String,
+}
+
 /// What `/proc/interrupts` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interrupts {
     /// How many processors it counts on.
     pub processors: usize,
-    /// Each source by its name, and its count on every processor
-    /// together.
-    pub sources: Vec<(String, u64)>,
+    /// Each source, in the file's order.
+    pub sources: Vec<Source>,
 }
 
 impl Interrupts {
@@ -42,7 +55,7 @@ impl Interrupts {
     pub fn total(&self) -> u64 {
         self.sources
             .iter()
-            .fold(0, |total, (_, count)| total.saturating_add(*count))
+            .fold(0, |total, source| total.saturating_add(source.count))
     }
 }
 
@@ -75,17 +88,23 @@ pub fn read(text: &str) -> Result<Interrupts, Error> {
         }
         let mut total: u64 = 0;
         let mut counted = 0;
-        for word in rest.split_whitespace().take(processors) {
-            let Ok(count) = word.parse::<u64>() else {
+        let mut words = rest.split_whitespace().peekable();
+        while counted < processors {
+            let Some(Ok(count)) = words.peek().map(|word| word.parse::<u64>()) else {
                 break;
             };
+            words.next();
             total = total.checked_add(count).ok_or(Error::Overflow(number))?;
             counted += 1;
         }
         if counted == 0 {
             return Err(Error::NoCount(number));
         }
-        sources.push((name.to_owned(), total));
+        sources.push(Source {
+            name: name.to_owned(),
+            count: total,
+            description: words.collect::<Vec<_>>().join(" "),
+        });
     }
     Ok(Interrupts {
         processors,
@@ -99,7 +118,15 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, Interrupts, read};
+    use super::{Error, Interrupts, Source, read};
+
+    fn source(name: &str, count: u64, description: &str) -> Source {
+        Source {
+            name: name.to_owned(),
+            count,
+            description: description.to_owned(),
+        }
+    }
 
     const LAPTOP: &str = "            CPU0       CPU1       \n\
    1:          0       1520  IR-IO-APIC    1-edge      i8042\n\
@@ -114,10 +141,10 @@ mod tests {
         assert_eq!(
             read.sources,
             [
-                ("1".to_owned(), 1520),
-                ("LOC".to_owned(), 1_752_346),
-                ("ERR".to_owned(), 0),
-                ("MIS".to_owned(), 0)
+                source("1", 1520, "IR-IO-APIC 1-edge i8042"),
+                source("LOC", 1_752_346, "Local timer interrupts"),
+                source("ERR", 0, ""),
+                source("MIS", 0, "")
             ]
         );
         assert_eq!(read.total(), 1_753_866);
@@ -141,7 +168,7 @@ mod tests {
     fn a_total_past_64_bits_stays_at_its_most() {
         let interrupts = Interrupts {
             processors: 1,
-            sources: vec![("a".to_owned(), u64::MAX), ("b".to_owned(), 1)],
+            sources: vec![source("a", u64::MAX, ""), source("b", 1, "")],
         };
         assert_eq!(interrupts.total(), u64::MAX);
     }
@@ -163,8 +190,9 @@ mod tests {
             }
             let read = read(&text).expect("reads");
             prop_assert_eq!(read.sources.len(), rows.len());
-            for ((_, total), row) in read.sources.iter().zip(&rows) {
-                prop_assert_eq!(*total, row.iter().map(|count| u64::from(*count)).sum::<u64>());
+            for (source, row) in read.sources.iter().zip(&rows) {
+                prop_assert_eq!(source.count, row.iter().map(|count| u64::from(*count)).sum::<u64>());
+                prop_assert_eq!(source.description.as_str(), "IR-PCI-MSI device");
             }
         }
     }
