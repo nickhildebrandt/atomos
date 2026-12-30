@@ -24,6 +24,9 @@ atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # The one clock Setup's provisioning waits out a busy TPM on.
 atomos-monotonic = { workspace = true }
+# What `nv read` answers its claim on standard output: the index's bytes,
+# by the one way every tool answers (CONTRIBUTING.md §6b).
+atomos-output = { workspace = true }
 # The secret it is handed, wiped once sealed.
 atomos-secret = { workspace = true }
 # The words the test's layer runs it with, and what it says before the

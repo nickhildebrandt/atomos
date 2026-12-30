@@ -35,8 +35,9 @@ fn the_program_without_its_words_says_how_it_is_run_and_ends() {
         format!(
             "<3>[{}] it is run as `atomos-test-setup tpm <image key> <vault> <recovery key> \
              <policy key> <place>...`, `atomos-test-setup passphrase <image key> <vault> \
-             <recovery key> <place>...`, `atomos-test-setup nv <count>` or \
-             `atomos-test-setup nv lower|restore|foreign|own <kept>`, not with 0 words\n",
+             <recovery key> <place>...`, `atomos-test-setup nv <count>`, \
+             `atomos-test-setup nv lower|restore|foreign|own <kept>` or \
+             `atomos-test-setup nv read <handle>`, not with 0 words\n",
             TEST_SETUP_FAILED.name
         )
     );

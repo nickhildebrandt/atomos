@@ -13,6 +13,70 @@
 //! `handles.list` cites the library's word for them (decision 0422 section
 //! 4).
 
+/// An owned `fx_blob`: its one reference of the owner's own, released once
+/// by `fx_free` when the owner is dropped.
+#[derive(Debug)]
+pub(crate) struct FxBlob {
+    /// The object, live while the owner is.
+    object: ::core::ptr::NonNull<super::ffi::fx_blob>,
+}
+
+impl FxBlob {
+    /// Takes over the object at `pointer`.
+    ///
+    /// # Safety
+    ///
+    /// `pointer` is a live `fx_blob`, whose one reference the caller hands over:
+    /// the owner releases it.
+    // SAFETY: FX-1: the caller hands over a live object's one reference; the
+    // owner holds the pointer, and nothing else.
+    pub(in crate::raw) unsafe fn from_owned(pointer: ::core::ptr::NonNull<super::ffi::fx_blob>) -> Self {
+        Self {
+            object: pointer,
+        }
+    }
+
+    /// The object's pointer, still the owner's.
+    pub(in crate::raw) fn as_ptr(&self) -> *mut super::ffi::fx_blob {
+        self.object.as_ptr()
+    }
+
+    /// The object, lent for as long as the owner lives.
+    pub(crate) fn borrowed(&self) -> FxBlobRef<'_> {
+        FxBlobRef {
+            object: self.object,
+            lent: ::core::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for FxBlob {
+    fn drop(&mut self) {
+        let object = self.object.as_ptr().cast::<::core::ffi::c_void>();
+        // SAFETY: FX-1: the owner holds the object's one reference of its own,
+        // handed over to it, and is dropped once: the object is released once,
+        // by `fx_free`, and never used after; it takes the object as the
+        // untyped pointer it allocated it as.
+        unsafe { super::ffi::fx_free(object) };
+    }
+}
+
+/// A `fx_blob` lent by its owner, for no longer than the owner lives.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FxBlobRef<'a> {
+    /// The object, live while the borrow is.
+    object: ::core::ptr::NonNull<super::ffi::fx_blob>,
+    /// The borrow of the owner.
+    lent: ::core::marker::PhantomData<&'a ()>,
+}
+
+impl FxBlobRef<'_> {
+    /// The object's pointer, live for the borrow.
+    pub(in crate::raw) fn as_ptr(self) -> *mut super::ffi::fx_blob {
+        self.object.as_ptr()
+    }
+}
+
 /// An owned `fx_bus`: its one reference of the owner's own, released once
 /// by `fx_bus_unref` when the owner is dropped.
 #[derive(Debug)]
@@ -445,6 +509,70 @@ impl FxNumberRef<'_> {
 // one that made it, as the line of handles.list cites; the owner holds nothing
 // else bound to a thread.
 unsafe impl Send for FxNumber {}
+
+/// An owned `fx_session`: its one reference of the owner's own, released once
+/// by `fx_close` when the owner is dropped.
+#[derive(Debug)]
+pub(crate) struct FxSession {
+    /// The object, live while the owner is.
+    object: ::core::ptr::NonNull<super::ffi::fx_session>,
+}
+
+impl FxSession {
+    /// Takes over the object at `pointer`.
+    ///
+    /// # Safety
+    ///
+    /// `pointer` is a live `fx_session`, whose one reference the caller hands over:
+    /// the owner releases it.
+    // SAFETY: FX-1: the caller hands over a live object's one reference; the
+    // owner holds the pointer, and nothing else.
+    pub(in crate::raw) unsafe fn from_owned(pointer: ::core::ptr::NonNull<super::ffi::fx_session>) -> Self {
+        Self {
+            object: pointer,
+        }
+    }
+
+    /// The object's pointer, still the owner's.
+    pub(in crate::raw) fn as_ptr(&self) -> *mut super::ffi::fx_session {
+        self.object.as_ptr()
+    }
+
+    /// The object, lent for as long as the owner lives.
+    pub(crate) fn borrowed(&self) -> FxSessionRef<'_> {
+        FxSessionRef {
+            object: self.object,
+            lent: ::core::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for FxSession {
+    fn drop(&mut self) {
+        let mut object = self.object.as_ptr();
+        // SAFETY: FX-1: the owner holds the object's one reference of its own,
+        // handed over to it, and is dropped once: the object is released once,
+        // by `fx_close`, and never used after; the pointer whose address it is
+        // handed is the drop's own copy, which it clears.
+        unsafe { super::ffi::fx_close(&raw mut object) };
+    }
+}
+
+/// A `fx_session` lent by its owner, for no longer than the owner lives.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FxSessionRef<'a> {
+    /// The object, live while the borrow is.
+    object: ::core::ptr::NonNull<super::ffi::fx_session>,
+    /// The borrow of the owner.
+    lent: ::core::marker::PhantomData<&'a ()>,
+}
+
+impl FxSessionRef<'_> {
+    /// The object's pointer, live for the borrow.
+    pub(in crate::raw) fn as_ptr(self) -> *mut super::ffi::fx_session {
+        self.object.as_ptr()
+    }
+}
 
 /// An owned `fx_surface` of a `fx_bus`: released once through its parent by
 /// `fx_surface_destroy` when the owner is dropped. It holds a further reference of its parent, so that it
