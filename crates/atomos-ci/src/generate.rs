@@ -20,9 +20,13 @@
 //!   `docs/dependencies.md` from the locks, the manifests and
 //!   `ci/dependencies.tsv` ([`atomos_conformance::dependencies::page`]),
 //!   which the `deps` stage's rule C-DEPS-1 holds the page to in stage 1;
-//!   and `cargo xtask generate development-machine`, the figures of
+//!   `cargo xtask generate development-machine`, the figures of
 //!   `docs/development-machine.md` from the measurement it cites
 //!   ([`crate::development_machine::page`]);
+//!   and `cargo xtask generate oracles-asked`, `ci/oracles-asked.tsv`, the
+//!   tests that ask the oracles' pinned environment, from the crates of
+//!   the working tree ([`atomos_conformance::oracles::asked::listed`]),
+//!   which the `lint` stage's rule C-ORACLES-2 holds the list to;
 //! - every other `cargo xtask generate <name>`: handed to
 //!   `atomos-manual-build`, which links the product the driver does not,
 //!   told which names are the driver's so that it holds the rest of the
@@ -49,6 +53,7 @@ use std::process::ExitCode;
 
 use atomos_conformance::dependencies::{self, Licences};
 use atomos_conformance::generated::{REGISTRY, Registered, registered};
+use atomos_conformance::oracles::asked;
 use atomos_output::{Outcome, Output};
 
 use crate::bless::{self, Test};
@@ -73,6 +78,10 @@ pub const DEPENDENCIES: &str = "dependencies";
 /// driver's own.
 pub const DEVELOPMENT_MACHINE: &str = "development-machine";
 
+/// The generator of the list of the tests that ask the oracles' pinned
+/// environment, the driver's own.
+pub const ORACLES_ASKED: &str = "oracles-asked";
+
 /// A generator the driver runs itself, without the product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Driver {
@@ -84,14 +93,18 @@ pub enum Driver {
     /// The figures of the development machine's page, from the
     /// measurement it cites.
     DevelopmentMachine,
+    /// The list of the tests that ask the oracles' pinned environment, from
+    /// the crates.
+    OraclesAsked,
 }
 
 impl Driver {
     /// Every one, in the order the driver runs them.
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 4] = [
         Self::HostTools,
         Self::Dependencies,
         Self::DevelopmentMachine,
+        Self::OraclesAsked,
     ];
 
     /// Its word, as `cargo xtask generate` takes it.
@@ -101,16 +114,18 @@ impl Driver {
             Self::HostTools => HOST_TOOLS,
             Self::Dependencies => DEPENDENCIES,
             Self::DevelopmentMachine => DEVELOPMENT_MACHINE,
+            Self::OraclesAsked => ORACLES_ASKED,
         }
     }
 
-    /// The page it writes.
+    /// The file it writes: a page, or a list.
     #[must_use]
     pub const fn page(self) -> &'static str {
         match self {
             Self::HostTools => tools::PAGE,
             Self::Dependencies => dependencies::PAGE,
             Self::DevelopmentMachine => development_machine::PAGE,
+            Self::OraclesAsked => asked::LIST,
         }
     }
 
@@ -130,6 +145,7 @@ impl Driver {
             Self::HostTools => host_tools(root, write),
             Self::Dependencies => dependencies(root, &licences()?, write),
             Self::DevelopmentMachine => development_machine(root, write),
+            Self::OraclesAsked => oracles_asked(root, write),
         }
     }
 }
@@ -221,7 +237,7 @@ pub enum Error {
     /// The list of the host's tools.
     #[error(transparent)]
     Tools(#[from] tools::Error),
-    /// A page of the driver's own could not be written.
+    /// A file of the driver's own could not be written.
     #[error("writing {path} failed")]
     Unwritten {
         /// The page.
@@ -252,6 +268,17 @@ pub enum Error {
     /// from its measurement: either is not in its form.
     #[error(transparent)]
     Figures(#[from] Malformed),
+    /// The crates the list of the tests that ask the pinned environment is
+    /// written from could not be read.
+    #[error("the crates of the working tree could not be read")]
+    Crates(#[source] crate::repository::Error),
+    /// The list of the tests that ask the pinned environment could not be
+    /// written from them.
+    #[error("{} is not written: {}", asked::LIST, joined(.0))]
+    OraclesAsked(Vec<atomos_conformance::Finding>),
+    /// No thread could be started to read the crates on.
+    #[error("no thread could be started to read the crates on")]
+    Thread(#[source] std::io::Error),
     /// A program could not be started or waited for.
     #[error(transparent)]
     Program(#[from] crate::process::Error),
@@ -601,6 +628,59 @@ pub fn dependencies(root: &Path, licences: &Licences, write: bool) -> Result<boo
     held_or_written(root, dependencies::PAGE, &page, write)
 }
 
+/// Whether `ci/oracles-asked.tsv` of the repository at `root` is the list
+/// of the tests of its working tree's crates -- what a person changed and
+/// has not yet staged among them -- that ask the oracles' pinned
+/// environment, and it written where `write` and it is not: whether it was
+/// as written. The crates are read on a thread whose stack holds the
+/// deepest file the rules read, as their run reads them
+/// ([`atomos_conformance::syntax::STACK`]).
+///
+/// # Errors
+///
+/// The crates not read, a file of theirs no Rust the call graph can read,
+/// or the list not written.
+pub fn oracles_asked(root: &Path, write: bool) -> Result<bool, Error> {
+    listed_on(
+        std::thread::Builder::new().stack_size(atomos_conformance::syntax::STACK),
+        root,
+        write,
+        asked::listed,
+    )
+}
+
+/// The reading of a tree into the list of the tests that ask
+/// ([`asked::listed`]).
+type Reading = fn(&atomos_conformance::Tree) -> Result<String, Vec<atomos_conformance::Finding>>;
+
+/// [`oracles_asked`], the crates read by `read` on the thread `thread`
+/// makes.
+///
+/// # Errors
+///
+/// As [`oracles_asked`], and no thread made.
+///
+/// # Panics
+///
+/// Where the reading panics: its panic passed on.
+fn listed_on(
+    thread: std::thread::Builder,
+    root: &Path,
+    write: bool,
+    read: Reading,
+) -> Result<bool, Error> {
+    let tree = crate::repository::working(root, &["crates/"]).map_err(Error::Crates)?;
+    let list = std::thread::scope(|scope| {
+        thread
+            .spawn_scoped(scope, || read(&tree))
+            .map(std::thread::ScopedJoinHandle::join)
+    })
+    .map_err(Error::Thread)?
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    .map_err(Error::OraclesAsked)?;
+    held_or_written(root, asked::LIST, &list, write)
+}
+
 /// What runs the parts of a plan that start programs: the product's
 /// generators, handed their arguments, and a test, written or held.
 pub(crate) struct Runners<'a> {
@@ -792,11 +872,13 @@ mod tests {
     use std::cell::RefCell;
 
     use atomos_conformance::generated::registered;
+    use atomos_conformance::oracles::asked;
     use atomos_output::Output;
 
     use super::{
-        Asked, Driver, Error, HOST_TOOLS, Licences, Misused, Plan, Runners, dependencies,
-        development_machine, host_tools, metadata, plan, read_command, run,
+        Asked, Driver, Error, GENERATE, HOST_TOOLS, Licences, Misused, ORACLES_ASKED, Plan,
+        Runners, dependencies, development_machine, host_tools, listed_on, metadata, oracles_asked,
+        plan, read_command, run,
     };
     use crate::bless::Test;
 
@@ -809,6 +891,7 @@ mod tests {
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
         docs/dependencies.md\tcargo xtask generate dependencies\tci/dependencies.tsv\tthe tables\n\
         docs/development-machine.md\tcargo xtask generate development-machine\tdocs/measurements/0527-one-ordinary-machine.md\tpart: tail\tthe figures\n\
+        ci/oracles-asked.tsv\tcargo xtask generate oracles-asked\tcrates/\tthe tests that ask\n\
         docs/r.md\tcargo xtask generate requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
         manual/a.txt\tcargo xtask generate vocabulary\tmanual/t.yaml\tthe words\n\
         crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n\
@@ -938,6 +1021,7 @@ mod tests {
             named("dependencies requirements").driver,
             vec![Driver::Dependencies]
         );
+        assert_eq!(named("oracles-asked").driver, vec![Driver::OraclesAsked]);
     }
 
     /// What a plan refuses: a name no row gives, a registry without the
@@ -957,7 +1041,7 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
-             development-machine, requirements, vocabulary"
+             development-machine, oracles-asked, requirements, vocabulary"
         );
         let without = ROWS.replace(
             "cargo xtask generate host-tools",
@@ -998,7 +1082,8 @@ mod tests {
     }
 
     /// The words the product is told the driver's generators by.
-    const DRIVERS: &str = "--driver host-tools --driver dependencies --driver development-machine";
+    const DRIVERS: &str = "--driver host-tools --driver dependencies --driver development-machine \
+                       --driver oracles-asked";
 
     /// The development machine's page of a test's own, its part written by
     /// hand and its mark.
@@ -1009,11 +1094,12 @@ mod tests {
         )
     }
 
-    /// A workspace of a test's own: the registry, the list of the host's
-    /// tools from the repository, a workspace of no member and its lock,
-    /// the development machine's page and its measurement, and the pages
-    /// as they write them or not.
+    /// A workspace of a test's own: a repository of Git's, the registry,
+    /// the list of the host's tools from the repository, a workspace of no
+    /// member and its lock, the development machine's page and its
+    /// measurement, and the pages as they write them or not.
     fn workspace(root: &std::path::Path) {
+        atomos_testkit::repository::made(root, &[]);
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::create_dir_all(root.join("docs/measurements")).expect("made");
         std::fs::write(
@@ -1090,6 +1176,7 @@ mod tests {
         assert!(host_tools(root, false).expect("compared"));
         assert!(dependencies(root, &Licences::new(), false).expect("compared"));
         assert!(development_machine(root, false).expect("compared"));
+        assert!(oracles_asked(root, false).expect("compared"));
         assert!(run(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
@@ -1215,6 +1302,100 @@ mod tests {
             unread.to_string(),
             "docs/measurements/0527-one-ordinary-machine.md could not be read"
         );
+    }
+
+    /// Verifies: REQ-CI-6211. Technique: state transition (no list, the
+    /// list written, a test that asks added and not yet staged, the list
+    /// written again; a file of the crates that is no Rust, the list left
+    /// as it was; a root that is no repository; no thread to read on; a
+    /// reading that panics, its panic passed on and the list as it was).
+    /// Oracle: specification -- the list is the one C-ORACLES-2 derives
+    /// from the crates of the working tree, each test that asks the
+    /// environment by the lists' one identity, and the command the rule
+    /// names is the generator's.
+    #[test]
+    fn the_list_of_the_tests_that_ask_is_written_from_the_working_tree() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let list = root.join("ci/oracles-asked.tsv");
+        std::fs::create_dir_all(root.join("crates/atomos-testkit/src")).expect("made");
+        std::fs::write(
+            root.join("crates/atomos-testkit/src/oracle.rs"),
+            "pub const ENVIRONMENT: &str = \"ATOMOS_ORACLES\";\n",
+        )
+        .expect("written");
+        assert!(!oracles_asked(root, true).expect("written"));
+        let written = std::fs::read_to_string(&list).expect("read");
+        assert!(
+            written.ends_with("# kind: data\n# columns:\ttest\n"),
+            "{written}"
+        );
+        assert!(oracles_asked(root, false).expect("compared"));
+        std::fs::create_dir_all(root.join("crates/atomos-a/tests")).expect("made");
+        std::fs::write(
+            root.join("crates/atomos-a/tests/asks.rs"),
+            "#[test]\nfn the_environment_is_named() {\n    \
+             let _ = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT);\n}\n",
+        )
+        .expect("written");
+        assert!(!oracles_asked(root, false).expect("compared"));
+        assert!(!oracles_asked(root, true).expect("written"));
+        let written = std::fs::read_to_string(&list).expect("read");
+        assert!(
+            written.ends_with("# columns:\ttest\natomos-a/test/asks/the_environment_is_named\n"),
+            "{written}"
+        );
+        std::fs::write(root.join("crates/atomos-a/tests/broken.rs"), "fn (\n").expect("written");
+        let before = std::fs::read(&list).expect("read");
+        let unwritten = oracles_asked(root, true).expect_err("not written");
+        assert_eq!(
+            std::fs::read(&list).expect("read"),
+            before,
+            "nothing written"
+        );
+        let said = atomos_error::said(&unwritten);
+        assert!(
+            said.starts_with(
+                "ci/oracles-asked.tsv is not written: crates/atomos-a/tests/broken.rs:0:0: is no \
+                 Rust the rule can read"
+            ),
+            "{said}"
+        );
+        assert!(matches!(
+            oracles_asked(&root.join("absent"), false),
+            Err(Error::Crates(_))
+        ));
+        // A thread the machine cannot give, as a stack no address space
+        // holds.
+        let refused = listed_on(
+            std::thread::Builder::new().stack_size(1 << 50),
+            root,
+            false,
+            asked::listed,
+        )
+        .expect_err("no thread");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(refused, Error::Thread(_))
+                && said.starts_with("no thread could be started to read the crates on: "),
+            "{said}"
+        );
+        // A reading that panics: its panic passed on, nothing written.
+        let caught = std::panic::catch_unwind(|| {
+            listed_on(std::thread::Builder::new(), root, true, |_| {
+                panic!("the reading's own")
+            })
+        })
+        .expect_err("passed on");
+        assert_eq!(caught.downcast_ref::<&str>(), Some(&"the reading's own"));
+        assert_eq!(
+            std::fs::read(&list).expect("read"),
+            before,
+            "nothing written"
+        );
+        // The rule's command is the generator's.
+        assert_eq!(asked::GENERATOR, format!("{GENERATE}{ORACLES_ASKED}"));
     }
 
     /// Verifies: REQ-DEP-19. Technique: partition over where a member sits

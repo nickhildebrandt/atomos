@@ -52,8 +52,8 @@ use proc_macro2::{TokenStream, TokenTree};
 
 use crate::Tree;
 use crate::flat::{Delimiter, Spacing, Stream, Token};
-use crate::lists::identity::{Target, TargetKind};
-use crate::syntax::unraw;
+use crate::lists::identity::{Target, TargetKind, TestIdentity};
+use crate::syntax::{place, unraw};
 
 /// What a finding of an unreadable file would be filed under: the rule of
 /// the lists' debts (CONTRIBUTING §10), whose kind the obsolete list's rows
@@ -320,10 +320,16 @@ fn documentation_end<T: Fingerprinted>(tokens: &[T], at: usize) -> Option<usize>
 /// modules are read from.
 #[derive(Debug, Default)]
 struct Found {
+    /// Whether the reading names each test function by its place alone
+    /// ([`defined`]), rather than reading each test whole.
+    placing: bool,
     /// The tests.
     tests: Tests,
     /// The files, by their paths.
     files: BTreeSet<String>,
+    /// Each test function's full names, by its file and the place of its
+    /// name, where the reading is [`Self::placing`].
+    defined: BTreeMap<(String, (usize, usize)), BTreeSet<String>>,
 }
 
 impl Inventory {
@@ -331,37 +337,11 @@ impl Inventory {
     #[must_use]
     pub fn read(tree: &Tree) -> Self {
         let mut inventory = Self::default();
-        // Each program by its root's path: its crate's name, its target and
-        // its crate's directory, the crate wherever it lies
-        // ([`crate::domains::in_crate`]).
-        let mut declared: BTreeMap<String, (String, Target, String)> = BTreeMap::new();
-        for (path, bytes) in tree.under(&["crates/"]) {
-            if let Some(krate) =
-                crate::domains::in_crate(path).filter(|krate| krate.within == "Cargo.toml")
-            {
-                let text = String::from_utf8_lossy(bytes);
-                for (root, target) in manifest_targets(krate.directory, &text) {
-                    let named = (krate.folder.to_owned(), target, krate.directory.to_owned());
-                    declared.insert(root, named);
-                }
-            }
-        }
-        let mut roots: BTreeMap<String, (String, Target, String)> = tree
-            .under(&["crates/"])
-            .filter_map(|(path, _)| root(path))
-            .map(|(name, target, path, directory)| (path, (name, target, directory)))
-            .collect();
-        // The manifest names what it names, and places what it places.
-        for (path, named) in declared {
-            if tree.file(&path).is_some() {
-                roots.insert(path, named);
-            }
-        }
-        for (path, (name, target, crate_directory)) in roots {
+        for (path, (name, target, crate_directory)) in programs(tree) {
             let mut found = Found::default();
             let directory = parent(&path).to_owned();
             walk(tree, &path, &mut Vec::new(), &directory, &mut found);
-            let Found { tests, files } = found;
+            let Found { tests, files, .. } = found;
             if tests.is_empty() {
                 let scope = format!(
                     "{crate_directory}/{}/",
@@ -434,6 +414,70 @@ impl Inventory {
             })
             .collect()
     }
+}
+
+/// Each program of the crates `tree` holds under `crates/`, by its root's
+/// path: its crate's name, its target and its crate's directory, the crate
+/// wherever it lies ([`crate::domains::in_crate`]) -- named and placed as
+/// its manifest names and places it, and by its file otherwise.
+fn programs(tree: &Tree) -> BTreeMap<String, (String, Target, String)> {
+    let mut declared: BTreeMap<String, (String, Target, String)> = BTreeMap::new();
+    for (path, bytes) in tree.under(&["crates/"]) {
+        if let Some(krate) =
+            crate::domains::in_crate(path).filter(|krate| krate.within == "Cargo.toml")
+        {
+            let text = String::from_utf8_lossy(bytes);
+            for (root, target) in manifest_targets(krate.directory, &text) {
+                let named = (krate.folder.to_owned(), target, krate.directory.to_owned());
+                declared.insert(root, named);
+            }
+        }
+    }
+    let mut roots: BTreeMap<String, (String, Target, String)> = tree
+        .under(&["crates/"])
+        .filter_map(|(path, _)| root(path))
+        .map(|(name, target, path, directory)| (path, (name, target, directory)))
+        .collect();
+    // The manifest names what it names, and places what it places.
+    for (path, named) in declared {
+        if tree.file(&path).is_some() {
+            roots.insert(path, named);
+        }
+    }
+    roots
+}
+
+/// Each test function of the programs of the crates `tree` holds, by where
+/// it is written -- its file and the line and column of its name -- with
+/// every test it is, by the lists' one identity: one for each program whose
+/// modules reach its file, and one for each module path they reach it by.
+/// What a rule that reads a file's syntax tree finds there is a test of
+/// these programs by these names, as libtest names it, wherever a
+/// `#[path]` moved its module; a function no program's modules reach is
+/// none. The modules are read as [`Inventory::read`] reads them, each test
+/// named and no more: neither its tokens nor a program's trials.
+#[must_use]
+pub fn defined(tree: &Tree) -> BTreeMap<(String, (usize, usize)), BTreeSet<TestIdentity>> {
+    let mut defined: BTreeMap<(String, (usize, usize)), BTreeSet<TestIdentity>> = BTreeMap::new();
+    for (path, (name, target, _)) in programs(tree) {
+        let mut found = Found {
+            placing: true,
+            ..Found::default()
+        };
+        let directory = parent(&path).to_owned();
+        walk(tree, &path, &mut Vec::new(), &directory, &mut found);
+        for (place, names) in found.defined {
+            defined
+                .entry(place)
+                .or_default()
+                .extend(names.into_iter().map(|test| TestIdentity {
+                    crate_name: name.clone(),
+                    target: target.clone(),
+                    test,
+                }));
+        }
+    }
+    defined
 }
 
 /// The targets the manifest `text` of the crate in `directory` names, by
@@ -535,6 +579,25 @@ fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(directory, _)| directory)
 }
 
+/// The path `relative` names from the directory `directory`: each `..` a
+/// directory up, each `.` and empty segment none.
+fn joined(directory: &str, relative: &str) -> String {
+    let mut segments: Vec<&str> = directory
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    for segment in relative.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            _ => segments.push(segment),
+        }
+    }
+    segments.join("/")
+}
+
 /// The tests of the module whose file is `path`, at `modules`, its child
 /// modules' files in `directory`, added to `found` with the file.
 /// [`Place::module`] descends no deeper than [`DEEPEST`].
@@ -548,16 +611,18 @@ fn walk(tree: &Tree, path: &str, modules: &mut Vec<String>, directory: &str, fou
     };
     let place = Place {
         tree,
+        path,
         file: parent(path),
         directory,
     };
     place.items(&file.items, modules, found);
 }
 
-/// Where a module's items are read: the tree, the directory of the file
-/// they are in, and that of their child modules' files.
+/// Where a module's items are read: the tree, the file they are in and its
+/// directory, and the directory of their child modules' files.
 struct Place<'a> {
     tree: &'a Tree,
+    path: &'a str,
     file: &'a str,
     directory: &'a str,
 }
@@ -568,8 +633,17 @@ impl Place<'_> {
         for item in items {
             match item {
                 syn::Item::Fn(function) if is_test(&function.attrs) => {
+                    let full = full_name(modules, &unraw(&function.sig.ident));
+                    if found.placing {
+                        found
+                            .defined
+                            .entry((self.path.to_owned(), place(function.sig.ident.span())))
+                            .or_default()
+                            .insert(full);
+                        continue;
+                    }
                     found.tests.insert(
-                        full_name(modules, &unraw(&function.sig.ident)),
+                        full,
                         Test {
                             ids: verified(&documentation(&function.attrs)),
                             ignored: function
@@ -581,7 +655,7 @@ impl Place<'_> {
                     );
                 }
                 syn::Item::Mod(module) => self.module(module, modules, found),
-                syn::Item::Macro(invoked) => {
+                syn::Item::Macro(invoked) if !found.placing => {
                     for (name, documentation, tokens) in in_tokens(invoked.mac.tokens.clone()) {
                         found.tests.insert(
                             full_name(modules, &name),
@@ -607,14 +681,17 @@ impl Place<'_> {
             if let Some((_, inner)) = &module.content {
                 Place {
                     tree: self.tree,
+                    path: self.path,
                     file: self.file,
                     directory: &directory,
                 }
                 .items(inner, modules, found);
             } else if let Some(at) = path_attribute(&module.attrs) {
                 // A file a `#[path]` names owns its directory, as a
-                // `mod.rs` does: its children are beside it.
-                let path = format!("{}/{at}", self.file);
+                // `mod.rs` does: its children are beside it. Its path is
+                // from the declaring file's directory, `..` and `.` among
+                // it as the compiler reads them.
+                let path = joined(self.file, &at);
                 let children = parent(&path).to_owned();
                 walk(self.tree, &path, modules, &children, found);
             } else {
@@ -1433,6 +1510,80 @@ mod tests {
         assert!(tests.contains_key("looped"));
         let deepest = format!("{}looped", "again::".repeat(super::DEEPEST));
         assert!(tests.contains_key(&deepest), "{:?}", tests.keys().last());
+    }
+
+    /// Verifies: REQ-CI-6210. Technique: equivalence partitioning over where
+    /// a test function is written -- a target's root, a module a `#[path]`
+    /// moves and its child, a module two test targets share and a third
+    /// reaches by a `#[path]` up and back (`./..`), a file no target's
+    /// modules reach, a test a macro's body holds. Oracle: specification --
+    /// the Rust Reference's module resolution: a function is a test of
+    /// every program whose modules reach its file, by each path they reach
+    /// it by, and of no other; the inventory's tests, each known by its
+    /// place but the macro's.
+    #[test]
+    fn a_test_function_is_known_by_its_place_as_every_test_it_is() {
+        let mut tree = tree();
+        tree.insert("crates/a-b/tests/again.rs", "mod common;\n");
+        tree.insert(
+            "crates/a-b/tests/up/main.rs",
+            "#[path = \"./../common/mod.rs\"]\nmod common;\n",
+        );
+        tree.insert("crates/a-b/src/stray.rs", "#[test]\nfn stray() {}\n");
+        let defined = super::defined(&tree);
+        let at = |file: &str, line: usize, column: usize| -> Vec<String> {
+            defined
+                .get(&(file.to_owned(), (line, column)))
+                .map_or_default(|tests| tests.iter().map(ToString::to_string).collect())
+        };
+        assert_eq!(
+            at("crates/a-b/src/lib.rs", 11, 4),
+            ["a-b/lib/a_b/at_the_root"]
+        );
+        assert_eq!(
+            at("crates/a-b/src/elsewhere/child.rs", 2, 4),
+            ["a-b/lib/a_b/placed::child::placed_child"]
+        );
+        assert_eq!(
+            at("crates/a-b/tests/common/mod.rs", 2, 4),
+            [
+                "a-b/test/again/common::shared",
+                "a-b/test/plan/common::shared",
+                "a-b/test/up/common::shared"
+            ]
+        );
+        let files: BTreeSet<&str> = defined.keys().map(|(file, _)| file.as_str()).collect();
+        assert!(!files.contains("crates/a-b/src/stray.rs"), "{files:?}");
+        assert!(!files.contains("crates/a-b/src/nested/mod.rs"), "{files:?}");
+        // Every test the inventory reads is known by its place, but the
+        // one a macro's body holds.
+        let named: usize = defined.values().map(BTreeSet::len).sum();
+        let held: usize = Inventory::read(&tree)
+            .programs
+            .values()
+            .map(BTreeMap::len)
+            .sum();
+        assert_eq!(named + 1, held);
+    }
+
+    /// Verifies: REQ-CI-6210. Technique: partition (a path down, `.`, `..`
+    /// within and past the directory, an empty segment). Oracle:
+    /// specification -- a path from a directory, as a file system reads it.
+    #[test]
+    fn a_path_is_joined_to_its_directory_as_a_file_system_reads_it() {
+        for (directory, relative, path) in [
+            ("crates/a/tests/t", "m.rs", "crates/a/tests/t/m.rs"),
+            ("crates/a/tests/t", "./m.rs", "crates/a/tests/t/m.rs"),
+            (
+                "crates/a/tests/t",
+                "../common/mod.rs",
+                "crates/a/tests/common/mod.rs",
+            ),
+            ("crates/a/tests/t", "x//../y.rs", "crates/a/tests/t/y.rs"),
+            ("a", "../../b.rs", "b.rs"),
+        ] {
+            assert_eq!(super::joined(directory, relative), path, "{relative}");
+        }
     }
 
     /// Verifies: REQ-CI-616. Technique: boundary values of a name inside

@@ -229,7 +229,10 @@ kits excepted -- denies its two lints, and nothing lifting them (the
 by cargo-deny's `wrappers` in the `deps` stage. The oracle
 groups the mechanism stage runs are `ci/oracles.tsv`, which the `lint`
 stage holds every ignored oracle test to, and the groups that lay out the
-pinned environment to the tests that ask it, both ways (C-ORACLES-2); and
+pinned environment to the tests that ask it, both ways, as it holds
+`ci/oracles-asked.tsv` to every test that asks it, an oracle or not
+(C-ORACLES-2; below, "A test that asks the pinned environment, run by
+name"); and
 every package `ci/oracles/packages` names it holds pinned in the lock list
 (C-ORACLES-1), one way: a package the lock pins that the list no longer
 names it cannot see (roadmap M0.462). The docbuild stage's doc tests,
@@ -1085,6 +1088,55 @@ test alone took 2562 s, beside a sum of 36,656 s, 1,745 s per machine where
 21 run at once. Two parts halve the sum, not that test. Until the longest
 tests are shortened or split (the block after classtestcost), landing
 lines run the stage whole; the parts are its groundwork.
+
+## A test that asks the pinned environment, run by name
+
+Some tests ask Debian's programs as an image installs them, pinned in
+`ci/oracles/packages.lock` and laid out by `cargo xtask oracles lay`
+(decision 0077): the oracle tests of the mechanism stage's `pinned` groups,
+and QEMU tests of the effect stage whose guest is given a pinned program --
+atomos-testkit's `radios::the_kernel_s_simulated_radios_are_read_as_iw_reads_them`
+boots with the pinned `iw` (decision 0360). Each stage lays the environment
+out and names its directory to the tests in `ATOMOS_ORACLES`
+(`atomos_testkit::oracle::ENVIRONMENT`). A test run by name outside them --
+a red run again, one QEMU test asked of a build VM -- has no such
+environment and fails before it asks anything, saying that `ATOMOS_ORACLES`
+names no environment laid out (2026-12-30: three sessions met it, each
+with a way round of its own).
+
+**Which tests.** [`ci/oracles-asked.tsv`](../ci/oracles-asked.tsv) lists
+every test that asks the environment, one a row, by the lists' one
+identity of a test, `<crate>/<lib|bin|test>/<target>/<full name>`, in
+order. The `lint` stage's rule C-ORACLES-2 derives it from the crates: a
+test whose code reaches the constant, itself or through helpers of its
+crate or of the test kit, as the rule reads the call graph of the crates'
+syntax trees, each named as libtest names it, by the module walk that
+reads every module where the compiler does, a `#[path]`'s among them. A
+test that asks and has no row, a row of no such test and a row out of
+order or twice are its findings, each naming the command that writes the
+list again, `cargo xtask generate oracles-asked`. A runner asks the list
+whether a test needs the environment; it never guesses from the test's
+name.
+
+**How.** On a build VM, lay the environment out once -- the command says
+the directory it laid it out in -- and name it to the run; the row's target
+is cargo's selection (`lib` is `--lib`, `bin/<name>` is `--bin <name>`,
+`test/<name>` is `--test <name>`), its full name is libtest's filter with
+`--exact`, and an oracle, ignored, is run with `--ignored`. The row does
+not carry the features: a target whose manifest names `required-features`
+is built only with them, so the run passes the same `--features` -- the
+QEMU target `qemu` of atomos-testkit needs `network,qemu`
+(`crates/atomos-testkit/Cargo.toml`); without them cargo refuses the
+target rather than run it. A runner that reads the list, `vm-qemu.sh`
+among them, reads the features from the target's `[[test]]` or `[[bin]]`
+entry in its crate's manifest:
+
+```sh
+laid="$(cargo xtask oracles lay)"
+ATOMOS_ORACLES="$laid" cargo test --locked -p atomos-testkit \
+    --features network,qemu --test qemu -- --exact \
+    radios::the_kernel_s_simulated_radios_are_read_as_iw_reads_them
+```
 
 ## The host's tools, checked first
 

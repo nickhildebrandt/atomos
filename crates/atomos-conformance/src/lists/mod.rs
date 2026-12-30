@@ -358,13 +358,17 @@ const OPEN: &[&str] = &[
 /// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
 /// runs writes four, the sanitizers' reports among them since M0.135,
 /// `cargo xtask parts times` the effect stage's times (roadmap M0.306);
-/// the crates' mutation scores are written by the same import (M0.220).
+/// the crates' mutation scores are written by the same import (M0.220),
+/// and `cargo xtask generate oracles-asked` the tests that ask the
+/// oracles' pinned environment, which C-ORACLES-2 holds to the code
+/// (roadmap M0.691).
 const WRITTEN: &[(&str, &str)] = &[
     ("ci/continuous-jobs.tsv", "cargo xtask continuous import"),
     ("ci/effect-times.tsv", "cargo xtask parts times"),
     ("ci/fuzz-crashes.tsv", "cargo xtask continuous import"),
     ("ci/mutants-survived.tsv", "cargo xtask continuous import"),
     ("ci/mutation-scores.tsv", "cargo xtask continuous import"),
+    ("ci/oracles-asked.tsv", "cargo xtask generate oracles-asked"),
     ("ci/sanitizer-finds.tsv", "cargo xtask continuous import"),
 ];
 
