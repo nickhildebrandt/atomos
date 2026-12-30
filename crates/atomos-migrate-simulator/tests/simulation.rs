@@ -11,9 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use atomos_migrate::contract::{
-    Context, Decision, Fleet, Halt, Incarnation, Observation, Plan, Planner, Reconciler, Service,
-    System, Unit, UnitState, Waiting,
+    self, Context, Decision, Fleet, Halt, Incarnation, Observation, Plan, Planner, Reconciler,
+    Service, System, Unit, UnitState, Waiting,
 };
+use atomos_migrate::executor::Executor;
 use atomos_migrate_simulator::invariants::{Rule, Subject};
 use atomos_migrate_simulator::planner::planner;
 use atomos_migrate_simulator::reference::{Defect, Reference};
@@ -49,6 +50,24 @@ fn the_reference_breaks_no_invariant_under_any_seed_s_schedule() {
     // whatever the adversary does.
     for seed in 0..SEEDS {
         let simulation = simulate(&Scenario::generate(seed), planner(), Reference::new);
+        assert!(
+            simulation.violations.is_empty(),
+            "seed {seed}: {:?}\n{}",
+            simulation.violations,
+            simulation.trace
+        );
+    }
+}
+
+/// Verifies: REQ-MIGRATIONS-36. Technique: property. Oracle: invariant.
+///
+/// The executor of roadmap M16.7 under every seed's adversary breaks no
+/// invariant. Its first part admits no unit, so here it is judged on its
+/// lease and its halts alone; its second part, which admits, runs it whole.
+#[test]
+fn the_executor_breaks_no_invariant_under_any_seed_s_schedule() {
+    for seed in 0..SEEDS {
+        let simulation = simulate(&Scenario::generate(seed), planner(), Executor::new);
         assert!(
             simulation.violations.is_empty(),
             "seed {seed}: {:?}\n{}",
@@ -427,7 +446,7 @@ fn an_incarnation_taken_for_dead_decides_on_and_its_lease_is_refused_by_the_fenc
                 }
                 Event::Applied {
                     incarnation,
-                    refused: Some(Refusal::StaleLease),
+                    refused: Some(Refusal::Judged(contract::Refusal::StaleLease)),
                     ..
                 } if taken_over.contains(incarnation) => refused += 1,
                 _ => {}

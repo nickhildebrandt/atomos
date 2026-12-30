@@ -79,8 +79,14 @@ impl Admissions {
 
 /// A unit's admission to leave service: granted against every budget it
 /// counts in, until a deadline. It is given back by the unit's rejoining
-/// or by a release; one that ran out stays, and keeps its budget consumed
-/// (§2.6: that is what stops a cascade).
+/// or by a release; one that ran out once its unit began its hop stays,
+/// and keeps its budget consumed (§2.6: that is what stops a cascade).
+/// One that ran out before the hop began is released, as nothing of the
+/// unit changed yet (§2.7's diagram; the coordinator's ruling of
+/// 2026-12-30 on the review of M16.7's first part): its `until` is the
+/// one deadline of that wait ([`Waiting::Admission`]).
+///
+/// [`Waiting::Admission`]: crate::contract::Waiting::Admission
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Admission {
     /// The unit admitted.

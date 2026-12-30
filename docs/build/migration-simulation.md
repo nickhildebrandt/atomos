@@ -55,14 +55,17 @@ does no input or output of its own.
   decided from. Every
   **wait** carries what it waits for, when it began, its limit (decision
   0051) and its consequence if it ends unmet: release the unit, hold the
-  rollout, or proceed (an observation window).
+  rollout, or proceed (an observation window) -- the one §2.7's table
+  declares for its kind, never one the reconciler chooses.
 - **What the world promises, and no more.** An observation arrives at most
   the plan's observation limit after it was read, in any order and perhaps
   twice. An effect arrives late or never, and is applied only if its
   precondition still holds and its **fence** -- the plan it was decided
   for and the lease it was decided under, the lease's generation and the
   incarnation it was granted to -- is the plan and the lease as they
-  stand, judged by the fence alone, as an API server judges a write; a
+  stand, judged by the fence alone, as an API server judges a write --
+  the world is a `contract::Store`, and judges by `contract::write` as
+  every store of a rollout's effects does; a
   reconciler fences an effect by a lease only while it holds it, which the
   invariants judge, not the world. The executor may be taken down between
   any two effects of a decision, or cut off and taken for dead while it
@@ -210,7 +213,9 @@ sees it; a unit to be released is released only once the world shows the
 halt, so that no lost or late effect leaves a released unit and a rollout
 going on. It is no executor: it proves that the harness and the checkers
 work, and it is what every schedule of the fuzz target runs until the
-executor (M16.7) joins it.
+executor (M16.7) joins it. The executor's first part, the units' courses,
+runs under every seed beside it already (`tests/simulation.rs`); it admits
+nothing until its second part, which then joins the fuzz target.
 
 ## The trace
 

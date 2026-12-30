@@ -266,23 +266,17 @@ impl Turn<'_> {
     }
 
     /// Waits for `waiting` from `since` within `limit`; where that has run
-    /// out, its consequence is the decision. Whether the rollout waits:
+    /// out, the consequence declared for it is the decision. Whether the rollout waits:
     /// not where the wait's end is what it waits for.
-    fn wait(
-        &mut self,
-        waiting: Waiting,
-        since: Moment,
-        limit: Limit,
-        consequence: Consequence,
-    ) -> bool {
+    fn wait(&mut self, waiting: Waiting, since: Moment, limit: Limit) -> bool {
         let moving = self.defect == Some(Defect::MovingDeadline);
         let since = if moving { self.now } else { since };
-        let wait = Wait::new(waiting, since, limit, consequence);
+        let wait = Wait::new(waiting, since, limit);
         if moving || self.now < wait.until() {
             self.waits.push(wait);
             return true;
         }
-        if consequence == Consequence::Proceed {
+        if wait.consequence() == Consequence::Proceed {
             return false;
         }
         if self.expired.is_none() {
@@ -320,7 +314,7 @@ impl Turn<'_> {
                     ..
                 }) => {
                     let waiting = Waiting::Migration(group.group, place);
-                    self.wait(waiting, since, limit, Consequence::Hold);
+                    self.wait(waiting, since, limit);
                     return false;
                 }
                 Some(Mark {
@@ -331,8 +325,7 @@ impl Turn<'_> {
                     // A failed run resumes from its mark, within the limit
                     // counted from its first run.
                     let waiting = Waiting::Migration(group.group, place);
-                    if self.wait(waiting, since, limit, Consequence::Hold) && self.expired.is_none()
-                    {
+                    if self.wait(waiting, since, limit) && self.expired.is_none() {
                         self.sent.remove(&(group.group, place));
                         self.run(group.group, place, version);
                     }
@@ -378,12 +371,7 @@ impl Turn<'_> {
         for state in &self.observed.units {
             if state.service == Service::Down {
                 let waiting = Waiting::Repair(state.unit);
-                self.wait(
-                    waiting,
-                    state.service_since,
-                    limits.repair,
-                    Consequence::Hold,
-                );
+                self.wait(waiting, state.service_since, limits.repair);
             }
         }
         let admitted: Vec<Admission> = self
@@ -467,51 +455,26 @@ impl Turn<'_> {
                     precondition: condition,
                 });
                 let waiting = Waiting::Isolation(unit);
-                self.wait(
-                    waiting,
-                    admission.since,
-                    limits.isolation,
-                    Consequence::Release,
-                );
+                self.wait(waiting, admission.since, limits.isolation);
             }
             Service::Isolating => {
                 let waiting = Waiting::Isolation(unit);
-                self.wait(
-                    waiting,
-                    admission.since,
-                    limits.isolation,
-                    Consequence::Release,
-                );
+                self.wait(waiting, admission.since, limits.isolation);
             }
             Service::Isolated => match state.system {
                 System::FellBack { .. } => self.fell_back(unit),
                 System::Writing { .. } => {
-                    self.wait(
-                        Waiting::Hop(unit),
-                        state.service_since,
-                        limits.hop,
-                        Consequence::Hold,
-                    );
+                    self.wait(Waiting::Hop(unit), state.service_since, limits.hop);
                 }
                 System::OnTrial { .. } => {
-                    self.wait(
-                        Waiting::Trial(unit),
-                        state.system_since,
-                        limits.trial,
-                        Consequence::Hold,
-                    );
+                    self.wait(Waiting::Trial(unit), state.system_since, limits.trial);
                 }
                 System::Blessed if state.blessed >= self.plan.target => {
                     self.act(Action::Rejoin {
                         unit,
                         precondition: condition,
                     });
-                    self.wait(
-                        Waiting::Rejoin(unit),
-                        state.system_since,
-                        limits.rejoin,
-                        Consequence::Hold,
-                    );
+                    self.wait(Waiting::Rejoin(unit), state.system_since, limits.rejoin);
                 }
                 System::Blessed => {
                     self.act(Action::Hop {
@@ -519,21 +482,11 @@ impl Turn<'_> {
                         to: self.plan.target,
                         precondition: condition,
                     });
-                    self.wait(
-                        Waiting::Hop(unit),
-                        state.service_since,
-                        limits.hop,
-                        Consequence::Hold,
-                    );
+                    self.wait(Waiting::Hop(unit), state.service_since, limits.hop);
                 }
             },
             Service::Rejoining => {
-                self.wait(
-                    Waiting::Rejoin(unit),
-                    state.system_since,
-                    limits.rejoin,
-                    Consequence::Hold,
-                );
+                self.wait(Waiting::Rejoin(unit), state.system_since, limits.rejoin);
             }
         }
     }
@@ -588,7 +541,7 @@ impl Turn<'_> {
             .unwrap_or(Moment::START);
         let waiting = Waiting::Window(group.group);
         let limit = self.plan.limits.window;
-        if !self.wait(waiting, since, limit, Consequence::Proceed) {
+        if !self.wait(waiting, since, limit) {
             self.act(Action::Finalise {
                 group: group.group,
                 to: target,

@@ -27,8 +27,10 @@
 //!   was decided for and the lease it was decided under, the lease's
 //!   generation and the incarnation it was granted to -- is the plan and
 //!   the lease as they stand, judged by the fence alone, as an API server
-//!   judges a write; a reconciler fences an effect by a lease only while
-//!   it holds it, which the invariants judge, not the world;
+//!   judges a write ([`write()`], the one judgement of every store
+//!   the effects are written to); a reconciler fences an effect by a
+//!   lease only while it holds it, which the invariants judge, not the
+//!   world;
 //! - the reconciler is taken down between any two effects of a decision,
 //!   and the incarnation started after it sees nothing until its first
 //!   observation, and holds the lease only once it has taken it again;
@@ -54,7 +56,7 @@ mod plan;
 mod time;
 
 pub use decision::{Consequence, Decision, Halt, Wait, Waiting};
-pub use effect::{Action, Effect, Fence, Precondition};
+pub use effect::{Action, Effect, Fence, Judged, Precondition, Refusal, Standing, Store, write};
 pub use fleet::{Fleet, FleetGroup};
 pub use identity::{Group, Incarnation, LeaseGeneration, PlanDigest, Unit, Version};
 pub use observation::{

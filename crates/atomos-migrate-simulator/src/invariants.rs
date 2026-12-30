@@ -193,6 +193,9 @@ struct Replay<'s> {
     /// in its service and its system, since when it was admitted: where a
     /// wait for it may begin.
     shown: BTreeMap<Unit, BTreeSet<Moment>>,
+    /// Every end the world recorded of each unit's admissions: where a
+    /// wait for an admission ends.
+    ends: BTreeMap<Unit, BTreeSet<Moment>>,
     /// Every moment a migration's mark was recorded since.
     marked: BTreeMap<(Group, usize), BTreeSet<Moment>>,
     groups: BTreeMap<Group, GroupState>,
@@ -218,6 +221,7 @@ impl<'s> Replay<'s> {
             units: BTreeMap::new(),
             down: BTreeMap::new(),
             shown: BTreeMap::new(),
+            ends: BTreeMap::new(),
             marked: BTreeMap::new(),
             groups: BTreeMap::new(),
             admissions: None,
@@ -259,6 +263,10 @@ impl<'s> Replay<'s> {
                         .entry(admission.unit)
                         .or_default()
                         .insert(admission.since);
+                    self.ends
+                        .entry(admission.unit)
+                        .or_default()
+                        .insert(admission.until);
                 }
                 self.admissions = Some(admissions.clone());
                 self.budgets(at);
@@ -535,6 +543,7 @@ impl<'s> Replay<'s> {
             ),
             Waiting::Repair(unit)
             | Waiting::Isolation(unit)
+            | Waiting::Admission(unit)
             | Waiting::Hop(unit)
             | Waiting::Trial(unit)
             | Waiting::Rejoin(unit) => (Subject::Unit(unit), by_basis(self.shown.get(&unit))),
@@ -605,11 +614,11 @@ impl<'s> Replay<'s> {
         let detail = match halt {
             Halt::Expired(waiting) => {
                 let (_, moments) = self.moments(waiting, basis);
-                let limit = self.plan.limit(waiting);
-                let ran_out = moments
-                    .first()
-                    .zip(limit)
-                    .is_some_and(|(&since, limit)| since.after(limit) <= at);
+                let ran_out = moments.first().is_some_and(|&since| {
+                    self.deadlines(waiting, since)
+                        .iter()
+                        .any(|&until| until <= at)
+                });
                 if ran_out {
                     return;
                 }
@@ -640,15 +649,16 @@ impl<'s> Replay<'s> {
         let since = wait.since();
         let (subject, moments) = self.moments(wait.waiting(), basis);
         let limit = self.plan.limit(wait.waiting());
+        let deadlines = self.deadlines(wait.waiting(), since);
         if !moments.contains(&since) {
             let detail = format!(
                 "waits for {} since {since}, no moment the world recorded of it by {basis}",
                 wait.waiting(),
             );
             self.found(at, subject, Rule::EveryWaitEndedByItsDeadline, detail);
-        } else if limit != Some(wait.limit()) {
+        } else if !deadlines.contains(&wait.until()) {
             let detail = format!(
-                "waits for {} {:?}, not the plan's {:?}",
+                "waits for {} {:?}, not the plan's {:?} nor to an end recorded of it",
                 wait.waiting(),
                 wait.limit().duration(),
                 limit.map(Limit::duration),
@@ -663,14 +673,36 @@ impl<'s> Replay<'s> {
             self.found(at, subject, Rule::EveryWaitEndedByItsDeadline, detail);
         }
     }
+
+    /// Where a wait for `waiting` begun at `since` may end, as the plan and
+    /// the world say: its limit for its kind after `since`; for an
+    /// admission, an end the world recorded of it, one second after `since`
+    /// at the least (`Wait::ending`).
+    fn deadlines(&self, waiting: Waiting, since: Moment) -> BTreeSet<Moment> {
+        match waiting {
+            Waiting::Admission(unit) => self
+                .ends
+                .get(&unit)
+                .into_iter()
+                .flatten()
+                .map(|&until| until.max(since.plus(std::time::Duration::from_secs(1))))
+                .collect(),
+            waiting => self
+                .plan
+                .limit(waiting)
+                .map(|limit| since.after(limit))
+                .into_iter()
+                .collect(),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_migrate::contract::{
-        Action, Admission, Admissions, Consequence, Decision, Effect, Fence, FleetGroup, Group,
-        GroupState, Halt, Incarnation, LeaseGeneration, Mark, Moment, Plan, PlanDigest, Planner,
-        Precondition, Progress, Service, System, Unit, Version, Wait, Waiting,
+        Action, Admission, Admissions, Decision, Effect, Fence, FleetGroup, Group, GroupState,
+        Halt, Incarnation, LeaseGeneration, Mark, Moment, Plan, PlanDigest, Planner, Precondition,
+        Progress, Service, System, Unit, Version, Wait, Waiting,
     };
     use atomos_migrate::planner::budget;
     use atomos_modulekit::limit::Limit;
@@ -884,12 +916,7 @@ mod tests {
         let scenario = Scenario::generate(1).without_faults();
         let (_, mut trace) = started(&scenario);
         let limit = plan(&scenario).limits.isolation;
-        let wait = Wait::new(
-            Waiting::Isolation(Unit(0)),
-            Moment::START,
-            limit,
-            Consequence::Release,
-        );
+        let wait = Wait::new(Waiting::Isolation(Unit(0)), Moment::START, limit);
         let deadline = wait.until().seconds();
         for at in [deadline, deadline + 1] {
             decided(&mut trace, at, waiting(wait));
@@ -910,14 +937,7 @@ mod tests {
         let scenario = Scenario::generate(1).without_faults();
         let (_, mut trace) = started(&scenario);
         let limits = plan(&scenario).limits;
-        let wait = |waiting, since, limit| {
-            Wait::new(
-                waiting,
-                Moment::from_seconds(since),
-                limit,
-                Consequence::Hold,
-            )
-        };
+        let wait = |waiting, since, limit| Wait::new(waiting, Moment::from_seconds(since), limit);
         // Partition: a moment of its subject, recorded (the start); one
         // the world never recorded of it; one later than the world read;
         // the plan's limit for its kind, and another.
@@ -1233,6 +1253,36 @@ mod tests {
         let never = Halt::Expired(Waiting::Migration(Group(0), 0));
         let found = halts(&scenario, |_| {}, (u64::MAX, u64::MAX), never);
         assert!(found.iter().all(|found| found.len() == 1), "{found:?}");
+    }
+
+    /// Verifies: REQ-MIGRATIONS-36, REQ-MIGRATIONS-74. Technique: boundary. Oracle: invariant.
+    ///
+    /// A wait for an admission ends at the end its grant recorded: one to
+    /// it keeps the rule, one to another moment breaks it; a halt for it
+    /// at that end or later has its cause, one before it none.
+    #[test]
+    fn an_admission_s_wait_ends_where_its_grant_recorded_and_its_halt_no_earlier() {
+        let scenario = Scenario::generate(1).without_faults();
+        let admission = Waiting::Admission(Unit(0));
+        for (until, kept) in [(400, true), (401, false)] {
+            let (_, mut trace) = started(&scenario);
+            admitted(&mut trace, 1, 400);
+            let wait = Wait::ending(admission, Moment::START, Moment::from_seconds(until));
+            decided(&mut trace, 2, waiting(wait));
+            let found = check(&scenario, &trace);
+            assert_eq!(found.is_empty(), kept, "{until}: {found:?}");
+            if !kept {
+                assert_eq!(found[0].rule, Rule::EveryWaitEndedByItsDeadline);
+            }
+        }
+        let none = [Vec::new(), Vec::new()];
+        let granted = |trace: &mut Trace| admitted(trace, 1, 400);
+        let expired = Halt::Expired(admission);
+        assert_eq!(halts(&scenario, granted, (400, 1), expired), none);
+        assert_eq!(halts(&scenario, granted, (401, 1), expired), none);
+        let found = halts(&scenario, granted, (399, 1), expired);
+        let detail = "halts for admission u0, no wait for it at its deadline by 399";
+        assert!(groundless(&found, detail), "{found:?}");
     }
 
     /// Verifies: REQ-MIGRATIONS-36. Technique: boundary. Oracle: invariant.

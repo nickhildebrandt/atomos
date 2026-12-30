@@ -268,3 +268,11 @@ crates/atomos-migrate/src/planner/plan.rs	the plan's instances, their phases aga
 crates/atomos-migrate/src/planner/approval.rs	the breaking-change check that decides whether an automatic update runs without an administrator (decided.md, M16.2)
 crates/atomos-migrate/src/planner/fleet.rs	the plan a reconciler carries out, as the contract of a rollout names it and the simulation judges it (M16.2, M16.12)
 crates/atomos-modulekit/src/migration/vector.rs	the one reader of a build's generation vector, which the publisher's chain of versions and the planner both read (M16.2)
+# The executor of migrations (roadmap M16.7): the step each unit takes
+# and the judgement of every write -- a wrong transition, wait or fence
+# moves a fleet's state outside the plan its administrators signed.
+crates/atomos-migrate/src/executor/machine.rs	the per-unit state machine of a rollout, the one function that moves a unit, its three exits and no way back from bless (M16.7)
+crates/atomos-migrate/src/executor/course.rs	a unit's stage derived from the plan and one observation, and the wait of its stage (M16.7)
+crates/atomos-migrate/src/executor/mod.rs	the executor's step, wait, halt and release for every unit, each effect fenced by the plan and the lease (M16.7)
+crates/atomos-migrate/src/contract/decision.rs	the consequence each kind of a rollout's wait ends with, declared once (M16.7)
+crates/atomos-migrate/src/contract/effect.rs	the one judgement of a fenced effect's plan, lease and precondition every store makes (M16.7)
