@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The protocol a program speaks with the decode helper (decision 0247):
-//! fixed binary messages on a datagram socket, each one datagram of at most
-//! [`LONGEST_MESSAGE`] bytes, every number little-endian.
+//! fixed binary messages on the one framed channel of the desktop's
+//! helpers (`atomos_confinement::channel`, decision 0350), each one
+//! message of at most [`LONGEST_MESSAGE`] bytes, every number
+//! little-endian, each side reading the other's by its kind of message:
+//! [`Requests`], [`Answers`].
 //!
 //! - **The request**, the parent's, [`REQUEST_LENGTH`] bytes: [`MAGIC`], the
 //!   size asked for -- a box the frame is fitted into ([`Size::Fitted`]),
@@ -46,7 +49,48 @@
 //! the request, its memory against its header -- is the client's
 //! ([`crate::client`]).
 
+use atomos_confinement::channel::Messages;
 use atomos_metadata::Orientation;
+use atomos_syscall::fs::FileType;
+
+/// The program's requests, as the helper reads them from its channel: one
+/// a message, the frame's memory beside it -- a memory file, a regular
+/// one.
+#[derive(Debug, Clone, Copy)]
+pub struct Requests;
+
+impl Messages for Requests {
+    const LONGEST: usize = REQUEST_LENGTH;
+    type Message<'a> = Request;
+    type Malformed = Malformed;
+
+    fn read(bytes: &[u8]) -> Result<Request, Malformed> {
+        Request::read(bytes)
+    }
+
+    fn descriptors(_: &Request) -> &'static [FileType] {
+        &[FileType::RegularFile]
+    }
+}
+
+/// The helper's answers, as the program reads them from its channel: one
+/// a message, no descriptor beside it.
+#[derive(Debug, Clone, Copy)]
+pub struct Answers;
+
+impl Messages for Answers {
+    const LONGEST: usize = LONGEST_MESSAGE;
+    type Message<'a> = Message;
+    type Malformed = Malformed;
+
+    fn read(bytes: &[u8]) -> Result<Message, Malformed> {
+        read(bytes)
+    }
+
+    fn descriptors(_: &Message) -> &'static [FileType] {
+        &[]
+    }
+}
 
 /// The longest side of a picture the helper decodes, in pixels: a JPEG's
 /// limit, and the research's (`image-editor.md` §4.2); it keeps every index
@@ -469,10 +513,6 @@ impl Header {
 /// Why the helper made no frame, as it says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum Refusal {
-    /// The request was not one, or came without the one memory beside it:
-    /// the program and the helper do not speak alike.
-    #[error("the request was not one")]
-    Request,
     /// The picture's file could not be read.
     #[error("the picture's file could not be read")]
     Unreadable,
@@ -500,9 +540,11 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// Every refusal, in the order of its code.
-    pub const ALL: [Self; 8] = [
-        Self::Request,
+    /// Every refusal, in the order of its code. Code 1 is none: a request
+    /// that does not read ends the helper's work unanswered (decision
+    /// 0350), so the refusal that said it is gone, and a code 1 does not
+    /// read.
+    pub const ALL: [Self; 7] = [
         Self::Unreadable,
         Self::TooLarge,
         Self::Unsupported,
@@ -512,11 +554,10 @@ impl Refusal {
         Self::Memory,
     ];
 
-    /// Its code in a refusal: 1 and up.
+    /// Its code in a refusal: 2 and up.
     #[must_use]
     pub fn code(self) -> u8 {
         match self {
-            Self::Request => 1,
             Self::Unreadable => 2,
             Self::TooLarge => 3,
             Self::Unsupported => 4,

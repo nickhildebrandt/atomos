@@ -138,7 +138,8 @@ fn the_longest_message_fits_one_record_and_a_longer_record_is_refused() {
     .expect("sent");
     assert!(matches!(
         surface.receive(),
-        Err(Error::Channel(channel::Error::Breach(ChannelBreach::TooLong(length)))) if length == MOST_MESSAGE + 1
+        Err(Error::Channel(channel::Error::Breach(ChannelBreach::Oversized { length, longest })))
+            if length == MOST_MESSAGE + 1 && longest == MOST_MESSAGE
     ));
 }
 

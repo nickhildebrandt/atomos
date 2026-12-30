@@ -421,6 +421,10 @@ impl Host for LabHost {
 /// The shipped engine started on `connection`, at descriptor 3 by
 /// systemd's protocol, its standard error the guest's console; traced
 /// where `traced`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the shipped PPPoE engine, at descriptor 3 by systemd's protocol, by the launcher itself with descriptors of its choosing: no desktop helper and no channel, which the one start of a helper is for (decision 0350)"
+)]
 fn engine_started(connection: BorrowedFd<'_>, traced: bool) -> Result<Started, std::io::Error> {
     let nothing = std::fs::File::open("/dev/null")?;
     let console = std::fs::OpenOptions::new()

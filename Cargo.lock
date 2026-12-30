@@ -511,6 +511,7 @@ dependencies = [
  "atomos-activation",
  "atomos-calculator-answers",
  "atomos-calculator-model",
+ "atomos-confinement",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -1255,6 +1256,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-error",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -5822,6 +5824,7 @@ name = "atomos-system-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-confinement",
  "atomos-cryptography",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",

@@ -18,7 +18,6 @@
 use std::ops::ControlFlow;
 
 use atomos_picture_loader::command_line::COMMAND_LINE;
-use atomos_picture_loader::{confine, given, work};
 
 fn main() {
     // Its words first: help and version on its standard output, its
@@ -27,12 +26,5 @@ fn main() {
     if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         std::process::exit(i32::from(status));
     }
-    let mut given = given();
-    confine();
-    work(&mut given);
-    // Its work ended, or it was handed no descriptors to copy, and it said
-    // why: nothing is left to do. A confined helper does not end by
-    // itself (decision 0139) -- its end is a call off its list, and its
-    // filter ends it there.
-    std::process::exit(0);
+    atomos_picture_loader::main()
 }
