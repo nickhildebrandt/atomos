@@ -13,7 +13,9 @@
 //! the application, so that the process's own session is left as it was.
 
 #[path = "restoring/session_file.rs"]
-mod session_file;
+pub(super) mod session_file;
+#[path = "restoring/shown.rs"]
+pub(super) mod shown;
 
 use std::cell::Cell;
 use std::io::Write as _;
@@ -41,7 +43,7 @@ use atomos_text_editor::session::{REFUSED_FILE_NAME, Session, WRITE_PAUSE};
 use atomos_text_editor::settings::{SCHEMA, keys};
 use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{
-    self as model, Draft, Encoding, Language, LanguageId, State, Title, Uri,
+    self as model, Draft, Encoding, Language, LanguageId, Stamp, State, Title, Uri,
 };
 use sourceview5::prelude::*;
 
@@ -49,6 +51,10 @@ use self::session_file::{
     BROKEN, FILE_DRAFT, FIRST_DRAFT, LISTED_DRAFT, MISSING_DRAFT, NOTHING_DRAFT, ORPHAN_DRAFT,
     OTHER_DRAFT, PAGE_DRAFT, SECOND_DRAFT, UNUSED_DRAFT, draft, kept_page, kept_window,
     position_at, read_state, uri, write_state, written_file,
+};
+use self::shown::{
+    listed_file, listed_recents, mark_at, newest, of_draft, page_of_file, pages, pages_said,
+    read_file,
 };
 use super::{
     activate, drained, fresh_settings, half_read, of_type, read_begun, registered, respond,
@@ -221,7 +227,7 @@ fn cleared() {
 
 /// A session of the test's own under `directory`, joined to the
 /// application, kept and restoring pages as asked; no other window open.
-fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
+pub(super) fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
     cleared();
     let session = Session::new(&gio::Settings::new(SCHEMA.word()), directory);
     session.set_application(&registered());
@@ -233,7 +239,7 @@ fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
 /// The session of `windows` ended: kept no longer, so that no write of its
 /// outlives the test, and its windows destroyed with their documents marked
 /// saved.
-fn session_ended(windows: &Windows) {
+pub(super) fn session_ended(windows: &Windows) {
     windows.session().set_kept(false);
     for window in windows.list() {
         for page in window.pages() {
@@ -251,93 +257,12 @@ fn quick_drafts() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// The pages of every window of `windows`.
-fn pages(windows: &Windows) -> Vec<Page> {
-    windows.list().iter().flat_map(Window::pages).collect()
-}
-
-/// What each page of `windows` holds, for a wait that missed: whether its
-/// document is being read or busy, how many characters it has, and whether
-/// it is a draft.
-fn pages_said(windows: &Windows) -> String {
-    pages(windows)
-        .iter()
-        .map(|page| {
-            let document = page.document();
-            format!(
-                "[loading={} busy={} characters={} draft={}]",
-                document.loading(),
-                document.busy(),
-                document.char_count(),
-                document.is_draft()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The document of `windows` whose draft is `draft_id`.
-fn of_draft(windows: &Windows, draft_id: &str) -> Option<Document> {
-    pages(windows)
-        .into_iter()
-        .map(|page| page.document())
-        .find(|document| document.draft_id() == draft_id)
-}
-
 /// Runs the main context through the read of `document` its page began:
 /// a page's read starts as the context runs after the page is made, so
 /// that a document not busy yet may not have begun it.
 fn read_through(document: &Document) {
     until_undrained("the read begun", || document.loading());
     until("the read ended", || !document.busy());
-}
-
-/// The page of `windows` that shows `path`.
-fn page_of_file(windows: &Windows, path: &Path) -> Option<Page> {
-    let file = gio::File::for_path(path);
-    pages(windows).into_iter().find(|page| {
-        page.document()
-            .file()
-            .is_some_and(|shown| shown.equal(&file))
-    })
-}
-
-/// The document of `windows` that shows `path`, read and not empty.
-fn read_file(windows: &Windows, path: &Path) -> Option<Document> {
-    page_of_file(windows, path)
-        .map(|page| page.document())
-        .filter(|document| !document.busy() && document.char_count() > 0)
-}
-
-/// The open popover's entries of the session of `windows`.
-fn listed_recents(windows: &Windows) -> Vec<Recent> {
-    let recents = windows.session().recents();
-    (0..recents.n_items())
-        .filter_map(|index| recents.item(index).and_downcast::<Recent>())
-        .collect()
-}
-
-/// The entry of the open popover of `windows` for `path`.
-fn listed_file(windows: &Windows, path: &Path) -> Option<Recent> {
-    let file = gio::File::for_path(path);
-    listed_recents(windows)
-        .into_iter()
-        .find(|recent| recent.file().is_some_and(|known| known.equal(&file)))
-}
-
-/// The newest window of `windows`.
-fn newest(windows: &Windows) -> Window {
-    windows
-        .list()
-        .pop()
-        .unwrap_or_else(|| panic!("the session has no window"))
-}
-
-/// Where `mark` is in `document`: its line and its offset in the line,
-/// from zero.
-fn mark_at(document: &Document, mark: &gtk::TextMark) -> (i32, i32) {
-    let iter = document.iter_at_mark(mark);
-    (iter.line(), iter.line_offset())
 }
 
 /// Closes `page` of `window`, which holds no unsaved text.
@@ -446,6 +371,7 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
             id: draft(LISTED_DRAFT),
             title: Some(title),
             uri: None,
+            stamp: None,
             stashed: 100,
             remnant: false,
         })
@@ -940,6 +866,11 @@ fn write_remembered(kept: &Path, first: &Path, second: &Path) {
             id: draft(FILE_DRAFT),
             title: None,
             uri: Some(uri(second)),
+            // The file as the person left it: the draft is read back over
+            // it unchanged.
+            stamp: super::file_stamp(second).map(|stamp| {
+                Stamp::from_str(&stamp).unwrap_or_else(|error| panic!("{}", said(&error)))
+            }),
             stashed: 50,
             remnant: false,
         })
@@ -987,19 +918,27 @@ fn opened_from_command_line() {
     let drafted = read_file(&windows, &second).unwrap_or_else(|| panic!("no second"));
     assert_eq!(drafted.draft_id(), FILE_DRAFT);
     assert!(drafted.is_modified());
+    assert!(
+        !drafted.externally_modified(),
+        "the file as the person left it was told changed"
+    );
     windows.open(&window, &gio::File::for_path(&latin), Some("ISO-8859-1"));
     until("the Latin-1 file", || {
         read_file(&windows, &latin).is_some_and(|document| text_of(&document) == "caf\u{e9}")
     });
-    // A draft of a file is listed with the file, after the delay.
+    // A draft of a file is listed with the file and its stamp, after the
+    // delay.
     document.insert_at_cursor("x");
     let written = document.draft_id();
+    let stamp = document.stamp();
+    assert!(stamp.is_some(), "a file read keeps no stamp");
     until("the draft listed with its file", || {
         read_state(&kept).is_some_and(|state| {
-            state
-                .drafts
-                .iter()
-                .any(|draft| draft.id.as_str() == written && draft.uri == Some(uri(&first)))
+            state.drafts.iter().any(|draft| {
+                draft.id.as_str() == written
+                    && draft.uri == Some(uri(&first))
+                    && draft.stamp.as_ref().map(Stamp::as_str) == stamp.as_deref()
+            })
         })
     });
     // An address the session cannot hold: a space is no character of one.
@@ -1115,6 +1054,7 @@ fn recent_opened() {
             id: draft(LISTED_DRAFT),
             title: Title::from_str("Remembered").ok(),
             uri: None,
+            stamp: None,
             stashed: 200,
             remnant: false,
         })
@@ -1785,6 +1725,7 @@ fn full_draft_list() {
                 id: draft(&glib::uuid_string_random()),
                 title: None,
                 uri: None,
+                stamp: None,
                 stashed: 100,
                 remnant: false,
             })
@@ -1871,6 +1812,7 @@ fn listed_once_room() {
                 id: draft(id),
                 title: None,
                 uri: None,
+                stamp: None,
                 stashed: 100,
                 remnant: false,
             })
@@ -1961,7 +1903,7 @@ fn draft_kept_while_reading() {
     let drafts = scratch.path().join("drafts");
     let whole = b"the person's whole text\n".to_vec();
     written_file(&drafts.join(PAGE_DRAFT), &whole);
-    let reading = Document::restored(&drafts, PAGE_DRAFT, None);
+    let reading = Document::restored(&drafts, PAGE_DRAFT, None, None);
     let restoring = reading.clone();
     completed("the draft read", async move { restoring.load(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2025,7 +1967,12 @@ fn draft_kept_while_reading() {
 /// `folder`: its read fails, its text none.
 fn failed_read(drafts: &Path, folder: &Path) -> Document {
     std::fs::create_dir(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let failed = Document::restored(drafts, OTHER_DRAFT, Some(&gio::File::for_path(folder)));
+    let failed = Document::restored(
+        drafts,
+        OTHER_DRAFT,
+        Some(&gio::File::for_path(folder)),
+        None,
+    );
     let loading = failed.clone();
     assert!(
         completed("the failing read", async move { loading.load(None).await }).is_err(),
@@ -2277,6 +2224,7 @@ fn remnant_restored() {
             id: draft(PAGE_DRAFT),
             title: Title::from_str("gone.txt").ok(),
             uri: Some(uri(&gone)),
+            stamp: None,
             stashed: 100,
             remnant: true,
         })
@@ -2703,6 +2651,7 @@ fn history_forgotten() {
             id: draft(LISTED_DRAFT),
             title: Title::from_str("Forgotten").ok(),
             uri: None,
+            stamp: None,
             stashed: 300,
             remnant: false,
         })

@@ -320,7 +320,7 @@ impl Page {
                 self.update_info_bar();
                 self.update_actions();
             }
-            "had-error" | "was-restored" | "suggest-admin" => {
+            "had-error" | "was-restored" | "suggest-admin" | "overwrite-refused" => {
                 self.update_info_bar();
             }
             "draft-failed" => self.update_draft_banner(),
@@ -507,13 +507,22 @@ impl Page {
     }
 
     /// Shows the info bar's state for the document, none while it is busy
-    /// (upstream's flapping guard): a failed load, characters the encoding
-    /// could not read, a file changed elsewhere, a restored draft.
+    /// (upstream's flapping guard): a save by hand refused over another
+    /// program's change -- the state of a file changed elsewhere, with what
+    /// the refusal says and Save a Copy --, a failed load, characters the
+    /// encoding could not read, a file changed elsewhere, a restored draft.
     fn update_info_bar(&self) {
         let imp = self.imp();
         let document = self.document();
+        // A save by hand refused over another program's change is said
+        // first: the person asked for it just now, and nothing else says it.
+        let refused = document.overwrite_refused();
+        imp.overwrite_refused_label.set_visible(refused);
+        imp.save_copy_button.set_visible(refused);
         let shown = if document.busy() {
             None
+        } else if refused {
+            Some("changed")
         } else if let Some(failure) = document.failure() {
             if failure.matches(sourceview5::FileLoaderError::ConversionFallback) {
                 Some("encoding")
@@ -732,7 +741,10 @@ impl Page {
     }
 
     /// After a save: the language guessed where none was, or a failure
-    /// said. Whether it was saved.
+    /// said. A save refused over another program's change is no failure:
+    /// the info bar says it, on the page shown -- the question before
+    /// closing may have saved one the person does not see. Whether it was
+    /// saved.
     fn saved(&self, result: Result<(), glib::Error>) -> bool {
         match result {
             Ok(()) => {
@@ -742,6 +754,14 @@ impl Page {
                 }
                 self.resume_autosave();
                 true
+            }
+            Err(error) if error.matches(sourceview5::FileSaverError::ExternallyModified) => {
+                if let Some(window) = self.root().and_downcast::<crate::window::Window>()
+                    && window.visible_page().as_ref() != Some(self)
+                {
+                    window.raise(self);
+                }
+                false
             }
             Err(error) => {
                 atomos_journal::say(
