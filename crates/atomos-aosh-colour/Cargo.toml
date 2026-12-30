@@ -1,5 +1,5 @@
 [package]
-name = "atomos-aosh-color"
+name = "atomos-aosh-colour"
 version.workspace = true
 edition.workspace = true
 license = "GPL-2.0-only"

@@ -1,53 +1,71 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/printf_impl.rs`; wide strings
 //! always formatted, the standard `matches!` in place of the `assert_matches`
-//! crate and its examples' crate paths renamed.
+//! crate and its examples' crate paths renamed; its names by atomos's
+//! rules, the conversions named for what they write, its items documented,
+//! its one long loop parted into the reading of a directive, the text a
+//! conversion makes and its padding, and its error derived by `thiserror`.
+//!
+//! Rust printf implementation, based on musl: a format read directive by
+//! directive (ISO C 7.21.6.1), each argument written as its conversion
+//! asks, padded to its field.
 
-/** Rust printf implementation, based on musl. */
+use std::fmt::{self, Write};
+use std::mem;
+use std::slice;
+
+use unicode_segmentation::UnicodeSegmentation as _;
+use unicode_width::UnicodeWidthStr as _;
+use widestring::Utf32Str as wstr;
+
 use super::arg::Arg;
 use super::fmt_fp::format_float;
 use super::locale::Locale;
-use std::fmt::{self, Write};
-use std::mem;
-use std::result::Result;
-use unicode_segmentation::UnicodeSegmentation as _;
-use unicode_width::UnicodeWidthStr as _;
-
-use widestring::Utf32Str as wstr;
 
 /// Possible errors from printf.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, thiserror::Error)]
 pub enum Error {
     /// Invalid format string.
+    #[error("invalid format string")]
     BadFormatString,
     /// Too few arguments.
+    #[error("too few arguments")]
     MissingArg,
     /// Too many arguments.
+    #[error("too many arguments")]
     ExtraArg,
     /// Argument type doesn't match format specifier.
+    #[error("an argument's type does not match its conversion")]
     BadArgType,
     /// Precision is too large to represent.
+    #[error("a width or precision too large to represent")]
     Overflow,
     /// Error emitted by the output stream.
-    Fmt(fmt::Error),
+    #[error("the output refused the text")]
+    Fmt(#[from] fmt::Error),
 }
 
-// Convenience conversion from fmt::Error.
-impl From<fmt::Error> for Error {
-    fn from(err: fmt::Error) -> Error {
-        Error::Fmt(err)
-    }
-}
-
-#[derive(Debug, Copy, Clone, Default)]
+/// The flags of a conversion specification (ISO C 7.21.6.1p6), and the
+/// `'` of POSIX, which groups the digits by the locale.
+#[derive(Debug, Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one flag of the directive, set apart from the others"
+)]
 pub(super) struct ModifierFlags {
-    pub alt_form: bool, // #
-    pub zero_pad: bool, // 0
-    pub left_adj: bool, // negative field width
-    pub pad_pos: bool,  // space: blank before positive numbers
-    pub mark_pos: bool, // +: sign before positive numbers
-    pub grouped: bool,  // ': group indicator
+    /// `#`: the alternative form.
+    pub alt_form: bool,
+    /// `0`: padded with zeros rather than spaces.
+    pub zero_pad: bool,
+    /// `-`, or a negative field width: adjusted to the left.
+    pub left_adj: bool,
+    /// A space: a blank before a positive number.
+    pub pad_pos: bool,
+    /// `+`: a sign before a positive number.
+    pub mark_pos: bool,
+    /// `'`: the digits grouped by the locale's thousands separator.
+    pub grouped: bool,
 }
 
 impl ModifierFlags {
@@ -69,8 +87,11 @@ impl ModifierFlags {
 
 // The set of prefixes of conversion specifiers.
 // Note that we mostly ignore prefixes - we take sizes of values from the arguments themselves.
-#[derive(Debug, Copy, Clone, PartialEq)]
-#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    non_camel_case_types,
+    reason = "each variant is a length modifier as C writes it (ISO C 7.21.6.1p7)"
+)]
 enum ConversionPrefix {
     Empty,
     hh,
@@ -83,98 +104,154 @@ enum ConversionPrefix {
     L,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq)]
-#[allow(non_camel_case_types)]
-#[rustfmt::skip]
+/// A conversion specifier (ISO C 7.21.6.1p8): what an argument is written
+/// as. Each is named for what it writes; its letter is in its line.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum ConversionSpec {
-    // Integers, with prefixes "hh", "h", "l", "ll", "j", "t", "z"
-    // Note that we treat '%i' as '%d'.
-    d, o, u, x, X,
-
-    // USizeRef receiver, with same prefixes as ints
-    n,
-
-    // Float, with prefixes "l" and "L"
-    a, A, e, E, f, F, g, G,
-
-    // Pointer, no prefixes
-    p,
-
-    // Character or String, with supported prefixes "l"
-    // Note that we treat '%C' as '%c' and '%S' as '%s'.
-    c, s,
+    /// `d`, and `i`, which we treat as it: a signed decimal integer.
+    Signed,
+    /// `o`: an unsigned octal integer.
+    Octal,
+    /// `u`: an unsigned decimal integer.
+    Unsigned,
+    /// `x`: an unsigned hexadecimal integer, in lower case.
+    Hexadecimal,
+    /// `X`: an unsigned hexadecimal integer, in upper case.
+    HexadecimalUpper,
+    /// `n`: nothing written; the count of characters written so far
+    /// stored where the argument points.
+    Count,
+    /// `a`: a floating number in hexadecimal, in lower case.
+    FloatHexadecimal,
+    /// `A`: a floating number in hexadecimal, in upper case.
+    FloatHexadecimalUpper,
+    /// `e`: a floating number in the style `d.ddde+dd`.
+    Exponent,
+    /// `E`: a floating number in the style `d.dddE+dd`.
+    ExponentUpper,
+    /// `f`: a floating number in the style `ddd.ddd`, `inf` and `nan` in
+    /// lower case.
+    Fixed,
+    /// `F`: a floating number in the style `ddd.ddd`, `INF` and `NAN` in
+    /// upper case.
+    FixedUpper,
+    /// `g`: a floating number in the style of `f` or `e`, as its exponent
+    /// asks, its trailing zeros removed.
+    General,
+    /// `G`: a floating number in the style of `F` or `E`.
+    GeneralUpper,
+    /// `p`: a pointer, in hexadecimal.
+    Pointer,
+    /// `c`, and `C`, which we treat as it: a character.
+    Character,
+    /// `s`, and `S`, which we treat as it: a string.
+    String,
 }
 
 impl ConversionSpec {
     // Returns true if the given prefix is supported by this conversion specifier.
     fn supports_prefix(self, prefix: ConversionPrefix) -> bool {
-        use ConversionPrefix::*;
-        use ConversionSpec::*;
-        if matches!(prefix, Empty) {
+        use ConversionPrefix as CP;
+        if matches!(prefix, CP::Empty) {
             // No prefix is always supported.
             return true;
         }
         match self {
-            d | o | u | x | X | n => matches!(prefix, hh | h | l | ll | j | t | z),
-            a | A | e | E | f | F | g | G => matches!(prefix, l | L),
-            p => false,
-            c | s => matches!(prefix, l),
+            // Integers, with prefixes "hh", "h", "l", "ll", "j", "t", "z",
+            // and the count of characters with the same.
+            Self::Signed
+            | Self::Octal
+            | Self::Unsigned
+            | Self::Hexadecimal
+            | Self::HexadecimalUpper
+            | Self::Count => matches!(
+                prefix,
+                CP::hh | CP::h | CP::l | CP::ll | CP::j | CP::t | CP::z
+            ),
+            // Floats, with prefixes "l" and "L".
+            Self::FloatHexadecimal
+            | Self::FloatHexadecimalUpper
+            | Self::Exponent
+            | Self::ExponentUpper
+            | Self::Fixed
+            | Self::FixedUpper
+            | Self::General
+            | Self::GeneralUpper => matches!(prefix, CP::l | CP::L),
+            // Pointer, no prefixes.
+            Self::Pointer => false,
+            // Character or String, with supported prefixes "l".
+            Self::Character | Self::String => matches!(prefix, CP::l),
         }
     }
 
-    // Returns true if the conversion specifier is lowercase,
-    // which affects certain rendering.
+    /// Whether the conversion's letter is lower case, which writes its
+    /// letters and digits in lower case too.
     #[inline]
     pub(super) fn is_lower(self) -> bool {
-        use ConversionSpec::*;
         match self {
-            d | o | u | x | n | a | e | f | g | p | c | s => true,
-            X | A | E | F | G => false,
+            Self::Signed
+            | Self::Octal
+            | Self::Unsigned
+            | Self::Hexadecimal
+            | Self::Count
+            | Self::FloatHexadecimal
+            | Self::Exponent
+            | Self::Fixed
+            | Self::General
+            | Self::Pointer
+            | Self::Character
+            | Self::String => true,
+            Self::HexadecimalUpper
+            | Self::FloatHexadecimalUpper
+            | Self::ExponentUpper
+            | Self::FixedUpper
+            | Self::GeneralUpper => false,
         }
     }
 
     // Returns a ConversionSpec from a character, or None if none.
     fn from_char(cc: char) -> Option<Self> {
-        use ConversionSpec::*;
         let res = match cc {
-            'd' | 'i' => d,
-            'o' => o,
-            'u' => u,
-            'x' => x,
-            'X' => X,
-            'n' => n,
-            'a' => a,
-            'A' => A,
-            'e' => e,
-            'E' => E,
-            'f' => f,
-            'F' => F,
-            'g' => g,
-            'G' => G,
-            'p' => p,
-            'c' | 'C' => c,
-            's' | 'S' => s,
+            'd' | 'i' => Self::Signed,
+            'o' => Self::Octal,
+            'u' => Self::Unsigned,
+            'x' => Self::Hexadecimal,
+            'X' => Self::HexadecimalUpper,
+            'n' => Self::Count,
+            'a' => Self::FloatHexadecimal,
+            'A' => Self::FloatHexadecimalUpper,
+            'e' => Self::Exponent,
+            'E' => Self::ExponentUpper,
+            'f' => Self::Fixed,
+            'F' => Self::FixedUpper,
+            'g' => Self::General,
+            'G' => Self::GeneralUpper,
+            'p' => Self::Pointer,
+            'c' | 'C' => Self::Character,
+            's' | 'S' => Self::String,
             _ => return None,
         };
         Some(res)
     }
 }
 
-// A helper type with convenience functions for format strings.
+/// A format string printf reads: a `&str` or a wide `&wstr`, read by
+/// characters, never by bytes.
 pub trait FormatString {
-    // Return true if we are empty.
+    /// Whether nothing of the format is left.
     fn is_empty(&self) -> bool;
 
-    // Return the character at a given index, or None if out of bounds.
-    // Note the index is a count of characters, not bytes.
+    /// The character at `index`, counted in characters, not bytes, or
+    /// `None` past the end.
     fn at(&self, index: usize) -> Option<char>;
 
-    // Advance by the given number of characters.
+    /// Steps over the next `n` characters, which must be there.
     fn advance_by(&mut self, n: usize);
 
-    // Read a sequence of characters to be output literally, advancing the cursor.
-    // The characters may optionally be stored in the given buffer.
-    // This handles a tail of %%.
+    /// Takes the characters to be written literally, up to the next
+    /// directive, advancing past them; a `%%` among them, or ending them,
+    /// is taken and written as one `%`. The characters may be kept in
+    /// `buffer`, which the answer then borrows.
     fn take_literal<'a: 'b, 'b>(&'a mut self, buffer: &'b mut String) -> &'b str;
 }
 
@@ -201,7 +278,7 @@ impl FormatString for &str {
         let non_percents: usize = self
             .chars()
             .take_while(|&c| c != '%')
-            .map(|c| c.len_utf8())
+            .map(char::len_utf8)
             .sum();
         // Take only an even number of percents. Note we know these have byte length 1.
         let percent_pairs = self[non_percents..]
@@ -298,27 +375,102 @@ fn get_specifier(fmt: &mut impl FormatString) -> Result<ConversionSpec, Error> {
     Ok(spec)
 }
 
-// Pad output by emitting `c` until `min_width` is reached.
+/// Writes `c`, a zero or a space, as often as `current_width` falls short
+/// of `min_width`.
 pub(super) fn pad(
     f: &mut impl Write,
     c: char,
     min_width: usize,
     current_width: usize,
-) -> fmt::Result {
+) -> Result<(), fmt::Error> {
+    const ZEROS: &str = "0000000000000000";
+    const SPACES: &str = "                ";
     assert!(matches!(c, '0' | ' '));
     if current_width >= min_width {
         return Ok(());
     }
-    const ZEROS: &str = "0000000000000000";
-    const SPACES: &str = "                ";
-    let buff = if c == '0' { ZEROS } else { SPACES };
+    let fill = if c == '0' { ZEROS } else { SPACES };
     let mut remaining = min_width - current_width;
     while remaining > 0 {
-        let n = remaining.min(buff.len());
-        f.write_str(&buff[..n])?;
+        let n = remaining.min(fill.len());
+        f.write_str(&fill[..n])?;
         remaining -= n;
     }
     Ok(())
+}
+
+/// A conversion specification as read from a format after its `%` (ISO C
+/// 7.21.6.1p4): its flags, its minimum field width, its precision and its
+/// conversion.
+#[derive(Clone, Copy)]
+struct Directive {
+    /// The flags.
+    flags: ModifierFlags,
+    /// The minimum field width, 0 where none is given.
+    width: usize,
+    /// The precision, `None` where none is given or a negative one is
+    /// taken from the arguments.
+    precision: Option<usize>,
+    /// The conversion.
+    conversion: ConversionSpec,
+}
+
+/// Reads the directive after a `%`, advancing `format` past it, and takes
+/// from `args` the field width and the precision a `*` asks for.
+fn read_directive(
+    format: &mut impl FormatString,
+    args: &mut slice::IterMut<'_, Arg<'_>>,
+) -> Result<Directive, Error> {
+    // Read modifier flags. '-' and '0' flags are mutually exclusive.
+    let mut flags = ModifierFlags::default();
+    while flags.try_set(format.at(0).unwrap_or('\0')) {
+        format.advance_by(1);
+    }
+    if flags.left_adj {
+        flags.zero_pad = false;
+    }
+
+    // Read field width. We do not support $.
+    let width = if format.at(0) == Some('*') {
+        let arg_width = args.next().ok_or(Error::MissingArg)?.as_sint()?;
+        format.advance_by(1);
+        if arg_width < 0 {
+            flags.left_adj = true;
+        }
+        arg_width
+            .unsigned_abs()
+            .try_into()
+            .map_err(|_| Error::Overflow)?
+    } else {
+        get_int(format)?
+    };
+
+    // Optionally read precision. We do not support $.
+    let precision: Option<usize> = if format.at(0) == Some('.') && format.at(1) == Some('*') {
+        // "A negative precision is treated as though it were missing."
+        // Here we assume the precision is always signed.
+        format.advance_by(2);
+        let p = args.next().ok_or(Error::MissingArg)?.as_sint()?;
+        p.try_into().ok()
+    } else if format.at(0) == Some('.') {
+        format.advance_by(1);
+        Some(get_int(format)?)
+    } else {
+        None
+    };
+    // Disallow precisions larger than i32::MAX, in keeping with C.
+    if precision.unwrap_or(0) > i32::MAX as usize {
+        return Err(Error::Overflow);
+    }
+
+    // Read out the format specifier.
+    let conversion = get_specifier(format)?;
+    Ok(Directive {
+        flags,
+        width,
+        precision,
+        conversion,
+    })
 }
 
 /// Formats a string using the provided format specifiers, arguments, and locale,
@@ -332,6 +484,16 @@ pub(super) fn pad(
 ///
 /// # Returns
 /// A `Result` which is `Ok` containing the number of bytes written on success, or an `Error`.
+///
+/// # Errors
+///
+/// [`Error::BadFormatString`] for a directive C does not define, or a
+/// flag its conversion does not take; [`Error::MissingArg`] and
+/// [`Error::ExtraArg`] where the arguments are fewer or more than the
+/// directives ask for; [`Error::BadArgType`] for an argument its
+/// conversion cannot write; [`Error::Overflow`] for a number beyond its
+/// type, a width or precision beyond C's, and an output longer than a
+/// `usize` counts; and [`Error::Fmt`] where `f` refuses to be written.
 ///
 /// # Example
 ///
@@ -360,268 +522,69 @@ pub fn sprintf_locale(
     let mut out_len: usize = 0;
 
     // Shared storage for the output of the conversion specifier.
-    let buf = &mut String::new();
-    'main: while !s.is_empty() {
-        buf.clear();
+    let buffer = &mut String::new();
+    while !s.is_empty() {
+        buffer.clear();
 
         // Handle literal text and %% format specifiers.
-        let lit = s.take_literal(buf);
-        if !lit.is_empty() {
-            f.write_str(lit)?;
+        let literal = s.take_literal(buffer);
+        if !literal.is_empty() {
+            f.write_str(literal)?;
             out_len = out_len
-                .checked_add(lit.chars().count())
+                .checked_add(literal.chars().count())
                 .ok_or(Error::Overflow)?;
-            continue 'main;
+            continue;
         }
 
         // Consume the % at the start of the format specifier.
         debug_assert_eq!(s.at(0), Some('%'));
         s.advance_by(1);
 
-        // Read modifier flags. '-' and '0' flags are mutually exclusive.
-        let mut flags = ModifierFlags::default();
-        while flags.try_set(s.at(0).unwrap_or('\0')) {
-            s.advance_by(1);
-        }
-        if flags.left_adj {
-            flags.zero_pad = false;
-        }
-
-        // Read field width. We do not support $.
-        let desired_width = if s.at(0) == Some('*') {
-            let arg_width = args.next().ok_or(Error::MissingArg)?.as_sint()?;
-            s.advance_by(1);
-            if arg_width < 0 {
-                flags.left_adj = true;
-            }
-            arg_width
-                .unsigned_abs()
-                .try_into()
-                .map_err(|_| Error::Overflow)?
-        } else {
-            get_int(&mut s)?
-        };
-
-        // Optionally read precision. We do not support $.
-        let mut desired_precision: Option<usize> = if s.at(0) == Some('.') && s.at(1) == Some('*') {
-            // "A negative precision is treated as though it were missing."
-            // Here we assume the precision is always signed.
-            s.advance_by(2);
-            let p = args.next().ok_or(Error::MissingArg)?.as_sint()?;
-            p.try_into().ok()
-        } else if s.at(0) == Some('.') {
-            s.advance_by(1);
-            Some(get_int(&mut s)?)
-        } else {
-            None
-        };
-        // Disallow precisions larger than i32::MAX, in keeping with C.
-        if desired_precision.unwrap_or(0) > i32::MAX as usize {
-            return Err(Error::Overflow);
-        }
-
-        // Read out the format specifier and arg.
-        let conv_spec = get_specifier(&mut s)?;
+        // Read the directive, and take its argument.
+        let directive = read_directive(&mut s, &mut args)?;
         let arg = args.next().ok_or(Error::MissingArg)?;
-        let mut prefix = "";
 
         // Thousands grouping only works for d,u,i,f,F.
         // 'i' is mapped to 'd'.
-        if flags.grouped && !matches!(conv_spec, CS::d | CS::u | CS::f | CS::F) {
+        if directive.flags.grouped
+            && !matches!(
+                directive.conversion,
+                CS::Signed | CS::Unsigned | CS::Fixed | CS::FixedUpper
+            )
+        {
             return Err(Error::BadFormatString);
         }
 
-        // Disable zero-pad if we have an explicit precision.
-        // "If a precision is given with a numeric conversion (d, i, o, u, i, x, and X),
-        // the 0 flag is ignored." p is included here.
-        let spec_is_numeric = matches!(conv_spec, CS::d | CS::u | CS::o | CS::p | CS::x | CS::X);
-        if spec_is_numeric && desired_precision.is_some() {
-            flags.zero_pad = false;
-        }
-
-        // Apply the formatting. Some cases continue the main loop.
-        // Note that numeric conversions must leave 'body' empty if the value is 0.
-        let body: &str = match conv_spec {
-            CS::n => {
+        // Apply the formatting.
+        let written = match directive.conversion {
+            CS::Count => {
                 arg.set_count(out_len)?;
-                continue 'main;
+                0
             }
-            CS::e | CS::f | CS::g | CS::a | CS::E | CS::F | CS::G | CS::A => {
+            CS::Exponent
+            | CS::Fixed
+            | CS::General
+            | CS::FloatHexadecimal
+            | CS::ExponentUpper
+            | CS::FixedUpper
+            | CS::GeneralUpper
+            | CS::FloatHexadecimalUpper => {
                 // Floating point types handle output on their own.
                 let float = arg.as_float()?;
-                let len = format_float(
+                format_float(
                     f,
                     float,
-                    desired_width,
-                    desired_precision,
-                    flags,
+                    directive.width,
+                    directive.precision,
+                    directive.flags,
                     locale,
-                    conv_spec,
-                    buf,
-                )?;
-                out_len = out_len.checked_add(len).ok_or(Error::Overflow)?;
-                continue 'main;
+                    directive.conversion,
+                    buffer,
+                )?
             }
-            CS::p => {
-                const PTR_HEX_DIGITS: usize = 2 * mem::size_of::<*const u8>();
-                desired_precision = desired_precision.map(|p| p.max(PTR_HEX_DIGITS));
-                let uint = arg.as_uint()?;
-                if uint != 0 {
-                    prefix = "0x";
-                    write!(buf, "{uint:x}")?;
-                }
-                buf
-            }
-            CS::x | CS::X => {
-                // If someone passes us a negative value, format it with the width
-                // we were given.
-                let lower = conv_spec.is_lower();
-                let uint = arg.as_wrapping_sint()?;
-                if uint != 0 {
-                    if flags.alt_form {
-                        prefix = if lower { "0x" } else { "0X" };
-                    }
-                    if lower {
-                        write!(buf, "{uint:x}")?;
-                    } else {
-                        write!(buf, "{uint:X}")?;
-                    }
-                }
-                buf
-            }
-            CS::o => {
-                let uint = arg.as_uint()?;
-                if uint != 0 {
-                    write!(buf, "{uint:o}")?;
-                }
-                if flags.alt_form && desired_precision.unwrap_or(0) <= buf.len() + 1 {
-                    desired_precision = Some(buf.len() + 1);
-                }
-                buf
-            }
-            CS::u => {
-                let uint = arg.as_uint()?;
-                if uint != 0 {
-                    write!(buf, "{uint}")?;
-                }
-                buf
-            }
-            CS::d => {
-                let arg_i = arg.as_sint()?;
-                if arg_i < 0 {
-                    prefix = "-";
-                } else if flags.mark_pos {
-                    prefix = "+";
-                } else if flags.pad_pos {
-                    prefix = " ";
-                }
-                if arg_i != 0 {
-                    write!(buf, "{}", arg_i.unsigned_abs())?;
-                }
-                buf
-            }
-            CS::c => {
-                // also 'C'
-                flags.zero_pad = false;
-                buf.push(arg.as_char()?);
-                buf
-            }
-            CS::s => {
-                // also 'S'
-                let s = arg.as_str(buf)?;
-                flags.zero_pad = false;
-                match desired_precision {
-                    Some(precision) => {
-                        // from man printf(3)
-                        // "the maximum number of characters to be printed from a string"
-                        // We interpret this to mean the maximum width when printed, as defined by
-                        // Unicode grapheme cluster width.
-                        let mut byte_len = 0;
-                        let mut width = 0;
-                        let mut graphemes = s.graphemes(true);
-                        // Iteratively add single grapheme clusters as long as the fit within the
-                        // width limited by precision.
-                        while width < precision {
-                            match graphemes.next() {
-                                Some(grapheme) => {
-                                    let grapheme_width = grapheme.width();
-                                    if width + grapheme_width <= precision {
-                                        byte_len += grapheme.len();
-                                        width += grapheme_width;
-                                    } else {
-                                        break;
-                                    }
-                                }
-                                None => break,
-                            }
-                        }
-                        let p = precision.min(width);
-                        desired_precision = Some(p);
-                        &s[..byte_len]
-                    }
-                    None => s,
-                }
-            }
+            _ => format_integer_or_text(f, directive, arg, locale, buffer)?,
         };
-        // Numeric output should be empty iff the value is 0.
-        if spec_is_numeric && body.is_empty() {
-            debug_assert_eq!(arg.as_uint().unwrap(), 0);
-        }
-
-        // Decide if we want to apply thousands grouping to the body, and compute its size.
-        // Note we have already errored out if grouped is set and this is non-numeric.
-        let wants_grouping = flags.grouped && locale.thousands_sep.is_some();
-        let body_width = match wants_grouping {
-            // We assume that text representing numbers is ASCII, so len == width.
-            true => body.len() + locale.separator_count(body.len()),
-            false => body.width(),
-        };
-
-        // Resolve the precision.
-        // In the case of a non-numeric conversion, update the precision to at least the
-        // length of the string.
-        let desired_precision = if !spec_is_numeric {
-            desired_precision.unwrap_or(body_width)
-        } else {
-            desired_precision.unwrap_or(1).max(body_width)
-        };
-
-        let prefix_width = prefix.width();
-        let unpadded_width = prefix_width
-            .checked_add(desired_precision)
-            .ok_or(Error::Overflow)?;
-        let width = desired_width.max(unpadded_width);
-
-        // Pad on the left with spaces to the desired width?
-        if !flags.left_adj && !flags.zero_pad {
-            pad(f, ' ', width, unpadded_width)?;
-        }
-
-        // Output any prefix.
-        f.write_str(prefix)?;
-
-        // Pad after the prefix with zeros to the desired width?
-        if !flags.left_adj && flags.zero_pad {
-            pad(f, '0', width, unpadded_width)?;
-        }
-
-        // Pad on the left to the given precision?
-        // TODO: why pad with 0 here?
-        pad(f, '0', desired_precision, body_width)?;
-
-        // Output the actual value, perhaps with grouping.
-        if wants_grouping {
-            f.write_str(&locale.apply_grouping(body))?;
-        } else {
-            f.write_str(body)?;
-        }
-
-        // Pad on the right with spaces if we are left adjusted?
-        if flags.left_adj {
-            pad(f, ' ', width, unpadded_width)?;
-        }
-
-        out_len = out_len.checked_add(width).ok_or(Error::Overflow)?;
+        out_len = out_len.checked_add(written).ok_or(Error::Overflow)?;
     }
 
     // Too many args?
@@ -629,4 +592,219 @@ pub fn sprintf_locale(
         return Err(Error::ExtraArg);
     }
     Ok(out_len)
+}
+
+/// Writes `arg` as an integer, pointer, character or string conversion
+/// writes it, padded to the directive's field, and answers the width
+/// written.
+fn format_integer_or_text(
+    f: &mut impl Write,
+    directive: Directive,
+    arg: &Arg<'_>,
+    locale: &Locale,
+    buffer: &mut String,
+) -> Result<usize, Error> {
+    let Directive {
+        mut flags,
+        width: desired_width,
+        precision: mut desired_precision,
+        conversion,
+    } = directive;
+
+    // Disable zero-pad if we have an explicit precision.
+    // "If a precision is given with a numeric conversion (d, i, o, u, i, x, and X),
+    // the 0 flag is ignored." p is included here.
+    let spec_is_numeric = matches!(
+        conversion,
+        ConversionSpec::Signed
+            | ConversionSpec::Unsigned
+            | ConversionSpec::Octal
+            | ConversionSpec::Pointer
+            | ConversionSpec::Hexadecimal
+            | ConversionSpec::HexadecimalUpper
+    );
+    if spec_is_numeric && desired_precision.is_some() {
+        flags.zero_pad = false;
+    }
+
+    let (prefix, body) = converted(conversion, &mut flags, &mut desired_precision, arg, buffer)?;
+    // Numeric output should be empty iff the value is 0.
+    if spec_is_numeric && body.is_empty() {
+        debug_assert_eq!(arg.as_uint(), Ok(0));
+    }
+
+    // Decide if we want to apply thousands grouping to the body, and compute its size.
+    // Note we have already errored out if grouped is set and this is non-numeric.
+    let wants_grouping = flags.grouped && locale.thousands_sep.is_some();
+    let body_width = if wants_grouping {
+        // We assume that text representing numbers is ASCII, so len == width.
+        body.len() + locale.separator_count(body.len())
+    } else {
+        body.width()
+    };
+
+    // Resolve the precision.
+    // In the case of a non-numeric conversion, update the precision to at least the
+    // length of the string.
+    let desired_precision = if spec_is_numeric {
+        desired_precision.unwrap_or(1).max(body_width)
+    } else {
+        desired_precision.unwrap_or(body_width)
+    };
+
+    let prefix_width = prefix.width();
+    let unpadded_width = prefix_width
+        .checked_add(desired_precision)
+        .ok_or(Error::Overflow)?;
+    let width = desired_width.max(unpadded_width);
+
+    // Pad on the left with spaces to the desired width?
+    if !flags.left_adj && !flags.zero_pad {
+        pad(f, ' ', width, unpadded_width)?;
+    }
+
+    // Output any prefix.
+    f.write_str(prefix)?;
+
+    // Pad after the prefix with zeros to the desired width?
+    if !flags.left_adj && flags.zero_pad {
+        pad(f, '0', width, unpadded_width)?;
+    }
+
+    // Pad on the left to the given precision?
+    // TODO: why pad with 0 here?
+    pad(f, '0', desired_precision, body_width)?;
+
+    // Output the actual value, perhaps with grouping.
+    if wants_grouping {
+        f.write_str(&locale.apply_grouping(body))?;
+    } else {
+        f.write_str(body)?;
+    }
+
+    // Pad on the right with spaces if we are left adjusted?
+    if flags.left_adj {
+        pad(f, ' ', width, unpadded_width)?;
+    }
+    Ok(width)
+}
+
+/// The prefix -- a sign, a blank or `0x` -- and the body `conversion`
+/// makes of `arg`, written into `buffer` where it is not the argument's
+/// own text; a numeric body is empty where the value is 0. The `0` flag
+/// is cleared for a character and a string, and the precision set to what
+/// a conversion writes where it decides it.
+fn converted<'s>(
+    conversion: ConversionSpec,
+    flags: &mut ModifierFlags,
+    desired_precision: &mut Option<usize>,
+    arg: &'s Arg<'_>,
+    buffer: &'s mut String,
+) -> Result<(&'static str, &'s str), Error> {
+    let mut prefix = "";
+    match conversion {
+        ConversionSpec::Pointer => {
+            const POINTER_DIGITS: usize = 2 * mem::size_of::<*const u8>();
+            *desired_precision = desired_precision.map(|p| p.max(POINTER_DIGITS));
+            let uint = arg.as_uint()?;
+            if uint != 0 {
+                prefix = "0x";
+                write!(buffer, "{uint:x}")?;
+            }
+        }
+        ConversionSpec::Hexadecimal | ConversionSpec::HexadecimalUpper => {
+            // If someone passes us a negative value, format it with the width
+            // we were given.
+            let lower = conversion.is_lower();
+            let uint = arg.as_wrapping_sint()?;
+            if uint != 0 {
+                if flags.alt_form {
+                    prefix = if lower { "0x" } else { "0X" };
+                }
+                if lower {
+                    write!(buffer, "{uint:x}")?;
+                } else {
+                    write!(buffer, "{uint:X}")?;
+                }
+            }
+        }
+        ConversionSpec::Octal => {
+            let uint = arg.as_uint()?;
+            if uint != 0 {
+                write!(buffer, "{uint:o}")?;
+            }
+            if flags.alt_form && desired_precision.unwrap_or(0) <= buffer.len() + 1 {
+                *desired_precision = Some(buffer.len() + 1);
+            }
+        }
+        ConversionSpec::Unsigned => {
+            let uint = arg.as_uint()?;
+            if uint != 0 {
+                write!(buffer, "{uint}")?;
+            }
+        }
+        ConversionSpec::Signed => {
+            let arg_i = arg.as_sint()?;
+            if arg_i < 0 {
+                prefix = "-";
+            } else if flags.mark_pos {
+                prefix = "+";
+            } else if flags.pad_pos {
+                prefix = " ";
+            }
+            if arg_i != 0 {
+                write!(buffer, "{}", arg_i.unsigned_abs())?;
+            }
+        }
+        ConversionSpec::Character => {
+            // also 'C'
+            flags.zero_pad = false;
+            buffer.push(arg.as_char()?);
+        }
+        ConversionSpec::String => {
+            // also 'S'
+            let s = arg.as_str(buffer)?;
+            flags.zero_pad = false;
+            let Some(precision) = *desired_precision else {
+                return Ok((prefix, s));
+            };
+            // from man printf(3)
+            // "the maximum number of characters to be printed from a string"
+            // We interpret this to mean the maximum width when printed, as defined by
+            // Unicode grapheme cluster width.
+            let mut byte_len = 0;
+            let mut width = 0;
+            let mut graphemes = s.graphemes(true);
+            // Iteratively add single grapheme clusters as long as the fit within the
+            // width limited by precision.
+            while width < precision {
+                match graphemes.next() {
+                    Some(grapheme) => {
+                        let grapheme_width = grapheme.width();
+                        if width + grapheme_width <= precision {
+                            byte_len += grapheme.len();
+                            width += grapheme_width;
+                        } else {
+                            break;
+                        }
+                    }
+                    None => break,
+                }
+            }
+            *desired_precision = Some(precision.min(width));
+            return Ok((prefix, &s[..byte_len]));
+        }
+        ConversionSpec::Count
+        | ConversionSpec::FloatHexadecimal
+        | ConversionSpec::FloatHexadecimalUpper
+        | ConversionSpec::Exponent
+        | ConversionSpec::ExponentUpper
+        | ConversionSpec::Fixed
+        | ConversionSpec::FixedUpper
+        | ConversionSpec::General
+        | ConversionSpec::GeneralUpper => unreachable!(
+            "sprintf_locale writes the count and the floating conversions itself, and hands on the rest alone"
+        ),
+    }
+    Ok((prefix, buffer.as_str()))
 }
