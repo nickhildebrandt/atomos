@@ -50,7 +50,7 @@ pub use cluster::{
     Member as ClusterMember, POD_INTERFACE_PREFIX, POD_PREFIX, POD_RANGE, POD_TUNNEL_PORT,
     PODS_FILE, PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET, POLICY_MANIFEST, SERVICE_RANGE,
     SiteCluster, UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST,
-    added_nothing as cluster_adds_nothing, runs as cluster_runs,
+    added_nothing as cluster_adds_nothing,
 };
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};

@@ -41,7 +41,7 @@ pub mod harness;
 mod protection;
 mod version;
 
-pub use contact::{ContactKey, LENGTH as CONTACT_KEY_LENGTH};
+pub use contact::ContactKey;
 pub use handshake::{Failed, Generation, Handshake, Level, Link};
 pub use protection::{
     HeaderKey, Keys, PacketKey, Protection, SAMPLE_LENGTH, Suite, TAG_LENGTH, TrafficSecret,

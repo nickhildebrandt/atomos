@@ -138,10 +138,6 @@ fn said(refused: &[Unfetched]) -> String {
 /// Where snapshot.debian.org is.
 pub const SNAPSHOT: &str = atomos_oci::bases::DEBIAN_SNAPSHOT;
 
-/// The most the list of an archive's imports may be: a year of
-/// debian-security's, a few thousand names, is well under a megabyte.
-pub const LARGEST_LIST: u64 = 8 << 20;
-
 /// How often snapshot.debian.org imports an archive, at the longest:
 /// `debian` every six hours, by its own account, `debian-security` more
 /// often. A release file signed longer ago than this with no import since

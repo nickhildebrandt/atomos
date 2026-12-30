@@ -16,8 +16,10 @@
 //! `0.7` is a volume at the first site whose holder changed seven times --
 //! its seventh holder, as taking a Lease nobody held counts one, and
 //! [`Generation::FIRST`], `0.0`, a volume nobody held yet.
-//! That is how it stands in a dataset's property [`PROPERTY`] and in what a
-//! copy's endpoint lists, and [`read`] is its one reader.
+//! That is how it stands in a dataset's user property `atomos:generation`,
+//! which a holder records it in when it promotes its copy and which every
+//! snapshot a copy pulls carries (REQ-STORAGE-70), and in what a copy's
+//! endpoint lists, and [`read`] is its one reader.
 //!
 //! A generation comes into being in four ways only, so that no token exists
 //! that neither a Lease nor a reading gave: [`read`] from its written form,
@@ -33,10 +35,6 @@
 
 use std::fmt;
 use std::str::FromStr;
-
-/// The dataset property a holder records its generation in when it
-/// promotes its copy, received with every snapshot a copy pulls.
-pub const PROPERTY: &str = "atomos:generation";
 
 /// The highest generation in a site: Kubernetes keeps `leaseTransitions` as
 /// a signed 32-bit number, so no Lease counts further.

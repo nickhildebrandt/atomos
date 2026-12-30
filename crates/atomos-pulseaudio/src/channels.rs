@@ -49,8 +49,6 @@ impl Position {
     pub const SIDE_LEFT: Self = Self(10);
     /// Side right.
     pub const SIDE_RIGHT: Self = Self(11);
-    /// Top centre.
-    pub const TOP_CENTRE: Self = Self(44);
     /// Top front left.
     pub const TOP_FRONT_LEFT: Self = Self(45);
     /// Top front right.
