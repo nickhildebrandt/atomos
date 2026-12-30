@@ -630,7 +630,7 @@ impl Served {
         used(clock).saturating_sub(began)
     }
 
-    /// One turn, paced as [`written`] says.
+    /// One turn, paced as [`replied`] says.
     fn paced_turn(&mut self) {
         let used = self.timed_turn();
         self.busy += used;
@@ -1095,17 +1095,22 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
     let used = served.timed_turn();
     let dropped = served.clients.take_dropped();
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
+        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, kept, costs }]
             if judged.used >= quota::DISPATCH_TIME && judged.own >= quota::JUDGED_TIME
                 && costs.covered() >= quota::DISPATCH_TIME / 2
                 && costs.costliest().is_some_and(|cost| cost.kind.to_string() == "wl_region.add"
-                    && cost.time >= costs.covered() / 2)),
+                    && cost.time >= costs.covered() / 2)
+                // Each figure its line says a part of the one before: the
+                // shut within the dispatch, the part measured before it,
+                // the part accounted the dispatch's last.
+                && *kept >= judged.used && judged.measured <= judged.used
+                && costs.covered() <= *kept),
         "{dropped:?}"
     );
     // Its line names what its time went to.
     let said = dropped[0].to_string();
     assert!(
-        said.contains(" ms accounted, wl_region.add took "),
+        said.contains(" ms, accounted by kind of message, wl_region.add took "),
         "{said}"
     );
     let bound = quota::DISPATCH_TIME + quota::DISPATCH_TIME / 8 + COSTLY * 4096 / 24;
@@ -1152,7 +1157,7 @@ fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_
     served.turn().expect("a turn");
     let dropped = served.clients.take_dropped();
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
+        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs, .. }]
         if judged.used >= quota::DISPATCH_TIME
             && costs.costliest().is_some_and(|cost| {
                 cost.kind.to_string() == "wl_compositor.create_region"
@@ -1162,7 +1167,7 @@ fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_
     );
     let said = dropped[0].to_string();
     assert!(
-        said.contains(" ms accounted, wl_compositor.create_region took "),
+        said.contains(" ms, accounted by kind of message, wl_compositor.create_region took "),
         "{said}"
     );
     // The regions it made in its time are its own, and go with it.
@@ -1726,36 +1731,65 @@ proptest! {
     }
 }
 
-/// Writes `messages` to `client`, the compositor turning whenever the
-/// socket takes no more, and once after: each dispatch reads at most a
-/// socket buffer, far from the deadline even in a debug build, and no write
-/// waits on a reader that is not running. The turns are paced: once they
-/// used a quarter of [`quota::DISPATCH_TIME`] of the processor, a
-/// [`quota::DISPATCH_WINDOW`] passes on the clients' clock, so that a
-/// client the test only means to have make many objects is not taken for
-/// one that hogs the compositor.
-///
-/// # Errors
-///
-/// When the compositor no longer reads the client.
-fn written(
+/// The requests of one batch of a client the tests mean to make many
+/// objects with: each batch is one dispatch, answered before the next is
+/// sent ([`replied`]). Derived from a measurement (2026-12-30, atomos-build2,
+/// the whole `clients` binary under coverage's instrumentation, four runs):
+/// filled as fast as its socket took them, the client's dispatches each
+/// read what had queued until the socket took no more -- some 200 KiB of
+/// 12-byte requests -- and held the compositor for 94 to 241 ms of the 250
+/// ms one dispatch may use, four of them a run; the deadline ended this
+/// honest client on a busier host. A batch of 1,024 requests, 12 KiB, is
+/// a sixteenth of such a dispatch.
+const BATCH: usize = 1024;
+
+/// What the compositor replied to a batch a client sent ([`replied`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Reply {
+    /// The batch's `wl_display.sync` was answered, and no error told.
+    Answered,
+    /// The client was told this `wl_display.error`: its code and its
+    /// message.
+    Told(u32, String),
+    /// Neither its sync answered nor an error told -- its connection
+    /// ended: the clients the compositor said it disconnected, and why.
+    Ended(Vec<Dropped>),
+}
+
+/// Sends `batch` to `client` with a `wl_display.sync` on the new object
+/// `callback` after it, in one write, and turns once, paced: the
+/// compositor reads the whole batch in one dispatch -- [`BATCH`] requests
+/// at most, far from the deadline -- and answers its sync, or ends the
+/// client. A batch's sync is answered before the next batch is sent, so
+/// that a client the test only means to have make many objects is never
+/// taken for one that floods the compositor; and once the turns used a
+/// quarter of [`quota::DISPATCH_TIME`] of the processor, a
+/// [`quota::DISPATCH_WINDOW`] passes on the clients' clock, so that it is
+/// not taken for one that hogs the compositor over a window either.
+fn replied(
     served: &mut Served,
     client: &mut UnixStream,
-    messages: &[Vec<u8>],
-) -> std::io::Result<()> {
-    let bytes = messages.concat();
-    client.set_nonblocking(true)?;
-    let mut at = 0;
-    while let Some(rest) = bytes.get(at..).filter(|rest| !rest.is_empty()) {
-        match client.write(rest) {
-            Ok(wrote) => at += wrote,
-            Err(error) if error.kind() == ErrorKind::WouldBlock => served.paced_turn(),
-            Err(error) => return Err(error),
-        }
-    }
-    client.set_nonblocking(false)?;
+    batch: &[Vec<u8>],
+    callback: u32,
+) -> Reply {
+    assert!(batch.len() <= BATCH, "a batch of {} requests", batch.len());
+    let mut bytes = batch.concat();
+    bytes.extend(wire::sync(callback));
+    // A client ended before has its socket shut: what it was told is still
+    // read.
+    let _written = client.write_all(&bytes);
     served.paced_turn();
-    Ok(())
+    let events = wire::read_events(client).expect("its events");
+    match wire::error(&events) {
+        Some((code, message)) => Reply::Told(code, message),
+        None if events
+            .iter()
+            .any(|event| (event.object, event.opcode) == (callback, 0)) =>
+        {
+            Reply::Answered
+        }
+        None => Reply::Ended(served.clients.take_dropped()),
+    }
 }
 
 /// `count` additions to the region `region`, which make no object.
@@ -1769,45 +1803,65 @@ fn a_client_may_hold_its_bound_of_objects_and_not_one_more() {
     let mut well = served.connect();
     let mut hostile = served.connect();
     // wl_display, the registry and the compositor are three: the regions
-    // fill the bound to its last object.
+    // fill the bound to its last object, a batch at a time, each batch's
+    // callback on the id after its last region, free again once answered.
     hostile
         .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
         .expect("written");
     let regions = u32::try_from(quota::OBJECTS - 3).expect("ids");
-    let made: Vec<Vec<u8>> = (FIRST..FIRST + regions)
-        .map(|id| wire::message(BOUND, CREATE_REGION, &[id]))
-        .collect();
-    written(&mut served, &mut hostile, &made).expect("read");
-    // Counted again at the bound, and kept.
-    written(&mut served, &mut hostile, &additions(FIRST, RECOUNT)).expect("read");
+    let ids: Vec<u32> = (FIRST..FIRST + regions).collect();
+    for chunk in ids.chunks(BATCH) {
+        let made: Vec<Vec<u8>> = chunk
+            .iter()
+            .map(|id| wire::message(BOUND, CREATE_REGION, &[*id]))
+            .collect();
+        let callback = chunk.last().expect("a region") + 1;
+        assert_eq!(
+            replied(&mut served, &mut hostile, &made, callback),
+            Reply::Answered
+        );
+    }
+    // Counted again at the bound, and kept: messages enough for a count,
+    // each of which makes nothing.
+    let next = FIRST + regions;
+    for batch in additions(FIRST, RECOUNT).chunks(BATCH) {
+        assert_eq!(
+            replied(&mut served, &mut hostile, batch, next),
+            Reply::Answered
+        );
+    }
     assert_eq!(served.clients.take_dropped(), []);
-    assert!(still_served(&mut served, &mut hostile, FIRST + regions));
-    // The callback was one more, answered and destroyed: one more region,
-    // on its id, is past the bound. Too few messages came since the last
-    // count for another, and the client is not counted yet ...
-    hostile
-        .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST + regions]))
-        .expect("written");
-    served.turn().expect("a turn");
-    assert_eq!(served.clients.take_dropped(), []);
-    // ... until enough did.
-    // Ended as it is counted, the client may find its last additions
-    // refused.
-    let _written = written(&mut served, &mut hostile, &additions(FIRST, RECOUNT));
-    let dropped = served.until_dropped();
+    // One more region, on the id the callbacks had: past the bound. Too few
+    // messages came since the last count for another, and the client is
+    // not counted yet ...
     assert_eq!(
-        dropped,
+        replied(
+            &mut served,
+            &mut hostile,
+            &[wire::message(BOUND, CREATE_REGION, &[next])],
+            next + 1
+        ),
+        Reply::Answered
+    );
+    assert_eq!(served.clients.take_dropped(), []);
+    // ... until enough did: told so at the batch it is counted in.
+    let told = additions(FIRST, RECOUNT)
+        .chunks(BATCH)
+        .map(|batch| replied(&mut served, &mut hostile, batch, next + 1))
+        .find(|answer| *answer != Reply::Answered);
+    assert_eq!(
+        told,
+        Some(Reply::Told(
+            2,
+            "the client holds more objects than the compositor keeps for one".to_owned()
+        ))
+    );
+    assert_eq!(
+        served.clients.take_dropped(),
         [Dropped::Objects {
             pid: Some(i32::try_from(std::process::id()).expect("a pid")),
             objects: quota::OBJECTS + 1
         }]
-    );
-    assert_eq!(
-        error(&mut hostile),
-        Some((
-            2,
-            "the client holds more objects than the compositor keeps for one".to_owned()
-        ))
     );
     // Its regions went with it, each destroyed.
     assert_eq!(served.state.destroyed, quota::OBJECTS - 2);

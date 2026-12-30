@@ -285,7 +285,7 @@ struct Content {
     /// Its opaque region as its client last set it, and as the scene takes
     /// it: rectangles in the surface's logical pixels, none overlapping
     /// another, never more than the region holds ([`opaque_rectangles`]).
-    opaque_from: Option<atomos_wayland::compositor::Region>,
+    opaque_from: Option<Arc<atomos_wayland::compositor::Region>>,
     opaque: Vec<Rect>,
 }
 
@@ -342,12 +342,15 @@ impl Content {
     /// Takes `opaque_from`, the opaque region its last commit holds, where
     /// it changed; answers whether it did -- what it hides changed, and
     /// with it what is seen of the surfaces beneath.
-    fn take_opaque(&mut self, opaque_from: Option<atomos_wayland::compositor::Region>) -> bool {
+    fn take_opaque(
+        &mut self,
+        opaque_from: Option<Arc<atomos_wayland::compositor::Region>>,
+    ) -> bool {
         if opaque_from == self.opaque_from {
             return false;
         }
         self.opaque = opaque_from
-            .as_ref()
+            .as_deref()
             .map_or_else(Vec::new, opaque_rectangles);
         self.opaque_from = opaque_from;
         true
