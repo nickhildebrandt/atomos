@@ -102,8 +102,8 @@ msgstr "Átnevezés"
 msgid "Delete"
 msgstr "Törlés"
 
-msgid "Seek 10s Backward"
-msgstr "Tekerés 10 másodpercet vissza"
+msgid "Seek 10 s Backward"
+msgstr "Tekerés 10 másodpercet vissza"
 
 msgid "Play"
 msgstr "Lejátszás"
@@ -111,8 +111,8 @@ msgstr "Lejátszás"
 msgid "Pause"
 msgstr "Szünet"
 
-msgid "Seek 10s Forward"
-msgstr "Tekerés 10 másodpercet előre"
+msgid "Seek 10 s Forward"
+msgstr "Tekerés 10 másodpercet előre"
 
 msgid "Export"
 msgstr "Exportálás"
@@ -155,42 +155,6 @@ msgstr "Nincs találat"
 # Taken from GNOME's gnome-music catalogue (main, be3c56683d9b).
 msgid "Try a different search"
 msgstr "Próbáljon egy másik keresést"
-
-msgid "Yesterday"
-msgstr "Tegnap"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d napja"
-msgstr[1] "%d napja"
-
-msgid "Last week"
-msgstr "Múlt héten"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d hete"
-msgstr[1] "%d hete"
-
-msgid "Last month"
-msgstr "Múlt hónapban"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d hónapja"
-msgstr[1] "%d hónapja"
-
-msgid "Last year"
-msgstr "Múlt évben"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d éve"
-msgstr[1] "%d éve"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface"
+description = "The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), the locale's radix, digit group separator, first weekday and digits read by nl_langinfo_l(3), behind a safe interface, and which locale a category is in, as POSIX orders the environment's variables"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"

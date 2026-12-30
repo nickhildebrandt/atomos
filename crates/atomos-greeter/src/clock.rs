@@ -1,50 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The top bar's clock, as gnome-shell's top bar shows it in gdm mode: the
-//! date and the time in gnome-desktop's format (`text::CLOCK`, translated
-//! per language), finished as the shell's own clock finishes it -- the
-//! underscore an en space, each colon a ratio sign
-//! (`atomos_shell_model::clock`) -- and set again at each minute's start.
+//! date and the time by the desktop's one writer of times
+//! (`atomos_time_notation::clock`) -- gnome-desktop's format of the date
+//! and the time, on the 24-hour clock (`calendar::TWELVE_HOURS_BY_DEFAULT`:
+//! the person's choice does not reach the greeter), the underscore an en space and each colon a ratio sign, as the shell's
+//! own clock shows it -- set again at each minute's start.
 
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_greeter_model::text;
-use atomos_shell_model::clock::{finished, prepared};
+use atomos_desktop_kit::calendar;
+use atomos_time_notation::clock::{self, Format};
+use jiff::civil::DateTime;
 
-use crate::messages::translated;
+/// The time now, in the machine's zone: none where it cannot be said.
+pub type Now = Rc<dyn Fn() -> Option<DateTime>>;
 
-/// The time now, in the machine's zone: none where GLib cannot say it.
-pub type Now = Rc<dyn Fn() -> Option<glib::DateTime>>;
-
-/// The machine's clock.
+/// The machine's clock, in the zone the system names.
 #[must_use]
 pub fn system() -> Now {
-    Rc::new(|| glib::DateTime::now_local().ok())
+    Rc::new(|| Some(jiff::ZonedDateTime::now().datetime()))
 }
 
-/// `time` in `format`, a translated one, as the clock shows it; in the
-/// English format where a translation is not one GLib writes, and empty
-/// where neither is.
+/// The clock's face at `time`: gnome-desktop's defaults -- the date, no
+/// weekday, no seconds -- in the person's language, on the 24-hour clock
+/// (`calendar::TWELVE_HOURS_BY_DEFAULT`).
 #[must_use]
-pub fn written(time: &glib::DateTime, format: &str) -> String {
-    time.format(&prepared(format))
-        .or_else(|_| time.format(text::CLOCK.identifier))
-        .map_or_default(|formatted| finished(&formatted))
-}
-
-/// The clock's face at `time`: its words in the person's language.
-#[must_use]
-pub fn face(time: &glib::DateTime) -> String {
-    written(time, &translated(text::CLOCK))
+pub fn face(time: DateTime) -> String {
+    let format = Format {
+        twelve_hours: calendar::TWELVE_HOURS_BY_DEFAULT,
+        date: true,
+        ..Format::default()
+    };
+    clock::written(format, time, &calendar::Notation, &calendar::words())
 }
 
 /// `label` shows the time `now` says, set again at the start of each
 /// minute for as long as the label is there.
 pub fn follow(label: &gtk::Label, now: Now) {
     let time = now();
-    label.set_label(&time.as_ref().map_or_else(String::new, face));
-    let into = time.map_or(0.0, |time| time.seconds());
+    label.set_label(&time.map_or_else(String::new, face));
+    let into = time.map_or(0.0, |time| {
+        f64::from(time.second()) + f64::from(time.subsec_nanosecond()) / 1e9
+    });
     let left = Duration::from_secs_f64((60.0 - into).clamp(0.001, 60.0));
     glib::timeout_add_local_once(
         left,

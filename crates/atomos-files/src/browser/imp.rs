@@ -11,6 +11,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_files_model::location::Location;
 use atomos_files_model::navigation::Navigation;
+use atomos_system_clock::SystemClock;
 
 use super::State;
 use crate::item::Item;
@@ -101,6 +102,10 @@ pub struct Browser {
     /// the same place again is compared with
     /// (`atomos_files_model::reread`).
     pub(super) records: RefCell<Vec<(super::Read, bool)>>,
+    /// The clock its items' dates are written by, given by
+    /// [`super::Browser::new`] (before that the unset one,
+    /// [`crate::application::unset_clock`]).
+    pub(super) clock: RefCell<SystemClock>,
 }
 
 impl Default for Browser {
@@ -139,6 +144,7 @@ impl Default for Browser {
             pending: RefCell::default(),
             listed: RefCell::default(),
             records: RefCell::default(),
+            clock: RefCell::new(crate::application::unset_clock()),
         }
     }
 }

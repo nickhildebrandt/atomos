@@ -367,22 +367,6 @@ msgstr "ლოკალური სოკეტი"
 msgid "unknown type"
 msgstr "უცნობი ტიპი"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%uw%uდ"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%ud%02uსთ"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
 msgstr "კლავიატურის მალსახმობები"
@@ -757,21 +741,6 @@ msgstr "პროცესებზე გადართვა"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ფაილური სისტემებზე გადართვა"
-
-msgid "Today %l∶%M %p"
-msgstr "დღეს %l∶%M %p"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "გუშინ %l∶%M %p"
-
-msgid "%a %l∶%M %p"
-msgstr "%a %l∶%M %p"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%b %d %l∶%M %p"
-
-msgid "%b %d %Y"
-msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

@@ -565,19 +565,6 @@ msgstr "%u din %u"
 msgid "A_bout Text Editor"
 msgstr "D_espre Text"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Acum %u an"
-msgstr[1] "Acum %u ani"
-msgstr[2] "Acum %u de ani"
-
-msgid "About a year ago"
-msgstr "Acum un an"
-
-msgid "An hour ago"
-msgstr "Acum o oră"
-
 msgid "Clear File History?"
 msgstr "Să șterg cronologia fișierelor?"
 
@@ -624,9 +611,6 @@ msgstr "Evidențierea este dezactivată pentru rândurile foarte lungi ale acest
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Evidențierea este dezactivată pentru acest document mare"
-
-msgid "Just now"
-msgstr "Acum"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -742,10 +726,6 @@ msgstr "Există documente nesalvate"
 msgid "This action cannot be undone"
 msgstr "Această acțiune nu poate fi anulată"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Astăzi"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Elimină spațiile de la sfârșitul rândurilor"
@@ -761,9 +741,6 @@ msgstr "Vizualizează și modifică fișiere care conțin text"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Ieri"
 
 msgid "Zoom In"
 msgstr "Mărește"

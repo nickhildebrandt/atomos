@@ -37,9 +37,9 @@ use atomos_shell::state::State;
 use atomos_shell::wall_clock;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
-use atomos_shell_model::clock::Format;
 use atomos_shell_model::desktop::{Client, Event};
 use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, SEARCH, Time};
+use atomos_time_notation::clock::Format;
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
@@ -107,11 +107,6 @@ const FILES_PATH: &str = "/test/atomos/Files";
 /// A second, in nanoseconds.
 const SECOND: i64 = 1_000_000_000;
 
-/// The boot clock the tests stand at: 1,000 seconds since boot.
-fn boot() -> i64 {
-    1_000 * SECOND
-}
-
 /// A directory that holds none of the fixture's entries, as the image's
 /// `/usr` holds none.
 fn elsewhere() -> &'static Path {
@@ -160,7 +155,7 @@ fn timer() -> Item {
         id: "t1".to_owned(),
         title: "Eggs".to_owned(),
         icon: Some("alarm-symbolic".to_owned()),
-        time: Some(Time::CountsDownTo(boot() + 90 * SECOND)),
+        time: Some(Time::CountsDownTo(90 * SECOND)),
         buttons: vec![
             button("Pause", "pause-timer", "t1"),
             button("Reset", "reset-timer", "t1"),
@@ -281,7 +276,6 @@ fn the_providers_are_the_image_s_entries_that_declare_a_kind() {
 fn a_running_provider_s_live_items_show_in_the_top_bar() {
     let (state, _) = state();
     let provided = state.provided();
-    provided.set_boot_clock(boot);
     let clocks = played(CLOCKS);
     let live = serving(
         &clocks,
@@ -300,8 +294,8 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     assert_eq!(
         item_texts(&provided.live_items()),
         [
-            ("Eggs".to_owned(), "1:30".to_owned()),
-            ("Bread".to_owned(), "10:00".to_owned()),
+            ("Eggs".to_owned(), "1\u{2236}30".to_owned()),
+            ("Bread".to_owned(), "10\u{2236}00".to_owned()),
             ("Wake up".to_owned(), String::new())
         ]
     );
@@ -325,7 +319,7 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     live.set(vec![paused])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the paused timer shown", || {
-        item_texts(&provided.live_items()) == [("Eggs".to_owned(), "1:15".to_owned())]
+        item_texts(&provided.live_items()) == [("Eggs".to_owned(), "1\u{2236}15".to_owned())]
     });
     // Its button runs the Clocks' own action, with the timer's identifier.
     panel
@@ -406,7 +400,6 @@ fn bar_fills() -> [[f64; 3]; 4] {
 fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
     let (state, _) = state();
     let provided = state.provided();
-    provided.set_boot_clock(boot);
     let clocks = played(CLOCKS);
     let live = serving(&clocks, CLOCKS_PATH, Interface::LiveItems, Vec::new());
     provided.follow(&bus(), declared());
@@ -455,7 +448,7 @@ fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
         let time = descendants(panel.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .find(|label| label.label() == "1:30")
+            .find(|label| label.label() == "1\u{2236}30")
             .unwrap_or_else(|| panic!("{colour:?}: no time"));
         assert_eq!(measured::channels(&time.color()), [255.0; 3], "{colour:?}");
     }
@@ -480,7 +473,6 @@ fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
 fn the_date_menu_asks_its_providers_as_it_opens() {
     let (state, _) = state();
     let provided = state.provided();
-    provided.set_boot_clock(boot);
     let clocks = played(CLOCKS);
     let menu_items = serving(&clocks, CLOCKS_PATH, Interface::DateMenu, Vec::new());
     provided.follow(&bus(), declared());
@@ -1313,7 +1305,7 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     );
     // A count running when the model goes takes its wake with it.
     let counting = Provided::new();
-    counting.set_boot_clock(boot);
+    counting.set_clock(&crate::panel::clock());
     counting.reach_on(&bus(), declared());
     counting.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
     assert_eq!(counting.live_items().n_items(), 1);

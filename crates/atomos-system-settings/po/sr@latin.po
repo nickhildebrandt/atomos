@@ -261,14 +261,6 @@ msgstr "_24-časovno"
 msgid "AM / _PM"
 msgstr "AM / _PM"
 
-#. Translators: This is the full date and time format used in 12-hour mode.
-msgid "%e %B %Y, %l:%M %p"
-msgstr "%A, %e.%m.%Y. %l:%M %P"
-
-#. Translators: This is the full date and time format used in 24-hour mode.
-msgid "%e %B %Y, %R"
-msgstr "%e. %B %Y. %R"
-
 msgid "Automatic _Date &amp; Time"
 msgstr "Automatsko vreme i _datum"
 

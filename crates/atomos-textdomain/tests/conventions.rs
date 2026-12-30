@@ -6,7 +6,8 @@
 //! `localedef` into a directory of the test's own, the test run again
 //! there (`LOCPATH`, `LC_ALL`), and what the binding reads held to what the
 //! source states -- `decimal_point` and `thousands_sep` of its
-//! `LC_NUMERIC`, `week` and `first_weekday` of its `LC_TIME`, each followed
+//! `LC_NUMERIC`, `week` and `first_weekday` of its `LC_TIME`, `outdigit` of
+//! its `LC_CTYPE`, each followed
 //! through its `copy` lines (POSIX.1-2017 "Locale Definition"; glibc's
 //! `locales(5)`).
 
@@ -15,7 +16,8 @@ use std::path::Path;
 use atomos_textdomain::{Conventions, Unread, Weekday, conventions, conventions_of};
 
 /// Set in a test run again, to the conventions it must read there:
-/// `<radix>\t<separator>\t<weekday>`, the separator empty for none.
+/// `<radix>\t<separator>\t<weekday>\t<digits>`, the separator empty for
+/// none.
 const AGAIN: &str = "ATOMOS_TEXTDOMAIN_TEST_AGAIN";
 
 /// Set in a test run again where it must find no locale by its name.
@@ -27,12 +29,13 @@ const SOURCES: &str = "/usr/share/i18n/locales";
 /// The conventions as [`AGAIN`] writes them.
 fn written(conventions: &Conventions) -> String {
     format!(
-        "{}\t{}\t{:?}",
+        "{}\t{}\t{:?}\t{}",
         conventions.radix,
         conventions
             .group_separator
             .map_or_else(String::new, String::from),
-        conventions.first_weekday
+        conventions.first_weekday,
+        String::from_iter(conventions.digits)
     )
 }
 
@@ -198,12 +201,39 @@ fn category(name: &str, category: &str, depth: usize) -> Vec<String> {
     lines
 }
 
+/// The digits a locale source's `outdigit` line names, nought first: a
+/// range, `<U06F0>..<U06F9>`, or ten named characters apart by `;`; none
+/// where the line is no `outdigit`.
+fn outdigits(line: &str) -> Option<[char; 10]> {
+    let rest = line.strip_prefix("outdigit")?.trim();
+    let named = |text: &str| {
+        text.trim()
+            .strip_prefix("<U")
+            .and_then(|hex| hex.strip_suffix('>'))
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+    };
+    let codes: Vec<u32> = match rest.split_once("..") {
+        Some((first, last)) => (named(first)?..=named(last)?).collect(),
+        None => rest.split(';').map(named).collect::<Option<_>>()?,
+    };
+    let characters: Vec<char> = codes
+        .into_iter()
+        .map(char::from_u32)
+        .collect::<Option<_>>()?;
+    characters.try_into().ok()
+}
+
 /// The conventions the locale source `name` states: glibc's defaults where
 /// it states none -- a week of 1997-12-01, a Monday, from its first day
-/// (`locales(5)`, `week` and `first_weekday`).
+/// (`locales(5)`, `week` and `first_weekday`), and ASCII's digits
+/// (`i18n_ctype`: "outdigit ... is by default 0 to 9").
 fn stated(name: &str) -> Conventions {
     let numeric = category(name, "LC_NUMERIC", 0);
     let time = category(name, "LC_TIME", 0);
+    let digits = category(name, "LC_CTYPE", 0)
+        .iter()
+        .find_map(|line| outdigits(line))
+        .unwrap_or(Conventions::C.digits);
     let numeric_value = |keyword| numeric.iter().find_map(|line| value(line, keyword));
     let radix = numeric_value("decimal_point")
         .and_then(|text| text.chars().next())
@@ -233,7 +263,24 @@ fn stated(name: &str) -> Conventions {
         radix,
         group_separator,
         first_weekday: origin.weekday().wrapping_add(first - 1),
+        digits,
     }
+}
+
+#[test]
+fn a_locale_source_s_digits_are_read_as_a_range_or_a_list() {
+    let persian: [char; 10] = std::array::from_fn(|digit| {
+        char::from_u32(0x6f0 + u32::try_from(digit).unwrap_or_default()).unwrap_or_default()
+    });
+    assert_eq!(outdigits("outdigit <U06F0>..<U06F9>"), Some(persian));
+    let listed = (0x6f0..=0x6f9)
+        .map(|code| format!("<U{code:04X}>"))
+        .collect::<Vec<_>>()
+        .join(";");
+    assert_eq!(outdigits(&format!("outdigit {listed}")), Some(persian));
+    assert_eq!(outdigits("outdigit <U0030>..<U0038>"), None, "nine digits");
+    assert_eq!(outdigits("% outdigit /"), None, "a comment");
+    assert_eq!(outdigits("outdigit 0;1"), None);
 }
 
 #[test]
@@ -266,23 +313,30 @@ fn each_locale_s_conventions_are_those_its_glibc_source_states() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // German, American English and Egyptian Arabic, the three the desktop's
-    // window tests and the rulebook's right-to-left checks are held to; and
+    // window tests and the rulebook's right-to-left checks are held to;
     // French, whose separator is a character beyond ASCII, U+202F NARROW
-    // NO-BREAK SPACE.
+    // NO-BREAK SPACE; and Persian, whose digits are its own, U+06F0 on,
+    // which the clock's `%O` writes (roadmap M22.352).
+    let ascii = Conventions::C.digits;
+    let persian: [char; 10] = std::array::from_fn(|digit| {
+        char::from_u32(0x6f0 + u32::try_from(digit).unwrap_or_default()).unwrap_or_default()
+    });
     let expected = [
-        ("de_DE", (',', Some('.'), Weekday::Monday)),
-        ("en_US", ('.', Some(','), Weekday::Sunday)),
-        ("ar_EG", ('.', Some(','), Weekday::Saturday)),
-        ("fr_FR", (',', Some('\u{202f}'), Weekday::Monday)),
+        ("de_DE", (',', Some('.'), Weekday::Monday, ascii)),
+        ("en_US", ('.', Some(','), Weekday::Sunday, ascii)),
+        ("ar_EG", ('.', Some(','), Weekday::Saturday, ascii)),
+        ("fr_FR", (',', Some('\u{202f}'), Weekday::Monday, ascii)),
+        ("fa_IR", ('.', Some(','), Weekday::Saturday, persian)),
     ];
-    for (source, (radix, group_separator, first_weekday)) in expected {
+    for (source, (radix, group_separator, first_weekday, digits)) in expected {
         let stated = stated(source);
         assert_eq!(
             stated,
             Conventions {
                 radix,
                 group_separator,
-                first_weekday
+                first_weekday,
+                digits,
             },
             "{source}: glibc's source states what the test expects of it"
         );

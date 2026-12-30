@@ -565,20 +565,6 @@ msgstr "%u з %u"
 msgid "A_bout Text Editor"
 msgstr "_Про «Текстовий редактор»"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Близько %u року тому"
-msgstr[1] "Близько %u років тому"
-msgstr[2] "Близько %u років тому"
-msgstr[3] "Близько року тому"
-
-msgid "About a year ago"
-msgstr "Близько року тому"
-
-msgid "An hour ago"
-msgstr "Годину тому"
-
 msgid "Clear File History?"
 msgstr "Очистити журнал файлів?"
 
@@ -625,9 +611,6 @@ msgstr "Підсвічування вимкнено через дуже довг
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Підсвічування вимкнено для цього великого документа"
-
-msgid "Just now"
-msgstr "Зараз"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -743,10 +726,6 @@ msgstr "Є незбережені документи"
 msgid "This action cannot be undone"
 msgstr "Цю дію не можна скасувати"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Сьогодні"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Обрізати пробіли в кінці рядків"
@@ -762,9 +741,6 @@ msgstr "Перегляд і редагування текстових файлі
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Вчора"
 
 msgid "Zoom In"
 msgstr "Збільшити"

@@ -36,7 +36,7 @@ impl DayPickerRow {
         imp.days.set(days);
         let mut toggles = Vec::with_capacity(7);
         for day in Weekdays::ordered(words) {
-            let name = &words.names[usize::from(day.to_monday_zero_offset().unsigned_abs())];
+            let name = words.calendar.weekday_name(day);
             #[expect(
                 clippy::disallowed_methods,
                 reason = "a weekday's toggle shows the day's symbol, no command (ci/owners.tsv)"

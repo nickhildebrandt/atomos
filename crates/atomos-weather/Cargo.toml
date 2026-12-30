@@ -75,6 +75,9 @@ atomos-shell-interface = { workspace = true }
 # An entry of the date menu, and the action a click on it runs (decision
 # 0262).
 atomos-shell-model = { workspace = true }
+# Which locale the measurements are in, as the C library resolves the
+# category (the desktop's one resolver).
+atomos-textdomain = { workspace = true }
 # The forecast service's protocol: the client the forecasts are asked with,
 # each wait bounded by its deadline (decision 0206 point 5, decision 0136).
 atomos-varlink = { workspace = true }
@@ -100,6 +103,9 @@ atomos-desktop-testkit = { workspace = true }
 atomos-layout = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The English words of the desktop's one writer of times, which the
+# translations test writes a day's date in (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The directories the tests write into, the fake forecast service's socket
 # among them (§5d rule 31).
 tempfile = { workspace = true }

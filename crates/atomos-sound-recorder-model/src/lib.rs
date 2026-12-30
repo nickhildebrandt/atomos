@@ -8,8 +8,10 @@
 //! each is a value or a pure function the program (`atomos-sound-recorder`)
 //! asks, tested without a display:
 //!
-//! - what a person reads: the [`clock`] of a duration, the [`age`] of a
-//!   recording, the [`text`] of every message, untranslated;
+//! - what a person reads: the [`clock`] of a duration and the [`text`] of
+//!   every message, untranslated -- a recording's age is written by the
+//!   desktop's one scheme of ages (`atomos_time_notation::age`, roadmap
+//!   M22.352), which the program asks;
 //! - what a recording is: its [`naming`] -- the next free name, whether a
 //!   name the person typed can be a file's, and the file's extension --
 //!   and its [`profile`], the container, codec, quality and channels it is
@@ -27,7 +29,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod age;
 pub mod clock;
 pub mod deletions;
 pub mod listing;

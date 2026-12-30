@@ -169,10 +169,6 @@ msgstr "체감온도 %.0f°"
 msgid "Now"
 msgstr "현재"
 
-#. Translators: this is a time format without date used for AM/PM
-msgid "%l∶%M %p"
-msgstr "%p %l∶%M"
-
 #. TRANSLATORS: this is the description shown in the overview search
 #. It's the current weather conditions followed by the temperature,
 #. like "Clear sky, 14 °C"

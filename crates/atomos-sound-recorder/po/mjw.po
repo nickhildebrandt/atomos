@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "Kethan"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "Play"
 msgid "Pause"
 msgstr "Pause"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -139,42 +139,6 @@ msgstr "Results longle"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Tumi"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Ni %d aphrang"
-msgstr[1] "Ni %d aphrang"
-
-msgid "Last week"
-msgstr "Chu rui"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Rui %d aphrang"
-msgstr[1] "Rui %d aphrang"
-
-msgid "Last month"
-msgstr "Chu cheklo"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Cheklo %d aphrang"
-msgstr[1] "Cheklo %d aphrang"
-
-msgid "Last year"
-msgstr "Chu ning"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Ningkan %d aphrang"
-msgstr[1] "Ningkan %d aphrang"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

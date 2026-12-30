@@ -20,23 +20,23 @@ Window AtomosClocksWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Honolulu" [named]
-                                        Label GtkLabel "22\u{200e}\u{2236}41" [named]
-                                        Label GtkLabel "Yesterday \u{2022} 11 hours behind" [named]
+                                        Label GtkLabel "22\u{2236}41" [named]
+                                        Label GtkLabel "Yesterday \u{2022} 11\u{a0}h behind" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
                                   ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Coordinated Universal Time (UTC)" [named]
-                                        Label GtkLabel "08\u{200e}\u{2236}41" [named]
-                                        Label GtkLabel "1 hour behind" [named]
+                                        Label GtkLabel "08\u{2236}41" [named]
+                                        Label GtkLabel "1\u{a0}h behind" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
                                   ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Berlin" [named]
-                                        Label GtkLabel "09\u{200e}\u{2236}41" [named]
+                                        Label GtkLabel "09\u{2236}41" [named]
                                         Label GtkLabel "Current timezone" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
@@ -44,8 +44,8 @@ Window AtomosClocksWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Tokyo" [named]
-                                        Label GtkLabel "17\u{200e}\u{2236}41" [named]
-                                        Label GtkLabel "8 hours ahead" [named]
+                                        Label GtkLabel "17\u{2236}41" [named]
+                                        Label GtkLabel "8\u{a0}h ahead" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
                   TabPanel AdwViewStackPage [named]

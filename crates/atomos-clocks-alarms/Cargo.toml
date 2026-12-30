@@ -72,6 +72,9 @@ atomos-system-clock = { workspace = true }
 # The C library's binding of the Clocks' message domain, which the
 # notifications are translated in (decision 0120).
 atomos-textdomain = { workspace = true }
+# The desktop's one writer of a running face, which an unnamed timer's
+# live item is titled by (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The version `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 # The wake broker's socket and its request and answer, one definition for

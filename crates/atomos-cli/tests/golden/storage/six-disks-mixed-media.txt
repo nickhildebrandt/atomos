@@ -5,8 +5,8 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  273                                                                                │
-│ Build steps   23                                                                                 │
+│ Expectations  278                                                                                │
+│ Build steps   24                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision     Decided                          Why                                                │
 │ host name    box                              its name in the project, line 12                   │
@@ -53,11 +53,11 @@ exit: 0
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 --- standard error
 Validate ./box.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables [..] s
- ✓ [2/6] Check schema and coherence [..] s
- ✓ [3/6] Check build inputs on this machine [..] s
- ✓ [4/6] Check secret references against the vault [..] s
- ✓ [5/6] Gather the files and values the build reads [..] s
- ✓ [6/6] Derive build plan [..] s
+ ✓ [1/6] Read configuration and resolve variables [..] s
+ ✓ [2/6] Check schema and coherence [..] s
+ ✓ [3/6] Check build inputs on this machine [..] s
+ ✓ [4/6] Check secret references against the vault [..] s
+ ✓ [5/6] Gather the files and values the build reads [..] s
+ ✓ [6/6] Derive build plan [..] s
 warning[data-without-backup] acknowledged: a test of the storage design's examples, whose data nobody restores
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else

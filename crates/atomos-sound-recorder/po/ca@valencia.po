@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "Suprimeix"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "Reprodueix"
 msgid "Pause"
 msgstr "Fes una pausa"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -139,42 +139,6 @@ msgstr "No s'ha trobat cap resultat"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Ahir"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "fa %d dia"
-msgstr[1] "fa %d dies"
-
-msgid "Last week"
-msgstr "Darrera setmana"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "fa %d setmana"
-msgstr[1] "fa %d setmanes"
-
-msgid "Last month"
-msgstr "Darrer mes"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "fa %d mes"
-msgstr[1] "fa %d mesos"
-
-msgid "Last year"
-msgstr "Darrer any"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "fa %d any"
-msgstr[1] "fa %d anys"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

@@ -477,7 +477,9 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
 /// date) and the crates beneath every program of the driver (`atomos-error`,
 /// `atomos-json`, `atomos-output`, `atomos-syscall-process`,
-/// `atomos-directories`, where a person's directories are, and the readers
+/// `atomos-directories`, where a person's directories are,
+/// `atomos-time-notation`, whose spans `atomos-output` writes,
+/// `atomos-gettext`, whose English those spans are in, and the readers
 /// of the machine's own files the setup looks with, dpkg's status by
 /// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
 /// schedule's own: a change to them renews no machine's program.
@@ -2311,9 +2313,11 @@ mod tests {
             "crates/atomos-directories/",
             "crates/atomos-elf/",
             "crates/atomos-error/",
+            "crates/atomos-gettext/",
             "crates/atomos-json/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",
+            "crates/atomos-time-notation/",
             // The content digest of a tree, which the rule's half of the
             // register's file reaches -- a record's lines held to the bytes
             // they name -- and the register's reading never does: a leaf

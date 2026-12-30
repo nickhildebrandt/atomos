@@ -333,7 +333,7 @@ mod tests {
         let took =
             failed_over(&mut machine, Some(&fibre_then_lte()), &held(false)).expect("failed over");
         assert_eq!(
-            took, "out by lte in 3.0 s, back by fibre in 3.0 s",
+            took, "out by lte in 3.0\u{a0}s, back by fibre in 3.0\u{a0}s",
             "{:?}",
             machine.done
         );
@@ -363,7 +363,7 @@ mod tests {
             failed_over(&mut machine, Some(&fibre_then_lte()), &held(true)).expect("failed over");
         assert_eq!(
             took,
-            "out by lte in 1.0 s, its links carrying again 3.0 s after, back by fibre in 1.0 s"
+            "out by lte in 1.0\u{a0}s, its links carrying again 3.0\u{a0}s after, back by fibre in 1.0\u{a0}s"
         );
         assert_eq!(
             machine.done[2..4],

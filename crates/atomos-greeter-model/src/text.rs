@@ -64,15 +64,10 @@ pub const RESTART_BUTTON: Message = Message::in_context("button", "Restart");
 /// (`js/ui/status/system.js`'s indicator).
 pub const POWER_OFF_MENU: Message = Message::new("Power Off Menu");
 
-/// The top bar's clock: gnome-desktop's format of the date and the time in
-/// 24-hour mode, the greeter showing gnome-desktop's defaults (the date,
-/// no weekday, no seconds); an underscore separates the date from the
-/// time.
-pub const CLOCK: Message = Message::new("%b %-e_%R");
-
 /// What the greeter says while an account waits after failures, the time
-/// left in place of `%s` as minutes and seconds. New in the port: GDM
-/// leaves a wait to the words of `pam_faillock`.
+/// left in place of `%s` as a span, by the desktop's one writer of a
+/// duration (`3 min 5 s`, `1 h`). New in the port: GDM leaves a wait to the
+/// words of `pam_faillock`.
 pub const WAITING: Message = Message::new("Too many failed attempts. Try again in %s.");
 
 /// What the greeter says where systemd did not start the person's session.
@@ -97,7 +92,6 @@ pub fn messages() -> Vec<Message> {
         POWER_OFF_BUTTON,
         RESTART_BUTTON,
         POWER_OFF_MENU,
-        CLOCK,
         WAITING,
         SESSION_FAILED,
     ]
@@ -118,30 +112,17 @@ pub fn note(message: Message) -> Option<&'static str> {
              authentication was not gained; this can happen because of an authentication error \
              (like invalid password), for instance.",
         )
-    } else if message == CLOCK {
-        Some(
-            "Translators: This is the time format with full date used in 24-hour mode. Please \
-             keep the underscore to separate the date from the time.",
-        )
     } else if message == WAITING {
-        Some("The time left, as minutes and seconds: 4:05.")
+        Some("%s is the time left, as a span: 4 min 5 s.")
     } else {
         None
     }
 }
 
-/// The time left of a wait, as the message [`WAITING`] shows it: minutes,
-/// a colon and two digits of seconds, `4:05`.
-#[must_use]
-pub fn time_left(seconds: u64) -> String {
-    format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK, FAILED, NOT_LISTED, PASSWORD, POWER_OFF_BUTTON, POWER_OFF_TITLE, WAITING, messages,
-        note, time_left,
+        FAILED, NOT_LISTED, PASSWORD, POWER_OFF_BUTTON, POWER_OFF_TITLE, WAITING, messages, note,
     };
 
     #[test]
@@ -154,8 +135,7 @@ mod tests {
     fn upstream_s_notes_go_with_their_messages_and_with_no_other() {
         assert!(note(NOT_LISTED).is_some_and(|note| note.contains("user list")));
         assert!(note(FAILED).is_some_and(|note| note.starts_with("Translators:")));
-        assert!(note(CLOCK).is_some_and(|note| note.contains("24-hour")));
-        assert!(note(WAITING).is_some_and(|note| note.contains("4:05")));
+        assert!(note(WAITING).is_some_and(|note| note.contains("4 min 5 s")));
         assert_eq!(note(PASSWORD), None);
     }
 
@@ -169,16 +149,5 @@ mod tests {
                 "{message:?}"
             );
         }
-    }
-
-    /// Boundaries of the clock's two fields: no seconds, a minute, the
-    /// last second of an hour, an hour.
-    #[test]
-    fn the_time_left_is_minutes_and_two_digits_of_seconds() {
-        assert_eq!(time_left(0), "0:00");
-        assert_eq!(time_left(9), "0:09");
-        assert_eq!(time_left(60), "1:00");
-        assert_eq!(time_left(3599), "59:59");
-        assert_eq!(time_left(3600), "60:00");
     }
 }

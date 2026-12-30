@@ -363,22 +363,6 @@ msgstr "مقبس محلي"
 msgid "unknown type"
 msgstr "نوع مجهول"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%Iuأ%Iuي"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%Iuي%I02uس"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%Iu:%I02u:%I02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%Iu:%I02u.%I02u"
-
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -725,21 +709,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr ""
-
-msgid "Today %l∶%M %p"
-msgstr "اليوم %OI:%OM %p"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "الأمس %OI:%OM %p"
-
-msgid "%a %l∶%M %p"
-msgstr "%A %OI:%OM %p"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%Od %b %OI:%OM %p"
-
-msgid "%b %d %Y"
-msgstr "%Od %b %OY"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

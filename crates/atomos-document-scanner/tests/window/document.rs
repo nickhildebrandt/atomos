@@ -31,8 +31,9 @@ use atomos_document_scanner_model::export::{self, JpegEncoder as _};
 use atomos_document_scanner_model::pixels::{Colour, Pixels};
 use atomos_journal::Priority;
 use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED;
+use atomos_system_clock::SystemClock;
 
-use super::editing::with_pages;
+use super::editing::{with_pages, with_pages_by};
 use super::service::{ScanService, Script, Shade};
 use super::{
     act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents, drained,
@@ -52,6 +53,10 @@ pub(crate) fn before_saving_tests() -> Vec<Test> {
 pub(crate) fn document_tests() -> Vec<Test> {
     vec![
         Test::new("a_document_is_saved_as_one_pdf", pdf),
+        Test::new(
+            "a_pdf_is_dated_by_the_window_s_clock_in_the_machine_s_zone",
+            pdf_dated,
+        ),
         Test::new("several_pages_are_saved_as_numbered_pngs", pngs),
         Test::new("a_page_is_saved_as_jpeg_at_the_quality_set", jpeg_saved),
         Test::new(
@@ -155,6 +160,34 @@ fn pdf() {
     window.destroy();
 }
 
+/// Requirement: a PDF says it was made at the window's clock's time, the
+/// desktop's one system clock, in the machine's zone -- never at a reading
+/// of GLib's own (decision 0331; clarity round 56, N56-1). Technique: a
+/// window on a fixed clock in Berlin's zone, a document saved as a PDF.
+/// Oracle: ISO 32000's date, `D:YYYYMMDDHHmmSS+HH'mm'`, of 09:30:05 UTC on
+/// 2026-12-21, 10:30:05 in Berlin at an hour ahead.
+fn pdf_dated() {
+    let service = ScanService::serving(Script::one_scanner());
+    let berlin =
+        jiff::tz::TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let at: jiff::Timestamp = "2026-12-21T09:30:05Z"
+        .parse()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let clock = SystemClock::fixed(at, std::time::Duration::ZERO, berlin, drop);
+    let window = with_pages_by(&service, &[Shade::Blue], false, clock);
+    let directory = scratch("dated-");
+    let path = directory.path().join("letter.pdf");
+    saved_at(&window, &path);
+    let bytes =
+        std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(
+        text.contains("/CreationDate (D:20261221103005+01'00') /ModDate (D:20261221103005+01'00')"),
+        "{text}"
+    );
+    window.destroy();
+}
+
 /// The names of the files in `directory`, sorted.
 fn entries(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(directory)
@@ -204,7 +237,12 @@ fn changed_while_saving() {
     let root = scratch("draft-saving-");
     let directory = root.path().join("draft");
     let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        scanning.clone(),
+        super::clock(),
+    );
     window.present();
     idle(&window);
     scanned(&window, "single");
@@ -662,7 +700,12 @@ fn drafted() {
     let root = scratch("draft-");
     let directory = root.path().join("draft");
     let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        scanning.clone(),
+        super::clock(),
+    );
     window.present();
     idle(&window);
     scanned(&window, "single");
@@ -681,7 +724,12 @@ fn drafted() {
     window.destroy();
     scanning.finish();
     let again = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), again.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        again.clone(),
+        super::clock(),
+    );
     window.present();
     idle(&window);
     assert_eq!(window.pages(), before);
@@ -707,7 +755,12 @@ fn draft_unreadable() {
     std::fs::write(root.path().join(draft::INDEX), b"no draft at all\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scanning = Scanning::at(service.socket()).drafting_in(root.path().to_owned());
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        scanning.clone(),
+        super::clock(),
+    );
     window.present();
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -731,7 +784,12 @@ fn draft_unwritable() {
     std::fs::write(&blocking, b"not a directory\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scanning = Scanning::at(service.socket()).drafting_in(blocking.join("draft"));
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        scanning.clone(),
+        super::clock(),
+    );
     window.present();
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -752,7 +810,12 @@ fn changed_while_restoring() {
     let root = scratch("draft-restoring-");
     let directory = root.path().join("draft");
     let first = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), first.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        first.clone(),
+        super::clock(),
+    );
     window.present();
     idle(&window);
     scanned(&window, "single");
@@ -762,7 +825,12 @@ fn changed_while_restoring() {
     window.destroy();
     first.finish();
     let again = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), again.clone());
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        again.clone(),
+        super::clock(),
+    );
     assert!(window.is_busy());
     window.reorder("reverse");
     window.present();
@@ -780,7 +848,7 @@ fn draft_ended() {
     let root = scratch("draft-ended-");
     let scanning = Scanning::at(service.socket()).drafting_in(root.path().join("draft"));
     scanning.finish();
-    let window = Window::new(&registered(), &fresh_settings(), scanning);
+    let window = Window::new(&registered(), &fresh_settings(), scanning, super::clock());
     window.present();
     idle(&window);
     assert_eq!(window.pages(), []);

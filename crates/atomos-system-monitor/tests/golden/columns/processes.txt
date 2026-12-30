@@ -65,9 +65,9 @@ Window AtomosSystemMonitorWindow [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "ada" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "0:01.20" [named]
+                                Label GtkLabel "1.2\u{a0}s" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "Mar 01 2025" [named]
+                                Label GtkLabel "March 1 2025, 08\u{2236}02" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "0" [named]
                               GridCell GtkColumnViewCellWidget
@@ -85,9 +85,9 @@ Window AtomosSystemMonitorWindow [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "ada" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "0:00.60" [named]
+                                Label GtkLabel "0.6\u{a0}s" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "Mar 01 2025" [named]
+                                Label GtkLabel "March 1 2025, 08\u{2236}01" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "0" [named]
                               GridCell GtkColumnViewCellWidget
@@ -105,9 +105,9 @@ Window AtomosSystemMonitorWindow [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "ada" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "0:00.10" [named]
+                                Label GtkLabel "0.1\u{a0}s" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "Mar 01 2025" [named]
+                                Label GtkLabel "March 1 2025, 08\u{2236}02" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "0" [named]
                               GridCell GtkColumnViewCellWidget

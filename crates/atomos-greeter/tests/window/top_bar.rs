@@ -56,24 +56,12 @@ pub(crate) fn top_bar_tests() -> Vec<Test> {
 }
 
 /// Tuesday, 22 December 2026, `hour`:`minute`:`second`, UTC.
-fn at(hour: i32, minute: i32, second: f64) -> glib::DateTime {
-    glib::DateTime::from_utc(2026, 12, 22, hour, minute, second)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 fn the_clock_says_the_time() {
     // gnome-desktop's "%b %-e_%R": the underscore an en space, the colon a
     // ratio sign.
-    assert_eq!(
-        clock::written(&at(9, 41, 0.0), "%b %-e_%R"),
-        "Dec 22\u{2002}09\u{2236}41"
-    );
-    // A translation GLib cannot write is written in English.
-    assert_eq!(
-        clock::written(&at(23, 5, 0.0), "%Q"),
-        "Dec 22\u{2002}23\u{2236}05"
-    );
-    assert_eq!(clock::face(&at(0, 0, 0.0)), "Dec 22\u{2002}00\u{2236}00");
+    let at = |hour, minute| jiff::civil::date(2026, 12, 22).at(hour, minute, 0, 0);
+    assert_eq!(clock::face(at(9, 41)), "Dec 22\u{2002}09\u{2236}41");
+    assert_eq!(clock::face(at(0, 0)), "Dec 22\u{2002}00\u{2236}00");
     // The machine's clock says a time.
     assert!(clock::system()().is_some());
 }
@@ -87,7 +75,7 @@ fn the_clock_is_set_at_each_minute() {
         &label,
         Rc::new(move || {
             counting.set(counting.get() + 1);
-            Some(at(9, 41, 59.5))
+            Some(jiff::civil::date(2026, 12, 22).at(9, 41, 59, 500_000_000))
         }),
     );
     assert_eq!(label.label(), "Dec 22\u{2002}09\u{2236}41");

@@ -558,18 +558,6 @@ msgstr "%u av %u"
 msgid "A_bout Text Editor"
 msgstr "_Om Tekstredigerar"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Om lag %u år sidan"
-msgstr[1] "Om lag %u år sidan"
-
-msgid "About a year ago"
-msgstr "Om lag eitt år sidan"
-
-msgid "An hour ago"
-msgstr "For ein time sidan"
-
 msgid "Clear File History?"
 msgstr "Tøm filhistorikk?"
 
@@ -616,9 +604,6 @@ msgstr "Utheving er slått av for dei svært lange linjene i dette dokumentet"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Utheving er slått av for dette store dokumentet"
-
-msgid "Just now"
-msgstr "Nett no"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -734,10 +719,6 @@ msgstr "Det finst dokument som ikkje er lagra"
 msgid "This action cannot be undone"
 msgstr "Denne handlinga kan ikkje gjerast om"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "I dag"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Fjern blanke teikn på slutten av linjer"
@@ -753,9 +734,6 @@ msgstr "Vis og rediger tekstfiler"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "I går"
 
 msgid "Zoom In"
 msgstr "Forstørr"

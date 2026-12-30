@@ -283,21 +283,15 @@ msgstr "Zachód słońca"
 msgid "Current timezone"
 msgstr "Bieżąca strefa czasowa"
 
-#. Translators: The (possibly fractical) number hours in the past
-#. (relative to local) the clock/location is
-msgid "%s hour behind"
-msgid_plural "%s hours behind"
-msgstr[0] "%s godzina do tyłu"
-msgstr[1] "%s godziny do tyłu"
-msgstr[2] "%s godzin do tyłu"
+# atomos's translation, after GNOME Clocks' own of "%s hours behind" in develop's catalogue, its word for the hours left out: the span names its own units.
+#. Translators: How far a place's clock is behind the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s behind"
+msgstr "%s do tyłu"
 
-#. Translators: The (possibly fractical) number hours in the
-#. future (relative to local) the clock/location is
-msgid "%s hour ahead"
-msgid_plural "%s hours ahead"
-msgstr[0] "%s godzina do przodu"
-msgstr[1] "%s godziny do przodu"
-msgstr[2] "%s godzin do przodu"
+# atomos's translation, after GNOME Clocks' own of "%s hours ahead" in develop's catalogue, its word for the hours left out: the span names its own units.
+#. Translators: How far a place's clock is ahead of the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s ahead"
+msgstr "%s do przodu"
 
 #. Translators: This is used in the repeat toggle for Monday
 msgctxt "Alarm|Repeat-On|Monday"

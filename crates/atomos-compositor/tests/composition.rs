@@ -11,9 +11,9 @@ use std::path::Path;
 
 use atomos_compositor::input::composition::{
     self, COMMON_LOCALE, ComposeTable, Composed, TextComposer, dead_key_shown, locale_directory,
-    session_locale,
 };
 use atomos_compositor::input::keyboard::Resolution;
+use atomos_textdomain::{Category, locale_of};
 use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{Handling, Modifier};
 use proptest::prelude::*;
 use xkbcommon::xkb;
@@ -714,6 +714,11 @@ fn the_session_s_locale_is_the_c_library_s_for_characters() {
                 .find(|(held, _)| *held == name)
                 .map(|(_, value)| (*value).to_owned())
         }
+    };
+    // As the compositor asks it: the character type's locale by the one
+    // resolver, `C` where none is set.
+    let session_locale = |variable| {
+        locale_of(Category::CharacterType, variable).unwrap_or_else(|| String::from("C"))
     };
     assert_eq!(
         session_locale(set(&[("LANG", "de_DE.UTF-8"), ("LC_CTYPE", "el_GR.UTF-8")])),

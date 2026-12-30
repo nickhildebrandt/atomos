@@ -74,14 +74,16 @@ atomos-syscall-process = { workspace = true }
 # The model: the settings a document discovers, the session, drafts and
 # recent documents, without a screen.
 atomos-text-editor-model = { workspace = true }
+# The desktop's one scheme of ages, a recent document's (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # A local file's path written after `admin://` as its `file` URI writes it,
 # by the one encoder (decision 0366).
 atomos-uri = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
-# The calendar days between the day a recent document was used and today,
-# as the one time home of atomos reckons them (decision 0107).
+# A recent document's moment of use and now, in the zone the system names
+# (decision 0107).
 jiff = { workspace = true }
 # The documents: GtkSourceView's buffer, view, map, search, loading,
 # saving, printing and style schemes.

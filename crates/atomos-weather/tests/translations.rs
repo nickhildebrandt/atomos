@@ -64,8 +64,10 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
+use atomos_gettext::{Message, Translation as _};
 use atomos_weather::application::PROGRAM;
 use atomos_weather::messages;
+use atomos_weather_model::text::{Domain, Text};
 
 /// The catalogues hold to every check of the desktop's test kit
 /// ([`Catalogues::findings`]): the template, each catalogue's messages and
@@ -81,6 +83,45 @@ fn the_catalogues_keep_the_rulebook() {
 #[test]
 fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
     assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
+}
+
+#[test]
+fn every_catalogue_writes_a_day_s_date_with_its_day_and_month() {
+    // Requirement: a day of the daily forecast is labelled by its date
+    // whole, the catalogue's pattern written by the desktop's one writer of
+    // times (roadmap M22.352). Technique: every catalogue's pattern, on a
+    // day whose number and month cannot be mistaken for each other. Oracle:
+    // the label holds no `%` -- what the writer leaves of a conversion it
+    // does not know -- and holds the day's number once and the month, by
+    // its word or its number; the month's word is English, the notation's
+    // catalogue not read.
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("po");
+    let mut languages: Vec<_> = std::fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .map(|entry| entry.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "po"))
+        .collect();
+    languages.sort();
+    let day = jiff::civil::date(2026, 12, 21);
+    let english = atomos_time_notation::Words::of(&atomos_gettext::English);
+    let mut found = Vec::new();
+    for path in languages {
+        let catalogue = atomos_desktop_testkit::translations::read(&path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let lookup = |domain: Domain, message: &Message, count: Option<u64>| match domain {
+            Domain::Weather => catalogue.text(message),
+            _ => message.english(count).to_owned(),
+        };
+        let label = Text::day_and_month(day).translated(&lookup, &english);
+        let month = ["Dec", "December", "12"]
+            .iter()
+            .any(|month| label.contains(month));
+        if label.contains('%') || label.matches("21").count() != 1 || !month {
+            found.push(format!("{}: {label:?}", path.display()));
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The crate's `po/` directory, read against the template its sources make

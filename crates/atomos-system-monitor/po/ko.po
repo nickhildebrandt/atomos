@@ -362,22 +362,6 @@ msgstr "로컬 소켓"
 msgid "unknown type"
 msgstr "알 수 없는 종류"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%u주 %u일"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%u일 %02u시간"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Keyboard Shortcuts"
 msgstr "키보드 바로 가기 키"
@@ -754,21 +738,6 @@ msgstr "프로세스 정보 표시"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "파일 시스템 표시"
-
-msgid "Today %l∶%M %p"
-msgstr "오늘 %p %l∶%M"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "어제 %p %l∶%M"
-
-msgid "%a %l∶%M %p"
-msgstr "(%a) %p %l∶%M"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%b %d일 %p %l∶%M"
-
-msgid "%b %d %Y"
-msgstr "%Y년 %b %d일"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

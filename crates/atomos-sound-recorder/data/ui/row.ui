@@ -163,10 +163,10 @@
                             <property name="halign">center</property>
                             <property name="receives-default">True</property>
                             <property name="action-name">recording.seek-backward</property>
-                            <property name="tooltip-text" translatable="yes">Seek 10s Backward</property>
+                            <property name="tooltip-text" translatable="yes">Seek 10&#160;s Backward</property>
                             <property name="icon-name">media-seek-backward-symbolic</property>
                             <accessibility>
-                              <property name="label" translatable="yes">Seek 10s Backward</property>
+                              <property name="label" translatable="yes">Seek 10&#160;s Backward</property>
                             </accessibility>
                             <style>
                               <class name="circular"/>
@@ -237,10 +237,10 @@
                             <property name="halign">center</property>
                             <property name="receives-default">True</property>
                             <property name="action-name">recording.seek-forward</property>
-                            <property name="tooltip-text" translatable="yes">Seek 10s Forward</property>
+                            <property name="tooltip-text" translatable="yes">Seek 10&#160;s Forward</property>
                             <property name="icon-name">media-seek-forward-symbolic</property>
                             <accessibility>
-                              <property name="label" translatable="yes">Seek 10s Forward</property>
+                              <property name="label" translatable="yes">Seek 10&#160;s Forward</property>
                             </accessibility>
                             <style>
                               <class name="circular"/>

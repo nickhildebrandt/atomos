@@ -361,22 +361,6 @@ msgstr "ổ cắm cục bộ"
 msgid "unknown type"
 msgstr "kiểu chưa biết"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%ut%un"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%un%02ug"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 msgid "Keyboard Shortcuts"
 msgstr "Phím tắt bàn phím"
 
@@ -711,21 +695,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr ""
-
-msgid "Today %l∶%M %p"
-msgstr "Hôm nay %l:%M %p"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "Hôm qua %l:%M %p"
-
-msgid "%a %l∶%M %p"
-msgstr "%a %l∶%M %p"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%b %d %l∶%M %p"
-
-msgid "%b %d %Y"
-msgstr "%d %b %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

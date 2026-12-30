@@ -361,22 +361,6 @@ msgstr "ローカルソケット"
 msgid "unknown type"
 msgstr "不明な種類"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%u週%u日"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%u日%02u時間"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -723,21 +707,6 @@ msgstr "プロセスに切り替える"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ファイルシステムに切り替える"
-
-msgid "Today %l∶%M %p"
-msgstr "今日の%p %l:%M"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "昨日の%p %l:%M"
-
-msgid "%a %l∶%M %p"
-msgstr "%Aの%p %l:%M"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%B%-e日の%p %l:%M"
-
-msgid "%b %d %Y"
-msgstr "%Y年%B%-e日"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

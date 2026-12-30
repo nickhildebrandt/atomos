@@ -77,6 +77,7 @@ use atomos_syscall::uinput::{
     KEY_A, KEY_E, KEY_ENTER, KEY_F, KEY_H, KEY_I, KEY_L, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R,
     KEY_S, KEY_T, KEY_W,
 };
+use atomos_textdomain::{Category, locale_of};
 
 use super::renderer;
 use super::resize::{self, Person, Screen};
@@ -261,8 +262,9 @@ pub struct Reading {
 
 impl Reading {
     /// The reading of a session whose environment is `environment`, its
-    /// entries `NAME=value` apart by NUL: the locale of `LC_ALL`, else of
-    /// `LC_MESSAGES`, else of `LANG`, as gettext takes the messages'.
+    /// entries `NAME=value` apart by NUL: the locale its messages are in,
+    /// by the desktop's one resolver (`atomos_textdomain::locale_of`), as
+    /// gettext takes it.
     #[must_use]
     pub fn of(environment: &[u8]) -> Self {
         let value = |name: &str| {
@@ -270,16 +272,16 @@ impl Reading {
                 .split(|byte| *byte == 0)
                 .find_map(|entry| entry.strip_prefix(format!("{name}=").as_bytes()))
                 .and_then(|value| std::str::from_utf8(value).ok())
-                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
         };
-        let locale = value("LC_ALL")
-            .or_else(|| value("LC_MESSAGES"))
-            .or_else(|| value("LANG"))
+        let locale = locale_of(Category::Messages, value)
             .filter(|locale| {
-                !["C", "POSIX"].contains(&locale.split(['.', '@']).next().unwrap_or(locale))
+                !["C", "POSIX"]
+                    .contains(&locale.split(['.', '@']).next().unwrap_or(locale.as_str()))
             })
             .and_then(|locale| locale.parse().ok());
         let desktops = value("XDG_CURRENT_DESKTOP")
+            .filter(|desktops| !desktops.is_empty())
             .map_or_default(|desktops| desktops.split(':').map(str::to_owned).collect());
         Self { locale, desktops }
     }

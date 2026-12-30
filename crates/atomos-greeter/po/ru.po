@@ -58,12 +58,8 @@ msgstr "Перезапустить"
 msgid "Power Off Menu"
 msgstr "Меню выключения"
 
-#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
-msgid "%b %-e_%R"
-msgstr "%a, %-e %B_%R"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. The time left, as minutes and seconds: 4:05.
+#. %s is the time left, as a span: 4 min 5 s.
 msgid "Too many failed attempts. Try again in %s."
 msgstr "Слишком много неудачных попыток. Повторите попытку через %s."
 

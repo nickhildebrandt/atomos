@@ -9,7 +9,8 @@
 //! while the machine sleeps (F7); here the time since boot is handed in.
 //! Laps were `double` seconds, written through `floor(d*100)/100` and
 //! `(int)(r*10)`, which wrote 0.3 s as 2 (F21); here they are whole
-//! nanoseconds, written to the tenth by integer division. And a lap's
+//! nanoseconds, written to the tenth, cut, by the desktop's one writer of
+//! durations (`atomos_time_notation::duration`, roadmap M22.352). And a lap's
 //! difference to the one before was worked out by its row, from "the lap
 //! before" fetched as the list's second item when the row was made, wrong
 //! for every row the list made again (F20); here each lap keeps its own.
@@ -37,9 +38,6 @@ pub const LAP_LIMIT: usize = 10_000;
 /// keeps and redraws, and on the file they are kept in -- each may hold
 /// [`LAP_LIMIT`] laps -- far beyond the few a person times at once.
 pub const LIMIT: usize = 100;
-
-/// The nanoseconds of a tenth of a second.
-const TENTH: u32 = 100_000_000;
 
 /// Where the stopwatch is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -269,55 +267,6 @@ impl Stopwatch {
     }
 }
 
-/// What the stopwatch's face shows: hours, minutes, seconds and the tenth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Face {
-    /// Whole hours.
-    pub hours: u64,
-    /// Minutes of the hour.
-    pub minutes: u8,
-    /// Seconds of the minute.
-    pub seconds: u8,
-    /// The tenth of the second, cut, not rounded.
-    pub tenths: u8,
-}
-
-/// The face of a time counted.
-#[must_use]
-pub fn face(elapsed: Duration) -> Face {
-    let seconds = elapsed.as_secs();
-    let part = |value: u64| u8::try_from(value % 60).unwrap_or_default();
-    Face {
-        hours: seconds / 3600,
-        minutes: part(seconds / 60),
-        seconds: part(seconds),
-        tenths: u8::try_from(elapsed.subsec_nanos() / TENTH).unwrap_or_default(),
-    }
-}
-
-/// A lap's duration as its row writes it, upstream's `render_duration`:
-/// hours, minutes and seconds of two digits each, a left-to-right mark and
-/// the ratio sign between them, and the tenth after a point and a space.
-#[must_use]
-pub fn lap_text(duration: Duration) -> String {
-    let face = face(duration);
-    format!(
-        "{:02}\u{200e} \u{2236} {:02}\u{200e} \u{2236} {:02}. {}",
-        face.hours, face.minutes, face.seconds, face.tenths
-    )
-}
-
-/// A lap's difference to the one before as its row writes it: `+ ` for a
-/// slower or equal lap, `- ` for a faster one, then the duration.
-#[must_use]
-pub fn delta_text(delta: (Ordering, Duration)) -> String {
-    let sign = match delta.0 {
-        Ordering::Less => '-',
-        Ordering::Equal | Ordering::Greater => '+',
-    };
-    format!("{sign} {}", lap_text(delta.1))
-}
-
 /// The fewest laps whose fastest and slowest are named: with two, the
 /// difference each row shows already says which was faster.
 pub const EXTREMES_FROM: usize = 3;
@@ -358,10 +307,7 @@ mod tests {
 
     use jiff::Timestamp;
 
-    use super::{
-        Face, Kept, LAP_LIMIT, Lap, State, Stopwatch, delta_text, extremes, face, lap_label,
-        lap_text,
-    };
+    use super::{Kept, LAP_LIMIT, Lap, State, Stopwatch, extremes, lap_label};
     use crate::moment::Moment;
 
     /// A boot's identity.
@@ -566,33 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn the_face_cuts_to_the_tenth() {
-        assert_eq!(
-            face(Duration::new(3_723, 999_999_999)),
-            Face {
-                hours: 1,
-                minutes: 2,
-                seconds: 3,
-                tenths: 9
-            }
-        );
-    }
-
-    #[test]
-    fn laps_are_written_as_upstream_writes_them() {
-        assert_eq!(
-            lap_text(at(300)),
-            "00\u{200e} \u{2236} 00\u{200e} \u{2236} 00. 3",
-            "0.3 s is 3 tenths, not 2 (F21)"
-        );
-        assert_eq!(
-            delta_text((Ordering::Less, at(61_250))),
-            "- 00\u{200e} \u{2236} 01\u{200e} \u{2236} 01. 2"
-        );
-        assert_eq!(
-            delta_text((Ordering::Equal, at(0))),
-            "+ 00\u{200e} \u{2236} 00\u{200e} \u{2236} 00. 0"
-        );
+    fn a_lap_is_labelled_by_its_number() {
         assert_eq!(lap_label(12).to_string(), "Lap 12");
     }
 

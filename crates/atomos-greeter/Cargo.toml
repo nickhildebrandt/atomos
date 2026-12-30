@@ -55,12 +55,12 @@ atomos-journal = { workspace = true }
 # The connection to the login daemon, and the prompt, which the lock
 # screen shares.
 atomos-login-client = { workspace = true }
-# The top bar's clock: gnome-desktop's formats finished as the shell's
-# clock finishes them -- one clock for the desktop and its login screen,
-# as gnome-shell draws both.
-atomos-shell-model = { workspace = true }
 # The signals that end the greeter.
 atomos-syscall-process = { workspace = true }
+# The top bar's clock and a wait's time left, by the desktop's one writer
+# of times -- one clock for the desktop and its login screen, as
+# gnome-shell draws both (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # What the program says to `--version` (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
@@ -68,6 +68,8 @@ glib = { workspace = true }
 # The end the service manager asks for, on GLib's main loop.
 glib-unix = { workspace = true }
 gtk = { workspace = true }
+# The time the clock shows, in the zone the system names (decision 0107).
+jiff = { workspace = true }
 # Why its command line names no socket of the login daemon's, as every
 # error of atomos's is declared (§5d rule 22).
 thiserror = { workspace = true }

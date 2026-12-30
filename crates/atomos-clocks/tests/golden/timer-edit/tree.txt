@@ -24,8 +24,8 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Tea" [named]
-                                        Label GtkLabel "00 \u{2236} 05 \u{2236} 00" [named]
-                                        Label GtkLabel "00 \u{2236} 05 \u{2236} 00" [named]
+                                        Label GtkLabel "5\u{2236}00" [named]
+                                        Label GtkLabel "5\u{2236}00" [named]
                                       Group GtkStack
                                         TabPanel GtkStackPage
                                         TabPanel GtkStackPage

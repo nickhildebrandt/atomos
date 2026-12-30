@@ -128,6 +128,9 @@ atomos-syscall-process = { workspace = true }
 # The person's service manager asked what a caller's unit is, and to end
 # the graphical session, through the one client of systemd's manager.
 atomos-systemd-client = { workspace = true }
+# The locale the session's text is typed in, its character type's, by the
+# desktop's one resolver (decision 0331).
+atomos-textdomain = { workspace = true }
 # The login daemon's connection as the session's leader, Varlink (decision
 # 0136): the protected dialog's connections received beside its events,
 # close-on-exec, and the session's presence told (roadmap M22.227).

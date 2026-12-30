@@ -9,9 +9,9 @@
 mod common;
 
 use atomos_clocks_model::timer::{
-    MAXIMUM, QUICK_STARTS, State, Timer, carry_minutes, carry_seconds, countdown_text,
-    setup_duration,
+    MAXIMUM, QUICK_STARTS, State, Timer, carry_minutes, carry_seconds, setup_duration,
 };
+use atomos_time_notation::duration::{Precision, running};
 use proptest::prelude::*;
 
 use common::identifiers::new_id;
@@ -31,14 +31,21 @@ fn a_timer_ends_once_and_is_whole_again() {
     timer.start(boot(10_000));
     assert!(!timer.ended(boot(11_999)));
     assert!(timer.ended(boot(12_000)));
-    assert_eq!(timer.countdown(boot(12_000)), (0, 0, 0));
+    assert_eq!(timer.countdown(boot(12_000)), boot(0));
     timer.finish();
     assert!(
         !timer.ended(boot(13_000)),
         "it rang, and rings no more (F23)"
     );
     assert_eq!(timer.state(), State::Stopped);
-    assert_eq!(countdown_text(0, 0, 2), "00 \u{2236} 00 \u{2236} 02");
+    assert_eq!(
+        running(
+            Timer::new(new_id(), 2, String::new()).countdown(boot(0)),
+            Precision::Seconds,
+            '.'
+        ),
+        "0\u{2236}02"
+    );
 }
 
 #[test]

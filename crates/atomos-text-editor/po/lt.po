@@ -561,19 +561,6 @@ msgstr "%u iš %u"
 msgid "A_bout Text Editor"
 msgstr "A_pie Tekstų redaktorių"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Maždaug prieš %u metus"
-msgstr[1] "Maždaug prieš %u metus"
-msgstr[2] "Maždaug prieš %u metų"
-
-msgid "About a year ago"
-msgstr "Maždaug prieš metus"
-
-msgid "An hour ago"
-msgstr "Prie valandą"
-
 msgid "Clear File History?"
 msgstr "Išvalyti failo istoriją?"
 
@@ -620,9 +607,6 @@ msgstr "Paryškinimas išjungtas dėl labai ilgų šio dokumento eilučių"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Paryškinimas šiam dideliam dokumentui išjungtas"
-
-msgid "Just now"
-msgstr "Ką tik"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -738,10 +722,6 @@ msgstr "Yra neįrašytų dokumentų"
 msgid "This action cannot be undone"
 msgstr "Šio veiksmo negali atšaukti"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Šiandien"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Pašalinti tarpus eilučių galuose"
@@ -757,9 +737,6 @@ msgstr "Rodyti ir redaguoti tekstinius failus"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Vakar"
 
 msgid "Zoom In"
 msgstr "Priartinti"

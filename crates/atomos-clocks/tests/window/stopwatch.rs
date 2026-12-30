@@ -268,7 +268,7 @@ fn one_at_first() {
     assert_eq!(item.state(), State::Reset);
     assert_eq!(item.title(), "Stopwatch");
     assert_eq!(item.name(), "");
-    assert_eq!(item.time(), "00\u{200e}\u{2236}00\u{200e}\u{2236}00.0");
+    assert_eq!(item.time(), "0\u{2236}00.0");
     assert_eq!(item.laps_label(), "");
     assert_eq!(window.page(), "main");
     // Its picture is the faces' test's (`every_face`); here the narrowest.
@@ -330,7 +330,7 @@ fn row_controls() {
     assert!(laps.is_visible());
     act(row, "stopwatch-row.primary", None);
     assert_eq!(item.state(), State::Stopped);
-    assert_eq!(item.time(), "00\u{200e}\u{2236}00\u{200e}\u{2236}06.0");
+    assert_eq!(item.time(), "0\u{2236}06.0");
     item.set_name("Intervals");
     let name: gtk::Label = part(row, "name_label");
     assert!(name.is_visible());
@@ -411,28 +411,23 @@ fn laps() {
             )
         })
         .collect();
-    let lap = |seconds: u8| format!("00\u{200e} \u{2236} 00\u{200e} \u{2236} {seconds:02}. 0");
+    let lap = |seconds: u8| format!("0\u{2236}{seconds:02}.0");
     assert_eq!(
         items,
         vec![
             (
                 "Lap 4".to_owned(),
                 lap(20),
-                format!("+ {}", lap(15)),
+                format!("+{}", lap(15)),
                 "error".to_owned()
             ),
             (
                 "Lap 3".to_owned(),
                 lap(5),
-                format!("- {}", lap(5)),
+                format!("\u{2212}{}", lap(5)),
                 "accent".to_owned()
             ),
-            (
-                "Lap 2".to_owned(),
-                lap(10),
-                format!("+ {}", lap(0)),
-                String::new()
-            ),
+            ("Lap 2".to_owned(), lap(10), lap(0), String::new()),
             ("Lap 1".to_owned(), lap(10), String::new(), String::new()),
         ]
     );
