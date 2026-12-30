@@ -42,7 +42,7 @@ fn refused<T>(result: &Result<T, Error>, resource: Resource) -> bool {
 /// with `budget`.
 fn decode_first_page(name: &str, budget: &Budget) -> Result<(), Error> {
     let data = stream(name);
-    let file = File::new(&data, &unlimited()).expect("the file reads");
+    let file = File::read(&data, &unlimited()).expect("the file reads");
     let page = file.page(0).expect("the file has a page");
     page.decode(budget).map(drop)
 }
@@ -104,11 +104,13 @@ fn a_generic_region_draws_exactly_its_page_and_its_contexts() {
 
 /// Verifies: REQ-PDF-18. Technique: boundary. Oracle: specification.
 /// (`generic_template0`: its three segments, a unit each; its 109 rows
-/// of 163 pixels, a unit each; its 109 packed rows, a unit each. Exactly
-/// 3 + 109 + 109 units decode it; one fewer is refused.)
+/// of 163 pixels, each its pixels and 16 more; its 109 packed rows, each
+/// its 6 words and 2 more; 1,024 of those a unit, what is left below a
+/// unit not spent. Exactly 3 + 19 units decode it; one fewer is refused.)
 #[test]
-fn a_generic_region_spends_exactly_a_unit_a_row_and_a_segment() {
-    let exact = 3 + 109 + 109;
+fn a_generic_region_spends_exactly_its_pixels_rows_and_segments() {
+    let exact = 3 + (109 * (163 + 16) + 109 * (6 + 2)) / 1024;
+    assert_eq!(exact, 3 + 19);
 
     let budget = limited(u64::MAX, exact);
     assert_eq!(decode_first_page("generic_template0", &budget), Ok(()));
@@ -121,13 +123,15 @@ fn a_generic_region_spends_exactly_a_unit_a_row_and_a_segment() {
 }
 
 /// Verifies: REQ-PDF-18. Technique: boundary. Oracle: specification.
-/// (`refine_template0`: four segments; the intermediate region's 109
-/// rows; the refinement's 109 rows, decoded into the page; the 109
-/// packed rows. Exactly 4 + 3 * 109 units decode it; one fewer is
-/// refused.)
+/// (`refine_template0`: four segments, a unit each; the intermediate
+/// region's 109 rows and the refinement's 109, decoded into the page,
+/// each 163 pixels and 16 more; the 109 packed rows, each 6 words and 2
+/// more; 1,024 of those a unit. Exactly 4 + 38 units decode it; one fewer
+/// is refused.)
 #[test]
-fn a_refinement_region_spends_exactly_a_unit_a_row_and_a_segment() {
-    let exact = 4 + 3 * 109;
+fn a_refinement_region_spends_exactly_its_pixels_rows_and_segments() {
+    let exact = 4 + (2 * 109 * (163 + 16) + 109 * (6 + 2)) / 1024;
+    assert_eq!(exact, 4 + 38);
 
     let budget = limited(u64::MAX, exact);
     assert_eq!(decode_first_page("refine_template0", &budget), Ok(()));
@@ -159,7 +163,7 @@ fn a_huge_generic_region_is_refused_before_it_is_allocated() {
 
     let data = embedded(8, 8, 0, &[generic_region(u32::MAX, u32::MAX)]);
     let page = Page::embedded(&data, None, &unlimited()).expect("the page reads");
-    assert_eq!(page.decode(&budget).map(drop), Err(Error::BitmapSize));
+    assert_eq!(page.decode(&budget).map(drop), Err(Error::BitmapTooLarge));
     assert_eq!(budget.drawn(Resource::Bytes), 0);
 
     let data = embedded(8, 8, 0, &[generic_region(1 << 22, 1 << 22)]);
@@ -178,8 +182,9 @@ fn a_huge_generic_region_is_refused_before_it_is_allocated() {
 /// Verifies: REQ-PDF-18. Technique: scenario. Oracle: invariant.
 /// (A thousand immediate refinements of the page of 64 by 64 pixels, each
 /// refining what the one before left on the page -- the shape of a
-/// stream that computes with its own output: every row and every segment
-/// is paid, so 10,000 units stop it, while it decodes without a limit.)
+/// stream that computes with its own output: every segment is paid a
+/// unit and every row its 64 pixels and 16 more, 5 units a refinement,
+/// so 5,000 units stop it, while it decodes without a limit.)
 #[test]
 fn refinements_of_their_own_output_are_stopped_by_fuel() {
     let mut region = region_information(64, 64);
@@ -192,9 +197,12 @@ fn refinements_of_their_own_output_are_stopped_by_fuel() {
 
     let budget = unlimited();
     page.decode(&budget).expect("the refinements decode");
-    assert!(budget.drawn(Resource::Work) > 1000 * 64, "each row is paid");
+    assert!(
+        budget.drawn(Resource::Work) >= 1000 * (1 + 64 * (64 + 16) / 1024),
+        "each row is paid"
+    );
 
-    let budget = limited(u64::MAX, 10_000);
+    let budget = limited(u64::MAX, 5_000);
     assert!(refused(&page.decode(&budget), Resource::Work));
     assert_eq!(budget.drawn(Resource::Bytes), 0);
 }
@@ -209,7 +217,8 @@ fn huge_text_region(zeros: usize) -> Vec<u8> {
 
 /// Verifies: REQ-PDF-18. Technique: boundary. Oracle: invariant.
 /// (A text region of 0xFFFFFFFF instances, its data enough for 131,072:
-/// each instance is paid, so 2^16 units stop it before its data ends.)
+/// each instance is paid 16 pixels' worth, 2,048 units for them all, so
+/// 2^10 units stop it before its data ends.)
 #[test]
 fn a_text_region_of_a_huge_instance_count_is_stopped_by_fuel() {
     let data = embedded(
@@ -226,11 +235,11 @@ fn a_text_region_of_a_huge_instance_count_is_stopped_by_fuel() {
         .expect("the page decodes to the data's end");
     assert_eq!(bitmap.bytes()[0], 0x80, "the symbol placed at the origin");
     assert!(
-        budget.drawn(Resource::Work) > 1 << 17,
+        budget.drawn(Resource::Work) > 1 << 10,
         "each instance is paid"
     );
 
-    let budget = limited(u64::MAX, 1 << 16);
+    let budget = limited(u64::MAX, 1 << 10);
     assert!(refused(&page.decode(&budget), Resource::Work));
 }
 
@@ -252,7 +261,7 @@ fn a_cancelled_request_stops_the_decode() {
 
     let data = stream("generic_template0");
     assert!(matches!(
-        File::new(&data, &budget),
+        File::read(&data, &budget),
         Err(Error::Stopped(Stop::Cancelled(_)))
     ));
 }
@@ -271,7 +280,7 @@ fn memory_streams_decode_or_are_refused_within_their_bytes() {
     let name = "memory_immediate_regions";
     let exact = words_bytes(163, 109) + words_bytes(512, 512) + (1 << 16) * 4;
     let data = stream(name);
-    let file = File::new(&data, &unlimited()).expect("the file reads");
+    let file = File::read(&data, &unlimited()).expect("the file reads");
     let first = file.page(0).expect("a page");
     let budget = limited(exact, u64::MAX);
     assert_picture(name, &decode(name, &first, &budget), &reference("truchet"));

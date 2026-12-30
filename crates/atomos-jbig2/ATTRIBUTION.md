@@ -74,9 +74,10 @@ What is atomos's own throughout: the budget (`atomos-budget`) in place of
 upstream's memory limit and cancellation -- every bitmap (page, region,
 symbol, pattern, grey-scale plane, collective bitmap) and every list
 whose length the stream states reserved before it is allocated and held
-as long as it lives (`held`), one unit of work per 1,024 pixels and at
-least one per row, symbol, instance, grid cell and segment (`fuel`), a
-stale request stopped at its next spend -- the page packed one bit a
+as long as it lives (`atomos_budget::HeldVec`), work priced by time --
+a unit the work of 1,024 pixels arithmetic-decoded, each row, symbol,
+instance, grid cell, word copied and segment charged its own measured
+share (`fuel`) -- a stale request stopped at its next spend -- the page packed one bit a
 pixel with its reservation, one lenient decode in place of a strict and
 a lenient one, typed errors made with `thiserror`, no indexing, `unwrap`
 or truncating cast on what the data decides, `#![forbid(unsafe_code)]`,
@@ -195,9 +196,9 @@ fuzz target `decode_jbig2`.
 - `hayro-jbig2:hayro-jbig2/src/bitmap.rs` `combine_far_away` -> `src/bitmap.rs` `a_bitmap_placed_far_outside_changes_nothing`
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` `test_segment_header_example_1` -> `src/segment.rs` `the_first_example_header_reads_as_the_specification_says`
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` `test_segment_header_example_2` -> `src/segment.rs` `the_second_example_header_reads_as_the_specification_says`
-- `hayro-jbig2:hayro-jbig2/src/memory.rs` `segment_memory_is_released` -> `src/held.rs`, `tests/budget.rs` `memory_streams_decode_or_are_refused_within_their_bytes` -- a list's bytes given back when it is dropped (`held`'s `a_list_holds_its_capacity_and_refuses_past_its_budget`), a region's once it is on the page
+- `hayro-jbig2:hayro-jbig2/src/memory.rs` `segment_memory_is_released` -> `tests/budget.rs` `memory_streams_decode_or_are_refused_within_their_bytes` -- a list's bytes given back when it is dropped (atomos-budget's `held` `a_list_holds_its_capacity_and_refuses_past_its_budget`, the one list type), a region's once it is on the page
 - `hayro-jbig2:hayro-jbig2/src/memory.rs` `retained_memory_is_kept` -> `tests/budget.rs` `memory_streams_decode_or_are_refused_within_their_bytes` -- intermediate regions and a dictionary in the globals kept while they live
-- `hayro-jbig2:hayro-jbig2/src/memory.rs` `released_memory_can_be_charged_again` -> `src/held.rs` `a_list_holds_its_capacity_and_refuses_past_its_budget`
+- `hayro-jbig2:hayro-jbig2/src/memory.rs` `released_memory_can_be_charged_again` -- not ported here: atomos-budget's `held` `a_list_holds_its_capacity_and_refuses_past_its_budget` holds it for the one list type every codec takes, `atomos_budget::HeldVec`
 - `hayro-jbig2:tests/pdfs/load/conflicting_huffman_codes.jb2` -- not ported: a reproducer of a fault of the decoder, which upstream's load harness decodes whole; roadmap M22.402 brings it in as a named test and a seed of `decode_jbig2`
 - `hayro-jbig2:tests/pdfs/load/custom_huffman_table_oob.jb2` -- not ported: a reproducer of a fault of the decoder, which upstream's load harness decodes whole; roadmap M22.402 brings it in as a named test and a seed of `decode_jbig2`
 - `hayro-jbig2:tests/pdfs/load/generic_refinement_decoding_overflow.jb2` -- not ported: a reproducer of a fault of the decoder, which upstream's load harness decodes whole; roadmap M22.402 brings it in as a named test and a seed of `decode_jbig2`
@@ -259,7 +260,8 @@ fuzz target `decode_jbig2`.
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` `SegmentType::Reserved` -> `src/segment.rs` `SegmentType::Other`
 - `hayro-jbig2:hayro-jbig2/src/file.rs` `parse_segments_sequential` -> `src/segment.rs` `read_sequential`
 - `hayro-jbig2:hayro-jbig2/src/page_info.rs` `parse_page_information` -> `src/page_info.rs` `read`
-- `hayro-jbig2:hayro-jbig2/src/reader.rs` `Reader::byte_pos` -> `src/reader.rs` `Reader::byte_position`
+- `hayro-jbig2:hayro-jbig2/src/reader.rs` `Reader` -> `src/segment_reader.rs` `SegmentReader`
+- `hayro-jbig2:hayro-jbig2/src/reader.rs` `Reader::byte_pos` -> `src/segment_reader.rs` `SegmentReader::byte_position`
 - `hayro-jbig2:hayro-jbig2/src/arithmetic_decoder.rs` `ArithmeticRegisters` -> `src/arithmetic_decoder.rs` `Registers`
 - `hayro-jbig2:hayro-jbig2/src/arithmetic_decoder.rs` `ArithmeticStream` -> `src/arithmetic_decoder.rs` `Stream`
 - `hayro-jbig2:hayro-jbig2/src/arithmetic_decoder.rs` `ArithmeticDecoderContext` -> `src/arithmetic_decoder.rs` `Context`
@@ -292,7 +294,7 @@ What of upstream's `src/` the crate did not take, a unit each of
 
 - `hayro-jbig2:hayro-jbig2/src/cancel.rs` -- `CancelHandle` and its work counter, which checked a cancel flag every 65,536 units of work and spent nothing: `atomos-budget`'s work and request ticket serve instead, spent by `src/fuel.rs` at every row, symbol, instance, cell and segment (REQ-PDF-18)
 - `hayro-jbig2:hayro-jbig2/src/integration.rs` -- the hook into the `image` crate and its `image` feature: atomos decodes a PDF's JBIG2 images through `atomos-pdf-image`, and JBIG2 is no picture format atomos opens on its own (decision 0254)
-- `hayro-jbig2:hayro-jbig2/src/memory.rs` -- `MemoryBudget`, a count of bytes beside the allocations with a limit of 1 GiB: `atomos-budget` reserves every allocation before it is made, through `src/held.rs` and each bitmap's reservation (REQ-PDF-17)
+- `hayro-jbig2:hayro-jbig2/src/memory.rs` -- `MemoryBudget`, a count of bytes beside the allocations with a limit of 1 GiB: `atomos-budget` reserves every allocation before it is made, through `atomos_budget::HeldVec` and each bitmap's reservation (REQ-PDF-17)
 - `hayro-jbig2:hayro-jbig2/src/simd.rs` -- the vector types of the `simd` feature (`fearless_simd`): the scalar paths serve, the crate forbids `unsafe` and has no feature, and hayro's SIMD is left out by the owner's choice (roadmap M22.188)
 - `hayro-jbig2:hayro-jbig2/src/sync.rs` -- the `Arc` or `Rc` that `cancel.rs`'s handle used under `no_std`: atomos always builds with `std`, and the budget's ticket replaces the handle
 
@@ -305,7 +307,7 @@ What of upstream's `src/` the crate did not take, a unit each of
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` -> `src/segment.rs` -- segment headers, the search for the end of a region of unknown length and the sort read into lists held to the budget, each segment paying a unit, the types the decode reads past made one `Other`, and the strict refusals of reserved types and unknown lengths gone: a stream's segments bounded and read leniently (REQ-PDF-17, REQ-PDF-18)
 - `hayro-jbig2:hayro-jbig2/src/file.rs` -> `src/segment.rs` -- its `parse_segments_sequential` as `read_sequential`, beside the other readings of segments, on the budget: the segments of an embedded stream and of a sequential file read in one place (REQ-PDF-17)
 - `hayro-jbig2:hayro-jbig2/src/page_info.rs` -> `src/page_info.rs` -- unchanged but for names
-- `hayro-jbig2:hayro-jbig2/src/reader.rs` -> `src/reader.rs` -- unchanged but for names, format and bounds
+- `hayro-jbig2:hayro-jbig2/src/reader.rs` -> `src/segment_reader.rs` -- unchanged but for names, format and bounds
 - `hayro-jbig2:hayro-jbig2/src/bitmap.rs` -> `src/bitmap.rs` -- each bitmap's words reserved before they are allocated and held as long as it lives, the combination of regions fuelled and its arithmetic checked, and the area limit left to the budget where upstream refused a fixed area: a bitmap's memory and work bounded by the request's budget (REQ-PDF-17, REQ-PDF-18)
 - `hayro-jbig2:hayro-jbig2/src/arithmetic_decoder.rs` -> `src/arithmetic_decoder.rs` -- unchanged but for names, format and bounds
 - `hayro-jbig2:hayro-jbig2/src/integer_decoder.rs` -> `src/integer_decoder.rs` -- unchanged but for names and bounds
@@ -321,4 +323,3 @@ What of upstream's `src/` the crate did not take, a unit each of
 - `hayro-jbig2:hayro-jbig2/src/decode/pattern.rs` -> `src/decode/pattern.rs` -- the patterns held to the budget and every pattern fuelled by its pixels: a dictionary bounded in memory and work (REQ-PDF-17, REQ-PDF-18)
 - `hayro-jbig2:hayro-jbig2/src/decode/halftone.rs` -> `src/decode/halftone.rs` -- the skip mask and the grey values held to the budget, every grid cell fuelled, the placement checked, the strict refusal of a grey value past the patterns gone and the grid's position and vector one struct: a halftone region bounded in memory and work (REQ-PDF-17, REQ-PDF-18)
 - own -> `src/fuel.rs` -- the work a decode spends, in place of hayro-jbig2's `cancel.rs`
-- own -> `src/held.rs` -- the lists of a decode held to its budget, in place of hayro-jbig2's `memory.rs`
