@@ -1898,24 +1898,140 @@ What it keeps on purpose, each a switch its record proves:
 | --- | --- |
 | polkit | logind's console switch, `check_polkit_chvt`, allows every caller where polkit is compiled out (`src/login/logind-polkit.c:24-28@v263`), against decision 0293's second rule; atomos's own authority answers `org.freedesktop.PolicyKit1` |
 | the BPF framework | without it `RestrictFileSystems=`, `RestrictNetworkInterfaces=` and `SocketBindAllow=`/`Deny=` are accepted and enforce nothing (archreview-r29) |
-| AppArmor | services are confined by it (Q-576); libapparmor is loaded only where a profile is |
+| SELinux | atomos's mandatory access control (D-20261229-2247): PID 1 loads the policy before any unit and labels what it creates, libselinux loaded by dlopen ([SELinux's userspace](#selinuxs-userspace)) |
+| AppArmor | services are confined by it (Q-576) until SELinux enforces on every image; libapparmor is loaded only where a profile is |
 | resolved, nss-resolve | `.local` by multicast DNS on a desktop (Q-574), resolving only: `default-mdns=resolve`, so that it never announces the machine's name or answers a neighbour; no unicast DNS of its own: no fallback servers, no LLMNR, no DNS over TLS |
 | report | PID 1's metrics over `io.systemd.Metrics` (D-20261223-1738) |
 | mountfsd, nsresourced | the first choice for a development environment's id mapping without admin rights (D-20261223-0652); built, and left out of every image until atomos's authority answers their actions for the session in front alone (the coordinator, 2026-12-25) |
 
-**What the build read back** (atomos-build11, 2026-12-24, the plan's own
+**What the build read back** (atomos-build2, 2026-12-30, the plan's own
 `meson setup`, its switches in the plan's order, with its environment,
-Clang 19, in a Debian 13 build root
-standing in for the facility): every switch held, kept in
-`tests/fixtures/effective/systemd/`; `systemctl --version` says `+PAM
-+APPARMOR +SECCOMP +OPENSSL +ACL +BLKID +KMOD +PCRE2 +TPM2 +ZSTD
-+BPF_FRAMEWORK +XKBCOMMON`, the rest off; 936 entries installed. Only four
+Clang 19.1.7, in a Debian 13 build root standing in for the facility, with
+the line's libsepol and libselinux built by their plans in place of
+Debian's): every switch held, the release build type and its tests off
+among them, kept in `tests/fixtures/effective/systemd/`; `systemctl
+--version` says `+PAM +SELINUX +APPARMOR +SECCOMP +OPENSSL +ACL +BLKID
++KMOD +PCRE2 +TPM2 +ZSTD +BPF_FRAMEWORK +XKBCOMMON`, the rest off. The
+build of 2026-12-24 installed 936 entries. Only four
 BPF programs are built: those
 that need the kernel's types (nsresourced's user-namespace restriction,
 the trusted execution of `RestrictFileSystemAccess=`, the sysctl and
 varlink monitors) wait for a `vmlinux.h` made from the line's kernel, an
 input of this recipe (01-kernelline, 02-recipekeys); until then
 nsresourced offers no user namespace at all.
+
+## SELinux's userspace
+
+Roadmap M24.104 builds the two libraries of the SELinux project's userspace
+that atomos's mandatory access control needs (D-20261229-2247): libsepol
+and libselinux 3.12.2, the newest release (2026-12-29), from the archives
+the project publishes with Petr Lautrbach's detached signatures. The key
+the recipes carry (`data/keys/selinux.asc`) is his primary key with its
+signing subkey (`7200EB2C…C927C6BE31`) as GitHub publishes it for the
+release's author: the keyservers' copies still end the subkey's binding on
+2026-11-04, before the release was signed, and GitHub's renews it to
+2027-11-04; the pin is the primary key packet's, so a renewed copy keeps
+it. That binding states its key flags in two octets (`20 04`), as RFC 9580
+5.2.3.29 allows, and atomos's OpenPGP reader, which had taken the field
+only as one octet, now reads its first octet of any length.
+
+**What is laid, and what is not.** An image lays `libselinux.so.1`
+alone, which systemd loads by `dlopen` as PID 1 to load the policy before
+any unit and to label what it creates
+(`src/shared/selinux-util.c:122-167@v263`, 36 functions). None of the
+project's programs -- `load_policy`, `setfiles`, `restorecon`, `secilc`,
+`semodule`, `setenforce` -- is laid: PID 1 loads the policy and nothing on
+a machine loads one again. libselinux's top Makefile builds `utils/`
+beside the library with no switch to leave it out (`Makefile:1,57-60`;
+`SUBDIRS` would take two words, which a recipe's value cannot hold), so
+those programs are built and left out by `/usr/sbin`; libsepol's
+`/usr/bin` likewise.
+
+libsepol is built for its headers and static library alone
+(`DISABLE_SHARED`), and without its CIL compiler (`DISABLE_CIL`): atomos
+compiles its policy itself, and the CIL compiler runs only in
+[the oracle's guest](selinux-oracle.md). It is not laid, read at the tag:
+libselinux opens `libsepol.so.2` only in `selinux_mkload_policy`, and only
+to take a binary policy newer than the kernel down to the kernel's version
+(`src/load_policy.c:78-127,191-226`); without it libselinux looks for a
+policy file of the kernel's version and below (`:129-161`), and atomos
+compiles its policy for the kernel it ships.
+
+libselinux leaves out, by its own switches, what nothing atomos runs calls
+(D-20261223-0556-4: only what is needed is built in): the client of
+mcstransd's translations (`DISABLE_SETRANS`), booleans (`DISABLE_BOOL`),
+the X server's label backend (`DISABLE_X11`) and `rpm_execcon`, rpm's
+exec wrapper (`DISABLE_RPM`). Its version script still names
+`rpm_execcon`, which GNU ld lets pass; LLD, the line's linker (the root's
+link line, M24.89), refuses this release's script whatever the switches,
+as it names `matchpathcon_filespec_add64`, which x86-64 does not define
+(`src/libselinux.map:258`, `src/matchpathcon.c:298-318`), unless the
+release's own `EXTRA_LD_FLAGS` says `--undefined-version`
+(`src/Makefile:10-11,169`) -- which the recipe gives. Read on build VMs
+(2026-12-30, GNU ld 2.44 and LLD 19.1.7, Debian's): GNU ld links the
+library with and without `DISABLE_RPM`, the switch taking `rpm_execcon`
+out; LLD links neither without `EXTRA_LD_FLAGS`, and links the recipe's
+plan with it ([measurement 0562](../measurements/0562-libselinux-keeps-its-release-s-stack-protector.md)).
+
+libselinux keeps its release's `-fstack-protector-all`: the profile's
+`-fstack-protector-strong`, given after the release's flags, would leave
+unguarded every function with no array and no local whose address is
+taken, in a library PID 1 loads; the recipe removes the profile's flag
+as a departure on measurement 0562, the stricter side
+(D-20261227-1526-6).
+
+**What libselinux reads.** `/etc/selinux/`, and since 3.12 (3.11 has
+none) a second root, `/usr/lib/selinux/`
+(`src/selinux_internal.h:106-116`, `src/selinux_config.c:65-67`). The
+configuration and every context file are taken from `/etc/selinux/`
+first, and from `/usr/lib/selinux/` where the first is missing or
+unreadable (`EACCES`; `src/selinux_config.c:94-114,577-633`); the binary
+policy is searched by version first, each version in both roots, so a
+newer `policy.N` under `/usr/lib/selinux/` wins over an older one under
+`/etc/selinux/` (`src/load_policy.c:135-166`). The list of roots is a C
+definition, `SELINUXFALLBACKDIRS`, which no variable of the Makefile
+sets: the release's default stands, and what an image holds under
+`/usr/lib/selinux/` is the image's to check (06-selinuxlabels): empty, or
+the same tree as `/etc/selinux/` -- the same `config` alone would not do.
+
+**What the compiler does, read at the tag and asked of the oracle.**
+`handleunknown` is read at `cil/src/cil_build_ast.c:6198-6202`; a policy
+may state it once (`cil/src/cil_verify.c:1987-1993`), and where it states
+none, the binary policy denies what it does not know
+(`cil/src/cil_post.c:3069-3075`), written at `src/write.c:1887` and checked
+when a policy is read back (`src/policydb_validate.c:2132-2138`). CIL's
+`deny` statement came with 3.6 (`CIL_KEY_DENY_RULE`: absent in 3.5's
+`cil/src/cil_build_ast.c`, present in 3.6's); atomos's model has no
+`deny`, so atomos prints none. The oracle's first run
+(atomos-build14, 2026-12-30), the guest as `guest.sh` defines it, answered
+alike: secilc's own `minimum.cil` compiled to a policy of version 35 whose
+header says deny; with `(handleunknown reject)` it says reject;
+`test/policy.cil`, with `(handleunknown allow)` and `(mls true)`, says
+allow and MLS; two `handleunknown` statements are refused ("Policy can not
+have more than one handleunknown", exit 255); and `deny_rule_test1.cil`
+compiles.
+
+**What the build read back** (atomos-build2, 2026-12-30, each plan run as
+printed, Clang 19.1.7, in a Debian 13 build root standing in for the
+facility; libselinux's final plan again on atomos-build7): each library
+built twice gives the same bytes in every file (libsepol's 128 entries,
+libselinux's 594); each plan's `make --print-data-base` holds every
+variable its recipe gives (kept in `tests/fixtures/effective/libsepol/`
+and `libselinux/`, libselinux's from atomos-build7);
+`libselinux.so.1` needs `libpcre2-8.so.0`, `libgcc_s.so.1` and glibc
+alone, defines all 36 functions systemd loads and, with `DISABLE_RPM`,
+no `rpm_execcon`. systemd's plan built
+against that libselinux finds it (`Run-time dependency libselinux found:
+YES 3.12.2`) and says `+SELINUX`.
+
+**What PID 1 does without it.** systemd's `mac_selinux_setup` returns
+quietly, as if SELinux were not wanted, when `libselinux.so.1` cannot be
+loaded (`src/core/selinux-setup.c:20-22@v263`); where no policy loads,
+it stops the boot only if enforcing was asked and no policy was loaded
+before, and otherwise says "Unable to load SELinux policy. Ignoring." at
+debug level alone (`:79-90`). That the policy is loaded is therefore the
+image's claim to prove (06-selinuxbase3, 09-selinuxenforce), not
+something PID 1 asserts.
 
 ## kbd
 

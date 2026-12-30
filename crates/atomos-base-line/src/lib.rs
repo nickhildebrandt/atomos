@@ -116,7 +116,7 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 58] = [
+const RECIPES: [(&str, &str); 60] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
@@ -157,6 +157,11 @@ const RECIPES: [(&str, &str); 58] = [
         "libseccomp",
         include_str!("../data/recipes/libseccomp.yaml"),
     ),
+    (
+        "libselinux",
+        include_str!("../data/recipes/libselinux.yaml"),
+    ),
+    ("libsepol", include_str!("../data/recipes/libsepol.yaml")),
     ("libtheora", include_str!("../data/recipes/libtheora.yaml")),
     ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
     ("libva", include_str!("../data/recipes/libva.yaml")),
@@ -260,7 +265,7 @@ const COMPONENT_LISTS: [(&str, &str); 1] =
 pub const UNBUILT: usize = 21;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 31] = [
+const KEYS: [(&str, &[u8]); 32] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
@@ -298,6 +303,7 @@ const KEYS: [(&str, &[u8]); 31] = [
     ("ncurses.asc", include_bytes!("../data/keys/ncurses.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
     ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
+    ("selinux.asc", include_bytes!("../data/keys/selinux.asc")),
     ("systemd.asc", include_bytes!("../data/keys/systemd.asc")),
     (
         "util-linux.asc",

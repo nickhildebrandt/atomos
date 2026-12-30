@@ -29,18 +29,27 @@
 # person's service manager, which atomos does not run (D-20261223-0802).
 # oomd is off until it is measured on the laptop (decision 0354).
 #
-# What is kept and why it needs its switch: AppArmor confines services
-# (Q-576), loaded by dlopen; polkit, because logind's chvt check allows
-# every caller where polkit is compiled out (src/login/logind-polkit.c:
-# 24-28; decision 0293 rule 2) -- atomos's own authority answers
-# org.freedesktop.PolicyKit1, no polkit daemon ships; the BPF framework,
-# without which RestrictFileSystems=, RestrictNetworkInterfaces= and
-# SocketBindAllow=/Deny= are accepted and enforce nothing (archreview-r29
-# R29-6); resolved and nss-resolve for .local by multicast DNS on a desktop
-# (Q-574), resolving only -- it never announces the machine's name or
-# answers a neighbour (default-mdns=resolve) -- with no unicast DNS of its
-# own: no fallback servers, no LLMNR, no DNS over TLS -- Unbound resolves;
-# report, for PID 1's metrics over
+# What is kept and why it needs its switch: SELinux, atomos's mandatory
+# access control (D-20261229-2247): PID 1 loads the policy before any unit
+# and labels what it creates (lsmchoice §6), libselinux loaded by dlopen
+# (src/core/selinux-setup.c:15-93, src/shared/selinux-util.c:122-167).
+# Where the library cannot be loaded PID 1 goes on with no policy and says
+# so only at the debug level (src/core/selinux-setup.c:20-22): that the
+# policy is loaded is a claim of the image, never left to this switch.
+# In meson's summary it moves SELinux from the disabled features to the
+# enabled ones and changes no compiled default ("default ..." lines).
+# AppArmor confines services until SELinux enforces on every image (Q-576;
+# 10-apparmorout takes it out), loaded by dlopen; polkit, because logind's
+# chvt check allows every caller where polkit is compiled out
+# (src/login/logind-polkit.c:24-28; decision 0293 rule 2) -- atomos's own
+# authority answers org.freedesktop.PolicyKit1, no polkit daemon ships; the
+# BPF framework, without which RestrictFileSystems=,
+# RestrictNetworkInterfaces= and SocketBindAllow=/Deny= are accepted and
+# enforce nothing (archreview-r29 R29-6); resolved and nss-resolve for
+# .local by multicast DNS on a desktop (Q-574), resolving only -- it never
+# announces the machine's name or answers a neighbour (default-mdns=resolve)
+# -- with no unicast DNS of its own: no fallback servers, no LLMNR, no DNS
+# over TLS -- Unbound resolves; report, for PID 1's metrics over
 # io.systemd.Metrics (D-20261223-1738); mountfsd and nsresourced, the first
 # choice for a development environment's id mapping without admin rights
 # (D-20261223-0652, devenvsrevise).
@@ -289,6 +298,9 @@ build:
       - enable: seccomp
         verified_in: ["meson_options.txt:484-485"]
         reason: {row: M24.78}
+      - enable: selinux
+        verified_in: ["meson_options.txt:486-487", "meson.build:1270-1277", "src/core/selinux-setup.c:15-93"]
+        reason: {decision: D-20261229-2247}
       - enable: sleep
         verified_in: ["meson_options.txt:257-258"]
         reason: {row: M24.78}

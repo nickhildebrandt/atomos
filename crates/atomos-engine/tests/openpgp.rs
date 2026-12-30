@@ -690,6 +690,47 @@ fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
     }
 }
 
+/// Verifies: REQ-SIGN-192, REQ-SIGN-12. Technique: partition. Oracle: reference.
+///
+/// The `SELinux` userspace's release key, pinned as the libsepol and
+/// libselinux recipes pin it, signs release 3.12.2 by its signing subkey,
+/// whose binding the carried copy renews to 2027-11-04 -- the copies
+/// keyserver.ubuntu.com and keys.openpgp.org served on 2026-12-30 ended it
+/// on 2026-11-04, before the release was signed on 2026-12-29 (brief
+/// selinuxrecipes). Its inputs: the real key, as the recipes carry it, and
+/// libsepol 3.12.2's real signature over bytes that are not the release,
+/// judged now and years on: the signer found and trusted, the signature
+/// then held to the bytes (the archives themselves verified on a build VM
+/// with `gpgv`, 2026-12-30). What decides: the subkey the signature names
+/// (`gpg --list-packets`), and `gpgv`.
+#[test]
+fn the_selinux_userspace_s_pinned_key_signs_by_its_renewed_subkey() {
+    let key = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-base-line/data/keys/selinux.asc"),
+    )
+    .expect("SELinux's key, as its recipes carry it");
+    let pin = "ffae174451ba70f29378842ead9773329bcec37b593b8e6ca9f37072725af857";
+    let signature = common::fixture("openpgp", "libsepol-3.12.2.tar.gz.asc");
+    let subkey = "7200EB2C3F5E488463C0CE9ECDCAE8C927C6BE31";
+    // 2026-12-30 00:00 UTC, the day after it was signed; and 2030-01-01.
+    let now = common::moment(1_798_588_800);
+    let years_on = common::moment(1_893_456_000);
+    let keyring = Keyring::pinned(&key, &[pin]).expect("the pinned key alone");
+    match verify_detached(&keyring, b"not the release", &signature, now) {
+        Err(Error::Forged(by)) => assert_eq!(by, subkey),
+        other => panic!("{other:?}"),
+    }
+    match verify_detached(
+        &keyring.when_signed(),
+        b"not the release",
+        &signature,
+        years_on,
+    ) {
+        Err(Error::Forged(by)) => assert_eq!(by, subkey),
+        other => panic!("years on: {other:?}"),
+    }
+}
+
 /// Verifies: REQ-SIGN-192. Requirement: once expat's release key has ended
 /// (2026-12-28 19:31:59 UTC), a keyring for releases still trusts its subkey
 /// for expat 2.11.0, signed while it lasted, and a keyring judged at the

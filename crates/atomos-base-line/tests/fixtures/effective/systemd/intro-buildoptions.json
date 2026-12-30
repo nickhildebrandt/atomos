@@ -51,7 +51,7 @@
   },
   {
     "name": "buildtype",
-    "value": "plain",
+    "value": "release",
     "section": "core",
     "machine": "any",
     "choices": [
@@ -148,7 +148,7 @@
   },
   {
     "name": "optimization",
-    "value": "plain",
+    "value": "3",
     "section": "core",
     "machine": "any",
     "choices": [
@@ -468,10 +468,8 @@
     "name": "build.c_args",
     "value": [
       "-march=x86-64-v3",
-      "-O2",
       "-g",
       "-D_FORTIFY_SOURCE=3",
-      "-D_GLIBCXX_ASSERTIONS",
       "-fstack-protector-strong",
       "-fstack-clash-protection",
       "-fcf-protection=full",
@@ -492,10 +490,8 @@
       "-Wl,--as-needed",
       "-Wl,--gc-sections",
       "-march=x86-64-v3",
-      "-O2",
       "-g",
       "-D_FORTIFY_SOURCE=3",
-      "-D_GLIBCXX_ASSERTIONS",
       "-fstack-protector-strong",
       "-fstack-clash-protection",
       "-fcf-protection=full",
@@ -538,10 +534,8 @@
     "name": "c_args",
     "value": [
       "-march=x86-64-v3",
-      "-O2",
       "-g",
       "-D_FORTIFY_SOURCE=3",
-      "-D_GLIBCXX_ASSERTIONS",
       "-fstack-protector-strong",
       "-fstack-clash-protection",
       "-fcf-protection=full",
@@ -562,10 +556,8 @@
       "-Wl,--as-needed",
       "-Wl,--gc-sections",
       "-march=x86-64-v3",
-      "-O2",
       "-g",
       "-D_FORTIFY_SOURCE=3",
-      "-D_GLIBCXX_ASSERTIONS",
       "-fstack-protector-strong",
       "-fstack-clash-protection",
       "-fcf-protection=full",
@@ -608,10 +600,8 @@
     "name": "cpp_args",
     "value": [
       "-march=x86-64-v3",
-      "-O2",
       "-g",
       "-D_FORTIFY_SOURCE=3",
-      "-D_GLIBCXX_ASSERTIONS",
       "-fstack-protector-strong",
       "-fstack-clash-protection",
       "-fcf-protection=full",
@@ -655,10 +645,8 @@
       "-Wl,--as-needed",
       "-Wl,--gc-sections",
       "-march=x86-64-v3",
-      "-O2",
       "-g",
       "-D_FORTIFY_SOURCE=3",
-      "-D_GLIBCXX_ASSERTIONS",
       "-fstack-protector-strong",
       "-fstack-clash-protection",
       "-fcf-protection=full",
@@ -2840,7 +2828,7 @@
   },
   {
     "name": "selinux",
-    "value": "auto",
+    "value": "enabled",
     "section": "user",
     "machine": "any",
     "choices": [
@@ -3224,7 +3212,7 @@
   },
   {
     "name": "tests",
-    "value": "true",
+    "value": "false",
     "section": "user",
     "machine": "any",
     "choices": [

@@ -95,6 +95,13 @@ libpsl:
   recipe: [libpsl]
 libseccomp:
   recipe: [libseccomp]
+# SELinux's userspace (D-20261229-2247): libselinux.so.1, which systemd
+# loads to load the policy as PID 1; libsepol's headers, which libselinux
+# is built against, and no library of it on an image.
+libselinux:
+  recipe: [libselinux]
+libsepol:
+  recipe: [libsepol]
 libtirpc:
   recipe: [libtirpc]
 libxcrypt:

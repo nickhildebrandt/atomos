@@ -318,7 +318,15 @@ impl Signature {
             }
             3 => self.expires = Some(reader.u32()?),
             9 => self.key_expires = Some(reader.u32()?),
-            27 => self.key_flags = Some(reader.u8()?),
+            // RFC 9580, 5.2.3.29: a list of flags of any length, a flag not
+            // stated is zero. The first octet holds every flag this reads
+            // (signing among them); a second one -- `20 04` binds the
+            // authenticating subkey of the SELinux userspace's release key
+            // -- holds none of them.
+            27 => {
+                self.key_flags = Some(data.first().copied().unwrap_or(0));
+                return Ok(());
+            }
             16 => {
                 self.issuer_id = Some(reader.array()?);
                 return Ok(());
@@ -536,6 +544,30 @@ pub(super) mod tests {
         assert_eq!(read.issuer_fingerprint, Some([0x11; 20]));
         assert!(read.holds_at(10));
         assert!(!read.holds_at(16), "nine seconds after seven is sixteen");
+    }
+
+    /// Verifies: REQ-SIGN-12, REQ-SIGN-13. Technique: partition. Oracle: specification.
+    ///
+    /// RFC 9580, 5.2.3.29: the key flags are a list of any length, each
+    /// flag not stated zero -- the `SELinux` userspace's release key binds
+    /// its authenticating subkey with two (`20 04`, as `gpg --list-packets`
+    /// reads it), beside its signing subkey. Its classes: no octet, one,
+    /// two, three, and no field at all.
+    #[test]
+    fn key_flags_of_any_length_are_read_by_their_first_octet() {
+        for (field, flags) in [
+            (&[1_u8, 27][..], 0x00_u8),
+            (&[2, 27, 0x02][..], 0x02),
+            (&[3, 27, 0x20, 0x04][..], 0x20),
+            (&[4, 27, 0x02, 0x00, 0x00][..], 0x02),
+        ] {
+            let mut hashed = MADE.to_vec();
+            hashed.extend_from_slice(field);
+            let read = Signature::read(&signature(0x18, &hashed)).expect("a binding");
+            assert_eq!(read.key_flags, Some(flags), "{field:02x?}");
+        }
+        let read = Signature::read(&signature(0x18, &MADE)).expect("a binding");
+        assert_eq!(read.key_flags, None, "flags not said at all");
     }
 
     #[test]
