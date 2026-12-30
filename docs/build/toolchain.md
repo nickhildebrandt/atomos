@@ -4,15 +4,15 @@ The C library and the compiler's runtime every image of the base line
 ships, and the root every other recipe of the line is compiled against,
 are built by atomos from their projects' releases ([the
 recipes](recipes.md); decision 0300, roadmap M24.5): Linux 7.3.10's
-headers, GNU binutils 2.47, GCC 16.2.0 with GMP 6.3.0, MPFR 4.2.2 and MPC
-1.3.1 beside it, the GNU C library 2.44 from its maintained branch
+headers, the GNU C library 2.44 from its maintained branch
 `release/2.44/master` at a pinned commit (the owner, D-20261224-0130), and
 the runtime of LLVM 23.1.8 -- compiler-rt, libunwind as `libgcc_s.so.1`,
-libc++ (D-20261227-0946). The passes run in the Debian stable build
-environment (D-20261224-0205); the tools and the runtime are built by the
-official LLVM release, taken finished (D-20261224-0014), and glibc by GCC
-(D-20261224-0016). No image carries a compiler: what ships is glibc,
-`libgcc_s.so.1` (LLVM's libunwind) and `libc++.so.1`.
+libc++ (D-20261227-0946). **No compiler is built** (the owner,
+D-20261227-0946): the passes run in the Debian stable build environment
+(D-20261224-0205), whose own GCC compiles glibc, as glibc's project
+prefers (D-20261224-0016), and the official LLVM release, taken finished
+(D-20261224-0014), builds the runtime. No image carries a compiler: what
+ships is glibc, `libgcc_s.so.1` (LLVM's libunwind) and `libc++.so.1`.
 
 The toolchain is a recipe of its own kind,
 `crates/atomos-base-line/data/toolchain.yaml`, read and held to the line's
@@ -21,104 +21,181 @@ for the line's own):
 
 | Field | What it is |
 | --- | --- |
-| `environment` | The Debian stable packages laid besides Debian's required set -- tools, and the development files the official Clang compiles the tools against, never the line's root -- and `requires`: each least version of a tool a release's own installation notes ask, with the package that brings it and where the release says it. |
-| `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the tools and the root's runtime, and proves the root; and `comments`, what its Clang and its LLD write into a file's `.comment`, which the leak check takes as the line's own. |
-| `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. A `cmake` pass -- the runtime's -- is built into the destination alone, against the root, by `CMake`'s own build and install (no make targets), and may say that nothing links against the root yet (`links: false`). A recipe built in several passes into the destination declares its outputs with its last. |
+| `environment` | The Debian stable packages laid besides Debian's required set -- tools; Debian's GCC (`gcc`, `gcc-14`) and binutils, the compiler and the assembler and linker of glibc and of every recipe that says `compiler: gcc`; and the development files a native build in the environment links against, never the line's root -- `gcc`, the package whose version is the GCC's own (what it writes into a file's `.comment`, at the version the environment's lock pins), and `requires`: each least version of a tool glibc's own installation notes ask, with the package that brings it and where the release says it. |
+| `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the root's runtime and the kernel headers' one helper (`scripts/unifdef`, `make LLVM=1`), and proves the root; and `comments`, what its Clang and its LLD write into a file's `.comment`, which the leak check takes as the line's own. |
+| `passes` | Each pass a recipe of the line built into the root, with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason. A pass names no place and no make targets: every pass builds into the root, by its recipe's own build and install. A `cmake` pass -- the runtime's -- is built against the root by the official Clang, and may say that nothing links against the root yet (`links: false`), a directory of the release of its own, install components alone, or C++ compiled against the root's libc++. A recipe built in several passes declares its outputs with its last. |
 
 `Toolchain::plan` prints every pass's plan, each titled with its reason,
 which the golden `crates/atomos-base-line/tests/fixtures/plans/toolchain.txt`
 holds. `Toolchain::key` is made to be **the environment of every other
 recipe** (the `environment` of a recipe's key, [recipes.md](recipes.md#its-key)):
 the line's run (`atomos_engine::line`, M24.4) keeps the passes' result
-under it, and keys every other recipe by that result's output digest. It is made of the Debian
-environment's output digest and its description's, the compiler's pin,
-every pass's place, its plan's build as a recipe's key prints it (no
-output's owner or licence), and the `source` part of its
-recipe's key -- every source and switch -- the key's `line` part, the
-line's processor level and build profile, the proof, and the `protocol`
-part, the epoch of the code that carries a plan out: a changed
-environment, compiler, pass, switch, source, level, profile or protocol is
+under it. It is made of the Debian environment's output digest -- its GCC
+among what it holds -- and its description's, the compiler's pin, every
+pass's plan's build as a recipe's key prints it (no output's owner or
+licence), and the `source` part of its recipe's key -- every source and
+switch -- the key's `line` part, the line's processor level and build
+profile, the proof, and the `protocol` part, the epoch of the code that
+carries a plan out: a changed environment (a point release of its GCC
+among them), compiler, pass, switch, source, level, profile or protocol is
 to rebuild the whole line, and a changed reason, citation, watch, owner or
 licence nothing. A pass is keyed by these parts and not by a recipe's
-whole key, whose `compiler` parts name the compilers the toolchain itself
-makes; so a pass's recipe declares no inputs, which no part of the
-toolchain's key would hold.
+whole key, whose environment is to be the toolchain's own result; so a
+pass's recipe declares no inputs, which no part of the toolchain's key
+would hold.
 
 ## The passes
 
-The passes are the GNU toolchain's own cross build, as GCC's installation
-manual ("Building a cross compiler") and glibc's
-`scripts/build-many-glibcs.py` build a C library and the compiler that
-needs it:
-
 ```text
-Debian stable environment + official LLVM 23.1.8 (/opt/llvm)
+Debian stable environment (its GCC, binutils, make, ...) + official LLVM 23.1.8 (/opt/llvm)
   |
-  1 linux-headers ----------> /sysroot      the kernel's interface for the first C library
-  2 binutils ---------------> /tools        a cross binutils for x86_64-pc-linux-gnu
-  3 gcc (own: false) -------> /tools        a cross GCC without a C library
-  4 glibc ------------------> /sysroot      the first C library, by that GCC
-  5 gcc --------------------> /tools        the whole cross GCC, C and C++
-  6 linux-headers ----------> /destination  \
-  7 glibc ------------------> /destination   |
-  8 llvm-runtimes ----------> /destination   | the line's root: what ships and
-    (compiler-rt: builtins, start files)     | what every recipe compiles against;
-  9 llvm-runtimes ----------> /destination   | 8 to 11 by the official Clang
-    (llvm-libgcc: libgcc_s.so.1)             | against the root
- 10 llvm-runtimes ----------> /destination   |
+  1 linux-headers ----------> /destination  \
+  2 glibc ------------------> /destination   | the line's root: what ships and
+    (natively, by Debian's GCC)              | what every recipe compiles against
+  3 llvm-runtimes ----------> /destination   |
+    (compiler-rt: builtins, start files)     | 3 to 6 by the official Clang
+  4 llvm-runtimes ----------> /destination   | against the root
+    (llvm-libgcc: libgcc_s.so.1)             |
+  5 llvm-runtimes ----------> /destination   |
     (libc++, libc++abi linked in)            |
- 11 llvm-runtimes ----------> /destination  /
+  6 llvm-runtimes ----------> /destination  /
     (Clang's own headers, nothing built)
   probe: a C and a C++ program, each compiled and linked in one command by
          the official Clang against the root (--sysroot), run under the
          root's own loader; and their breakers
 ```
 
-Eleven passes, from toolchainboot's ten ([measurement 0355](../measurements/0355-the-base-s-gnu-part-built-pass-by-pass.md)),
-with GCC's runtime pass replaced by the runtime's four (decision 0300
-point 2, as amended 2026-12-28): glibc built a second time into the
-sysroot by the whole GCC is not needed, and binutils in the destination
-is not, since no image carries a linker. Each pass's `because` says what
-the line would lack without it.
+Six passes, from eleven ([measurement 0355](../measurements/0355-the-base-s-gnu-part-built-pass-by-pass.md)
+built the GNU part's eight; [measurement 0508](../measurements/0508-glibc-by-debian-stable-s-gcc.md) these two). Each pass's
+`because` says what the line would lack without it.
 
-- **Nothing is built for the machine it is built on.** The build machine
-  is named `x86_64-build-linux-gnu` in every pass, a name of no
-  distribution. The tools run on it and make code for
-  `x86_64-pc-linux-gnu`; everything for the sysroot and the destination is
-  built for `x86_64-pc-linux-gnu` as its host. So configure never runs a
-  program it built for the line, and a cross compiler searches only its
-  sysroot (`--with-sysroot`): no header, library or `pkg-config` file of
-  the environment is ever found. An optional library configure would
-  detect -- zstd, isl -- is switched off where the release names it.
-- **No three-stage bootstrap.** GCC's bootstrap builds a native compiler
-  three times and compares the last two; a compiler for another root than
-  the one it runs in is built once (`gcc/doc/install.texi`, "Building a
-  cross compiler", and `--disable-bootstrap` beside `--with-sysroot`).
-  Whether what it makes depends on the environment is held by the leak
-  check below, not by a bootstrap -- a departure, named under "The cross
-  build, a departure".
-- **The environment lends its tools and nothing else.** Its make, shell,
-  Python, Perl, bison and gawk run the passes, and the official Clang
-  compiles the tools against the environment's C library -- tools only.
-  The sysroot's passes and glibc's in the destination are compiled by the
-  line's own GCC against the line's own glibc; the runtime's by the
-  official Clang against the root alone ([the runtime](#the-runtime)).
-- **The links of the merged layout** come first: `/lib` and `/lib64` to
-  `usr/lib` in the sysroot and the destination, and in the destination
-  `/sbin` to `usr/sbin` and `/usr/lib64` to `lib`. glibc puts `ldconfig`
-  in `/sbin` whatever its switches say, which cannot be changed without a
-  patch, and through the link it lies in `/usr/sbin`; Clang's driver
-  finds glibc's start files through `/lib/../lib64` (the runtime's link
-  maps). The line's image lays the same links.
+- **glibc is built natively, once.** Its configure is told no other
+  machine (`--build`, `--host`, `--target` are not passed), `CC=gcc` and
+  `BUILD_CC=gcc` (the recipe's compiler, from the environment), and the
+  root's headers (`--with-headers=/destination/usr/include`), and it is
+  configured, made and installed into the root with the line's compile
+  line, less what its recipe takes away. **Why no cross build is needed:**
+  a cross build was there to keep the environment's C library out of what
+  the line ships while a compiler of the line's own was made for it; with
+  no compiler made, there is nothing to keep apart but glibc itself, and
+  glibc keeps itself apart -- given its headers, it compiles without the
+  system's: `-nostdinc`, then GCC's own freestanding headers (`stddef.h`,
+  `stdarg.h`, the intrinsics) and the root's, its configure's
+  `SYSINCLUDES` (`-nostdinc -isystem /usr/lib/gcc/x86_64-linux-gnu/14/include
+  -isystem /destination/usr/include`, the fixture `glibc-config.log`) --
+  and links its own libraries and programs against itself, as its
+  `INSTALL` builds it on any system. Its configure's
+  checks run test programs against the environment's C library; none of
+  them is shipped. The order is the one glibc's own `INSTALL` gives:
+  kernel headers, then the library.
+- **The environment lends its tools, its GCC and nothing else.** Its
+  make, shell, Python, Perl, bison and gawk run the passes; its GCC, with
+  GCC's own headers, and its assembler and linker compile and link glibc;
+  the runtime's passes are
+  compiled by the official Clang against the root alone ([the
+  runtime](#the-runtime)). No file of a Debian package is laid in the
+  root: what of Debian's GCC is in it is what it compiled, below.
+- **The links of the merged layout** come first: in the root `/lib` and
+  `/lib64` to `usr/lib`, `/sbin` to `usr/sbin` and `/usr/lib64` to `lib`.
+  glibc puts `ldconfig` in `/sbin` whatever its switches say, which cannot
+  be changed without a patch, and through the link it lies in `/usr/sbin`;
+  Clang's driver finds glibc's start files through `/lib/../lib64` (the
+  runtime's link maps). The line's image lays the same links.
+
+## What of Debian's GCC is in the root, and why
+
+Debian 13's GCC 14.2 (`gcc-14` 14.2.0-19 today, at the version the
+environment's lock pins) and binutils 2.44 build glibc; glibc's `INSTALL`
+at the commit asks GCC 12.1 or newer and binutils 2.39 or later
+(`INSTALL:478`, `:501`), which `requires` holds at every update of the
+environment. What of that GCC is in the root is what any GCC-built C
+library carries, and nothing that is a file of its package:
+
+- **glibc's own code, compiled by it**: every file of glibc says
+  `GCC: (Debian 14.2.0-19) 14.2.0` in its `.comment`.
+- **GCC's helpers linked into glibc**: the routines of `libgcc.a` glibc
+  calls, and GCC's start objects of a shared library (`crtbeginS.o`,
+  `crtendS.o`), from the environment's `libgcc-14-dev`.
+- **glibc's start files in every program**: `crt1.o`, `Scrt1.o`, `crti.o`
+  and `crtn.o` are glibc's, compiled by that GCC, and go into each program
+  linked against the root, whatever compiled the rest of it -- so every
+  program names Debian's GCC beside Clang and LLD, as the study
+  debianbuild's probe programs read. A library names it where it takes a
+  member of `libc_nonshared.a`; the runtime's libraries, which take none,
+  name only Clang and LLD.
+
+Nothing else of the environment, but GCC's own freestanding headers that
+glibc's compile includes (above): its `libgcc_s.so.1` and libstdc++ are
+never linked, the runtime is LLVM's (D-20261227-0946), and the leak check
+holds every file of the root to it. The same GCC compiles GMP, libxcrypt
+and MPFR, each by its recipe's reason ([the recipes](recipes.md#the-compiler)).
+
+**Trust in that GCC.** Its packages are taken as every package of the
+environment is: by the archive's signature and the pinned checksum of
+each, at the state the lock names. Debian's independent rebuilders
+(reproduce.debian.net) reproduce binutils, libc6 and the GCC driver
+packages bit for bit, but not the compiler proper:
+`gcc-14-x86-64-linux-gnu` and `cpp-14-x86-64-linux-gnu` 14.2.0-19 are
+"bad" there (build 151149 of 2026-03-05, as the study debianbuild read
+its pages on 2026-12-27). The coordinator decided it so
+(D-20261227-1347-2): "Debian's gcc-14 builds glibc, GMP, libxcrypt and
+MPFR although reproduce.debian.net has not reproduced it bit for bit: its
+signature and pinned checksum are checked as for every other tool of the
+sandbox; the difference is read once by 01-toolchaindebian and at every
+update of the pin." The reading of 14.2.0-19 is
+[measurement 0508](../measurements/0508-glibc-by-debian-stable-s-gcc.md#the-rebuilders-difference):
+a rebuild by its buildinfo differs from the archive in 485 of `cc1`'s
+55,392 functions by machine code other than placement, order or layout,
+and a second rebuild of the same inputs differs from the first as much --
+Debian builds it by a profile-driven LTO bootstrap, and such a compiler is
+never the same twice, so reading its functions cannot end. The
+coordinator turned the question on 2026-12-29: does it make the same
+libraries as compilers whose origin is known? It does: the four libraries
+it builds, built by it, by both rebuilds and by a gcc-14 of the same
+source bootstrapped from the official Clang without profile and without
+LTO, are byte for byte equal in every one of their 2,500 files and links,
+and a compiler altered in one file's optimisation is caught. The
+condition is met in this form; the 1,694 functions that differ from the
+archive and not between the rebuilds are recorded, and need no names
+explained.
+
+**The update of the pin** is the step that raises the lock list the
+environment is laid at ([the project's lock list](packages.md#the-projects-lock-list)):
+`atomos lock update`, by hand or by the daily check of trixie-security,
+written as a diff of the lock list's lines. A diff that moves the
+`package` line of `gcc-14` or of `cpp-14` (and with it the version the leak
+check allows in `.comment`, `GCC: (Debian <version>) <upstream>`) is an
+update of the pin, and before the lock list is taken the new compiler is
+held to a clean one by what both make (the coordinator's ruling of
+2026-12-29, measurement 0508):
+
+1. A clean gcc-14 of the new version's source: Debian's source package,
+   its patches applied (`debian/rules patch`), configured as the archive's
+   `gcc -v` names it less the languages but C, the offload targets and
+   `--with-build-config=bootstrap-lto-lean`, and bootstrapped by
+   `make bootstrap` from the official Clang -- no profile, no LTO.
+2. The four libraries the GCC builds -- glibc with the kernel's headers,
+   GMP, MPFR and libxcrypt, each by its plan -- twice in the environment's
+   root: by the new archive compiler and by the clean one.
+3. `cargo xtask compilers <clean> <archive>` holds every file the
+   archive's compiler made to the clean one's byte for byte, and names
+   each that differs with its sections. Exit 0 takes the lock list; 1
+   stops it until the difference is explained by its file, its symbol and
+   the smallest source that shows it.
+
+A compiler whose code-making differs from that of its own source is
+caught where it matters, in what it makes of the line's sources, though
+no profile-built compiler is ever the same twice in its own bytes
+(diverse double-compiling, Wheeler). The check is a condition on the
+change of the lock list, run on a build VM and recorded in its review as
+0508's was, by the scripts 0508's raw data holds for 14.2.0-19; the build
+itself does not run it.
 
 ## What the toolchain sets, and what it does not
 
 The toolchain sets **no processor level and no build profile of its
-own**. GCC takes the line's level as its default by `--with-arch` (the
-recipe names the option, `atomos_recipe::system::LevelOption`; the line's
-`baseline` is the value), and every pass for the sysroot and the
-destination takes the line's compile line, as every recipe does, less the
-constraints its recipe cites:
+own**: every pass takes the line's compile line, as every recipe does,
+less the constraints its recipe cites:
 
 - **glibc** sets its own fortification, stack protector and binding at
   load (`--enable-fortify-source`, `--enable-stack-protector=strong`,
@@ -130,12 +207,13 @@ constraints its recipe cites:
   instead of crashing. It is built **without `-ftrivial-auto-var-init`**
   (basebuildplan §5.2 row 1). Its libraries lie in `/usr/lib`
   (`libc_cv_slibdir`, `libc_cv_rtlddir`, autoconf cache values on its
-  configure line). Both of its passes take the kernel's headers from the
-  sysroot (`--with-headers`), the same release the destination lays.
-- **GCC**'s defaults make the profile's protections hold for what it
-  compiles -- glibc: `--enable-default-pie`, `--enable-default-ssp`,
-  `--enable-cet`, `--with-linker-hash-style=gnu`,
-  `--enable-linker-build-id`.
+  configure line). It takes the kernel's headers from the root
+  (`--with-headers`), the release the first pass lays. Debian's GCC is
+  configured `--enable-default-pie` and `--enable-cet` (its `gcc -v`, which
+  the fixture `glibc-config.log` records), so what it compiles of glibc's
+  programs is position independent and marked; the study debianbuild read every one
+  of glibc's 291 ELF files with BIND_NOW, RELRO, a stack not executable
+  and CET's notes, and its 16 programs PIE.
 - **The runtime** takes the line's compile line whole, the assembler's
   too (`ASMFLAGS`, CMake's own), and the line's link line followed by the
   root's ([the runtime](#the-runtime)). LLVM's libunwind throws with
@@ -167,14 +245,14 @@ none of the official archive's runtime is taken.
   (`CMAKE_<LANG>_COMPILER_WORKS`), as LLVM's own build of its runtimes
   does (`llvm/runtimes/CMakeLists.txt:152-154@llvmorg-23.1.8`): the
   runtimes' own checks say which flags each part takes.
-- **Pass 8 builds compiler-rt's builtins and start files alone**
+- **Pass 3 builds compiler-rt's builtins and start files alone**
   (`clang_rt.crtbegin-x86_64.o`, `crtend`, `libclang_rt.builtins-x86_64.a`)
   into `/usr/lib/clang/23/lib/linux`, where the driver looks for them,
   every other part of compiler-rt off. Nothing can be linked against the
   root before they exist, so the pass says so (`links: false`) and its
   configuration's checks compile and never link
   (`CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`).
-- **Pass 9 builds llvm-libgcc** (`llvm-libgcc/docs/LLVMLibgcc.rst:27-35@llvmorg-23.1.8`):
+- **Pass 4 builds llvm-libgcc** (`llvm-libgcc/docs/LLVMLibgcc.rst:27-35@llvmorg-23.1.8`):
   libunwind, marked for the shadow stack and indirect branch tracking
   (`LIBUNWIND_ENABLE_CET`), and compiler-rt's builtins again, unhidden, as
   libgcc's are -- linked into `libunwind.so.1`, which exports them with
@@ -185,7 +263,7 @@ none of the official archive's runtime is taken.
   `libunwind.so.1` -- the soname of the file `-lgcc_s` reaches -- and
   glibc's `dlopen("libgcc_s.so.1")` finds the same object: one unwinder
   in a process (the loader's trace in [measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
-- **Pass 10 builds libc++** with libc++abi linked into it
+- **Pass 5 builds libc++** with libc++abi linked into it
   (`LIBCXX_ENABLE_STATIC_ABI_LIBRARY`) and unwinding through
   `libgcc_s.so.1` (`LIBCXXABI_USE_LLVM_UNWINDER=OFF`): `libc++.so.1`
   needs `libunwind.so.1`, `libc.so.6` and the loader. Its hardening mode,
@@ -194,7 +272,7 @@ none of the official archive's runtime is taken.
   it costs more than 3 %: by instructions, which load does not move, it
   costs LLVM's `opt` and `llc` 0.25 % and 0.15 % over `fast`, and a C++
   benchmark of twelve kernels none ([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
-- **Pass 11 lays Clang's own headers** -- `stddef.h`, `stdarg.h`, the x86
+- **Pass 6 lays Clang's own headers** -- `stddef.h`, `stdarg.h`, the x86
   intrinsics -- from the release's `clang/lib/Headers` into the root's
   resource directory, `/usr/lib/clang/23/include`, beside the runtime
   (the coordinator's ruling of 2026-12-28 under M24.89). It configures the
@@ -248,95 +326,81 @@ none of the official archive's runtime is taken.
   the unwinder's files as well, and hold each run to failing as it should:
   glibc ending the program ("libgcc_s.so.1 must be installed"), the C++
   one not starting without `libunwind.so.1`.
-- **Nothing of the environment.** `atomos_engine::contamination` holds
-  every file the toolchain makes to the line's own, positively, by the
-  one reader of ELF (`atomos_elf`): its interpreter is the psABI's
+- **Nothing of the environment but its GCC.** `atomos_engine::contamination`
+  holds every file the toolchain makes to what is allowed, positively, by
+  the one reader of ELF (`atomos_elf`): its interpreter is the psABI's
   `/lib64/ld-linux-x86-64.so.2` -- or, for glibc's own programs and
   `libc.so.6`, the same loader where glibc installs it,
-  `/usr/lib/ld-linux-x86-64.so.2` (`Makeconfig:581`) -- each library it needs is one the line
-  ships, it searches for libraries only beside itself (`$ORIGIN` in
-  `DT_RUNPATH` or `DT_RPATH`, as glibc's gconv modules do), each string
-  of its `.comment` section is the line's GCC's (`GCC: (GNU) 16.2.0`) or
-  the official Clang's or LLD's, as `toolchain.yaml` names them, and
+  `/usr/lib/ld-linux-x86-64.so.2` (`Makeconfig:581`) -- each library it
+  needs is one the root ships; it searches for libraries only if it is one
+  of glibc's gconv modules (below `/usr/lib/gconv/`), and then only beside
+  itself (`$ORIGIN` in `DT_RUNPATH` or `DT_RPATH`; measurement 0355 found
+  14 such modules and no other file with a search path); each string of
+  its `.comment` section is the official Clang's or LLD's, as
+  `toolchain.yaml` names them, or the environment's GCC's at the version
+  its lock pins (`GCC: (Debian 14.2.0-19) 14.2.0` today,
+  `Environment::gcc_comment`; none where its version has an epoch, which
+  no `gcc-N` package has had) -- any other GCC, another version of it, or
+  another compiler of the environment such as Debian's Clang is said; and
   its bytes name no directory of the environment -- Debian's multiarch
-  `/x86_64-linux-gnu`, `/tools/`, `/sysroot/`, `/opt/llvm/`. An object
-  file -- a start file such as `crt1.o` -- is held by its `.comment` and
-  its bytes, and a static library member by member, as the programs later
-  linked with them would carry them; an archive that does not read is not
-  taken as clean. A property test builds files of every mix of the line's
-  and the environment's and holds the check to the mix; the breakers are
-  a library whose `DT_RUNPATH` is `/usr/lib/x86_64-linux-gnu`, a start
-  file and an archive member Debian's GCC made, and a cut archive.
-- **What the releases ask of the environment.** glibc's `INSTALL` and
-  GCC's installation manual name the least version of each tool they are
-  built with; `toolchain.yaml` keeps each with its citation, and
+  `/x86_64-linux-gnu`, `/opt/llvm/`. An object file -- a start file such
+  as `crt1.o` -- is held by its `.comment` and its bytes, and a static
+  library member by member, as the programs later linked with them would
+  carry them; an archive that does not read is not taken as clean. A
+  property test builds files of every mix of the line's and the
+  environment's and holds the check to the mix; the breakers are a library
+  linked against `/usr/lib/x86_64-linux-gnu` (one searching it, one
+  needing Debian's `libstdc++.so.6`), a file, a start file and an archive
+  member another GCC made (Debian's GCC at another version, a GCC 16.2
+  built from source), a search path outside the gconv modules, and a cut
+  archive.
+- **What the release asks of the environment.** glibc's `INSTALL` names
+  the least version of each tool it is built with, the compiler and
+  binutils among them; `toolchain.yaml` keeps each with its citation, and
   `atomos_engine::requirement::unmet` holds them to the environment's
   packages, compared by their upstream part as dpkg compares versions, at
   each update of the environment's state. A requirement names one of the
   environment's packages or one of Debian's required set the file names
-  (`required`: GNU sed, which glibc asks for, and tar, which GCC does);
-  every version the two notes name that is not held is listed in the file
-  with why -- the line's own compilers, binutils and kernel headers, GCC's
-  libraries built in its tree, and what only changing a release's sources,
-  its manual or its pretty printers' tests would need.
+  (`required`: GNU sed, which glibc asks for); every version the notes
+  name that is not held is listed in the file with why -- the line's own
+  kernel headers, and what only changing a release's sources, its manual
+  or its pretty printers' tests would need.
 
-## The cross build, a departure
-
-GCC's own way to build a native compiler is its three-stage bootstrap,
-which compares the second stage's objects with the third's. The passes
-build cross instead, once, as GCC's manual builds a compiler for another
-root; the coordinator accepted that as a named departure (2026-12-24,
-the review of gnupart). It rests on the leak check alone, which proves
-what the root *names*: that no file the toolchain made searches, needs,
-loads or records anything of the environment -- no interpreter, library,
-search path or directory of it, no compiler of it in a `.comment`, in a
-program, a library, a start file or a static library's member. It does not
-prove what the environment's tools *did*: a fault in the official Clang
-that built the tools, or in Debian's make, Perl, Python, bison, gawk or
-sed that ran the passes and generated sources, leaves no name in the code
-it changed. A bootstrap's comparison would catch only the part of such a
-fault that makes GCC build itself differently, and the second builder
-that would have checked further is struck (D-20261224-0010); what holds
-the code's behaviour is the probe, which proves that a C and a C++
-program link and run, and beyond it glibc's proof: atomos's own programs
-of the C library's formatting, conversion, string and memory functions
-under the profile's fortification, locales and converters, threads and
-credentials, and the loader's search and tunables, run in the root as an
-image runs them ([the recipes](recipes.md), "The proofs of the
+What the check proves, and what not: that no file of the root searches,
+needs, loads or records anything of the environment but what its GCC
+compiled -- no interpreter, library, search path or directory of it, no
+other compiler of it in a `.comment`, in a program, a library, a start
+file or a static library's member. It does not prove what the
+environment's tools *did*: a fault in Debian's GCC or binutils, or in its
+make, Perl, Python, bison, gawk or sed that ran the passes and generated
+sources, leaves no name in the code it changed. The second builder that
+would have checked further is struck (D-20261224-0010); what holds the
+code's behaviour is the probe, which proves that a C and a C++ program
+link and run, the repeat of the build (measurement 0508: glibc by the
+same GCC twice, bit for bit), and beyond them glibc's proof: atomos's own
+programs of the C library's formatting, conversion, string and memory
+functions under the profile's fortification, locales and converters,
+threads and credentials, and the loader's search and tunables, run in the
+root as an image runs them ([the recipes](recipes.md), "The proofs of the
 libraries"; roadmap M24.92). A fault of the environment's tools that
 changes what one of them does turns it red; one in a part no proof calls
 stays unseen. glibc's suite is not run (D-20261225-0414-8).
 
-GCC is built twice: pass 3 without a C library and pass 5 whole. They
-stay two builds: GCC's installation
-manual gives no way to build the whole cross compiler once before its C
-library exists. It asks for the target's C library and headers before
-configuring (`gcc/doc/install.texi:243-247`, `:3438-3442`), and says that
-without them libgcc's exception handling cannot be built for GNU/Linux
-(`--without-headers`, `:2814-2817`); the C-library-less first GCC is
-glibc's procedure (`scripts/build-many-glibcs.py:1569-1591`), not the
-manual's. What they cost, from measurement 0355: pass 3 about 2.8 minutes
-(170 s) and pass 5 about 4.2 minutes (253 s); GCC's runtime pass, about
-6 minutes (362 s), is gone.
-
 ## Where it runs
 
-On the build VMs only: the passes took about 26 minutes of wall time on 48
-jobs of a build VM of 64 vCPUs with GCC's runtime pass, ten of them
-glibc's suite, which they run no more (D-20261225-0414-8), and the most
-of the rest GCC (measurement 0355); the
-runtime's four passes take about a minute and a half where GCC's took six
-([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)). Every pass runs in a
-sandbox over the Debian environment with the fixed places `/source`,
-`/build`, `/tools`, `/sysroot`, `/destination` and `/opt/llvm`, a clean
-environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin`,
-`SOURCE_DATE_EPOCH` and glibc's heap step, as every recipe's build but a
-cargo build's (`GLIBC_TUNABLES`, [the recipes](recipes.md)). The programs a build runs on the build machine
-while it builds -- glibc's and GCC's generators -- are compiled by the
-official Clang too: the passes say `BUILD_CC=clang` and
-`CC_FOR_BUILD=clang`, `CXX_FOR_BUILD=clang++`, which configure would
-otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
-`configure.ac:1452-1457`).
+On the build VMs only. glibc by Debian's GCC took about a minute and a half
+of wall time on 48 jobs of a build VM of 64 vCPUs under load (the study
+debianbuild: configure, make and install 84.5 s), the runtime's four
+passes about a minute and a half ([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
+Every pass runs in a sandbox over the Debian environment with the fixed
+places `/source`, `/build`, `/destination` and `/opt/llvm`, a clean
+environment, `PATH=/opt/llvm/bin:/usr/bin` -- the official archive names
+its programs by LLVM's own names, so `gcc`, `as` and `ld` are the
+environment's -- `SOURCE_DATE_EPOCH` and glibc's heap step, as every
+recipe's build but a cargo build's (`GLIBC_TUNABLES`, [the
+recipes](recipes.md)). The programs glibc's build runs on the build
+machine while it builds, its generators, are compiled by the same GCC
+(`BUILD_CC=gcc`, `configure.ac:54-56`).
 
 ## Caveats
 
@@ -351,13 +415,20 @@ otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
   the archive. That `release/2.44/master` on sourceware holds the commit
   was verified there once (2026-12-24, its tip then); the facility runs no
   git client.
-- **The minimum versions have no caller yet.** The line's run
-  (`atomos_engine::line`, M24.4) keys the toolchain by `Toolchain::key` and
-  holds its root to the leak check
-  (`atomos_engine::contamination::contaminations`) before the store keeps
-  it; `atomos_engine::requirement::unmet` asks the environment's packages,
+- **The minimum versions and the GCC's version have no caller yet.** The
+  line's run (`atomos_engine::line`, M24.4) keys the toolchain by
+  `Toolchain::key` and holds its root to the leak check
+  (`atomos_engine::contamination::contaminations`), with the environment's
+  packages and their versions as its grounds name them, before the store
+  keeps it; `atomos_engine::requirement::unmet` asks the same packages,
   which the run's grounds are to be laid from (the line's command, its
   second part).
+- **The GCC's `.comment` is read from its package's version.** Debian
+  builds its GCC with the source package's version as its own
+  identification; a binary-only rebuild of the package (`+b1`) would give
+  the binary package a version the compiler does not write, and the leak
+  check then says every GCC-built file -- a red to read, never a file let
+  through.
 - **Clang searches its own directories first.** The official Clang puts
   `/opt/llvm/include/x86_64-unknown-linux-gnu`,
   `/opt/llvm/lib/x86_64-unknown-linux-gnu` and its own libc++'s headers,
@@ -366,11 +437,7 @@ otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
   does not have, and libc++'s headers in the root by name
   (`-stdlib++-isystem`); the runtime's link maps name no file of
   `/opt/llvm`, and the leak check holds what a recipe makes.
-- **The effective switches of GCC and binutils are not held.** Their
-  top-level configure hands each switch to the configure of every
-  directory, each of which writes a config.log of its own, and their
-  valued switches decide no conditional, definition or summary line: each
-  recipe says so (`unread`), and holding them is M24.5's follow-up.
-  glibc's one configure is held: each of its switches, and each the
-  passes add, by the output variable or the definition config.log records
-  of it (`output`, `define`, `records`), with fatal option checking.
+- **glibc's effective switches are held.** Its one configure is held: each
+  of its switches, and each the pass adds, by the output variable or the
+  definition config.log records of it (`output`, `define`, `records`),
+  with fatal option checking.
