@@ -60,6 +60,7 @@ pub mod cryptography;
 mod data_places;
 mod day;
 pub mod dependencies;
+mod dependency_names;
 mod desktop;
 mod digests;
 mod direction;
@@ -688,6 +689,7 @@ pub const RULES: &[Rule] = &[
     closure::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
+    dependency_names::RULE,
     domains::DECLARED,
     origin::RULE,
     profile::RULE,
@@ -1311,6 +1313,7 @@ mod tests {
                 "C-CRATES-5",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
+                "C-DEPS-4",
                 "C-CRATES-3",
                 "C-ORIGIN-1",
                 "C-PROFILE-1",
