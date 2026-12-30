@@ -23,7 +23,9 @@ coordinator: coverage counted per process, settled; measurement 0243,
 roadmap M0.225); amended 2026-12-26
 [below](#amended-2026-12-26-the-calls-of-the-floor-kernel-and-the-machine-of-a-recipe-answered-by-a-listener)
 (the floor kernel's calls alone, the descriptors' and the stack's limits,
-and SC-12's one answer of a value, a recipe's machine)
+and SC-12's one answer of a value, a recipe's machine); amended 2026-12-30
+in item 3 of "Starting a helper" (the signals a caller names kept ignored,
+for the Shell's job start, POSIX XCU 2.12; roadmap M24.63)
 
 ## Context
 
@@ -94,7 +96,18 @@ was given, and the word M22.3's row already uses for the same mechanism --
    never reaches the helper. A property test holds the actions against a
    model of the kernel's table for every map.
 3. **The child starts clean**: no signal blocked, every signal's action the
-   default (`POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF`).
+   default (`POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF`). *(Amended
+   2026-12-30, the coordinator's ruling on the review of processcallsshell,
+   roadmap M24.63.)* But those its caller names, which stay ignored in the
+   child where the parent ignores them: `pidfd_spawn`'s `kept_ignored`, a
+   set of signals the caller names, empty by default, so that every helper
+   still starts clean. The reason is the standard's own behaviour: POSIX
+   XCU 2.12 has a shell keep the signals it was started with ignored
+   ignored in the commands it runs (`nohup sh -c ...`), and the atomos
+   Shell is held to it. The one caller that names any is the Shell's job
+   start (03-aoshu1); a signal named but caught in the parent is reset to
+   its default by the `execve` all the same, and one named but at its
+   default stays so.
 4. **`atomos-confinement::launch::Helper`** has the launcher's starting
    thread -- made the first time a helper is asked for, the parent of every
    helper -- start the file at an absolute path
