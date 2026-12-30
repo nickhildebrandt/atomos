@@ -409,6 +409,28 @@ disallowed-methods = [
     # 2026-12-29), so a definition elsewhere, named here by its re-export, would
     # leave atomos-syscall's own code unrefused.
     { path = "atomos_syscall::fs::fcntl_add_seals", reason = "bytes are put in a sealed memory file by atomos_syscall::fs::memfd_sealed, written once (archreview-r113 R113-8); seals by hand only where the file is no such copy: the lock's record (decision 0365), a frame the helper filled (decision 0247), udmabuf's pages and a client's pool, sealed against shrinking alone", allow-invalid = true },
+    # A program waits for a file, a directory or a mount by atomos-event-loop's
+    # FileWatch and MountWatch, the one watch of the file system (decision 0149
+    # as amended 2026-12-27, D-20261226-2153, roadmap M22.622): the loop's one
+    # inotify instance a thread, a rename's halves paired, a burst told once, a
+    # file renamed over the watched one told as replaced. So the door to an
+    # inotify instance, atomos_syscall::fs::inotify::init -- which add_watch and
+    # the reads need a descriptor of -- is the loop's, and atomos-syscall's own
+    # tests'; and the synchronous D-Bus client's, which has no loop to wait on
+    # (decision 0150); the watchers of their own that stood on develop are
+    # granted by file until their movers, which the reason names, take them onto
+    # the one watch and their paths out of the row. The kernel's calls beneath
+    # it are atomos-syscall's raw module's alone: inotify_init1, and never
+    # inotify_init, whose descriptor a program the process starts inherits
+    # (decision 0279 §2). fanotify(7), which tells what inotify cannot -- a
+    # whole file system's changes -- is the search's feed's and the index's,
+    # beside the feed's and atomos-syscall's own tests.
+    { path = "atomos_syscall::fs::inotify::init", reason = "a file, a directory or a mount is waited for by atomos-event-loop's FileWatch and MountWatch, the one watch of the file system (decision 0149 as amended 2026-12-27, D-20261226-2153, roadmap M22.622), whose watch/instance.rs makes the one inotify instance and keeps it for good, beside atomos-syscall's own tests of the call; atomos-dbus listening.rs keeps it for good too, the wait of a synchronous client with no loop for its bus's socket (decision 0150, REQ-BUS-12: atomos-dbus links atomos-syscall alone); every other granted file is a watcher of its own that stood on develop, granted by file with no day (the coordinator's ruling of 2026-12-30 on coretech-r84) until its mover takes it onto the one watch and its path out of this row, which only shrinks: atomos-ingress clients.rs and atomos-node watching.rs and pods.rs by 04-servingusers4, atomos-time-record waiting.rs and atomos-time hypervisor.rs by 05-servingusers5, atomos-init main.rs by 03-watchkinds' path not there yet, atomos-compositor drawing.rs and atomos-hardware-harness injection.rs and journal_reader.rs by 03-watchkinds' opens and closes, atomos-pools acted/import.rs by 04-poolsinsetup, atomos-testkit watched.rs's Openings, a test's count of one file's openings, by 03-watchkinds' opens and closes; the revocation check inside a TLS handshake, which runs on any thread and has no loop, is the third place that stays, once it lands", allow-invalid = true },
+    { path = "libc::inotify_init1", reason = "an inotify instance is made by atomos_syscall::fs::inotify::init, close-on-exec whatever it is asked (decision 0125, decision 0279 §2), the loop's one watch alone (decision 0149, roadmap M22.622)", allow-invalid = true },
+    { path = "libc::inotify_init", reason = "an inotify instance is made by atomos_syscall::fs::inotify::init, close-on-exec whatever it is asked (decision 0125, decision 0279 §2), the loop's one watch alone (decision 0149, roadmap M22.622)", allow-invalid = true },
+    { path = "rustix::fs::inotify::init", reason = "an inotify instance is made by atomos_syscall::fs::inotify::init, close-on-exec whatever it is asked (decision 0125, decision 0279 §2), the loop's one watch alone (decision 0149, roadmap M22.622)", allow-invalid = true },
+    { path = "atomos_syscall::fs::fanotify::init", reason = "a file system's changes are told by fanotify(7) where inotify cannot tell them: to the search's feed (decision 0205) by atomos-search-feed's service and its tests, to the index's own group (atomos-search's OwnGroup) and in atomos-syscall's own tests; each other file waits for a file by atomos-event-loop's FileWatch (decision 0149, roadmap M22.622)", allow-invalid = true },
+    { path = "libc::fanotify_init", reason = "a fanotify group is made by atomos_syscall::fs::fanotify::init (decision 0125), the search's feed's and the index's alone (decision 0205)", allow-invalid = true },
     # The compression libraries hold a decoder beside each encoder (coretech-r10
     # (3)). The crates' rows of ci/formats.tsv keep every other crate off the
     # libraries; these keep the two owners apart: the libraries' decoders are
@@ -541,6 +563,11 @@ disallowed-methods = [
 ]
 
 disallowed-types = [
+    # What an inotify watch is told is chosen with the watch: the loop's
+    # FileWatch chooses it for every program, so the mask's type is named only
+    # where the door to an instance is granted, and in the loop's watch, which
+    # chooses it.
+    { path = "atomos_syscall::fs::inotify::WatchFlags", reason = "what an inotify watch is told is chosen by atomos-event-loop's FileWatch (decision 0149, roadmap M22.622): the mask is named where atomos_syscall::fs::inotify::init is granted, each file until its mover as that row names it, and in the loop's watch alone", allow-invalid = true },
     # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
     # clone upgrades it for a moment, and where the object's other references
     # go meanwhile, its dispose runs on the worker, which GLib's thread guard

@@ -18,6 +18,11 @@
 //! woke it is in hand as events, each its mask and its name, to act on or
 //! to say.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the mask's own module: its type, the call that adds a watch with it, and their tests (ci/owners.tsv)"
+)]
+
 use std::ffi::OsString;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
@@ -305,8 +310,12 @@ mod tests {
     use super::{CreateFlags, Event, EventFlags, Malformed, Unreadable, WatchFlags};
 
     /// A descriptor that does not wait.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call's own tests make its instance (ci/owners.tsv)"
+    )]
     fn made() -> OwnedFd {
-        super::init(CreateFlags::NONBLOCK).expect("made")
+        crate::fs::inotify::init(CreateFlags::NONBLOCK).expect("made")
     }
 
     /// The event of `watch` with `mask`, no cookie, and `name`.

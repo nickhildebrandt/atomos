@@ -456,8 +456,16 @@ struct Made<'a> {
 #[cfg(coverage)]
 impl<'a> Made<'a> {
     /// `node`'s directory watched for what is made in it.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the coverage build's wait of its own for a device node, its mask named until 03-watchkinds' path not there yet takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+    )]
     fn watching(node: &'a Path) -> Result<Self, std::io::Error> {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the coverage build's wait of its own for a device node, granted until 03-watchkinds' path not there yet takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let events = inotify::init(CreateFlags::empty())?;
         inotify::add_watch(
             &events,

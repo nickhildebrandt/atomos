@@ -67,9 +67,14 @@
 //!
 //! The last two are the one watch of the file system atomos has, and the
 //! rule is that a program that waits for a file, a directory or a mount
-//! takes them, never an inotify descriptor or a poll of its own. The
-//! programs that still hold one of their own move onto them as roadmap
-//! M22.622 names each with the block that moves it.
+//! takes them, never an inotify descriptor or a poll of its own. Clippy
+//! holds it: `ci/owners.tsv` refuses `atomos_syscall::fs::inotify::init`
+//! but in this crate's instance, atomos-syscall's own tests of it and
+//! atomos-dbus's synchronous client, which has no loop (decision 0150),
+//! and grants the programs that still hold one of their own by file, each
+//! until the block its reason names moves it onto them (roadmap M22.622);
+//! the mask a watch is told by, `WatchFlags`, is named in those files and
+//! this crate's watch alone.
 //!
 //! ```
 //! use std::time::Duration;

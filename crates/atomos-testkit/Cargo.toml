@@ -90,7 +90,10 @@ atomos-dns = { workspace = true }
 atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 # The serial peer's relay keeps the line's pace by the loop's timer: each
-# byte held until the one before it could have crossed (decision 0149).
+# byte held until the one before it could have crossed (decision 0149). And
+# a state of the file system a test waits for, looked at again as the one
+# watch of the file system tells its directory changed (`watched`, roadmap
+# M22.622): never an inotify instance of the test kit's own.
 atomos-event-loop = { workspace = true }
 # The heads of the requests the harness's one HTTP server reads and of the
 # answers it writes, by the one reader and writer of HTTP/1.1's heads in

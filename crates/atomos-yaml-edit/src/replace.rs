@@ -1266,19 +1266,13 @@ mod tests {
     /// before it is looked for, so that one written before is found and one
     /// written after is heard.
     fn stopped(at: &Path, mut ended: impl FnMut() -> bool) {
-        use atomos_syscall::fs::inotify::WatchFlags;
         use atomos_testkit::watched::until;
-        let stopped = until(
-            at,
-            WatchFlags::CLOSE_WRITE,
-            Timeout::Start.duration(),
-            || {
-                at.join("stopped").exists() || {
-                    assert!(!ended(), "the writer ended unstopped");
-                    false
-                }
-            },
-        );
+        let stopped = until(at, Timeout::Start.duration(), || {
+            at.join("stopped").exists() || {
+                assert!(!ended(), "the writer ended unstopped");
+                false
+            }
+        });
         // A writer that ended unstopped writes nothing here: said first.
         assert!(stopped || !ended(), "the writer ended unstopped");
         assert!(stopped, "the writer never stopped");

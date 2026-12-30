@@ -14,6 +14,11 @@
 //! from the first wait after it is there, as `atomos-ingress` waits for
 //! Kea's.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of a directory, its mask named until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -47,6 +52,10 @@ impl Watch {
     /// Where inotify cannot be had, or the kernel watches neither the
     /// directory nor the one above it.
     pub fn of(directory: &Path) -> Result<Self, std::io::Error> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of a directory, granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let descriptor = inotify::init(CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,

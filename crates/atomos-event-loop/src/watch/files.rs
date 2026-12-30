@@ -75,6 +75,11 @@
 //! only to wait a rename out, goes on watching a directory that one above
 //! it moved, and tells [`FileChange::Lost`] where it cannot wait.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the one watch of the file system chooses what every watch is told (decision 0149, ci/owners.tsv)"
+)]
+
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::ffi::{OsStr, OsString};

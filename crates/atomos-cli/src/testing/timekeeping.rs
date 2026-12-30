@@ -133,7 +133,6 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
-    use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_test_world::clock;
 
     use super::{listened, world};
@@ -333,7 +332,6 @@ mod tests {
         };
         let _ = atomos_testkit::watched::until(
             directory.path(),
-            WatchFlags::CLOSE_WRITE,
             atomos_testkit::timeout::Timeout::Answer.duration(),
             || said(&log),
         );

@@ -184,6 +184,10 @@ fn granting(
 
 /// A notification group marking `home` and each of `datasets` by `scope`.
 fn marked(home: &OwnedFd, datasets: &[Dataset], scope: Scope) -> Result<OwnedFd, Errno> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the feed's notification group, which tells what inotify cannot (decision 0205, ci/owners.tsv)"
+    )]
     let group = fanotify::init(InitFlags::NONBLOCK | REPORTS)?;
     let (flags, events) = match scope {
         Scope::FileSystem => (MarkFlags::ADD | MarkFlags::FILESYSTEM, EVENTS),

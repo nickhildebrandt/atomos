@@ -16,6 +16,11 @@
 //! ([`atomos_pools_model::headroom`]), made with its `refreservation`, the
 //! share of the room its datasets have then.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of the device nodes, its mask named until 04-poolsinsetup takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::os::fd::OwnedFd;
 use std::time::Instant;
 
@@ -212,6 +217,10 @@ struct Disks {
 impl Disks {
     /// Watching [`DEVICES`] for a node made or removed.
     fn open() -> Result<Self, Errno> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of the device nodes, granted until 04-poolsinsetup takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let told = inotify::init(CreateFlags::NONBLOCK)?;
         inotify::add_watch(&told, DEVICES, WatchFlags::CREATE | WatchFlags::DELETE)?;
         Ok(Self { told })

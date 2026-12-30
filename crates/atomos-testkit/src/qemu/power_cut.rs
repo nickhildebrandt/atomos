@@ -22,18 +22,16 @@
 //!
 //! **The moment is the console's.** The reset is pressed as soon as the
 //! console's file holds the line that makes the moment due -- read at each
-//! write QEMU makes to it (`inotify(7)`), never after a pause -- so that it
-//! falls after the act said the line, within the time journald takes to
-//! forward it and the test to read it, while the act goes on: a moment a
-//! power cut may fall at, and a sweep of `further` moves it through the
-//! act. A disk's volatile cache lost at the cut is not modelled here: the
+//! write QEMU makes to it, as the one file watch tells it, never after a
+//! pause -- so that it falls after the act said the line, within the time
+//! journald takes to forward it and the test to read it, while the act
+//! goes on: a moment a power cut may fall at, and a sweep of `further`
+//! moves it through the act. A disk's volatile cache lost at the cut is not modelled here: the
 //! block layer's replay of every flush is roadmap M0.136's.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, Instant};
-
-use atomos_syscall::fs::inotify::WatchFlags;
 
 use super::unheard::{HALTED, cut_short};
 use super::{Cut, Machine, Said, Unheard, plain};
@@ -277,7 +275,6 @@ impl Machine {
             let left = deadline.saturating_duration_since(Instant::now());
             crate::watched::until(
                 self.serial.parent().unwrap_or(Path::new("/")),
-                WatchFlags::MODIFY,
                 left.min(super::HEARD_EVERY),
                 || {
                     // Asked before it is read: what QEMU said before it

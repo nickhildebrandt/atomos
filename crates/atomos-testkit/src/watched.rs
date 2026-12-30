@@ -2,60 +2,74 @@
 
 //! A state of the file system a test waits for -- a file written, a name
 //! taken away, a question put in place -- looked at again each time the
-//! kernel says its directory changed (`inotify(7)`), never after a pause
+//! one watch of the file system, atomos-event-loop's [`FileWatch`] (roadmap
+//! M22.622), tells a change in its directory, never after a pause
 //! (CONTRIBUTING.md §5d rule 44); and a file another thread or process
 //! reaches -- a lock it asks for -- counted by the kernel's word that it was
-//! opened ([`Openings`]).
+//! opened ([`Openings`]), which the one watch does not tell yet: an
+//! inotify instance of its own, granted by ci/owners.tsv until 03-watchkinds'
+//! access watch.
 //!
 //! The directory is watched before the first look, so that a change made
-//! between a look and the wait is said all the same; what the kernel says
-//! is read away, since the next look is what tells. A directory that
-//! cannot be watched because it is gone has nothing left to change in it,
-//! and the state is looked at once.
+//! between a look and the wait is said all the same; what the watch tells
+//! is set aside unread, since the next look is what tells. Any change of a
+//! name in the directory, or of a file's contents or metadata, has the
+//! state looked at again. A directory that cannot be watched because it is
+//! gone, or that goes while it is watched, has nothing left to change in
+//! it: the state is looked at once more, and not waited for.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "Openings watches one file's openings (IN_OPEN), its mask named until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
 
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_event_loop::{Error, EventLoop, FileChange, FileWatch};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_syscall_process::Errno;
 
 /// Whether `holds` holds within `within`: looked at once, and again each
-/// time the kernel says one of `changes` happened in `directory`.
+/// time the watch of `directory` tells a change in it.
 ///
 /// # Panics
 ///
-/// Where the kernel refuses the watch -- but for a directory that is gone
-/// -- the wait or the read of what it said: what a test cannot go on from.
-pub fn until(
-    directory: &Path,
-    changes: WatchFlags,
-    within: Duration,
-    mut holds: impl FnMut() -> bool,
-) -> bool {
-    let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
-    match inotify::add_watch(&watch, directory, changes) {
-        Err(Errno::NOENT) => return holds(),
+/// Where the watch is refused -- but for a directory that is gone -- or
+/// the wait: what a test cannot go on from.
+pub fn until(directory: &Path, within: Duration, mut holds: impl FnMut() -> bool) -> bool {
+    let watch = match FileWatch::directory(directory) {
+        Err(Error::Kernel {
+            errno: Errno::NOENT,
+            ..
+        }) => return holds(),
         watched => watched.expect("the directory watched"),
     };
-    let deadline = Instant::now() + within;
-    while !holds() {
-        let said = crate::polled::within(deadline, |left| {
-            poll(&mut [PollFd::new(&watch, PollFlags::IN)], Some(left))
+    let mut changes = EventLoop::<bool>::new().expect("a loop to wait on");
+    changes
+        .handle()
+        .insert_source(watch, |change, ended: &mut bool| {
+            *ended |= change == FileChange::Ended;
         })
-        .expect("the directory's changes waited for");
-        if said == 0 {
+        .expect("the directory's watch waited on");
+    let deadline = Instant::now() + within;
+    let mut ended = false;
+    while !holds() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if ended || left.is_zero() {
             return false;
         }
-        inotify::drained(&watch, drop).expect("the directory's changes read away");
+        changes
+            .dispatch(Some(left), &mut ended)
+            .expect("the directory's changes waited for");
     }
     true
 }
 
 /// Whether a file is at `path` within `within`: looked for once, and again
-/// each time the kernel says a name was made in its directory -- created
-/// there, or moved in.
+/// each time the watch of its directory tells a change in it.
 ///
 /// # Panics
 ///
@@ -63,24 +77,7 @@ pub fn until(
 #[must_use]
 pub fn made(path: &Path, within: Duration) -> bool {
     let directory = path.parent().expect("a path in a directory");
-    made_in(directory, within, || path.exists())
-}
-
-/// Whether `holds` holds within `within`: looked at once, and again each
-/// time the kernel says a name was made in `directory` -- created there,
-/// or moved in: a wait for one of several files, or for any of a kind.
-///
-/// # Panics
-///
-/// As [`until`].
-#[must_use]
-pub fn made_in(directory: &Path, within: Duration, holds: impl FnMut() -> bool) -> bool {
-    until(
-        directory,
-        WatchFlags::CREATE | WatchFlags::MOVED_TO,
-        within,
-        holds,
-    )
+    until(directory, within, || path.exists())
 }
 
 /// The openings of one file, told by the kernel from the moment it is
@@ -110,6 +107,10 @@ impl Openings {
     /// the reasons: what a test cannot go on from.
     #[must_use]
     pub fn of(path: &Path) -> Self {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "one file's openings (IN_OPEN) by an inotify instance of its own, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
         inotify::add_watch(&watch, path, WatchFlags::OPEN).expect("the file watched");
         Self { watch, told: 0 }
@@ -163,7 +164,6 @@ impl Openings {
 mod tests {
     use std::time::Duration;
 
-    use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Openings, made, until};
@@ -180,45 +180,64 @@ mod tests {
             crate::shallow::directory("watched").expect("a directory of the test's own");
         let at = directory.path().to_owned();
         let file = at.join("written");
-        assert!(until(&at, WatchFlags::CLOSE_WRITE, Duration::ZERO, || true));
-        assert!(!until(&at, WatchFlags::CLOSE_WRITE, Duration::ZERO, || {
-            file.exists()
-        }));
+        assert!(until(&at, Duration::ZERO, || true));
+        assert!(!until(&at, Duration::ZERO, || file.exists()));
         // The file is written only once the first look has not found it,
         // so that the wait is woken by the change, not by the first look.
         let mut looks = 0;
         let mut writer = None;
-        assert!(until(
-            &at,
-            WatchFlags::CLOSE_WRITE,
-            Timeout::Answer.duration(),
-            || {
-                looks += 1;
-                if looks == 1 {
-                    let writing = file.clone();
-                    writer = Some(std::thread::spawn(move || {
-                        std::fs::write(writing, "x").expect("written");
-                    }));
-                    return false;
-                }
-                file.exists()
+        assert!(until(&at, Timeout::Answer.duration(), || {
+            looks += 1;
+            if looks == 1 {
+                let writing = file.clone();
+                writer = Some(std::thread::spawn(move || {
+                    std::fs::write(writing, "x").expect("written");
+                }));
+                return false;
             }
-        ));
+            file.exists()
+        }));
         writer.expect("started").join().expect("the writer ended");
         assert!(looks >= 2, "looked at again after the change: {looks}");
         let gone = at.join("gone");
-        assert!(!until(
-            &gone,
-            WatchFlags::CREATE,
-            Timeout::Answer.duration(),
-            || false
-        ));
-        assert!(until(
-            &gone,
-            WatchFlags::CREATE,
-            Timeout::Answer.duration(),
-            || true
-        ));
+        assert!(!until(&gone, Timeout::Answer.duration(), || false));
+        assert!(until(&gone, Timeout::Answer.duration(), || true));
+    }
+
+    /// State transition, oracle `inotify(7)`'s `IN_DELETE_SELF`, told by
+    /// the watch as its end: a directory removed while the wait watches it
+    /// is looked at once more and not waited for to the bound.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_directory_that_goes_while_it_is_watched_ends_the_wait() {
+        let directory = crate::shallow::directory("ending").expect("a directory of the test's own");
+        let doomed = directory.path().join("doomed");
+        std::fs::create_dir(&doomed).expect("made");
+        let mut looks = 0;
+        let mut remover = None;
+        let began = std::time::Instant::now();
+        let held = until(&doomed, Timeout::Answer.duration(), || {
+            looks += 1;
+            if looks == 1 {
+                let removing = doomed.clone();
+                remover = Some(std::thread::spawn(move || std::fs::remove_dir(removing)));
+            }
+            false
+        });
+        remover
+            .expect("started")
+            .join()
+            .expect("ended")
+            .expect("removed");
+        assert!(!held);
+        assert!(
+            looks >= 2,
+            "looked at once more as the directory went: {looks}"
+        );
+        assert!(
+            began.elapsed() < Timeout::Answer.duration(),
+            "ended by its end"
+        );
     }
 
     /// Decision table, oracle `inotify(7)`: a file another thread creates

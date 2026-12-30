@@ -1018,6 +1018,10 @@ mod tests {
     /// `FD_CLOEXEC` -- every descriptor they make is closed when the process
     /// executes a program, which no flag can ask otherwise.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an inotify instance and a fanotify group are made close-on-exec as every descriptor is: their calls' own test (ci/owners.tsv)"
+    )]
     fn every_descriptor_a_call_makes_is_closed_on_exec_whatever_it_is_asked() {
         use crate::event::{EventfdFlags, eventfd};
         use crate::fs::fanotify::InitFlags;

@@ -15,6 +15,11 @@
 //! or makes a file of the directories, never by a clock's polling, for at
 //! most the bound it is given.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of the journal's directories, its mask named until 03-watchkinds takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::collections::BTreeSet;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -254,6 +259,10 @@ impl Journals {
     /// An inotify descriptor that tells each file of the directories
     /// written, made or moved in.
     fn watched(&self) -> Result<OwnedFd, Errno> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of the journal's directories, granted until 03-watchkinds takes it, with its test's access watch, onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let watch = inotify::init(CreateFlags::NONBLOCK)?;
         for (_, path, _, _) in &self.directories {
             inotify::add_watch(
@@ -442,6 +451,10 @@ mod tests {
         let (boot, first) = first_of(written);
         let (machine, journal) = laid_out(directory.path(), &boot);
         // The directory's listing closed tells that the reader read it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test's own watch of the listing's close, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let listed = inotify::init(CreateFlags::empty()).expect("inotify");
         inotify::add_watch(&listed, journal.as_path(), WatchFlags::CLOSE_NOWRITE).expect("watched");
         let writer = std::thread::spawn(move || {

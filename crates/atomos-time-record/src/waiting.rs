@@ -37,6 +37,11 @@
 //! (CONTRIBUTING.md §5d rule 4). What a wait ended in is returned, and each
 //! program says it as it says its own lines.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of the record's directory, its mask named until 05-servingusers5 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -118,6 +123,10 @@ impl Watched {
     /// systemd's far future on the machine, so that it wakes nobody but by
     /// the clock set.
     fn expiring(directory: &Path, expires: Timespec) -> Result<Self, Errno> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of the record's directory, granted until 05-servingusers5 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let changes = inotify::init(CreateFlags::NONBLOCK)?;
         let parent = directory.parent().unwrap_or(directory);
         inotify::add_watch(&changes, parent, WatchFlags::CREATE | WatchFlags::MOVED_TO)?;

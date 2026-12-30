@@ -61,6 +61,11 @@
 //! limit gives the screen to the consoles, find the machine as it is, at
 //! once.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of the device nodes' opens and closes, its mask named until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs::File;
@@ -574,6 +579,10 @@ pub fn on_render_node(
 ///
 /// Where the kernel refuses the watch.
 pub fn watched(nodes: &Path) -> Result<OwnedFd, Errno> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a watch of its own of the device nodes' opens and closes, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+    )]
     let watch = inotify::init(CreateFlags::empty())?;
     inotify::add_watch(
         &watch,
@@ -1132,6 +1141,10 @@ mod tests {
         File::create(nodes.path().join("renderD128")).expect("a node");
         // The opens of the node told since the last read, by a watch that
         // never waits.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test's own watch of the node's opens, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let watch = inotify::init(CreateFlags::NONBLOCK).expect("made");
         inotify::add_watch(&watch, nodes.path(), WatchFlags::OPEN).expect("watched");
         let opened_since = || {
@@ -1200,6 +1213,10 @@ mod tests {
         File::create(nodes.path().join("renderD128")).expect("a node");
         // Opened before the watch, and closed once it is set: no open told.
         let before = File::open(&card).expect("opened before");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test's own watch of the card's opens and closes, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let watch = inotify::init(CreateFlags::NONBLOCK).expect("made");
         inotify::add_watch(
             &watch,
