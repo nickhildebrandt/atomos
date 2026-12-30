@@ -591,14 +591,14 @@ pub(crate) fn bind(
                     settings.bond(&wiring.socket).map(|bond| Bonded {
                         network: wiring.network.clone(),
                         mode: bond.mode.kernel().to_owned(),
-                        sockets: bond.sockets.clone(),
+                        sockets: bond.sockets.iter().cloned().map(Into::into).collect(),
                     })
                 })
                 .collect(),
             sockets: settings
                 .networks
                 .iter()
-                .map(|wiring| (wiring.network.clone(), wiring.socket.clone()))
+                .map(|wiring| (wiring.network.clone(), wiring.socket.clone().into()))
                 .collect(),
         })
         .context("the machine")
@@ -983,6 +983,7 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
 #[cfg(test)]
 mod tests {
     use atomos_config::machine::Subsystem;
+    use atomos_network_plan::Socket;
     use atomos_settings::{Address, Mode, Peer, Settings, Tunnel, Wlan};
 
     use super::{bind, declared, every_network_is_bound, settings_for};
@@ -1031,6 +1032,9 @@ mod tests {
                 named: at,
                 address: "192.168.39.1".to_owned(),
                 endpoint: Some("198.51.100.30:51820".to_owned()),
+                // Read by the threat feeds' derivation alone, which this
+                // link is not asked of.
+                reached: None,
                 carries: vec!["192.168.39.0/24".to_owned()],
                 key: None,
             },
@@ -2253,7 +2257,7 @@ mod tests {
         let card = atomos_settings::hardware_address("runner", "runner", "office");
         assert_eq!(
             config.machine.as_ref().expect("bound").sockets,
-            [("office".to_owned(), card.clone())]
+            [("office".to_owned(), Socket::read(card.clone()))]
         );
         assert_eq!(config.derived_settings, Some(derived));
         // Given a file, the file binds in its place, and the settings derived
@@ -2268,7 +2272,7 @@ mod tests {
         assert_eq!(said(&mut config, Some(&given)), "");
         assert_eq!(
             config.machine.as_ref().expect("bound").sockets,
-            [("office".to_owned(), "52:54:00:12:34:56".to_owned())]
+            [("office".to_owned(), Socket::from("52:54:00:12:34:56"))]
         );
         assert_eq!(config.derived_settings, None);
     }

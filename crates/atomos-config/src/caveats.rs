@@ -328,7 +328,12 @@ fn unproved(config: &Config) -> Vec<Warning> {
                         .iter()
                         // A feed by its word, the organisation's own
                         // collection by its URL: each item one of the two.
-                        .filter_map(|threat| threat.feed.as_ref().or(threat.collection.as_ref()))
+                        .filter_map(|threat| {
+                            threat
+                                .feed
+                                .as_ref()
+                                .or(threat.collection.as_ref().map(crate::schema::Read::written))
+                        })
                         .map(|written| written.value.as_str())
                         .collect::<Vec<_>>()
                         .join(", ")
