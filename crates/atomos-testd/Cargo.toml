@@ -170,6 +170,11 @@ atomos-pdf-font = { workspace = true }
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right
 # to the `bpf` call.
 atomos-peer = { workspace = true }
+# Where the kernel's AppArmor policy lists its profiles, said once with the
+# unit writer that grants a profile's loader the policy and the claims'
+# breakers that take a profile out of it (`profile-enforced`, roadmap
+# M4.9): a library of facts and types, which links nothing of its own.
+atomos-program-manifest = { workspace = true }
 # A provider's shared secret is held as one: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
