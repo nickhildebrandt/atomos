@@ -45,6 +45,7 @@ use std::process::ExitCode;
 
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::jobserver;
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, set_interface_flags};
 use atomos_syscall_process::process::close_on_exec_from;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
@@ -62,11 +63,6 @@ pub const NOT_ENTERED: u8 = 125;
 /// What the line that says why the program was not started begins with,
 /// after `error: `; the why follows a colon.
 pub const UNENTERED: &str = "could not be started under the round's conditions";
-
-/// The variables that name a GNU make jobserver's descriptors, in the
-/// order the `jobserver` crate reads them: the run's, which a test program
-/// is never given (the module's documentation says why).
-pub const JOBSERVER: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
 /// The variables cargo sets for every program it runs of its package
 /// (The Cargo Book, "Environment variables", "Environment variables Cargo
@@ -325,7 +321,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         return failed(&error);
     }
     let mut becoming = Program::new(&file).args(&rest);
-    for name in JOBSERVER {
+    // The run's jobserver, which a test program is never given (the
+    // module's documentation says why).
+    for name in jobserver::VARIABLES {
         becoming = becoming.env_remove(name);
     }
     if let Some(zone) = &conditions.zone {

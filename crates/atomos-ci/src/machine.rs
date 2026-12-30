@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::control_group::{self, Group};
+use atomos_syscall_process::machine::{self, Told};
 use atomos_syscall_process::meminfo::Meminfo;
 
 /// What a run may use of the machine: what its plan is made for, which its
@@ -29,42 +30,12 @@ pub struct Machine {
     pub key: String,
 }
 
-/// Where a run is told otherwise than the kernel says.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Told {
-    /// `ATOMOS_CI_CORES`: the cores, exactly.
-    pub cores: Option<String>,
-    /// `CARGO_BUILD_JOBS`: at most so many, as cargo itself takes it.
-    pub cargo_jobs: Option<String>,
-}
-
-impl Told {
-    /// What the environment tells.
-    #[must_use]
-    pub fn from_environment() -> Self {
-        let read = |name| {
-            std::env::var(name)
-                .ok()
-                .filter(|value: &String| !value.is_empty())
-        };
-        Self {
-            cores: read("ATOMOS_CI_CORES"),
-            cargo_jobs: read("CARGO_BUILD_JOBS"),
-        }
-    }
-}
-
 /// Why the machine could not be measured.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A number told that is no count of cores.
-    #[error("{name}={value} is no number of cores, one or more")]
-    Cores {
-        /// The variable.
-        name: &'static str,
-        /// What it said.
-        value: String,
-    },
+    #[error(transparent)]
+    Cores(#[from] machine::Uncounted),
     /// The kernel's account of the memory could not be read.
     #[error("the machine's memory could not be read from {path}")]
     Memory {
@@ -113,35 +84,6 @@ pub enum Error {
         /// What it says.
         name: String,
     },
-}
-
-/// The cores a run may use: `told.cores` where it says, or else the
-/// processors this process may run on as the standard library counts them
-/// -- its affinity and its control group's CPU quota -- `available`, and
-/// no more than `told.cargo_jobs` where that says less.
-///
-/// # Errors
-///
-/// A count told that is no number of one or more.
-pub fn cores(told: &Told, available: usize) -> Result<usize, Error> {
-    let number = |name: &'static str, value: &String| {
-        value
-            .parse::<usize>()
-            .ok()
-            .filter(|cores| *cores > 0)
-            .ok_or_else(|| Error::Cores {
-                name,
-                value: value.clone(),
-            })
-    };
-    if let Some(value) = &told.cores {
-        return number("ATOMOS_CI_CORES", value);
-    }
-    let available = available.max(1);
-    match &told.cargo_jobs {
-        Some(value) => Ok(number("CARGO_BUILD_JOBS", value)?.min(available)),
-        None => Ok(available),
-    }
 }
 
 /// The memory the kernel manages, in bytes: `MemTotal` of its account at
@@ -466,7 +408,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
         .map_or(total, |limit| limit.min(total));
     let key = key_of(kernel)?;
     Ok(Machine {
-        cores: cores(told, available)?,
+        cores: machine::cores(told, available)?,
         memory,
         key,
     })
@@ -475,8 +417,8 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 #[cfg(test)]
 mod tests {
     use super::{
-        Kernel, Told, Writeback, cores, kernel_memory, key, measured, measured_by, placed,
-        placement, reserved_pages,
+        Kernel, Told, Writeback, kernel_memory, key, measured, measured_by, placed, placement,
+        reserved_pages,
     };
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
@@ -484,32 +426,6 @@ mod tests {
             cores: cores.map(str::to_owned),
             cargo_jobs: cargo_jobs.map(str::to_owned),
         }
-    }
-
-    #[test]
-    fn the_cores_are_the_machine_s_unless_told() {
-        assert_eq!(cores(&told(None, None), 64).ok(), Some(64));
-        assert_eq!(cores(&told(None, None), 0).ok(), Some(1), "one at least");
-        assert_eq!(cores(&told(None, Some("6")), 16).ok(), Some(6));
-        assert_eq!(
-            cores(&told(None, Some("48")), 8).ok(),
-            Some(8),
-            "never more than there are"
-        );
-        assert_eq!(
-            cores(&told(Some("100"), Some("6")), 8).ok(),
-            Some(100),
-            "told exactly"
-        );
-        for wrong in ["0", "-1", "many"] {
-            assert_eq!(
-                cores(&told(Some(wrong), None), 8).map_err(|error| error.to_string()),
-                Err(format!(
-                    "ATOMOS_CI_CORES={wrong} is no number of cores, one or more"
-                ))
-            );
-        }
-        assert!(cores(&told(None, Some("x")), 8).is_err());
     }
 
     /// The files of a kernel under `at`: its groups' root handed the

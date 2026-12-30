@@ -236,6 +236,51 @@ pub(super) fn only_the_output_comes_back(work: &Path) {
     drop(sandbox);
 }
 
+/// The run's job server outlives every sandbox that builds on it (roadmap
+/// M15.122, the coordinator's note of 2026-12-30 21:35; technique: state
+/// transition -- the run's pool made in the sandboxes' directory, held while
+/// a sandbox is made there, clears what no build holds, builds and is
+/// dropped, three times over, then let go; oracle: the specification,
+/// REQ-BUILD-782 and REQ-BUILD-783 -- the pool's pipe is bound at every
+/// build, its directory one of its own beside theirs that none clears while
+/// it lives, and what a killed run's pool left is cleared as a killed
+/// build's is).
+pub(super) fn the_run_s_pool_outlives_every_sandbox_that_builds_on_it(work: &Path) {
+    let left = work.join(".jobserver-of-a-killed-run");
+    std::fs::create_dir_all(&left).expect("made");
+    std::fs::write(left.join("lock"), b"").expect("written");
+    let pool = atomos_engine::jobs::of_the_run(work)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let place = pool.path().parent().map(Path::to_path_buf);
+    assert_eq!(place.as_deref().and_then(Path::parent), Some(work));
+    let root = with_a_shell();
+    let recipe = Recipe {
+        root: &root,
+        sources: &[],
+        declared: &BTreeMap::new(),
+    };
+    for build in ["first", "second", "third"] {
+        let sandbox = sandbox_in(work);
+        assert!(!left.exists(), "{build}");
+        let built = sandbox
+            .build(
+                &recipe,
+                &shell("set -e; test -p /run/jobserver; echo bound > /destination/bound"),
+                (&path_only(), ROOM),
+            )
+            .unwrap_or_else(|error| panic!("{build}: {}", atomos_error::said(&error)));
+        assert_eq!(
+            built.entry("/bound").map(|entry| &entry.content),
+            Some(&Content::File(b"bound\n".to_vec())),
+            "{build}"
+        );
+        drop(sandbox);
+        assert!(pool.path().exists(), "{build}: {}", pool.path().display());
+    }
+    drop(pool);
+    assert!(place.is_some_and(|place| !place.exists()));
+}
+
 /// Owners and modes are the recipe's data (requirement M24.6, owners and
 /// modes as data from the recipe; technique: decision table -- declared or
 /// not, set-ID or not, a file or a directory, made or not; oracle: the

@@ -239,7 +239,7 @@ pub enum Error {
     /// The job was told to draw on the run's jobserver, and none is named.
     #[error(
         "told to draw on the run's jobserver, and none of {} names one",
-        pool::VARIABLES.join(", ")
+        atomos_syscall_process::jobserver::VARIABLES.join(", ")
     )]
     Unpooled,
     /// The runner could not run the steps.
