@@ -175,20 +175,23 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
 /// client of a lower least version would offer the suites of TLS 1.2 too,
 /// and the server, whose list holds them, would have them in common. The
 /// certificate is made with an empty configuration, so that `openssl req`
-/// is not refused where the machine's configuration is not read.
+/// is not refused where the machine's configuration is not read. The
+/// socket is named within the directory the script stands in: OpenSSL
+/// writes a socket's path into the 32 bytes it keeps for a port, and ends
+/// with "Result too large for supplied buffer" where the path is longer.
 const OPENSSL_POLICY: &str = "set -e
 d=$(mktemp -d)
 trap 'rm -r \"$d\"' EXIT
 cd \"$d\"
 openssl req -config /dev/null -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
 -keyout key.pem -out certificate.pem -subj /CN=localhost -days 1 2>/dev/null
-timeout 10 openssl s_server -unix \"$d/socket\" -cert certificate.pem -key key.pem -www \
+timeout 10 openssl s_server -unix socket -cert certificate.pem -key key.pem -www \
 -naccept 1 </dev/null >/dev/null 2>server.said &
 n=0
-until [ -S \"$d/socket\" ]; do
+until [ -S socket ]; do
 n=$((n + 1)); [ \"$n\" -lt 50 ] || { cat server.said >&2; exit 1; }; sleep 0.1
 done
-printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 10 openssl s_client -unix \"$d/socket\" -quiet \
+printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 10 openssl s_client -unix socket -quiet \
 2>/dev/null >page
 wait
 grep -a -A1 '^Ciphers common' page
