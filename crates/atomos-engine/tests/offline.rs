@@ -22,6 +22,7 @@ use std::sync::Mutex;
 use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_config::expectations::Claimed;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::manifest::Variable;
@@ -272,8 +273,8 @@ struct Building {
     room: atomos_modulekit::room::Room,
     /// The limit each step that installs is held to.
     limit: Limit,
-    /// The build's own fetcher, of a scheduler the test sets, or none: the
-    /// build makes its own of the standard settings.
+    /// The build's own fetcher, of a scheduler the test sets, or none: one
+    /// of a scheduler of its own of the standard settings.
     fetcher: Option<atomos_oci::fetch::Fetcher>,
     /// Whether the machine is built as one of a run's
     /// ([`atomos_engine::actions`]), each action in its turn: a run of it
@@ -433,20 +434,14 @@ fn every_program_as(
         .collect()
 }
 
-/// `prepared`, fetching by `fetcher` where there is one, and from a record
-/// of its own plan of `config` naming the container images `from` where
-/// there is one: an earlier build's that installed nothing, by every
-/// step's key and the variable it was read with.
+/// `prepared`, from a record of its own plan of `config` naming the
+/// container images `from` where there is one: an earlier build's that
+/// installed nothing, by every step's key and the variable it was read with.
 fn taken_as(
     prepared: build::Prepared,
-    fetcher: Option<atomos_oci::fetch::Fetcher>,
     from: Option<Vec<(String, String)>>,
     config: &atomos_config::schema::Config,
 ) -> build::Prepared {
-    let prepared = match fetcher {
-        Some(fetcher) => prepared.fetching(fetcher),
-        None => prepared,
-    };
     let Some(containers) = from else {
         return prepared;
     };
@@ -593,7 +588,10 @@ fn built_beside(
         &material::Given::new(),
     )
     .expect("nothing to make");
-    let prepared = common::prepared(&config, &registry, &sources, material)
+    let fetcher = asked.fetcher.unwrap_or_else(|| {
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority))
+    });
+    let prepared = common::prepared_fetching(&config, &registry, &sources, material, fetcher)
         .locked(Some(Locking {
             at: None,
             lock: asked.lock,
@@ -605,7 +603,7 @@ fn built_beside(
             named: [("debian".to_owned(), asked.root)].into(),
             country: None,
         });
-    let prepared = taken_as(prepared, asked.fetcher, asked.from_record, &config);
+    let prepared = taken_as(prepared, asked.from_record, &config);
     let stages = prepared.stages(&config).names().to_vec();
     let keys = (prepared.plan().steps.iter()).map(|planned| planned.key.to_string());
     let keys = keys.collect();
@@ -2215,10 +2213,13 @@ fn more_than_is_free(work: &Path) {
 fn on_a_slow_line(work: &Path) {
     let served = Served::paced(&fixtures(), 80_000);
     let (cache, lock) = empty_cache(work);
-    let scheduler = atomos_oci::fetch::Scheduler::new(atomos_oci::fetch::Settings {
-        slowest: 8 << 10,
-        ..atomos_oci::fetch::Settings::default()
-    });
+    let scheduler = atomos_oci::fetch::Scheduler::new(
+        atomos_oci::fetch::Settings {
+            slowest: 8 << 10,
+            ..atomos_oci::fetch::Settings::default()
+        },
+        Checked::Not(Unchecked::TestAuthority),
+    );
     let outcome = a_whole_build(
         work,
         &cache,

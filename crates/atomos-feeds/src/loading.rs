@@ -773,6 +773,7 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 
     use super::{Loaded, MOST, Source, metrics};
     use crate::feed::Feed;
@@ -927,11 +928,17 @@ mod tests {
                         Err(std::io::Error::other("no tracker"))
                     }
                 }),
-                client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
+                client: atomos_https::Client::new(
+                    atomos_http_agent::policy::FEEDS,
+                    Checked::Not(Unchecked::TestAuthority),
+                ),
                 now,
                 url: Box::new(Feed::urls),
                 resolving: Box::new(|_| Vec::new()),
-                data: crate::data::run::Context::of_the_machine(now),
+                data: crate::data::run::Context::of_the_machine(
+                    now,
+                    Checked::Not(Unchecked::TestAuthority),
+                ),
             }
         }
 

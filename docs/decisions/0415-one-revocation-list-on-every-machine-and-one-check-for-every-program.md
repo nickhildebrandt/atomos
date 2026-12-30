@@ -10,10 +10,12 @@ coordinator's ruling of 2026-12-27 (archreview-r88, R88-5); items 6 and 7
 as the coordinator ruled on 2026-12-28 (D-20261228-0255, on the review
 coretech-r38 of 0379 beside this record); the owner's questions cr-2
 (item 3), cr-3 (item 5) and cr-4 (item 4) open; M4.268 built
-2026-12-28 (B1); the fetcher's code of items 3 and 4 built 2026-12-29
-(B4), its collections withheld until Mozilla states its terms, its unit
-and the image's floor not built; item 4 amended 2026-12-29 (two
-directories, each its one writer); the other blocks not built ·
+2026-12-28 (B1); M4.296 built 2026-12-29 (B5, the one check), turned
+2026-12-30 (item 5: the check in atomos-cryptography, the source above
+it); the fetcher's code of items 3 and 4 built 2026-12-29 (B4), its
+collections withheld until Mozilla states its terms, its unit and the
+image's floor not built; item 4 amended 2026-12-29 (two directories, each
+its one writer); the other blocks not built ·
 **Paragraphs:** §4, §5d, §11, §11e, §12, §12f ·
 **Builds on:**
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
@@ -231,12 +233,78 @@ longest issuer's name was 272 bytes, the longest serial 21.
    ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md),
    D-20261227-1526-10).
 
+   **A server's own chain** (the coordinator's ruling of 2026-12-29 19:15,
+   on revocationcheck's review) is judged by the same function, at the
+   server's load and at each change of the list or the table, and each
+   change of how it stands is said once in the journal and in the
+   machine's status. The server goes on serving a revoked chain: refusing
+   would take its service from every client at once, and its clients
+   refuse it by themselves.
+
+   **Where the check and the reading stand** (the coordinator's brief
+   revocationturned, 2026-12-30, and his rulings on it that day). The
+   check stays in `atomos_cryptography::tls::revocation`: the chain's
+   description, the verify callback, the refusal that fails closed and
+   the verdict's types. It asks a source through a trait of its own,
+   `Revocation` -- a chain's judgement and a key's standing -- and reads
+   nothing itself. The source is atomos-revocation's
+   (`atomos_revocation::machine`): the files, the bounded reader, the
+   directories' watch and a server's own chain, above the cryptography
+   crate, which so depends on no reader and no system call it did not
+   before. Every constructor of a client, of a server that asks for a
+   client's certificate, of an update receiver and of a pinned client
+   takes `Checked::By` a source or `Checked::Not` with a reason of a
+   closed list (`Unchecked`, each with its sentence: today a world a test
+   stands up itself, and nothing else); none has a default. A server that
+   asks for no certificate and a device's client
+   ([decision 0224](0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md))
+   take none: they verify no chain a list could name -- nothing to check,
+   not a check left out. Each program makes its source once in its main,
+   and every client and server of the program asks it: renewed on a
+   thread of its own that waits on the parts' directories, or, where the
+   program has an event loop, by that loop, which waits on the source's
+   descriptor beside its own. A judgement reads no whole file and waits
+   for no lock a reader holds while it reads: it takes the parts last
+   published -- the list's file, kept open from its reading on (the
+   fetcher renames a new list over the old and never writes one in
+   place), OneCRL's two tables and where each filter's parts lie, in
+   memory, with one table of the issuers all filters name, which tells
+   each filter's block of an issuer without a read -- and copies out by
+   position, from the page cache every program shares, the few bytes it
+   asks: of each filter that covers one of the leaf's moments, the
+   issuer's block's fields in one read, one window of each column the
+   block is asked in, and the exceptions whose length is the serial's
+   (the form the coordinator named D; no program holds a copy of the
+   filters, and no mapping is needed). Mozilla's filters each cover every
+   log over the same span, so a leaf's moments choose none out: every
+   filter is asked (measured on the channel of 2026-12-30). Its cost is
+   bounded by the chain's certificates, the filters, and the block's rank
+   and exceptions, each read once. Conformance holds the form to every
+   program (C-CRYPTO-4, REQ-REVOCATION-30): one that hands a verifying
+   constructor a judgement makes the source itself, and no product's
+   code names a reason a chain goes unjudged. The file is checked once,
+   at its reading, and asked for days after: the source stamps it then
+   (its length and the kernel's moments of its change) and asks the stamp
+   again at each question, and holds each block it reads to the layout
+   its reading found; a file cut short or written over in place since, or
+   a read that fails, answers not known for that reason (`Unreadable`) --
+   never not revoked, what OneCRL lists in memory staying revoked -- and
+   is said once (`revocation-list-unreadable`), as a missing list is; a
+   list renamed over it is taken at the next renewal, the old file closed
+   once no judgement holds it (the coordinator's ruling on form D,
+   2026-12-30; REQ-REVOCATION-31). Where the
+   list is missing or late the source judges by what it has, refuses
+   nothing for want of a list (item 7), and says it once in the journal
+   with the way out; so it never cuts a machine off from the server it
+   fetches newer lists from.
+
 6. **The project's own authority, by the same call** (the enforcing point
    this record adds to 0379 item 9). The register's answers
    (47-registeranswer) compile, beside the SSH table, a table of standing
    for TLS: the SPKI hashes of every subject the register holds admitted
    and unlocked (devices, service certificates, issuing authorities, plane
-   instances), with its moment, written, synced and renamed, never
+   instances, and administrators' keys and receivers' pins, as amended
+   below), with its moment, written, synced and renamed, never
    shortened to nothing. A chain to the project's root holding a
    certificate whose key the table does not hold is refused; a locked
    device's certificate is refused everywhere but at the certificate
@@ -293,7 +361,9 @@ longest issuer's name was 272 bytes, the longest serial 21.
      table, whose moment the carried table keeps -- since the moment
      alone cannot tell such a table from a connected one. The reader
      stays pure and reads no file; it keeps no state file of the last
-     connected table.
+     connected table. (As amended 2026-12-30: the reader -- the judging
+     over parts already read -- stays pure; atomos-revocation's machine
+     source beside it reads the files, item 5.)
    - **Every issuer** (the coordinator's ruling of 2026-12-28,
      D-20261228-0255). Every issuer -- the site's certificate authority,
      and a router's own leaves included -- reads the same table before it
@@ -303,6 +373,17 @@ longest issuer's name was 272 bytes, the longest serial 21.
      table, for TLS and non-TLS ports alike. Which port or network a
      device belongs to is another fact and stays in RADIUS's own
      projection, which carries no standing.
+   - **Administrators' keys and receivers' pins** (the coordinator's
+     ruling of 2026-12-29 19:15, on revocationcheck's review). The table
+     also holds the key of every administrator the register holds admitted
+     and the pinned key of every machine's update receiver, before any
+     table ships: a receiver judges the administrator who issued a
+     pushing client's certificate by it, and a pinned client the
+     receiver's key (`atomos_cryptography::tls::mutual`). 47-registeranswer
+     writes them. Until a table is there, an absent table and an absent
+     row are two answers: no table is "not known" and admits, as for every
+     chain; a table without an administrator's row refuses that
+     administrator alone. Neither locks every administrator out.
 
 7. **Late or missing is said, never passed in silence, and never enforced**
    (D-20261223-0423-2, "detect and warn"; 0379 item 8). Every verdict
@@ -339,7 +420,10 @@ longest issuer's name was 272 bytes, the longest serial 21.
    `atomos-revocation`, atomos's own: the bounded reader of Mozilla's
    CRLite encoding 3 without bincode, OneCRL's table, the register's table
    of standing and its comparison of tables (item 6), the machine's list
-   file and its query in place, and the verdict types. `atomos-clubcard`:
+   file and its query in place, and the verdict types -- which moved, as
+   amended 2026-12-30, into `atomos_cryptography::tls::revocation`, the
+   one vocabulary of the check and its source (item 5); the crate gained
+   the machine's source. `atomos-clubcard`:
    clubcard's and clubcard-crlite's query adopted file by file, MPL-2.0
    kept on those files (any open licence is fine and the best solution is
    taken: the owner, 2026-12-23 08:09, D-20261223-0809-6); MPL-2.0 is

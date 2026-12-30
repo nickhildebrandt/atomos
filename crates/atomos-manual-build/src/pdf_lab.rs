@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_oci::fetch::Scheduler;
+use atomos_cryptography::tls::revocation::Checked;
+use atomos_oci::fetch::{Scheduler, Settings};
 use atomos_output::Output;
 use atomos_pdf_lab::manifest::{self, Gate, Manifest, Reach};
 use atomos_pdf_lab::store::{self, Store};
@@ -49,13 +50,15 @@ pub(crate) struct Lab {
 }
 
 impl Lab {
-    /// The tables the lab carries, fetched from where they are published.
-    pub(crate) fn pinned() -> Self {
+    /// The tables the lab carries, fetched from where they are published,
+    /// every host's chain judged as `checked` says: the program's
+    /// revocation source, made once in its `main`.
+    pub(crate) fn pinned(checked: Checked) -> Self {
         Self {
             terms: manifest::TERMS.to_owned(),
             sources: manifest::SOURCES.to_owned(),
             corpus: manifest::CORPUS.to_owned(),
-            scheduler: Scheduler::default(),
+            scheduler: Scheduler::new(Settings::default(), checked),
             hosts: Hosts::published(),
         }
     }
@@ -355,6 +358,7 @@ fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(
 mod tests {
     use std::time::Duration;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_oci::fetch::{Scheduler, Settings};
     use atomos_output::Output;
     use atomos_pdf_lab::manifest::{Digest, Reach, SEED_CORPUS};
@@ -368,6 +372,18 @@ mod tests {
     /// The terms of the tests' tables.
     const TERMS: &str = "open\tyes\t-\tfree to share\n";
 
+    /// A scheduler that asks each file once, of hosts of the test's own
+    /// world, which no revocation list names.
+    fn asking_once() -> Scheduler {
+        Scheduler::new(
+            Settings {
+                attempts: 1,
+                ..Settings::default()
+            },
+            Checked::Not(Unchecked::TestAuthority),
+        )
+    }
+
     /// A lab of two sources on `host` -- the archive `archive`, and hayro's
     /// custom manifest ([`hayro`]) -- with `corpus` as its corpus table.
     fn lab(host: &Hosted, archive: &str, corpus: &str) -> Lab {
@@ -379,10 +395,7 @@ mod tests {
                 host.url(archive)
             ),
             corpus: corpus.to_owned(),
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
+            scheduler: asking_once(),
             hosts: Hosts {
                 codeload: host.url("/codeload"),
                 raw: host.url("/raw"),
@@ -455,10 +468,7 @@ mod tests {
                 host.url("/one.zip")
             ),
             corpus,
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
+            scheduler: asking_once(),
             hosts: Hosts::published(),
         };
         let row = |path: &str, bytes: &[u8], origin: &str, member: &str| {
@@ -630,10 +640,7 @@ mod tests {
                 Digest::of(&bytes),
                 host.url("/slow.pdf")
             ),
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
+            scheduler: asking_once(),
             hosts: Hosts::published(),
         };
         let store = directory.path().join("store");
@@ -910,7 +917,7 @@ mod tests {
     /// Oracle: the lab a run uses -- the tables the crate carries.
     #[test]
     fn a_run_uses_the_pinned_tables() {
-        let pinned = Lab::pinned();
+        let pinned = Lab::pinned(Checked::Not(Unchecked::TestAuthority));
         assert_eq!(pinned.sources, atomos_pdf_lab::manifest::SOURCES);
         assert_eq!(pinned.hosts, Hosts::published());
     }

@@ -21,20 +21,28 @@
 //!    filter as Mozilla published it, in encoding 3 -- the full filter and
 //!    the deltas after it.
 //!
-//! Nothing but each filter's coverage -- its few dozen logs, copied and
-//! sorted -- is copied out to be asked: a list is read once, which holds
-//! every bound and keeps where each filter's parts lie, and then answers
-//! from the bytes themselves, so that the bytes may be held once
-//! for every program that reads them. OneCRL's tables are searched by
-//! halves where they lie.
+//! A list is read once, every bound held, a window of it at a time
+//! ([`Place`]): what is kept is OneCRL's two tables, a few dozen
+//! kilobytes, the issuers of every filter, each once, and where each
+//! filter's parts lie -- its coverage, its blocks' places in the order of
+//! those issuers, and its columns'. Then it answers from where it lies: the
+//! leaf's issuer searched once, in memory; a filter asked only where it
+//! covers one of the leaf's moments -- Mozilla's full filter and each delta
+//! cover every log they read over the same span, so that in practice each
+//! is asked -- and then its block's fields and one window of each column
+//! the block is asked in copied out, a few bytes a read.
+//! On the machine the place is the list's file, kept open and read by
+//! position from the page cache every program shares, so that no program
+//! holds a copy of the filters (decision 0415 item 5).
 
-use std::ops::Range;
+use std::io;
 
-use atomos_clubcard::{Clubcard, Digest, Status};
+use atomos_clubcard::{Clubcard, Digest, Place, Status};
+use atomos_cryptography::tls::revocation::{Certificate, Moment};
 
 use crate::bytes::Cursor;
 use crate::crlite::Layout;
-use crate::{Certificate, Leaf, Moment, Unread};
+use crate::{Leaf, Unread};
 
 /// Where the machine keeps its revocation list: the directory whose
 /// events tell a program of a new one, which the list's writer alone
@@ -66,41 +74,51 @@ const MOST_FILTERS: usize = 1_024;
 /// publications missed (decision 0415 item 7).
 pub const LATE: u64 = 36 * 60 * 60 * 1_000;
 
-/// A list read, on its bytes.
-#[derive(Debug, Clone)]
-pub struct List<B> {
-    /// The file's bytes.
-    bytes: B,
+/// A list read, where it lies.
+#[derive(Debug)]
+pub struct List<P> {
+    /// Where the list lies: its bytes, or its file.
+    place: P,
     /// The CRLite filters' signed moment.
     crlite_moment: Moment,
     /// OneCRL's signed moment.
     onecrl_moment: Moment,
-    /// Where OneCRL's entries by issuer and serial lie.
-    issuer_serial: Range<usize>,
-    /// Where OneCRL's entries by subject and key lie.
-    subject_and_key: Range<usize>,
-    /// Where each filter lies, and where its parts lie within it.
-    filters: Vec<(Range<usize>, Layout)>,
+    /// OneCRL's entries by issuer and serial, in increasing order.
+    issuer_serial: Vec<Digest>,
+    /// OneCRL's entries by subject and key, in increasing order.
+    subject_and_key: Vec<Digest>,
+    /// The issuers of every filter, each once, in increasing order: what
+    /// each filter's blocks are laid in the order of.
+    issuers: Vec<Digest>,
+    /// Where each filter begins, and where its parts lie within it.
+    filters: Vec<(u64, Layout)>,
 }
 
-impl<B: AsRef<[u8]>> List<B> {
-    /// Reads `bytes` as a list, every bound held, its filters each read.
+impl<P: Place> List<P> {
+    /// Reads the list at `place`, every bound held, its filters each read
+    /// -- a window at a time, nothing of the filters kept but where their
+    /// parts lie.
     ///
     /// # Errors
     ///
     /// [`Unread`], naming the byte where the list, or a filter of it,
-    /// departs from its form.
-    pub fn read(bytes: B) -> Result<Self, Unread> {
-        let all = bytes.as_ref();
-        if all.len() > LONGEST {
+    /// departs from its form, or where a read of it failed.
+    pub fn read(place: P) -> Result<Self, Unread> {
+        let length = place.length().map_err(|error| Unread::Failed {
+            at: 0,
+            field: "the list's length",
+            kind: error.kind(),
+        })?;
+        let length = usize::try_from(length).unwrap_or(usize::MAX);
+        if length > LONGEST {
             return Err(Unread::Long {
                 at: LONGEST,
-                length: all.len(),
+                length,
                 bound: LONGEST,
                 format: "atomos-revocation-list",
             });
         }
-        let mut cursor = Cursor::new(all);
+        let mut cursor = Cursor::on(&place, 0, length);
         if cursor.take(NAME.len(), "the name").ok() != Some(NAME) {
             return Err(Unread::Name {
                 format: "atomos-revocation-list",
@@ -116,26 +134,43 @@ impl<B: AsRef<[u8]>> List<B> {
             return Err(Unread::Filters { at, count });
         }
         let mut filters = Vec::with_capacity(count);
+        let mut owned = Vec::with_capacity(count);
         for index in 0..count {
             let length = cursor.count(Cursor::u64, 1, "a filter")?;
             let start = cursor.at();
-            let filter = cursor.take(length, "a filter")?;
-            let layout = Layout::read(filter).map_err(|unread| Unread::Filter {
-                index,
-                at: start,
-                unread: Box::new(unread),
-            })?;
-            filters.push((start..cursor.at(), layout));
+            let base = u64::try_from(start).unwrap_or(u64::MAX);
+            let (layout, own) =
+                Layout::read(&place, base, length).map_err(|unread| Unread::Filter {
+                    index,
+                    at: start,
+                    unread: Box::new(unread),
+                })?;
+            cursor.skip(length, "a filter")?;
+            filters.push((base, layout));
+            owned.push(own);
         }
         cursor.end()?;
+        let mut issuers: Vec<Digest> = owned.iter().flatten().copied().collect();
+        issuers.sort_unstable();
+        issuers.dedup();
+        for ((_, layout), own) in filters.iter_mut().zip(&owned) {
+            layout.indexed(own, &issuers);
+        }
         Ok(Self {
-            bytes,
+            place,
             crlite_moment,
             onecrl_moment,
             issuer_serial,
             subject_and_key,
+            issuers,
             filters,
         })
+    }
+
+    /// Where the list lies.
+    #[must_use]
+    pub fn place(&self) -> &P {
+        &self.place
     }
 
     /// The CRLite filters' signed moment.
@@ -162,56 +197,68 @@ impl<B: AsRef<[u8]>> List<B> {
     /// its subject and key.
     #[must_use]
     pub fn onecrl(&self, certificate: &Certificate) -> bool {
-        let bytes = self.bytes.as_ref();
         [
             (&self.issuer_serial, &certificate.issuer_serial),
             (&self.subject_and_key, &certificate.subject_and_key),
         ]
         .into_iter()
-        .any(|(table, digest)| {
-            let (entries, _) = bytes
-                .get(table.clone())
-                .unwrap_or_default()
-                .as_chunks::<32>();
-            entries.binary_search(digest).is_ok()
-        })
+        .any(|(table, digest)| table.binary_search(digest).is_ok())
     }
 
-    /// What the CRLite filters answer of `leaf`: revoked where any filter says so; else not revoked
-    /// where any says so; else not enrolled where any covers the moment;
-    /// else not covered -- the order of Firefox's certificate storage. None
-    /// where the list holds no filter.
-    #[must_use]
-    pub fn crlite(&self, leaf: &Leaf<'_>) -> Option<Status> {
-        let bytes = self.bytes.as_ref();
-        let answers = self.filters.iter().map(|(place, layout)| {
-            layout
-                .on(bytes.get(place.clone()).unwrap_or_default())
+    /// What the CRLite filters answer of `leaf`: revoked where any filter
+    /// says so; else not revoked where any says so; else not enrolled where
+    /// any covers the moment; else not covered -- the order of Firefox's
+    /// certificate storage. None where the list holds no filter. A filter
+    /// that covers none of the leaf's moments is answered from its
+    /// coverage alone, nothing of it read. A filter that says revoked
+    /// answers so whatever another's read answered: a failed read never
+    /// hides a revocation.
+    ///
+    /// # Errors
+    ///
+    /// What the list's place answered, where a read of a filter failed and
+    /// none said revoked.
+    pub fn crlite(&self, leaf: &Leaf<'_>) -> Result<Option<Status>, io::Error> {
+        let mut answer = None;
+        let mut failed = None;
+        for (base, layout) in &self.filters {
+            let status = match layout
+                .on(&self.place, *base, &self.issuers)
                 .status(leaf.key(), leaf.timestamps())
-        });
-        answers.reduce(|first, second| {
-            [Status::Revoked, Status::Good, Status::NotEnrolled]
-                .into_iter()
-                .find(|status| [first, second].contains(status))
-                .unwrap_or(Status::NotCovered)
-        })
+            {
+                Ok(Status::Revoked) => return Ok(Some(Status::Revoked)),
+                Ok(status) => status,
+                Err(error) => {
+                    failed = Some(error);
+                    continue;
+                }
+            };
+            answer = Some(match answer {
+                None => status,
+                Some(first) => [Status::Revoked, Status::Good, Status::NotEnrolled]
+                    .into_iter()
+                    .find(|each| *each == first || *each == status)
+                    .unwrap_or(Status::NotCovered),
+            });
+        }
+        failed.map_or(Ok(answer), Err)
     }
 }
 
 /// A table of digests: a `u32` count and as many, in increasing order,
-/// each once.
-fn digests(cursor: &mut Cursor<'_>, field: &'static str) -> Result<Range<usize>, Unread> {
+/// each once, kept.
+fn digests(cursor: &mut Cursor<'_>, field: &'static str) -> Result<Vec<Digest>, Unread> {
     let count = cursor.count(Cursor::u32_wide, 32, field)?;
-    let start = cursor.at();
-    let table = cursor.take(count * 32, field)?;
-    let (entries, _) = table.as_chunks::<32>();
-    if let Some(place) = entries.windows(2).position(|pair| pair[0] >= pair[1]) {
-        return Err(Unread::Order {
-            at: start + (place + 1) * 32,
-            field,
-        });
+    let mut table: Vec<Digest> = Vec::with_capacity(count);
+    for _ in 0..count {
+        let at = cursor.at();
+        let digest = cursor.array::<32>(field)?;
+        if table.last().is_some_and(|last| *last >= digest) {
+            return Err(Unread::Order { at, field });
+        }
+        table.push(digest);
     }
-    Ok(start..cursor.at())
+    Ok(table)
 }
 
 /// What a list holds, as the fetcher hands it over once Mozilla's

@@ -17,6 +17,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::Key;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Dates, NtsClient, Uninterrupted};
 use atomos_error::said;
 use atomos_ntp::key_exchange::{self, Direction};
@@ -92,7 +93,9 @@ impl Heard {
 
 /// `ask-nts ADDRESS NAME PORT ROOTS`: the clock at `address` asked over NTS
 /// for `name`, its keys agreed on `port`, trusting the roots in the file
-/// `roots` alone, and what it answered said.
+/// `roots` alone, and what it answered said. The roots are the world's
+/// own, which no revocation list names: nothing is judged by one
+/// ([`Unchecked::TestAuthority`]).
 ///
 /// # Errors
 ///
@@ -113,7 +116,8 @@ fn asking(
 ) -> Result<(), String> {
     let roots =
         std::fs::read(roots).map_err(|error| format!("{}: {}", roots.display(), said(&error)))?;
-    let client = NtsClient::trusting_only(&roots).map_err(|error| said(&error))?;
+    let client = NtsClient::trusting_only(&roots, Checked::Not(Unchecked::TestAuthority))
+        .map_err(|error| said(&error))?;
     let heard = asked(&client, IpAddr::V4(address), name, (port, ntp))?;
     println!("{}", heard.written());
     Ok(())
@@ -363,6 +367,7 @@ mod tests {
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use atomos_cryptography::nts::Key;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{NtsClient, NtsServer};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::key_exchange::{self, Direction};
@@ -444,7 +449,11 @@ mod tests {
         let record = directory.path().join("status");
         atomos_time_record::write(&record, &a_router_s()).expect("written");
         let (ports, certificate) = served_by_atomos_time(&record);
-        let client = NtsClient::trusting_only(certificate.as_bytes()).expect("a client");
+        let client = NtsClient::trusting_only(
+            certificate.as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
         // Keys agreed for the name, the request authenticated, its answer
         // opened: a router's clock, which is this machine's.
@@ -671,7 +680,11 @@ mod tests {
         });
         (
             ports,
-            NtsClient::trusting_only(certificate.as_bytes()).expect("a client"),
+            NtsClient::trusting_only(
+                certificate.as_bytes(),
+                Checked::Not(Unchecked::TestAuthority),
+            )
+            .expect("a client"),
             held,
         )
     }

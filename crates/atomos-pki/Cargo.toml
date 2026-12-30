@@ -44,6 +44,9 @@ atomos-json = { workspace = true }
 # The workspace's one fetch scheduler, which fetches x509-limbo's corpus
 # for its oracle.
 atomos-oci = { workspace = true }
+# The machine's revocation source, which the corpus's host's chain is
+# judged by, as every public host's (decision 0415 item 5).
+atomos-revocation = { workspace = true }
 # The `openssl` program as the reference a chain is verified against.
 atomos-testkit = { workspace = true }
 # The one calendar (decision 0107): a time x509-limbo's corpus writes

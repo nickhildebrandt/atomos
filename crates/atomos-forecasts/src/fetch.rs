@@ -28,6 +28,7 @@
 
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_forecasts_interface::forecast;
 use atomos_forecasts_interface::reply::Cause;
 
@@ -168,12 +169,13 @@ pub struct Fetcher {
 }
 
 impl Fetcher {
-    /// MET itself, at [`MET`], on the machine's trust store: the program's
-    /// one fetcher.
+    /// MET itself, at [`MET`], on the machine's trust store, its chain
+    /// judged as `checked` says -- the machine's revocation source, made
+    /// once in the program's `main`: the program's one fetcher.
     #[must_use]
-    pub fn met() -> Self {
+    pub fn met(checked: Checked) -> Self {
         Self::new(
-            atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
+            atomos_https::Client::new(atomos_http_agent::policy::FORECASTS, checked),
             MET,
         )
     }

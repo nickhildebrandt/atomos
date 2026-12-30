@@ -31,6 +31,13 @@
 //!   list, and tells by its default, `certificate_unknown` (norms-r17-5;
 //!   the tests read the alert at the peer, should a later OpenSSL list
 //!   it).
+//! - **The register asked.** Where the client checks revocation
+//!   (decision 0415 item 6), the key held is asked of the register's
+//!   standing in the same judgement, once it is the key expected: a key
+//!   the register holds withdrawn is refused as a revoked certificate is,
+//!   `X509_V_ERR_CERT_REVOKED`, and the handshake ends. A peer taken by
+//!   its key has no chain to ask the list of; its key is all there is to
+//!   ask. A device of the local network asks nothing: no register knows it.
 //! - **One bound.** The handshake message that carries the peer's
 //!   certificates may hold [`CERTIFICATES`] bytes beyond its header; a
 //!   longer one is refused by its header, before a certificate in it is
@@ -52,6 +59,7 @@ use atomos_openssl::ssl::{
 };
 use atomos_openssl::x509::{X509Ref, X509StoreContext, X509StoreContextRef, X509VerifyResult};
 
+use super::revocation::{self, Revocation, Slot};
 use super::{Error, Fingerprint, unmade};
 
 /// The most bytes the handshake message that carries a peer's
@@ -98,18 +106,38 @@ pub(super) struct Shown {
 /// One connection's judgement of its peer: the key expected, and what the
 /// peer showed where it was refused. Each session keeps its own, which its
 /// context's verification finds through the session.
-#[derive(Debug)]
 pub(super) struct Judgement {
     /// The key expected.
     expected: Expected,
     /// What the peer showed, where its key was refused.
     refused: Mutex<Option<Shown>>,
+    /// What the key held is asked of, where it is asked.
+    asked: Option<Arc<dyn Revocation>>,
+    /// What asking it found.
+    standing: Slot,
+}
+
+impl std::fmt::Debug for Judgement {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Judgement")
+            .field("expected", &self.expected)
+            .field("refused", &self.refused)
+            .field("asked", &self.asked.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Judgement {
     /// The key it expects: what a refusal names as the one known.
     pub(super) fn expected(&self) -> &Expected {
         &self.expected
+    }
+
+    /// What asking the register of the key held found: none where
+    /// nothing was asked, or no key was held.
+    pub(super) fn standing(&self) -> &Slot {
+        &self.standing
     }
 
     /// What the peer showed, where its key was refused, taken.
@@ -140,6 +168,28 @@ impl Judgement {
         }
         held
     }
+
+    /// Whether the key of `context`'s certificate, the peer's own and held,
+    /// stands in the register the session asks: refused as revoked where
+    /// the register holds it withdrawn ([`revocation::keyed`]), and as the
+    /// application's where its key does not read; standing where nothing
+    /// is asked.
+    fn stands(&self, context: &mut X509StoreContextRef) -> Result<(), X509VerifyResult> {
+        let Some(source) = &self.asked else {
+            return Ok(());
+        };
+        let spki = context
+            .certificate()
+            .and_then(|certificate| certificate.public_key().ok())
+            .and_then(|key| key.public_key_to_der().ok())
+            .ok_or(X509VerifyResult::APPLICATION_VERIFICATION)?;
+        let key = revocation::key_of(&spki);
+        if revocation::keyed(&**source, key, context, &self.standing) {
+            Ok(())
+        } else {
+            Err(X509VerifyResult::CERT_REVOKED)
+        }
+    }
 }
 
 /// The index of the slot a session keeps its [`Judgement`] in, made once
@@ -166,7 +216,8 @@ fn judgement_index() -> Result<Index<Ssl, Arc<Judgement>>, ErrorStack> {
 /// session `context` verifies for, and nothing else read; a refusal --
 /// [`X509VerifyResult::RPK_UNTRUSTED`], told as `certificate_unknown` --
 /// where its key is not the one expected, and where the session keeps no
-/// judgement, which has no key to take it by.
+/// judgement, which has no key to take it by. A key held is then asked of
+/// the register where the session asks it ([`Judgement::stands`]).
 fn verified(context: &mut X509StoreContextRef) -> Result<(), X509VerifyResult> {
     let judgement = X509StoreContext::ssl_index()
         .ok()
@@ -174,10 +225,9 @@ fn verified(context: &mut X509StoreContextRef) -> Result<(), X509VerifyResult> {
         .zip(judgement_index().ok())
         .and_then(|(session, index)| session.ex_data(index))
         .cloned();
-    if judgement.is_some_and(|judgement| judgement.judge(context.certificate())) {
-        Ok(())
-    } else {
-        Err(X509VerifyResult::RPK_UNTRUSTED)
+    match judgement {
+        Some(judgement) if judgement.judge(context.certificate()) => judgement.stands(context),
+        _ => Err(X509VerifyResult::RPK_UNTRUSTED),
     }
 }
 
@@ -193,8 +243,9 @@ pub(super) fn by_key(builder: &mut SslContextBuilder) {
 }
 
 /// A session of `connector` -- one [`by_key`] set up -- that takes its
-/// peer by `expected`: the session, and its judgement, which it keeps for
-/// its context's verification to find. The peer's name is neither checked
+/// peer by `expected`, and asks the key held of `asked` where it is given:
+/// the session, and its judgement, which it keeps for its context's
+/// verification to find. The peer's name is neither checked
 /// nor sent -- none is given OpenSSL to check, so that a name it could not
 /// take as one, a NUL in it, fails no handshake, and no server name
 /// indication says in the clear which peer is asked.
@@ -205,6 +256,7 @@ pub(super) fn by_key(builder: &mut SslContextBuilder) {
 pub(super) fn session(
     connector: &SslConnector,
     expected: Expected,
+    asked: Option<Arc<dyn Revocation>>,
 ) -> Result<(ConnectConfiguration, Arc<Judgement>), Error> {
     let mut configured = connector.configure().map_err(unmade)?;
     configured.set_verify_hostname(false);
@@ -212,6 +264,8 @@ pub(super) fn session(
     let judgement = Arc::new(Judgement {
         expected,
         refused: Mutex::new(None),
+        asked,
+        standing: Slot::default(),
     });
     let index = judgement_index().map_err(unmade)?;
     configured
@@ -404,7 +458,12 @@ pub(in crate::tls) mod tests {
                     let pem =
                         String::from_utf8(key.public_key_to_pem().expect("PEM")).expect("text");
                     let pin = Pin::read(&pem)?;
-                    Pinned::new(&pin, &credential(1, "update:gw"))?.connect("peer", connection)?
+                    Pinned::new(
+                        &pin,
+                        &credential(1, "update:gw"),
+                        crate::tls::revocation::tests::unchecked(),
+                    )?
+                    .connect("peer", connection)?
                 }
             };
             let mut said = String::new();
@@ -442,6 +501,8 @@ pub(in crate::tls) mod tests {
         super::Judgement {
             expected,
             refused: std::sync::Mutex::new(None),
+            asked: None,
+            standing: super::Slot::default(),
         }
     }
 
@@ -535,7 +596,7 @@ pub(in crate::tls) mod tests {
         super::super::spoken(&mut builder, Peer::Own.tls()).expect("spoken");
         builder.set_cert_verify_callback(|_| Err(X509VerifyResult::APPLICATION_VERIFICATION));
         let (configured, _) =
-            session(&builder.build(), Expected::Key(spki(&p384()))).expect("a session");
+            session(&builder.build(), Expected::Key(spki(&p384())), None).expect("a session");
         let refused = heard(port, |connection| {
             configured
                 .connect("peer", connection)
@@ -614,7 +675,7 @@ pub(in crate::tls) mod tests {
             }
             let (port, answered) = peer(&leaf, &key, &chain);
             let (configured, judgement) =
-                session(&builder.build(), Expected::Key(spki(&p384()))).expect("a session");
+                session(&builder.build(), Expected::Key(spki(&p384())), None).expect("a session");
             let refused = heard(port, |connection| {
                 configured
                     .connect("peer", connection)

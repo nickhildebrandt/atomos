@@ -51,6 +51,7 @@ mod reading;
 mod recipes;
 mod register;
 mod restore;
+mod revocation;
 mod sarif;
 mod scan;
 mod shipped;

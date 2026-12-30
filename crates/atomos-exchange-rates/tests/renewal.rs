@@ -8,6 +8,7 @@
 
 mod common;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_exchange_rates::cache::{Cache, DOCUMENT};
 use atomos_exchange_rates::fetch::{Error, Fetcher, USER_AGENT};
 use atomos_exchange_rates::program;
@@ -21,12 +22,17 @@ use common::{Said, at, directory, fetched, of_day, unsaid};
 /// The path the publisher publishes the document at, the ECB's.
 const PATH: &str = "/stats/eurofxref/eurofxref-daily.xml";
 
+/// Nothing judged by revocation: the publisher is of the test's own world.
+fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
 /// A fetcher of `published`'s document under the program's policy,
 /// trusting its certificate alone, its host handed in.
 fn fetcher(published: &Published) -> Fetcher {
     let url = published.url(PATH);
     Fetcher::new(
-        atomos_https::Client::trusting_only(EXCHANGE_RATES, published.pem())
+        atomos_https::Client::trusting_only(EXCHANGE_RATES, published.pem(), unchecked())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .reaching(&url),
         &url,
@@ -370,7 +376,7 @@ fn each_failed_fetch_keeps_the_rates_held() {
     let unasked = renew(
         &cache,
         &Fetcher::new(
-            atomos_https::Client::new(EXCHANGE_RATES).reaching(&address),
+            atomos_https::Client::new(EXCHANGE_RATES, unchecked()).reaching(&address),
             &address,
         ),
         now,

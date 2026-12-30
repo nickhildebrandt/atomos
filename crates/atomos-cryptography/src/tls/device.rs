@@ -262,7 +262,7 @@ impl Device {
     ) -> Result<(ConnectConfiguration, Arc<Judgement>, Option<Allowance>), Error> {
         let (connector, asked) = super::asked_by(&self.excepted, &self.connector, name);
         let expected = confirmed.map_or(Expected::Unconfirmed, Expected::Digest);
-        let (mut configured, judgement) = pinning::session(connector, expected)?;
+        let (mut configured, judgement) = pinning::session(connector, expected, None)?;
         if let Some(list) = &self.offered {
             configured.set_alpn_protos(list).map_err(unmade)?;
         }
@@ -302,7 +302,7 @@ fn handshaken<S: Read + Write>(
     match (handshake, judgement.refused()) {
         // Only a device certificate judged and held completes a handshake:
         // the judgement is the whole of the verification.
-        (Ok(stream), _) => Ok(Stream(stream)),
+        (Ok(stream), _) => Ok(Stream::unjudged(stream)),
         (Err(_), Some(shown)) => Err(refused(Presented::of(&shown))),
         (Err(error), None) => Err(super::refused(name, error, super::Asked::Excepting(asked))),
     }
@@ -542,7 +542,8 @@ pub(in crate::tls) mod tests {
             let socket = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
             let client = Device::new().expect("a client");
-            let (configured, judgement) = session(&client.connector, expected).expect("a session");
+            let (configured, judgement) =
+                session(&client.connector, expected, None).expect("a session");
             let refused = handshaken("scanner", configured, &judgement, None, socket)
                 .map(|_| ())
                 .expect_err("refused");
