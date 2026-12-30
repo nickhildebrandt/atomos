@@ -22,6 +22,7 @@ use atomos_modules::systemd::exposure::{
 use common::build;
 use common::files::{InImage, contents, text};
 use common::sandboxes::{Nothing, Recording};
+use common::with_the_packages_groups;
 
 /// A function that makes one of the machines a test builds.
 type Machine = fn() -> atomos_config::schema::Config;
@@ -1618,47 +1619,6 @@ fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() 
         "these need a blocked module and are not blocked themselves: {missed:?}"
     );
 }
-
-/// The stand-in image with the groups Debian's packages make as they are
-/// installed, which an example's accounts join -- `kvm` and `render`,
-/// `udev`'s, among them: the stand-in carries no package, and a machine
-/// that joins one of these would otherwise not build in process at all.
-fn with_the_packages_groups() -> Rootfs {
-    let mut image = common::image();
-    for (path, line) in [("/etc/group", "x:{id}:"), ("/etc/gshadow", "*::")] {
-        let mut entry = image.entry(path).expect("the stand-in's").clone();
-        let atomos_modulekit::rootfs::Content::File(text) = &mut entry.content else {
-            panic!("{path} is a file");
-        };
-        for (at, name) in PACKAGES_GROUPS.iter().enumerate() {
-            if !String::from_utf8_lossy(text)
-                .lines()
-                .any(|known| known.starts_with(&format!("{name}:")))
-            {
-                let id = (900 + at).to_string();
-                text.extend(format!("{name}:{}\n", line.replace("{id}", &id)).bytes());
-            }
-        }
-        image.put(path, entry).expect("written");
-    }
-    image
-}
-
-/// The groups [`with_the_packages_groups`] adds: what `udev`, `systemd`
-/// and the desktop's packages make in a Debian image.
-const PACKAGES_GROUPS: &[&str] = &[
-    "kvm",
-    "render",
-    "input",
-    "netdev",
-    "plugdev",
-    "systemd-journal",
-    "lpadmin",
-    "scanner",
-    "bluetooth",
-    "sgx",
-    "tss",
-];
 
 /// Where atomos's own units are written, and the drop-ins it lays over a
 /// package's, as the image's tree keys them.
