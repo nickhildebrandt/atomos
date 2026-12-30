@@ -132,7 +132,10 @@ mod tests {
     /// Verifies: REQ-SHELL-364. Technique: partition. Oracle: specification.
     #[test]
     fn help_shows_the_command_s_help() {
-        let ran = ran("function __fish_print_help; echo help for $argv; end; pwd -h");
-        assert_eq!((ran.output.as_str(), ran.status), ("help for pwd\n", 0));
+        let ran = ran(
+            "function __fish_print_help; echo help for $argv; end; pwd -h\
+             ; set -l answered $status; functions -e __fish_print_help; echo $answered",
+        );
+        assert_eq!((ran.output.as_str(), ran.status), ("help for pwd\n0\n", 0));
     }
 }
