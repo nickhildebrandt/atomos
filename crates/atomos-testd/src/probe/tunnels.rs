@@ -258,7 +258,7 @@ fn tunnelled(
 /// machine's firewall answers no more than any ICMP -- and the time of the
 /// last handshake asked of the interface for a few seconds, which is none
 /// until the machine took the device's key and the device the machine's.
-fn handshaken(joined: &Joined) -> Answer {
+pub(super) fn handshaken(joined: &Joined) -> Answer {
     handshaken_by(joined, &run, HANDSHAKING)
 }
 
