@@ -38,16 +38,18 @@ fn claims(arguments: &[&str]) -> Said {
 // answered.
 // Technique: four runs' records through the driver's program -- one that
 // passed, one whose record lost its claims (the breaker), one whose kept
-// transcript was cut in the middle of an answer, and one whose tests kept
-// no record at all. Oracle: the rule of `atomos_ci::claims`: the table last,
-// exit 0; the test named, exit 1; a line cut short is no answer, and the
-// whole ones before it are kept; a stage that ran targets and kept no
-// record fails.
+// transcript was cut in the middle of an answer as the test ended its
+// machine, and one whose tests kept no record at all. Oracle: the rule of
+// `atomos_ci::claims`: the table last, exit 0; the test named, exit 1; a
+// line cut short is no answer, and the whole ones before it are kept where
+// the test's word says it ended the machine there; a stage that ran
+// targets and kept no record fails.
 #[test]
 fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kept_none() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\tkind=file-equals\t\
                 asked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
+    let summed = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
     let record = |run: &str, claims: Option<&str>, transcript: &str| {
         let at = directory.path().join(run).join("qemu-gw/boots");
         std::fs::create_dir_all(at.join("transcripts")).expect("made");
@@ -66,7 +68,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     let passed = record(
         "passed",
         Some(&format!("1\t{held}\n")),
-        &format!("{held}\n"),
+        &format!("{held}\n{summed}\n"),
     );
     let said = claims(&["counted", &passed, "1"]);
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -78,7 +80,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
         ),
         "{said:?}"
     );
-    let lost = record("lost", None, &format!("{held}\n"));
+    let lost = record("lost", None, &format!("{held}\n{summed}\n"));
     let said = claims(&["counted", &lost, "1"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
@@ -92,6 +94,13 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
         Some(&format!("1\t{held}\n")),
         &format!("{held}\nTESTD ok system:timezone [timez"),
     );
+    // The test's word: it ended machine 1 within the start's first round,
+    // after the 2 lines the record kept, the last of them cut short.
+    std::fs::write(
+        std::path::Path::new(&cut).join("qemu-gw/boots/ended"),
+        "1\t2\t1\n",
+    )
+    .expect("written");
     let said = claims(&["counted", &cut, "1"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
