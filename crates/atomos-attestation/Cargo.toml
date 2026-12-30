@@ -27,6 +27,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

@@ -40,6 +40,7 @@ pub mod pattern;
 mod revocation;
 
 use atomos_cryptography::Refused;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::ssh::SigningKey;
 use atomos_cryptography::ssh::wire::{self, ED25519_TEXT, TooLong};
 use atomos_secret::Buffer;
@@ -161,7 +162,8 @@ impl HostAuthority {
     ///
     /// [`Error::Unusable`] where no key can be made.
     pub fn made() -> Result<Self, Error> {
-        let key = SigningKey::made().map_err(unusable("no Ed25519 key could be made"))?;
+        let key = SigningKey::made(KeyKind::SshHostAuthority)
+            .map_err(unusable("no Ed25519 key could be made"))?;
         Ok(Self { key })
     }
 
