@@ -240,6 +240,51 @@ impl Variables {
         self.ports.insert(name.to_owned(), expression.to_owned());
         self
     }
+
+    /// The variables ET Open's headers name, as Suricata 8's own
+    /// `suricata.yaml` gives them: the private ranges `HOME_NET`, every
+    /// other address `EXTERNAL_NET`, each server group the home's, and the
+    /// services' ports -- the table the census and the traffic generator
+    /// read the pinned set against.
+    #[must_use]
+    pub fn suricata() -> Self {
+        let mut variables = Self::new()
+            .address("HOME_NET", "[192.168.0.0/16,10.0.0.0/8,172.16.0.0/12]")
+            .address("EXTERNAL_NET", "!$HOME_NET")
+            .address("AIM_SERVERS", "$EXTERNAL_NET");
+        for name in [
+            "HTTP_SERVERS",
+            "SMTP_SERVERS",
+            "SQL_SERVERS",
+            "DNS_SERVERS",
+            "TELNET_SERVERS",
+            "DC_SERVERS",
+            "DNP3_SERVER",
+            "DNP3_CLIENT",
+            "MODBUS_CLIENT",
+            "MODBUS_SERVER",
+            "ENIP_CLIENT",
+            "ENIP_SERVER",
+        ] {
+            variables = variables.address(name, "$HOME_NET");
+        }
+        for (name, ports) in [
+            ("HTTP_PORTS", "80"),
+            ("SHELLCODE_PORTS", "!80"),
+            ("ORACLE_PORTS", "1521"),
+            ("SSH_PORTS", "22"),
+            ("DNP3_PORTS", "20000"),
+            ("MODBUS_PORTS", "502"),
+            ("FILE_DATA_PORTS", "[$HTTP_PORTS,110,143]"),
+            ("FTP_PORTS", "21"),
+            ("GENEVE_PORTS", "6081"),
+            ("VXLAN_PORTS", "4789"),
+            ("TEREDO_PORTS", "3544"),
+        ] {
+            variables = variables.port(name, ports);
+        }
+        variables
+    }
 }
 
 /// How deep variables may name variables, and groups hold groups: past
