@@ -13,7 +13,8 @@
 //! session, each a folder per component, and its libraries; the Management
 //! Plane its control and identity groups and their libraries. The edges
 //! the table does not permit but the structure needs are named, each with
-//! its reason ([`NAMED_EDGES`]).
+//! its reason ([`NAMED_EDGES`]), and so are the edges it permits that a
+//! decision refuses ([`REFUSED_EDGES`]).
 //!
 //! A member says where it belongs in its own manifest:
 //!
@@ -187,14 +188,38 @@ pub const DOMAINS: &[Domain] = &[
         name: "test",
         holds: "testing a machine: the simulated world of atomos test and atomos run, the prober inside a machine under test, the harnesses, and the checks only a test runs",
         role: Role::Harness,
-        reaches: &["foundation", "network"],
+        // A harness and a fixture reach the product they test, every
+        // domain of it but the command line, which runs the tests and so
+        // reaches them; no other product reaches them (the coordinator's
+        // ruling of 2026-12-30 on the domains).
+        reaches: &[
+            "build",
+            "config",
+            "desktop",
+            "foundation",
+            "machine",
+            "network",
+            "plane",
+        ],
         groups: &[],
     },
     Domain {
         name: "tools",
         holds: "the workspace's own tasks, never shipped: the CI's driver and rules, the manual's build, and the generators cargo xtask runs",
         role: Role::Tool,
-        reaches: &["build", "cli", "config", "foundation"],
+        // A tool reaches what it works on, every domain of the product, and
+        // the tests it drives; neither a product nor a test reaches it.
+        reaches: &[
+            "build",
+            "cli",
+            "config",
+            "desktop",
+            "foundation",
+            "machine",
+            "network",
+            "plane",
+            "test",
+        ],
         groups: &[],
     },
     Domain {
@@ -214,7 +239,9 @@ pub const DOMAINS: &[Domain] = &[
                 name: "identity",
                 holds: "atomos Identity, the operational plane",
                 components: false,
-                reaches: Some(&["foundation", "plane/libraries"]),
+                // It reads the project (the coordinator's ruling of
+                // 2026-12-30).
+                reaches: Some(&["config", "foundation", "plane/libraries"]),
                 copyleft: false,
             },
             Group {
@@ -258,20 +285,12 @@ pub const DOMAINS: &[Domain] = &[
 ];
 
 /// The edges between crates that the domains do not permit, each named
-/// with its reason. The two edges of `atomos-image` and `atomos-update`
-/// between the build and the machine are none of them: they are the
-/// violations `atomos-boot-disk` removes (roadmap M3.80).
+/// with its reason. A program's crate reached for a few of its constants
+/// is no named edge but a debt of the rule, which the interface edges' row
+/// removes (roadmap M3.368); and the edge of `atomos-image`, a crate of
+/// the foundation, to `atomos-init` is the debt `atomos-boot-disk` removes
+/// (roadmap M3.80).
 pub const NAMED_EDGES: &[NamedEdge] = &[
-    NamedEdge {
-        from: "atomos-testkit",
-        to: "atomos-image",
-        why: "the harness boots the image the build encodes (§5)",
-    },
-    NamedEdge {
-        from: "atomos-testkit",
-        to: "atomos-bus",
-        why: "the D-Bus broker a test meets is the one atomos ships (the owner, 2026-12-22; roadmap M22.39)",
-    },
     NamedEdge {
         from: "atomos-desktop-testkit",
         to: "atomos-testkit",
@@ -283,46 +302,144 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         why: "the desktop's window tests run on GTK's thread by the one test harness (§5d rule 3; decision 0104, roadmap M3.224)",
     },
     NamedEdge {
-        from: "atomos-ci",
-        to: "atomos-frametrace",
-        why: "cargo xtask frametrace runs the fluidity harness (decision 0225; §5d rule 3)",
-    },
-    NamedEdge {
-        from: "atomos-modules",
-        to: "atomos-node",
-        why: "a module reads the program's public constants: the status and the paths its units name (repo-standards §3.3)",
-    },
-    NamedEdge {
-        from: "atomos-modules",
-        to: "atomos-realtime",
-        why: "a module reads the program's public constants: the bus name its policy and activation file name (decision 0253; repo-standards §3.3)",
-    },
-    NamedEdge {
-        from: "atomos-modules",
-        to: "atomos-time",
-        why: "a module reads the program's public constants: the status, the places and the format the program reads (decision 0207; repo-standards §3.3)",
-    },
-    NamedEdge {
         from: "atomos-engine",
         to: "atomos-init",
         why: "the build carries into the initramfs what PID 1 declares it loads, never a copy: its modules and the hash's implementations (decision 0061; roadmap M15.71, M15.87)",
     },
-    NamedEdge {
-        from: "atomos-hardware-harness",
-        to: "atomos-attestation",
-        why: "the harness's boot-authority claim reads the firmware's event log and holds it to the TPM's PCR 7 by the one reader and computation of PCR 7 atomos has, never one of its own (archreview-r28 R28-3; roadmap M9.81)",
+];
+
+/// An edge the domains permit that a decision refuses: what a crate's row
+/// said beyond the domains, kept as data beside the table (the
+/// coordinator's ruling of 2026-12-23 on the one direction).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedEdge {
+    /// The crate that may not depend, or [`EVERY`], every crate.
+    pub from: &'static str,
+    /// The crates the refusal leaves out: the one its decision permits.
+    pub except: &'static [&'static str],
+    /// The crate it may not depend on.
+    pub to: &'static str,
+    /// The kinds of dependency refused: `normal`, a `[dependencies]`
+    /// table's, and `build`, a `[build-dependencies]` table's, a target's
+    /// alike.
+    pub kinds: &'static [&'static str],
+    /// Why, with the decision that refuses it.
+    pub why: &'static str,
+}
+
+/// The `from` of a [`RefusedEdge`] every crate's build is refused by.
+pub const EVERY: &str = "*";
+
+/// Both kinds of dependency a build links.
+const BUILT: &[&str] = &["normal", "build"];
+
+/// The edges the domains permit that a decision refuses, each with its
+/// reason: a build links no harness, which a development dependency alone
+/// names (§5d rule 3, REQ-DEP-232), but the desktop's harness the harness
+/// it is built on and the CI's driver the fluidity and hardware harnesses; `atomos-revision` is a build script's alone; the binding of
+/// Linux-PAM is the login daemon's alone (decision 0039); and the Archive
+/// Manager's engine links no reader of an archive (decisions 0114 and
+/// 0139).
+pub const REFUSED_EDGES: &[RefusedEdge] = &[
+    RefusedEdge {
+        from: EVERY,
+        except: &["atomos-desktop-testkit"],
+        to: "atomos-testkit",
+        kinds: BUILT,
+        why: "the harness is in no build (\u{a7}5d rule 3): list it under [dev-dependencies], \
+              and what the product needs from it moves into the product",
     },
-    NamedEdge {
-        from: "atomos-hardware-harness",
-        to: "atomos-image",
-        why: "the harness's claims of the firmware and the TPM read db by the one reader of signature lists and work out decision 0065's policies by the one arithmetic a build signs by, so that the TPM is held to what a build computes (roadmap M9.81)",
+    RefusedEdge {
+        from: EVERY,
+        except: &[],
+        to: "atomos-desktop-testkit",
+        kinds: BUILT,
+        why: "the desktop's harness is in no build (\u{a7}5d rule 3): list it under \
+              [dev-dependencies]",
     },
-    NamedEdge {
-        from: "atomos-hardware-harness",
-        to: "atomos-encoding",
-        why: "the harness's camera-record claim reads the encoder the Camera recorded a video by from its journal's line by the one table that writes it, and finds the video by the formats that table writes, never a copy of either (roadmap M22.299; decision 0330)",
+    RefusedEdge {
+        from: EVERY,
+        except: &[],
+        to: "atomos-cyclonedx",
+        kinds: BUILT,
+        why: "the bill of materials' oracle is a harness, in no build (REQ-DEP-232): list it \
+              under [dev-dependencies]",
+    },
+    RefusedEdge {
+        from: EVERY,
+        except: &[],
+        to: "atomos-report-oracles",
+        kinds: BUILT,
+        why: "the reports' oracles are a harness, in no build (REQ-DEP-232): list them under \
+              [dev-dependencies]",
+    },
+    RefusedEdge {
+        from: EVERY,
+        // And the test daemon's, which records a desktop's rest with it in
+        // test images alone, as `trace-rest` (decision 0225).
+        except: &["atomos-ci", "atomos-hardware-harness", "atomos-testd"],
+        to: "atomos-frametrace",
+        kinds: BUILT,
+        why: "the fluidity harness is the CI's driver's, never shipped (decision 0225, \
+              REQ-DEP-232): list it under [dev-dependencies]",
+    },
+    RefusedEdge {
+        from: EVERY,
+        except: &["atomos-ci"],
+        to: "atomos-hardware-harness",
+        kinds: BUILT,
+        why: "the hardware test harness is the CI's driver's, never shipped (decision 0263, \
+              REQ-DEP-232): list it under [dev-dependencies]",
+    },
+    RefusedEdge {
+        from: EVERY,
+        except: &[],
+        to: "atomos-revision",
+        kinds: &["normal"],
+        why: "atomos-revision is only ever a build dependency: list it under \
+              [build-dependencies], for the build script that reads it",
+    },
+    RefusedEdge {
+        from: EVERY,
+        except: &["atomos-login"],
+        to: "atomos-pam",
+        kinds: BUILT,
+        why: "the binding's library atomos-login alone links (decision 0039): every build that \
+              links atomos-pam asks for the library too; ask atomos-login for what the crate \
+              needs",
+    },
+    RefusedEdge {
+        from: "atomos-archive-manager-model",
+        except: &[],
+        to: "atomos-archive-read",
+        kinds: BUILT,
+        why: "the engine parses no archive it must not trust: it writes by the formats' \
+              writers, and the archive reader, a confined helper, reads (decisions 0114 and \
+              0139; REQ-SEC-25)",
+    },
+    RefusedEdge {
+        from: "atomos-archive-manager-model",
+        except: &[],
+        to: "atomos-archive-reader",
+        kinds: BUILT,
+        why: "the engine parses no archive it must not trust: it starts the archive reader, a \
+              confined helper, and links none of it (decisions 0114 and 0139; REQ-SEC-25)",
     },
 ];
+
+impl RefusedEdge {
+    /// The edge refused for `from`'s `kind` of dependency on `to`, if one
+    /// is.
+    #[must_use]
+    pub fn of(from: &str, to: &str, kind: &str) -> Option<&'static Self> {
+        REFUSED_EDGES.iter().find(|edge| {
+            (edge.from == EVERY || edge.from == from)
+                && !edge.except.contains(&from)
+                && edge.to == to
+                && edge.kinds.contains(&kind)
+        })
+    }
+}
 
 /// The domain of the table named `name`.
 #[must_use]
@@ -759,6 +876,14 @@ const ID: &str = "C-CRATES-3";
 /// finding of §5's rule alone, which reads every member's.
 #[must_use]
 pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
+    let (placed, found) = members_placed(tree);
+    let declared = placed.into_iter().map(|(declared, _)| declared).collect();
+    (declared, found)
+}
+
+/// [`declared`], each member with its manifest as read once: what the
+/// structure's rules read beside the place.
+pub(crate) fn members_placed(tree: &Tree) -> (Vec<(Declared, toml::Table)>, Vec<Finding>) {
     let root = match toml_of(tree, ROOT, ID) {
         Ok(root) => root,
         Err(unread) => return (Vec::new(), vec![unread]),
@@ -768,7 +893,7 @@ pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
     let mut found = Vec::new();
     for (package, member) in members(tree, &root, &mut theirs) {
         let directory = member.directory;
-        let read = member.manifest;
+        let parsed = member.manifest;
         let manifest = format!("{directory}/Cargo.toml");
         let text = tree
             .file(&manifest)
@@ -780,7 +905,7 @@ pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
         let read = match placed(&directory, &package) {
             // After the move the folder says the place: once.
             Some(place) => place.and_then(|place| {
-                if declares_a_place(&read) {
+                if declares_a_place(&parsed) {
                     Err(Error::Twice)
                 } else {
                     Ok(Declaration {
@@ -790,15 +915,18 @@ pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
                 }
             }),
             // The one form: the section, never dotted keys of [package].
-            None => Declaration::read(&read)
+            None => Declaration::read(&parsed)
                 .and_then(|declaration| section.map(|_| declaration).ok_or(Error::Dotted)),
         };
         match read {
-            Ok(declaration) => declared.push(Declared {
-                package,
-                directory,
-                declaration,
-            }),
+            Ok(declaration) => declared.push((
+                Declared {
+                    package,
+                    directory,
+                    declaration,
+                },
+                parsed,
+            )),
             Err(error) => found.push(finding(
                 &manifest,
                 section.unwrap_or(0),
@@ -1141,8 +1269,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DOMAINS, Declaration, Declared, Error, InCrate, NAMED_EDGES, Place, Role, crate_name,
-        declared, in_crate, is_crate_manifest, kebab,
+        DOMAINS, Declaration, Declared, EVERY, Error, InCrate, NAMED_EDGES, Place, REFUSED_EDGES,
+        RefusedEdge, Role, crate_name, declared, in_crate, is_crate_manifest, kebab,
     };
     use crate::Tree;
 
@@ -1236,6 +1364,51 @@ mod tests {
         for edge in NAMED_EDGES {
             assert!(crate_name(edge.from) && crate_name(edge.to) && !edge.why.is_empty());
         }
+        for edge in REFUSED_EDGES {
+            assert!(
+                (edge.from == EVERY || crate_name(edge.from))
+                    && edge.except.iter().all(|name| crate_name(name))
+                    && crate_name(edge.to)
+                    && edge
+                        .kinds
+                        .iter()
+                        .all(|kind| ["normal", "build"].contains(kind))
+                    && !edge.kinds.is_empty()
+                    && !edge.why.is_empty()
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-596. Technique: partition. Oracle: specification
+    /// (decisions 0039, 0114 and 0139; §5d rule 3).
+    /// An edge is refused by the kind of dependency its refusal names, for
+    /// every crate but the ones it leaves out, and a development
+    /// dependency by none.
+    #[test]
+    fn an_edge_is_refused_by_its_kind_for_every_crate_but_the_ones_left_out() {
+        let refused = |from: &str, to: &str, kind: &str| RefusedEdge::of(from, to, kind).is_some();
+        assert!(refused("atomos-cli", "atomos-testkit", "normal"));
+        assert!(refused("atomos-cli", "atomos-testkit", "build"));
+        assert!(!refused("atomos-cli", "atomos-testkit", "development"));
+        assert!(!refused(
+            "atomos-desktop-testkit",
+            "atomos-testkit",
+            "normal"
+        ));
+        assert!(refused("atomos-cli", "atomos-revision", "normal"));
+        assert!(!refused("atomos-cli", "atomos-revision", "build"));
+        assert!(refused("atomos-keyring", "atomos-pam", "normal"));
+        assert!(!refused("atomos-login", "atomos-pam", "normal"));
+        assert!(refused(
+            "atomos-archive-manager-model",
+            "atomos-archive-read",
+            "normal"
+        ));
+        assert!(!refused(
+            "atomos-archive-manager",
+            "atomos-archive-read",
+            "normal"
+        ));
     }
 
     /// Verifies: repo-structure §3.1 ("reaching is one-directional").
@@ -1408,7 +1581,11 @@ mod tests {
         assert!(reaches("build", "config") && reaches("build", "network"));
         assert!(!reaches("build", "machine") && !reaches("build", "cli"));
         assert!(!reaches("foundation", "build") && !reaches("machine", "network"));
-        assert!(reaches("cli", "test") && !reaches("tools", "test") && !reaches("test", "tools"));
+        assert!(reaches("cli", "test") && reaches("tools", "test") && !reaches("test", "tools"));
+        assert!(reaches("test", "machine") && reaches("test", "desktop/apps/clocks"));
+        assert!(!reaches("test", "cli"));
+        assert!(reaches("tools", "plane/identity") && reaches("tools", "desktop/libraries"));
+        assert!(!reaches("machine", "test") && !reaches("build", "tools"));
         assert!(reaches("desktop/apps/clocks", "desktop/session/shell"));
         assert!(reaches("desktop/apps/clocks", "desktop/apps/weather"));
         assert!(reaches("desktop/libraries", "foundation"));
@@ -1423,7 +1600,9 @@ mod tests {
         assert!(!reaches("plane/control", "plane/identity"));
         assert!(!reaches("plane/identity", "plane/control"));
         assert!(!reaches("plane/identity", "build"));
-        assert!(reaches("plane/identity", "plane/libraries"));
+        assert!(
+            reaches("plane/identity", "plane/libraries") && reaches("plane/identity", "config")
+        );
         assert!(!reaches("plane/libraries", "plane/control"));
         assert!(!reaches("foundation", "plane/libraries"));
     }

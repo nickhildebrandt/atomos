@@ -5,10 +5,12 @@
 //! (`atomos_ci::rules`); this test reads what a person has written, before
 //! it is staged.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_conformance::{
-    CHANGE_RULES, Day, History, RULES, Scope, Step, Tree, change_places, check, check_history,
+    CHANGE_RULES, DEBTS, Day, History, PENDING, RULES, Scope, Step, Tree, change_places, check,
+    check_history, settled,
 };
 
 /// The repository's entries at its root, each named rather than the root,
@@ -107,10 +109,9 @@ fn read(named: &str, directory: &Path, tree: &mut Tree) {
     }
 }
 
-/// Verifies: REQ-CI-42. Technique: exhaustive. Oracle: specification.
-/// The working tree, as the index would hold it, breaks no rule of any set.
-#[test]
-fn the_repository_breaks_none_of_its_rules() {
+/// The repository's working tree, as the index would hold it: what the
+/// rules read.
+fn repository() -> Tree {
     let mut tree = Tree::new();
     for entry in ENTRIES {
         let path = Path::new(entry);
@@ -128,6 +129,14 @@ fn the_repository_breaks_none_of_its_rules() {
             tree.insert(name, std::fs::read(path).expect("read"));
         }
     }
+    tree
+}
+
+/// Verifies: REQ-CI-42. Technique: exhaustive. Oracle: specification.
+/// The working tree, as the index would hold it, breaks no rule of any set.
+#[test]
+fn the_repository_breaks_none_of_its_rules() {
+    let tree = repository();
     assert!(tree.len() > 20, "the rules read {} file(s)", tree.len());
     assert!(
         tree.under(&["docs/QUESTIONS.md"]).next().is_some(),
@@ -204,25 +213,14 @@ const ENGINE: &str = "crates/atomos-archive-manager-model/Cargo.toml";
 /// The workspace's manifest, which names its members.
 const WORKSPACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
 
-/// The table of section 5's direction.
-const DIRECTION: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../ci/dependency-direction.tsv"
-);
-
 /// The crates, each with its manifest.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
 
-/// What the rule of section 5's direction reads of the working tree: the
-/// workspace's manifest, every crate's and the direction table.
+/// What the rule of the direction between the domains reads of the working
+/// tree: the workspace's manifest and every crate's.
 fn directed() -> Tree {
     let mut tree = Tree::new();
-    for (place, path) in [
-        ("Cargo.toml", WORKSPACE),
-        ("ci/dependency-direction.tsv", DIRECTION),
-    ] {
-        tree.insert(place, std::fs::read(path).expect("read"));
-    }
+    tree.insert("Cargo.toml", std::fs::read(WORKSPACE).expect("read"));
     // Every crate's, wherever it lies (`atomos_testkit::workspace`), at its
     // path from the root.
     let crates = Path::new(CRATES);
@@ -241,23 +239,23 @@ fn directed() -> Tree {
 /// Verifies: REQ-SEC-25, REQ-CI-38. Technique: fault-injection. Oracle:
 /// specification (decision 0114 as amended 2026-12-20 and decision 0135 as
 /// amended 2026-12-24: the engine writes by the formats' writers and parses
-/// no archive; `ci/dependency-direction.tsv`'s row of the engine).
+/// no archive; the refused edge of the engine beside the domain table).
 /// The Archive Manager's engine links the formats' writers and cannot link
-/// their readers: the table permits the one edge it has, and the edge to
+/// their readers: the domains permit the edges it has, and the edge to
 /// `atomos-archive-read`, added to its manifest, is the one finding of the
-/// deps stage's rule of section 5 that names the engine. Findings about
+/// deps stage's rule of the direction that names the engine. Findings about
 /// other crates are `the_repository_breaks_none_of_its_rules`'s, not this
 /// test's.
 #[test]
 fn the_archive_manager_s_engine_cannot_link_a_reader_of_an_archive() {
     // Security invariant, class S (decision 0114 as amended 2026-12-20,
     // REQ-SEC-25): the absence of the edge is the property itself, the
-    // engine parsing no archive, held by the construction the table makes
-    // and shown by its breaker.
+    // engine parsing no archive, held by the edge refused beside the
+    // domain table and shown by its breaker.
     let rule = RULES
         .iter()
-        .find(|rule| rule.paragraph == "\u{a7}5 direction")
-        .expect("the rule of section 5's direction");
+        .find(|rule| rule.id == "C-CRATES-8")
+        .expect("the rule of the direction between the domains");
     let found = |tree: &Tree| -> Vec<String> {
         (rule.check)(tree)
             .iter()
@@ -282,9 +280,99 @@ fn the_archive_manager_s_engine_cannot_link_a_reader_of_an_archive() {
     assert_eq!(
         found(&tree),
         [format!(
-            "{ENGINE}:0:0: atomos-archive-manager-model depends on atomos-archive-read, which \
-             \u{a7}5 does not permit (a normal dependency): invert the dependency, or move the \
-             shared type down into a crate both may see (C-CRATES-2, \u{a7}5 direction)"
+            "{ENGINE}:0:0: atomos-archive-manager-model depends on atomos-archive-read (a normal \
+             dependency), which a decision refuses whatever the domains permit: the engine \
+             parses no archive it must not trust: it writes by the formats' writers, and the \
+             archive reader, a confined helper, reads (decisions 0114 and 0139; REQ-SEC-25) \
+             (C-CRATES-8, \u{a7}5d, the tree)"
         )]
     );
+}
+
+/// Verifies: REQ-CI-594. Technique: state-transition. Oracle: invariant.
+/// Every debt of a rule that runs is still owed by the repository: a list
+/// of debts only shrinks, and the commit that mends a breach takes its row
+/// out.
+#[test]
+fn every_debt_is_still_owed_by_the_repository() {
+    let settled: Vec<String> = settled(&repository())
+        .iter()
+        .map(|debt| format!("{} ({})", debt.subject, debt.row))
+        .collect();
+    assert!(
+        settled.is_empty(),
+        "no longer owed, so taken out of its rule's debts: {}",
+        settled.join(", ")
+    );
+}
+
+/// The owner's grant a row stands by, as its column says it.
+fn granted(grant: Option<&str>) -> String {
+    grant.map_or_else(String::new, |grant| format!("\tgranted: {grant}"))
+}
+
+/// `ci/structure-debts.tsv` as the rules of the repository's structure say
+/// it: a row for each rule no stage runs yet, `<id> not run`, and one for
+/// each breach a rule that runs admits, `<id> <subject>`, each with its
+/// last day, its roadmap row, the owner's grant it cites and why.
+fn structure_debts() -> String {
+    let mut list = String::from(
+        "# @generated by `cargo xtask bless atomos-conformance repository` from\n\
+         # atomos-conformance's rules of the repository's structure: never edited\n\
+         # by hand. Each rule written and asserted that no stage runs yet\n\
+         # (`atomos_conformance::PENDING`), a check that does not run as a row of\n\
+         # ci/skips-allowed.tsv is one, and each breach a rule that runs admits\n\
+         # (`atomos_conformance::DEBTS`), with its last day and the roadmap row\n\
+         # whose commit switches the rule on or mends the breach (decision 0279,\n\
+         # section 5; Q-R33-1). What the list gains against its base commit is the\n\
+         # lists' rule C-LISTS-2's (CONTRIBUTING, section 10): a row added, a later\n\
+         # day or another roadmap row stands only by the owner's grant, which the\n\
+         # rule's own entry cites; a row switched on or mended leaves the rules and\n\
+         # the list.\n\
+         #\n\
+         # Exceptions: each row is a rule of CONTRIBUTING section 5d not held yet,\n\
+         # or a breach of one, until its debt ends.\n\
+         # kind: exceptions\n\
+         # columns:\tsubject\twhy\n",
+    );
+    for pending in PENDING {
+        writeln!(
+            list,
+            "{} not run\tuntil: {}\trow: {}{}\t{}",
+            pending.rule.id,
+            pending.until,
+            pending.row,
+            granted(pending.granted),
+            pending.why
+        )
+        .expect("a String takes every write");
+    }
+    for (rule, debts) in DEBTS {
+        for debt in *debts {
+            writeln!(
+                list,
+                "{rule} {}\tuntil: {}\trow: {}{}\t{}",
+                debt.subject,
+                debt.until,
+                debt.row,
+                granted(debt.granted),
+                debt.why
+            )
+            .expect("a String takes every write");
+        }
+    }
+    list
+}
+
+/// Golden copy (STD-UNI-05: one source, its copies generated): the list in
+/// `ci/` is what the rules of the structure say, written again under
+/// `ATOMOS_BLESS=1` (`cargo xtask bless atomos-conformance repository`).
+/// The oracle is the rules themselves; the lists' rules judge what the list
+/// says, its days and rows among it.
+/// Verifies: REQ-CI-595, STD-UNI-05. Technique: differential. Oracle: the
+/// rules' own entries.
+#[test]
+fn the_structure_s_debts_are_the_list_the_base_commit_holds_them_by() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/structure-debts.tsv");
+    atomos_testkit::golden::held(path, structure_debts());
 }

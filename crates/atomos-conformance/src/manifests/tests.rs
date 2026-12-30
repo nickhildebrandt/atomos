@@ -457,33 +457,6 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRATES-2",
-        "an edge the table does not permit, renamed by the workspace",
-        "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
-    ),
-    (
-        "C-CRATES-2",
-        "an edge of a build script the table does not permit",
-        "atomos-gettext depends on atomos-textdomain, which §5 does not permit (a build \
-         dependency)",
-    ),
-    (
-        "C-CRATES-2",
-        "an edge declared for a target alone, which the shell's parser let through (D6)",
-        "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
-    ),
-    (
-        "C-CRATES-2",
-        "an edge renamed in the crate's own manifest, which the shell's parser let through \
-         (D6)",
-        "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
-    ),
-    (
-        "C-CRATES-2",
-        "the harness and the revision linked by a build",
-        "atomos-a depends on atomos-testkit, which §5 does not permit",
-    ),
-    (
-        "C-CRATES-2",
         "a member that is no row, a row that is no member, a row twice and a line that is no \
          row",
         "names atomos-gone, which is no member of the workspace",
@@ -491,13 +464,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     (
         "C-CRATES-2",
         "the table moved away",
-        "is not in the index, so nothing says which way the crates may depend",
-    ),
-    (
-        "C-CRATES-2",
-        "a crate that links the login daemon's binding of Linux-PAM, which its row permits",
-        "atomos-keyring depends on atomos-pam (a normal dependency), whose library \
-         atomos-login alone links, whatever a row permits",
+        "is not in the index, so nothing says why each crate is",
     ),
     (
         "C-CRATES-2",
@@ -1592,6 +1559,13 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "a Rust file that says the crate's name and no lexer reads",
         "is no Rust the rule can read",
     ),
+    ("C-CRATES-6", "data under src/", "src/table.tsv is in src/"),
+    ("C-TREE-3", "no root manifest", "Cargo.toml is not there"),
+    (
+        "C-TESTCODE-22",
+        "a program that is no Rust",
+        "is no Rust the rule can read",
+    ),
 ];
 
 #[test]
@@ -1600,11 +1574,21 @@ fn every_breaker_is_found_for_its_own_reason() {
     // script's breakers named it; every breaker of the deps rules has
     // its row, and its row's words are among what it is found for.
     let mut named = 0;
-    for rule in &crate::of(crate::Set::Deps) {
+    // The deps set's rules that wait for their row are asserted alike.
+    let waiting = crate::PENDING
+        .iter()
+        .map(|pending| pending.rule)
+        .filter(|rule| rule.set == crate::Set::Deps);
+    for rule in &crate::of(crate::Set::Deps)
+        .into_iter()
+        .chain(waiting)
+        .collect::<Vec<_>>()
+    {
         for breaker in rule.breakers {
             // A breaker of no row finds no words, and fails here.
             let words = EXPECTED
                 .iter()
+                .chain(crate::tests::STRUCTURE_EXPECTED)
                 .find(|(id, name, _)| *id == rule.id && *name == breaker.name)
                 .map_or("", |(_, _, words)| words);
             assert!(
@@ -1625,7 +1609,7 @@ fn every_breaker_is_found_for_its_own_reason() {
     }
     assert_eq!(
         named,
-        EXPECTED.len(),
+        EXPECTED.len() + crate::tests::STRUCTURE_EXPECTED.len(),
         "every expected finding is a breaker's"
     );
 }
