@@ -4,6 +4,39 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 
+/// A path of an image's tree, absolute by construction: made of a key the
+/// tree's [`Rootfs::entries`] keys an entry by -- which has no leading `/`
+/// -- or of a directory so keyed and a name in it. [`Rootfs::read`]
+/// refuses a path without the leading `/`, answering "no file" whatever
+/// the tree holds; a path of this type is one it reads, and names a file
+/// or nothing.
+pub(crate) struct InImage(String);
+
+impl InImage {
+    /// The entry the tree keys by `key`.
+    pub(crate) fn keyed(key: &str) -> Self {
+        Self(format!("/{key}"))
+    }
+
+    /// `name` in the directory the tree keys by `directory`.
+    pub(crate) fn within(directory: &str, name: &str) -> Self {
+        Self(format!("/{directory}/{name}"))
+    }
+
+    /// The path, as [`Rootfs`] takes one.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The text of the file at `path` of `image`; none where it holds no file
+/// there.
+pub(crate) fn contents(image: &Rootfs, path: &InImage) -> Option<String> {
+    image.read(path.as_str()).map(|bytes| {
+        String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| panic!("{} is UTF-8", path.as_str()))
+    })
+}
+
 /// The file at `path` in `image`, as text.
 pub(crate) fn text(image: &Rootfs, path: &str) -> String {
     String::from_utf8(
