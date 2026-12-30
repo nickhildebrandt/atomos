@@ -22,6 +22,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::environment::{self, Environment, Means, Wanted};
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::mirror::Mirrors;
@@ -137,7 +138,7 @@ fn answered(url: &str, most: u64, breaking: Breaking) -> Result<Vec<u8>, Unfetch
     } else {
         url.to_owned()
     };
-    let mut bytes = atomos_oci::fetch::Fetcher::default()
+    let mut bytes = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority))
         .bytes(&url, most)
         .map_err(Unfetched::from)?;
     let flipped = if breaking.signature && url.ends_with("/InRelease") {

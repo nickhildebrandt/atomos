@@ -682,6 +682,7 @@ mod tests {
     use std::net::TcpStream;
     use std::time::Duration;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{Client, Uninterrupted};
     use atomos_device_simulator::usb::{Bus, UsbFaults};
     use atomos_device_simulator::{PATIENCE, Unstarted};
@@ -1363,7 +1364,9 @@ mod tests {
             "{trusted}"
         );
         let fingerprint = scanner.fingerprint().expect("a key's");
-        let client = Client::trusting_only(trusted.as_bytes()).expect("a client");
+        let client =
+            Client::trusting_only(trusted.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+                .expect("a client");
         let address = scanner.address().expect("an address");
         let connected = |client: &Client| {
             let stream = TcpStream::connect(address).expect("a connection");
@@ -1384,7 +1387,11 @@ mod tests {
         assert_ne!(scanner.certificate(), trusted);
         assert_ne!(scanner.fingerprint(), Some(fingerprint));
         assert!(connected(&client).is_err(), "an impostor's certificate");
-        let fresh = Client::trusting_only(scanner.certificate().as_bytes()).expect("a client");
+        let fresh = Client::trusting_only(
+            scanner.certificate().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let mut tls = connected(&fresh).expect("a handshake");
         tls.write_all(
             b"GET /eSCL/ScannerStatus HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
@@ -1460,7 +1467,9 @@ mod tests {
             scanner.certificate().to_owned(),
         );
         let fingerprint = scanner.fingerprint();
-        let client = Client::trusting_only(trusted.as_bytes()).expect("a client");
+        let client =
+            Client::trusting_only(trusted.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+                .expect("a client");
         let asked = |address: std::net::SocketAddr, request: &str| {
             let stream = TcpStream::connect(address)?;
             let mut tls = client

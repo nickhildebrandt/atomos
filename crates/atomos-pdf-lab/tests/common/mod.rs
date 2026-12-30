@@ -12,6 +12,7 @@ use std::io::Write as _;
 
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_oci::fetch::{Scheduler, Settings};
 use atomos_pdf_lab::raster::Raster;
 use proptest::prelude::{Strategy, any, prop};
@@ -91,10 +92,13 @@ pub(crate) fn png(
 /// A scheduler that asks once, so it never pauses for a second attempt: a
 /// file a test hosts wrongly is wrong at every attempt.
 pub(crate) fn scheduler() -> Scheduler {
-    Scheduler::new(Settings {
-        attempts: 1,
-        ..Settings::default()
-    })
+    Scheduler::new(
+        Settings {
+            attempts: 1,
+            ..Settings::default()
+        },
+        Checked::Not(Unchecked::TestAuthority),
+    )
 }
 
 /// A ZIP archive of `members`, written by atomos's own writer.

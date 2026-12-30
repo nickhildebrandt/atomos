@@ -67,8 +67,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::Root;
+use atomos_cryptography::tls::revocation::Moment;
 use atomos_journal::Priority;
-use atomos_revocation::Moment;
 use atomos_revocation::list::{self, List};
 
 use crate::data::catalogue::{Kind, Program, Row};

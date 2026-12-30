@@ -7,9 +7,10 @@
 //! this filter is the foreign writer's.
 
 use atomos_clubcard::Status;
+use atomos_cryptography::tls::revocation::Moment;
+use atomos_revocation::Leaf;
 use atomos_revocation::crlite::Filter;
 use atomos_revocation::list::{self, Contents, List};
-use atomos_revocation::{Leaf, Moment};
 
 /// The filter clubcard-crlite wrote.
 const FILTER: &[u8] = include_bytes!("fixtures/crlite/filter.bin");
@@ -71,8 +72,8 @@ fn a_filter_clubcard_crlite_wrote_answers_as_it_answered() {
             &serial,
             &timestamps,
         );
-        assert_eq!(filter.status(&leaf), expected, "{row}");
-        assert_eq!(listed.crlite(&leaf), Some(expected), "{row}");
+        assert_eq!(filter.status(&leaf).unwrap(), expected, "{row}");
+        assert_eq!(listed.crlite(&leaf).unwrap(), Some(expected), "{row}");
         answered.push(expected);
     }
     for (status, rows) in [

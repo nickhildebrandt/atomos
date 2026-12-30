@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_error::said;
 use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
@@ -175,7 +176,7 @@ impl Served {
         assert!(format!("{running:?}").starts_with("Running { offset: "));
         let thread = std::thread::spawn(move || {
             let mut journal = Recording::default();
-            let code = serve(listener, service, &running, &mut journal);
+            let code = serve(listener, service, &running, None, &mut journal);
             (code, journal)
         });
         Self {
@@ -770,8 +771,15 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
         pipe,
         stamps: Arc::clone(&stamps),
     };
-    let thread =
-        std::thread::spawn(move || serve(serving, Service::new(offset()), &running, &mut written));
+    let thread = std::thread::spawn(move || {
+        serve(
+            serving,
+            Service::new(offset()),
+            &running,
+            None,
+            &mut written,
+        )
+    });
     let mut journal = std::io::BufReader::new(journal);
     let mut said = String::new();
     let mut read_until = |words: &str| {
@@ -1066,7 +1074,13 @@ fn ran(directory: &Path, places: &Places) -> (u8, Recording) {
     let places = places.clone();
     let thread = std::thread::spawn(move || {
         let mut journal = Recording::default();
-        let code = run(Some(listener), &places, IDLE, &mut journal);
+        let code = run(
+            Some(listener),
+            &places,
+            IDLE,
+            (Checked::Not(Unchecked::TestAuthority), None),
+            &mut journal,
+        );
         (code, journal)
     });
     // A program that ended at its start ends the connection unanswered.
@@ -1102,7 +1116,16 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     let machine = Places::machine();
     assert_eq!(machine.settings, PathBuf::from("/etc/atomos/location"));
     assert_eq!(machine.peers, Roots::machine());
-    assert_eq!(run(None, &machine, IDLE, &mut journal), 1);
+    assert_eq!(
+        run(
+            None,
+            &machine,
+            IDLE,
+            (Checked::Not(Unchecked::TestAuthority), None),
+            &mut journal
+        ),
+        1
+    );
     assert_eq!(journal.said(), [LOCATION_SERVICE_NOT_STARTED.name]);
     // Free of a key: its start said with what the settings told it.
     let beacondb = places(

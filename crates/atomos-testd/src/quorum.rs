@@ -37,6 +37,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_etcd::Etcd;
 use atomos_etcd::client::{Client, K3S, Place};
 use atomos_etcd::quorum::kept_without_this;
@@ -75,7 +76,7 @@ pub(crate) fn kept() -> Result<(), String> {
 ///
 /// As [`kept`].
 fn kept_at(place: Place<'_>) -> Result<(), String> {
-    let etcd = Client::at(place).map_err(said_whole)?;
+    let etcd = Client::at(place, unchecked()).map_err(said_whole)?;
     remembered(&etcd, &atomos_monotonic::Monotonic, &ENDED_SHORT)
 }
 
@@ -93,6 +94,13 @@ pub(crate) fn whole() -> Result<(), String> {
     whole_at(K3S)
 }
 
+/// How the test image's member of etcd is judged: by nothing. Its chain is
+/// k3s's own authority's on the machine under test -- a world the test
+/// stands up itself, which no revocation list or register names.
+fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
 /// `error` as text, said whole, the causes under it with it.
 #[expect(
     clippy::needless_pass_by_value,
@@ -108,7 +116,7 @@ fn said_whole(error: atomos_etcd::Error) -> String {
 ///
 /// As [`whole`].
 fn whole_at(place: Place<'_>) -> Result<(), String> {
-    let etcd = Client::at(place).map_err(said_whole)?;
+    let etcd = Client::at(place, unchecked()).map_err(said_whole)?;
     let whole =
         kept_without_this(&etcd, &atomos_monotonic::Monotonic, KEPT_WITHIN).map_err(said_whole);
     let mut ended = ENDED_SHORT.lock().unwrap_or_else(PoisonError::into_inner);
@@ -353,6 +361,7 @@ mod tests {
         use std::time::SystemTime;
 
         use atomos_cryptography::tls::Server;
+        use atomos_cryptography::tls::revocation::{Checked, Unchecked};
         use atomos_etcd::client::{Files, Place};
         use atomos_pki::authority::Root;
         use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
@@ -409,6 +418,7 @@ mod tests {
                             certificate.as_bytes(),
                             key.as_bytes(),
                             clients.certificate().expect("its certificate").as_bytes(),
+                            Checked::Not(Unchecked::TestAuthority),
                         )
                         .expect("a member's TLS"),
                     ),

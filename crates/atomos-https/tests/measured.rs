@@ -22,6 +22,7 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_http_agent::policy::{self, Policy};
 use atomos_http_agent::{Bound, Client as Driven, Link, Links};
@@ -237,7 +238,12 @@ fn asking(case: Case) -> Asking {
         }
         Case::Secured => {
             let server = Server::self_certified("localhost").expect("a server");
-            let client = Client::trusting_only(plain(), server.certificate()).expect("a client");
+            let client = Client::trusting_only(
+                plain(),
+                server.certificate(),
+                Checked::Not(Unchecked::TestAuthority),
+            )
+            .expect("a client");
             let address = format!(
                 "https://localhost:{}/blob",
                 serving(case, Some(Arc::new(server)))
@@ -245,7 +251,7 @@ fn asking(case: Case) -> Asking {
             Box::new(move || got(&client, &address, bound))
         }
         Case::Kept | Case::Fresh | Case::Chunked => {
-            let client = Client::new(plain());
+            let client = Client::new(plain(), Checked::Not(Unchecked::TestAuthority));
             let address = format!("http://127.0.0.1:{}/blob", serving(case, None));
             Box::new(move || got(&client, &address, bound))
         }

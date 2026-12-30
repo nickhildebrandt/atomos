@@ -176,6 +176,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_debian::relation::{self, Relation};
 use atomos_engine::index::{Catalogue, Entry as Indexed};
 use atomos_engine::store::Cache;
@@ -468,7 +469,12 @@ impl Debian {
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
     )]
     fn asked(root: &Path) -> Self {
-        let client = Fetcher::default();
+        // The machine's revocation source, made once in this test process
+        // as a program makes it in its `main`: Debian's hosts are judged as
+        // every client of atomos judges them.
+        let source = atomos_revocation::machine::Machine::open()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let client = Fetcher::alone(Checked::By(source));
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");
         let fetch = |url: &str| client.bytes(url, FETCHED).map_err(Unfetched::from);
         let heard = atomos_engine::upstream::ask(

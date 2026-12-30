@@ -393,6 +393,7 @@ fn built_and_compiled(example: &str, at: &Path) -> Result<Compiled, String> {
         &cache,
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        common::checked(),
     )
     .map_err(|error| atomos_error::said(&error))?;
     let seconds = started.elapsed().as_secs_f64();

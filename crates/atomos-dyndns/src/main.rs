@@ -34,11 +34,13 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::base64;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_dyndns::command_line::COMMAND_LINE;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, service, tsig, update};
 use atomos_journal::Priority;
+use atomos_revocation::machine::{Machine, Unopened};
 use atomos_secret::{SecretString, credential};
 
 /// How often the interface is asked again with nothing announced: what a
@@ -126,6 +128,10 @@ enum Error {
     /// primary is checked against.
     #[error("making a TLS client over the machine's trust store")]
     Untrusting(#[source] atomos_cryptography::tls::Error),
+    /// No revocation source of the machine's, which every TLS client of
+    /// the program judges its server's chain by.
+    #[error("making the machine's revocation source")]
+    Unopened(#[source] Unopened),
 }
 
 /// Says `text` to the journal at `priority`, through the process's
@@ -192,11 +198,20 @@ fn main() -> ExitCode {
 fn run() -> Result<Infallible, Error> {
     let written = std::fs::read(settings::FILE).map_err(|why| Error::Unread { why })?;
     let settings = settings::read(&written)?;
-    let keeper = Keeper::new(&settings, &secret(credential::directory().as_deref())?)?;
+    // The machine's revocation source, made once and renewed on a thread
+    // of its own: the loop waits on the kernel's addresses, or sleeps until
+    // it asks again, and on nothing else.
+    let checked = Checked::By(Machine::open().map_err(Error::Unopened)?);
+    let keeper = Keeper::new(
+        &settings,
+        &secret(credential::directory().as_deref())?,
+        checked.clone(),
+    )?;
     say!(Priority::Info, "{}", settings.said());
     serve(
         &settings,
         keeper,
+        checked,
         &Instant::now,
         &mut atomos_journal::Process,
     )
@@ -206,10 +221,12 @@ fn run() -> Result<Infallible, Error> {
 /// the machine's monotonic clock in the service; in a test, a clock of the
 /// test's own, which stands still until the test moves it on -- a minute of
 /// the service's is then as long as the test takes to say it is over, rather
-/// than a minute of the machine's.
+/// than a minute of the machine's. Its HTTPS client judges each chain as
+/// `checked` says.
 fn serve(
     settings: &Settings,
     mut keeper: Keeper,
+    checked: Checked,
     clock: &dyn Fn() -> Instant,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Infallible, Error> {
@@ -223,7 +240,7 @@ fn serve(
         ),
         Source::Asked { every, .. } => (None, *every),
     };
-    let client = client(settings);
+    let client = client(settings, checked);
     let mut record = Record::default();
     let kept = Kept {
         source: &settings.source,
@@ -471,9 +488,9 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
 /// alone -- a provider that redirects to plain HTTP would be handed the
 /// account's password in the clear -- reaching the hosts `settings` name
 /// and no other: the dyndns2 provider's server, and the service the
-/// address is asked of.
-fn client(settings: &Settings) -> atomos_https::Client {
-    let client = atomos_https::Client::new(atomos_http_agent::policy::DYNDNS);
+/// address is asked of; each chain judged as `checked` says.
+fn client(settings: &Settings, checked: Checked) -> atomos_https::Client {
+    let client = atomos_https::Client::new(atomos_http_agent::policy::DYNDNS, checked);
     let client = match &settings.keeping {
         Keeping::Dyndns2 { server, .. } => client.reaching(server),
         Keeping::Rfc2136 { .. } => client,
@@ -499,7 +516,10 @@ enum Keeper {
 }
 
 impl Keeper {
-    fn new(settings: &Settings, secret: &SecretString) -> Result<Self, Error> {
+    /// The keeper `settings` name, its secret `secret`: an RFC 2136 one's
+    /// TLS client over the machine's trust store judging the primary's
+    /// chain as `checked` says.
+    fn new(settings: &Settings, secret: &SecretString, checked: Checked) -> Result<Self, Error> {
         Ok(match &settings.keeping {
             Keeping::Dyndns2 { server, username } => Self::Dyndns2 {
                 server: server.clone(),
@@ -509,7 +529,8 @@ impl Keeper {
                 server: server.parse().map_err(|_| Error::Serverless {
                     server: server.clone(),
                 })?,
-                client: atomos_cryptography::tls::Client::machine().map_err(Error::Untrusting)?,
+                client: atomos_cryptography::tls::Client::machine(checked)
+                    .map_err(Error::Untrusting)?,
                 key: tsig::Key::new(
                     key_name,
                     &base64::decode_secret(secret.expose_secret().trim())
@@ -625,12 +646,19 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::time::{Duration, Instant};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::dyndns2::{Credentials, Provider};
 
     use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
+
+    /// Nothing judged by revocation: every server of these tests is the
+    /// test's own, or none is reached.
+    fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
+    }
 
     /// The entries `heard` was told since the last call, taken.
     fn taken(heard: &mut Recording) -> Vec<Recorded> {
@@ -979,8 +1007,14 @@ mod tests {
                 },
                 source,
             };
-            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
-            serve(&settings, keeper, &Instant::now, &mut Sending(said))
+            let keeper = Keeper::new(&settings, &"secret".into(), unchecked()).expect("a keeper");
+            serve(
+                &settings,
+                keeper,
+                unchecked(),
+                &Instant::now,
+                &mut Sending(said),
+            )
         });
         lines
     }
@@ -1215,8 +1249,11 @@ mod tests {
                 host: "localhost".to_owned(),
                 port,
             },
-            client: atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
-                .expect("a client"),
+            client: atomos_cryptography::tls::Client::trusting_only(
+                certificate.as_bytes(),
+                unchecked(),
+            )
+            .expect("a client"),
             key: atomos_dyndns::tsig::Key::new(
                 "office-update.example.net",
                 &atomos_secret::bytes(&SECRET),
@@ -1245,7 +1282,7 @@ mod tests {
         let outcome = keeper.keep(
             "office.example.com",
             Ipv4Addr::new(203, 0, 113, 7),
-            &atomos_https::Client::new(atomos_http_agent::policy::DYNDNS),
+            &atomos_https::Client::new(atomos_http_agent::policy::DYNDNS, unchecked()),
         );
         serving.join().expect("served");
         (outcome, zone(&keeper).map(str::to_owned))
@@ -1265,7 +1302,7 @@ mod tests {
         // The key's secret, base64, as tsig-keygen prints it: the bytes 0
         // to 31.
         let secret = super::base64::encode(&(0u8..32).collect::<Vec<u8>>()).into();
-        match Keeper::new(&settings, &secret).expect("a keeper") {
+        match Keeper::new(&settings, &secret, unchecked()).expect("a keeper") {
             Keeper::Rfc2136 { server, zone, .. } => assert_eq!(
                 (server.host.as_str(), server.port, zone),
                 ("ns1.example.net", 853, None)
@@ -1285,11 +1322,14 @@ mod tests {
         let reached = |keeping, source| {
             format!(
                 "{:?}",
-                client(&atomos_dyndns::settings::Settings {
-                    domain: "home.example.org".to_owned(),
-                    keeping,
-                    source,
-                })
+                client(
+                    &atomos_dyndns::settings::Settings {
+                        domain: "home.example.org".to_owned(),
+                        keeping,
+                        source,
+                    },
+                    unchecked(),
+                )
             )
         };
         let dyndns2 = reached(
@@ -1334,15 +1374,19 @@ mod tests {
         };
         let named = "office-update.example.net";
         let key = super::base64::encode(&(0u8..32).collect::<Vec<u8>>()).into();
-        let Err(portless) = Keeper::new(&settings("ns1.example.net:dns", named), &key) else {
+        let Err(portless) = Keeper::new(&settings("ns1.example.net:dns", named), &key, unchecked())
+        else {
             panic!("a server whose port is no number");
         };
         assert!(
             matches!(&portless, Error::Serverless { server } if server == "ns1.example.net:dns")
         );
         assert_eq!(portless.to_string(), "\"ns1.example.net:dns\" is no server");
-        let Err(unread) = Keeper::new(&settings("ns1.example.net", named), &"not base64!".into())
-        else {
+        let Err(unread) = Keeper::new(
+            &settings("ns1.example.net", named),
+            &"not base64!".into(),
+            unchecked(),
+        ) else {
             panic!("a key that is not base64");
         };
         assert!(matches!(unread, Error::NotBase64));
@@ -1350,7 +1394,8 @@ mod tests {
             unread.to_string(),
             "the key in the vault is not base64, as tsig-keygen prints a key's secret"
         );
-        let Err(rootless) = Keeper::new(&settings("ns1.example.net", "."), &key) else {
+        let Err(rootless) = Keeper::new(&settings("ns1.example.net", "."), &key, unchecked())
+        else {
             panic!("a key named by the root");
         };
         assert!(matches!(
@@ -1383,10 +1428,10 @@ mod tests {
             )
             .into()
         };
-        assert!(Keeper::new(&settings, &key(32)).is_ok());
+        assert!(Keeper::new(&settings, &key(32), unchecked()).is_ok());
         assert_eq!(key(24).expose_secret().trim().len(), 32);
         for length in [31, 24] {
-            let Err(short) = Keeper::new(&settings, &key(length)) else {
+            let Err(short) = Keeper::new(&settings, &key(length), unchecked()) else {
                 panic!("a key of {length} bytes taken");
             };
             assert!(
@@ -1744,13 +1789,13 @@ mod tests {
                 .as_bytes(),
             )
             .expect("the settings");
-            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
+            let keeper = Keeper::new(&settings, &"secret".into(), unchecked()).expect("a keeper");
             let now = move || {
                 let (set, running) = *clock.lock().expect("the test's clock");
                 base + set + running.map_or(Duration::ZERO, |since| since.elapsed())
             };
             let ended = said.clone();
-            match serve(&settings, keeper, &now, &mut Sending(said)) {
+            match serve(&settings, keeper, unchecked(), &now, &mut Sending(said)) {
                 Ok(never) => match never {},
                 // Said where the test listens, which would otherwise wait
                 // for its bound and say only what it did not hear.
