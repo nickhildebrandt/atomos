@@ -239,6 +239,14 @@ impl Framer {
         self.held.is_empty()
     }
 
+    /// Whether every byte it holds is of a message whose NUL has come: the
+    /// stream is between two messages, though messages may wait to be
+    /// popped.
+    #[must_use]
+    pub const fn between_messages(&self) -> bool {
+        self.cut.ended == self.held.len()
+    }
+
     /// The bytes held and not popped: after a reply that upgraded the
     /// connection, the first of the protocol it carries from then on.
     #[must_use]

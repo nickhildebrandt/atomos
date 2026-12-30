@@ -183,6 +183,39 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
     }
 }
 
+/// Verifies: REQ-PERM-290. Technique: equivalence partitioning -- a person
+/// and a declared service account, each into the group of an account of
+/// atomos's own list (the time service's synchronising process's, its
+/// server's) and of a member of a family (a hub's second receiving account).
+/// Oracle: CONTRIBUTING section 12b: a service account's group holds that
+/// account alone; refused at the configuration, at the group's place, saying
+/// why -- not as a group the image does not have.
+#[test]
+fn nobody_is_declared_into_the_group_of_an_account_atomos_makes_for_itself() {
+    for group in ["atomos-time", "atomos-time-serve", "atomos-receive-2"] {
+        for service in ["false", "true"] {
+            let invalid = expect_invalid(&format!(
+                "users:\n  - name: ada\n    service: {service}\n    groups: [audio, {group}]\n"
+            ));
+            assert_eq!(invalid.field, "users.groups");
+            assert_eq!(invalid.location.line, 4);
+            assert_eq!(
+                invalid.problem,
+                "the group of a service account atomos makes for itself"
+            );
+            assert_eq!(invalid.found, format!("{group:?}"));
+            assert!(
+                invalid.remedy.contains(&format!(
+                    "atomos makes the service account \"{group}\" for a service of its own, and \
+                     its group holds that account alone"
+                )),
+                "{}",
+                invalid.remedy
+            );
+        }
+    }
+}
+
 #[test]
 fn a_service_user_with_a_shell_is_refused() {
     // The marker decides six things (§12b), and a shell contradicts one of them

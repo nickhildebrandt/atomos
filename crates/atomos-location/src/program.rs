@@ -528,11 +528,10 @@ fn wait(
     ];
     let ids: Vec<u64> = held.keys().copied().collect();
     for connection in held.values() {
-        let mut events = PollFlags::IN;
-        if connection.connection.queued() > 0 {
-            events |= PollFlags::OUT;
-        }
-        descriptors.push(PollFd::new(&connection.connection, events));
+        descriptors.push(PollFd::new(
+            &connection.connection,
+            connection.connection.interest(),
+        ));
     }
     let timeout = timeout.map(Timespec::from);
     atomos_syscall::event::poll(&mut descriptors, timeout.as_ref())?;

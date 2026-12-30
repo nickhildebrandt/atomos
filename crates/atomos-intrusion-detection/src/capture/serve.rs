@@ -277,11 +277,7 @@ impl Serving {
         loop {
             let waited = {
                 let file = connection.as_fd();
-                let flags = if connection.queued() > 0 {
-                    PollFlags::IN | PollFlags::OUT
-                } else {
-                    PollFlags::IN
-                };
+                let flags = connection.interest();
                 let sockets: Vec<_> = self.reader.sockets().collect();
                 let mut ready: Vec<PollFd<'_>> = std::iter::once(PollFd::new(&file, flags))
                     .chain(

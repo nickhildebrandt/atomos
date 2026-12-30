@@ -276,8 +276,10 @@ pub const SCANNER: Own = Own {
 /// entry of this list alone (`atomos_modules::account::Account::service`),
 /// so that a module cannot make one the list does not name: an account by
 /// a bare name is the users module's alone, which the modules' contract
-/// test holds. A declared account of the same name would be the same
-/// account only by coincidence, and an account in an image that is neither
+/// test holds. No configuration declares one, nor puts an account in the
+/// group of one (§12b): a declared account of the same name would be the
+/// same account only by coincidence, and an account in its group would
+/// reach what is that account's. An account in an image that is neither
 /// Debian's, declared nor one of these is one nobody declared, which the
 /// build refuses.
 pub const ATOMOS: &[Own] = &[

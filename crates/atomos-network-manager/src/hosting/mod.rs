@@ -357,14 +357,7 @@ impl Engines {
         self.hosted
             .values()
             .filter_map(|hosted| hosted.serving.as_ref())
-            .map(|serving| {
-                let events = if serving.connection.queued() > 0 {
-                    PollFlags::IN | PollFlags::OUT
-                } else {
-                    PollFlags::IN
-                };
-                (serving.connection.as_fd(), events)
-            })
+            .map(|serving| (serving.connection.as_fd(), serving.connection.interest()))
             .collect()
     }
 

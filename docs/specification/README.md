@@ -798,7 +798,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/coherence/desktop.rs | major | REQ-LOGIN-63 | refuses a second person until the greeter exists |
 | crates/atomos-config/src/coherence/firewall.rs | critical | REQ-FIREWALL-52; REQ-FIREWALL-54; REQ-FIREWALL-59; REQ-FIREWALL-60; REQ-FIREWALL-61; REQ-FIREWALL-62; REQ-FIREWALL-63 | refuses a route from the internet into a network |
 | crates/atomos-config/src/coherence/kiosk.rs | critical | REQ-PERM-19 | refuses a kiosk as root |
-| crates/atomos-config/src/coherence/users.rs | critical | REQ-PERM-2; REQ-PERM-4; REQ-PERM-36 | refuses an account named like one every image has or atomos makes |
+| crates/atomos-config/src/coherence/users.rs | critical | REQ-PERM-2; REQ-PERM-4; REQ-PERM-36; REQ-PERM-290 | refuses an account named like one every image has or atomos makes, or put into the group of one atomos makes |
 | crates/atomos-config/src/coherence/vault.rs | critical | REQ-VAULT-16; REQ-VAULT-260; REQ-VAULT-273; REQ-CONFIG-459 | a vault block nothing refers to is refused, and what needs a vault says how it opens; it implements critical requirements |
 | crates/atomos-config/src/country.rs | major | [0100](../decisions/0100-no-implicit-choices.md) | the regulatory domain a wireless card is told; a fault is a refused channel |
 | crates/atomos-config/src/coverage/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the surface a configuration declares and how its tests reach it; a fault is a wrong report |
