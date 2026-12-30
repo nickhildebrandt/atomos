@@ -1759,6 +1759,229 @@ fn systemd_scores_a_unit_of_each_class_as_the_derivation_does() {
     assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
+/// Verifies: decision 0269 point 3 (as amended 2026-12-28). Requirement:
+/// on a machine whose desktop keeps the consoles off the screen, every unit
+/// whose failure halts or powers it off puts them back on the screen before
+/// it stops; elsewhere such a unit starts nothing for it. Technique:
+/// exhaustive, every example's every machine, each unit atomos writes or
+/// lays a drop-in over read as systemd reads it -- decision 0065's barrier,
+/// a package's unit, among them; and a breaker, the desktop's every unit
+/// that puts them back laid again without that line, judged the same way.
+/// Oracle: `atomos_init::slot::stops_the_machine`, the trial generator's
+/// reading of what stops a machine; systemd.unit(5)'s `OnFailure=`, a list
+/// an empty assignment empties; and whether the machine has a desktop as
+/// the build decides its kernel line's screen words
+/// (`atomos_engine::deliver::Booted::screen`, `config.desktop` given).
+#[test]
+fn every_unit_that_halts_an_example_s_desktop_puts_the_consoles_back_on_its_screen() {
+    use atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
+
+    let machines = common::every_example_machine();
+    assert!(machines.len() >= 9, "{machines:?}");
+    let (mut on_a_screen, mut unseen, mut desktop) = (0, Vec::new(), None);
+    for machine in &machines {
+        let (config, image) = common::example_in(machine, with_the_packages_groups());
+        // A halt the reader below cannot give to a unit is none it judges:
+        // it fails, rather than pass unseen.
+        let unread = unattributed_halts(image.entries().iter().filter_map(|(path, entry)| {
+            match &entry.content {
+                atomos_modulekit::rootfs::Content::File(bytes) => {
+                    Some((path.as_str(), bytes.as_slice()))
+                }
+                _ => None,
+            }
+        }));
+        assert!(unread.is_empty(), "{machine}: {unread:?}");
+        let units = units_written(&image);
+        let screen = config.desktop.is_some();
+        assert_eq!(
+            units.contains_key(CONSOLES_HALTED_UNIT),
+            screen,
+            "{machine}: the consoles' unit is a desktop's"
+        );
+        on_a_screen += usize::from(screen) * halting(&units).len();
+        unseen.extend(not_putting_the_consoles_back(machine, screen, &units));
+        if screen {
+            desktop = Some((machine.clone(), units));
+        }
+    }
+    assert!(unseen.is_empty(), "{}", unseen.join("\n"));
+    assert!(
+        on_a_screen > 0,
+        "no example's desktop has a unit whose failure halts it: the test reaches nothing"
+    );
+    // The breaker: the desktop's units, each line that starts the consoles'
+    // unit taken out, are each a unit that halts it with the logo standing.
+    let (machine, mut units) = desktop.expect("an example with a desktop");
+    let laid = format!("OnFailure={CONSOLES_HALTED_UNIT}");
+    for text in units.values_mut() {
+        *text = text
+            .lines()
+            .map(|line| line.replace(&format!(" {CONSOLES_HALTED_UNIT}"), ""))
+            .filter(|line| *line != laid)
+            .map(|line| line + "\n")
+            .collect();
+    }
+    let broken = not_putting_the_consoles_back(&machine, true, &units);
+    assert_eq!(broken.len(), halting(&units).len(), "{machine}: {broken:?}");
+    assert!(!broken.is_empty(), "{machine}");
+    // And a halt laid where the reader gives it to no unit -- a drop-in for
+    // every service, one nested a directory down, a unit of the vendor's
+    // directory -- is named, each; one it reads is not.
+    let laid = [
+        "etc/systemd/system/atomos-test.service",
+        "etc/systemd/system/atomos-test.service.d/96-atomos-test.conf",
+        "etc/systemd/system/atomos-test.service.d/nested/96-atomos-test.conf",
+        "etc/systemd/system/service.d/96-atomos-test.conf",
+        "usr/lib/systemd/system/atomos-test.service",
+    ];
+    let halt = b"[Unit]\nFailureAction=halt\n".as_slice();
+    assert_eq!(
+        unattributed_halts(laid.iter().map(|path| (*path, halt))),
+        laid[2..]
+    );
+}
+
+/// Each of `files`, by its path in the image and its bytes, that is text
+/// and says `FailureAction=` where [`attributed`] gives it to no unit of
+/// systemd's directory of the machine's own units: a halt [`halting`] does
+/// not read.
+fn unattributed_halts<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<&'a str> {
+    files
+        .into_iter()
+        .filter_map(|(path, bytes)| {
+            let text = std::str::from_utf8(bytes).ok()?;
+            let halts = text
+                .lines()
+                .any(|line| line.trim_start().starts_with("FailureAction="));
+            let read = path
+                .strip_prefix("etc/systemd/system/")
+                .and_then(attributed)
+                .is_some();
+            (halts && !read).then_some(path)
+        })
+        .collect()
+}
+
+/// The unit a file of systemd's directory of the machine's own units,
+/// `named` by its path there, is read for (systemd.unit(5)): its own file,
+/// a name of one of systemd's types, or one of its drop-ins,
+/// `<unit>.d/<name>.conf`; none for any other.
+fn attributed(named: &str) -> Option<&str> {
+    let (unit, drop_in) = named
+        .split_once(".d/")
+        .map_or((named, None), |(unit, drop_in)| (unit, Some(drop_in)));
+    let kind = std::path::Path::new(unit).extension()?;
+    let a_unit = UNIT_TYPES.iter().any(|one| kind == *one) && !unit.contains('/');
+    let read = drop_in.is_none_or(|drop_in| {
+        !drop_in.contains('/')
+            && std::path::Path::new(drop_in)
+                .extension()
+                .is_some_and(|suffix| suffix == "conf")
+    });
+    (a_unit && read).then_some(unit)
+}
+
+/// Each unit of `units` ([`units_written`]) whose failure stops `machine`
+/// and which does not start the consoles' unit as it fails where the
+/// machine has a desktop (`screen`), or does where it has none: said.
+fn not_putting_the_consoles_back(
+    machine: &str,
+    screen: bool,
+    units: &std::collections::BTreeMap<String, String>,
+) -> Vec<String> {
+    use atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
+
+    halting(units)
+        .into_iter()
+        .filter(|(_, started)| started.iter().any(|one| one == CONSOLES_HALTED_UNIT) != screen)
+        .map(|(unit, started)| {
+            format!("{machine}: {unit} halts the machine and starts {started:?} as it fails")
+        })
+        .collect()
+}
+
+/// The suffixes of systemd's unit types (systemd.unit(5)): each may say
+/// `FailureAction=`.
+const UNIT_TYPES: [&str; 11] = [
+    "service",
+    "socket",
+    "device",
+    "mount",
+    "automount",
+    "swap",
+    "target",
+    "path",
+    "timer",
+    "slice",
+    "scope",
+];
+
+/// Every file of `image` under systemd's directory of the machine's own
+/// units, by its path there -- `<unit>` or `<unit>.d/<drop-in>` -- as text:
+/// a link, a unit enabled or masked, is none atomos wrote.
+fn units_written(image: &Rootfs) -> std::collections::BTreeMap<String, String> {
+    image
+        .entries()
+        .iter()
+        .filter_map(|(path, entry)| {
+            let named = path.strip_prefix("etc/systemd/system/")?;
+            let atomos_modulekit::rootfs::Content::File(bytes) = &entry.content else {
+                return None;
+            };
+            Some((
+                named.to_owned(),
+                String::from_utf8_lossy(bytes).into_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// Each unit of `units` ([`units_written`]), of any of systemd's types,
+/// whose failure stops the machine, as systemd reads it -- its file, where atomos wrote one, then
+/// its drop-ins in the order of their names -- with the units it starts as
+/// it fails (`OnFailure=`, each assignment adding to the list, an empty one
+/// emptying it).
+fn halting(units: &std::collections::BTreeMap<String, String>) -> Vec<(String, Vec<String>)> {
+    let services: std::collections::BTreeSet<&str> =
+        units.keys().filter_map(|named| attributed(named)).collect();
+    let mut halting = Vec::new();
+    for unit in services {
+        let read: String = units
+            .get(unit)
+            .into_iter()
+            .chain(
+                units
+                    .iter()
+                    .filter(|(named, _)| {
+                        // systemd reads a drop-in by its suffix, in its
+                        // unit's directory, as written.
+                        named.as_str() != unit && attributed(named) == Some(unit)
+                    })
+                    .map(|(_, text)| text),
+            )
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !atomos_init::slot::stops_the_machine(&read) {
+            continue;
+        }
+        let mut started: Vec<String> = Vec::new();
+        for value in read
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("OnFailure="))
+        {
+            if value.trim().is_empty() {
+                started.clear();
+            } else {
+                started.extend(value.split_whitespace().map(str::to_owned));
+            }
+        }
+        halting.push((unit.to_owned(), started));
+    }
+    halting
+}
+
 /// Verifies: REQ-CI-620. Technique: exhaustive. Oracle: relation. Every
 /// example's every machine, each unit as systemd reads it before and after
 /// a measured image's files are laid over it

@@ -49,6 +49,12 @@ coordinator's rulings of 2026-12-30 on its review): the attack round --
 what the host took is said by the test daemon, first in every answer that
 did not pass; whether a machine is a virtual one is the daemon's one
 judgement, handed to the claims, which note a standstill in its words ·
+**Amended 2026-12-28** (block haltseen, roadmap M22.726, the coordinator's
+ruling of 2026-12-28, and its ruling (b') of 2026-12-29): §2 -- the unit a
+shutdown waits for, `atomos-consoles-halted.service`, in systemd's own
+`system.slice`, whose stop no shutdown queues · **Amended 2026-12-30**
+(block unitwalls2, roadmap M4.9, the coordinator's ruling of 2026-12-30 14:45): §2 -- with it the
+loader of its enforced `AppArmor` profile, which it requires ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -120,7 +126,31 @@ third of its pace beside a busy workload at equal shares and all of it at
    *(Amended 2026-12-23: first written as a table of names in
    `atomos_config::layers` that the renderer looked a unit's name up in --
    a second statement of what the unit's own description now says, and one
-   a renamed unit fell out of silently.)*
+   a renamed unit fell out of silently.)* *(Amended 2026-12-28: one unit
+   stands below no layer, in systemd's own `system.slice`, which systemd
+   never stops: `atomos-consoles-halted.service`, which a shutdown waits
+   for (`systemd::AtShutdown::Awaited`; decision 0269 point 3 as amended
+   that day), the unit a unit whose failure halts the machine starts as it
+   fails -- the consoles' unit of every other failure,
+   `atomos-consoles.service`, stays in its layer and ends at a shutdown
+   (the coordinator's ruling (b') of 2026-12-29). Every layer's slice conflicts with `shutdown.target` and a unit
+   requires its slice (systemd 257, `src/core/slice.c` and
+   `src/core/unit.c`), so that the halt's stop of the workload's slice
+   cancelled the start of the consoles the halt was to wait for -- seen in
+   the first QEMU run of roadmap M22.726. The builder says it from the
+   unit's description, refuses `Awaited` for any unit but that one, and
+   the test's oracle names the unit. Not the owner's: the coordinator's
+   ruling of 2026-12-28.)* *(Amended 2026-12-30, block unitwalls2: with it
+   the loader of its `AppArmor` profile, enforced,
+   `atomos-profile@atomos-consoles-halted.service`, which the unit
+   requires -- a stop of the loader a shutdown queued would stop the unit
+   with it; a profile's loader is ended or waited for as the service it
+   loads for is (roadmap M4.9). The builder refuses `Awaited` for any other
+   unit, and the oracle names both. Confirmed by the coordinator's ruling of 2026-12-30 14:45 on the
+   block's review, which also waived its rule of 11:45 -- no further name
+   in `ENFORCED` before one loader serves every enforced profile -- for
+   this one unit: its loader never runs at a start, and that rule is about
+   the start's cost.)*
 3. **The base keeps a floor of memory** (`MemoryMin=`): an eighth of the
    memory, at least 128 MiB, at most 1 GiB, never more than a quarter. Not
    `MemoryLow=`, which held only while the swap had room, and the workload

@@ -4,14 +4,15 @@
 //! given: the checks the unit module holds a service, its user, its session,
 //! its times and its conditions to before a line of it is written.
 
+use atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
-    Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, Device, Exception, Failing, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids,
+    Restart, Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
 };
 use atomos_unit_file::written;
 
-use super::{Service, Starts, families, unloadable};
+use super::{AtShutdown, Service, Starts, families, unloadable};
 
 /// A word of any command of a service's that holds a NUL byte, said, if
 /// any: where a program's argument ends, so that the unit would run another
@@ -79,6 +80,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         .or_else(|| unsayable_persons_own(service))
         .or_else(|| unsayable_own_home(service))
         .or_else(|| unsayable_starts(service))
+        .or_else(|| unsayable_end(service))
         .or_else(|| a_nul_in_its_commands(service))
         .or_else(|| super::profile::unsayable(service))
         .or_else(|| unsayable_environment(service))
@@ -201,6 +203,53 @@ fn unsayable_starts(service: &Service) -> Option<String> {
         ));
     }
     None
+}
+
+/// What a unit cannot say of how the machine or a shutdown ends a service,
+/// if anything: a failure that halts the machine without where it says why
+/// ([`Service::halted`], decision 0269 point 3), or where it says why of a
+/// failure that halts nothing; and a service a shutdown waits for that
+/// keeps systemd's default dependencies, which end it at a shutdown, or is
+/// any but the consoles' unit.
+fn unsayable_end(service: &Service) -> Option<String> {
+    match (service.program.failing, service.halted) {
+        (Failing::Halts, None) => {
+            return Some(
+                "its failure halts the machine, and it does not say where the machine says why \
+                 (`Service::halted`, read from its step by `systemd::Halted::declared`; decision \
+                 0269 point 3)"
+                    .to_owned(),
+            );
+        }
+        (Failing::Said | Failing::FallsBack, Some(halted)) => {
+            return Some(format!(
+                "it says where the machine says why it halted ({halted:?}), and its failure \
+                 halts nothing"
+            ));
+        }
+        _ => {}
+    }
+    if service.at_shutdown == AtShutdown::Ended {
+        return None;
+    }
+    if !service.ordering.drops_the_defaults() {
+        return Some(
+            "a shutdown waits for it, and systemd's default dependencies, which it keeps, end it \
+             at one (`Conflicts=shutdown.target`): only a service that drops them \
+             (`Ordering::drops_the_defaults`) is waited for"
+                .to_owned(),
+        );
+    }
+    let unit = format!("{}.service", service.program.name);
+    let loader = atomos_config::expectations::profile_loader_unit(CONSOLES_HALTED_UNIT);
+    (unit != CONSOLES_HALTED_UNIT && unit != loader).then(|| {
+        format!(
+            "a shutdown waits for it, and only {CONSOLES_HALTED_UNIT} is waited for, with the \
+             loader of its profile ({loader}): the units in systemd's own slice, beside no layer \
+             (decision 0152 point 2, the coordinator's rulings of 2026-12-28 and, for the \
+             loader, of 2026-12-30 14:45)"
+        )
+    })
 }
 
 /// What in a service's commands a unit cannot say, if anything: steps

@@ -14,7 +14,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Accepting, Address, Answers, Changed, Service};
+use atomos_modules::systemd::{self, Accepting, Address, Answers, Changed, Halted, Service};
 use atomos_program_manifest::{Command, Failing, Kind, Output, ProgramManifest, Restart};
 
 use common::units::{BUILDER, monthly, plain, unit_of, variable};
@@ -204,12 +204,17 @@ fn an_instance_for_one_connection_and_a_unit_that_speaks_to_the_console_withhold
         withheld_by(console),
         "{to_the_console}"
     );
-    let halting = unit_of(&Service::declared(ProgramManifest {
-        failing: Failing::Halts,
-        kind: Kind::Oneshot,
-        restart: Restart::Never,
-        ..plain()
-    }));
+    let halting = unit_of(&Service {
+        // A unit whose failure halts the machine says where the machine
+        // says why: on its consoles, here (decision 0269 point 3).
+        halted: Some(Halted::OnItsConsoles),
+        ..Service::declared(ProgramManifest {
+            failing: Failing::Halts,
+            kind: Kind::Oneshot,
+            restart: Restart::Never,
+            ..plain()
+        })
+    });
     // One reason said, once: the console's, which holds whatever the kind.
     assert_eq!(withholding(&halting), withheld_by(console), "{halting}");
 }

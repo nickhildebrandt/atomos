@@ -324,6 +324,24 @@ pub(crate) fn output(at: &Path, ending: &str) -> PathBuf {
     at.join(format!("image.{ending}"))
 }
 
+/// `path` as the system the build in `at` wrote holds it -- the squashfs
+/// beside the UKI, for its slot (decision 0061), the one the machine
+/// mounts -- read out of it by squashfs-tools.
+pub(crate) fn read_out_of_the_system(at: &Path, path: &str) -> Vec<u8> {
+    let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
+        .args(["-cat"])
+        .arg(output(at, "root.raw"))
+        .arg(path.trim_start_matches('/'))
+        .output()
+        .expect("unsquashfs runs");
+    assert!(
+        out.status.success(),
+        "{path}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out.stdout
+}
+
 /// `atomos build`, as the image ships; and, for a test, the image made from it
 /// for one -- what `atomos test` makes, made by the function it makes it with,
 /// [`atomos_test_image::tested`] (Q-184): the UKI, or the test image.

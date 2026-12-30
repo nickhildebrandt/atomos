@@ -12,6 +12,7 @@ use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE, profile
 use super::{enforced_on, parser_on, profile_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
+use crate::schema::desktop::CONSOLES_HALTED_UNIT;
 
 /// Where a breaker lays a unit in the place of the image's, above
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
@@ -32,6 +33,13 @@ const CONTROL: &str = "/run/systemd/system.control";
 ///   not make every time, would be a refusal no breaker can declare.
 ///   Its failed state is reset before that start, so that a unit started
 ///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
+///   None of the unit that puts a desktop's consoles back on its screen as
+///   a failure halts it (decision 0269 point 3): it runs, and its loader
+///   loads its profile, only as the machine halts, where no running
+///   machine's claim is asked -- its profile enforced is the halting
+///   desktop's QEMU claim's, as its confinement is
+///   (`hardening:confined/` alone), and started on a running machine to
+///   be broken, it would put the consoles on a person's screen.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after its
 ///   profile's loader (STD-SEC-77's confinement half: a service starts
 ///   only once what confines it is loaded), as systemd holds it; broken by
@@ -46,21 +54,25 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     for unit in enforced_on(config) {
         let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
         let loader = profile_loader_unit(&unit);
-        out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
-                mends: format!(
-                    "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
+        if unit != CONSOLES_HALTED_UNIT {
+            out.push(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"
+                    ),
+                    mends: format!(
+                        "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
                      restart {unit}"
-                ),
-            },
-            id: format!("hardening:apparmor/enforced/{profile}"),
-            level: Level::Two,
-            origin: Origin::defaulted("hardening"),
-            check: Check::ProfileEnforced {
-                profile: profile.clone(),
-            },
-        });
+                    ),
+                },
+                id: format!("hardening:apparmor/enforced/{profile}"),
+                level: Level::Two,
+                origin: Origin::defaulted("hardening"),
+                check: Check::ProfileEnforced {
+                    profile: profile.clone(),
+                },
+            });
+        }
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: format!(

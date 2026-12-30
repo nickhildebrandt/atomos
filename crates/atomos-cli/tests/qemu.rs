@@ -362,8 +362,9 @@ use acceptance::booted::{
 use acceptance::building::{
     PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around, build_from,
     build_the_image, built, built_answering, built_for, enrolled_firmware, flagship_bound,
-    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project, setup_credential,
-    shipped, signed_as_built, signing_keys, started_from, wire,
+    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project,
+    read_out_of_the_system, setup_credential, shipped, signed_as_built, signing_keys, started_from,
+    wire,
 };
 use acceptance::kept::{host_keys_at, machine_own, vault_secret, with_ssh_forwarded};
 use acceptance::kiosk::{

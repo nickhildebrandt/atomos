@@ -1099,8 +1099,22 @@ too, by the same drop-in over its install program's
 `atomos-setup.service`: every disk it writes over, why it stops and the
 way out are read on the screen (decision 0269 point 3 as amended
 2026-12-28). The unit runs `atomos-init
-consoles-onto-the-screen`, which the build lays in every image's root.
-The compositor reads
+consoles-onto-the-screen`, which the build lays in every image's root,
+and a shutdown ends it as it ends every unit of a layer: a session that
+outlives its stop time in a power-off fails and asks for it, and nothing
+goes on the screen. Every unit whose failure halts the machine --
+decision 0065's barrier, the early key's units -- starts the same program in
+a unit of its own by its own `OnFailure=`, `atomos-consoles-halted.service`
+(the [unit module](systemd-unit.md)'s `Halted`; point 3 as amended
+2026-12-28, the coordinator's ruling (b') of 2026-12-29), so that each
+unit's start says why and the program asks nobody. A shutdown waits for
+that unit and never cancels it (`Before=shutdown.target`, no `Conflicts=`,
+`Slice=system.slice`, which no shutdown stops as it stops a layer's slice):
+the failed unit queues its start before the halt, whose shutdown would
+otherwise cancel it, so that the consoles are on the screen before the
+machine stops. It runs under its `AppArmor` profile, enforced, which its
+own loader loads as the failure starts it, the shutdown waiting for the
+loader as well ([hardening](hardening.md#enforced-profiles)). The compositor reads
 the logo from the firmware's table (`/sys/firmware/acpi/bgrt`), draws it
 where the firmware did as its first frame, and fades the session in
 through it -- from its first frame, as it starts no client of its own to

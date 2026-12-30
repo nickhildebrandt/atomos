@@ -79,8 +79,9 @@ pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
 /// of its own) -- root's ([`Root::Policy`]), holding `CAP_MAC_ADMIN` and
 /// nothing else, run once at each start, early, with the service's own
 /// layer, and started by nothing but the service, whose unit requires it and
-/// is ordered after it. A profile the parser refuses, or one it cannot
-/// load, fails the loader, and the service with it: it never runs
+/// is ordered after it -- a shutdown ending it or waiting for it as it does
+/// the service ([`super::AtShutdown`]). A profile the parser refuses, or one
+/// it cannot load, fails the loader, and the service with it: it never runs
 /// unconfined.
 pub(super) fn loader(service: &Service) -> Option<Service> {
     let name = service.program.loader()?;
@@ -107,6 +108,12 @@ pub(super) fn loader(service: &Service) -> Option<Service> {
     // unit says, and its claim of the order could not be broken.
     let mut loader = Service::declared(program).in_layer(service.layer);
     loader.ordering = Ordering::Early;
+    // What a shutdown does to the service, it does to its loader: a
+    // service a shutdown waits for requires its loader, and a stop of the
+    // loader the shutdown queued would stop the service with it, its start
+    // still to come cancelled (decision 0152 point 2 as amended 2026-12-30,
+    // the coordinator's ruling of 2026-12-30 14:45).
+    loader.at_shutdown = service.at_shutdown;
     Some(loader)
 }
 
@@ -579,6 +586,47 @@ mod tests {
             ..enforced().program.0.clone()
         });
         assert!(loader(&session).is_none());
+    }
+
+    /// Verifies: STD-SEC-77, M4.9, decision 0152 point 2 as amended
+    /// 2026-12-30. Technique: partition over what a shutdown does to the
+    /// service. Oracle: specification (`systemd.unit(5)`: a stop of a unit
+    /// `Requires=` names stops the unit; decision 0269 point 3).
+    ///
+    /// A shutdown does to a profile's loader what it does to the service:
+    /// the loader of the consoles' unit a halt waits for is waited for too,
+    /// in systemd's own slice and in conflict with nothing, so that the halt
+    /// stops neither; every other loader ends at a shutdown in its
+    /// service's layer, as its service does.
+    #[test]
+    fn a_shutdown_waits_for_a_profile_s_loader_where_it_waits_for_its_service() {
+        use super::super::AtShutdown;
+        let halted = crate::desktop::consoles_halted();
+        assert_eq!(halted.at_shutdown, AtShutdown::Awaited);
+        let loading = loader(&halted).expect("its profile is enforced");
+        assert_eq!(loading.at_shutdown, AtShutdown::Awaited);
+        assert_eq!(super::super::sayable::unsayable(&loading), None);
+        let laid = render(&loading).text().expect("it says itself");
+        for line in ["Before=shutdown.target", "Slice=system.slice"] {
+            assert!(laid.lines().any(|said| said == line), "{line}: {laid}");
+        }
+        assert!(!laid.contains("Conflicts="), "{laid}");
+        let unit = render(&halted).text().expect("it says itself");
+        for line in [
+            "AppArmorProfile=atomos-consoles-halted",
+            "Requires=atomos-profile@atomos-consoles-halted.service",
+            "After=atomos-profile@atomos-consoles-halted.service",
+            "Slice=system.slice",
+        ] {
+            assert!(unit.lines().any(|said| said == line), "{line}: {unit}");
+        }
+        let ended = loader(&enforced()).expect("a loader");
+        assert_eq!(ended.at_shutdown, AtShutdown::Ended);
+        let laid = render(&ended).text().expect("it says itself");
+        assert!(
+            laid.lines().any(|said| said == "Conflicts=shutdown.target"),
+            "{laid}"
+        );
     }
 
     /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition.

@@ -154,7 +154,9 @@ impl Legacy for Keyring {
         // Where the TPM opens it, decision 0065's barrier, one file of one
         // writer: laid by the SSH step where the host key is sealed too.
         if way == Unlock::Tpm && !config.seals_its_host_key() {
-            libraries = libraries.with(BARRIER_INPUT, "laid here");
+            // With where the halt its failure makes says why.
+            libraries =
+                systemd::Halted::carried(libraries.with(BARRIER_INPUT, "laid here"), config);
         }
         let mut steps = vec![libraries];
         // Its units, for the way the vault opens at boot.
@@ -164,6 +166,7 @@ impl Legacy for Keyring {
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
         let keyboard = config.keyboard.value.as_str();
+        let halted = systemd::Halted::of(config);
         let mut units = systemd::Failed::carried(
             Step::new(
                 ID,
@@ -186,7 +189,7 @@ impl Legacy for Keyring {
             units = units.with(DEVICE_VAULT_POOL, pool);
         }
         if let Some(pool) = early {
-            units = units.with(EARLY_POOL, pool);
+            units = systemd::Halted::carried(units.with(EARLY_POOL, pool), config);
         }
         // The layout a person types the passphrase in, which the question
         // names.
@@ -195,7 +198,13 @@ impl Legacy for Keyring {
                 .declared("keyboard", at(&config.keyboard))
                 .with(KEYBOARD, keyboard);
         }
-        for service in services(way, device_vault, early, failed, keyboard) {
+        for service in services(
+            way,
+            device_vault,
+            early.map(|pool| (pool, halted)),
+            failed,
+            keyboard,
+        ) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -245,7 +254,10 @@ impl Legacy for Keyring {
             }
             _ => None,
         };
-        let early = step.inputs.get(EARLY_POOL).map(String::as_str);
+        let early = match step.inputs.get(EARLY_POOL) {
+            Some(pool) => Some((pool.as_str(), systemd::Halted::declared(step)?)),
+            None => None,
+        };
         let failed = systemd::Failed::declared(step)?;
         let keyboard = match (way, step.inputs.get(KEYBOARD)) {
             (Unlock::Passphrase, Some(keyboard)) => keyboard.as_str(),
@@ -350,13 +362,14 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// `device_vault` -- with the unit that tells the keyring what that pool's
 /// record says of it and the device vault's gate; the vault's gate, failing as
 /// `failed` says a failed check does on this machine; the early key's, where
-/// the first pool -- `early` -- is encrypted; and the serial line's password
-/// agent, where a person types the passphrase -- in the layout `keyboard`,
-/// which the question names.
+/// the first pool -- `early`, with where the halt its failure makes says why
+/// -- is encrypted; and the serial line's password agent, where a person
+/// types the passphrase -- in the layout `keyboard`, which the question
+/// names.
 fn services(
     way: Unlock,
     device_vault: Option<&str>,
-    early: Option<&str>,
+    early: Option<(&str, systemd::Halted)>,
     failed: systemd::Failed,
     keyboard: &str,
 ) -> Vec<Service> {
@@ -367,7 +380,7 @@ fn services(
     if let Some(pool) = device_vault {
         services.extend([record(pool), kept()]);
     }
-    services.extend(early.map(|pool| early_key(way, pool, keyboard)));
+    services.extend(early.map(|(pool, halted)| early_key(way, pool, keyboard, halted)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
     }
@@ -750,8 +763,9 @@ fn gated(service: &mut Service) {
 /// minute. Where the machine's measured state keeps the vault shut, it
 /// ends with [`MEASURED_STATE_CHANGED`], declared its success, and the unit
 /// that loads the key is not started, by its condition on the socket that
-/// gives it (Q-499).
-fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
+/// gives it (Q-499). Its failure halts the machine, which says why as
+/// `halted` says.
+fn early_key(way: Unlock, pool: &str, keyboard: &str, halted: systemd::Halted) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
     arguments.extend(["early", way.word()]);
@@ -800,6 +814,7 @@ fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
         // short so.
         service.bound_to = vec![KEYRING_UNIT.to_owned()];
     }
+    service.halted = Some(halted);
     service
 }
 
@@ -926,7 +941,10 @@ mod tests {
             for (holder, case) in [
                 (keyring(way, false, LAYOUT), Root::Vault),
                 (keyring(way, true, LAYOUT), Root::Vault),
-                (early_key(way, "data", LAYOUT), Root::EarlyKey),
+                (
+                    early_key(way, "data", LAYOUT, crate::systemd::Halted::OnItsConsoles),
+                    Root::EarlyKey,
+                ),
             ] {
                 let own = shown(&holder.program);
                 assert!(
@@ -950,7 +968,8 @@ mod tests {
     /// into an empty image, and the serial line's agent's path unit where a
     /// person types the passphrase, as the step writes them: the vault's
     /// gate failing said, as on a machine no administrator signs versions
-    /// for, unless `falls_back`.
+    /// for, unless `falls_back`; the early key's halt said on the machine's
+    /// consoles, as on a machine without a desktop.
     fn installed_failing(
         way: Unlock,
         device_vault: bool,
@@ -963,6 +982,7 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
+        let early = early.map(|pool| (pool, crate::systemd::Halted::OnItsConsoles));
         for service in services(way, device_vault.then_some("data"), early, failed, LAYOUT) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(

@@ -2186,3 +2186,44 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
     assert_eq!(enforced_on(&neither), Vec::<String>::new());
 }
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9, decision 0269 point 3.
+/// Technique: partition -- a desktop machine, a machine without a desktop.
+/// Oracle: specification (the unit that puts the consoles back on the
+/// screen runs only as a failure halts the machine).
+///
+/// A desktop machine's unit that puts its consoles back on the screen as a
+/// failure halts it is enforced, never debt: its order after its loader is
+/// claimed, and the parser run by the loaders alone; no claim asks its
+/// profile loaded on the running machine, where neither it nor its loader
+/// runs -- broken there, the unit started again would put the consoles on
+/// a person's screen. A machine without a desktop has no such unit.
+#[test]
+fn a_desktop_s_halting_consoles_are_enforced_and_claimed_only_where_a_running_machine_shows_it() {
+    use atomos_config::expectations::{
+        ENFORCED, PARSER_RUN_BY_LOADERS_ALONE, UNPROFILED, enforced_on,
+    };
+    let unit = atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
+    let profile = unit.trim_end_matches(".service");
+    let desktop = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n";
+    assert!(ENFORCED.contains(&unit));
+    assert!(UNPROFILED.iter().all(|row| row.unit != unit));
+    let config =
+        alone(desktop).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&config), [unit]);
+    let expectations = claims(desktop);
+    claim(
+        &expectations,
+        &format!("hardening:apparmor/loaded_before/{unit}"),
+    );
+    claim(&expectations, PARSER_RUN_BY_LOADERS_ALONE);
+    assert!(
+        expectations
+            .iter()
+            .all(|claim| claim.id != format!("hardening:apparmor/enforced/{profile}")),
+        "a running machine is asked the profile of a unit it runs only as it halts"
+    );
+    let none =
+        alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&none), Vec::<String>::new());
+}
