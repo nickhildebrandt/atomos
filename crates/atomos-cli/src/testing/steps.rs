@@ -707,9 +707,12 @@ impl World for Booted<'_> {
     fn act(&mut self, acting: Doing<'_>) -> Result<Done, Error> {
         match acting {
             Doing::Restart(unit) => restarted_by(self.machines.lines().image, unit),
-            Doing::Disturb(word) => disturbed_by(word, self.world, |what| {
-                self.machines.disturbed(what, &self.held)
-            }),
+            Doing::Disturb(word) => {
+                let clock = self.machines.lines().image.clock();
+                disturbed_by(word, (self.world, clock), |what| {
+                    self.machines.disturbed(what, &self.held)
+                })
+            }
         }
     }
 
@@ -771,16 +774,16 @@ fn restarted_by(image: &mut dyn Asked, unit: &str) -> Result<Done, Error> {
 
 /// The disturbance `word` names, done once by `done` -- which says whether
 /// every claim held again in its round -- where the machine depends on
-/// what it takes away, by `depends`.
+/// what it takes away, by `depends`, on the clock it keeps.
 fn disturbed_by(
     word: &str,
-    depends: plan::World,
+    (depends, clock): (plan::World, super::qemu::Clock),
     done: impl FnOnce(Disturbance) -> Result<bool, Error>,
 ) -> Result<Done, Error> {
     let Some(what) = Disturbance::named(word) else {
         return Ok(Done::Refused(format!("{word:?} names no disturbance")));
     };
-    if !what.applies(depends) {
+    if !what.applies(depends, clock) {
         return Ok(Done::Refused(format!(
             "the machine does not depend on what `disturb: {word}` takes away here, so there is \
              nothing to do: take the step out, or test a machine that depends on it"
@@ -1411,18 +1414,19 @@ mod tests {
             leases: true,
             ..Depends::default()
         };
+        let real = (leased, crate::testing::qemu::Clock::Real);
         let never = |_| -> Result<bool, Error> { panic!("nothing is done") };
         assert!(matches!(
-            super::disturbed_by("lightning", leased, never),
+            super::disturbed_by("lightning", real, never),
             Ok(Done::Refused(why)) if why.contains("lightning")
         ));
         assert!(matches!(
-            super::disturbed_by("dns", leased, never),
+            super::disturbed_by("dns", real, never),
             Ok(Done::Refused(why)) if why.contains("disturb: dns") && why.contains("nothing to do")
         ));
         for came_back in [true, false] {
             assert_eq!(
-                super::disturbed_by("dhcp", leased, |what| {
+                super::disturbed_by("dhcp", real, |what| {
                     assert_eq!(what, crate::testing::disturbing::Disturbance::Dhcp);
                     Ok(came_back)
                 })
@@ -1430,6 +1434,24 @@ mod tests {
                 Done::Acted { settled: came_back }
             );
         }
+        // Time races only on the virtual clock: on the machine's own, read
+        // from it rather than from the process's surroundings.
+        assert!(matches!(
+            super::disturbed_by("time", real, never),
+            Ok(Done::Refused(why)) if why.contains("disturb: time")
+        ));
+        assert_eq!(
+            super::disturbed_by(
+                "time",
+                (leased, crate::testing::qemu::Clock::Virtual),
+                |what| {
+                    assert_eq!(what, crate::testing::disturbing::Disturbance::Time);
+                    Ok(true)
+                }
+            )
+            .expect("done"),
+            Done::Acted { settled: true }
+        );
     }
 
     /// Requirement decision 0277 §3: boundary of the run's wait for a
@@ -1614,6 +1636,10 @@ mod tests {
     }
 
     impl Asked for Disk {
+        fn clock(&self) -> crate::testing::qemu::Clock {
+            crate::testing::qemu::Clock::Real
+        }
+
         fn said(&self) -> Result<String, Error> {
             Ok(self.said.clone())
         }

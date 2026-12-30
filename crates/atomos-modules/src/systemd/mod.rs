@@ -414,10 +414,6 @@ fn what_it_is(service: &Service) -> Part {
     {
         part.directive("StartLimitIntervalSec", "0");
     }
-    if service.program.restart == Restart::OnceABoot {
-        part.directive("StartLimitIntervalSec", "infinity")
-            .directive("StartLimitBurst", "1");
-    }
     if let Starts::AtMost { starts, seconds } = service.starts {
         part.directive("StartLimitIntervalSec", seconds.to_string())
             .directive("StartLimitBurst", starts.to_string());
@@ -826,11 +822,7 @@ fn restarting(part: &mut Part, service: &Service) {
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
             Some((recovery.first, recovery.steps, recovery.last))
         }
-        Restart::Never
-        | Restart::OnceABoot
-        | Restart::Always
-        | Restart::OnFailure
-        | Restart::OnFailureAfter(_) => None,
+        Restart::Never | Restart::Always | Restart::OnFailure | Restart::OnFailureAfter(_) => None,
     };
     if let Restart::OnFailureAfter(wait) = service.program.restart {
         part.directive("RestartSec", wait);
