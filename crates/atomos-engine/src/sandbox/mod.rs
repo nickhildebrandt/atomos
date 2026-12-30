@@ -115,6 +115,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use atomos_error::said;
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall_process::locked::Locked;
@@ -138,6 +139,90 @@ pub use probe::{Cause, Failed, Probed, Step, fine_enough};
 pub use realise::{Access, Laid, Realisation, Realised, Release, clash};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
+
+/// The debug line of a line a program in a sandbox wrote, as it comes: the
+/// line in its field ([`PROGRAM_LINE`]).
+pub const PROGRAM_WROTE: &str = "a program wrote";
+
+/// The debug line of a process a step's programs left running, which ended
+/// with them: the program ([`PROGRAM`]) and the process ([`PROCESS`]).
+const PROGRAM_LEFT_RUNNING: &str = "a program left a process running";
+
+/// The debug line of the tree on disk brought up to date with the image:
+/// how many paths changed ([`PATHS`]).
+const TREE_BROUGHT_UP_TO_DATE: &str = "the tree on disk brought up to date";
+
+/// The debug line of how much of their room the programs' upper layer
+/// held ([`ROOM_HELD`]), of how much ([`ROOM_BOUND`]), and whether it held
+/// all of it ([`ROOM_FILLED`]).
+const UPPER_LAYER_HELD: &str = "the programs' upper layer measured";
+
+/// The debug line of a sandbox's directory that was not taken away, which
+/// the next build clears: why ([`WHY`]).
+pub const SANDBOX_DIRECTORY_LEFT: &str = "the sandbox's directory not taken away";
+
+/// The debug line of the environment a package step's programs run with
+/// ([`ENVIRONMENT`]), on how many paths ([`PATHS`]).
+const SANDBOX_ENVIRONMENT: &str = "the sandbox's environment";
+
+/// The debug line of a command run in the sandbox ([`COMMAND`]), under its
+/// grant ([`GRANT`]).
+const SANDBOX_COMMAND: &str = "a command run in the sandbox";
+
+/// The debug line of a package step's sandbox that ended: whether it
+/// refused ([`REFUSED`]), and how long it took ([`TOOK`]).
+const SANDBOX_ENDED: &str = "the sandbox ended";
+
+/// The debug line of what a recipe's sandbox did, one line each
+/// ([`RECIPE_LINE`]): each command under its grant, then how it ended.
+pub const RECIPE_SAID: &str = "a recipe's sandbox said";
+
+/// The debug line of a command asked in the sandbox ([`COMMAND`]), under
+/// its grant ([`GRANT`]).
+const SANDBOX_ASKED: &str = "a command asked in the sandbox";
+
+/// A line a program in a sandbox wrote: what a running step shows it is
+/// doing (`atomos_output::log::DOING`).
+pub const PROGRAM_LINE: FieldName = FieldName::new("ATOMOS_PROGRAM_LINE");
+
+/// A program that left a process running, escaped.
+const PROGRAM: FieldName = FieldName::new("ATOMOS_PROGRAM");
+
+/// A process a program left running, quoted.
+const PROCESS: FieldName = FieldName::new("ATOMOS_PROCESS");
+
+/// How many paths a line tells of.
+const PATHS: FieldName = FieldName::new("ATOMOS_PATHS");
+
+/// How much of their room the programs' upper layer held.
+const ROOM_HELD: FieldName = FieldName::new("ATOMOS_ROOM_HELD");
+
+/// The room the programs were given.
+const ROOM_BOUND: FieldName = FieldName::new("ATOMOS_ROOM");
+
+/// Whether the programs' upper layer held all of their room: `true` or
+/// `false`.
+const ROOM_FILLED: FieldName = FieldName::new("ATOMOS_ROOM_FILLED");
+
+/// Why what a line tells of went as it did.
+pub const WHY: FieldName = FieldName::new("ATOMOS_WHY");
+
+/// The environment a sandbox's programs run with.
+const ENVIRONMENT: FieldName = FieldName::new("ATOMOS_SANDBOX_ENVIRONMENT");
+
+/// A command run or asked in the sandbox, or one a variable is filled by,
+/// its words joined by spaces: what a running step shows it is doing
+/// (`atomos_output::log::DOING`).
+pub const COMMAND: FieldName = FieldName::new("ATOMOS_COMMAND");
+
+/// The grant a command runs under, by its name.
+const GRANT: FieldName = FieldName::new("ATOMOS_GRANT");
+
+/// Whether the sandbox refused: `true` or `false`.
+const REFUSED: FieldName = FieldName::new("ATOMOS_SANDBOX_REFUSED");
+
+/// A line of what a recipe's sandbox did.
+pub const RECIPE_LINE: FieldName = FieldName::new("ATOMOS_RECIPE_LINE");
 
 /// What the two halves call the files they share.
 ///
@@ -1202,9 +1287,8 @@ impl Sandbox {
             std::fs::write(self.work.join(SYNC), record.encode()).map_err(at)?;
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::TREE_BROUGHT_UP_TO_DATE,
-                "the tree on disk is brought up to date: {} paths",
-                changed.len()
+                fields = &[(PATHS, changed.len().to_string().as_str())],
+                TREE_BROUGHT_UP_TO_DATE
             );
             manifest
         } else {
@@ -1389,9 +1473,12 @@ impl Sandbox {
             if let Some(held) = held {
                 atomos_journal::event!(
                     Debug,
-                    &atomos_journal::message::build::UPPER_LAYER_HELD,
-                    "the programs' upper layer held {held} of their room, {bound}{}",
-                    if held.filled() { ": all of it" } else { "" }
+                    fields = &[
+                        (ROOM_HELD, held.to_string().as_str()),
+                        (ROOM_BOUND, bound.to_string().as_str()),
+                        (ROOM_FILLED, held.filled().to_string().as_str()),
+                    ],
+                    UPPER_LAYER_HELD
                 );
             }
             entered.map_err(|failed| match held {
@@ -1519,9 +1606,8 @@ impl Drop for Sandbox {
         if let Err(error) = taken {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::SANDBOX_DIRECTORY_LEFT,
-                "the sandbox's directory was not taken away, and the next build clears it: {}",
-                said(&error)
+                fields = &[(WHY, said(&error).as_str())],
+                SANDBOX_DIRECTORY_LEFT
             );
         }
         // `_held` is let go after this, by name, as it is dropped.
@@ -2825,16 +2911,20 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         // step shows, is the command.
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SANDBOX_ENVIRONMENT,
-            "with the environment {environment:?}, on {} paths",
-            image.len()
+            fields = &[
+                (ENVIRONMENT, format!("{environment:?}").as_str()),
+                (PATHS, image.len().to_string().as_str()),
+            ],
+            SANDBOX_ENVIRONMENT
         );
         for command in commands {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::SANDBOX_COMMAND,
-                "in the sandbox, under {grant}: {}",
-                command.join(" ")
+                fields = &[
+                    (GRANT, grant.to_string().as_str()),
+                    (COMMAND, command.join(" ").as_str()),
+                ],
+                SANDBOX_COMMAND
             );
         }
         let room = roomed(grant)?;
@@ -2848,14 +2938,14 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SANDBOX_ENDED,
-            "the sandbox {} in {:.1?}",
-            if ran.is_ok() {
-                "handed back what changed"
-            } else {
-                "refused"
-            },
-            started.elapsed()
+            fields = &[
+                (REFUSED, ran.is_err().to_string().as_str()),
+                (
+                    crate::build::TOOK,
+                    format!("{:.1?}", started.elapsed()).as_str()
+                ),
+            ],
+            SANDBOX_ENDED
         );
         ran
     }
@@ -2869,11 +2959,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let started = std::time::Instant::now();
         let built = Self::build(self, recipe, grant.commands(), (grant.variables(), room));
         for line in recipe_said(grant, grant.commands(), &built, started.elapsed()) {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::RECIPE_SAID,
-                "{line}"
-            );
+            atomos_journal::event!(Debug, fields = &[(RECIPE_LINE, line.as_str())], RECIPE_SAID);
         }
         built.map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
@@ -2907,9 +2993,11 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let environment = grant.variables();
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SANDBOX_ASKED,
-            "asked in the sandbox, under {grant}: {}",
-            command.join(" ")
+            fields = &[
+                (GRANT, grant.to_string().as_str()),
+                (COMMAND, command.join(" ").as_str()),
+            ],
+            SANDBOX_ASKED
         );
         Self::ask(self, image, command, (environment, roomed(grant)?))
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))

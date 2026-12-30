@@ -584,7 +584,12 @@ impl Output {
         } else if level == log::Level::Error {
             self.labelled(&look.bad("error:"), &message);
         }
-        if level > log::Level::Error {
+        let doing = match level {
+            log::Level::Error => None,
+            log::Level::Info => Some(message),
+            log::Level::Debug => record.doing(),
+        };
+        if let Some(doing) = doing {
             let following = self
                 .shared
                 .following
@@ -592,7 +597,7 @@ impl Output {
                 .unwrap_or_else(PoisonError::into_inner)
                 .upgrade();
             if let Some(route) = following {
-                route.said(&self.shared.board, &message);
+                route.said(&self.shared.board, &doing);
             }
         }
     }
