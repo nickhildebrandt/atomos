@@ -34,19 +34,26 @@
 //! OpenSSL calls six functions of this module during [`QuicTls::read`]
 //! (the table of `SSL_set_quic_tls_cbs(3)`), each with the pointer to the
 //! session's `Exchange`, and two of the context's (the pre-shared key of
-//! each side), which find the session's `Profile` in its extra data; the
-//! server's choice of protocol, its agreed group and protocol and its
-//! exporter are `raw/ssl`'s, as every session of the crate's has them. Each is an `extern "C"` function of the
-//! type its header declares; each catches a panic before it reaches OpenSSL,
-//! answers 0 -- a fatal error of the connection -- and leaves the panic to be
-//! resumed once OpenSSL has returned (OS-8).
+//! each side), which find what the session keeps in its extra data, its
+//! `Profile` and the slot its callbacks' panics are kept in; the server's
+//! choice of protocol, its agreed group and protocol and its exporter are
+//! `raw/ssl`'s, as every session of the crate's has them. Each is an
+//! `extern "C"` function of the type its header declares, whose body runs
+//! contained (`atomos_foreign::contain`, decision 0422 section 5.1): a
+//! panic never reaches OpenSSL, the callback answers 0 -- a fatal error of
+//! the connection -- and the panic is kept in the session's one slot, its
+//! `Caught`, which [`QuicTls::read`] resumes once OpenSSL has returned
+//! (OS-8). The context's two keep theirs in the same slot, reached through
+//! the session's extra data, so that a panic of theirs is resumed as a
+//! panic of the session's own is, never dropped.
 
 use core::ffi::{c_int, c_uchar, c_void};
-use std::any::Any;
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::resume_unwind;
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, OnceLock};
+
+use atomos_foreign::{Caught, contain};
 
 use crate::cipher::{Cipher, CipherRef};
 use crate::cipher_ctx::CipherCtx;
@@ -377,8 +384,10 @@ struct Exchange {
     peer_parameters: Option<Vec<u8>>,
     /// The alert OpenSSL sent, if it sent one.
     alert: Option<u8>,
-    /// A panic of a callback, until the call into OpenSSL has returned.
-    panic: Option<Box<dyn Any + Send>>,
+    /// The slot a panic of a callback is kept in until the call into
+    /// OpenSSL has returned: the session's one, which its extra data holds
+    /// too, for the context's callbacks.
+    caught: Arc<Caught>,
     /// The tests' breaker of containment: a panic in a callback OpenSSL
     /// calls in the middle of a handshake.
     #[cfg(test)]
@@ -398,7 +407,7 @@ impl Exchange {
             parameters,
             peer_parameters: None,
             alert: None,
-            panic: None,
+            caught: Arc::new(Caught::new()),
             #[cfg(test)]
             panic_on_parameters: false,
         }
@@ -418,22 +427,31 @@ impl Drop for ExchangeBox {
     }
 }
 
-/// The index of the slot a session keeps its [`Profile`] in, made once for
-/// the program.
-static PROFILE: OnceLock<Index<Ssl, Arc<Profile>>> = OnceLock::new();
+/// What a session keeps in its extra data for the context's callbacks,
+/// which OpenSSL hands the session alone.
+struct Kept {
+    /// What every session of its context is.
+    profile: Arc<Profile>,
+    /// The session's one slot of a callback's panic, its exchange's.
+    caught: Arc<Caught>,
+}
 
-/// The index of the slot a session keeps its [`Profile`] in.
+/// The index of the slot a session keeps its [`Kept`] in, made once for the
+/// program.
+static KEPT: OnceLock<Index<Ssl, Kept>> = OnceLock::new();
+
+/// The index of the slot a session keeps its [`Kept`] in.
 ///
 /// # Errors
 ///
 /// OpenSSL's, where it cannot make the index (out of memory).
-fn profile_index() -> Result<Index<Ssl, Arc<Profile>>, ErrorStack> {
-    if let Some(index) = PROFILE.get() {
+fn kept_index() -> Result<Index<Ssl, Kept>, ErrorStack> {
+    if let Some(index) = KEPT.get() {
         return Ok(*index);
     }
     // Two threads here at once make two indexes, and one is never used.
-    let made = Ssl::new_ex_index::<Arc<Profile>>()?;
-    Ok(*PROFILE.get_or_init(|| made))
+    let made = Ssl::new_ex_index::<Kept>()?;
+    Ok(*KEPT.get_or_init(|| made))
 }
 
 /// The handshake of one QUIC connection, run by OpenSSL (see the module's
@@ -557,8 +575,12 @@ impl QuicTls {
     #[doc(alias = "SSL_do_handshake")]
     pub fn new(context: &QuicContext, parameters: Vec<u8>) -> Result<QuicTls, ErrorStack> {
         let mut ssl = Ssl::new(&context.context)?;
-        ssl.set_ex_data(profile_index()?, Arc::clone(&context.profile))?;
         let exchange = Box::new(Exchange::new(context.profile.role, parameters));
+        let kept = Kept {
+            profile: Arc::clone(&context.profile),
+            caught: Arc::clone(&exchange.caught),
+        };
+        ssl.set_ex_data(kept_index()?, kept)?;
         let exchange = ExchangeBox(NonNull::from(Box::leak(exchange)));
         let mut tls = QuicTls {
             ssl,
@@ -655,9 +677,7 @@ impl QuicTls {
             // the call.
             unsafe { ffi::SSL_do_handshake(self.ssl.as_ptr()) }
         };
-        if let Some(panic) = self.exchange().panic.take() {
-            resume_unwind(panic);
-        }
+        self.exchange().caught.resume();
         if let Some(panic) = self.ssl.take_callback_panic() {
             resume_unwind(panic);
         }
@@ -741,8 +761,9 @@ impl QuicTls {
     }
 }
 
-/// Runs `body` on the exchange `argument` points to, catching a panic, which
-/// is kept for [`QuicTls::read`] to resume, and answered as 0.
+/// Runs `body` on the exchange `argument` points to, contained: a panic is
+/// kept in the exchange's slot for [`QuicTls::read`] to resume, and
+/// answered as 0.
 ///
 /// # Safety
 ///
@@ -752,13 +773,11 @@ impl QuicTls {
 unsafe fn with_exchange(argument: *mut c_void, body: impl FnOnce(&mut Exchange) -> c_int) -> c_int {
     // SAFETY: OS-8: the caller's contract.
     let exchange = unsafe { &mut *argument.cast::<Exchange>() };
-    match catch_unwind(AssertUnwindSafe(|| body(exchange))) {
-        Ok(answer) => answer,
-        Err(panic) => {
-            exchange.panic = Some(panic);
-            0
-        }
-    }
+    // The slot is held by a count of its own while the body holds the
+    // exchange mutably: a borrow of the exchange's field would alias the
+    // body's `&mut`, and the body may replace what the exchange holds.
+    let caught = Arc::clone(&exchange.caught);
+    contain(&caught, 0, || body(exchange))
 }
 
 /// OpenSSL's `length` bytes at `data`: none of them where it gave no
@@ -792,20 +811,21 @@ unsafe extern "C" fn crypto_send(
     consumed: *mut usize,
     argument: *mut c_void,
 ) -> c_int {
-    // SAFETY: OS-8: the function's contract.
-    unsafe {
-        with_exchange(argument, |exchange| {
-            let level = exchange.write_level.unwrap_or(Level::Initial);
-            // SAFETY: OS-6: OpenSSL's buffer of `length` bytes, read during
-            // the call.
-            let Some(bytes) = borrowed(buffer, length) else {
-                return 0;
-            };
-            exchange.outgoing[level.index()].extend_from_slice(bytes);
-            *consumed = length;
-            1
-        })
-    }
+    let body = |exchange: &mut Exchange| {
+        let level = exchange.write_level.unwrap_or(Level::Initial);
+        // SAFETY: OS-6: OpenSSL's buffer of `length` bytes, read during the
+        // call.
+        let Some(bytes) = (unsafe { borrowed(buffer, length) }) else {
+            return 0;
+        };
+        exchange.outgoing[level.index()].extend_from_slice(bytes);
+        // SAFETY: OS-6: OpenSSL's place for the count taken, writable during
+        // the call.
+        unsafe { *consumed = length };
+        1
+    };
+    // SAFETY: OS-8: the function's contract, which `with_exchange` asks.
+    unsafe { with_exchange(argument, body) }
 }
 
 /// `crypto_recv_rcd`: the peer's bytes received so far, lent to OpenSSL as
@@ -820,26 +840,30 @@ unsafe extern "C" fn crypto_receive(
     read: *mut usize,
     argument: *mut c_void,
 ) -> c_int {
-    // SAFETY: OS-8: the function's contract.
-    unsafe {
-        with_exchange(argument, |exchange| {
-            if exchange.lent.is_some() {
-                return 0;
-            }
-            if exchange.received.is_empty() {
-                // No record: OpenSSL asks again later and releases nothing.
-                *buffer = ptr::null();
-                *read = 0;
-                return 1;
-            }
-            let lent = exchange.lent.insert(std::mem::take(&mut exchange.received));
-            // OS-6: the bytes stay where they are, in the exchange, until
-            // OpenSSL releases them.
-            *buffer = lent.as_ptr();
-            *read = lent.len();
-            1
-        })
-    }
+    let body = |exchange: &mut Exchange| {
+        if exchange.lent.is_some() {
+            return 0;
+        }
+        if exchange.received.is_empty() {
+            // No record: OpenSSL asks again later and releases nothing.
+            // SAFETY: OS-6: OpenSSL's place for the record, writable during
+            // the call.
+            unsafe { *buffer = ptr::null() };
+            // SAFETY: OS-6: OpenSSL's place for its length, as above.
+            unsafe { *read = 0 };
+            return 1;
+        }
+        let lent = exchange.lent.insert(std::mem::take(&mut exchange.received));
+        // SAFETY: OS-6: OpenSSL's place for the record, writable during the
+        // call; the bytes stay where they are, in the exchange, until
+        // OpenSSL releases them.
+        unsafe { *buffer = lent.as_ptr() };
+        // SAFETY: OS-6: OpenSSL's place for its length, as above.
+        unsafe { *read = lent.len() };
+        1
+    };
+    // SAFETY: OS-8: the function's contract, which `with_exchange` asks.
+    unsafe { with_exchange(argument, body) }
 }
 
 /// `crypto_release_rcd`: OpenSSL is done with the record it was lent, all
@@ -875,33 +899,32 @@ unsafe extern "C" fn yield_secret(
     length: usize,
     argument: *mut c_void,
 ) -> c_int {
-    // SAFETY: OS-8: the function's contract.
-    unsafe {
-        with_exchange(argument, |exchange| {
-            let level = match c_int::try_from(level) {
-                Ok(ffi::OSSL_RECORD_PROTECTION_LEVEL_HANDSHAKE) => SecretLevel::Handshake,
-                Ok(ffi::OSSL_RECORD_PROTECTION_LEVEL_APPLICATION) => SecretLevel::Application,
-                _ => return 0,
-            };
-            let direction = if direction == 1 {
-                exchange.write_level = Some(Level::from(level));
-                Direction::Write
-            } else {
-                Direction::Read
-            };
-            // SAFETY: OS-6: OpenSSL's `length` bytes, copied during the call.
-            let Some(bytes) = borrowed(secret, length) else {
-                return 0;
-            };
-            let bytes = bytes.to_vec();
-            exchange.secrets.push(Secret {
-                level,
-                direction,
-                bytes,
-            });
-            1
-        })
-    }
+    let body = |exchange: &mut Exchange| {
+        let level = match c_int::try_from(level) {
+            Ok(ffi::OSSL_RECORD_PROTECTION_LEVEL_HANDSHAKE) => SecretLevel::Handshake,
+            Ok(ffi::OSSL_RECORD_PROTECTION_LEVEL_APPLICATION) => SecretLevel::Application,
+            _ => return 0,
+        };
+        let direction = if direction == 1 {
+            exchange.write_level = Some(Level::from(level));
+            Direction::Write
+        } else {
+            Direction::Read
+        };
+        // SAFETY: OS-6: OpenSSL's `length` bytes, copied during the call.
+        let Some(bytes) = (unsafe { borrowed(secret, length) }) else {
+            return 0;
+        };
+        let bytes = bytes.to_vec();
+        exchange.secrets.push(Secret {
+            level,
+            direction,
+            bytes,
+        });
+        1
+    };
+    // SAFETY: OS-8: the function's contract, which `with_exchange` asks.
+    unsafe { with_exchange(argument, body) }
 }
 
 /// `got_transport_params`: the peer's transport parameters, kept; a server
@@ -914,33 +937,34 @@ unsafe extern "C" fn got_parameters(
     length: usize,
     argument: *mut c_void,
 ) -> c_int {
-    // SAFETY: OS-8: the function's contract.
-    unsafe {
-        with_exchange(argument, |exchange| {
-            #[cfg(test)]
-            assert!(
-                !exchange.panic_on_parameters,
-                "a callback's panic inside OpenSSL"
-            );
-            // SAFETY: OS-6: OpenSSL's `length` bytes, copied during the call.
-            let Some(parameters) = borrowed(parameters, length) else {
-                return 0;
-            };
-            exchange.peer_parameters = Some(parameters.to_vec());
-            if exchange.role == Role::Client {
-                // A client's own went with its first flight.
-                return 1;
-            }
-            // SAFETY: OS-3, OS-6: the session is the live one OpenSSL calls
-            // for; the buffer is the exchange's, never changed, and outlives
-            // the session.
+    let body = |exchange: &mut Exchange| {
+        #[cfg(test)]
+        assert!(
+            !exchange.panic_on_parameters,
+            "a callback's panic inside OpenSSL"
+        );
+        // SAFETY: OS-6: OpenSSL's `length` bytes, copied during the call.
+        let Some(parameters) = (unsafe { borrowed(parameters, length) }) else {
+            return 0;
+        };
+        exchange.peer_parameters = Some(parameters.to_vec());
+        if exchange.role == Role::Client {
+            // A client's own went with its first flight.
+            return 1;
+        }
+        // SAFETY: OS-3, OS-6: the session is the live one OpenSSL calls
+        // for; the buffer is the exchange's, never changed, and outlives the
+        // session.
+        unsafe {
             ffi::SSL_set_quic_tls_transport_params(
                 ssl,
                 exchange.parameters.as_ptr(),
                 exchange.parameters.len(),
             )
-        })
-    }
+        }
+    };
+    // SAFETY: OS-8: the function's contract, which `with_exchange` asks.
+    unsafe { with_exchange(argument, body) }
 }
 
 /// `alert`: the alert OpenSSL sends, kept for the stack to send as its
@@ -964,32 +988,45 @@ std::thread_local! {
     static PANIC_IN_KEY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// `body`'s answer, or `refused` where it panicked, its panic kept in the
-/// session `ssl` for [`QuicTls::read`] to resume once OpenSSL has returned,
-/// as every other callback's is (OS-8).
-fn contained<T>(ssl: &mut SslRef, refused: T, body: impl FnOnce() -> T) -> T {
-    match catch_unwind(AssertUnwindSafe(body)) {
-        Ok(answer) => answer,
-        Err(panic) => {
-            ssl.keep_callback_panic(panic);
-            refused
-        }
-    }
-}
-
-/// The profile the session `ssl` keeps in its extra data.
+/// What the session `ssl` keeps in its extra data: its profile and its
+/// slot of a callback's panic.
 ///
 /// # Safety
 ///
 /// `ssl` is a live session, which OpenSSL calls a callback for.
 // SAFETY: OS-3: its `# Safety` says what the caller holds.
-unsafe fn profile<'a>(ssl: *mut ffi::SSL) -> Option<&'a Profile> {
-    // SAFETY: OS-3: the caller's contract; the profile is held by the
+unsafe fn kept<'a>(ssl: *mut ffi::SSL) -> Option<&'a Kept> {
+    // SAFETY: OS-3: the caller's contract; what it keeps is held by the
     // session's slot for as long as the session lives, which covers the
     // callback.
     let ssl = unsafe { SslRef::from_ptr(ssl) };
-    let index = profile_index().ok()?;
-    ssl.ex_data(index).map(|profile| &**profile)
+    let index = kept_index().ok()?;
+    ssl.ex_data(index)
+}
+
+/// Runs `body` on what the session `ssl` keeps, contained: a panic is
+/// kept in the session's slot for [`QuicTls::read`] to resume, and
+/// answered as 0. A session that keeps nothing -- no slot to keep a panic
+/// in, and no profile -- is answered "no key": `session` written null, and
+/// 1.
+///
+/// # Safety
+///
+/// `ssl` is a live session, which OpenSSL calls a callback for, and
+/// `session` OpenSSL's pointer to write the session to.
+// SAFETY: OS-3, OS-8: its `# Safety` says what the caller holds.
+unsafe fn with_kept(
+    ssl: *mut ffi::SSL,
+    session: *mut *mut ffi::SSL_SESSION,
+    body: impl FnOnce(&Kept) -> c_int,
+) -> c_int {
+    // SAFETY: OS-3: the caller's contract.
+    let Some(kept) = (unsafe { kept(ssl) }) else {
+        // SAFETY: OS-8: OpenSSL's pointer to write; null is "no key".
+        unsafe { *session = ptr::null_mut() };
+        return 1;
+    };
+    contain(&kept.caught, 0, || body(kept))
 }
 
 /// A session of `profile`'s pre-shared key for the session `ssl`
@@ -1034,14 +1071,18 @@ unsafe fn keyed(
     cipher: *const ffi::SSL_CIPHER,
 ) -> bool {
     // SAFETY: OS-3, OS-6: the session is live and ours; OpenSSL copies the
-    // key, read as its length, refusing one longer than a master key may
-    // be; the cipher is checked for null before it is set.
-    unsafe {
-        ffi::SSL_SESSION_set1_master_key(session, profile.key.as_ptr(), profile.key.len()) == 1
-            && !cipher.is_null()
-            && ffi::SSL_SESSION_set_cipher(session, cipher) == 1
-            && ffi::SSL_SESSION_set_protocol_version(session, ffi::TLS1_3_VERSION) == 1
-    }
+    // key, read as its length, refusing one longer than a master key may be.
+    let key = unsafe {
+        ffi::SSL_SESSION_set1_master_key(session, profile.key.as_ptr(), profile.key.len())
+    };
+    key == 1
+        && !cipher.is_null()
+        // SAFETY: OS-3, OS-4: the session is live and ours; the cipher, just
+        // checked for null, is an entry of libssl's table.
+        && unsafe { ffi::SSL_SESSION_set_cipher(session, cipher) } == 1
+        // SAFETY: OS-3: the session is live and ours; the version is a
+        // number.
+        && unsafe { ffi::SSL_SESSION_set_protocol_version(session, ffi::TLS1_3_VERSION) } == 1
 }
 
 /// A server's `SSL_psk_find_session_cb_func`: the session of the profile's
@@ -1055,10 +1096,7 @@ unsafe extern "C" fn find_session(
     length: usize,
     session: *mut *mut ffi::SSL_SESSION,
 ) -> c_int {
-    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live session
-    // whose handshake is under way, which nothing else uses while it runs.
-    let kept_in = unsafe { SslRef::from_ptr_mut(ssl) };
-    contained(kept_in, 0, || {
+    let body = |kept: &Kept| -> c_int {
         #[cfg(test)]
         assert!(
             !PANIC_IN_KEY.get(),
@@ -1068,16 +1106,18 @@ unsafe extern "C" fn find_session(
         let Some(identity) = (unsafe { borrowed(identity, length) }) else {
             return 0;
         };
-        // SAFETY: OS-8: the function's contract.
-        let found = match unsafe { profile(ssl) } {
+        let found = if identity == kept.profile.identity {
             // SAFETY: OS-3: the live session of the call.
-            Some(profile) if identity == profile.identity => unsafe { psk_session(ssl, profile) },
-            _ => ptr::null_mut(),
+            unsafe { psk_session(ssl, &kept.profile) }
+        } else {
+            ptr::null_mut()
         };
         // SAFETY: OS-8: OpenSSL's pointer to write; null is "no key".
         unsafe { *session = found };
         1
-    })
+    };
+    // SAFETY: OS-8: the function's contract, which `with_kept` asks.
+    unsafe { with_kept(ssl, session, body) }
 }
 
 /// A client's `SSL_psk_use_session_cb_func`: the profile's identity and the
@@ -1093,21 +1133,13 @@ unsafe extern "C" fn use_session(
     length: *mut usize,
     session: *mut *mut ffi::SSL_SESSION,
 ) -> c_int {
-    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live session
-    // whose handshake is under way, which nothing else uses while it runs.
-    let kept_in = unsafe { SslRef::from_ptr_mut(ssl) };
-    contained(kept_in, 0, || {
+    let body = |kept: &Kept| -> c_int {
         #[cfg(test)]
         assert!(
             !PANIC_IN_KEY.get(),
             "a pre-shared key's panic inside OpenSSL"
         );
-        // SAFETY: OS-8: the function's contract.
-        let Some(profile) = (unsafe { profile(ssl) }) else {
-            // SAFETY: OS-8: OpenSSL's pointer to write; null is "no key".
-            unsafe { *session = ptr::null_mut() };
-            return 1;
-        };
+        let profile = &kept.profile;
         let length_wanted = profile.suite.hash_length();
         // SAFETY: OS-3: the hash, where given, is live for the call.
         let suited = digest.is_null() || unsafe { ffi::EVP_MD_size(digest) } == length_wanted;
@@ -1117,16 +1149,19 @@ unsafe extern "C" fn use_session(
         } else {
             ptr::null_mut()
         };
-        // SAFETY: OS-8: OpenSSL's pointers to write; the identity is the
-        // profile's, which the session holds (its slot) while OpenSSL reads
-        // it during the handshake; null is "no key".
-        unsafe {
-            *session = made;
-            *identity = profile.identity.as_ptr();
-            *length = profile.identity.len();
-        }
+        // SAFETY: OS-8: OpenSSL's pointer to write the session to; null is
+        // "no key".
+        unsafe { *session = made };
+        // SAFETY: OS-8: OpenSSL's pointer to write the identity to; the
+        // identity is the profile's, which the session holds (its slot)
+        // while OpenSSL reads it during the handshake.
+        unsafe { *identity = profile.identity.as_ptr() };
+        // SAFETY: OS-8: OpenSSL's pointer to write the identity's length to.
+        unsafe { *length = profile.identity.len() };
         1
-    })
+    };
+    // SAFETY: OS-8: the function's contract, which `with_kept` asks.
+    unsafe { with_kept(ssl, session, body) }
 }
 
 /// `protocol` as the ALPN list `list` holds it (RFC 7301 section 3.1: each
