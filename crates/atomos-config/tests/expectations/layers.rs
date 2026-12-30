@@ -1102,14 +1102,17 @@ fn a_claim_s_own_unit_the_claim_before_left_is_gone_before_it_starts_its_own() {
 /// What `argv` -- `timeout`, its kill after, its seconds, and bash given
 /// `script` -- did with systemd stood in for in `at` by programs that say
 /// what they were asked, a line each, and of which the one `hanging` names
-/// does not end -- `stop`, `systemctl` asked to stop; `spawn`,
-/// `systemd-run` asked to wait -- how long it took, and what systemd was
-/// asked.
+/// does not end of itself for a minute -- `stop`, `systemctl` asked to
+/// stop; `spawn`, `systemd-run` asked to wait -- and says the process group
+/// it was asked in and, where nothing ended it within that minute, that it
+/// ran out: how it ended, the process group its `timeout` made (its own
+/// ID, a `timeout` without `--foreground` leading one of its own), how long
+/// it took, and what systemd was asked.
 fn ended_with_systemd_hanging(
     at: &std::path::Path,
     argv: [&str; 6],
     hanging: &str,
-) -> (std::process::ExitStatus, std::time::Duration, String) {
+) -> (std::process::ExitStatus, u32, std::time::Duration, String) {
     for (program, word, named) in [
         ("systemctl", "stop", "stop"),
         ("systemd-run", "--wait", "spawn"),
@@ -1118,7 +1121,11 @@ fn ended_with_systemd_hanging(
             at.join(program),
             format!(
                 "#!/bin/sh\necho \"{program} $*\" >> \"$LOG\"\n\
-                 case \" $* \" in *\" {word} \"*) [ \"$HANGING\" != {named} ] || exec sleep 60;; esac\n"
+                 case \" $* \" in *\" {word} \"*) [ \"$HANGING\" != {named} ] || {{ \
+                 read -r stat < /proc/$$/stat; set -- ${{stat##*') '}}; \
+                 echo \"{named} asked in the group $3\" >> \"$LOG\"; \
+                 trap 'kill $! 2>/dev/null; exit 143' TERM; sleep 60 & wait $!; \
+                 echo \"{named} ran out\" >> \"$LOG\"; }};; esac\n"
             ),
             0o755,
         );
@@ -1128,7 +1135,7 @@ fn ended_with_systemd_hanging(
     let log = at.join("log");
     let began = std::time::Instant::now();
     let [timeout, rest @ ..] = argv;
-    let ran = atomos_testkit::run::command(timeout)
+    let started = atomos_testkit::run::command(timeout)
         .args(rest)
         .env(
             "PATH",
@@ -1140,11 +1147,17 @@ fn ended_with_systemd_hanging(
         )
         .env("LOG", &log)
         .env("HANGING", hanging)
-        .output()
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .expect("timeout runs");
+    let group = started.id();
+    let ran = started.wait_with_output().expect("timeout ends");
     let took = began.elapsed();
     (
         ran.status,
+        group,
         took,
         std::fs::read_to_string(&log).unwrap_or_default(),
     )
@@ -1168,8 +1181,15 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
     // argument vector and prelude, with its times made short and systemd
     // stood in for by programs that hang where they are told to. Oracle:
     // timeout(1) -- its TERM and its KILL sent to the whole process group
-    // it made, `--foreground` keeping a command in its caller's -- and
-    // bash(1)'s traps.
+    // it made, `--foreground` keeping a command in its caller's, and its
+    // status saying which of them ended it -- and bash(1)'s traps. Which
+    // bound ended a claim is said by how it ended, and that an ask did not
+    // run out by its stand-in, never by the clock, which a loaded machine
+    // stretches between a claim's asks with no bound of the claim's late:
+    // stage 2 beside other gates on 2026-12-30 ended the stop's partition
+    // after 11 to 13 seconds, while under such a load the stop's ask ended
+    // at its five every time it was measured, and a second's TERM that came
+    // before the stop was asked left the stop its five.
     let claims = layered(POOLED);
     let floor = claims
         .iter()
@@ -1213,14 +1233,19 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         .and_then(|seconds| seconds.parse().ok())
         .expect("killed after its timeout");
     assert!(kill > bounds.iter().sum::<u64>(), "{kill} after {bounds:?}");
-    for (partition, body, hanging, (seconds, after), within) in [
-        // Its own bound, twenty seconds, is not what ends it.
+    // How a claim ended: `timeout`'s own status (124), its TERM's, sent at
+    // its seconds and before its kill; the claim's (1), before both; or the
+    // KILL, sent after its kill and killing `timeout` with its group.
+    let (by_term, by_itself, by_kill) = ((Some(124), None), (Some(1), None), (None, Some(9)));
+    for (partition, body, hanging, (seconds, after), ended) in [
+        // Its own bound, twenty seconds, is not what ends it: the TERM
+        // reaches it in the claim's group.
         (
             "a spawn that does not end",
             "spawns",
             "spawn",
             ("1", "30"),
-            10,
+            by_term,
         ),
         // Each ask is given five seconds; the claim is given a hundred.
         (
@@ -1228,52 +1253,84 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
             "fail nothing held",
             "stop",
             ("100", "100"),
-            10,
+            by_itself,
         ),
-        // The TERM comes a second into the stop's five.
+        // The TERM comes a second in: within the stop's five, or, where the
+        // machine held the claim's shell that second, before the stop is
+        // asked, which then takes its five.
         (
             "a stop not finished when the TERM comes",
             "fail nothing held",
             "stop",
             ("1", "100"),
-            10,
+            by_term,
         ),
-        // Its trap waits for the process; the kill does not.
+        // Its trap waits for the process; the kill does not, and leaves
+        // nothing of the group to say that it outlived it.
         (
             "a process that ignores the TERM",
-            "stand_in; ( trap '' TERM; sleep 60 )",
+            "stand_in; ( trap '' TERM; sleep 60; echo outlived the kill >> \"$LOG\" )",
             "",
             ("1", "2"),
-            6,
+            by_kill,
         ),
     ] {
         let directory = tempfile::tempdir().expect("a directory");
         let after = format!("--kill-after={after}");
         let script = format!("{prelude}{body}");
-        let (status, took, asked) = ended_with_systemd_hanging(
+        let ran = ended_with_systemd_hanging(
             directory.path(),
             [timeout, &after, seconds, shell, flag, &script],
             hanging,
         );
-        assert!(
-            took < std::time::Duration::from_secs(within),
-            "{partition}: ended after {took:?} ({status:?}): {asked}"
-        );
-        if hanging.is_empty() {
-            // Killed with its group, `timeout` itself among it.
-            assert_eq!(
-                std::os::unix::process::ExitStatusExt::signal(&status),
-                Some(9),
-                "{partition}: killed ({status:?})"
-            );
-        } else {
-            assert!(
-                asked.contains("systemctl thaw workload.slice")
-                    && asked.matches("systemctl stop ").count() == 1,
-                "{partition}: cleaned up once, to its end ({status:?}): {asked}"
-            );
-        }
+        ended_as_its_partition_says(partition, hanging, ended, &ran);
     }
+}
+
+/// That the claim [`ended_with_systemd_hanging`] ran -- `ran`, as it says
+/// -- in `partition` ended as `ended` says, `timeout`'s status or the
+/// signal that killed it; where nothing hung, that nothing of its group
+/// outlived the kill; and where `hanging` names what did not end, that its
+/// cleanup ran once, to its end, and that what did not end was ended before
+/// it ran out, in the claim's group, which the claim's TERM and its kill
+/// reach.
+fn ended_as_its_partition_says(
+    partition: &str,
+    hanging: &str,
+    ended: (Option<i32>, Option<i32>),
+    (status, group, took, asked): &(std::process::ExitStatus, u32, std::time::Duration, String),
+) {
+    assert_eq!(
+        (
+            status.code(),
+            std::os::unix::process::ExitStatusExt::signal(status)
+        ),
+        ended,
+        "{partition}: ended after {took:?} ({status:?}): {asked}"
+    );
+    if hanging.is_empty() {
+        assert!(
+            !asked.contains("outlived the kill"),
+            "{partition}: killed with its group ({status:?}): {asked}"
+        );
+        return;
+    }
+    assert!(
+        asked.contains("systemctl thaw workload.slice")
+            && asked.matches("systemctl stop ").count() == 1,
+        "{partition}: cleaned up once, to its end ({status:?}): {asked}"
+    );
+    let in_group = format!("{hanging} asked in the group ");
+    let claims_group = group.to_string();
+    assert!(
+        !asked.contains(&format!("{hanging} ran out"))
+            && asked
+                .lines()
+                .filter_map(|line| line.strip_prefix(in_group.as_str()))
+                .all(|its| its == claims_group),
+        "{partition}: ended before it ran out, in the claim's group {group} ({status:?}): \
+         {asked}"
+    );
 }
 
 #[test]
