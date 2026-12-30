@@ -4,7 +4,7 @@
 //! manual built twice, the second time from a copy of its sources
 //! elsewhere, and the same to the byte and the mode; every page in its
 //! shape, every link in it followed, every command and option of the
-//! grammar with its page (`cargo xtask manual check`);
+//! grammar with its page (`cargo xtask validate manual`);
 //! what atomos adds to mdBook's theme seen in a browser (Q-503); the pages
 //! the build generates read by Vale ([`crate::style::generated`]); and the
 //! website (§8b) built with the manual the check built -- its first build,
@@ -39,7 +39,7 @@ const DRAWN_WITHIN: Duration = Duration::from_mins(30);
 /// bounded it.
 const LOOKED_WITHIN: Duration = Duration::from_mins(15);
 
-/// The file `cargo xtask manual check` marks the manual it built with,
+/// The file `cargo xtask validate manual` marks the manual it built with,
 /// whose time says when it built it.
 const MARK: &str = ".atomos-manual-build";
 
@@ -123,7 +123,7 @@ fn drawn(setting: &Setting, said: &mut Said, target: &Path) -> bool {
 fn checked(setting: &Setting, said: &mut Said, target: &Path) {
     let since = seconds(SystemTime::now());
     let checking = setting
-        .cargo(["xtask", "manual", "check"])
+        .cargo(["xtask", "validate", "manual"])
         .env("CARGO_TARGET_DIR", target);
     let Some(checked) = said.ran("the manual, checked", &checking, BUILT_WITHIN) else {
         return;
@@ -160,7 +160,7 @@ fn published(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
         said.taken(&lines, outcome);
     } else {
         said.fail(
-            "the manual's generated pages: not where cargo xtask manual check writes them (\u{a7}8a)",
+            "the manual's generated pages: not where cargo xtask validate manual writes them (\u{a7}8a)",
         );
     }
     site(setting, said, target, first);
@@ -174,7 +174,7 @@ fn site(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
         return;
     };
     let site = setting
-        .cargo(["xtask", "site", "build", "--into"])
+        .cargo(["xtask", "build", "site", "--into"])
         .arg(target.join("site/check"))
         .arg("--manual")
         .arg(first)
@@ -359,8 +359,8 @@ mod tests {
                 format!(
                     "#!/bin/sh\ncase \"$1 $2\" in\n\
                      metadata*) {}echo '{{\"target_directory\":\"{}\"}}' ;;\n\
-                     'xtask manual') {}{built}echo checked; exit {checked} ;;\n\
-                     'xtask site') echo \"site $*\"; exit {published} ;;\n\
+                     'xtask validate') {}{built}echo checked; exit {checked} ;;\n\
+                     'xtask build') echo \"site $*\"; exit {published} ;;\n\
                      esac\n",
                     gone("metadata"),
                     target.display(),
@@ -409,7 +409,7 @@ mod tests {
                 "{outcome:?}: {log}"
             );
             let site = format!(
-                "site xtask site build --into {} --manual {} --date 2026-12-29",
+                "site xtask build site --into {} --manual {} --date 2026-12-29",
                 target.join("site/check").display(),
                 target.join("manual/check/first").display()
             );
@@ -448,7 +448,7 @@ mod tests {
             assert_eq!(outcome, Outcome::Failed("3 finding(s)".to_owned()), "{log}");
             assert!(
                 log.contains("  FAIL  the manual, checked failed\n")
-                    && log.contains("  FAIL  the manual's generated pages: not where cargo xtask manual check writes them")
+                    && log.contains("  FAIL  the manual's generated pages: not where cargo xtask validate manual writes them")
                     && log.ends_with("  FAIL  the website: the run stated no revision to date it by (decision 0068)\n"),
                 "{log}"
             );

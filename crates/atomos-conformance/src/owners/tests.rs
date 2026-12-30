@@ -365,7 +365,7 @@ fn deny_toml_holds_the_technology_table_s_packages_beside_the_owner_table_s_crat
     let departed = |line: usize| {
         vec![format!(
             "deny.toml:{line}: is not what ci/owners.tsv and ci/technologies.tsv generate: \
-             change the tables, never the entries, and run cargo xtask fix"
+             change the tables, never the entries, and run cargo xtask format"
         )]
     };
     assert_eq!(said_with(PASSING_DENY), departed(7));
@@ -412,7 +412,7 @@ fn a_file_that_is_not_the_table_s_is_found_where_it_departs() {
         ]),
         [format!(
             "deny.toml:5: is not what {TABLE} and ci/technologies.tsv generate: change the \
-             tables, never the entries, and run cargo xtask fix"
+             tables, never the entries, and run cargo xtask format"
         )]
     );
     // An entry cut short at the end: the first line one lacks.

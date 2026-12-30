@@ -21,7 +21,7 @@
 //! The rule reads the index, as the `deps` stage's rules do: the manifests
 //! and `Cargo.lock` as Cargo reads them, nothing compiled, nothing fetched.
 //! The page needs the licences, which only Cargo's metadata says: `cargo
-//! xtask generate dependencies` writes it ([`page`]), and stage 2 holds it
+//! xtask build generated dependencies` writes it ([`page`]), and stage 2 holds it
 //! to that writing, as every generated file of `ci/generated.tsv` is.
 //!
 //! Verifies: STD-DEP-08, STD-DEP-09.
@@ -63,7 +63,7 @@ pub(crate) fn granted(text: &str, grant: &str) -> Vec<(usize, String)> {
 /// debt of it paid ([`paid`]): the decision records.
 pub(crate) const PAID_PLACE: &str = DECISIONS;
 
-/// The page `cargo xtask generate dependencies` writes.
+/// The page `cargo xtask build generated dependencies` writes.
 pub const PAGE: &str = page::PAGE;
 
 /// The licence each package declares, by its name and its version, as
@@ -420,7 +420,7 @@ fn licence(name: &str, resolved: Option<&Resolved>, licences: &Licences) -> Stri
 
 /// The page of the dependency tables, `docs/dependencies.md`, as the
 /// locks, the manifests and the judgements of `tree` and `licences` write
-/// it: what `cargo xtask generate dependencies` writes, and what stage 2
+/// it: what `cargo xtask build generated dependencies` writes, and what stage 2
 /// holds the page to. A dependency without a judgement is written as not
 /// judged.
 ///

@@ -1,7 +1,7 @@
 # The atomos website (roadmap M14.47, CONTRIBUTING §8b): what the pages say
 # that is not prose -- the project's addresses, the measured figures it quotes,
 # and the claims it makes, each with the roadmap rows and decisions it rests
-# on. The manual build reads this file; `cargo xtask site build` says how.
+# on. The manual build reads this file; `cargo xtask build site` says how.
 
 # What atomos is, said once: the start page's heading, and, its full stop
 # left off, the start page's title -- in a search engine's results, a
@@ -238,7 +238,7 @@ figures:
 # the decisions its words were written from. The build fails a claim no page
 # makes, a page's claim not listed here, and a row or decision that does
 # not exist. It never fails one whose rows are not done yet: it lists them,
-# and the decisions changed since `cargo xtask site pin` last recorded them,
+# and the decisions changed since `cargo xtask site update` last recorded them,
 # so that whoever keeps the site knows which words to read again.
 claims:
   - id: declare

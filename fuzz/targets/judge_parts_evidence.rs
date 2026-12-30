@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Verifies: REQ-BUILD-757. Technique: syntax, property. Oracle: invariant.
-//! The evidence of a stage's parts as `cargo xtask parts verdict` judges it
+//! The evidence of a stage's parts as `cargo xtask run verify` judges it
 //! (roadmap M0.306 and M15.150): each part's run's events, a line of JSON
 //! each, and its record of the images its tests built, what each image
 //! carries as its run's directory holds it (decision 0318). The input is up

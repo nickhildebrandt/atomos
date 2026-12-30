@@ -4,7 +4,7 @@
 //! typed form of a unit (`atomos_unit_file::written`) and rendered by it:
 //! the units of the jobs whose definition ([`crate::schedule`]) says the
 //! schedule writes them -- the gate machines', which `cargo xtask schedule
-//! install` lays, and the router's, which `cargo xtask schedule units` lays
+//! install` lays, and the router's, which `cargo xtask build units` lays
 //! for its place to install. Each is bounded by its job's own run as
 //! measured where it runs (measurement 0569): a run that hangs is ended at
 //! its deadline (`TimeoutStartSec=`), one that grows without end at its
@@ -352,7 +352,7 @@ mod tests {
     use atomos_unit_file::written::{Unsaid, Unsayable};
 
     use super::{Measured, Runner, Units, units};
-    use crate::schedule::{Command, JOBS, Job, Misused, Place, Schedule, Work, of, read};
+    use crate::schedule::{Asked, JOBS, Job, Misused, Place, Schedule, Work, asked, of};
     use crate::snapshot::Kind;
 
     /// Every assignment of the unit `text` as systemd reads it -- its
@@ -504,7 +504,7 @@ mod tests {
         // A job whose place installs its own units has none here; a title
         // no line carries is refused, never written so that systemd reads
         // another.
-        assert_eq!(units(&JOBS[0], Some(Path::new("/p"))), Ok(Vec::new()));
+        assert_eq!(units(JOBS[0], Some(Path::new("/p"))), Ok(Vec::new()));
         // An installed job's units, named no copy of the program they start,
         // are none: they are `install`'s, which lays the copy beside them.
         assert_eq!(units(job, None), Ok(Vec::new()));
@@ -792,42 +792,49 @@ mod tests {
             )),
             "{failed}"
         );
-        let words = |line: &str| {
-            line.split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
+        // The command line that asks for them, read by the driver's tree:
+        // what the reader refuses, or what the schedule is asked.
+        let read = |line: &str| {
+            let words: Vec<std::ffi::OsString> = line
+                .split_whitespace()
+                .map(std::ffi::OsString::from)
+                .collect();
+            atomos_arguments::read(
+                &crate::task::grammar::PROGRAM,
+                &words,
+                &atomos_arguments::Environment::default(),
+            )
+            .map(|asked_for| match asked_for {
+                atomos_arguments::Asked::Run(invocation) => {
+                    asked(&invocation).expect("read as the tree declares it")
+                }
+                other => panic!("{line}: {other:?}"),
+            })
         };
         assert_eq!(
-            read(&words("units upstream-watch /d")),
-            Ok(Command::Units(
-                &crate::schedule::UPSTREAM_WATCH,
-                "/d".into()
-            ))
+            read("build units --into /d upstream-watch").expect("read"),
+            Ok(Asked::Units(&crate::schedule::UPSTREAM_WATCH, "/d".into()))
         );
         assert_eq!(
-            read(&words("units advisory-snapshot /d")),
-            Err(Misused::Installed("advisory-snapshot".to_owned()))
+            read("build units --into /d advisory-snapshot").expect("read"),
+            Err(Misused::Installed("advisory-snapshot"))
         );
         assert_eq!(
-            read(&words("units fuzzing /d")),
-            Err(Misused::NoUnits("fuzzing".to_owned()))
+            read("build units --into /d fuzzing").expect("read"),
+            Err(Misused::NoUnits("fuzzing"))
         );
         assert_eq!(
-            read(&words("units release-signature /d")),
-            Err(Misused::NoUnits("release-signature".to_owned()))
+            read("build units --into /d release-signature").expect("read"),
+            Err(Misused::NoUnits("release-signature"))
         );
         assert_eq!(
-            Misused::NoUnits("release-signature".to_owned()).to_string(),
+            Misused::NoUnits("release-signature").to_string(),
             "the schedule writes no units of release-signature: its place installs units of \
              its own, or they are files of ci/jobs/"
         );
-        assert_eq!(
-            read(&words("units upstream-watch --all")),
-            Err(Misused::NoCommand("units upstream-watch --all".to_owned()))
-        );
-        assert_eq!(
-            read(&words("units none /d")),
-            Err(Misused::NoJob("none".to_owned()))
-        );
+        // A flag the command does not take, and a word no job is: the
+        // reader's refusals, before the schedule is asked.
+        assert!(read("build units --into /d --all upstream-watch").is_err());
+        assert!(read("build units --into /d none").is_err());
     }
 }
