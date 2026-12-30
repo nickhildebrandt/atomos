@@ -3,7 +3,8 @@
 //! A project's own services on a booted machine (M3.22): each opens the
 //! devices its words grant and no other, by the two locks the build sets
 //! -- the device policy of its unit and the group of the file -- as the
-//! running kernel holds them (Q-193); `audio` plays and does not listen; a
+//! running kernel holds them (Q-193); `audio` plays and does not listen;
+//! the TPM is no service's, while atomos's own unit opens it; a
 //! service writes nothing but its runtime directory and what it keeps; and
 //! what it keeps, a dataset of its own on the pool, outlives an update the
 //! atomos way (decisions 0094, 0098).
@@ -15,6 +16,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::pooled::{as_root, started_on_its_pool_as};
+use super::said::held;
 use super::slots::{
     Started, Update, held_with_the_updater, of_the_start, until_said, updated_on_a_pool,
     writes_said,
@@ -24,14 +26,16 @@ use crate::common::fixtures::POOLED_SERVING;
 
 /// The probes of [`crate::common::fixtures::NATIVE_SERVICES`], which run
 /// once and end: each fails as the machine starts, its device file not yet
-/// there, and is started again by the test.
-const PROBES: [&str; 6] = [
+/// there or refused it, and is started again by the test.
+const PROBES: [&str; 8] = [
     "chip-owned",
     "chip-unowned",
     "chip-unallowed",
     "listener",
     "player",
     "player-out",
+    "tpm-unowned",
+    "tpm-unallowed",
 ];
 
 /// What root does once the machine is up: the sound card the kernel's
@@ -46,7 +50,9 @@ const PROBES: [&str; 6] = [
 /// says there is no such device (`ENXIO`), and one a lock refuses never
 /// gets there. udev's rule for a real chip's file is proven here only by
 /// the sound card's of the same rules file; on a simulated chip once
-/// atomos's own kernel builds `gpio-sim` for tests (roadmap M24.16). Then
+/// atomos's own kernel builds `gpio-sim` for tests (roadmap M24.16). And a
+/// file of the TPM's resource manager's own number, everybody's, so that
+/// the device policy alone stands between a service and the TPM. Then
 /// each probe started again, once its file is there, and
 /// what it said read from the journal written after it, its exit and its
 /// reason, a line each.
@@ -58,8 +64,12 @@ test -n \"$major\"
 mknod -m 0660 /dev/gpiochip0 c \"$major\" 0
 chgrp atomos-gpio /dev/gpiochip0
 mknod -m 0666 /dev/gpiochip1 c \"$major\" 1
-stat -c 'file %n %G %a' /dev/gpiochip0 /dev/gpiochip1 /dev/snd/pcmC0D0c /dev/snd/pcmC0D0p
-for probe in chip-owned chip-unowned chip-unallowed listener player player-out; do
+mknod -m 0666 /dev/tpmrm-everybody c $(stat -c '0x%t 0x%T' /dev/tpmrm0)
+stat -c 'file %n %G %a' /dev/gpiochip0 /dev/gpiochip1 /dev/snd/pcmC0D0c /dev/snd/pcmC0D0p \
+  /dev/tpmrm0 /dev/tpmrm-everybody
+stat -c 'number %n %t:%T' /dev/tpmrm0 /dev/tpmrm-everybody
+for probe in chip-owned chip-unowned chip-unallowed listener player player-out tpm-unowned \
+  tpm-unallowed; do
   unit=$probe.service
   cursor=$(journalctl -q -n 0 --show-cursor | sed -n 's/^-- cursor: //p')
   systemctl reset-failed $unit || true
@@ -117,6 +127,22 @@ fn probed<'a>(said: &'a str, probe: &str) -> &'a str {
 /// (`devcgroup_inode_permission`), `ENXIO` from the GPIO layer once both
 /// let it through -- and udev's own groups of the sound card's files.
 ///
+/// And Q-193 as amended by the owner's answer of 2026-12-29
+/// (D-20261229-2152-8): no service of the project's opens the TPM -- its
+/// resource manager refused to a service by its group, and its number,
+/// made everybody's, by the service's device policy -- while atomos's own
+/// unit that reads the TPM, the velocity brake's clock unit, opens it on
+/// the same start (`updates:anchor_indices`, which starts it and reads the
+/// ledger's anchor through the resource manager). That unit holds the TPM
+/// as the roles do but outside `TpmRole`; the roles themselves -- the
+/// keyring and the early unit, each opening the vault's seal as
+/// `TpmRole::VaultOpener` -- are proven on a machine whose TPM opens its
+/// vault, which this one is not
+/// (`early_sealed::an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start`).
+/// Technique: a pair per lock, as above, with atomos's own unit its
+/// control. Oracle: the kernel's answers to `open(2)`, and the machine's
+/// daemon's report of the claim.
+///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
@@ -127,7 +153,8 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
         .map(|probe| {
             (
                 format!("services:running/{probe}"),
-                "a probe that runs once against a file the test makes after the boot",
+                "a probe that runs once, against a file the test makes after the boot or one it is \
+                 refused",
             )
         })
         .collect();
@@ -165,6 +192,29 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
     // `audio` plays, and does not listen.
     refused("player", "Permission denied");
     assert_eq!(probed(&probes, "player-out"), "0 opened", "{probes}");
+    // The TPM, atomos's own units' alone: the resource manager, the group
+    // `tss`'s, and a file of its own number, everybody's.
+    for file in [
+        "file /dev/tpmrm0 tss 660",
+        "file /dev/tpmrm-everybody root 666",
+    ] {
+        assert!(probes.contains(file), "{file}:\n{probes}");
+    }
+    let numbers: Vec<&str> = probes
+        .lines()
+        .filter_map(|line| line.strip_prefix("number "))
+        .filter_map(|line| line.split_once(' ').map(|(_, number)| number))
+        .collect();
+    assert!(
+        matches!(numbers.as_slice(), [manager, everybody_s] if manager == everybody_s),
+        "one device:\n{probes}"
+    );
+    // Its group refuses it, the policy aside.
+    refused("tpm-unowned", "Permission denied");
+    // The policy refuses it, everybody's as the file is: no word grants it.
+    refused("tpm-unallowed", "Operation not permitted");
+    // And atomos's own unit opened it on the same start.
+    held(&said, &["updates:anchor_indices"]);
 
     // Requirement M3.22: a service writes nothing but its runtime
     // directory and what it keeps -- and the memory its sandbox gives it
