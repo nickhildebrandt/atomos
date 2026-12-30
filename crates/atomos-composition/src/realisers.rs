@@ -220,6 +220,8 @@ enum Of<'a> {
     Directory(&'a crate::resource::Directory),
     /// A download.
     Download(&'a crate::resource::Download),
+    /// A unit.
+    Unit(&'a crate::resource::Unit),
     /// An enablement.
     Enablement(&'a crate::resource::Enablement),
     /// An account.
@@ -247,6 +249,7 @@ impl Built {
             Resource::Download(download) if self.0 == ResourceKind::Download => {
                 Ok(Of::Download(download))
             }
+            Resource::Unit(unit) if self.0 == ResourceKind::Unit => Ok(Of::Unit(unit)),
             Resource::Enablement(enablement) if self.0 == ResourceKind::Enablement => {
                 Ok(Of::Enablement(enablement))
             }
@@ -270,6 +273,7 @@ impl Realiser for Built {
             Of::File(file) => crate::realiser_file::makes(file),
             Of::Directory(_)
             | Of::Download(_)
+            | Of::Unit(_)
             | Of::Enablement(_)
             | Of::Account(_)
             | Of::Group(_)
@@ -282,6 +286,7 @@ impl Realiser for Built {
             Of::File(file) => crate::realiser_file::realise(file, view),
             Of::Directory(directory) => crate::realiser_directory::realise(directory, view),
             Of::Download(download) => crate::realiser_download::realise(download, view),
+            Of::Unit(unit) => crate::realiser_unit::realise(unit, view),
             Of::Enablement(enablement) => crate::realiser_enablement::realise(enablement, view),
             Of::Account(account) => crate::realiser_account::realise(account, view),
             Of::Group(group) => Ok(crate::realiser_group::realise(group)),
@@ -309,9 +314,10 @@ impl Realisers {
 
     /// The realisers this crate holds, one a kind: the file (lines and a
     /// download's bytes), the directory and the download (roadmap M3.139
-    /// and M3.144, their first parts), the enablement (roadmap M3.142;
-    /// the unit's and the drop-in's wait for their text to be rendered by
-    /// the unit module), the account, the group and an aggregate's owner
+    /// and M3.144, their first parts), the unit and the enablement (roadmap
+    /// M3.142 and M3.325: a unit said typed, which the unit module renders
+    /// as it lays it; the drop-in's waits for M3.325's second part), the
+    /// account, the group and an aggregate's owner
     /// -- the accounts' composer (roadmap M3.140) --, each a resource at a
     /// time, and the kernel's parameters' and modules', each a set at a
     /// time (roadmap M3.138) -- each the kind of a module `realiser_<kind>` whose epoch
@@ -325,6 +331,7 @@ impl Realisers {
             ResourceKind::File,
             ResourceKind::Directory,
             ResourceKind::Download,
+            ResourceKind::Unit,
             ResourceKind::Enablement,
             ResourceKind::Account,
             ResourceKind::Group,
@@ -549,7 +556,8 @@ mod tests {
                 "group",
                 "kmod",
                 "owns",
-                "sysctl"
+                "sysctl",
+                "unit"
             ]
         );
         assert_eq!(
