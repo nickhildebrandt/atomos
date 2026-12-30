@@ -123,6 +123,8 @@ fn the_changesets_mozilla_served_are_taken() {
     let (changeset, x5u, chain) = onecrl();
     let verified = taken(&changeset, &ONECRL, &x5u, &chain).expect("Mozilla's");
     assert_eq!(verified.changeset().timestamp(), 1_797_874_801_745);
+    // The chain the signature verified with, the one worth keeping.
+    assert_eq!(verified.x5u(), x5u);
     assert_eq!(verified.changeset().records().len(), 947);
     let (changeset, x5u, chain) = revocations();
     let verified = taken(&changeset, &CERT_REVOCATIONS, &x5u, &chain).expect("Mozilla's");

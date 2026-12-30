@@ -32,6 +32,14 @@
 //!   sources is taken only where every source's terms are read and allow
 //!   passing on and deriving (the coordinator, 2026-12-28).
 //!
+//! **The revocation list's collections** (decision 0415): Mozilla's
+//! OneCRL and CRLite's filters, two rows of the program `revocation` of
+//! the kind [`Kind::Changeset`], taken by their signature
+//! ([`crate::data::signed`]). Both are withheld: Mozilla states no terms
+//! for their data (the coordinator's search, 2026-12-29), and a project's
+//! router passes them on; whether it may, and under which terms, is asked
+//! of Mozilla in writing (the owner's question cr-2).
+//!
 //! Withheld: Peter Lowe's list, which states no licence, until its author
 //! permits it in writing; Phishing Army's, whose page names no licence for
 //! the feed and whose entries of URLAbuse are not for commercial use from
@@ -51,17 +59,22 @@ use crate::kept::Bounds;
 pub enum Program {
     /// The browser.
     Web,
+    /// Every program's check of a certificate of the public web: the
+    /// machine's revocation list (decision 0415), written of Mozilla's
+    /// signed collections.
+    Revocation,
 }
 
 impl Program {
     /// Every program.
-    pub const ALL: [Self; 1] = [Self::Web];
+    pub const ALL: [Self; 2] = [Self::Web, Self::Revocation];
 
     /// The word its unit and its directory name it by.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Self::Web => "web",
+            Self::Revocation => "revocation",
         }
     }
 }
@@ -75,7 +88,7 @@ impl fmt::Display for Program {
 
 /// A word that names no program whose data atomos-feeds fetches.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no program atomos-feeds fetches data for: web")]
+#[error("{word:?} is no program atomos-feeds fetches data for: web, revocation")]
 pub struct Unknown {
     /// The word.
     pub word: String,
@@ -104,6 +117,11 @@ pub enum Kind {
     /// A list of the names of dangerous sites -- phishing, malware -- one a
     /// line.
     DangerousSites,
+    /// A collection of Remote Settings, signed: its changeset of records,
+    /// taken only where its content signature holds to the root its
+    /// program names, and the attachments its signed records name, each
+    /// held to its signed SHA-256 ([`crate::data::signed`]).
+    Changeset,
 }
 
 impl Kind {
@@ -113,6 +131,7 @@ impl Kind {
         match self {
             Self::Filter => "filter list in Adblock Plus's syntax",
             Self::DangerousSites => "list of names, one a line",
+            Self::Changeset => "changeset of Remote Settings, signed, with its attachments",
         }
     }
 
@@ -122,6 +141,7 @@ impl Kind {
         match self {
             Self::Filter => "filter",
             Self::DangerousSites => "sites",
+            Self::Changeset => "changeset",
         }
     }
 
@@ -131,6 +151,7 @@ impl Kind {
         match self {
             Self::Filter => "filter lists",
             Self::DangerousSites => "lists of dangerous sites",
+            Self::Changeset => "signed changesets",
         }
     }
 }
@@ -395,6 +416,23 @@ pub const ABUSE_CH: Licence = Licence {
     deriving: false,
 };
 
+/// Mozilla's terms for its collections of Remote Settings that every
+/// certificate check reads -- OneCRL and CRLite's filters -- which atomos
+/// found nowhere: neither the collections, Remote Settings' documentation
+/// nor Firefox's terms state any for the data (the coordinator's search,
+/// 2026-12-29).
+pub const MOZILLA_REVOCATIONS: Licence = Licence {
+    name: "none stated",
+    address: "https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections",
+    clause: "no terms found for the collections' data; whether a project's router may pass the \
+             signed files on, unchanged, to its machines, and under which terms, is asked of \
+             Mozilla in writing (the owner's question cr-2)",
+    conditions: "unknown until Mozilla answers",
+    read: "2026-12-29",
+    passing_on: false,
+    deriving: false,
+};
+
 /// An hour, in seconds.
 const HOUR: u64 = 3600;
 
@@ -633,7 +671,40 @@ pub const ROWS: &[Row] = &[
              its router's resolver, which this catalogue does not reach",
         ),
     },
+    Row {
+        word: "onecrl",
+        program: Program::Revocation,
+        kind: Kind::Changeset,
+        publisher: "Mozilla",
+        title: "OneCRL, the intermediate certificates Mozilla revokes",
+        source: "https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/onecrl/changeset?_expected=0",
+        every: 12 * HOUR,
+        usual: 1_000,
+        language: None,
+        licence: &MOZILLA_REVOCATIONS,
+        taken: Taken::Withheld(WITHHELD_BY_MOZILLA),
+    },
+    Row {
+        word: "cert-revocations",
+        program: Program::Revocation,
+        kind: Kind::Changeset,
+        publisher: "Mozilla",
+        title: "CRLite's filters, every revocation of the public web's certificates",
+        source: "https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/cert-revocations/changeset?_expected=0",
+        every: 12 * HOUR,
+        usual: 120,
+        language: None,
+        licence: &MOZILLA_REVOCATIONS,
+        taken: Taken::Withheld(WITHHELD_BY_MOZILLA),
+    },
 ];
+
+/// Why Mozilla's collections are withheld: no terms are stated for their
+/// data, and a project's router passes them on (record 0428 point 2).
+const WITHHELD_BY_MOZILLA: &str = "Mozilla states no terms for the collections' data: read the \
+     conservative way (decision 0089), they may be neither passed on nor derived from until \
+     Mozilla says in writing that a project's router may pass the signed files on, unchanged, \
+     to its machines (record 0428 point 2; the owner's question cr-2)";
 
 /// The row of `program`'s list `word`: none where it has no such list.
 #[must_use]
@@ -698,6 +769,8 @@ mod tests {
         assert_eq!(Kind::Filter.word(), "filter");
         assert_eq!(Kind::DangerousSites.word(), "sites");
         assert_ne!(Kind::Filter.form(), Kind::DangerousSites.form());
+        assert_eq!(Kind::Changeset.word(), "changeset");
+        assert_eq!(Kind::Changeset.plural(), "signed changesets");
     }
 
     /// Verifies: REQ-PROGDATA-1. Technique: partition. Oracle: specification.
@@ -730,7 +803,8 @@ mod tests {
     /// every member of the derived set one that allows deriving -- by
     /// construction ([`lawful`], as the crate is compiled) and here over the
     /// whole catalogue. Inputs: the whole of the table. Judged by: each
-    /// licence's marks as read on 2026-12-28.
+    /// licence's marks as read on 2026-12-28 -- Mozilla's terms, found
+    /// nowhere, on 2026-12-29.
     #[test]
     fn every_list_passed_on_or_derived_from_names_a_licence_that_allows_it() {
         assert!(lawful(ROWS));
@@ -743,7 +817,11 @@ mod tests {
             }
             assert!(row.source.starts_with("https://"), "{}", row.word);
             assert!(!row.licence.clause.is_empty() && !row.licence.conditions.is_empty());
-            assert_eq!(row.licence.read, "2026-12-28");
+            assert!(
+                ["2026-12-28", "2026-12-29"].contains(&row.licence.read),
+                "{}",
+                row.word
+            );
         }
     }
 
@@ -829,6 +907,7 @@ mod tests {
                 [
                     "easylist.to",
                     "filters.adtidy.org",
+                    "firefox.settings.services.mozilla.com",
                     "github.com",
                     "malware-filter.gitlab.io",
                     "pgl.yoyo.org",
