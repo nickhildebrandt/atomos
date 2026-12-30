@@ -122,7 +122,11 @@ and Google's agree `X25519MLKEM768`; DNS4EU's agree X25519 alone (measured
 names one over TLS is refused when it is read, at its line, with why -- and
 no exception advised, as Unbound could apply none
 (`atomos_config::schema::dns::WITHOUT_POST_QUANTUM`). Quad9's are the
-European resolvers that have it.
+European resolvers that have it. An exception a project declares for one
+of the machine's resolvers asked over TLS -- by its address, or by the name
+they prove -- is refused at its line in the same way, rather than accepted
+and never applied (`atomos_config::schema::cryptography::for_a_resolver`,
+the coordinator's ruling of 2026-12-30).
 
 An oracle proves it against a resolver of its own over TLS
 (`unbound_asks_over_tls_as_the_build_says_or_not_at_all`): answered by one
