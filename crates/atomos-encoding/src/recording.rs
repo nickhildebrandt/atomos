@@ -159,6 +159,19 @@ impl Chosen {
     }
 }
 
+/// The row and the playing a line of the journal names, where it is one
+/// [`Chosen::said`] writes, with or without a sound: what a reader of the
+/// journal -- the hardware harness's `camera-record` -- learns of the
+/// encoder that recorded a video, found among the lines the table can
+/// make, never by taking the line apart. None for any other line.
+#[must_use]
+pub fn heard(line: &str) -> Option<Chosen> {
+    let sounds = || std::iter::once(None).chain(SoundCodec::ALL.into_iter().map(Some));
+    ROWS.into_iter()
+        .flat_map(|row| [true, false].map(|plays| Chosen { row, plays }))
+        .find(|chosen| sounds().any(|sound| chosen.said(sound) == line))
+}
+
 /// The rows a video may be recorded by on a machine where `present` says
 /// which elements it has and `plays` which codecs a decoder it plays with
 /// takes, in the order they are tried: the rows whose elements are all

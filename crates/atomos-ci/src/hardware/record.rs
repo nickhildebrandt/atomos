@@ -113,6 +113,8 @@ pub enum Unit {
     Millicelsius,
     /// Thousandths of a whole.
     PerMille,
+    /// Thousandths of a frame a second, as a frame rate is counted.
+    Millihertz,
     /// A count.
     Count,
     /// Bytes.
@@ -130,6 +132,7 @@ impl Unit {
             Self::Milliwatts => "milliwatts",
             Self::Millicelsius => "millicelsius",
             Self::PerMille => "per-mille",
+            Self::Millihertz => "millihertz",
             Self::Count => "count",
             Self::Bytes => "bytes",
         }
@@ -289,15 +292,19 @@ const ON_THE_GPU: &str = ", on the GPU";
 const IN_SOFTWARE: &str = ", in software";
 
 /// The claims that judge what a GPU draws: a pointer's and a touchpad's way
-/// to the screen (decision 0289), whose budget is a GPU's frame, and Files'
+/// to the screen (decision 0289), whose budget is a GPU's frame, Files'
 /// grid resized a pixel a refresh on the laptop's panel and its reference
 /// (roadmap M22.398), a claim of real hardware whose figure the window
-/// test already gives in software.
-pub const ON_A_GPU: [&str; 4] = [
+/// test already gives in software, and the Camera's frames on their way to
+/// the screen and while it records (roadmap M22.33, M22.299; decision
+/// 0223), whose way is the graphics processor's.
+pub const ON_A_GPU: [&str; 6] = [
     "pointer-latency",
     "touchpad-latency",
     "files-resize",
     "files-resize-reference",
+    "camera-path",
+    "camera-record",
 ];
 
 /// What drew a machine's frames, as a row's renderer says it.
@@ -524,6 +531,7 @@ mod tests {
             Unit::Milliwatts,
             Unit::Millicelsius,
             Unit::PerMille,
+            Unit::Millihertz,
             Unit::Count,
             Unit::Bytes,
         ] {
@@ -676,6 +684,8 @@ mod tests {
             ("pointer-latency", UNKNOWN, Verdict::Failed, Verdict::Failed),
             ("pointer-latency", UNKNOWN, Verdict::Unmet, Verdict::Unmet),
             ("camera", software.as_str(), Verdict::Held, Verdict::Held),
+            ("camera-path", UNKNOWN, Verdict::Held, Verdict::Invalid),
+            ("camera-record", gpu.as_str(), Verdict::Held, Verdict::Held),
             ("power", UNKNOWN, Verdict::Recorded, Verdict::Recorded),
         ] {
             let judged = judged(record(claim, verdict), drew);

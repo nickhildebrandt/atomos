@@ -314,6 +314,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-encoding",
  "atomos-gettext",
+ "atomos-journal",
  "atomos-uri",
  "thiserror",
 ]
@@ -1511,6 +1512,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-desktop-entry",
+ "atomos-directories",
+ "atomos-encoding",
  "atomos-error",
  "atomos-frametrace",
  "atomos-hardware",
