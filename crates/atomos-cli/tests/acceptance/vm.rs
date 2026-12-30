@@ -234,15 +234,14 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 /// What the virtual machine booted from its disk must answer, not only not
 /// fail: its two filesystems somebody else made; its pool, which it created
 /// at this first start (Q-370), imported, and its dataset mounted; what a
-/// machine with a pool is -- its host ID, its ARC, block cloning off, `zed`
-/// confined, saying
-/// so and keeping its process ID and state where its build placed them
-/// (decision 0054) -- on a bench, its disks that answer SMART
-/// watched and healthy, smartd under its ceiling, its memory's error
-/// counters checked, its watchdog kept, its sensors watched, a panic's
-/// record written to the firmware's store with room for it and read into
-/// the journal (decision 0250) -- and its kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 29] = [
+/// machine with a pool is -- its host ID, its ARC, block cloning off,
+/// Direct I/O off, `zed` confined, saying so and keeping its process ID
+/// and state where its build placed them (decision 0054) -- on a bench,
+/// its disks that answer SMART watched and healthy, smartd under its
+/// ceiling, its memory's error counters checked, its watchdog kept, its
+/// sensors watched, a panic's record written to the firmware's store with
+/// room for it and read into the journal (decision 0250) -- and its kiosk.
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 30] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -254,6 +253,7 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 29] = [
     "storage:hostid",
     "storage:arc",
     "storage:block_cloning_off",
+    "storage:direct_io_off",
     "storage:zed_said",
     "storage:zed_runtime",
     "hardening:confined/zfs-zed.service",
@@ -409,6 +409,7 @@ pub(crate) fn every_pool_claim_holds(round: &impl AsRef<Transcript>) {
         "storage:hostid",
         "storage:arc",
         "storage:block_cloning_off",
+        "storage:direct_io_off",
         "storage:zed_said",
         "storage:zed_runtime",
         "journal:dataset",

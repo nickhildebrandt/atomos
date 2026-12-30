@@ -536,6 +536,7 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     );
 }
 
+/// Verifies: REQ-STORAGE-122. Technique: partition. Oracle: specification.
 #[test]
 fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
     // The owner, 2026-12-24 14:24 (Q-510, as amended): block cloning off
@@ -597,6 +598,69 @@ fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
         !claims("")
             .iter()
             .any(|claim| claim.id == "storage:block_cloning_off")
+    );
+}
+
+/// Verifies: REQ-STORAGE-349. Technique: partition. Oracle: specification.
+#[test]
+fn direct_io_off_is_claimed_once_by_an_o_direct_write_the_pool_counts_as_none() {
+    // The coordinator, 2026-12-30 09:13 (D-20261230-0913, after the owner's
+    // word on block cloning): Direct I/O off until OpenZFS mends its issue
+    // 20459, on every machine with a pool.
+    let pooled = claims(&two_pools(true));
+    assert_eq!(
+        pooled
+            .iter()
+            .filter(|claim| claim.id == "storage:direct_io_off")
+            .count(),
+        1
+    );
+    let off = claim(&pooled, "storage:direct_io_off");
+    let Check::CommandSucceeds { argv } = &off.check else {
+        panic!("a yes or no: {:?}", off.check);
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    let script = &argv[2];
+    for step in [
+        "zpool create -o cachefile=none -m \"$at\" \"$pool\" \"$file\"",
+        // Requests OpenZFS would write directly but for the new file's
+        // first record: a mebibyte each, from a page-aligned buffer, as
+        // `dd` gives them.
+        "dd if=\"$data\" of=\"$at/written\" bs=1M oflag=direct status=none",
+        // Every write read back as it was written.
+        "zpool sync \"$pool\" && cmp \"$data\" \"$at/written\"",
+        // What the pool counts, never what was asked for.
+        "direct=$(awk '$1 == \"direct_write_count\" { print $3 }' \
+         \"/proc/spl/kstat/zfs/$pool/iostats\")",
+        "enabled=$(cat /sys/module/zfs/parameters/zfs_dio_enabled)",
+    ] {
+        assert!(script.contains(step), "{step} in {script}");
+    }
+    assert!(
+        script.ends_with("[ \"$direct\" = 0 ] && [ \"$enabled\" = 0 ]"),
+        "{script}"
+    );
+    // On files of memory, and the pool destroyed whatever happened.
+    assert!(
+        script.starts_with("file=/run/atomos-direct-io.img && data=/run/atomos-direct-io.data "),
+        "{script}"
+    );
+    assert!(script.contains("trap 'zpool destroy -f"), "{script}");
+    // Broken by Direct I/O on, which OpenZFS reads at every request, and
+    // mended by it off.
+    assert_eq!(
+        off.breaker,
+        Breaker::Commands {
+            breaks: "echo 1 > /sys/module/zfs/parameters/zfs_dio_enabled".to_owned(),
+            mends: "echo 0 > /sys/module/zfs/parameters/zfs_dio_enabled".to_owned(),
+        }
+    );
+    assert_eq!(off.origin.field, "pools.name");
+    // A machine without a pool loads no ZFS and claims none of it.
+    assert!(
+        !claims("")
+            .iter()
+            .any(|claim| claim.id == "storage:direct_io_off")
     );
 }
 

@@ -820,8 +820,8 @@ fn visible(mount: &str, field: &str) -> String {
 
 /// What a machine with a pool is beside its pools, claimed once, from its
 /// state pool's line: its host ID, its ARC -- held to `share` per cent of
-/// the memory, what `file_cache` says -- block cloning off, and `zed`
-/// saying what the pools went through.
+/// the memory, what `file_cache` says -- block cloning off, Direct I/O off,
+/// and `zed` saying what the pools went through.
 fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation> {
     let origin = Origin::declared("pools.name", first.name.defined.line());
     let console = shipped(&origin);
@@ -895,6 +895,24 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                     "-c".to_owned(),
                     copied_not_cloned(COMPATIBILITY),
                 ],
+            },
+        },
+        Expectation {
+            // Direct I/O on again, which OpenZFS reads at every request:
+            // the write then goes straight to the pool's disk, and the pool
+            // counts it.
+            breaker: Breaker::Commands {
+                breaks: format!("echo 1 > {DIRECT_IO_PARAMETER}"),
+                mends: format!("echo 0 > {DIRECT_IO_PARAMETER}"),
+            },
+            id: "storage:direct_io_off".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Off as the image gives it to the module (D-20261230-0913:
+            // OpenZFS issues 20459 and 20257), and an `O_DIRECT` write is
+            // made through the ARC.
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), written_through_the_arc()],
             },
         },
         Expectation {
@@ -1061,6 +1079,38 @@ fn copied_not_cloned(set: &str) -> String {
          enabled=$(cat {BLOCK_CLONING_PARAMETER}) && \
          echo \"bcloneused $cloned zfs_bclone_enabled $enabled\" && \
          [ \"$cloned\" = 0 ] && [ \"$enabled\" = 0 ]"
+    )
+}
+
+/// OpenZFS's switch of Direct I/O, as the running module reads it.
+const DIRECT_IO_PARAMETER: &str = "/sys/module/zfs/parameters/zfs_dio_enabled";
+
+/// An `O_DIRECT` write on a pool made on a file in `/run`, `dd`'s of four
+/// random mebibytes into a new file, each request a mebibyte from a
+/// page-aligned buffer -- where Direct I/O is on, OpenZFS 2.4.5 writes all
+/// but the file's first record directly (`zfs_setup_direct`, `zfs_write`:
+/// the first goes through the ARC as the file's block grows to a record)
+/// --: the file read back the same as what was written, the pool's count
+/// of blocks written directly (`direct_write_count` in its `iostats`)
+/// nought after it, and [`DIRECT_IO_PARAMETER`] nought. Not cached, its
+/// files and its mount point gone afterwards; what was read said, for a
+/// failure to show.
+fn written_through_the_arc() -> String {
+    format!(
+        "file=/run/atomos-direct-io.img && data=/run/atomos-direct-io.data && \
+         pool=atomos-direct-io && at=/run/atomos-direct-io && \
+         trap 'zpool destroy -f \"$pool\" 2>/dev/null; rm -f \"$file\" \"$data\"; \
+         rmdir \"$at\" 2>/dev/null' EXIT && \
+         truncate -s 64M \"$file\" && \
+         zpool create -o cachefile=none -m \"$at\" \"$pool\" \"$file\" && \
+         head -c 4194304 /dev/urandom > \"$data\" && \
+         dd if=\"$data\" of=\"$at/written\" bs=1M oflag=direct status=none && \
+         zpool sync \"$pool\" && cmp \"$data\" \"$at/written\" && \
+         direct=$(awk '$1 == \"direct_write_count\" {{ print $3 }}' \
+         \"/proc/spl/kstat/zfs/$pool/iostats\") && \
+         enabled=$(cat {DIRECT_IO_PARAMETER}) && \
+         echo \"direct_write_count $direct zfs_dio_enabled $enabled\" && \
+         [ \"$direct\" = 0 ] && [ \"$enabled\" = 0 ]"
     )
 }
 
