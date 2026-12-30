@@ -18,6 +18,7 @@ use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
+use atomos_syscall::net::sockopt::socket_peerpidfd;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::{Clients, Unserved};
 use atomos_wayland::quota;
@@ -180,6 +181,11 @@ proptest! {
                     } else {
                         ClientAccess::public()
                     };
+                    // With the pidfd of its process, as a listening socket
+                    // hands a connection over: one of the connection's own
+                    // descriptors (`quota::CONNECTION_DESCRIPTORS`).
+                    let process = socket_peerpidfd(&near).expect("a pidfd of this process");
+                    let access = access.with_process(Some(Arc::new(process)));
                     let held = served.iter().filter(|client| client.sandboxed == sandboxed).count();
                     let mut handle = compositor.display.handle();
                     match compositor.clients.insert(&mut handle, near, Arc::new(access)) {
