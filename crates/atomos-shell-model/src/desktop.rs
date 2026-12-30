@@ -128,6 +128,10 @@ pub enum Event {
         workspace: u32,
         /// 1 where it wants the person's attention, 0 where not.
         attention: u32,
+        /// The program a window of no app is of: a number the compositor
+        /// gave the process that made it, never another's; 0 for a window
+        /// of an app, and for one that stands alone.
+        program: u32,
     },
     /// A window is gone.
     WindowClosed {
@@ -188,6 +192,19 @@ pub struct Window {
     /// or was asked to raise it, on no ground of the focus's, and the
     /// person has not turned to it since (the rulebook's R22.88).
     pub attention: bool,
+    /// The program it is of, where it is of no app: the windows of one
+    /// program stand together, one of program 0 alone.
+    pub program: u32,
+}
+
+/// The windows of no app that stand together as one program: those of one
+/// program number, or a window of none alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Program {
+    /// Its program number, 0 for a window alone.
+    pub program: u32,
+    /// Its windows' numbers, from the first opened.
+    pub windows: Vec<u32>,
 }
 
 /// What a `done` changed, part by part, so that a view redraws only what it
@@ -315,6 +332,31 @@ impl Desktop {
         seen
     }
 
+    /// The windows of no app, as programs: those of one program number
+    /// together, a window of none alone, in the order their first window
+    /// still open was opened. A program is never an app, whatever its
+    /// windows' titles say: the compositor told them of no app's unit.
+    #[must_use]
+    pub fn programs(&self) -> Vec<Program> {
+        let mut programs: Vec<Program> = Vec::new();
+        for (number, window) in &self.windows {
+            if !window.app_id.is_empty() {
+                continue;
+            }
+            match programs
+                .iter_mut()
+                .find(|known| window.program != 0 && known.program == window.program)
+            {
+                Some(known) => known.windows.push(*number),
+                None => programs.push(Program {
+                    program: window.program,
+                    windows: vec![*number],
+                }),
+            }
+        }
+        programs
+    }
+
     /// Whether a window of `app_id` is open.
     #[must_use]
     pub fn is_running(&self, app_id: &str) -> bool {
@@ -392,6 +434,7 @@ impl Desktop {
                 title,
                 workspace,
                 attention,
+                program,
             } => {
                 if window != 0
                     && (self.windows.contains_key(&window) || self.windows.len() < WINDOWS)
@@ -401,6 +444,7 @@ impl Desktop {
                         title: cut(&title, TITLE_BYTES),
                         workspace,
                         attention: attention == 1,
+                        program: if app_id.is_empty() { program } else { 0 },
                     };
                     self.windows.insert(window, told);
                 }
@@ -553,6 +597,7 @@ mod tests {
             title: title.to_owned(),
             workspace,
             attention: 0,
+            program: 0,
         }
     }
 
@@ -710,6 +755,7 @@ mod tests {
             title: String::new(),
             workspace: 0,
             attention,
+            program: 0,
         };
         assert_eq!(client.receive(wanting(1, 1)), Ok(()));
         assert_eq!(client.receive(self::window(2, "b", "", 0)), Ok(()));
@@ -848,6 +894,7 @@ mod tests {
                 title: String::new(),
                 workspace: 0,
                 attention: 2,
+                program: 0,
             }),
             Err(Error::Attention {
                 window: 7,

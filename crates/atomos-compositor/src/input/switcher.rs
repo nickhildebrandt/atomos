@@ -86,10 +86,15 @@ const fn step(at: usize, count: usize, backward: bool) -> usize {
 
 impl<T: Clone + PartialEq> Switcher<T> {
     /// The switcher over `windows`, most recently used first, each with
-    /// its application id, started as `start` says, `backward` with Shift.
-    /// `None` where there is nothing to switch between.
+    /// its group -- its app, its program --, started as `start` says,
+    /// `backward` with Shift. `None` where there is nothing to switch
+    /// between.
     #[must_use]
-    pub fn start(windows: &[(T, Option<String>)], start: Start, backward: bool) -> Option<Self> {
+    pub fn start<G: PartialEq>(
+        windows: &[(T, Option<G>)],
+        start: Start,
+        backward: bool,
+    ) -> Option<Self> {
         let applications = applications(windows);
         let count = applications.len();
         if count == 0 {
@@ -268,16 +273,16 @@ impl<T: Clone + PartialEq> Switcher<T> {
 }
 
 /// The applications among `windows`, most recently used first, each with
-/// its windows in that order: windows of one application id are one
-/// application, and a window with no id is one of its own.
+/// its windows in that order: windows of one group -- an app, a program --
+/// are one application, and a window of none is one of its own.
 #[must_use]
-pub fn applications<T: Clone>(windows: &[(T, Option<String>)]) -> Vec<Vec<T>> {
-    let mut named: Vec<(&str, usize)> = Vec::new();
+pub fn applications<T: Clone, G: PartialEq>(windows: &[(T, Option<G>)]) -> Vec<Vec<T>> {
+    let mut named: Vec<(&G, usize)> = Vec::new();
     let mut applications: Vec<Vec<T>> = Vec::new();
     for (window, application) in windows {
         match application {
             Some(application) => {
-                if let Some((_, at)) = named.iter().find(|(name, _)| name == application) {
+                if let Some((_, at)) = named.iter().find(|(name, _)| *name == application) {
                     applications[*at].push(window.clone());
                 } else {
                     named.push((application, applications.len()));
@@ -312,7 +317,7 @@ mod tests {
             applications(&windows()),
             vec![vec![1, 3], vec![2], vec![4], vec![5]]
         );
-        assert_eq!(applications::<u32>(&[]), Vec::<Vec<u32>>::new());
+        assert_eq!(applications::<u32, String>(&[]), Vec::<Vec<u32>>::new());
     }
 
     #[test]
@@ -335,7 +340,7 @@ mod tests {
         let one = Switcher::start(&windows()[..1], Start::Applications, false).expect("one");
         assert_eq!(*one.chosen(), 1);
         assert_eq!(
-            Switcher::<u32>::start(&[], Start::Applications, false),
+            Switcher::<u32>::start::<String>(&[], Start::Applications, false),
             None
         );
     }

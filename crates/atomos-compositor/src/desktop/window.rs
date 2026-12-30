@@ -144,16 +144,43 @@ pub struct Window {
     /// sets; none for a client of no app's unit. Its name raises it, the
     /// shell is told it as the window's app, and the switcher groups it so.
     pub app: Option<AppId>,
+    /// What made it, where it is of no app: the windows of one maker are of
+    /// one program ([`Window::program`]).
+    pub maker: Option<Maker>,
+    /// The program it is of, where it is of no app, from its first showing:
+    /// a number given to its maker, from 1, which no other maker is ever
+    /// given while the compositor runs; 0 for a window of an app, of the
+    /// shell, or of no maker, and before it shows.
+    pub program: u32,
 }
 
+/// What made a window of no app, as its windows are grouped as one program
+/// by: never anything its client says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Maker {
+    /// The process the kernel named as its client connected, by its pidfd's
+    /// inode in the pidfd file system, which the kernel gives no other
+    /// process while the machine runs: whichever of its connections, and
+    /// though it ended while a process it forked holds the connection.
+    Process(u64),
+    /// Its client alone, where the pidfd names its process by no number of
+    /// its own: a kernel without the pidfd file system (before Linux 6.9).
+    Client(ClientId),
+}
+
+/// The magic number of the pidfd file system (`PIDFS_MAGIC`,
+/// `include/uapi/linux/magic.h`).
+const PIDFS_MAGIC: i64 = 0x5049_4446;
+
 impl Window {
-    /// A window of `toplevel`, not yet shown, of a client of `role` and of
-    /// the app `app`: the part of the shell it plays, if any, and how it is
-    /// shown again are its role's.
+    /// A window of `toplevel`, not yet shown, of a client of `role`, of the
+    /// app `app`, made by `maker`: the part of the shell it plays, if any,
+    /// and how it is shown again are its role's.
     pub(super) const fn new(
         toplevel: ToplevelSurface,
         role: Option<ShellRole>,
         app: Option<AppId>,
+        maker: Option<Maker>,
     ) -> Self {
         let part = match role {
             Some(role) => ShellSurface::of(role),
@@ -182,6 +209,8 @@ impl Window {
             attention: false,
             granted: None,
             app,
+            maker,
+            program: 0,
         }
     }
 
@@ -219,6 +248,8 @@ pub(super) struct Management {
     pub(super) told_close_dialog: Option<WindowNumber>,
     /// The last window number given.
     pub(super) numbered: u32,
+    /// The last program number given ([`Window::program`]).
+    pub(super) programs: u32,
     /// The switcher's popup, while it chooses or fades out.
     pub(super) switcher: Option<super::switcher::Popup>,
     /// The predicted presentation time of the frame being drawn, in
@@ -353,10 +384,61 @@ impl Desktop {
     }
 
     /// The app a window of `toplevel` is of, by where its client's process
-    /// ran as it connected ([`termination::app_of`]).
-    pub(super) fn app_of(toplevel: &ToplevelSurface) -> Option<AppId> {
-        let client = toplevel.wl_surface().client()?;
-        termination::app_of(client.get_data::<access::ClientAccess>()?.placed())
+    /// ran as it connected ([`termination::app_of`]), and, of no app and no
+    /// part of the shell, what made it: the process the kernel named as its
+    /// client connected ([`Maker`]); none where it named none -- a
+    /// connection the compositor made itself --, so that the window stands
+    /// alone.
+    pub(super) fn app_and_maker(
+        toplevel: &ToplevelSurface,
+        role: Option<ShellRole>,
+    ) -> (Option<AppId>, Option<Maker>) {
+        let Some(client) = toplevel.wl_surface().client() else {
+            return (None, None);
+        };
+        let Some(access) = client.get_data::<access::ClientAccess>() else {
+            return (None, None);
+        };
+        let app = termination::app_of(access.placed());
+        if app.is_some() || role.and_then(ShellSurface::of).is_some() {
+            return (app, None);
+        }
+        let maker = access.process().map(|process| {
+            atomos_syscall::fs::fstatfs(process)
+                .ok()
+                .filter(|system| system.f_type == PIDFS_MAGIC)
+                .and_then(|_| atomos_syscall::fs::fstat(process).ok())
+                .map_or_else(
+                    || Maker::Client(client.id()),
+                    |own| Maker::Process(own.st_ino),
+                )
+        });
+        (None, maker)
+    }
+
+    /// The program the window at `index`, shown the first time, is of: that
+    /// of a window of its maker still held, else the next number, never
+    /// given before; 0 for a window of no maker, and once every number is
+    /// given (four thousand million makers).
+    fn program_of(&mut self, index: usize) -> u32 {
+        let Some(maker) = self.windows[index].maker.clone() else {
+            return 0;
+        };
+        if let Some(program) = self
+            .windows
+            .iter()
+            .find(|window| window.program != 0 && window.maker.as_ref() == Some(&maker))
+            .map(|window| window.program)
+        {
+            return program;
+        }
+        match self.management.programs.checked_add(1) {
+            Some(next) => {
+                self.management.programs = next;
+                next
+            }
+            None => 0,
+        }
     }
 
     /// The first configure of a window: the size of the output it opens on
@@ -444,6 +526,7 @@ impl Desktop {
             });
             self.management.numbered = number.0;
             self.windows[index].number = number;
+            self.windows[index].program = self.program_of(index);
             // An application's window, shown the first time: the frame
             // that presents it says so (the start suites, roadmap M22.32).
             if self.windows[index].part.is_none() {

@@ -224,9 +224,15 @@ impl Dispatch<atomos_desktop_shell_v1::AtomosDesktopShellV1, ()> for Told {
                 title,
                 workspace,
                 attention,
+                program,
             } => {
                 let wanting = if attention == 1 { " attention" } else { "" };
-                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}")
+                let of = if program == 0 {
+                    String::new()
+                } else {
+                    format!(" program {program}")
+                };
+                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}{of}")
             }
             atomos_desktop_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
             atomos_desktop_shell_v1::Event::Focus { window } => format!("focus {window}"),
