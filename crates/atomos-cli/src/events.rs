@@ -105,9 +105,9 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
-    use atomos_journal::field::{Field, Technical};
     use atomos_journal::event::Listener as _;
-    use atomos_journal::message::build::{PROGRAM_WROTE, STAGE_OVERRAN};
+    use atomos_journal::field::{Field, Technical};
+    use atomos_journal::message::build::STAGE_OVERRAN;
     use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
     use atomos_output::Output;
     use atomos_output::log::Level;
@@ -172,18 +172,25 @@ mod tests {
     /// (A22-4: the terminal's form stays the goldens'). Without `--verbose`
     /// the terminal's own lines show what the build side says as its
     /// message says it, the catalogue's name nowhere: an error under
-    /// `error:`, and a line below an error as what the running step does
+    /// `error:`, and a line below an error -- a debug line, its constant
+    /// text and its field (decision 0352) -- as what the running step does
     /// now, under the step, drawn as on a terminal; with `--verbose` the
-    /// same lines are laid out with the name before them. Said through the
-    /// binding as the build side says them, by `atomos_journal::event!`.
+    /// same lines are laid out with the name before the error's, and none
+    /// before the debug line's, an instance of no message. Said through
+    /// the binding as the build side says them, by `atomos_journal::event!`.
     #[test]
     #[expect(
         clippy::disallowed_methods,
         reason = "the binding's own test hears on its thread as a command's process does (CONTRIBUTING.md §6b)"
     )]
     fn the_terminal_s_own_lines_show_the_message_and_verbose_its_name_too() {
+        const LINE: FieldName = FieldName::new("ATOMOS_LINE");
         let say = || {
-            atomos_journal::event!(Debug, &PROGRAM_WROTE, "  Unpacking vim (2:9.1) ...");
+            atomos_journal::event!(
+                Debug,
+                fields = &[(LINE, "  Unpacking vim (2:9.1) ...")],
+                "a program wrote"
+            );
             atomos_journal::event!(Error, &STAGE_OVERRAN, "the stage ran over");
         };
         let (output, kept) = Output::kept_drawn(false);
@@ -195,19 +202,20 @@ mod tests {
         say();
         drop(listening);
         let shown = kept.status();
-        assert!(shown.contains("Unpacking vim (2:9.1) ..."), "{shown:?}");
-        assert!(shown.contains("error: the stage ran over"), "{shown:?}");
         assert!(
-            !shown.contains("[program-wrote]") && !shown.contains("[stage-overran]"),
-            "no name: {shown:?}"
+            shown.contains("a program wrote ATOMOS_LINE=\"  Unpacking vim (2:9.1) ...\""),
+            "{shown:?}"
         );
+        assert!(shown.contains("error: the stage ran over"), "{shown:?}");
+        assert!(!shown.contains("[stage-overran]"), "no name: {shown:?}");
         let (output, kept) = Output::kept(true);
         let listening = atomos_journal::event::listen_here(Arc::new(super::Shown(output)));
         say();
         drop(listening);
         let shown = kept.status();
         assert!(
-            shown.contains("[program-wrote]   Unpacking vim (2:9.1) ..."),
+            shown.contains(" a program wrote ATOMOS_LINE=\"  Unpacking vim (2:9.1) ...\"")
+                && !shown.contains("] a program wrote"),
             "{shown}"
         );
         assert!(

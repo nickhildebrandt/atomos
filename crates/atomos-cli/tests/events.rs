@@ -5,13 +5,11 @@
 //! thread without a listener of its own tells it what is said there.
 
 use atomos_journal::Priority;
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
 use atomos_journal::event::EVERY;
 use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
-use atomos_journal::message::build::{
-    FILE_ATTRIBUTE_LEFT_OUT, PLAN_COUNTED, STAGE_OVERRAN, STEP_PLANNED,
-};
+use atomos_journal::message::build::{FILE_ATTRIBUTE_LEFT_OUT, PLAN_COUNTED, STAGE_OVERRAN};
 use atomos_output::Output;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -24,14 +22,15 @@ type Say = fn(&str);
 
 /// One line of each priority the build side says (decision 0023 as amended
 /// 2026-12-28), each with the word `--verbose` shows it under, the message
-/// of the catalogue it is an instance of, its text and the event that says
+/// of the catalogue it is an instance of -- none for the debug line, whose
+/// text is a constant (decision 0352) --, its text and the event that says
 /// it; the notice of two lines, which the display lays out under each other
 /// and the journal's text prefixes each.
-const SAID: [(Priority, &str, &Message, &str, Say); 4] = [
+const SAID: [(Priority, &str, Option<&Message>, &str, Say); 4] = [
     (
         Priority::Error,
         "error",
-        &STAGE_OVERRAN,
+        Some(&STAGE_OVERRAN),
         "a stage overran its bound",
         |text| {
             atomos_journal::event!(Error, &STAGE_OVERRAN, fields = &[(STEP, "apt")], "{text}");
@@ -40,7 +39,7 @@ const SAID: [(Priority, &str, &Message, &str, Say); 4] = [
     (
         Priority::Notice,
         "info",
-        &FILE_ATTRIBUTE_LEFT_OUT,
+        Some(&FILE_ATTRIBUTE_LEFT_OUT),
         "a notice\nof two lines",
         |text| {
             atomos_journal::event!(
@@ -54,21 +53,15 @@ const SAID: [(Priority, &str, &Message, &str, Say); 4] = [
     (
         Priority::Info,
         "info",
-        &PLAN_COUNTED,
+        Some(&PLAN_COUNTED),
         "the plan: 3 step(s)",
         |text| {
             atomos_journal::event!(Info, &PLAN_COUNTED, fields = &[(STEP, "apt")], "{text}");
         },
     ),
-    (
-        EVERY,
-        "debug",
-        &STEP_PLANNED,
-        "planned 1: apt",
-        |text| {
-            atomos_journal::event!(Debug, &STEP_PLANNED, fields = &[(STEP, "apt")], "{text}");
-        },
-    ),
+    (EVERY, "debug", None, "a step planned", |_| {
+        atomos_journal::event!(Debug, fields = &[(STEP, "apt")], "a step planned")
+    }),
 ];
 
 /// The variable that makes this test's process the one that says
@@ -169,7 +162,14 @@ fn what_atomos_v_shows_of_each_priority_is_the_journal_s_text_of_it() {
     let lines: Vec<&str> = stderr.lines().collect();
     for (priority, word, message, text, _) in SAID {
         let fields = [Field::new(STEP, &Technical("apt"))];
-        let journal = Entry::new(priority, message, text).with(&fields).text();
+        // An entry of no catalogue's message, as the debug line is: its
+        // place, which its text does not show, aside.
+        let journal = match message {
+            Some(message) => Entry::new(priority, message, text),
+            None => Entry::library(priority, text, LibraryPlace::default()),
+        }
+        .with(&fields)
+        .text();
         // The prefix of the priority's level, `<N>`, as the journal's text
         // begins each of its lines: the level is the journal's own to write
         // (decision 0352).

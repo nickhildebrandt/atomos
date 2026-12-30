@@ -17,10 +17,11 @@ pub(super) fn lines(output: Option<impl std::io::Read>) -> impl Iterator<Item = 
 }
 
 /// What the programs in a sandbox write, each line logged as it comes --
-/// indented, an instance of the catalogue's message of a line a program
-/// wrote, whose text the display escapes where it enters (`atomos-output`,
-/// archreview R26-9) -- and the last of them kept for an error. Both are
-/// text, an entry's as every entry's (decision 0256): a malformed byte in
+/// a debug line of a line a program wrote ([`super::PROGRAM_WROTE`]), the
+/// line in its field ([`super::PROGRAM_LINE`]), whose value the display
+/// escapes where it enters (`atomos-output`, archreview R26-9) -- and the
+/// last of them kept for an error. Both are text, an entry's as every
+/// entry's (decision 0256): a malformed byte in
 /// them is U+FFFD, the one exception REQ-OUT-2 names, until the error and
 /// the entry carry bytes (roadmap M3.260).
 pub(super) fn logged(output: Option<impl std::io::Read>) -> std::collections::VecDeque<String> {
@@ -29,8 +30,8 @@ pub(super) fn logged(output: Option<impl std::io::Read>) -> std::collections::Ve
         let line = String::from_utf8_lossy(&line).into_owned();
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::PROGRAM_WROTE,
-            "  {line}"
+            fields = &[(super::PROGRAM_LINE, line.as_str())],
+            super::PROGRAM_WROTE
         );
         if last.len() == super::LAST {
             last.pop_front();
@@ -78,14 +79,29 @@ pub(super) fn recipe_said(
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
-    use atomos_journal::message::build::PROGRAM_WROTE;
-    use atomos_testkit::heard::listen;
+    use atomos_testkit::heard::{Heard, listen};
+
+    use super::super::{PROGRAM_LINE, PROGRAM_WROTE};
+
+    /// The line each debug line of a line a program wrote heard by `log`
+    /// carries, in order.
+    fn written(log: &Heard) -> Vec<String> {
+        log.debug(PROGRAM_WROTE)
+            .into_iter()
+            .filter_map(|fields| {
+                fields
+                    .into_iter()
+                    .find(|(name, _)| name == PROGRAM_LINE.word())
+                    .map(|(_, line)| line)
+            })
+            .collect()
+    }
 
     /// Verifies: REQ-OUT-1, REQ-OUT-2. Technique: scenario (a program
     /// writing an operating system command, a clear, malformed UTF-8 and a
     /// line a carriage return and spaces end). Oracle: specification (each
-    /// line logged as the catalogue's line a program wrote, its text
-    /// indented, its ending white space aside, a malformed byte U+FFFD, at
+    /// line logged as the debug line of a line a program wrote, the line in
+    /// its field, its ending white space aside, a malformed byte U+FFFD, at
     /// the priority of what only whoever looks for a fault needs; the
     /// display escapes them where they enter).
     #[test]
@@ -93,8 +109,8 @@ mod tests {
         let log = listen();
         let last = super::logged(Some(&b"\x1b]0;owned\x07\x1b[2J\xff dpkg\r  \nsecond\n"[..]));
         assert_eq!(
-            log.of(&PROGRAM_WROTE),
-            ["  \u{1b}]0;owned\u{7}\u{1b}[2J\u{fffd} dpkg", "  second"]
+            written(&log),
+            ["\u{1b}]0;owned\u{7}\u{1b}[2J\u{fffd} dpkg", "second"]
         );
         assert_eq!(log.told().len(), 2, "lines alone, no span");
         assert!(
@@ -120,7 +136,7 @@ mod tests {
         let log = listen();
         let last = super::logged(Some(written.as_bytes()));
         assert_eq!(
-            log.of(&PROGRAM_WROTE).len(),
+            written(&log).len(),
             super::super::LAST + 1,
             "every line logged"
         );
