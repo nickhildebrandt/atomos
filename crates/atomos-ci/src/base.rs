@@ -29,19 +29,38 @@
 //! shallow history, a name that is no commit below HEAD. The history is
 //! read as its commits are written, never as a replacement makes it.
 //!
-//! `cargo xtask base` says the base a run would compare with ([`main`]):
+//! `cargo xtask base show` says the base a run would compare with (its `run`):
 //! what a lane asks before its lint, and what the script's stages read
 //! theirs from.
 
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_arguments::{Command, Example, Invocation};
 use atomos_output::Output;
 
 use crate::repository::{self, asked};
+use crate::task::{Misread, grammar, optional};
 
-/// The task: `cargo xtask base`.
-pub const TASK: &str = "base";
+/// `base show`: the change's base, as a run resolves it.
+pub static SHOW: Command = Command {
+    description: "Says the object a comparison with the change's base reads and, after a tab, \
+                  the base said -- the one ATOMOS_AFFECTED_BASE names, else Git's history's -- \
+                  or why there is none and how to give one.",
+    flags: &[&grammar::REPOSITORY],
+    examples: &[Example {
+        line: "cargo xtask base show",
+        says: "the base a run here would compare with",
+    }],
+    exits: grammar::TASK_EXITS,
+    ..Command::named("show", "Show the change's base a run compares with")
+};
+
+/// The noun `base`.
+pub static BASE: Command = Command {
+    commands: &[&SHOW],
+    ..Command::named("base", "The commit a change is compared with")
+};
 
 /// The variable that names the base: the caller's -- a gate's, a lane's
 /// -- and the one the driver hands its jobs, the commit it resolved.
@@ -213,20 +232,23 @@ impl Baseless {
     }
 }
 
-/// `cargo xtask base [<root>]`: the change's base of the repository at
-/// `<root>`, the working directory where none is given, as a run resolves
-/// it -- the one [`VARIABLE`] names, else Git's history's -- on standard
-/// output, the object a comparison reads and, after a tab, the base said;
-/// or why there is none and how to give one, and 1.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let root = match arguments {
-        [] => Path::new("."),
-        [root] => Path::new(root),
-        _ => {
-            output.error("base takes the repository at most: cargo xtask base [<root>]");
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
+/// `cargo xtask base show [--repository <DIRECTORY>]`: the change's base
+/// of the repository named, the working directory's where none is, as a run
+/// resolves it -- the one [`VARIABLE`] names, else Git's history's -- on
+/// standard output, the object a comparison reads and, after a tab, the
+/// base said; or why there is none and how to give one, and 1.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let root = optional::<std::path::PathBuf>(invocation, &grammar::REPOSITORY)?
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    Ok(shown(&root, output))
+}
+
+/// `base show`'s work, its words read: the base of the repository `root`.
+fn shown(root: &Path, output: &Output) -> ExitCode {
     let named = std::env::var(VARIABLE).ok();
     match resolved(root, named.as_deref()) {
         Ok(base) => {
@@ -240,7 +262,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     }
 }
 
-/// What `cargo xtask base` says of `base`: the object a comparison reads
+/// What `cargo xtask base show` says of `base`: the object a comparison reads
 /// and the base said, a tab between, a line.
 fn told(base: &Base) -> String {
     format!("{}\t{base}\n", base.compared())
@@ -670,7 +692,7 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-654. Technique: partition -- a base, and none.
-    /// Oracle: specification -- what `cargo xtask base` says: the object
+    /// Oracle: specification -- what `cargo xtask base show` says: the object
     /// a comparison reads, a tab, and the base said; or the reason and how
     /// to give one, as a run reports it.
     #[test]
@@ -698,21 +720,27 @@ mod tests {
             )
         );
         // The task: the repository it is given, which outside one has no
-        // base, whatever the environment names; more than one is misuse.
+        // base, whatever the environment names; a second operand is misuse.
         let status = |arguments: &[&str]| {
-            let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
+            let mut words = vec![std::ffi::OsString::from("cargo xtask")];
+            words.extend(arguments.iter().map(std::ffi::OsString::from));
             format!(
                 "{:?}",
-                super::main(&arguments, &atomos_output::Output::kept(false).0)
+                crate::task::dispatch(words, &atomos_output::Output::kept(false).0)
             )
         };
         let outside = tempfile::tempdir().expect("a directory of the test's own");
         assert_eq!(
-            status(&[&outside.path().display().to_string()]),
+            status(&[
+                "base",
+                "show",
+                "--repository",
+                &outside.path().display().to_string()
+            ]),
             format!("{:?}", std::process::ExitCode::FAILURE)
         );
         assert_eq!(
-            status(&[&root.display().to_string(), "develop"]),
+            status(&["base", "show", "develop"]),
             format!("{:?}", std::process::ExitCode::from(crate::task::USAGE))
         );
     }

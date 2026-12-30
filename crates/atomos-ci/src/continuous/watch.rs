@@ -8,15 +8,15 @@
 //! day, never as a job that found nothing (mutation tested no mutant from
 //! 2026-12-13 on, and nothing said so for eleven days).
 //!
-//! `cargo xtask continuous watch <repository> <revision>` watches the
-//! router's jobs, fuzzing and mutation, by their rows of
-//! `ci/continuous-jobs.tsv` as the commit `<revision>` of the repository at
-//! `<repository>` holds it, read by the table's one reader
+//! `cargo xtask campaign verify --repository DIRECTORY --revision COMMIT`
+//! watches the router's jobs, fuzzing and mutation, by their rows of
+//! `ci/continuous-jobs.tsv` as the commit `COMMIT` of the repository at
+//! `DIRECTORY` holds it, read by the table's one reader
 //! ([`super::tables::jobs`]). The table's form is its own guard: a header
 //! that is not the one this program writes is warned of, and a row out of
 //! the form this program reads is refused, so that an older program never
 //! reads a newer table without saying so. The jobs of times that keep a
-//! snapshot are not its: `cargo xtask schedule check <job>` judges those.
+//! snapshot are not its: `cargo xtask validate schedule JOB` judges those.
 //!
 //! It fails no gate: no change of a block can mend a job's age, so it is
 //! run beside the gates, by whoever reads the project's state. It answers
@@ -307,9 +307,9 @@ pub fn status(said: &[Said]) -> ExitCode {
     }
 }
 
-/// `cargo xtask continuous watch`, asked `asked`: what the process exits
+/// `cargo xtask campaign verify`, asked `asked`: what the process exits
 /// with.
-pub fn main(asked: &Asked, output: &Output) -> ExitCode {
+pub fn answered(asked: &Asked, output: &Output) -> ExitCode {
     match watched(asked, Timestamp::now()) {
         Ok(said) => {
             output.answer(&said.iter().map(Said::line).collect::<String>());

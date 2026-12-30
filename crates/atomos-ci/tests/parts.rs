@@ -3,8 +3,8 @@
 //! The effect stage run as two parts (`atomos_ci::run::execute` with an
 //! opening), on a repository of the test's own whose effect stage is a
 //! shell script of the test's that writes its part's division as the
-//! driver's `parts select` writes it, and the tests it ran as `parts ran`
-//! writes them: each run's events open with what the run is, hold its
+//! driver's `__parts select` writes it, and the tests it ran as `__parts
+//! ran` writes them: each run's events open with what the run is, hold its
 //! division and what it ran before its job's end and close with its tree
 //! read again, and the one verdict over both runs passes them -- and fails
 //! either alone. The stage enters an image its test built into the run's

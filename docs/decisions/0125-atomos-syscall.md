@@ -51,8 +51,8 @@ M21.7)
 > `atomos-syscall-process`, both rows of the table of binding crates
 > (`atomos_conformance::bindings`). A glibc function `libc` does not
 > declare is a row of this crate's generated binding over glibc's headers
-> (`src/raw/ffi.rs`, `cargo xtask binding atomos-syscall`), never a hand
-> declaration: the first is `vsnprintf`, taking its list as
+> (`src/raw/ffi.rs`, `cargo xtask build binding atomos-syscall`), never a
+> hand declaration: the first is `vsnprintf`, taking its list as
 > `core::ffi::VaList`, which the bindings' log handlers format a library's
 > message with, exposed as one `unsafe fn` over a `&CStr` format. The
 > oracle of what is still declared by hand here -- a constant or a
@@ -722,7 +722,7 @@ due day and the day first found. As the coordinator ruled on the review
 of the block (2026-12-30 20:55, its finding 2, choice (a)), the two days
 to read are a second deadline of their own: an urgent item records the
 day it is to be read by, 2 days after the day it is found or raised
-urgent, and the day a person said it read (`cargo xtask schedule
-read-item <directory> <upstream> <release>`, the items file's columns
+urgent, and the day a person said it read (`cargo xtask component
+confirm --directory DIRECTORY --upstream NAME --release VERSION`, the items file's columns
 `read-by` and `read`); one unread past its read-by day is said once,
 `READ-OVERDUE`, and its deadline is said overdue as before.

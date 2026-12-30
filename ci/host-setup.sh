@@ -217,7 +217,7 @@ fi
     "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
      && cd $(printf '%q' "$checkout") \
      && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
-            cargo xtask schedule run advisory-snapshot .; \
+            cargo xtask schedule run --checkout . advisory-snapshot; \
         else \
             echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
         fi \
@@ -362,8 +362,8 @@ fi
 #    that what one does cannot reach what another makes: toolchain runs
 #    rustup's install of a release into a staging home; toolbuild compiles
 #    a pinned cargo program, AFL++'s runtime and the schedule's program
-#    (`cargo xtask schedule lay`); advisories keeps the advisory snapshot
-#    and releases the toolchain snapshot, each by its own timer of the
+#    (`cargo xtask schedule install --into`); advisories keeps the advisory
+#    snapshot and releases the toolchain snapshot, each by its own timer of the
 #    schedule's program, root's copy in its home -- releases also holds
 #    a release rustup installed to its signed record before it is moved
 #    in; crates fills the crates' store. None logs in, none is in lanes;
@@ -374,12 +374,12 @@ fi
 #    /opt/atomos/pins/<name>-<version>, AFL++'s runtime in /opt/atomos/afl.rs,
 #    the schedule's program the timers run in the snapshot keepers' homes,
 #    with the verifier the toolchain snapshot's refresh believes Rust's
-#    release by beside it (`schedule lay` lays both, as `schedule install`
-#    does for the person). What is put there is built by a keeper account
+#    release by beside it (`schedule install --into` lays both, as
+#    `schedule install` does for the person). What is put there is built by a keeper account
 #    in a job of its own, copied by root into a tree of root's, and only
 #    then moved in: a release only once the schedule's program has held
-#    rustup's install of it to its signed record (`schedule check
-#    toolchain-snapshot <release>`, M0.381), and the program with its
+#    rustup's install of it to its signed record (`validate schedule
+#    --release <release> toolchain-snapshot`, M0.381), and the program with its
 #    verifier before any refresh, since a new machine has no verifier
 #    before -- so that no build script runs as root and none writes a place
 #    another compiles with. The coordination's root helper does those

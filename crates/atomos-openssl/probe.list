@@ -1,6 +1,6 @@
 # The items raw/header_macros.rs writes by hand whose value the headers
 # define, held to OpenSSL's headers by the header probe (decision 0422
-# section 7.2): `cargo xtask binding atomos-openssl` writes src/raw/probe.rs
+# section 7.2): `cargo xtask build binding atomos-openssl` writes src/raw/probe.rs
 # from this list. Its other items -- a macro that makes one call under its
 # own name or a former one, `BIO_set_retry_read`, `SSL_CTX_set_mode` -- take
 # an object and say no value of their own: the call they make and the

@@ -7,14 +7,14 @@
 //!
 //! # One definition, two generated ends
 //!
-//! `cargo xtask generate web-protocol` reads the schema with `atomos-cddl`
-//! and writes this crate's `src/generated/` -- a Rust type for each rule,
-//! its encoding on `atomos-cbor` -- and the engine host's
+//! `cargo xtask build generated web-protocol` reads the schema with
+//! `atomos-cddl` and writes this crate's `src/generated/` -- a Rust type
+//! for each rule, its encoding on `atomos-cbor` -- and the engine host's
 //! `engine/web/protocol/` -- the same types and their encoding on
 //! Chromium's `//components/cbor`, and their differential and fuzz test.
 //! Neither is edited by hand: the lint stage generates both again from the
 //! schema and compares them byte for byte (C-GENERATED-3), and
-//! `cargo xtask generate --check` holds the schema's digest they carry.
+//! `cargo xtask validate generated` holds the schema's digest they carry.
 //!
 //! # The wire
 //!
