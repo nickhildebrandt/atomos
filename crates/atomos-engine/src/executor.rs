@@ -24,12 +24,23 @@
 //! paths' order -- a directory before what is in it --, each as the
 //! module's own write, which the run holds to every rule a step is held to
 //! (`crate::run`).
+//!
+//! **An entry of a kind a base module lays is laid by it**
+//! (`atomos_modulekit::declare::Framing::laid_by`, roadmap M3.325): a
+//! unit, which its realiser says typed, is rendered and placed in systemd's
+//! directories by the unit module alone (M3.340), and so is an enablement's
+//! link there -- the engine renders nothing, and hands each such entry to
+//! the layer the registry holds for its resource's kind ([`Given::layer`]).
+//! A unit no layer lays is refused, never written.
+
+use std::collections::BTreeMap;
 
 use atomos_composition::realise::{Body, Entry as Made, Identifiers, Patch, Refusal, View};
 use atomos_composition::realisers::Realisers;
 use atomos_composition::resource::Mode;
-use atomos_composition::{Claim, Resource};
+use atomos_composition::{Claim, Resource, ResourceKind};
 use atomos_cryptography::digest::{content, framed};
+use atomos_modulekit::declare::Lay;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
@@ -58,6 +69,10 @@ pub(crate) struct Given<'a> {
     pub declared: &'a [Resource],
     /// The build's `SOURCE_DATE_EPOCH`, where it has one.
     pub source_date: Option<u64>,
+    /// How the base module that owns a kind lays what is realised of it,
+    /// where it lays it itself: the registry's
+    /// (`atomos_modulekit::registry::Registry::layer`).
+    pub layer: &'a dyn Fn(ResourceKind) -> Option<Lay>,
 }
 
 /// The view a realiser reads the composition through: the tree before the
@@ -233,7 +248,8 @@ impl View for Tree<'_, '_> {
 /// a read beyond its footprint, a download not had as pinned, an owner the
 /// composition has not, two entries at one path -- with the reason a read
 /// had no answer, where one had none; [`Error::Tree`] for an entry the tree
-/// cannot take.
+/// cannot take; a base module's layer's own error; and
+/// [`Error::Unsupported`] for a unit no layer lays.
 pub(crate) fn realised(
     module: ModuleId,
     resources: &[Resource],
@@ -242,6 +258,7 @@ pub(crate) fn realised(
 ) -> Result<(), Error> {
     let realisers = Realisers::built();
     let mut whole = Patch::new();
+    let mut kinds = BTreeMap::new();
     for resource in resources {
         let refused = |refusal: Refusal| Error::Realisation {
             module,
@@ -266,19 +283,32 @@ pub(crate) fn realised(
             .map_err(refused)?;
         for (path, entry) in realised.patch.entries() {
             whole = whole.with(path.clone(), entry.clone()).map_err(refused)?;
+            kinds.insert(path.clone(), resource.kind());
         }
     }
-    laid(module, &whole, image)
+    laid(module, (&whole, &kinds), given.layer, image)
 }
 
 /// Lay every entry of `patch` into `image`, in the paths' order -- a
-/// directory before what is in it --, each as `module`'s own write.
+/// directory before what is in it --, each as `module`'s own write: an
+/// entry of a kind (`kinds`, by its path) whose base module lays it through
+/// that module's `layer`, every other as the tree takes it.
 ///
 /// # Errors
 ///
-/// [`Error::Tree`] for an entry the tree cannot take: below a file, say.
-fn laid(module: ModuleId, patch: &Patch, image: &mut Rootfs) -> Result<(), Error> {
+/// [`Error::Tree`] for an entry the tree cannot take: below a file, say;
+/// the layer's own error; [`Error::Unsupported`] for a unit no layer lays.
+fn laid(
+    module: ModuleId,
+    (patch, kinds): (&Patch, &BTreeMap<NormalPath, ResourceKind>),
+    layer: &dyn Fn(ResourceKind) -> Option<Lay>,
+    image: &mut Rootfs,
+) -> Result<(), Error> {
     for (path, entry) in patch.entries() {
+        if let Some(lay) = kinds.get(path).and_then(|kind| layer(*kind)) {
+            lay(image, module, path, entry)?;
+            continue;
+        }
         let owner = Owner {
             uid: entry.uid,
             gid: entry.gid,
@@ -289,6 +319,15 @@ fn laid(module: ModuleId, patch: &Patch, image: &mut Rootfs) -> Result<(), Error
             Body::File(bytes) => image.put(at, Entry::file(bytes.clone(), mode).owned_by(owner)),
             Body::Directory => image.put(at, Entry::directory(mode).owned_by(owner)),
             Body::Link(target) => image.link(at, target.text()),
+            Body::Unit(_) => {
+                return Err(Error::Unsupported {
+                    module,
+                    problem: format!(
+                        "{at}: a unit, said typed, which only the base module that owns its \
+                         kind renders and lays, and none lays it here"
+                    ),
+                });
+            }
         };
         put.map_err(|error| Error::tree(module, format!("laying {at} down"), error))?;
     }
@@ -299,10 +338,11 @@ fn laid(module: ModuleId, patch: &Patch, image: &mut Rootfs) -> Result<(), Error
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_composition::Resource;
     use atomos_composition::realise::{Body, Entry as Made, Identifiers, Patch, View};
     use atomos_composition::resource::{Content, Directory, File, Group, Identifier, Mode, Owner};
+    use atomos_composition::{Resource, ResourceKind};
     use atomos_cryptography::digest::{content, framed};
+    use atomos_modulekit::declare::Lay;
     use atomos_modulekit::download::Pin;
     use atomos_modulekit::module::ModuleId;
     use atomos_modulekit::rootfs::{Content as Held, Entry, Rootfs};
@@ -405,6 +445,7 @@ mod tests {
                 bytes: &bytes,
                 declared: &[],
                 source_date: date,
+                layer: &|_| None,
             };
             let mut tree = Tree {
                 image: &image,
@@ -444,6 +485,7 @@ mod tests {
             bytes: &bytes,
             declared: &[],
             source_date: None,
+            layer: &|_| None,
         };
         let mut tree = Tree {
             image: &image,
@@ -569,6 +611,7 @@ mod tests {
             bytes: &bytes,
             declared: &declared,
             source_date: None,
+            layer: &|_| None,
         };
         let mut tree = Tree {
             image: &image,
@@ -608,6 +651,7 @@ mod tests {
             bytes: &bytes,
             declared: &[],
             source_date: None,
+            layer: &|_| None,
         };
         let mut image = Rootfs::new();
         let project = Resource::File(File {
@@ -645,6 +689,7 @@ mod tests {
             bytes: &bytes,
             declared: &[],
             source_date: None,
+            layer: &|_| None,
         };
         let twice = [
             Resource::File(File {
@@ -694,7 +739,8 @@ mod tests {
                 )
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
-        let refused = laid(MODULE, &below, &mut image).map_err(|error| atomos_error::said(&error));
+        let refused = laid(MODULE, (&below, &BTreeMap::new()), &|_| None, &mut image)
+            .map_err(|error| atomos_error::said(&error));
         assert!(
             refused
                 .as_ref()
@@ -716,11 +762,96 @@ mod tests {
                 },
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        laid(MODULE, &link, &mut linked)
+        laid(MODULE, (&link, &BTreeMap::new()), &|_| None, &mut linked)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             linked.entry("/srv/b").map(|entry| &entry.content),
             Some(&Held::Symlink("/srv/a".to_owned()))
         );
+    }
+
+    /// A layer of the test's own: it notes the entry it is handed beside
+    /// its path, as the module's write, and lays nothing else.
+    fn noted(
+        image: &mut Rootfs,
+        module: ModuleId,
+        at: &NormalPath,
+        made: &Made,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        let what = match &made.body {
+            Body::Unit(parts) => format!("{} unit of {}", module.word(), parts.len()),
+            other => format!("{other:?}"),
+        };
+        image
+            .put(
+                &format!("{}.laid", at.text()),
+                Entry::file(what.into_bytes(), 0o644),
+            )
+            .map_err(|error| {
+                atomos_modulekit::module::Error::tree(module, "noting".to_owned(), error)
+            })?;
+        Ok(())
+    }
+
+    /// Verifies: REQ-RESOURCE-53. Technique: partition -- a unit's entry
+    /// with a layer for its kind, the same with none, and a file's entry
+    /// beside it. Oracle: roadmap M3.325 and M3.340 (the base module that
+    /// owns a kind lays what is realised of it; no source but the unit
+    /// module renders a unit): the layer is handed the unit's entry as the
+    /// action's module's, the file is laid as the tree takes it, and with
+    /// no layer the unit is refused, never written.
+    #[test]
+    fn a_unit_is_laid_by_the_base_module_that_owns_its_kind_alone() {
+        let unit = path("/srv/x.service");
+        let file = path("/srv/a");
+        let patch = Patch::new()
+            .with(
+                unit.clone(),
+                Made {
+                    body: Body::Unit(vec![atomos_unit_file::written::Part::new("Unit")]),
+                    mode: mode(0o644),
+                    uid: 0,
+                    gid: 0,
+                },
+            )
+            .and_then(|patch| {
+                patch.with(
+                    file.clone(),
+                    Made {
+                        body: Body::File(b"a".to_vec()),
+                        mode: mode(0o644),
+                        uid: 0,
+                        gid: 0,
+                    },
+                )
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let kinds = BTreeMap::from([
+            (unit.clone(), ResourceKind::Unit),
+            (file, ResourceKind::File),
+        ]);
+        let layer = |kind: ResourceKind| -> Option<Lay> {
+            (kind == ResourceKind::Unit).then_some(noted as Lay)
+        };
+        let mut image = Rootfs::new();
+        laid(MODULE, (&patch, &kinds), &layer, &mut image)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            image.read("/srv/x.service.laid"),
+            Some(&b"faces unit of 1"[..])
+        );
+        assert_eq!(image.read("/srv/a"), Some(&b"a"[..]));
+        assert!(!image.exists("/srv/x.service"), "the engine wrote no unit");
+        let mut image = Rootfs::new();
+        let refused = laid(MODULE, (&patch, &kinds), &|_| None, &mut image)
+            .map_err(|error| atomos_error::said(&error));
+        assert!(
+            refused.as_ref().is_err_and(|said| said.contains(
+                "/srv/x.service: a unit, said typed, which only the base module that owns its \
+                 kind renders and lays, and none lays it here"
+            )),
+            "{refused:?}"
+        );
+        assert!(!image.exists("/srv/x.service"), "nothing of the unit laid");
     }
 }
