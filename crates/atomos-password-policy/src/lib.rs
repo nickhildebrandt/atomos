@@ -9,6 +9,9 @@
 //! - [`normalisation`]: a password's one form, NFKC, and its length in
 //!   characters -- what is judged, stored and compared, wherever it was
 //!   typed.
+//! - [`preparation`]: a password prepared by SASLprep (RFC 4013), the
+//!   profile a format or a protocol names for the passwords it compares
+//!   as bytes -- PDF 2.0's AES-256 security handler, SCRAM.
 //! - [`policy`]: the [`Policy`](policy::Policy) -- a minimum length, 15 by
 //!   default, never below 8 -- and the judgement of a new password: its
 //!   length, no control character, no word of its context made into a
@@ -37,4 +40,5 @@
 pub mod blocklist;
 pub mod normalisation;
 pub mod policy;
+pub mod preparation;
 pub mod throttle;

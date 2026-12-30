@@ -372,8 +372,10 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # (`decode_s3_chunked`); and a root hash and a salt written as the line says
 # them (`read_verity_parameters`); a declaration's digest as os-release
 # states it (`read_os_release`); an HPKE key's material and what a message
-# opens to (`open_hpke_message`); and a catalogue's digest as its pin names
-# it (`pin_grundschutz_catalogue`), by the one codec (decision 0053).
+# opens to (`open_hpke_message`); a catalogue's digest as its pin names it
+# (`pin_grundschutz_catalogue`); and an encrypted PDF's title written as a
+# hexadecimal string (`read_pdf_encryption`), by the one codec (decision
+# 0053).
 atomos-hexadecimal = { path = "../crates/atomos-hexadecimal" }
 # A firmware's variable as efivarfs reads it out, by the one reader of
 # them (`read_uefi_variable`), and Secure Boot's two variables as the
@@ -1222,7 +1224,8 @@ atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
 # functions and its strings decoded (`read_pdf_objects`,
 # `read_pdf_cross_reference`, `read_pdf_object_stream`, `read_pdf_revisions`,
 # `decode_pdf_filter`, `read_postscript_tokens`, `decode_postscript_strings`),
-# and the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
+# an encrypted document opened and decrypted (`read_pdf_encryption`), and
+# the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
 # The display list, and the one resampler's raster its image sources
@@ -3682,6 +3685,10 @@ path = "targets/apply_pdf_overlay.rs"
 [[bin]]
 name = "decode_pdf_filter"
 path = "targets/decode_pdf_filter.rs"
+
+[[bin]]
+name = "read_pdf_encryption"
+path = "targets/read_pdf_encryption.rs"
 
 [[bin]]
 name = "read_pdf_lab_manifest"

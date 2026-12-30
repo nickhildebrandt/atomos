@@ -367,7 +367,7 @@ fn an_image_whose_document_is_gone_has_no_pixel() {
         .source
         .decoded(1, 1, &Budget::new(Limits::UNLIMITED))
         .expect("no budget stops it");
-    assert_eq!(raster.pixels, []);
+    assert_eq!(raster.pixels, [0_u8; 0]);
 }
 
 /// Verifies: REQ-PDF-245, REQ-PDF-243. Technique: boundary value analysis
@@ -445,7 +445,7 @@ fn an_images_identity_tells_objects_and_inline_images_apart() {
 #[test]
 fn a_stencil_refused_or_short_follows_the_image_rule() {
     let (raster, codes) = decoded(&page("/Width 16 /Height 2 /ImageMask true", b""));
-    assert_eq!(raster.pixels, []);
+    assert_eq!(raster.pixels, [0_u8; 0]);
     assert_eq!(codes, [Code::ImageRefused]);
     let (raster, codes) = decoded(&page("/Width 16 /Height 2 /ImageMask true", b"\xff"));
     assert_eq!(codes, [Code::ImageIncomplete]);

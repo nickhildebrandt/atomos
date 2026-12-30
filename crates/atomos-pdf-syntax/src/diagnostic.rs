@@ -278,11 +278,39 @@ pub enum Code {
     /// A pattern cannot be read, or its cells would be more than are
     /// drawn; what it paints was left out.
     PatternUnreadable,
+    /// A trailer's `/Encrypt` resolves to null -- the null object, or a
+    /// reference to no object (section 7.3.10) -- and no trailer names an
+    /// encryption dictionary: the document is read as not encrypted.
+    EncryptionNull,
+    /// An encrypted document holds plain content by its own crypt filters:
+    /// a stream plain by its own `/Crypt` filter of `/Identity`, or read
+    /// as a cross-reference stream through an object's reference, while
+    /// the document encrypts its streams; or crypt filters that encrypt
+    /// its strings and not its streams, or the other way round. Content
+    /// mixed encrypted and plain, which an attacker who cannot read the
+    /// document can add (PDFex); it is read as it is.
+    EncryptionMixed,
+    /// A string or a stream of an encrypted document does not decrypt
+    /// under its key -- its padding or its tag is wrong, its crypt filter
+    /// unknown, or the document opened without the key its embedded files
+    /// need -- and is left out.
+    DecryptionFailed,
+    /// The password matched in the form it was typed, not in the form its
+    /// revision defines (`PDFDocEncoding`, or SASLprep's): the document's
+    /// writer skipped that step.
+    PasswordUnprepared,
+    /// A file specification of the catalogue's `/AF` names itself an
+    /// unencrypted wrapper's encrypted payload (`/AFRelationship
+    /// /EncryptedPayload`, section 7.6.7) and lacks its encrypted payload
+    /// dictionary, its filter's name or its embedded file stream, or holds
+    /// one of them broken or past its bound: it is not reported as the
+    /// payload.
+    WrapperPayloadMalformed,
 }
 
 impl Code {
     /// Every code, in the catalogue's order.
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 69] = [
         Self::HeaderMissing,
         Self::VersionUnknown,
         Self::SectionMissing,
@@ -347,6 +375,11 @@ impl Code {
         Self::ImageRefused,
         Self::ShadingUnreadable,
         Self::PatternUnreadable,
+        Self::EncryptionNull,
+        Self::EncryptionMixed,
+        Self::DecryptionFailed,
+        Self::PasswordUnprepared,
+        Self::WrapperPayloadMalformed,
     ];
 
     /// The stable identifier, as the catalogue and the journal write it.
@@ -417,6 +450,11 @@ impl Code {
             Self::ImageRefused => "pdf-image-refused",
             Self::ShadingUnreadable => "pdf-shading-unreadable",
             Self::PatternUnreadable => "pdf-pattern-unreadable",
+            Self::EncryptionNull => "pdf-encryption-null",
+            Self::EncryptionMixed => "pdf-encryption-mixed",
+            Self::DecryptionFailed => "pdf-decryption-failed",
+            Self::PasswordUnprepared => "pdf-password-unprepared",
+            Self::WrapperPayloadMalformed => "pdf-wrapper-payload-malformed",
         }
     }
 
@@ -445,7 +483,10 @@ impl Code {
             | Self::FontGlyphRelocated
             | Self::FontLocaFormatUndefined
             | Self::FontPostVersionUndefined
-            | Self::ImageIncomplete => Class::Repaired,
+            | Self::ImageIncomplete
+            | Self::EncryptionNull
+            | Self::EncryptionMixed
+            | Self::PasswordUnprepared => Class::Repaired,
             Self::SectionCycle
             | Self::SectionShort
             | Self::SectionBroken
@@ -476,7 +517,9 @@ impl Code {
             | Self::ContentBroken
             | Self::ImageRefused
             | Self::ShadingUnreadable
-            | Self::PatternUnreadable => Class::Ignored,
+            | Self::PatternUnreadable
+            | Self::DecryptionFailed
+            | Self::WrapperPayloadMalformed => Class::Ignored,
             Self::SectionChainTooLong
             | Self::NestingTooDeep
             | Self::BudgetExhausted
@@ -495,7 +538,7 @@ impl Code {
     #[must_use]
     #[expect(
         clippy::too_many_lines,
-        reason = "a table of the 64 codes, one sentence each"
+        reason = "a table of the 69 codes, one sentence each"
     )]
     pub const fn words(self) -> &'static str {
         match self {
@@ -656,6 +699,21 @@ impl Code {
             }
             Self::PatternUnreadable => {
                 "a pattern could not be read, or has more cells than are drawn; it was left out"
+            }
+            Self::EncryptionNull => {
+                "a trailer's /Encrypt is null or names no object; the document is read as not encrypted"
+            }
+            Self::EncryptionMixed => {
+                "an encrypted document holds content plain by its own crypt filters; it is read as it is"
+            }
+            Self::DecryptionFailed => {
+                "a string or stream of an encrypted document does not decrypt under its key; it is left out"
+            }
+            Self::PasswordUnprepared => {
+                "the password matched as typed, not in its revision's form; the writer skipped that step"
+            }
+            Self::WrapperPayloadMalformed => {
+                "a wrapper's encrypted payload lacks or breaks its /EP, its filter or its file; it is not reported"
             }
         }
     }
