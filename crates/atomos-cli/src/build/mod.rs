@@ -111,6 +111,8 @@ struct Ready {
     crates: atomos_engine::sbom::crates::Lists,
     /// What the project derives that this build made, the vault lacking it.
     derived: Vec<crate::derived::Made>,
+    /// What this build made and rotated for the project's workloads.
+    generated: Vec<(String, crate::generations::Step)>,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -389,6 +391,12 @@ fn ready(
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
     let derived = crate::derived::by_the_build(place, &read.config, (route, asking))?;
+    // What the build makes for the project's workloads, and the phase each
+    // one's rotation takes (roadmap M5.37): before the machine's vault is
+    // made from the project's, and before the workloads' objects are
+    // derived again with the generations it leaves.
+    let generated = crate::generations::by_the_build(place, (route, asking))?;
+    crate::generations::rederived(place, &mut read.config)?;
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
@@ -483,6 +491,7 @@ fn ready(
         vaulted,
         crates,
         derived,
+        generated,
         named,
         registry,
         cache,
@@ -770,6 +779,7 @@ pub(crate) fn build(
         vaulted,
         crates,
         derived,
+        generated,
         named,
         registry,
         cache,
@@ -857,6 +867,7 @@ pub(crate) fn build(
                 kept_in: &kept_in,
                 signed_in: &place.shared_keys(),
                 derived: &derived,
+                generated: &generated,
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
@@ -941,6 +952,8 @@ struct Done<'a> {
     signed_in: &'a Path,
     /// What the project derives that the build made.
     derived: &'a [crate::derived::Made],
+    /// What it made and rotated for the project's workloads.
+    generated: &'a [(String, crate::generations::Step)],
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
@@ -1109,6 +1122,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         kept_in,
         signed_in,
         derived,
+        generated,
         written,
         why,
         lock,
@@ -1116,6 +1130,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     } = done;
     let mut said = summary(display, named, *read, built, signed_in, route);
     crate::derived::told(derived, &mut said);
+    crate::generations::told(generated, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {

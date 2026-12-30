@@ -86,6 +86,13 @@ const LOCK: &str = "lock";
 /// is said, rather than waited on for hours.
 pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// Where the record of the build of `version` is kept in the store at
+/// `directory`: none where `version` is no version's name. Read without the
+/// store's lock, as a version is put in place whole.
+pub(crate) fn record_of(directory: &Path, version: &str) -> Option<PathBuf> {
+    atomos_init::esp::is_version(version).then(|| directory.join(version).join(RECORD))
+}
+
 /// The versions kept of one machine, in a directory of its own, and the
 /// lock on it, held for as long as this is.
 #[derive(Debug)]

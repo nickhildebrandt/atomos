@@ -36,6 +36,8 @@
 //! - [`shown`]: what `atomos validate` prints of them;
 //! - [`objects`]: what k3s is given of each workload, derived from its
 //!   value alone (roadmap M5.87, part 2);
+//! - [`projection`]: what a workload is given of its secrets, the files
+//!   under `/run/secrets` and the variables that name them (roadmap M5.37);
 //! - [`kept`]: the entries a version keeps, whose removal is an act the
 //!   velocity brake counts where the machine executes it;
 //! - [`admission`]: what a workload's namespace admits -- no object
@@ -58,6 +60,7 @@ pub mod names;
 pub mod objectives;
 pub mod objects;
 pub mod placement;
+pub mod projection;
 pub mod reference;
 pub mod registry;
 pub mod shown;

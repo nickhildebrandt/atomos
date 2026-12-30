@@ -228,6 +228,8 @@ Each held entry's own impact:
 | [`local-state`](local-state.md) | medium |
 | [`database-migrates-at-start`](database-migrates-at-start.md) | medium |
 | [`database-password`](database-password.md) | medium |
+| [`secret-in-environment`](secret-in-environment.md) | medium |
+| [`secret-in-public-variable`](secret-in-public-variable.md) | high |
 | [`not-backed-up`](not-backed-up.md) | high |
 | [`metrics-bypasses-login`](metrics-bypasses-login.md) | high |
 | [`metrics-bearer-token`](metrics-bearer-token.md) | medium |
@@ -494,6 +496,8 @@ space of the identifiers here.
 | [`local-state`](local-state.md) | reliability | A workload keeps its state on a local volume and runs once | held until acknowledged | workload |
 | [`database-migrates-at-start`](database-migrates-at-start.md) | security | A workload migrates its database itself, as the database's owner | held until acknowledged | workload |
 | [`database-password`](database-password.md) | security | A database takes a password from an outside system | held until acknowledged | database |
+| [`secret-in-environment`](secret-in-environment.md) | security | A workload's variable holds a secret's value | held until acknowledged | workload |
+| [`secret-in-public-variable`](secret-in-public-variable.md) | security | A workload's secret goes under a name its framework makes public | held until acknowledged | workload |
 | [`not-backed-up`](not-backed-up.md) | reliability | An entry that keeps data is written out of the backup | held until acknowledged | entry |
 | [`metrics-bypasses-login`](metrics-bypasses-login.md) | security | A workload's metrics are read past its login | held until acknowledged | workload |
 | [`metrics-bearer-token`](metrics-bearer-token.md) | security | A workload's metrics are read with a bearer token | held until acknowledged | workload |

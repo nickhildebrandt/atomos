@@ -28,6 +28,13 @@
         "app.kubernetes.io/name": "search"
       }
     },
+    "strategy": {
+      "type": "RollingUpdate",
+      "rollingUpdate": {
+        "maxUnavailable": 0,
+        "maxSurge": 1
+      }
+    },
     "template": {
       "metadata": {
         "labels": {
@@ -172,6 +179,13 @@
     "selector": {
       "matchLabels": {
         "app.kubernetes.io/name": "shop"
+      }
+    },
+    "strategy": {
+      "type": "RollingUpdate",
+      "rollingUpdate": {
+        "maxUnavailable": 0,
+        "maxSurge": 1
       }
     },
     "template": {

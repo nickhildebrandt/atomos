@@ -712,6 +712,37 @@
       ],
       "additionalProperties": false
     },
+    "EnvironmentVariable": {
+      "type": "object",
+      "description": "A variable of a workload's environment that takes a secret of the project's vault: its name and exactly one source.",
+      "properties": {
+        "name": {
+          "description": "Its name, as the image reads it: the name of its file under `/run/secrets` too.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the variable, as the image reads it, by its name"
+        },
+        "secret_file": {
+          "description": "The entry whose file's path the variable holds, `/run/secrets/<variable>`.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the variable holds the value itself, `secret`; exactly one of the two is written"
+        },
+        "secret": {
+          "description": "The entry whose value the variable holds itself: the held finding `secret-in-environment`.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the variable holds its file's path, `secret_file`; exactly one of the two is written"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
     "Granted": {
       "type": "object",
       "description": "One right granted to an administrator, and where it is held: on every machine of the project, on the machines named, or at the sites named.",
@@ -3409,6 +3440,39 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: it calls no other workload"
+        },
+        "environment": {
+          "description": "The variables it is given that take a secret of the project's vault, each by its name, each from one source.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/EnvironmentVariable"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no variable of its environment takes a secret of the project's vault"
+        },
+        "secret_files": {
+          "description": "The secrets it reads as files under `/run/secrets/` with no variable, each named by its entry.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "secret"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: it reads no secret as a file without a variable"
+        },
+        "generated": {
+          "description": "The entries of the project's vault the build makes for it -- 256 random bits nobody chose -- and changes by overlapping generations when an operator asks: never a person's.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "secret"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the build makes no entry of the vault for it"
         },
         "own_access": {
           "description": "Whether it keeps access rules of its own: refused until atomos reads it.",

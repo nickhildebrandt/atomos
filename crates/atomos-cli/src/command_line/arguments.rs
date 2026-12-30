@@ -1458,6 +1458,9 @@ pub enum Rotated {
     Backup,
     /// The project's SSH host authority.
     SshHostAuthority,
+    /// An entry a workload's `generated` names: its rotation by
+    /// overlapping generations moved one phase.
+    WorkloadSecret,
 }
 
 /// A key `atomos key retire` takes away.

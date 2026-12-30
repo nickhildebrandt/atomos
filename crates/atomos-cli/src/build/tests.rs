@@ -153,6 +153,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
             kept_in: std::path::Path::new("keys"),
             signed_in: std::path::Path::new("atomos.project.keys"),
             derived: &[],
+            generated: &[],
             written: &[],
             why: None,
             lock: None,
