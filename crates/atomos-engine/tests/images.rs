@@ -13,6 +13,7 @@ use std::io::Write as _;
 use atomos_archive::tar;
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::images;
 use atomos_engine::store::Cache;
 use atomos_oci::digest::Digest;
@@ -94,8 +95,13 @@ fn a_kept_image_named_by_digest_is_had_without_asking_any_registry() {
     let named = keep(&cache, &manifest(&layers));
     // A registry that is nowhere: asking it at all would fail the test.
     let mut unkept = Vec::new();
-    let mut resolved = images::resolve(&format!("127.0.0.1:1/base@{named}"), &cache, &mut unkept)
-        .expect("had from the cache");
+    let mut resolved = images::resolve(
+        &format!("127.0.0.1:1/base@{named}"),
+        &cache,
+        &mut unkept,
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("had from the cache");
     assert_eq!(resolved.digest(), named);
     assert_eq!(
         resolved.manifest_digest(),
@@ -146,8 +152,13 @@ fn a_kept_index_leads_to_the_manifest_for_this_machine_and_both_are_said() {
         &index("application/vnd.oci.image.manifest.v1+json", &image),
     );
     let mut unkept = Vec::new();
-    let resolved = images::resolve(&format!("127.0.0.1:1/base@{named}"), &cache, &mut unkept)
-        .expect("had from the cache");
+    let resolved = images::resolve(
+        &format!("127.0.0.1:1/base@{named}"),
+        &cache,
+        &mut unkept,
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("had from the cache");
     assert_eq!(
         resolved.digest(),
         named,
@@ -173,6 +184,7 @@ fn an_index_that_names_another_index_is_not_followed() {
         &format!("127.0.0.1:1/base@{named}"),
         &cache,
         &mut Vec::new(),
+        Checked::Not(Unchecked::TestAuthority),
     ) else {
         panic!("an index of an index was followed");
     };
@@ -195,8 +207,13 @@ fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said
     // The layer is named and never kept, and the registry refuses at once.
     let named = keep(&cache, &manifest(&[layer(&[("etc/x", b"x")])]));
     let mut unkept = Vec::new();
-    let mut resolved = images::resolve(&format!("127.0.0.1:1/base@{named}"), &cache, &mut unkept)
-        .expect("the manifest is kept");
+    let mut resolved = images::resolve(
+        &format!("127.0.0.1:1/base@{named}"),
+        &cache,
+        &mut unkept,
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("the manifest is kept");
     let Err(error) = resolved.layers(&cache, &mut unkept) else {
         panic!("a layer came from nowhere");
     };
@@ -217,7 +234,12 @@ fn what_a_tag_names_is_asked_of_the_registry_on_every_build() {
     // carries.
     let workspace = common::directory("tagged");
     let cache = common::cache(workspace.path());
-    let Err(error) = images::resolve("127.0.0.1:1/base:latest", &cache, &mut Vec::new()) else {
+    let Err(error) = images::resolve(
+        "127.0.0.1:1/base:latest",
+        &cache,
+        &mut Vec::new(),
+        Checked::Not(Unchecked::TestAuthority),
+    ) else {
         panic!("a tag was answered without asking");
     };
     assert!(
@@ -247,6 +269,7 @@ fn a_document_named_by_digest_the_cache_does_not_keep_is_fetched_by_that_digest(
         &format!("127.0.0.1:1/base@{named}"),
         &cache,
         &mut Vec::new(),
+        Checked::Not(Unchecked::TestAuthority),
     ) else {
         panic!("a document came from nowhere");
     };

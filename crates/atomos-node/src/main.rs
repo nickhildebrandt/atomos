@@ -22,8 +22,11 @@ use std::ops::ControlFlow;
 use std::process::ExitCode;
 
 use atomos_arguments::Invocation;
+use atomos_cryptography::tls::revocation::Checked;
+use atomos_journal::Priority;
 use atomos_journal::notify::{Systemd, last_words};
 use atomos_node::command_line::{COMMAND_LINE, Role, role};
+use atomos_revocation::machine::Machine;
 
 fn main() -> ExitCode {
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
@@ -39,16 +42,24 @@ fn main() -> ExitCode {
 fn run(invocation: &Invocation) -> ExitCode {
     match role(invocation) {
         None => ExitCode::from(COMMAND_LINE.usage),
-        Some(Role::ShipJournal) => atomos_node::program::ship_journal(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
-        Some(Role::ShipMetrics) => atomos_node::sampling::ship_metrics(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
+        Some(Role::ShipJournal) => match source() {
+            Ok(checked) => atomos_node::program::ship_journal(
+                &atomos_node::program::Context::of_the_process(),
+                &mut atomos_journal::Process,
+                None,
+                checked,
+            ),
+            Err(failed) => failed,
+        },
+        Some(Role::ShipMetrics) => match source() {
+            Ok(checked) => atomos_node::sampling::ship_metrics(
+                &atomos_node::program::Context::of_the_process(),
+                &mut atomos_journal::Process,
+                None,
+                checked,
+            ),
+            Err(failed) => failed,
+        },
         Some(Role::ObserveIsolation) => atomos_node::isolation::program::observe_isolation(
             atomos_node::isolation::program::settings_file(),
             &mut atomos_journal::Process,
@@ -60,7 +71,10 @@ fn run(invocation: &Invocation) -> ExitCode {
             None,
         ),
         Some(Role::ClusterAuthorities) => cluster_authorities(),
-        Some(Role::ClusterJoin(told)) => cluster_join(&told),
+        Some(Role::ClusterJoin(told)) => match source() {
+            Ok(checked) => cluster_join(&told, &checked),
+            Err(failed) => failed,
+        },
         Some(Role::ClusterPods(range, wait)) => cluster_pods(range, wait),
     }
 }
@@ -82,7 +96,7 @@ fn cluster_authorities() -> ExitCode {
 }
 
 /// How k3s joins, as `told` says: written where k3s reads it.
-fn cluster_join(told: &atomos_node::cluster::Told) -> ExitCode {
+fn cluster_join(told: &atomos_node::cluster::Told, checked: &Checked) -> ExitCode {
     use atomos_node::cluster::{Places, answers, joined};
     // Its whole work is its last words, as it ends right after: each line
     // goes by its stream, which keeps its unit (decision 0256 §1); its
@@ -91,10 +105,29 @@ fn cluster_join(told: &atomos_node::cluster::Told) -> ExitCode {
         joined(
             told,
             &Places::of_a_member(),
-            answers,
+            |servers, address| answers(servers, address, checked),
             &mut atomos_journal::Process,
         )
     }))
+}
+
+/// The machine's revocation source, made once -- for the one command of
+/// this start that asks over TLS -- and renewed on a thread of its own:
+/// its shippers wait on the journal's directory and a timer, and the join
+/// asks once, so no loop of theirs takes its events. Where it could not be
+/// made: said, and the command's failure.
+fn source() -> Result<Checked, ExitCode> {
+    match Machine::open() {
+        Ok(machine) => Ok(Checked::By(machine)),
+        Err(unopened) => {
+            atomos_node::program::say(
+                &mut atomos_journal::Process,
+                Priority::Error,
+                atomos_error::said(&unopened),
+            );
+            Err(ExitCode::FAILURE)
+        }
+    }
 }
 
 /// The addresses this member's pods send from, of the pods' `range`, as

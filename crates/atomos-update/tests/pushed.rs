@@ -23,6 +23,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 
 use atomos_cryptography::tls::admission::Asked;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -1500,6 +1501,7 @@ fn received_from<T: Send + 'static>(
             &updater,
             &credentials,
             (stream, "an administrator's address"),
+            Checked::Not(Unchecked::TestAuthority),
         )
     });
     let credential = atomos_vault::administrator::admission::issued(
@@ -1513,7 +1515,7 @@ fn received_from<T: Send + 'static>(
     )
     .expect("issued");
     let stream = Uninterrupted::new(administrators, Timeout::Answer.duration());
-    let made = Pinned::new(pin, &credential)
+    let made = Pinned::new(pin, &credential, Checked::Not(Unchecked::TestAuthority))
         .expect("a client")
         .connect("gw", stream)
         .map(then);
@@ -1782,12 +1784,28 @@ fn a_connection_that_says_nothing_is_refused_before_anything_of_the_machine_s_is
     let (accepted, client) = UnixStream::pair().expect("a pair");
     drop(client);
     let stream = Uninterrupted::new(accepted, Timeout::Answer.duration());
-    assert_eq!(received(&updater, &key, (stream, "a scanner")), 0);
+    assert_eq!(
+        received(
+            &updater,
+            &key,
+            (stream, "a scanner"),
+            Checked::Not(Unchecked::TestAuthority)
+        ),
+        0
+    );
     // Held, and silent past the handshake's deadline, which has come.
     let (accepted, client) = UnixStream::pair().expect("a pair");
     let mut stream = Uninterrupted::new(accepted, Timeout::Answer.duration());
     stream.set_deadline(Some(std::time::Instant::now()));
-    assert_eq!(received(&updater, &key, (stream, "a stranger")), 0);
+    assert_eq!(
+        received(
+            &updater,
+            &key,
+            (stream, "a stranger"),
+            Checked::Not(Unchecked::TestAuthority)
+        ),
+        0
+    );
     drop(client);
 }
 

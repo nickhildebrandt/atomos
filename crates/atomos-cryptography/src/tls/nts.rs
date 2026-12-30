@@ -42,6 +42,7 @@ use atomos_openssl::ssl::{
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
 
+use super::revocation::{self, Checked, Slot};
 use super::{Asked, Error, Exceptions, Offered, Stream, server, spoken, trust, unmade};
 use crate::Refused;
 use crate::approved::PUBLIC_TIME;
@@ -284,6 +285,9 @@ pub struct NtsClient {
     foreign: SslConnector,
     /// The connection the clock of a machine of the project is asked by.
     own: SslConnector,
+    /// What every chain it verifies is asked of (decision 0415), or why
+    /// nothing is.
+    checked: Checked,
 }
 
 /// How a server of the world's is asked: at the minimum of its category
@@ -328,35 +332,41 @@ impl NtsClient {
     /// image's world names its own authority, the distribution's otherwise
     /// -- asking every server of the world's at its category's minimum
     /// ([`PUBLIC_TIME`]): the classical groups after the post-quantum ones,
-    /// under TLS 1.3 still. No declared exception changes it.
+    /// under TLS 1.3 still. No declared exception changes it. Every chain
+    /// it verifies is asked as `checked` says ([`revocation`]).
     ///
     /// # Errors
     ///
     /// [`Error::Untrusted`] where the machine has no store or it yields no
     /// root; [`Error::Unmade`] where OpenSSL would not make the client.
-    pub fn machine() -> Result<Self, Error> {
-        Self::trusting(trust::machine)
+    pub fn machine(checked: Checked) -> Result<Self, Error> {
+        Self::trusting(trust::machine, checked)
     }
 
     /// [`NtsClient::machine`], with the machine's store as `machine` finds
     /// it.
-    fn trusting(machine: impl Fn() -> Result<trust::Store, trust::Error>) -> Result<Self, Error> {
+    fn trusting(
+        machine: impl Fn() -> Result<trust::Store, trust::Error>,
+        checked: Checked,
+    ) -> Result<Self, Error> {
         let made = |peer: Peer| super::machine_connector(builder(peer)?, &machine);
         Ok(Self {
             foreign: made(FOREIGN)?,
             own: made(Peer::Own)?,
+            checked,
         })
     }
 
     /// A client that trusts the roots `pem` holds, and only them: for a
-    /// world a test stands up itself.
+    /// world a test stands up itself; every chain it verifies asked as
+    /// `checked` says.
     ///
     /// # Errors
     ///
     /// [`Error::Rootless`] where `pem` holds no certificate, and
     /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make
     /// the client.
-    pub fn trusting_only(pem: &[u8]) -> Result<Self, Error> {
+    pub fn trusting_only(pem: &[u8], checked: Checked) -> Result<Self, Error> {
         let made = |peer: Peer| -> Result<SslConnector, Error> {
             let mut builder = builder(peer)?;
             builder
@@ -367,6 +377,7 @@ impl NtsClient {
         Ok(Self {
             foreign: made(FOREIGN)?,
             own: made(Peer::Own)?,
+            checked,
         })
     }
 
@@ -397,7 +408,7 @@ impl NtsClient {
         dates: Dates,
         now: i64,
     ) -> Result<(Stream<S>, Validity), Error> {
-        Self::handshake(
+        self.handshake(
             (
                 &self.foreign,
                 Asked::Excepting(in_tls13(Some(PUBLIC_TIME.minimum))),
@@ -423,7 +434,7 @@ impl NtsClient {
         stream: S,
         dates: Dates,
     ) -> Result<(Stream<S>, Validity), Error> {
-        Self::handshake(
+        self.handshake(
             (&self.own, Asked::Fixed(super::BETWEEN_MACHINES)),
             host,
             stream,
@@ -434,6 +445,7 @@ impl NtsClient {
 
     /// The handshake by `connector`, the machine's clock reading `now`.
     fn handshake<S: Read + Write>(
+        &self,
         (connector, asked): (&SslConnector, Asked),
         host: &str,
         stream: S,
@@ -443,19 +455,34 @@ impl NtsClient {
         let mut configured = connector.configure().map_err(unmade)?;
         configured.param_mut().set_time(dates.moment(now));
         let judged = Arc::new(Judged::new());
-        if dates.unsynchronised {
-            // Every verdict OpenSSL reaches is handed here, one a
-            // certificate of the chain at least, and judged by the dates'
-            // rule.
-            let told = Arc::clone(&judged);
+        let slot = Slot::default();
+        // Every verdict OpenSSL reaches is handed here, one a certificate of
+        // the chain at least: judged by the dates' rule while the clock is
+        // not set, and the chain OpenSSL found valid asked of the
+        // revocation source, where it checks, whether the clock is set or
+        // not (decision 0415 item 5).
+        let source = self.checked.source().cloned();
+        if dates.unsynchronised || source.is_some() {
+            let (told, found) = (Arc::clone(&judged), Arc::clone(&slot));
             configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
-                dates.stands(verified, context, &told)
+                let verified = if dates.unsynchronised {
+                    dates.stands(verified, context, &told)
+                } else {
+                    verified
+                };
+                match &source {
+                    Some(source) => revocation::verified(&**source, verified, context, &found),
+                    None => verified,
+                }
             });
         }
         let stream = configured
             .connect(host, stream)
-            .map(Stream)
-            .map_err(|error| tls13_alone(super::refused(host, error, asked)))?;
+            .map(|ssl| Stream::judged(ssl, &slot, &self.checked))
+            .map_err(|error| {
+                revocation::refusal(host, &slot)
+                    .unwrap_or_else(|| tls13_alone(super::refused(host, error, asked)))
+            })?;
         // OpenSSL's client refuses a protocol it did not offer, so what
         // is left is a server that agreed none.
         if stream.protocol() != Some(NTS_PROTOCOL) {
@@ -619,18 +646,22 @@ impl NtsServer {
     /// [`Error::Unasked`] where it completed with a client that offered no
     /// protocol, which is then closed.
     pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
-        let stream = self.acceptor.accept(stream).map(Stream).map_err(|error| {
-            let greeted = error
-                .midway()
-                .and_then(|midway| midway.ssl().ex_data(self.greeted).cloned());
-            let (site, served) =
-                greeted.map_or((None, None), |greeted| (greeted.site, greeted.served));
-            tls13_alone(super::unaccepted(
-                site.as_deref(),
-                error,
-                Asked::Excepting(served),
-            ))
-        })?;
+        let stream = self
+            .acceptor
+            .accept(stream)
+            .map(Stream::unjudged)
+            .map_err(|error| {
+                let greeted = error
+                    .midway()
+                    .and_then(|midway| midway.ssl().ex_data(self.greeted).cloned());
+                let (site, served) =
+                    greeted.map_or((None, None), |greeted| (greeted.site, greeted.served));
+                tls13_alone(super::unaccepted(
+                    site.as_deref(),
+                    error,
+                    Asked::Excepting(served),
+                ))
+            })?;
         if stream.protocol() != Some(NTS_PROTOCOL) {
             stream.close();
             return Err(Error::Unasked);
@@ -886,7 +917,11 @@ pub(crate) mod tests {
 
     /// A client trusting `certificate` alone.
     fn client(certificate: &X509) -> NtsClient {
-        NtsClient::trusting_only(&certificate.to_pem().expect("its PEM")).expect("a client")
+        NtsClient::trusting_only(
+            &certificate.to_pem().expect("its PEM"),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client")
     }
 
     /// The dates of a machine whose floor is `floor` -- its image's date,
@@ -1430,7 +1465,11 @@ pub(crate) mod tests {
             world.to_pem().expect("its PEM"),
         )
         .expect("a store");
-        let client = NtsClient::trusting(|| Ok(store.clone())).expect("a client");
+        let client = NtsClient::trusting(
+            || Ok(store.clone()),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         assert_eq!(format!("{client:?}"), "NtsClient { .. }");
         let (port, _server) = served(&world, &key, Answer::Agreeing, ("x", Vec::new(), 1));
         client
@@ -1443,7 +1482,11 @@ pub(crate) mod tests {
             other.to_pem().expect("its PEM"),
         )
         .expect("a store");
-        let client = NtsClient::trusting(|| Ok(store.clone())).expect("a client");
+        let client = NtsClient::trusting(
+            || Ok(store.clone()),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (port, _server) = served(&world, &key, Answer::Agreeing, ("x", Vec::new(), 1));
         let said = client
             .connect("time.test", connected(port), dates(0, false))
@@ -1452,28 +1495,34 @@ pub(crate) mod tests {
             .to_string();
         assert!(said.contains("certificate verify failed"), "{said}");
         std::fs::write(temporary.path().join("roots.pem"), "").expect("emptied");
-        let error = NtsClient::trusting(|| Ok(store.clone()))
-            .map(|_| ())
-            .expect_err("refused");
+        let error = NtsClient::trusting(
+            || Ok(store.clone()),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(
             matches!(error, Error::Untrusted(_)),
             "{}",
             atomos_error::said(&error)
         );
-        assert!(NtsClient::machine().is_ok());
+        assert!(NtsClient::machine(crate::tls::revocation::tests::unchecked()).is_ok());
     }
 
     #[test]
     fn roots_that_do_not_read_are_refused_in_openssl_s_words() {
-        let error = NtsClient::trusting_only(b"-----BEGIN CERTIFICATE-----\nAAAA\n")
-            .map(|_| ())
-            .expect_err("refused");
+        let error = NtsClient::trusting_only(
+            b"-----BEGIN CERTIFICATE-----\nAAAA\n",
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(
             error.to_string().starts_with("OpenSSL's TLS client: "),
             "{}",
             atomos_error::said(&error)
         );
-        let error = NtsClient::trusting_only(b"")
+        let error = NtsClient::trusting_only(b"", crate::tls::revocation::tests::unchecked())
             .map(|_| ())
             .expect_err("refused");
         assert!(matches!(error, Error::Rootless));
@@ -1623,10 +1672,11 @@ pub(crate) mod tests {
         let server = NtsServer::presenting(&presented, &key).expect("a server");
         assert_eq!(format!("{server:?}"), "NtsServer { .. }");
         let (port, listening) = serving_nts(server);
-        let (stream, validity) = NtsClient::trusting_only(&root)
-            .expect("a client")
-            .connect("time.test", connected(port), dates(0, false))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (stream, validity) =
+            NtsClient::trusting_only(&root, crate::tls::revocation::tests::unchecked())
+                .expect("a client")
+                .connect("time.test", connected(port), dates(0, false))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The chain was shown whole: the client trusts the root alone.
         assert_eq!(validity, Validity::Current);
         assert_eq!(stream.protocol(), Some(NTS_PROTOCOL));
@@ -1749,7 +1799,8 @@ pub(crate) mod tests {
     #[test]
     fn the_clock_of_a_machine_of_the_project_is_asked_in_the_highest_exchange_alone() {
         let (root, presented, key) = chain();
-        let client = NtsClient::trusting_only(&root).expect("a client");
+        let client = NtsClient::trusting_only(&root, crate::tls::revocation::tests::unchecked())
+            .expect("a client");
         let (port, listening) =
             serving_nts(NtsServer::presenting(&presented, &key).expect("a server"));
         let (stream, _) = client
@@ -1798,7 +1849,8 @@ pub(crate) mod tests {
     #[test]
     fn a_public_time_server_is_asked_at_its_category_s_minimum_and_no_exception() {
         let (root, presented, key) = chain();
-        let client = NtsClient::trusting_only(&root).expect("a client");
+        let client = NtsClient::trusting_only(&root, crate::tls::revocation::tests::unchecked())
+            .expect("a client");
         assert_eq!(
             FOREIGN,
             Peer::Foreign(Some(Allowance::ClassicalKeyAgreement))
@@ -1819,7 +1871,7 @@ pub(crate) mod tests {
         let why = atomos_error::said(&refused);
         assert!(!why.contains("cryptographic_exceptions"), "{why}");
         // The machine's client is made without reading an exception.
-        assert!(NtsClient::machine().is_ok());
+        assert!(NtsClient::machine(crate::tls::revocation::tests::unchecked()).is_ok());
     }
 
     /// An NTS server of [`chain`]'s certificate for `time.test` agreeing
@@ -1979,10 +2031,13 @@ pub(crate) mod tests {
         let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
             .expect("a server");
         let (port, listening) = serving_nts(server);
-        let (stream, _) = NtsClient::trusting_only(certificate.as_bytes())
-            .expect("a client")
-            .connect("time.test", connected(port), dates(0, false))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (stream, _) = NtsClient::trusting_only(
+            certificate.as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client")
+        .connect("time.test", connected(port), dates(0, false))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         stream.close();
         assert!(heard(&listening).is_ok());
         // A common name is 64 characters at most (RFC 5280, ub-common-name).

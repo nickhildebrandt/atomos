@@ -43,6 +43,8 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
 use atomos_test_harness::{Threads, Trial};
 
+mod common;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -117,6 +119,7 @@ fn built(at: &Path, downloads: &Path, signer: &Signer, lock: Lock) -> Assembled 
         &cache,
         (&atomos_engine::material::Given::new(), Some(locking)),
         &atomos_engine::progress::Silent,
+        common::checked(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }

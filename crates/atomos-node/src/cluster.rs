@@ -38,6 +38,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_pki::authority::{Cluster, ClusterFile};
 use atomos_syscall_process::kept::Directory;
 use atomos_syscall_process::replacement::{Attributes, Existing, directory_of};
@@ -375,14 +376,19 @@ pub fn joining(
 
 /// Whether the API server at `address` answers within [`ANSWER_WITHIN`]:
 /// any answer, whatever its status, over TLS whose certificate the servers'
-/// authority `servers` issued -- the cluster's, and no other's. Its body is
-/// not read.
+/// authority `servers` issued -- the cluster's, and no other's --, its chain
+/// judged as `checked` says: the machine's revocation source, made once in
+/// the program's `main`. A chain to the cluster's own authority, which is
+/// neither the project's root nor a root of the public web's lists, is
+/// answered not known by it, and taken. Its body is not read.
 #[must_use]
-pub fn answers(servers: &str, address: &str) -> bool {
+pub fn answers(servers: &str, address: &str, checked: &Checked) -> bool {
     let url = format!("https://{address}:{API_PORT}/ping");
-    let Ok(client) =
-        atomos_https::Client::trusting_only(atomos_http_agent::policy::CLUSTER, servers)
-    else {
+    let Ok(client) = atomos_https::Client::trusting_only(
+        atomos_http_agent::policy::CLUSTER,
+        servers,
+        checked.clone(),
+    ) else {
         return false;
     };
     client
@@ -602,6 +608,7 @@ mod tests {
     use std::path::Path;
     use std::time::SystemTime;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_pki::authority::{Cluster, ClusterFile};
     use atomos_syscall_process::replacement::{Step, injected};
 
@@ -1227,9 +1234,14 @@ mod tests {
         // answer, within the wait.
         let (cluster, _) = entry();
         let started = std::time::Instant::now();
-        assert!(!super::answers(cluster.servers(), "192.0.2.1"));
+        let unchecked = Checked::Not(Unchecked::TestAuthority);
+        assert!(!super::answers(cluster.servers(), "192.0.2.1", &unchecked));
         assert!(started.elapsed() < super::ANSWER_WITHIN * 2);
         // Nor with an authority nobody can trust.
-        assert!(!super::answers("not a certificate", "127.0.0.1"));
+        assert!(!super::answers(
+            "not a certificate",
+            "127.0.0.1",
+            &unchecked
+        ));
     }
 }

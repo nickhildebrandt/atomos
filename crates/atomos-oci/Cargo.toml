@@ -88,6 +88,9 @@ thiserror = { workspace = true }
 # Layers written as a registry serves them, gzip-compressed, by the one
 # encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The machine's revocation source, made once by the tests that ask a real,
+# public registry (decision 0415), as a program makes it in its main.
+atomos-revocation = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); a
 # port held where nothing listens; and the loopback server the registry a
 # test stands for is, over TLS with a certificate of its own.

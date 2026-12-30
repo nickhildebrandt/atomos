@@ -33,7 +33,7 @@ use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as Broken;
 use atomos_varlink::message::{Call, Reply};
 
-use common::{Moved, PATH, Said, forecast_document, oslo, path_of, service};
+use common::{Moved, PATH, Said, forecast_document, oslo, path_of, service, unchecked};
 
 /// How long the loop waits for a connection before it ends, here.
 const IDLE: Duration = Duration::from_secs(1);
@@ -326,11 +326,21 @@ fn not_started(said: &Said) -> String {
         .swap_remove(0)
 }
 
+/// The program run as its `main` runs it, serving as [`SERVING`] says, of
+/// a forecast service the test stands up itself.
+fn serving_alone(
+    listener: Option<UnixListener>,
+    held: (Option<PathBuf>, &std::path::Path),
+    journal: &atomos_forecasts::service::Journal,
+) -> u8 {
+    run(listener, held, SERVING, unchecked(), journal)
+}
+
 #[test]
 fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let said = Said::default();
     let passwd = std::path::Path::new(atomos_forecasts::accounts::PASSWD);
-    assert_eq!(run(None, (None, passwd), SERVING, &said.journal()), 1);
+    assert_eq!(serving_alone(None, (None, passwd), &said.journal()), 1);
     not_started(&said);
     // Short, as the client and the loop reach the socket by its path, which
     // must fit an address (CONTRIBUTING.md §5d rule 31).
@@ -338,10 +348,9 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let socket = directory.path().join("socket");
     let said = Said::default();
     assert_eq!(
-        run(
+        serving_alone(
             Some(UnixListener::bind(&socket).expect("the socket")),
             (None, passwd),
-            SERVING,
             &said.journal()
         ),
         1
@@ -400,10 +409,9 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let unreadable = directory.path().join("no-passwd");
     let said = Said::default();
     assert_eq!(
-        run(
+        serving_alone(
             Some(UnixListener::bind(&socket).expect("the socket")),
             (Some(cache.clone()), &unreadable),
-            SERVING,
             &said.journal()
         ),
         1
@@ -427,7 +435,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
         Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
     let journal = Said::default().journal();
     let running =
-        std::thread::spawn(move || run(Some(listener), (Some(cache), &passwd), SERVING, &journal));
+        std::thread::spawn(move || serving_alone(Some(listener), (Some(cache), &passwd), &journal));
     let reply = asked(&mut client, &precise("Held"));
     assert_eq!(reply.error.as_deref(), Some(NOT_HELD));
     drop(client);

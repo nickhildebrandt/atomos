@@ -24,6 +24,8 @@
 
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::Checked;
+
 use crate::rates::LARGEST;
 
 /// The ECB's reference rates of the newest day, `eurofxref-daily.xml`.
@@ -74,12 +76,13 @@ pub struct Fetcher {
 }
 
 impl Fetcher {
-    /// The ECB itself, at [`ECB`], on the machine's trust store: the
-    /// program's one fetcher.
+    /// The ECB itself, at [`ECB`], on the machine's trust store, its
+    /// chain judged as `checked` says -- the machine's revocation source,
+    /// made once in the program's `main`: the program's one fetcher.
     #[must_use]
-    pub fn ecb() -> Self {
+    pub fn ecb(checked: Checked) -> Self {
         Self::new(
-            atomos_https::Client::new(atomos_http_agent::policy::EXCHANGE_RATES),
+            atomos_https::Client::new(atomos_http_agent::policy::EXCHANGE_RATES, checked),
             ECB,
         )
     }
@@ -123,10 +126,16 @@ impl Fetcher {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_http_agent::Failure;
     use atomos_http_agent::policy::{EXCHANGE_RATES, Family};
 
     use super::{ECB, Error, Fetcher, USER_AGENT};
+
+    /// Nothing judged by revocation: no server of these tests is reached.
+    fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
+    }
 
     /// Verifies: REQ-RATES-1. Technique: partition, the program's fetcher's
     /// address, another host's and a plain one handed to its client.
@@ -150,14 +159,18 @@ mod tests {
         assert!(USER_AGENT.starts_with("atomos-exchange-rates/"));
         assert!(USER_AGENT.ends_with(" +https://atomos.ts13.de"));
         let elsewhere = "https://127.0.0.1:1/stats/eurofxref/eurofxref-daily.xml";
-        let unreached = Fetcher::new(atomos_https::Client::new(EXCHANGE_RATES), elsewhere).fetch();
+        let unreached = Fetcher::new(
+            atomos_https::Client::new(EXCHANGE_RATES, unchecked()),
+            elsewhere,
+        )
+        .fetch();
         assert!(
             matches!(unreached, Err(Error::Unasked(Failure::Unreached { .. }))),
             "{unreached:?}"
         );
         let plain = "http://127.0.0.1:1/stats/eurofxref/eurofxref-daily.xml";
         let insecure = Fetcher::new(
-            atomos_https::Client::new(EXCHANGE_RATES).reaching(plain),
+            atomos_https::Client::new(EXCHANGE_RATES, unchecked()).reaching(plain),
             plain,
         )
         .fetch();

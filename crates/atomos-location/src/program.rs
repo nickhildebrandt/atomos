@@ -5,10 +5,12 @@
 //! that no session waits for the network, the machine's offset kept on the
 //! disk, and the end once nobody has asked for [`IDLE`].
 //!
-//! **One thread waits, in poll(2)**, on the socket, every connection and
-//! the pipe a lookup's thread writes to when its answer came; it wakes for
-//! nothing else but what [`crate::service::Service::wake`] names while a
-//! session runs. With no connection it waits for one, at most [`IDLE`],
+//! **One thread waits, in poll(2)**, on the socket, every connection,
+//! the pipe a lookup's thread writes to when its answer came, and the
+//! events of the machine's revocation lists, which it renews the source its
+//! lookups' TLS is judged by at ([`atomos_revocation::machine::Renewal`]);
+//! it wakes for nothing else but what [`crate::service::Service::wake`]
+//! names while a session runs. With no connection it waits for one, at most [`IDLE`],
 //! and then ends: socket activation starts it again for the next.
 //!
 //! **Who may call** is judged as a connection is accepted, before a byte
@@ -40,12 +42,14 @@
 
 use std::collections::BTreeMap;
 use std::io::{PipeReader, PipeWriter, Read as _, Write as _};
+use std::os::fd::BorrowedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::location::{
@@ -53,6 +57,7 @@ use atomos_journal::message::location::{
     LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_NOT_STARTED, LOCATION_SERVICE_STARTED,
     LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED,
 };
+use atomos_revocation::machine::Renewal;
 use atomos_secret::SecretString;
 use atomos_serving::accepting::{Accepted, Polled};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -190,11 +195,15 @@ pub fn credential(directory: Option<&std::path::Path>) -> Result<SecretString, U
 }
 
 /// The program, on `listener`, with what it finds at `places`, ended once
-/// nobody asked for `idle` ([`IDLE`] on a machine): the exit status.
+/// nobody asked for `idle` ([`IDLE`] on a machine): the exit status. Its
+/// lookups' TLS judges each chain as `checked` says -- the machine's
+/// revocation source, made once in its `main` --, and its loop renews that
+/// source by `renewal`, where it is handed one ([`serve`]).
 pub fn run(
     listener: Option<UnixListener>,
     places: &Places,
     idle: Duration,
+    (checked, renewal): (Checked, Option<Renewal>),
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let Some(listener) = listener else {
@@ -235,8 +244,8 @@ pub fn run(
     } else {
         None
     };
-    let client =
-        atomos_https::Client::new(atomos_http_agent::policy::LOCATION).reaching(&lookup.url);
+    let client = atomos_https::Client::new(atomos_http_agent::policy::LOCATION, checked)
+        .reaching(&lookup.url);
     let asker = crate::asking::Asker::new(
         client,
         &lookup.url,
@@ -267,7 +276,7 @@ pub fn run(
         callers: settings.callers.clone(),
         peers: places.peers.clone(),
     };
-    serve(listener, Service::new(offset), &running, journal)
+    serve(listener, Service::new(offset), &running, renewal, journal)
 }
 
 /// A lookup: the request's body in, the service's answer out.
@@ -414,14 +423,17 @@ pub enum Stopped {
 
 /// Serve `listener` with `service` until nobody has asked for the idle
 /// time: the exit status, 0 at that end, and 1 where it [`Stopped`] --
-/// said in `journal`.
+/// said in `journal`. The machine's revocation source is renewed by
+/// `renewal` at each event of its lists, waited for in the same poll(2);
+/// a loop a test starts may run without one.
 pub fn serve(
     listener: UnixListener,
     service: Service,
     running: &Running,
+    renewal: Option<Renewal>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    match served(listener, service, running, journal) {
+    match served(listener, service, running, renewal, journal) {
         Ok(()) => 0,
         Err(stopped) => {
             journal.say(Priority::Error, &LOCATION_SERVICE_STOPPED, said(&stopped));
@@ -435,6 +447,7 @@ fn served(
     listener: UnixListener,
     mut service: Service,
     running: &Running,
+    mut renewal: Option<Renewal>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<(), Stopped> {
     let (reader, writer) = std::io::pipe().map_err(Stopped::Pipe)?;
@@ -492,7 +505,12 @@ fn served(
             .into_iter()
             .flatten()
             .min();
-        let (woken, readable) = wait(&polled, &reader, &held, timeout).map_err(Stopped::Wait)?;
+        let lists = renewal.as_ref().and_then(Renewal::events);
+        let (woken, readable, renewed) =
+            wait(&polled, &reader, &held, lists, timeout).map_err(Stopped::Wait)?;
+        if renewed && let Some(renewal) = &mut renewal {
+            renewal.renew();
+        }
         if woken {
             took(&reader, &answered, &mut service, journal);
         }
@@ -512,16 +530,18 @@ fn served(
     }
 }
 
-/// Wait for the socket's accepting, the lookups' pipe and every
-/// connection, at most `timeout`: whether a lookup answered, and which
-/// connections are ready. What the socket brought is taken after every
+/// Wait for the socket's accepting, the lookups' pipe, every connection
+/// and the revocation lists' events, `lists`, where there are any, at most
+/// `timeout`: whether a lookup answered, which connections are ready, and
+/// whether the lists changed. What the socket brought is taken after every
 /// wait, ready or not ([`accepted`]).
 fn wait(
     polled: &Polled<UnixListener>,
     wakes: &PipeReader,
     held: &BTreeMap<u64, Held>,
+    lists: Option<BorrowedFd<'_>>,
     timeout: Option<Duration>,
-) -> Result<(bool, Vec<u64>), atomos_syscall_process::Errno> {
+) -> Result<(bool, Vec<u64>, bool), atomos_syscall_process::Errno> {
     let mut descriptors = vec![
         PollFd::new(polled, PollFlags::IN),
         PollFd::new(wakes, PollFlags::IN),
@@ -533,9 +553,14 @@ fn wait(
             connection.connection.interest(),
         ));
     }
+    // The lists' events last, after every connection's.
+    if let Some(lists) = &lists {
+        descriptors.push(PollFd::new(lists, PollFlags::IN));
+    }
     let timeout = timeout.map(Timespec::from);
     atomos_syscall::event::poll(&mut descriptors, timeout.as_ref())?;
     let ready = |descriptor: &PollFd<'_>| !descriptor.revents().is_empty();
+    let renewed = lists.is_some() && descriptors.last().is_some_and(ready);
     Ok((
         ready(&descriptors[1]),
         ids.into_iter()
@@ -543,6 +568,7 @@ fn wait(
             .filter(|(_, descriptor)| ready(descriptor))
             .map(|(id, _)| id)
             .collect(),
+        renewed,
     ))
 }
 

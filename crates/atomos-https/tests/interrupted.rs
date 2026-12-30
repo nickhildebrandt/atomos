@@ -28,6 +28,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Client, Server, Uninterrupted};
 use atomos_http::{Limits, Request};
 use atomos_testkit::published::{Document, Published};
@@ -42,8 +43,12 @@ use atomos_testkit::timeout::Timeout;
     reason = "a fetch given the harness's bound, which a stopped process needs (CONTRIBUTING.md §5d rule 38)"
 )]
 fn https_client(within: Duration, pem: &str) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_http_agent::policy::REGISTRY.within(within), pem)
-        .expect("a client")
+    atomos_https::Client::trusting_only(
+        atomos_http_agent::policy::REGISTRY.within(within),
+        pem,
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client")
 }
 
 /// The page at `url`, fetched by `client` and read whole, as text; or the
@@ -252,7 +257,11 @@ const HOST: &str = "localhost";
 /// trusts that certificate alone.
 fn server_and_client() -> (Arc<Server>, Client) {
     let server = Server::self_certified(HOST).expect("a server");
-    let client = Client::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = Client::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     (Arc::new(server), client)
 }
 

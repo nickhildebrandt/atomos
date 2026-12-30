@@ -157,11 +157,17 @@ impl Asker {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+
     use super::Asker;
 
-    /// The program's client, under the location's policy.
+    /// The program's client, under the location's policy, judging nothing
+    /// by revocation: no server of these tests is reached.
     fn client() -> atomos_https::Client {
-        atomos_https::Client::new(atomos_http_agent::policy::LOCATION)
+        atomos_https::Client::new(
+            atomos_http_agent::policy::LOCATION,
+            Checked::Not(Unchecked::TestAuthority),
+        )
     }
 
     #[test]

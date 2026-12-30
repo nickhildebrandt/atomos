@@ -44,6 +44,11 @@
 //! the ends, a session no change lands in and one whose ServerHello is
 //! changed.
 //!
+//! Every end that verifies its peer judges by [`atomos_fuzz::revocation`]'s
+//! source (decision 0415 item 5): the check describes each chain the
+//! input presents -- its hashes, its serial, its embedded timestamps --
+//! in every handshake that reaches it.
+//!
 //! Checksums: none: the records this target's input reaches are those TLS
 //! 1.3 sends in the clear -- a hello, a retry, an alert, a change of cipher
 //! spec -- which carry none; a record after them is protected under keys
@@ -130,7 +135,8 @@ struct Ends {
 fn prepare() -> Ends {
     Ends {
         server: NtsServer::presenting(CERTIFICATE, KEY).expect("the fixture server"),
-        client: NtsClient::trusting_only(ROOT).expect("a client of the fixture root"),
+        client: NtsClient::trusting_only(ROOT, atomos_fuzz::revocation::checked())
+            .expect("a client of the fixture root"),
     }
 }
 
