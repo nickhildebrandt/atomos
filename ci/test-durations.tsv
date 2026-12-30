@@ -1251,3 +1251,6 @@ crates/atomos-http-agent/src/body.rs	Duration::from_millis(200)	the silence a bo
 crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
 crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
 crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
+crates/atomos-dbus/src/connection.rs	Duration::from_millis(30)	the bound of a try at a bus whose queue stays full, whose end the try is expected to return at, timed out
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the room made in the queue ends its wait
+crates/atomos-scand/src/usb_scanners.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the word that the interfaces were let go ends the wait

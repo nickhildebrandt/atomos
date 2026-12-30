@@ -3007,6 +3007,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
 | crates/atomos-testkit/src/address_space.rs | minor | CONTRIBUTING §5d; M12.112 | a test's work in a process of its own, its address space bounded |
+| crates/atomos-testkit/src/blocked.rs | minor | CONTRIBUTING §5d rule 44 | the system call a thread sleeps in, as the kernel says it, looked at until it says what a test waits for |
 | crates/atomos-testkit/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
 | crates/atomos-testkit/src/budget/ | major | CONTRIBUTING §5d; REQ-CI-6086 | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage, and the one judgement of an absolute budget: its runs apart, each held to one processor, and whether each had its core to itself |
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
