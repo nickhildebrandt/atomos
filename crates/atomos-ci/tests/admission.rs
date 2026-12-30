@@ -23,7 +23,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use atomos_ci::admission::declarations::{self, Declared};
 use atomos_ci::admission::need::Need;
 use atomos_ci::admission::room::Host;
-use atomos_ci::admission::{BROKER, OVERRAN, Run, Test, run};
+use atomos_ci::admission::{BROKER, OVERRAN, Run, Starts, Test, run};
 use atomos_ci::machine::Kernel;
 use atomos_ci::process::Program;
 use atomos_qemu::reservation::{Beside, Error, Reservation};
@@ -359,7 +359,8 @@ fn what_each_test_declares_is_read_as_far_as_its_first_request() {
 struct Came {
     /// Its name.
     name: String,
-    /// What its `.done` says: status, seconds, mebibytes, seconds waited.
+    /// What its `.done` says: status, seconds, mebibytes, seconds waited,
+    /// seconds of the processor.
     done: Vec<String>,
 }
 
@@ -459,9 +460,12 @@ fn run_admitted_by(
         scope: None,
         driver: binary.clone(),
         directory: directory.to_owned(),
-        binary,
+        starts: Starts::Tests {
+            binary,
+            ignored: false,
+        },
         results: directory.to_owned(),
-        ignored: false,
+        kept_free: None,
         sockets: None,
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
