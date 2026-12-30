@@ -88,6 +88,64 @@ const SYSTEMD_S: &str = "You are in emergency mode. After logging in";
 /// (`atomos_config::expectations::MESSAGE_DROP_IN`).
 const MESSAGE: &str = "/etc/systemd/system/emergency.service.d/30-atomos-message.conf";
 
+/// The mode's words as `said` on the serial line, the last time: the
+/// version's line, the sentence of what failed and what the machine does,
+/// which its console on the screen is given alike.
+fn the_mode_s_words(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().map(str::trim_end).collect();
+    let at = lines
+        .windows(2)
+        .rposition(|pair| matches!(pair, [version, cannot] if version.contains(VERSION) && the_sentence(cannot)))
+        .expect("the version's line before the sentence, as said_in_emergency_mode holds");
+    let (version, cannot) = (lines[at], lines[at + 1]);
+    format!(
+        "{}\n{}\n{WAITS}\n",
+        &version[version.find(VERSION).unwrap_or_default()..],
+        &cannot[cannot.find(CANNOT_START).unwrap_or_default()..]
+    )
+}
+
+/// The lines a console drew on `screen` down to the last it drew on.
+fn lines_drawn(screen: &atomos_testkit::screen::Picture) -> Vec<usize> {
+    let mut rows = screen.console_rows();
+    rows.truncate(
+        rows.iter()
+            .rposition(|&cells| cells > 0)
+            .map_or(0, |last| last + 1),
+    );
+    rows
+}
+
+/// The screen of `machine` once its console shows the mode's words as
+/// `said` ([`the_mode_s_words`]): most of it a console's black, and the
+/// words line for line -- each line of the console they take lit in as
+/// many cells as it has characters, one beneath the other -- which a
+/// console showing its cursor alone, the firmware's logo, or a text a
+/// character short is not. Each reading of its lines is said as it
+/// changes.
+fn the_words_on_the_screen(machine: &Machine, said: &str) -> atomos_testkit::screen::Picture {
+    let words = the_mode_s_words(said);
+    let read = std::cell::RefCell::new(Vec::new());
+    let screen = acceptance::desktop::first_screen_that(
+        machine,
+        "the mode's words on the screen's console, line for line",
+        |screen| {
+            let rows = lines_drawn(screen);
+            if *read.borrow() != rows {
+                eprintln!("the screen's console, cells lit line by line: {rows:?}");
+                *read.borrow_mut() = rows;
+            }
+            screen.share_of([0, 0, 0], 0) > 0.5 && screen.shows_on_its_console(&words)
+        },
+    );
+    eprintln!(
+        "the mode's words, cells lit line by line: {:?}, shown; the screen {:.4} black",
+        atomos_testkit::screen::console_rows_of(&words, screen.width),
+        screen.share_of([0, 0, 0], 0)
+    );
+    screen
+}
+
 /// The test's mount and its requirement by `local-fs.target`, laid over the
 /// root at boot.
 fn a_broken_mount() -> Vec<Laid> {
@@ -246,17 +304,8 @@ fn a_machine_whose_file_systems_do_not_mount_says_what_failed_and_invites_no_log
     );
     // The screen holds what was said there -- the test image's kernel and
     // systemd write to the serial line alone, so the mode's words are what
-    // the screen's console shows -- and not a blank screen.
-    let screen = machine
-        .screen()
-        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-    let black = screen.share_of([0, 0, 0], 0);
-    assert!(
-        black < 1.0 && black > 0.5,
-        "the screen shows no text on its console: {black:.4} of it black, the commonest colour \
-         {:?}",
-        screen.commonest()
-    );
+    // the screen's console shows.
+    let screen = the_words_on_the_screen(&machine, &first);
     // Enter, on the serial line: the start is tried again, and the mode
     // says it again -- on the screen too, where nothing but the mode writes.
     let again = enter_tried_again(&machine, &first, &screen);
@@ -282,7 +331,10 @@ fn a_machine_whose_file_systems_do_not_mount_says_what_failed_and_invites_no_log
 fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
     // Technique: scenario. Oracle: decision 0269 point 3 -- no failure
     // leaves the firmware's logo standing: the consoles put on the screen
-    // before the mode says anything -- and the brief's words.
+    // before the mode says anything -- and the brief's words, on the
+    // screen in as many lines and characters of its console as they take
+    // at the least (clarity round 49, N49-2: a screen mostly black and not
+    // wholly, which its cursor alone makes, stood for them before).
     let at = workspace();
     acceptance::desktop::a_desktop_built_laying(&at, "", &a_broken_mount());
     let machine = Machine::start(
@@ -300,15 +352,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
         "the consoles were not put on the screen:\n{}",
         tail(&said)
     );
-    let screen = machine
-        .screen()
-        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-    let black = screen.share_of([0, 0, 0], 0);
-    assert!(
-        black < 1.0 && black > 0.5,
-        "the screen shows no console: {black:.4} of it black, the commonest colour {:?}",
-        screen.commonest()
-    );
+    let screen = the_words_on_the_screen(&machine, &said);
     // What the screen shows is the mode's: Enter changes it.
     enter_tried_again(&machine, &said, &screen);
     drop(machine);

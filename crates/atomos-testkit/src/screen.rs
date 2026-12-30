@@ -268,6 +268,97 @@ impl Picture {
                 (colour, count(n) / count(self.pixels.len().max(1)))
             })
     }
+
+    /// What a console drew on it, line by line: for each band of
+    /// [`CONSOLE_LINE`] rows from its top, how many of its cells of
+    /// [`CONSOLE_CHARACTER`] columns hold a pixel lit -- brighter than a
+    /// console's black background in some channel --, a character drawn
+    /// each in the smallest font.
+    #[must_use]
+    pub fn console_rows(&self) -> Vec<usize> {
+        let width = self.width.max(1);
+        self.pixels
+            .chunks(width * CONSOLE_LINE)
+            .map(|band| {
+                let mut cells = vec![false; width.div_ceil(CONSOLE_CHARACTER)];
+                for row in band.chunks(width) {
+                    for (column, _) in row
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, pixel)| pixel.iter().any(|&value| value > UNLIT))
+                    {
+                        cells[column / CONSOLE_CHARACTER] = true;
+                    }
+                }
+                cells.iter().filter(|&&lit| lit).count()
+            })
+            .collect()
+    }
+
+    /// How many of its lines a console drew anything on
+    /// ([`Picture::console_rows`]).
+    #[must_use]
+    pub fn console_lines(&self) -> usize {
+        self.console_rows()
+            .iter()
+            .filter(|&&cells| cells > 0)
+            .count()
+    }
+
+    /// Whether a console of the smallest font shows `text` on it, line
+    /// for line: the characters of each line it takes there
+    /// ([`console_rows_of`]) lit on as many lines one beneath the other,
+    /// each line's cells no more and no fewer -- which no console showing
+    /// its cursor alone, no picture in the middle of the screen, and no
+    /// text a character short or laid out otherwise are.
+    #[must_use]
+    pub fn shows_on_its_console(&self, text: &str) -> bool {
+        let taken = console_rows_of(text, self.width);
+        taken.is_empty()
+            || self
+                .console_rows()
+                .windows(taken.len())
+                .any(|rows| rows == taken.as_slice())
+    }
+}
+
+/// The rows of a character of the kernel's smallest console font for a
+/// screen of 400 rows or more, `VGA8x16`, the one its console takes on
+/// QEMU's standard VGA: a band of them holds a line of a console's text.
+pub const CONSOLE_LINE: usize = 16;
+
+/// The columns of a character of that font: a line of a console on a
+/// screen `width` pixels wide holds `width / CONSOLE_CHARACTER`
+/// characters, and each character but white space lights a cell of its
+/// own.
+pub const CONSOLE_CHARACTER: usize = 8;
+
+/// The brightest a channel of a pixel a console leaves black is, give or
+/// take what a screen's dump makes of its black.
+const UNLIT: u8 = 0x20;
+
+/// The lines `text` takes on a console of the smallest font on a screen
+/// `width` pixels wide, top to bottom, each the number of its characters
+/// that are not white space: each of the text's lines begun anew at the
+/// left edge -- an empty one a line of its own -- and wrapped every
+/// `width / CONSOLE_CHARACTER` characters.
+#[must_use]
+pub fn console_rows_of(text: &str, width: usize) -> Vec<usize> {
+    let columns = (width / CONSOLE_CHARACTER).max(1);
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let characters: Vec<char> = line.chars().collect();
+        if characters.is_empty() {
+            rows.push(0);
+        }
+        rows.extend(characters.chunks(columns).map(|drawn| {
+            drawn
+                .iter()
+                .filter(|character| !character.is_whitespace())
+                .count()
+        }));
+    }
+    rows
 }
 
 /// A count as a fraction's half. A screen has a few million pixels, far
@@ -883,9 +974,9 @@ impl Recent {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::{any, prop_assert_eq, proptest};
+    use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
-    use super::{Held, Picture, Region, qcode};
+    use super::{CONSOLE_CHARACTER, CONSOLE_LINE, Held, Picture, Region, console_rows_of, qcode};
     use crate::golden::{self, Mode};
 
     /// A picture `width` by `height` big, its pixels the first of `pixels`.
@@ -953,6 +1044,147 @@ mod tests {
                     super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect("held"),
                     Held::Same
                 );
+            }
+        }
+    }
+
+    /// `text` as a console of the smallest font draws it on a black screen
+    /// `width` by `height`: each line begun anew at the left edge and
+    /// wrapped every `width / 8` characters, each character but white space
+    /// a grey block within its cell -- and, at `cursor`'s column and line,
+    /// a cursor's underline in the cell's two last rows.
+    fn on_a_console(
+        (width, height): (usize, usize),
+        text: &str,
+        cursor: Option<(usize, usize)>,
+    ) -> Picture {
+        let columns = width / CONSOLE_CHARACTER;
+        let mut pixels = vec![[0; 3]; width * height];
+        let mut light = |column: usize, line: usize, rows: std::ops::Range<usize>| {
+            for row in rows {
+                let at = (line * CONSOLE_LINE + row) * width + column * CONSOLE_CHARACTER;
+                pixels[at + 1..at + CONSOLE_CHARACTER - 1].fill([0xaa; 3]);
+            }
+        };
+        let mut line = 0;
+        for drawn in text.lines() {
+            let characters: Vec<char> = drawn.chars().collect();
+            for (at, character) in characters.iter().enumerate() {
+                if !character.is_whitespace() {
+                    light(at % columns, line + at / columns, 2..14);
+                }
+            }
+            line += characters.len().div_ceil(columns).max(1);
+        }
+        if let Some((column, line)) = cursor {
+            light(column, line, 14..16);
+        }
+        Picture {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    /// A screen of 1024 by 768: 128 characters of the smallest font
+    /// across, 48 lines.
+    const VGA: (usize, usize) = (1024, 768);
+
+    /// Verifies: REQ-TEST-896. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A text's lines -- one shorter than the width, one a character past
+    /// it, one as long as it, an empty one, one begun with white space --
+    /// take the console's lines counted by hand, and a console drawn so
+    /// shows them; no text at all is shown by any screen.
+    #[test]
+    fn a_text_takes_a_line_of_the_console_for_each_part_its_width_holds() {
+        let text = format!("a\n{}\n{}\n\n  c d\n", "b".repeat(129), "e ".repeat(64));
+        assert_eq!(console_rows_of(&text, 1024), [1, 128, 1, 64, 0, 2]);
+        let drawn = on_a_console(VGA, &text, None);
+        assert_eq!(drawn.console_rows()[..8], [1, 128, 1, 64, 0, 2, 0, 0]);
+        assert_eq!(drawn.console_lines(), 5);
+        assert!(drawn.shows_on_its_console(&text));
+        assert!(on_a_console(VGA, "", None).shows_on_its_console(""));
+    }
+
+    /// Verifies: REQ-TEST-896. Technique: partition. Oracle: specification.
+    ///
+    /// The breaker of emergency mode's claim on the screen (clarity round
+    /// 49, N49-2), where a screen mostly black and not wholly -- which an
+    /// empty console with its cursor is -- stood for the mode's words: the
+    /// cursor alone, a picture in the middle of the screen as a firmware's
+    /// logo is, the words a line short, and the words a character short are
+    /// refused; the words drawn whole, beneath other lines or not, are
+    /// shown. The counts are the drawing's, by hand.
+    #[test]
+    fn a_console_shows_a_text_only_where_it_draws_it_line_for_line() {
+        let text = format!(
+            "atomos-init: the version is 20261230T1200Z, as its image says\n{}\natomos-init: \
+             emergency mode: there is no login and no shell here\n",
+            "atomos cannot start: starting the system failed. ".repeat(6)
+        );
+        // 53 characters that are not white space; of the sentence's 128,
+        // 128 and 38, 110, 110 and 32; 54.
+        assert_eq!(console_rows_of(&text, 1024), [53, 110, 110, 32, 54]);
+        // An empty console: its cursor alone, at its first line's start.
+        let cursor = on_a_console(VGA, "", Some((0, 0)));
+        assert_eq!(cursor.console_rows()[..2], [1, 0]);
+        assert!(!cursor.shows_on_its_console(&text));
+        // A picture in the middle of the screen: rows 284 to 483, bands 17
+        // to 30, and columns 412 to 611, cells 51 to 76.
+        let mut logo = on_a_console(VGA, "", None);
+        for row in 284..484 {
+            logo.pixels[row * 1024 + 412..row * 1024 + 612].fill([0xc0, 0x20, 0x20]);
+        }
+        let mut bands = [0; 16];
+        bands[1..15].fill(26);
+        assert_eq!(logo.console_rows()[16..32], bands);
+        assert_eq!(logo.console_lines(), 14);
+        assert!(!logo.shows_on_its_console(&text));
+        // Its last line not drawn, the cursor beneath the rest.
+        let short = text.lines().take(2).collect::<Vec<_>>().join("\n");
+        let short = on_a_console(VGA, &short, Some((0, 4)));
+        assert_eq!(short.console_rows()[..6], [53, 110, 110, 32, 1, 0]);
+        assert!(!short.shows_on_its_console(&text));
+        // Its first character not drawn.
+        assert!(!on_a_console(VGA, &text[1..], None).shows_on_its_console(&text));
+        // Drawn whole beneath other lines, the cursor beneath it, on a
+        // black a dump made a shade lighter.
+        let mut drawn = on_a_console(VGA, &format!("[ ok ]\nx\n{text}"), Some((0, 7)));
+        for pixel in drawn.pixels.iter_mut().filter(|pixel| **pixel == [0; 3]) {
+            *pixel = [0x20; 3];
+        }
+        assert_eq!(
+            drawn.console_rows()[..9],
+            [4, 1, 53, 110, 110, 32, 54, 1, 0]
+        );
+        assert!(drawn.shows_on_its_console(&text));
+    }
+
+    proptest! {
+        #![proptest_config(crate::properties::configuration())]
+        /// Verifies: REQ-TEST-896. Technique: property. Oracle: invariant.
+        ///
+        /// Any text of printable characters, as a console draws it, is
+        /// shown; with one of its characters not drawn, it is not. A
+        /// screen of 256 by 320 -- 32 characters across, 20 lines -- holds
+        /// three lines of 64 characters.
+        #[test]
+        fn a_console_shows_what_it_draws_and_not_a_character_more(
+            lines in proptest::collection::vec(
+                proptest::collection::vec(0x20_u8..0x7f, 0..=64),
+                0..=3,
+            ),
+        ) {
+            let text = lines
+                .into_iter()
+                .map(|line| String::from_utf8(line).expect("ASCII"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            prop_assert!(on_a_console((256, 320), &text, None).shows_on_its_console(&text));
+            if let Some(at) = text.find(|character: char| !character.is_whitespace()) {
+                let fewer = format!("{}{}", &text[..at], &text[at + 1..]);
+                prop_assert!(!on_a_console((256, 320), &fewer, None).shows_on_its_console(&text));
             }
         }
     }
