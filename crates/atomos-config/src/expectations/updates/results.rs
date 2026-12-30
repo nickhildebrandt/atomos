@@ -18,6 +18,7 @@
 //!   by the reason the fallback leaves, never by its success.
 
 use super::{WAITED, waited_at_most};
+use crate::expectations::subjects::Id;
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
     ADMISSION, FALLBACK, FLOOR, FLOOR_TIMEOUT, PROGRAM, REBOOT, TRIAL_REASON, TRIAL_RESTART,
@@ -94,7 +95,7 @@ pub(super) fn raise_proves_marked(origin: Origin) -> Expectation {
             breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
             mends: format!("umount {PROGRAM}"),
         },
-        id: "updates:raise_proves_marked".to_owned(),
+        id: Id::of("updates:raise_proves_marked"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -166,7 +167,7 @@ pub(super) fn floor_passed(origin: Origin) -> Expectation {
             breaks: format!("mv {pass} {PASS_KEPT}"),
             mends: format!("mv {PASS_KEPT} {pass}"),
         },
-        id: "updates:floor_passed".to_owned(),
+        id: Id::of("updates:floor_passed"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -241,7 +242,7 @@ pub(super) fn trial_restarts_by_its_reason(origin: Origin) -> Expectation {
                 &format!("systemctl stop {TRIAL_RESTART}"),
             )),
         ),
-        id: "updates:trial_restarts_by_its_reason".to_owned(),
+        id: Id::of("updates:trial_restarts_by_its_reason"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {

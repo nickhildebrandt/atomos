@@ -22,6 +22,7 @@ use super::{
     BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Section, Why, covered,
     quoted,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::dyndns::{Dyndns, Protocol, UNIT};
 
@@ -147,7 +148,7 @@ fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
                 drop_in.taken()
             ),
         },
-        id: "dyndns:kept".to_owned(),
+        id: Id::of("dyndns:kept"),
         level: Level::Four,
         origin: Origin::declared(field, line),
         check: Check::Kept {
@@ -164,7 +165,7 @@ fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
             "what the program said in this boot's journal when it started, which the journal \
              keeps until the machine starts again",
         ),
-        id: format!("dyndns:reads/{id}"),
+        id: Id::of(format!("dyndns:reads/{id}")),
         level: Level::Three,
         origin: Origin::declared(field, line),
         check: Check::CommandOutputContains {
@@ -219,7 +220,7 @@ fn learned(name: &str, line: u64) -> Expectation {
             breaks: format!("nmcli connection down {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
         },
-        id: format!("dyndns:learns/{name}"),
+        id: Id::of(format!("dyndns:learns/{name}")),
         level: Level::Three,
         origin: Origin::declared("networks.internet", line),
         check: Check::CommandSucceeds {
@@ -245,7 +246,7 @@ fn learned(name: &str, line: u64) -> Expectation {
 fn given((field, line): (&str, u64)) -> Expectation {
     Expectation {
         breaker: covered(&format!("/run/credentials/{UNIT}")),
-        id: "dyndns:given".to_owned(),
+        id: Id::of("dyndns:given"),
         level: Level::Three,
         origin: Origin::declared(field, line),
         check: Check::CommandSucceeds {
@@ -275,7 +276,10 @@ mod tests {
         )
         .expect("a machine");
         config.networks.clear();
-        let ids: Vec<String> = derive(&config).into_iter().map(|claim| claim.id).collect();
+        let ids: Vec<String> = derive(&config)
+            .into_iter()
+            .map(|claim| String::from(claim.id))
+            .collect();
         assert!(ids.iter().any(|id| id == "dyndns:reads/server"), "{ids:?}");
         assert!(
             ids.iter().all(|id| !id.ends_with("/address_from")

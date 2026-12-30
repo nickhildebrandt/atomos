@@ -7,6 +7,7 @@
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, Expectation, KERNEL_COMMAND_LINE, Level, Origin, Why, reports,
 };
+use crate::expectations::subjects::Id;
 
 /// Whether the running kernel took each word of [`KERNEL_COMMAND_LINE`]
 /// beyond the two [`modules`](super::modules) asks: asked of what it
@@ -112,7 +113,7 @@ fn kernel_claim(facet: &str, level: Level, check: Check) -> Expectation {
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: format!("hardening:kernel/{facet}"),
+        id: Id::of(format!("hardening:kernel/{facet}")),
         level,
         origin: Origin::defaulted("hardening"),
         check,
@@ -182,7 +183,7 @@ fn the_line_as_a_whole() -> Expectation {
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: "hardening:kernel/command_line".to_owned(),
+        id: Id::of("hardening:kernel/command_line"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -207,7 +208,7 @@ fn ia32() -> Expectation {
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: "hardening:kernel/ia32".to_owned(),
+        id: Id::of("hardening:kernel/ia32"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputContains {

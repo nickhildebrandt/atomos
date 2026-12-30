@@ -507,7 +507,7 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
         );
         let ids: Vec<String> = claims_on(&on, NARROWED)
             .into_iter()
-            .map(|expectation| expectation.id)
+            .map(|expectation| String::from(expectation.id))
             .filter(|id| id.starts_with("firewall:ceiling/private/"))
             .collect();
         assert_eq!(

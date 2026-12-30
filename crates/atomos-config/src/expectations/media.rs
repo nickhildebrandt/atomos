@@ -42,6 +42,7 @@ use super::{
     Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, PERSON_UNITS, PathKind,
 };
 use crate::accounts::NO_PERSON;
+use crate::expectations::subjects::Id;
 use crate::media::{
     Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN,
     SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, consented_codecs,
@@ -128,7 +129,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
                 breaks: format!("mv {CLOCK_DROP_IN} {clock_aside}"),
                 mends: format!("mv {clock_aside} {CLOCK_DROP_IN}"),
             },
-            id: format!("media:sound/clock/{setting}"),
+            id: Id::of(format!("media:sound/clock/{setting}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -152,7 +153,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             breaks: format!("mv {SILENCE_DROP_IN} {silence_aside}"),
             mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
         },
-        id: "media:sound/suspended_after_silence".to_owned(),
+        id: Id::of("media:sound/suspended_after_silence"),
         level: Level::One,
         origin: origin.clone(),
         check: Check::FileContains {
@@ -173,7 +174,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     let mut out = vec![Expectation {
         breaker: Breaker::OfItsKind,
-        id: "media:sound/starts_for_a_person".to_owned(),
+        id: Id::of("media:sound/starts_for_a_person"),
         level: Level::One,
         origin: origin.clone(),
         // The media module's link, beside the unit (decision 0219): the one
@@ -194,7 +195,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 breaks: format!("mv {drop_in} {aside}"),
                 mends: format!("mv {aside} {drop_in}"),
             },
-            id: format!("media:sound/confined/{unit}"),
+            id: Id::of(format!("media:sound/confined/{unit}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -207,7 +208,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaks: conditions(condition, account, true),
             mends: conditions(condition, account, false),
         },
-        id: format!("media:sound/not_for_system_accounts/{account}"),
+        id: Id::of(format!("media:sound/not_for_system_accounts/{account}")),
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
@@ -236,10 +237,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                         breaks: format!("mv {path} {aside}"),
                         mends: format!("mv {aside} {path}"),
                     },
-                    id: format!(
+                    id: Id::of(format!(
                         "media:gstreamer/{}",
                         file.trim_start_matches("libgst").trim_end_matches(".so")
-                    ),
+                    )),
                     level: Level::Two,
                     origin: origin.clone(),
                     check: Check::PathIs {

@@ -11,6 +11,7 @@
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 
 /// The machine's identity, declared or entirely defaulted.
@@ -99,7 +100,7 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                         restart ldconfig.service"
                     .to_owned(),
             },
-            id: "system:caches/not_remade_at_start".to_owned(),
+            id: Id::of("system:caches/not_remade_at_start"),
             level: Level::Three,
             origin: Origin::defaulted("(always)"),
             check: Check::CommandSucceeds {
@@ -117,7 +118,7 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                         /run/atomos-broken-ld.so.cache"
                     .to_owned(),
             },
-            id: "system:caches/linker".to_owned(),
+            id: Id::of("system:caches/linker"),
             level: Level::Three,
             origin: Origin::defaulted("(always)"),
             check: Check::CommandSucceeds {
@@ -136,7 +137,7 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                 mends: "mv /run/atomos-broken-catalogue /var/lib/systemd/catalog/database"
                     .to_owned(),
             },
-            id: "system:caches/catalogue".to_owned(),
+            id: Id::of("system:caches/catalogue"),
             level: Level::Three,
             origin: Origin::defaulted("(always)"),
             // `journalctl` itself, which the test daemon runs and reads
@@ -154,7 +155,7 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                     .to_owned(),
                 mends: "rm /etc/sysusers.d/atomos-broken.conf".to_owned(),
             },
-            id: "system:caches/accounts_made".to_owned(),
+            id: Id::of("system:caches/accounts_made"),
             level: Level::Two,
             origin: Origin::defaulted("(always)"),
             // What it would make it says as "Creating ...", and then which
@@ -245,7 +246,7 @@ fn openssl_policy() -> Expectation {
             breaks: format!("mount --bind /dev/null {OPENSSL_CONFIGURATION}"),
             mends: format!("umount {OPENSSL_CONFIGURATION}"),
         },
-        id: "system:openssl-policy".to_owned(),
+        id: Id::of("system:openssl-policy"),
         level: Level::Three,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandOutputContains {
@@ -273,7 +274,7 @@ fn no_policy_against_starting_services() -> Expectation {
                 .to_owned(),
             mends: "rm /usr/sbin/policy-rc.d".to_owned(),
         },
-        id: "system:services/no_start_policy".to_owned(),
+        id: Id::of("system:services/no_start_policy"),
         level: Level::One,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandSucceeds {
@@ -306,7 +307,7 @@ fn root_cannot_be_logged_into() -> Expectation {
             mends: "cp -p /run/atomos-broken-shadow /etc/shadow && rm /run/atomos-broken-shadow"
                 .to_owned(),
         },
-        id: "system:root/no_password".to_owned(),
+        id: Id::of("system:root/no_password"),
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
         check: Check::PasswordLocked {
@@ -331,7 +332,7 @@ fn hostname(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:hostname/file".to_owned(),
+            id: Id::of("system:hostname/file"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileEquals {
@@ -343,7 +344,7 @@ fn hostname(config: &Config) -> Vec<Expectation> {
         // is what a machine whose name was never applied answers.
         Expectation {
             breaker: renamed(&value),
-            id: "system:hostname/live".to_owned(),
+            id: Id::of("system:hostname/live"),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
@@ -368,7 +369,7 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
                 ),
                 mends: format!("cp {HOSTNAME_ASIDE} /etc/hostname"),
             },
-            id: "system:hostname/file".to_owned(),
+            id: Id::of("system:hostname/file"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -381,7 +382,7 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
         },
         Expectation {
             breaker: renamed_back(),
-            id: "system:hostname/live".to_owned(),
+            id: Id::of("system:hostname/live"),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
@@ -418,7 +419,7 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     };
     vec![Expectation {
         breaker,
-        id: "system:fqdn".to_owned(),
+        id: Id::of("system:fqdn"),
         level: Level::Three,
         origin: Origin::declared("domain", domain.defined.line()),
         check: Check::CommandSucceeds {
@@ -433,7 +434,7 @@ fn timezone(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:timezone/link".to_owned(),
+            id: Id::of("system:timezone/link"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::SymlinkTargetEndsWith {
@@ -443,7 +444,7 @@ fn timezone(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:timezone/live".to_owned(),
+            id: Id::of("system:timezone/live"),
             level: Level::Three,
             origin,
             check: Check::TimeZoneIs { zone: value },
@@ -457,7 +458,7 @@ fn keyboard(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:keyboard/file".to_owned(),
+            id: Id::of("system:keyboard/file"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -469,7 +470,7 @@ fn keyboard(config: &Config) -> Vec<Expectation> {
         // /etc/vconsole.conf at it, and systemd reads KEYMAP from there.
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:keyboard/console".to_owned(),
+            id: Id::of("system:keyboard/console"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -482,7 +483,7 @@ fn keyboard(config: &Config) -> Vec<Expectation> {
         // to. True whichever service applied it, and false when nothing did.
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:keyboard/live".to_owned(),
+            id: Id::of("system:keyboard/live"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::ConsoleKeymapIs { layout: value },
@@ -504,7 +505,7 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
             breaks: format!("touch {cache}"),
             mends: format!("touch -d @0 {cache}"),
         },
-        id: "system:keyboard/compiled_once".to_owned(),
+        id: Id::of("system:keyboard/compiled_once"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -526,7 +527,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:locale/file".to_owned(),
+            id: Id::of("system:locale/file"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -540,7 +541,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
                 "the daemon's own environment, which systemd gave it at boot from the configured \
                  locale: no command changes it for a process that is running",
             ),
-            id: "system:locale/live".to_owned(),
+            id: Id::of("system:locale/live"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -561,7 +562,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
                 breaks: "mv /usr/lib/locale /usr/lib/atomos-broken-locale".to_owned(),
                 mends: "mv /usr/lib/atomos-broken-locale /usr/lib/locale".to_owned(),
             },
-            id: "system:locale/compiled".to_owned(),
+            id: Id::of("system:locale/compiled"),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -576,7 +577,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
         // the second is a link to the first.
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:locale/single".to_owned(),
+            id: Id::of("system:locale/single"),
             level: Level::One,
             origin,
             check: Check::SymlinkTargetEndsWith {
@@ -650,7 +651,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:sleep/lid-file".to_owned(),
+            id: Id::of("system:sleep/lid-file"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -660,7 +661,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "system:sleep/never-file".to_owned(),
+            id: Id::of("system:sleep/never-file"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -680,7 +681,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
                     "mv /run/atomos-broken-logind {SLEEP_LOGIND} && systemctl reload systemd-logind"
                 ),
             },
-            id: "system:sleep/lid".to_owned(),
+            id: Id::of("system:sleep/lid"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -700,7 +701,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
                 breaks: format!("mv {SLEEP_CONFIGURATION} /run/atomos-broken-sleep"),
                 mends: format!("mv /run/atomos-broken-sleep {SLEEP_CONFIGURATION}"),
             },
-            id: "system:sleep/refused".to_owned(),
+            id: Id::of("system:sleep/refused"),
             level: Level::Three,
             origin,
             check: Check::CommandOutputContains {

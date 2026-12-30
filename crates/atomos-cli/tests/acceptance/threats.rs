@@ -349,7 +349,7 @@ fn tests_of_steps(gateway: &Path) -> Vec<String> {
     let mut steps: Vec<String> = derive(&assembled(gateway))
         .into_iter()
         .filter(|claim| matches!(claim.check, Check::Steps(_)))
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     steps.sort();
     assert_eq!(steps, STEPS, "the gateway's tests of steps");
@@ -478,7 +478,8 @@ pub(crate) fn step_taken(at: &Path, step: &str) {
             if family != "tests" {
                 return Some(format!("{family}:"));
             }
-            (claim.id != step && !claim.id.starts_with(&format!("{step}/"))).then_some(claim.id)
+            (claim.id != step && !claim.id.starts_with(&format!("{step}/")))
+                .then(|| String::from(claim.id))
         })
         .collect();
     left.sort();

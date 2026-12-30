@@ -40,6 +40,7 @@
 //! tests hold their confinement there, as everywhere.
 
 use super::{Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::update::RAISE;
 
@@ -145,7 +146,7 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
                 crate::schema::time::waited(300)
             ),
         ),
-        id: "updates:clock_wait_unprivileged".to_owned(),
+        id: Id::of("updates:clock_wait_unprivileged"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {

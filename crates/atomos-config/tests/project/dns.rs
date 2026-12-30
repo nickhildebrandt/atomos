@@ -22,7 +22,10 @@ fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
                 panic!("a command: {:?}", claim.check);
             };
-            (claim.id, argv.last().cloned().unwrap_or_default())
+            (
+                String::from(claim.id),
+                argv.last().cloned().unwrap_or_default(),
+            )
         })
         .collect();
     assert_eq!(named.len(), 1, "{named:?}");
@@ -85,7 +88,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
                 atomos_config::expectations::derive(machine)
                     .into_iter()
                     .filter(|claim| claim.id.starts_with("networks:named/"))
-                    .map(|claim| claim.id)
+                    .map(|claim| String::from(claim.id))
                     .collect(),
             )
         })

@@ -375,7 +375,7 @@ pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
     let ids = |of: &[&Expectation], item: &Item| -> Vec<String> {
         of.iter()
             .filter(|claim| asking::asks(&claim.check, item))
-            .map(|claim| claim.id.clone())
+            .map(|claim| claim.id.to_string())
             .collect()
     };
     let mut proposing = proposals::Proposing::new(config);
@@ -414,7 +414,7 @@ pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
     Coverage {
         machine: config.name.value.to_string(),
         host: config.host_name().to_owned(),
-        tests: tests.iter().map(|test| test.id.clone()).collect(),
+        tests: tests.iter().map(|test| test.id.to_string()).collect(),
         items,
         repeated,
     }
@@ -433,8 +433,8 @@ pub fn repeats(claims: &[Expectation]) -> Vec<Repeated> {
                 .iter()
                 .find(|claim| !claim.id.starts_with(OPERATORS_TEST) && claim.check == test.check)
                 .map(|claim| Repeated {
-                    test: test.id.clone(),
-                    claim: claim.id.clone(),
+                    test: test.id.to_string(),
+                    claim: claim.id.to_string(),
                 })
         })
         .collect()

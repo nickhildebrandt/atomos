@@ -27,6 +27,7 @@ use super::{
     Action, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
     Origin, PageFrom, PathKind, Why,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::steps::Act;
@@ -68,7 +69,7 @@ fn claims(test: &Test) -> Vec<Expectation> {
     };
     let mut claims = vec![Expectation {
         breaker: Breaker::Unbreakable(Why::Elsewhere, BROKEN_BY_ITS_LAST_CHECK),
-        id: super::operators_test(&test.name.value),
+        id: Id::of(super::operators_test(&test.name.value)),
         level: Level::Three,
         origin: Origin::located("tests.steps", steps.defined),
         check: Check::Steps(
@@ -120,7 +121,7 @@ fn acted(check: &Test, act: Act<'_>) -> Expectation {
     };
     Expectation {
         breaker: Breaker::Unbreakable(Why::Operators, AN_ACT),
-        id: super::operators_test(&check.name.value),
+        id: Id::of(super::operators_test(&check.name.value)),
         level: Level::Three,
         origin: Origin::located(field, written.defined),
         check: check_of_it,
@@ -149,7 +150,7 @@ fn claimed(test: &Test) -> Option<Expectation> {
     };
     Some(Expectation {
         breaker,
-        id: super::operators_test(&test.name.value),
+        id: Id::of(super::operators_test(&test.name.value)),
         level,
         origin: Origin::located(field, place),
         check,

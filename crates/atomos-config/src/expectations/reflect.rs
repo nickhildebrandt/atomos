@@ -40,6 +40,7 @@ use super::{
     Announced, BROKEN_DROP_IN, Breaker, Check, Discovery, DropIn, Expectation, Level, Origin,
     Section, Why, quoted,
 };
+use crate::expectations::subjects::Id;
 use crate::reflection::{MDNS_UNIT, Pair, Reach, SSDP_UNIT, TABLE, pairs};
 use crate::schema::Config;
 use crate::schema::firewall::{Port, Protocol};
@@ -90,7 +91,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// a port of `seen`'s protocol at all -- withheld.
 fn mdns(pair: &Pair, seen: Port, unseen: Option<Port>, origin: Origin) -> Expectation {
     Expectation {
-        id: format!("reflect:mdns/{}/{}", pair.announcer, pair.listener),
+        id: Id::of(format!("reflect:mdns/{}/{}", pair.announcer, pair.listener)),
         level: Level::Four,
         origin,
         check: Check::Reflected {
@@ -111,7 +112,10 @@ fn mdns(pair: &Pair, seen: Port, unseen: Option<Port>, origin: Origin) -> Expect
 /// `S`, broken by the pair the other way added.
 fn one_way(pair: &Pair, port: Port, origin: Origin) -> Expectation {
     Expectation {
-        id: format!("reflect:one_way/{}/{}", pair.announcer, pair.listener),
+        id: Id::of(format!(
+            "reflect:one_way/{}/{}",
+            pair.announcer, pair.listener
+        )),
         level: Level::Four,
         origin,
         check: Check::Reflected {
@@ -130,7 +134,7 @@ fn one_way(pair: &Pair, port: Port, origin: Origin) -> Expectation {
 /// a gateway at `seen` not.
 fn ssdp(pair: &Pair, seen: Port, unseen: Option<Port>, origin: Origin) -> Expectation {
     Expectation {
-        id: format!("reflect:ssdp/{}/{}", pair.announcer, pair.listener),
+        id: Id::of(format!("reflect:ssdp/{}/{}", pair.announcer, pair.listener)),
         level: Level::Four,
         origin,
         check: Check::Reflected {
@@ -153,7 +157,7 @@ fn ssdp(pair: &Pair, seen: Port, unseen: Option<Port>, origin: Origin) -> Expect
 fn same_network(config: &Config, pair: &Pair) -> Option<Expectation> {
     let (announced, origin) = opening(config, pair)?;
     Some(Expectation {
-        id: format!("reflect:same_network/{}", pair.announcer),
+        id: Id::of(format!("reflect:same_network/{}", pair.announcer)),
         level: Level::Four,
         origin,
         check: Check::Reflected {
@@ -205,7 +209,7 @@ fn opening(config: &Config, pair: &Pair) -> Option<(Announced, Origin)> {
 fn rate(config: &Config, pair: &Pair) -> Expectation {
     let port = first_port(pair);
     Expectation {
-        id: format!("reflect:rate/{}", pair.announcer),
+        id: Id::of(format!("reflect:rate/{}", pair.announcer)),
         level: Level::Four,
         origin: route_origin(config, pair),
         check: Check::ReflectedUnderFlood {

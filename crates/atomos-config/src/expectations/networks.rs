@@ -21,6 +21,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted,
     taking_the_voter, unreachable,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::networks::{
     Addressing, BACKEND_UNIT, Fixed, Network, Role, pppoe_port, pppoe_vlan,
@@ -36,7 +37,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: super::stopped(BACKEND_UNIT),
-            id: "networks:backend".to_owned(),
+            id: Id::of("networks:backend"),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
             // `ActiveState=active` rather than `is-active` and "active": the
@@ -67,7 +68,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                      {BACKEND_UNIT}"
                 ),
             },
-            id: "networks:root_only".to_owned(),
+            id: Id::of("networks:root_only"),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
             check: Check::CommandSucceeds {
@@ -153,7 +154,7 @@ fn observed(config: &Config) -> Vec<Expectation> {
                     "systemctl unmask --runtime {OBSERVER_UNIT} && systemctl start {OBSERVER_UNIT}"
                 ),
             },
-            id: format!("isolation:leak/{}", network.name.value),
+            id: Id::of(format!("isolation:leak/{}", network.name.value)),
             level: Level::Three,
             origin: Origin::declared("networks.network", network.name.defined.line()),
             check: Check::IsolationLeakSaid {
@@ -203,7 +204,7 @@ fn paired(config: &Config) -> Vec<Expectation> {
                 // partner down, a channel lost, a member serving alone.
                 Expectation {
                     breaker: breaker.clone(),
-                    id: format!("dhcp:failover/{network}"),
+                    id: Id::of(format!("dhcp:failover/{network}")),
                     level: Level::Three,
                     origin: origin.clone(),
                     check: Check::CommandOutputContains {
@@ -216,7 +217,7 @@ fn paired(config: &Config) -> Vec<Expectation> {
                 // an address the firewall let through -- the partner's.
                 Expectation {
                     breaker: breaker.clone(),
-                    id: format!("dhcp:failover/{network}/handshakes"),
+                    id: Id::of(format!("dhcp:failover/{network}/handshakes")),
                     level: Level::Three,
                     origin: origin.clone(),
                     check: Check::CommandOutputExcludes {
@@ -257,7 +258,7 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
             "what the keyring said in this boot's journal when it handed the secret over, which \
              the journal keeps until the machine starts again",
         ),
-        id: format!("networks:secret_from_vault/{name}"),
+        id: Id::of(format!("networks:secret_from_vault/{name}")),
         level: Level::Three,
         origin: Origin::declared(field, line),
         check: Check::CommandOutputContains {
@@ -358,7 +359,7 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
              written before 2026-12-25 -- is refused by the provider and turns it red, as the \
              QEMU run of the pairwise variant v5 showed",
         ),
-        id: format!("{DIALS_WITH_ITS_PASSWORD}{name}"),
+        id: Id::of(format!("{DIALS_WITH_ITS_PASSWORD}{name}")),
         level: Level::Three,
         origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
         check: Check::CommandSucceeds {
@@ -405,7 +406,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
     let mut claims = vec![
         Expectation {
             breaker: taken_away(name, network.dials()),
-            id: format!("networks:configured/{name}"),
+            id: Id::of(format!("networks:configured/{name}")),
             level: Level::Two,
             origin,
             // Asked for by name, so that the answer is that name alone and
@@ -426,7 +427,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
                     &format!("ipv4.addresses {}", another_address(address)),
                 ),
             },
-            id: format!("networks:address/{name}"),
+            id: Id::of(format!("networks:address/{name}")),
             // What NetworkManager holds for the profile: adopted, and not yet
             // the address the interface answers on.
             level: Level::Two,
@@ -467,7 +468,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
     if network.address.value == Addressing::Dhcp && network.wifi.is_none() {
         claims.push(Expectation {
             breaker: modified(name, "connection.autoconnect-retries 4"),
-            id: format!("networks:asks_again/{name}"),
+            id: Id::of(format!("networks:asks_again/{name}")),
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
             check: answers(
@@ -508,7 +509,7 @@ fn up(network: &Network) -> Vec<Expectation> {
             breaks: format!("nmcli device disconnect {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
         },
-        id: format!("networks:up/{name}"),
+        id: Id::of(format!("networks:up/{name}")),
         level: Level::Three,
         origin: Origin::placed("networks.address", &network.address),
         check: Check::CommandSucceeds {
@@ -557,7 +558,7 @@ fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
                     breaks: format!("nmcli connection down {}", quoted(name)),
                     mends: format!("nmcli connection up {}", quoted(name)),
                 },
-                id: format!("networks:tagged/{own}"),
+                id: Id::of(format!("networks:tagged/{own}")),
                 level: Level::Three,
                 origin: Origin::declared("networks.tagged", tagged.defined.line()),
                 // The kernel's own table of VLAN devices, a line each: the
@@ -622,7 +623,7 @@ fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
                 "the slot the card sits in, which nothing on a running machine moves",
             )
         },
-        id: format!("networks:on_port/{own}"),
+        id: Id::of(format!("networks:on_port/{own}")),
         level: Level::Three,
         origin,
         check,
@@ -667,7 +668,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // Served: names, the clock, and addresses where there is a pool.
         (Role::Provider, _) => vec![Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("networks:served/{name}"),
+            id: Id::of(format!("networks:served/{name}")),
             level: Level::One,
             origin,
             check: Check::FileContains {
@@ -696,7 +697,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             // that Kea started again on it; its configuration kept, and put
             // back.
             breaker: serving_also(served, name),
-            id: format!("networks:serves_nothing/{name}"),
+            id: Id::of(format!("networks:serves_nothing/{name}")),
             level: Level::Three,
             origin,
             // A yes or no, which a pipeline that ends in a failing grep
@@ -724,7 +725,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     }) {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("networks:dhcp_range/{name}"),
+            id: Id::of(format!("networks:dhcp_range/{name}")),
             level: Level::One,
             origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
             check: Check::FileContains {
@@ -743,7 +744,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         let fqdn = format!("{}.{}", subdomain.value, domain.value);
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("networks:subdomain/{name}"),
+            id: Id::of(format!("networks:subdomain/{name}")),
             level: Level::One,
             origin: Origin::declared(
                 if network.subdomain.is_some() {
@@ -777,7 +778,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
     out.extend([
         Expectation {
             breaker: modified_session(name, "pppoe.username atomos-broken"),
-            id: format!("networks:pppoe_user/{name}"),
+            id: Id::of(format!("networks:pppoe_user/{name}")),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
             // Whole, and as `nmcli -g` prints it: `user:1@isp` passes on
@@ -794,7 +795,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         Expectation {
             // The secret the profile's own to keep.
             breaker: modified_session(name, "pppoe.password-flags 0"),
-            id: format!("networks:pppoe_secret_not_in_image/{name}"),
+            id: Id::of(format!("networks:pppoe_secret_not_in_image/{name}")),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
             check: Check::CommandOutputContains {
@@ -808,7 +809,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // it. That the machine then does is the provider's ugly cases'.
         Expectation {
             breaker: modified_session(name, "ppp.lcp-echo-failure 0"),
-            id: format!("networks:pppoe_keepalive/{name}"),
+            id: Id::of(format!("networks:pppoe_keepalive/{name}")),
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
             check: answers(
@@ -837,7 +838,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                     "ppp.refuse-pap no"
                 },
             ),
-            id: format!("networks:pppoe_authentication/{name}"),
+            id: Id::of(format!("networks:pppoe_authentication/{name}")),
             level: Level::Two,
             origin: match &pppoe.authentication {
                 Some(method) => {
@@ -869,7 +870,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         Expectation {
             // EAP let in again.
             breaker: modified_session(name, "ppp.refuse-eap no"),
-            id: format!("networks:pppoe_weak_methods_refused/{name}"),
+            id: Id::of(format!("networks:pppoe_weak_methods_refused/{name}")),
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
             check: answers(
@@ -897,7 +898,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             breaks: format!("nmcli connection down {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
         },
-        id: format!("networks:pppoe_session/{name}"),
+        id: Id::of(format!("networks:pppoe_session/{name}")),
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
@@ -936,7 +937,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
                 breaks: format!("ip address add {ANOTHER}/32 dev {}", quoted(&over)),
                 mends: format!("ip address del {ANOTHER}/32 dev {}", quoted(&over)),
             },
-            id: format!("networks:pppoe_runs_over/{name}"),
+            id: Id::of(format!("networks:pppoe_runs_over/{name}")),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
@@ -972,7 +973,7 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
             &profile,
             &format!("vlan.id {}", if vlan.value == 4094 { 4093 } else { 4094 }),
         ),
-        id: format!("networks:vlan/{}", network.name.value),
+        id: Id::of(format!("networks:vlan/{}", network.name.value)),
         level: Level::Two,
         origin: Origin::declared("networks.vlan", vlan.defined.line()),
         // With the field's name in front, so that 10 cannot pass on 110.
@@ -1038,7 +1039,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     };
     let mut claims = vec![Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("networks:bonded/{name}"),
+        id: Id::of(format!("networks:bonded/{name}")),
         level: Level::Three,
         origin,
         check: script(format!(
@@ -1050,7 +1051,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     if bond.mode == "802.3ad" {
         claims.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("networks:aggregated/{name}"),
+            id: Id::of(format!("networks:aggregated/{name}")),
             // The switch's answer as much as this machine's.
             level: Level::Four,
             origin: aggregated,
@@ -1085,7 +1086,7 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
     out.push(Expectation {
         // The one address asked about sent nowhere.
         breaker: unreachable(&away.to_string()),
-        id: format!("networks:way_out/{}", network.name.value),
+        id: Id::of(format!("networks:way_out/{}", network.name.value)),
         level: Level::Three,
         // Of the router's line, where a fixed address names it (Q-275); of
         // the machine's `way_out`, where a machine of a project says which of
@@ -1152,7 +1153,7 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
                 breaks: format!("nmcli device modify {name} ipv4.never-default yes"),
                 mends: format!("nmcli connection up {name}"),
             },
-            id: format!("networks:priority/{name}"),
+            id: Id::of(format!("networks:priority/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             // The path and the route at once: what is marked for its table
@@ -1176,7 +1177,7 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
                 &format!("net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
                 "1",
             ),
-            id: format!("networks:linkdown_ignored/{name}"),
+            id: Id::of(format!("networks:linkdown_ignored/{name}")),
             level: Level::Two,
             origin,
             check: Check::FileEquals {
@@ -1242,7 +1243,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 &network.name.value,
                 &format!("802-11-wireless.ssid {}", quoted(another)),
             ),
-            id: format!("networks:wifi/{}", network.name.value),
+            id: Id::of(format!("networks:wifi/{}", network.name.value)),
             level: Level::Two,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
             // The whole answer, as `nmcli` prints a value: with `:` and `\`
@@ -1267,7 +1268,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 &network.name.value,
                 "802-11-wireless-security.key-mgmt wpa-psk",
             ),
-            id: format!("networks:wifi_sae/{}", network.name.value),
+            id: Id::of(format!("networks:wifi_sae/{}", network.name.value)),
             level: Level::Two,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
             check: answers(
@@ -1292,7 +1293,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 breaks: format!("nmcli device disconnect {}", quoted(&network.name.value)),
                 mends: format!("nmcli connection up {}", quoted(&network.name.value)),
             },
-            id: format!("networks:wifi_sae_agreed/{}", network.name.value),
+            id: Id::of(format!("networks:wifi_sae_agreed/{}", network.name.value)),
             level: Level::Three,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
             check: Check::CommandSucceeds {
@@ -1316,7 +1317,10 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 breaks: format!("printf 'psk=broken\\n' > {LEAKED}"),
                 mends: format!("rm {LEAKED}"),
             },
-            id: format!("networks:wifi_secret_not_in_image/{}", network.name.value),
+            id: Id::of(format!(
+                "networks:wifi_secret_not_in_image/{}",
+                network.name.value
+            )),
             level: Level::One,
             origin: Origin::declared("networks.wifi.passphrase", wifi.passphrase.defined.line()),
             // The keyfiles themselves, which is where a secret would be written
@@ -1543,7 +1547,7 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
                 "rm {BROKEN_SERVICES_POLICY} {file} && rmdir {BROKEN_SERVICES} && {reloaded}"
             ),
         },
-        id: format!("networks:unknown_to_the_bus/{DISPATCHER_BUS_NAME}"),
+        id: Id::of(format!("networks:unknown_to_the_bus/{DISPATCHER_BUS_NAME}")),
         level: Level::Three,
         origin,
         check: Check::CommandRefused {
@@ -1728,7 +1732,7 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
         // named under its network's subdomain, and the public name stays the
         // public one's.
         out.push(Expectation {
-            id: format!("networks:lease_name_in_its_subdomain/{on}"),
+            id: Id::of(format!("networks:lease_name_in_its_subdomain/{on}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::NameRefused {
@@ -1741,7 +1745,7 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
             breaker: named_under(on, &leased, &domain.value),
         });
         out.push(Expectation {
-            id: format!("networks:lease_name_never_given/{on}"),
+            id: Id::of(format!("networks:lease_name_never_given/{on}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::NameRefused {
@@ -1762,7 +1766,7 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
         {
             let name = format!("{}.{leased}", member.name);
             out.push(Expectation {
-                id: format!("networks:lease_name_reserved/{on}/{}", member.name),
+                id: Id::of(format!("networks:lease_name_reserved/{on}/{}", member.name)),
                 level: Level::Three,
                 origin: Origin::in_the_project("machines.name", Some(member.entered.line)),
                 check: Check::NameRefused {
@@ -1783,7 +1787,7 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
             });
         }
         out.push(Expectation {
-            id: format!("networks:lease_name_held/{on}"),
+            id: Id::of(format!("networks:lease_name_held/{on}")),
             level: Level::Three,
             origin,
             check: Check::NameRefused {

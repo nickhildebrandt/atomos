@@ -16,6 +16,7 @@
 //! of the machine (decision 0122, item 7).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::telemetry::{AUTHORITY, UNIT};
 
@@ -54,7 +55,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "what the shipper said in this boot's journal when it started, which the \
                  journal keeps until the machine starts again",
             ),
-            id: "telemetry:reads/to".to_owned(),
+            id: Id::of("telemetry:reads/to"),
             level: Level::Three,
             origin: Origin::declared("telemetry.to", line),
             check: Check::CommandOutputContains {
@@ -66,7 +67,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // directory: whether the receiver takes it is the receiver's to say.
         Expectation {
             breaker: covered(&format!("/run/credentials/{UNIT}")),
-            id: "telemetry:given".to_owned(),
+            id: Id::of("telemetry:given"),
             level: Level::Three,
             origin: Origin::declared("telemetry.to", line),
             check: Check::CommandSucceeds {
@@ -83,7 +84,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(authority) = &telemetry.value.authority {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "telemetry:authority".to_owned(),
+            id: Id::of("telemetry:authority"),
             level: Level::Two,
             origin: Origin::declared("telemetry.authority", authority.defined.line()),
             check: Check::FileEquals {

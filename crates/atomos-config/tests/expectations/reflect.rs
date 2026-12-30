@@ -190,7 +190,7 @@ fn a_network_announcing_into_two_is_claimed_under_flood_once() {
         let mut ids: Vec<String> = claims
             .iter()
             .filter(|claim| claim.id.starts_with(prefix))
-            .map(|claim| claim.id.clone())
+            .map(|claim| claim.id.to_string())
             .collect();
         ids.sort();
         ids

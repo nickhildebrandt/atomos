@@ -83,7 +83,7 @@ fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
     let ids = |source: &str| -> BTreeSet<String> {
         claims(source)
             .into_iter()
-            .map(|expectation| expectation.id)
+            .map(|expectation| String::from(expectation.id))
             .filter(|id| id.starts_with("system:sleep/"))
             .collect()
     };
@@ -617,7 +617,7 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
 fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
     let ids: BTreeSet<String> = claims("")
         .into_iter()
-        .map(|expectation| expectation.id)
+        .map(|expectation| String::from(expectation.id))
         .collect();
     assert!(!ids.contains("system:fqdn"), "invented a domain");
 }

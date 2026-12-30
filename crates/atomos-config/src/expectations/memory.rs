@@ -8,6 +8,7 @@
 //! 0443), asked of the running kernel.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
+use crate::expectations::subjects::Id;
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
 use crate::seat::SeatSession;
@@ -87,7 +88,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                  /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle",
                     ),
             ),
-            id: "memory:zram/swap".to_owned(),
+            id: Id::of("memory:zram/swap"),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // The device whole, as the kernel lists what it swaps to.
@@ -99,7 +100,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::SetAtStart, MADE_AT_BOOT),
-            id: "memory:zram/zstd".to_owned(),
+            id: Id::of("memory:zram/zstd"),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // The kernel brackets the algorithm the device was made with.
@@ -110,7 +111,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::SetAtStart, MADE_AT_BOOT),
-            id: "memory:zram/half".to_owned(),
+            id: Id::of("memory:zram/half"),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // Half of what the kernel says the machine has, within a percent
@@ -125,7 +126,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::SetAtStart, LAID_AT_BOOT),
-            id: "memory:upper".to_owned(),
+            id: Id::of("memory:upper"),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // The writable layer, as the kernel answers for the root: half of
@@ -179,7 +180,7 @@ fn huge_pages_asked() -> Expectation {
             breaks: format!("echo always > {HUGE_PAGES_SETTING}"),
             mends: format!("echo madvise > {HUGE_PAGES_SETTING}"),
         },
-        id: "memory:huge_pages_asked".to_owned(),
+        id: Id::of("memory:huge_pages_asked"),
         level: Level::Two,
         origin: Origin::defaulted("memory"),
         check: Check::FileContains {
@@ -214,7 +215,7 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
                         shares.logins
                     ),
                 },
-                id: format!("memory:seat/{}", account.value),
+                id: Id::account(format!("memory:seat/{}", account.value)),
                 level: Level::Three,
                 origin: Origin::placed(seat.accounts_field(), account),
                 check: Check::CommandSucceeds {
@@ -269,7 +270,7 @@ fn survivors(shares: Shares, origin: Origin) -> Option<Expectation> {
                 first.unit, first.mebibytes
             ),
         },
-        id: "memory:services/survivors".to_owned(),
+        id: Id::of("memory:services/survivors"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -326,7 +327,7 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
             breaks: "systemctl set-property --runtime system.slice MemoryMin=0".to_owned(),
             mends: format!("systemctl set-property --runtime system.slice MemoryMin={guaranteed}%"),
         },
-        id: "memory:services/guaranteed".to_owned(),
+        id: Id::of("memory:services/guaranteed"),
         level: Level::Three,
         origin,
         // The kernel's word for what is not reclaimed from the services, and
@@ -351,7 +352,7 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
 fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
     let claim = |id: &str, breaks: String, mends: String, script: String| Expectation {
         breaker: Breaker::Commands { breaks, mends },
-        id: format!("memory:logins/{id}"),
+        id: Id::of(format!("memory:logins/{id}")),
         level: Level::Three,
         origin: if matches!(id, "bounded" | "swap" | "protected") {
             from()

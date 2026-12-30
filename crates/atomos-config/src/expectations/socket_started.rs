@@ -6,6 +6,7 @@
 //! whether the unit runs (decision 0224). The scan service is the one.
 
 use super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use crate::expectations::subjects::Id;
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 
 /// A socket that starts a unit held under a ceiling, at its first
@@ -61,7 +62,7 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
         Expectation {
             // The socket stopped, which nothing then starts the unit by.
             breaker: super::stopped(socket.clone()),
-            id: format!("hardening:listening/{socket}"),
+            id: Id::of(format!("hardening:listening/{socket}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             // Active: listening while nothing asks, running while the unit
@@ -80,7 +81,7 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
                 Section::Socket,
                 &format!("ListenStream=\nListenStream={}.elsewhere\n", starting.path),
             ),
-            id: format!("hardening:listening_at/{socket}"),
+            id: Id::of(format!("hardening:listening_at/{socket}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             // Where, as systemd shows a socket's `Listen=`: the path, and

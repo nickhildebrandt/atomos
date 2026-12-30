@@ -559,7 +559,7 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
     let ids = |config: &atomos_config::schema::Config| -> Vec<String> {
         atomos_config::expectations::derive(config)
             .into_iter()
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .collect()
     };
     let (a, b) = (ids(&machines[0]), ids(&machines[1]));

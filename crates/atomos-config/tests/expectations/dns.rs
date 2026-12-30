@@ -39,7 +39,7 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
     let ids = |source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .filter(|id| id.starts_with("dns:"))
             .collect()
     };
@@ -353,7 +353,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     let ids = |blocks: &str, source: &str| -> BTreeSet<String> {
         claims_on(blocks, source)
             .into_iter()
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .filter(|id| id.starts_with("dns:"))
             .collect()
     };

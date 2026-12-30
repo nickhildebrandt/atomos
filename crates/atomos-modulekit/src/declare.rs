@@ -593,7 +593,7 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
         }
         for (expectation, chain) in declarations.expectations {
             let provenance = chain.provenance()?;
-            match expectations.entry(expectation.id.clone()) {
+            match expectations.entry(expectation.id.to_string()) {
                 Entry::Vacant(vacant) => {
                     vacant.insert((expectation, BTreeSet::from([provenance])));
                 }
@@ -601,7 +601,9 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
                     occupied.get_mut().1.insert(provenance);
                 }
                 Entry::Occupied(_) => {
-                    return Err(Error::Ambiguous { id: expectation.id });
+                    return Err(Error::Ambiguous {
+                        id: expectation.id.into(),
+                    });
                 }
             }
         }

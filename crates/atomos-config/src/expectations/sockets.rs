@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
@@ -93,7 +94,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // and then ended: held by no process, made in a group that is gone
         // -- the daemon's own breaker of the kind.
         breaker: Breaker::OfItsKind,
-        id: "sockets:attributed".to_owned(),
+        id: Id::of("sockets:attributed"),
         // What the running machine holds.
         level: Level::Three,
         origin: Origin::defaulted("sockets"),
@@ -106,7 +107,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // A listener of a service outside the test's slice at a port no
             // network declares -- the daemon's own breaker of the kind.
             breaker: Breaker::OfItsKind,
-            id: "sockets:listeners_declared".to_owned(),
+            id: Id::of("sockets:listeners_declared"),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
             check: Check::ListenersDeclared {

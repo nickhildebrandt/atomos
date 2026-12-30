@@ -24,6 +24,7 @@
 //! the delivery step's own test finds both files at the start of the initrd.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 
 /// The revision on every machine -- and the microcode and the firmware on a
@@ -33,7 +34,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
     let installed = |facet: &str, package: &str| Expectation {
         breaker: super::off_the_list(package),
-        id: format!("base:{facet}"),
+        id: Id::of(format!("base:{facet}")),
         level: Level::Two,
         origin: consent.clone(),
         check: super::installed(package),
@@ -45,7 +46,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "the kernel's own report of what the processor runs, which nothing on a running \
                  machine changes",
         ),
-        id: "base:microcode/revision".to_owned(),
+        id: Id::of("base:microcode/revision"),
         // What the kernel reports: adopted, in the sense that it is what
         // the processor runs; whether it is our update is said above.
         level: Level::Two,

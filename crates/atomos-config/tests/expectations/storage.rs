@@ -1215,7 +1215,7 @@ fn a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed() {
                     .iter()
                     .any(|kind| claim.id.starts_with(kind))
             })
-            .map(|claim| claim.id.clone())
+            .map(|claim| claim.id.to_string())
             .collect()
     };
     let at_her_home = claims(&format!(

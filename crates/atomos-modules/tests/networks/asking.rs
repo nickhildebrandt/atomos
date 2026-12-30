@@ -119,7 +119,7 @@ impl Said {
                 .map_or_default(|decision| decision.decided),
             claims: atomos_config::expectations::derive(config)
                 .into_iter()
-                .map(|claim| claim.id)
+                .map(|claim| String::from(claim.id))
                 .collect(),
         }
     }

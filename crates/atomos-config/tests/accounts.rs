@@ -8,7 +8,7 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_config::expectations::subjects::{self, Naming};
+use atomos_config::expectations::subjects::Naming;
 use atomos_config::schema::User;
 
 /// base-passwd's two lists, against base-passwd's own as an image installs
@@ -420,22 +420,28 @@ pools:
         path: /home
 ";
 
+/// The kinds whose subject is a word of atomos's that reads as an
+/// account's name and is none: a kiosk's display.
+const WORDS: [&str; 1] = ["kiosk:display"];
+
 /// Verifies: REQ-DOCUMENT-5. Technique: exhaustive over every configuration there is, and fault injection. Oracle: specification.
-/// Every claim whose identifier holds a name one of its machine's accounts
+/// Every claim's identifier declares where it names an account
+/// (`expectations::subjects::Id`), and every claim of a kind the same;
+/// every claim whose identifier holds a name one of its machine's accounts
 /// has -- as a run of the characters a name is written with, or, in the
 /// subject past the kind's `/`, where a name atomos makes from an account
 /// stands, within such a run between hyphens
 /// (`hardening:confined/atomos-session-places-<account>.service`) -- is of
-/// a kind judged (`expectations::subjects`), over every configuration the
-/// project documents, [`HOMES`], which writes the account's home
-/// wherever a path goes, and [`HELD`]; every judgement is met: one of no account where a
-/// name stands there, and every other where an account stands at the place
-/// it says -- so that none stands for a kind no longer derived, or places
-/// an account where its kind never writes one. A name at another place of
-/// such a kind -- a dataset at `/srv/anna` -- is the path's, which no
-/// judgement asks; before the `/`, a kind the operator names -- an
-/// operator's test, `tests:ada-known` -- is the operator's word, where only
-/// a run that is an account's name whole asks a judgement.
+/// a kind made as naming one, or a word of [`WORDS`], over every
+/// configuration the project documents, [`HOMES`], which writes the
+/// account's home wherever a path goes, and [`HELD`]; every naming is met:
+/// an account stands at the place it says, and every word is held -- so
+/// that none stands for a kind no longer derived, or places an account
+/// where its kind never writes one. A name at another place of such a kind
+/// -- a dataset at `/srv/anna` -- is the path's, which no naming asks;
+/// before the `/`, a kind the operator names -- an operator's test,
+/// `tests:ada-known` -- is the operator's word, where only a run that is
+/// an account's name whole asks a naming.
 #[test]
 fn every_claim_that_holds_an_account_s_name_is_of_a_kind_judged_and_names_it_in_its_place() {
     let homes = atomos_config::recommended::alone("homes.atomos.yaml", "homes", HOMES)
@@ -445,6 +451,9 @@ fn every_claim_that_holds_an_account_s_name_is_of_a_kind_judged_and_names_it_in_
     let held = atomos_config::recommended::alone("held.atomos.yaml", "held", HELD)
         .unwrap_or_else(|error| panic!("HELD reads: {}", atomos_error::said(&error)));
     configurations.push(("HELD".to_owned(), held));
+    // Each kind's naming, as its identifiers declare it; the kinds a
+    // configuration places an account in; the words held.
+    let mut namings: BTreeMap<String, Naming> = BTreeMap::new();
     let (mut held, mut placed) = (BTreeSet::new(), BTreeSet::new());
     for (path, config) in configurations {
         let accounts: Vec<&str> = config
@@ -453,6 +462,16 @@ fn every_claim_that_holds_an_account_s_name_is_of_a_kind_judged_and_names_it_in_
             .map(|user| user.name.value.as_str())
             .collect();
         for claim in atomos_config::expectations::derive(&config) {
+            let kind = claim.id.kind().to_owned();
+            let Some(naming) = claim.id.naming() else {
+                panic!("{path}: `{}` is made with no naming declared", claim.id)
+            };
+            let first = *namings.entry(kind.clone()).or_insert(naming);
+            assert_eq!(
+                first, naming,
+                "{path}: `{}` names accounts otherwise than its kind's other claims",
+                claim.id
+            );
             let subject = claim
                 .id
                 .split_once(':')
@@ -465,34 +484,26 @@ fn every_claim_that_holds_an_account_s_name_is_of_a_kind_judged_and_names_it_in_
             if !holds {
                 continue;
             }
-            let kind = subjects::kind(&claim.id);
             assert!(
-                subjects::KINDS.iter().any(|(judged, _)| *judged == kind),
-                "{path}: `{}` holds an account's name, and its kind {kind} is judged nowhere in \
-                 expectations::subjects::KINDS",
+                naming != Naming::Nothing || WORDS.contains(&kind.as_str()),
+                "{path}: `{}` holds an account's name, and its kind {kind} is made as naming none",
                 claim.id
             );
-            held.insert(kind.to_owned());
-            if !subjects::accounts_in(&claim.id, &accounts).is_empty() {
-                placed.insert(kind.to_owned());
+            held.insert(kind.clone());
+            if !claim.id.accounts_in(&accounts).is_empty() {
+                placed.insert(kind);
             }
         }
     }
-    let unmet: Vec<&str> = subjects::KINDS
+    let unmet: Vec<&str> = namings
         .iter()
-        .filter(|(kind, naming)| {
-            let met = if *naming == Naming::Nothing {
-                &held
-            } else {
-                &placed
-            };
-            !met.contains(*kind)
-        })
-        .map(|(kind, _)| *kind)
+        .filter(|(kind, naming)| **naming != Naming::Nothing && !placed.contains(*kind))
+        .map(|(kind, _)| kind.as_str())
+        .chain(WORDS.into_iter().filter(|word| !held.contains(*word)))
         .collect();
     assert!(
         unmet.is_empty(),
-        "a judgement no configuration meets: {unmet:?}"
+        "a naming no configuration meets: {unmet:?}"
     );
 }
 

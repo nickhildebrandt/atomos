@@ -21,6 +21,7 @@ use super::{
     Breaker, Check, DropIn, Expectation, Guarded, Level, Origin, Section, Stopped, Takes, Why,
     dropped_in_sections, quoted, taking_the_voter,
 };
+use crate::expectations::subjects::Id;
 use crate::layers::WORKLOAD;
 use crate::project::{
     API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster,
@@ -256,7 +257,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "the binary is in the verified image, which nothing on the machine writes; a \
                  build refuses one that is not the release's, as its tests show",
             ),
-            id: "k3s:release".to_owned(),
+            id: Id::of("k3s:release"),
             level: Level::Two,
             origin: origin("sites.cluster"),
             check: Check::CommandOutputContains {
@@ -266,7 +267,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: stopped(),
-            id: "k3s:running".to_owned(),
+            id: Id::of("k3s:running"),
             level: Level::Three,
             origin: origin("sites.cluster"),
             check: Check::CommandSucceeds {
@@ -279,7 +280,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // and every check of the server's own.
         Expectation {
             breaker: stopped(),
-            id: "k3s:ready".to_owned(),
+            id: Id::of("k3s:ready"),
             level: Level::Three,
             origin: origin("sites.cluster"),
             check: Check::CommandSucceeds {
@@ -288,7 +289,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: stopped(),
-            id: "k3s:node".to_owned(),
+            id: Id::of("k3s:node"),
             level: Level::Four,
             origin: origin("sites.cluster"),
             check: Check::CommandOutputContains {
@@ -317,7 +318,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "a peak is what the unit took, which nothing undoes on a running machine; the \
                  daemon's tests show one above the most fail",
             ),
-            id: "k3s:memory".to_owned(),
+            id: Id::of("k3s:memory"),
             level: Level::Three,
             origin: origin("sites.cluster"),
             check: Check::MemoryPeak {
@@ -369,7 +370,7 @@ fn sealed(config: &Config, origin: Origin) -> Option<Expectation> {
         std::net::IpAddr::V6(_) => return None,
     };
     Some(Expectation {
-        id: "k3s:sealed".to_owned(),
+        id: Id::of("k3s:sealed"),
         level: Level::Two,
         origin,
         check: Check::SentRefused {
@@ -417,7 +418,7 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
                 &format!("rm {} && {restarted}", quoted(&settings)),
             )),
         )),
-        id: "k3s:granted_devices".to_owned(),
+        id: Id::of("k3s:granted_devices"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -620,7 +621,7 @@ const POD_SECURITY_WITHIN: &str = "200";
 fn pod_security(origin: Origin) -> Expectation {
     Expectation {
         breaker: warned(POLICY, POLICY_MANIFEST),
-        id: "k3s:pod_security_labels".to_owned(),
+        id: Id::of("k3s:pod_security_labels"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -767,7 +768,7 @@ const WORKLOAD_OBJECTS_WITHIN: &str = "300";
 fn workload_objects(name: &str, origin: Origin) -> Expectation {
     Expectation {
         breaker: warned(OBJECTS_POLICY, WORKLOAD_OBJECTS_MANIFEST),
-        id: "k3s:workload_objects".to_owned(),
+        id: Id::of("k3s:workload_objects"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -934,7 +935,7 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
                  {BOUNDS_REFUSED} --ignore-not-found"
             )),
         },
-        id: "k3s:workload_bounds".to_owned(),
+        id: Id::of("k3s:workload_bounds"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -982,7 +983,7 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
             breaks: format!("/usr/sbin/nft flush set inet atomos {PODS_SET}"),
             mends: format!("/usr/sbin/nft -f {PODS_FILE}"),
         },
-        id: "k3s:pod_sources".to_owned(),
+        id: Id::of("k3s:pod_sources"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1048,7 +1049,7 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
                  {GENERATED_RESOLVER} && systemctl restart {K3S_UNIT}"
             ),
         }),
-        id: "k3s:pods_resolver".to_owned(),
+        id: Id::of("k3s:pods_resolver"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1073,7 +1074,7 @@ fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
         });
     Expectation {
         breaker: stopped(),
-        id: listener.id.to_owned(),
+        id: Id::of(listener.id),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1110,7 +1111,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
                 "what a start said is in the journal of the boot, which nothing on the machine \
                  takes back; atomos-node's tests show each start said",
             ),
-            id: "k3s:started".to_owned(),
+            id: Id::of("k3s:started"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -1121,7 +1122,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
         // Below the base, and the base serving with it frozen and killed.
         Expectation {
             breaker: stopped(),
-            id: "k3s:below_the_base".to_owned(),
+            id: Id::of("k3s:below_the_base"),
             level: Level::Three,
             origin,
             check: Check::Attack {
@@ -1226,7 +1227,7 @@ fn controllers(name: &str, origin: Origin) -> Expectation {
             breaks: drop_in.laid(&[(super::Section::Service, UNDELEGATED)]),
             mends: drop_in.taken(),
         },
-        id: "k3s:controllers".to_owned(),
+        id: Id::of("k3s:controllers"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1398,7 +1399,7 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
                 ),
                 mends: format!("{} && systemctl start {K3S_UNIT}", ungiven.taken()),
             }),
-            id: "k3s:with_its_authorities".to_owned(),
+            id: Id::of("k3s:with_its_authorities"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -1407,7 +1408,7 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
         },
         Expectation {
             breaker: super::dropped_in(K3S_UNIT, Section::Unit, "DefaultDependencies=yes\n"),
-            id: "k3s:apart_from_the_start".to_owned(),
+            id: Id::of("k3s:apart_from_the_start"),
             level: Level::Three,
             origin,
             check: Check::Attack {
@@ -1440,7 +1441,7 @@ fn voters(cluster: &Cluster, origin: Origin) -> Expectation {
         .collect();
     Expectation {
         breaker: stopped(),
-        id: "k3s:voters".to_owned(),
+        id: Id::of("k3s:voters"),
         level: Level::Four,
         origin,
         check: Check::CommandSucceeds {
@@ -1770,7 +1771,7 @@ mod tests {
             let attacks: Vec<(String, super::Takes)> = crate::expectations::derive(&config)
                 .into_iter()
                 .filter_map(|claim| match claim.check {
-                    Check::Attack { takes, .. } => Some((claim.id, takes)),
+                    Check::Attack { takes, .. } => Some((String::from(claim.id), takes)),
                     _ => None,
                 })
                 .collect();

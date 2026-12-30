@@ -39,7 +39,10 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
                 panic!("a command: {:?}", claim.check);
             };
-            (claim.id, argv.last().cloned().unwrap_or_default())
+            (
+                String::from(claim.id),
+                argv.last().cloned().unwrap_or_default(),
+            )
         })
         .collect();
     let device = "\"kiosk-$(cut -c1-8 /etc/machine-id)";

@@ -19,6 +19,7 @@
 //! there (decision 0031, Q-115).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
+use crate::expectations::subjects::Id;
 use crate::schema::vault::{
     CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYBOARD_OPTION, KEYRING_UNIT, OPENED_UNIT,
     PROGRAM, SEALED, Unlock,
@@ -63,7 +64,7 @@ fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<E
     use crate::schema::update::FALLBACK;
     let claim = |id: &str, breaker: Breaker, script: String| Expectation {
         breaker,
-        id: format!("vault:{id}/{way}"),
+        id: Id::of(format!("vault:{id}/{way}")),
         level: Level::Two,
         origin: origin(),
         check: Check::CommandSucceeds {
@@ -133,7 +134,7 @@ const ORDERED_ONCE: &str = "the order the keyring's unit file in the image decla
 fn ordered_after_the_bus(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(Why::SetAtStart, ORDERED_ONCE),
-        id: "vault:ordered_after_the_bus".to_owned(),
+        id: Id::of("vault:ordered_after_the_bus"),
         level: Level::Two,
         origin,
         check: shows("After", BUS.to_owned()),
@@ -165,7 +166,7 @@ fn serves_without(unit: &str, origin: Origin) -> Expectation {
             Section::Unit,
             &format!("Requires={OPENED_UNIT}\nAfter={OPENED_UNIT}\n"),
         ),
-        id: format!("vault:serves_without/{unit}"),
+        id: Id::of(format!("vault:serves_without/{unit}")),
         level: Level::Two,
         origin,
         check: Check::CommandOutputExcludes {
@@ -219,7 +220,7 @@ fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
-            id: "vault:device_vault_kept".to_owned(),
+            id: Id::of("vault:device_vault_kept"),
             level: Level::Three,
             origin: origin(),
             check: shows("StatusText", "kept on this machine".to_owned()),
@@ -252,7 +253,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
-            id: format!("vault:held_open/{}", way.word()),
+            id: Id::of(format!("vault:held_open/{}", way.word())),
             // The keyring says so once the vault opened, and not before: what
             // waits for it waits for an open vault.
             level: Level::Three,
@@ -265,7 +266,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 Section::Service,
                 "ExecStart=\nExecStart=/bin/true broken\n",
             ),
-            id: format!("vault:opened_by/{}", way.word()),
+            id: Id::of(format!("vault:opened_by/{}", way.word())),
             level: Level::Two,
             origin: origin(),
             check: shows(
@@ -313,7 +314,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some((field, line)) = secret {
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
-            id: "vault:known_to_networkmanager".to_owned(),
+            id: Id::of("vault:known_to_networkmanager"),
             level: Level::Three,
             origin: Origin::declared(field, line),
             check: shows(
@@ -361,10 +362,10 @@ fn asked_on_the_serial_line(origin: Origin) -> Expectation {
     let unit = format!("{}.path", super::SERIAL_PASSWORD_AGENT);
     Expectation {
         breaker: super::stopped(unit.clone()),
-        id: format!(
+        id: Id::of(format!(
             "vault:asked_on_the_serial_line/{}",
             Unlock::Passphrase.word()
-        ),
+        )),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -416,7 +417,7 @@ fn sealed(origin: Origin) -> Expectation {
             breaks: format!("mv {SEALED} {SEALED}.aside"),
             mends: format!("mv {SEALED}.aside {SEALED}"),
         },
-        id: "vault:sealed/tpm".to_owned(),
+        id: Id::of("vault:sealed/tpm"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -448,7 +449,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
     let mut claims: Vec<Expectation> = wanted
         .iter()
         .map(|(entry, origin)| Expectation {
-            id: format!("vault:holds/{entry}"),
+            id: Id::of(format!("vault:holds/{entry}")),
             level: Level::One,
             origin: origin.clone(),
             // An entry's line is its name and a tab: only an entry has one.
@@ -471,7 +472,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
         names.sort_unstable();
         let listed: String = names.iter().flat_map(|name| [*name, " "]).collect();
         claims.push(Expectation {
-            id: "vault:holds_only".to_owned(),
+            id: Id::of("vault:holds_only"),
             level: Level::One,
             origin: block,
             // Its entries, in the order the file keeps them -- by name -- and

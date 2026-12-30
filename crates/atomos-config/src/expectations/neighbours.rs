@@ -14,6 +14,7 @@
 //! the lease it was handed, which only the machine itself knows.
 
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::networks::Role;
 
@@ -51,7 +52,7 @@ fn apart(config: &Config) -> Vec<Expectation> {
             // From the project's entry of the class, which makes it many.
             let origin = Origin::in_the_project("machines.instances", Some(written.defined.line()));
             Expectation {
-                id: format!("networks:apart/{on}"),
+                id: Id::of(format!("networks:apart/{on}")),
                 level: Level::Four,
                 origin,
                 check: Check::Apart {
@@ -91,7 +92,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
                 // the project file.
                 let origin = Origin::in_the_project("machines.name", Some(neighbour.entered.line));
                 out.push(Expectation {
-                    id: format!("networks:answers/{on}/{name}"),
+                    id: Id::of(format!("networks:answers/{on}/{name}")),
                     level: Level::Four,
                     origin,
                     check: Check::Resolves(NameFrom {
@@ -159,7 +160,7 @@ fn named(config: &Config) -> Vec<Expectation> {
             // network, which answers it.
             let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
             Expectation {
-                id: format!("networks:named/{on}"),
+                id: Id::of(format!("networks:named/{on}")),
                 level: Level::Four,
                 origin,
                 // Of the network's resolver alone: past the hosts file,

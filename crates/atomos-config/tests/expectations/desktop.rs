@@ -580,7 +580,7 @@ fn translated(source: &str) -> Vec<(String, Vec<String>, Vec<Asked>)> {
                 .into_iter()
                 .map(|message| (message.context, message.identifier, message.sha256))
                 .collect();
-            (claim.id, files, messages)
+            (String::from(claim.id), files, messages)
         })
         .collect()
 }

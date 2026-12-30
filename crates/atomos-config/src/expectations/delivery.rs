@@ -16,6 +16,7 @@
 //! and the disk on the running machine ([`root`]).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::expectations::subjects::Id;
 use crate::schema::storage::member;
 use crate::schema::{Config, Target};
 
@@ -29,7 +30,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // What every build writes, whatever the target: the UKI.
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "output:built/uki".to_owned(),
+        id: Id::of("output:built/uki"),
         level: Level::One,
         origin: origin.clone(),
         check: Check::ArtefactExists {
@@ -39,7 +40,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "target:recorded".to_owned(),
+        id: Id::of("target:recorded"),
         level: Level::One,
         origin: origin.clone(),
         check: Check::FileEquals {
@@ -60,7 +61,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if target == Target::Vm {
         out.push(Expectation {
             breaker: the_command_line_saying("console=ttyS", "9"),
-            id: "target:vm/serial_console".to_owned(),
+            id: Id::of("target:vm/serial_console"),
             level: Level::Two,
             origin,
             check: Check::FileContains {
@@ -106,7 +107,7 @@ pub(super) fn the_command_line_saying(word: &str, to: &str) -> Breaker {
 fn of_the_root(id: &str, breaker: Breaker, origin: &Origin, script: &str) -> Expectation {
     Expectation {
         breaker,
-        id: format!("target:root/{id}"),
+        id: Id::of(format!("target:root/{id}")),
         level: Level::Two,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
@@ -262,7 +263,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
                     "the partition its pool is on: made smaller to break the claim, it would \
                      take the pool's data with it",
                 ),
-                id: format!("target:vm/partition/{}", pool.name.value),
+                id: Id::of(format!("target:vm/partition/{}", pool.name.value)),
                 level: Level::Two,
                 origin: Origin::declared("pools.capacity", size.defined.line()),
                 // The one partition of that name, among every block device

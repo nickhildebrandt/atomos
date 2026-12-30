@@ -264,7 +264,9 @@ mod tests {
                             Layer::Ingress,
                             Cell::Present {
                                 mechanism: "the program",
-                                claim: "ingress:attached/lan".to_owned(),
+                                claim: atomos_config::expectations::subjects::Id::of(
+                                    "ingress:attached/lan",
+                                ),
                             },
                         ),
                         (Layer::Ids, Cell::NotBuilt("M5.58")),

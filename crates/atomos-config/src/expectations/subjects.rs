@@ -1,28 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Which claims name an account of the machine, and where in their
-//! identifier (Q-489): a judgement of each kind of claim -- its area and
-//! facet, the part of its identifier before the first `/` -- whose
-//! identifier can hold a name an account of the machine has.
+//! identifier (Q-489): every claim's identifier is an [`Id`], made by the
+//! constructor that says where it names an account -- [`Id::account`],
+//! [`Id::accounts`], [`Id::home`], [`Id::places_unit`] -- or that it names
+//! none, [`Id::of`]. The kind of claim declares its naming where its
+//! identifier is made, and no list beside the claims has to be kept with
+//! them.
 //!
 //! The release document names an account by its place among the machine's
 //! (`account-<n>`, REQ-DOCUMENT-5) and everything else as written: the
 //! names of networks, services, machines and paths are the operator's,
 //! and one that happens to be an account's name is not the account. So an
-//! identifier is rewritten only where its kind is judged here to name an
-//! account, and only at the place the judgement says -- never because two
-//! names are alike. A path names an account where it is in the account's
-//! home, `/home/<account>`, whichever block wrote it: a file copied there,
-//! a dataset mounted there; a service reads no path there, which
-//! `services.reads` refuses. A kind whose identifier is met holding an
-//! account's name without a judgement here fails this crate's test
-//! (`tests/accounts.rs`) -- over every
-//! configuration the project documents and one that writes an account's
-//! home into every path a machine's file can -- as does a judgement no
-//! such configuration places an account by.
+//! identifier is rewritten where its naming says, at the place it says --
+//! never because two names are alike. A path names an account where it is
+//! in the account's home, `/home/<account>`, whichever block wrote it: a
+//! file copied there, a dataset mounted there; a service reads no path
+//! there, which `services.reads` refuses, and no mount stands there, which
+//! D-20261229-1348 refuses.
+//!
+//! Text whose naming nobody declared -- an identifier read back from a
+//! record or a table, [`Id::text`] -- names an account wherever a run of
+//! it is an account's name: what is not known to be the operator's word
+//! is taken for the account, so that a name never leaks by being unknown.
+//! A claim met holding an account's name whose naming places none fails
+//! this crate's test (`tests/accounts.rs`) over every configuration the
+//! project documents and those that write an account's home into every
+//! path a machine's file can.
+
+use std::fmt;
+use std::ops::Range;
 
 /// Where a kind of claim names an account in its identifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Naming {
     /// The account is the first part of its subject, after the kind's `/`:
     /// `users:exists/<account>`, `ssh:key/<account>/<n>`.
@@ -41,46 +51,172 @@ pub enum Naming {
     /// `hardening:confined/atomos-session-places-<account>.service`.
     PlacesUnit,
     /// It names no account, whatever its subject shares with an account's
-    /// name: `kiosk:display`, whose word is no account's.
+    /// name: `networks:up/lan`, `kiosk:display`.
     Nothing,
 }
 
-/// Each kind of claim whose identifier is met holding a name an account
-/// of the machine has, judged.
-pub const KINDS: [(&str, Naming); 32] = [
-    ("files:content", Naming::Home),
-    ("files:directory", Naming::Home),
-    ("files:group", Naming::Home),
-    ("files:mode", Naming::Home),
-    ("files:owner", Naming::Home),
-    ("files:present", Naming::Home),
-    ("files:tree", Naming::Home),
-    ("hardening:confined", Naming::PlacesUnit),
-    ("hardening:running", Naming::PlacesUnit),
-    ("kiosk:display", Naming::Nothing),
-    ("memory:seat", Naming::Account),
-    ("ssh:allowed", Naming::Account),
-    ("ssh:denied", Naming::Account),
-    ("ssh:generated_key", Naming::Account),
-    ("ssh:key", Naming::Account),
-    ("ssh:logs_in", Naming::Account),
-    ("ssh:security_key", Naming::Account),
-    ("storage:dataset", Naming::Home),
-    ("storage:group", Naming::Home),
-    ("storage:mode", Naming::Home),
-    ("storage:mounted", Naming::Home),
-    ("storage:owned", Naming::Home),
-    ("storage:owner", Naming::Home),
-    ("users:disks_refused", Naming::Account),
-    ("users:exists", Naming::Account),
-    ("users:group", Naming::Accounts),
-    ("users:id", Naming::Account),
-    ("users:no_password", Naming::Account),
-    ("users:runs_as", Naming::Account),
-    ("users:service_home", Naming::Account),
-    ("users:service_id", Naming::Account),
-    ("users:shell", Naming::Account),
-];
+/// A claim's identifier, `<area>:<facet>` and its subject after a `/`,
+/// with where it names an account: declared by the constructor that made
+/// it, or not declared at all for text read back ([`Id::text`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Id {
+    /// The identifier as reports and skips write it.
+    text: String,
+    /// Where it names an account; none where nobody declared it.
+    naming: Option<Naming>,
+}
+
+impl Id {
+    /// An identifier that names no account, whatever its subject holds.
+    #[must_use]
+    pub fn of(text: impl Into<String>) -> Self {
+        Self::declared(text, Naming::Nothing)
+    }
+
+    /// An identifier whose subject's first part is an account
+    /// ([`Naming::Account`]).
+    #[must_use]
+    pub fn account(text: impl Into<String>) -> Self {
+        Self::declared(text, Naming::Account)
+    }
+
+    /// An identifier whose subject is accounts and groups
+    /// ([`Naming::Accounts`]).
+    #[must_use]
+    pub fn accounts(text: impl Into<String>) -> Self {
+        Self::declared(text, Naming::Accounts)
+    }
+
+    /// An identifier whose subject is a path ([`Naming::Home`]).
+    #[must_use]
+    pub fn home(text: impl Into<String>) -> Self {
+        Self::declared(text, Naming::Home)
+    }
+
+    /// An identifier whose subject is a unit ([`Naming::PlacesUnit`]).
+    #[must_use]
+    pub fn places_unit(text: impl Into<String>) -> Self {
+        Self::declared(text, Naming::PlacesUnit)
+    }
+
+    /// An identifier whose naming nobody declared: read back from a record
+    /// or a table, it names an account wherever a run of it is one.
+    #[must_use]
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            naming: None,
+        }
+    }
+
+    /// An identifier `text`, which names accounts as `naming` says.
+    #[must_use]
+    pub fn declared(text: impl Into<String>, naming: Naming) -> Self {
+        Self {
+            text: text.into(),
+            naming: Some(naming),
+        }
+    }
+
+    /// The identifier as reports and skips write it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Where it names an account: none where nobody declared it.
+    #[must_use]
+    pub const fn naming(&self) -> Option<Naming> {
+        self.naming
+    }
+
+    /// Its kind: the area and facet, before the first `/`.
+    #[must_use]
+    pub fn kind(&self) -> &str {
+        kind(&self.text)
+    }
+
+    /// The accounts it names, at the places its naming says: the byte
+    /// range of each name there that is one of `accounts`; where nobody
+    /// declared its naming, every run of it that is one of `accounts`.
+    #[must_use]
+    pub fn accounts_in(&self, accounts: &[&str]) -> Vec<Range<usize>> {
+        match self.naming {
+            Some(naming) => placed(&self.text, naming, accounts),
+            None => runs(&self.text)
+                .filter(|run| accounts.contains(&&self.text[run.clone()]))
+                .collect(),
+        }
+    }
+}
+
+impl std::ops::Deref for Id {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl AsRef<str> for Id {
+    fn as_ref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl std::borrow::Borrow<str> for Id {
+    fn borrow(&self) -> &str {
+        &self.text
+    }
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
+impl PartialEq<str> for Id {
+    fn eq(&self, other: &str) -> bool {
+        self.text == other
+    }
+}
+
+impl PartialEq<&str> for Id {
+    fn eq(&self, other: &&str) -> bool {
+        self.text == *other
+    }
+}
+
+impl PartialEq<String> for Id {
+    fn eq(&self, other: &String) -> bool {
+        &self.text == other
+    }
+}
+
+impl PartialEq<Id> for String {
+    fn eq(&self, other: &Id) -> bool {
+        *self == other.text
+    }
+}
+
+impl PartialEq<Id> for str {
+    fn eq(&self, other: &Id) -> bool {
+        self == other.text
+    }
+}
+
+impl PartialEq<Id> for &str {
+    fn eq(&self, other: &Id) -> bool {
+        *self == other.text
+    }
+}
+
+impl From<Id> for String {
+    fn from(id: Id) -> Self {
+        id.text
+    }
+}
 
 /// The kind of the claim `id`: its area and facet, before the first `/`.
 #[must_use]
@@ -88,21 +224,38 @@ pub fn kind(id: &str) -> &str {
     id.split_once('/').map_or(id, |(kind, _)| kind)
 }
 
-/// Where the claim `id` names an account: its kind's judgement, and
-/// [`Naming::Nothing`] for a kind no judgement names.
-#[must_use]
-pub fn naming(id: &str) -> Naming {
-    let kind = kind(id);
-    KINDS
-        .iter()
-        .find(|(judged, _)| *judged == kind)
-        .map_or(Naming::Nothing, |(_, naming)| *naming)
+/// The byte ranges of the runs of `text` a name is written with: lower
+/// case letters, digits and hyphens, and each part of such a run between
+/// its hyphens.
+fn runs(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let named = |character: char| {
+        character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+    };
+    let mut whole = Vec::new();
+    let mut begins = None;
+    for (at, character) in text.char_indices().chain([(text.len(), '/')]) {
+        match (named(character), begins) {
+            (true, None) => begins = Some(at),
+            (false, Some(start)) => {
+                whole.push(start..at);
+                begins = None;
+            }
+            _ => {}
+        }
+    }
+    whole.into_iter().flat_map(move |run| {
+        let start = run.start;
+        let pieces = text[run.clone()].split('-').scan(start, |at, piece| {
+            let begins = *at;
+            *at += piece.len() + 1;
+            Some(begins..begins + piece.len())
+        });
+        std::iter::once(run.clone()).chain(pieces.filter(move |piece| *piece != run))
+    })
 }
 
-/// The accounts the claim `id` names, as its kind's judgement places them:
-/// the byte range in `id` of each name there that is one of `accounts`.
-#[must_use]
-pub fn accounts_in(id: &str, accounts: &[&str]) -> Vec<std::ops::Range<usize>> {
+/// The accounts `id` names as `naming` places them.
+fn placed(id: &str, naming: Naming, accounts: &[&str]) -> Vec<Range<usize>> {
     let Some((kind, subject)) = id.split_once('/') else {
         return Vec::new();
     };
@@ -113,7 +266,7 @@ pub fn accounts_in(id: &str, accounts: &[&str]) -> Vec<std::ops::Range<usize>> {
         *at += part.len() + 1;
         Some((begins, part))
     });
-    let named: Vec<(usize, &str)> = match naming(id) {
+    let named: Vec<(usize, &str)> = match naming {
         Naming::Account => parts.next().into_iter().collect(),
         Naming::Accounts => parts.collect(),
         Naming::Home => match (parts.next(), parts.next()) {
@@ -139,56 +292,99 @@ pub fn accounts_in(id: &str, accounts: &[&str]) -> Vec<std::ops::Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Naming, accounts_in, kind, naming};
+    use super::{Id, kind};
 
     #[test]
-    fn an_account_is_found_where_its_kind_s_judgement_places_it_and_nowhere_else() {
-        // Technique: equivalence partitioning over the judgements, a name
-        // at its place and the same name elsewhere. Oracle: Q-489 as
+    fn an_account_is_found_where_its_naming_places_it_and_nowhere_else() {
+        // Technique: equivalence partitioning over the namings, a name at
+        // its place and the same name elsewhere. Oracle: Q-489 as
         // REQ-DOCUMENT-5 reads it.
         let accounts = ["anna", "ben"];
-        let found = |id: &str| -> Vec<String> {
-            accounts_in(id, &accounts)
+        let found = |id: &Id| -> Vec<String> {
+            id.accounts_in(&accounts)
                 .into_iter()
                 .map(|range| id[range].to_owned())
                 .collect()
         };
-        assert_eq!(found("users:exists/anna"), ["anna"]);
-        assert_eq!(found("ssh:key/anna/0"), ["anna"]);
-        assert_eq!(found("users:group/ben/anna"), ["ben", "anna"]);
-        assert_eq!(found("users:group/ben/video"), ["ben"]);
-        assert_eq!(found("storage:mounted/home/anna"), ["anna"]);
-        assert_eq!(found("storage:dataset/home/anna/archive"), ["anna"]);
-        assert_eq!(found("files:owner/home/ben/notes.txt"), ["ben"]);
-        assert_eq!(found("storage:dataset/home/anna"), ["anna"]);
+        assert_eq!(found(&Id::account("users:exists/anna")), ["anna"]);
+        assert_eq!(found(&Id::account("ssh:key/anna/0")), ["anna"]);
         assert_eq!(
-            found("hardening:confined/atomos-session-places-anna.service"),
+            found(&Id::accounts("users:group/ben/anna")),
+            ["ben", "anna"]
+        );
+        assert_eq!(found(&Id::accounts("users:group/ben/video")), ["ben"]);
+        assert_eq!(found(&Id::home("storage:mounted/home/anna")), ["anna"]);
+        assert_eq!(
+            found(&Id::home("storage:dataset/home/anna/archive")),
+            ["anna"]
+        );
+        assert_eq!(found(&Id::home("files:owner/home/ben/notes.txt")), ["ben"]);
+        assert_eq!(
+            found(&Id::places_unit(
+                "hardening:confined/atomos-session-places-anna.service"
+            )),
             ["anna"]
         );
         assert_eq!(
-            found("hardening:running/atomos-session-places-ben.service"),
+            found(&Id::places_unit(
+                "hardening:running/atomos-session-places-ben.service"
+            )),
             ["ben"]
         );
-        // A path that is no home, a kind that names none, a name that is no
-        // account's, a kind with no subject: nothing.
+        // A path that is no home, an identifier that names none, a name
+        // that is no account's, an identifier with no subject: nothing.
         let none: [&str; 0] = [];
-        assert_eq!(found("storage:dataset/srv/anna"), none);
-        assert_eq!(found("storage:dataset/home"), none);
-        assert_eq!(found("files:owner/srv/home/anna"), none);
-        assert_eq!(found("firewall:answers/anna"), none);
-        assert_eq!(found("users:exists/carl"), none);
-        assert_eq!(found("kiosk:display"), none);
-        assert_eq!(found("users:exists"), none);
+        assert_eq!(found(&Id::home("storage:dataset/srv/anna")), none);
+        assert_eq!(found(&Id::home("storage:dataset/home")), none);
+        assert_eq!(found(&Id::home("files:owner/srv/home/anna")), none);
+        assert_eq!(found(&Id::of("firewall:answers/anna")), none);
+        assert_eq!(found(&Id::account("users:exists/carl")), none);
+        assert_eq!(found(&Id::of("kiosk:display")), none);
+        assert_eq!(found(&Id::account("users:exists")), none);
         // A unit that is no places unit, though it holds an account's name;
         // a places unit of a name that is no account's.
-        assert_eq!(found("hardening:confined/anna.service"), none);
-        assert_eq!(found("hardening:running/atomos-session-anna"), none);
         assert_eq!(
-            found("hardening:confined/atomos-session-places-carl.service"),
+            found(&Id::places_unit("hardening:confined/anna.service")),
+            none
+        );
+        assert_eq!(
+            found(&Id::places_unit("hardening:running/atomos-session-anna")),
+            none
+        );
+        assert_eq!(
+            found(&Id::places_unit(
+                "hardening:confined/atomos-session-places-carl.service"
+            )),
             none
         );
         assert_eq!(kind("ssh:key/anna/0"), "ssh:key");
-        assert_eq!(naming("kiosk:display"), Naming::Nothing);
-        assert_eq!(naming("networks:up/lan"), Naming::Nothing);
+    }
+
+    #[test]
+    fn text_nobody_declared_names_an_account_wherever_a_run_of_it_is_one() {
+        // Technique: equivalence partitioning over where a name stands in
+        // text read back: a part, a hyphen's piece, inside a longer run.
+        // Oracle: Q-489, a name never leaks by being unknown.
+        let accounts = ["anna", "ben"];
+        let found = |id: &Id| -> Vec<String> {
+            id.accounts_in(&accounts)
+                .into_iter()
+                .map(|range| id[range].to_owned())
+                .collect()
+        };
+        assert_eq!(found(&Id::text("firewall:answers/anna")), ["anna"]);
+        assert_eq!(found(&Id::text("users:group/ben/anna")), ["ben", "anna"]);
+        assert_eq!(
+            found(&Id::text(
+                "hardening:confined/atomos-session-places-anna.service"
+            )),
+            ["anna"]
+        );
+        assert_eq!(found(&Id::text("networks:up/anna-lan")), ["anna"]);
+        let none: [&str; 0] = [];
+        assert_eq!(found(&Id::text("networks:up/annabel")), none);
+        assert_eq!(found(&Id::text("kiosk:display")), none);
+        assert_eq!(Id::text("x:y/anna").naming(), None);
+        assert_eq!(Id::of("x:y/anna"), "x:y/anna");
     }
 }

@@ -1231,7 +1231,8 @@ fn derived_ids() -> BTreeMap<String, String> {
     let mut ids = BTreeMap::new();
     for (from, config) in common::projects::every_configuration() {
         for claim in atomos_config::expectations::derive(&config) {
-            ids.entry(claim.id).or_insert_with(|| from.clone());
+            ids.entry(String::from(claim.id))
+                .or_insert_with(|| from.clone());
         }
     }
     ids

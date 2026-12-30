@@ -8,6 +8,7 @@
 //! instance's -- not a claim that fails.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 use crate::project::Trust;
 use crate::schema::Config;
 
@@ -27,7 +28,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let ending = "/run/atomos-ending.crt";
     vec![
         Expectation {
-            id: "trust:root_installed".to_owned(),
+            id: Id::of("trust:root_installed"),
             level: Level::One,
             origin: origin(),
             check: Check::FileEquals {
@@ -37,7 +38,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
         },
         Expectation {
-            id: "trust:root_trusted".to_owned(),
+            id: Id::of("trust:root_trusted"),
             level: Level::Three,
             origin: origin(),
             // A self-signed root verifies against a bundle only where the
@@ -60,7 +61,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // the new one to every device. Broken by laying a root that ends in
         // thirty days over it.
         Expectation {
-            id: "trust:root_lasts".to_owned(),
+            id: Id::of("trust:root_lasts"),
             level: Level::Three,
             origin: origin(),
             check: Check::CommandSucceeds {

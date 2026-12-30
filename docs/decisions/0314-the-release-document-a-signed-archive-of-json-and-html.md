@@ -289,8 +289,8 @@ and so is the binding's finding of a host certificate that ends soon
 **Names.** A cell present by a claim names it as chapter 30 names it, so
 that a reader goes from the cell to the claim and how it is broken. An
 account in a claim is given by its place (`account-<n>`, Q-489) only
-where the claim's kind is judged to name one, and at the place the
-judgement says (`atomos_config::expectations::subjects`); a network,
+where the claim's identifier declares that it names one, and at the
+place it says (`atomos_config::expectations::subjects::Id`); a network,
 link, machine or path that has an account's name stands as written, in
 the rows and in every claim of it, so that the pseudonym is never undone
 by a name read for another. REQ-DOCUMENT-5 names these names, and what a

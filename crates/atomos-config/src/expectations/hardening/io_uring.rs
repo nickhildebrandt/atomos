@@ -23,6 +23,7 @@
 //! are given an instance.
 
 use super::super::{Breaker, Check, Expectation, Level, Origin, assigned};
+use crate::expectations::subjects::Id;
 
 /// The kernel's switch.
 pub(super) const SWITCH: &str = "kernel.io_uring_disabled";
@@ -58,7 +59,7 @@ pub(super) fn io_uring_refused() -> Vec<Expectation> {
                 breaks: assigned(SWITCH, GIVEN),
                 mends: assigned(SWITCH, REFUSED),
             },
-            id: format!("hardening:io_uring/refused/{side}"),
+            id: Id::of(format!("hardening:io_uring/refused/{side}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {

@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
+use atomos_config::expectations::subjects::Id;
 use atomos_config::expectations::{Breaker, Guarded, Level};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
 use atomos_config::protection::Layer;
@@ -584,14 +585,16 @@ fn test_evidence(machines: &[(Assembled, Claimed)]) -> Result<Part, Error> {
 const NO_CLAIM: &str = "no machine of the project carries a claim to test";
 
 /// `id` with each account it names given as `account-<n>`, its place
-/// among `accounts` from 1 (Q-489): where its kind names an account, at
-/// the place its judgement says ([`atomos_config::expectations::subjects`]);
-/// every other name as written, an account's name among them where it is
-/// not the account -- a network, a service or a path called so.
-fn pseudonymous(id: &str, accounts: &[&str]) -> String {
+/// among `accounts` from 1 (Q-489): where its naming places an account
+/// ([`atomos_config::expectations::subjects::Id`]), and wherever a run of
+/// it is an account's name where nobody declared its naming; every other
+/// name as written, an account's
+/// name among them where it is not the account -- a network, a service or
+/// a path called so.
+fn pseudonymous(id: &Id, accounts: &[&str]) -> String {
     let mut said = String::new();
     let mut from = 0;
-    for at in atomos_config::expectations::subjects::accounts_in(id, accounts) {
+    for at in id.accounts_in(accounts) {
         said.push_str(&id[from..at.start]);
         said.push_str(&placed(&id[at.clone()], accounts));
         from = at.end;
@@ -692,6 +695,7 @@ fn emergency_contact(contact: &EmergencyContact) -> Result<Contact, Error> {
 #[cfg(test)]
 mod tests {
     use atomos_catalogue::Kind;
+    use atomos_config::expectations::subjects::Id;
     use atomos_config::expectations::{Breaker, Guarded};
     use atomos_config::project::{Instances, Project};
     use atomos_config::risk::Tier;
@@ -942,34 +946,55 @@ machines:
     fn a_claim_whose_kind_names_an_account_names_it_by_its_place_and_no_other_name_is_rewritten() {
         let accounts = ["anna", "builder"];
         for (id, said) in [
-            ("users:exists/anna", "users:exists/account-1"),
-            ("storage:owner/home/anna", "storage:owner/home/account-1"),
+            (Id::account("users:exists/anna"), "users:exists/account-1"),
             (
-                "users:group/builder/anna",
+                Id::home("storage:owner/home/anna"),
+                "storage:owner/home/account-1",
+            ),
+            (
+                Id::accounts("users:group/builder/anna"),
                 "users:group/account-2/account-1",
             ),
-            ("users:group/anna/video", "users:group/account-1/video"),
             (
-                "storage:mounted/home/anna",
+                Id::accounts("users:group/anna/video"),
+                "users:group/account-1/video",
+            ),
+            (
+                Id::home("storage:mounted/home/anna"),
                 "storage:mounted/home/account-1",
             ),
             (
-                "files:owner/home/anna/notes.txt",
+                Id::home("files:owner/home/anna/notes.txt"),
                 "files:owner/home/account-1/notes.txt",
             ),
             // An account's name where the claim's kind names none, or not
             // at the place it names one: as written.
-            ("storage:mounted/srv/anna", "storage:mounted/srv/anna"),
-            ("files:owner/srv/anna.txt", "files:owner/srv/anna.txt"),
             (
-                "services:reads/anna/srv/media",
+                Id::home("storage:mounted/srv/anna"),
+                "storage:mounted/srv/anna",
+            ),
+            (
+                Id::home("files:owner/srv/anna.txt"),
+                "files:owner/srv/anna.txt",
+            ),
+            (
+                Id::of("services:reads/anna/srv/media"),
                 "services:reads/anna/srv/media",
             ),
-            ("firewall:answers/anna", "firewall:answers/anna"),
-            ("firewall:bogons/anna-net", "firewall:bogons/anna-net"),
-            ("time:steerer_alone", "time:steerer_alone"),
+            (Id::of("firewall:answers/anna"), "firewall:answers/anna"),
+            (
+                Id::of("firewall:bogons/anna-net"),
+                "firewall:bogons/anna-net",
+            ),
+            (Id::of("time:steerer_alone"), "time:steerer_alone"),
+            // Text nobody declared the naming of -- a matrix cell's claim --
+            // gives every account it holds by its place.
+            (
+                Id::text("firewall:answers/anna"),
+                "firewall:answers/account-1",
+            ),
         ] {
-            assert_eq!(pseudonymous(id, &accounts), said, "{id}");
+            assert_eq!(pseudonymous(&id, &accounts), said, "{id}");
         }
     }
 
@@ -1029,11 +1054,11 @@ machines:
         vec![
             Cell::Present {
                 mechanism: "the input chain, answering what is opened and nothing else",
-                claim: "firewall:answers/anna".to_owned(),
+                claim: Id::of("firewall:answers/anna"),
             },
             Cell::Present {
                 mechanism: "the account's own",
-                claim: "users:exists/anna".to_owned(),
+                claim: Id::account("users:exists/anna"),
             },
             Cell::AbsentByDesign("this machine is the destination"),
             Cell::HeldBy("anna".to_owned()),

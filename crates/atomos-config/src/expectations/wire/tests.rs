@@ -10,6 +10,7 @@
 use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
 use super::write;
 use crate::error::Error;
+use crate::expectations::subjects::Id;
 use crate::recommended::on;
 use crate::schema::Config;
 use crate::schema::networks::Role;
@@ -23,7 +24,7 @@ fn alone(source: &str) -> Result<Config, Error> {
 fn claim(check: Check) -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: "area:facet".to_owned(),
+        id: Id::of("area:facet"),
         level: Level::Two,
         origin: Origin::declared("hostname", 17),
         check,

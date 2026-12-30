@@ -15,6 +15,7 @@ use atomos_composition::resource::{Class, Directory, Identifier, Mode, Owner};
 use atomos_composition::{Footprint, Resource};
 use atomos_config::block::{Keyboard, Networks};
 use atomos_config::error::Location;
+use atomos_config::expectations::subjects::Id;
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, Why, wire};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -80,7 +81,7 @@ fn account(text: &str) -> Resource {
 /// An expectation of the level the model proves, by its id.
 fn expectation(id: &str) -> Expectation {
     Expectation {
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::One,
         origin: Origin {
             field: "user".to_owned(),

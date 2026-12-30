@@ -19,6 +19,7 @@ use atomos_catalogue::runtime::health::{MEMORY_NOUGHT, SENSORS_WITHIN};
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
 };
+use crate::expectations::subjects::Id;
 
 /// `smartd`'s unit, as Debian names it.
 pub(super) const UNIT: &str = "smartmontools.service";
@@ -112,7 +113,7 @@ fn crashes() -> [Expectation; 4] {
                 breaks: format!("rmmod {CRASH_STORE}"),
                 mends: format!("modprobe {CRASH_STORE}"),
             },
-            id: "health:crash_store".to_owned(),
+            id: Id::of("health:crash_store"),
             level: Level::Two,
             origin: Origin::defaulted("health"),
             // The backend pstore took is the firmware's store, its module
@@ -141,7 +142,7 @@ fn crashes() -> [Expectation; 4] {
                 "the firmware's own store, which only writing it full would break -- and a \
                  firmware whose store is full may not start again",
             ),
-            id: "health:crash_room".to_owned(),
+            id: Id::of("health:crash_room"),
             level: Level::Three,
             origin: Origin::defaulted("health"),
             // What efivarfs says is free in the store (QueryVariableInfo),
@@ -167,7 +168,7 @@ fn crashes() -> [Expectation; 4] {
                 ),
                 mends: format!("rm {}", quoted(&record)),
             },
-            id: "health:crash_records_read".to_owned(),
+            id: Id::of("health:crash_records_read"),
             level: Level::Three,
             origin: Origin::defaulted("health"),
             // Nothing pstore shows, and no part of a record in the
@@ -196,7 +197,7 @@ fn crashes() -> [Expectation; 4] {
                     .to_owned(),
                 mends: "rm /run/systemd/pstore.conf.d/zz-atomos-broken.conf".to_owned(),
             },
-            id: "health:crash_records_journalled".to_owned(),
+            id: Id::of("health:crash_records_journalled"),
             level: Level::Two,
             origin: Origin::defaulted("health"),
             // systemd-pstore writes a record into the journal, which is kept
@@ -229,7 +230,7 @@ fn watch() -> String {
 fn watched(id: &str) -> Expectation {
     Expectation {
         breaker: super::stopped(watch()),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin: Origin::defaulted("health"),
         check: Check::CommandSucceeds {
@@ -249,7 +250,7 @@ fn watched(id: &str) -> Expectation {
 fn found(id: &str, verdict: &str, why: &'static str) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(Why::Hardware, why),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin: Origin::defaulted("health"),
         check: Check::CommandOutputContains {
@@ -289,7 +290,7 @@ fn watchdog() -> Expectation {
             breaks: format!("{MANAGER} 0"),
             mends: format!("{MANAGER} 60000000"),
         },
-        id: "health:watchdog".to_owned(),
+        id: Id::of("health:watchdog"),
         level: Level::Three,
         origin: Origin::defaulted("health"),
         // A minute asked for; and where the machine has a watchdog,
@@ -330,7 +331,7 @@ fn disks() -> [Expectation; 2] {
     [
         Expectation {
             breaker: failed_to_start(),
-            id: "health:disks_watched".to_owned(),
+            id: Id::of("health:disks_watched"),
             level: Level::Three,
             origin: Origin::defaulted("health"),
             // Skipped where it is meant to be; anywhere else running, and
@@ -362,7 +363,7 @@ fn disks() -> [Expectation; 2] {
                 "each disk's own verdict on itself, which nothing on the machine changes short \
                  of the disk failing",
             ),
-            id: "health:disks_healthy".to_owned(),
+            id: Id::of("health:disks_healthy"),
             level: Level::Three,
             origin: Origin::defaulted("health"),
             // Each disk asked for its health as smartctl finds it: failing
@@ -396,7 +397,7 @@ fn disks_only_read() -> Expectation {
             ),
             mends: format!("cp {SMARTD_CONF_KEPT} {SMARTD_CONF} && rm {SMARTD_CONF_KEPT}"),
         },
-        id: "health:disks_only_read".to_owned(),
+        id: Id::of("health:disks_only_read"),
         level: Level::One,
         origin: Origin::defaulted("health"),
         // The line whole, on a line of its own: `-s`, `-o`, `-S` or `-e`

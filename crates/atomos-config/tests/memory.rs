@@ -6,6 +6,7 @@
 
 mod common;
 
+use atomos_config::expectations::subjects::Id;
 use atomos_config::expectations::{
     Breaker, Check, Expectation, HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, Level,
     MEMORY_COMMAND_LINE, Origin, derive,
@@ -579,7 +580,7 @@ fn every_image_claims_its_kernel_backs_only_advised_memory_with_huge_pages() {
             breaks: format!("echo always > {setting}"),
             mends: format!("echo madvise > {setting}"),
         },
-        id: "memory:huge_pages_asked".to_owned(),
+        id: Id::of("memory:huge_pages_asked"),
         level: Level::Two,
         origin: Origin::defaulted("memory"),
         check: Check::FileContains {

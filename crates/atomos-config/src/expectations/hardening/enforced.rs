@@ -10,6 +10,7 @@
 use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE, profile_loader};
 
 use super::{enforced_on, parser_on, profile_loader_unit};
+use crate::expectations::subjects::Id;
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 
@@ -54,7 +55,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                      restart {unit}"
                 ),
             },
-            id: format!("hardening:apparmor/enforced/{profile}"),
+            id: Id::of(format!("hardening:apparmor/enforced/{profile}")),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::ProfileEnforced {
@@ -69,7 +70,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                 ),
                 mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
             },
-            id: format!("hardening:apparmor/loaded_before/{unit}"),
+            id: Id::of(format!("hardening:apparmor/loaded_before/{unit}")),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
@@ -152,7 +153,7 @@ fn parser_run_by_loaders_alone() -> Expectation {
             )]),
             mends: format!("rm -f {}", PARSING.file()),
         },
-        id: PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        id: Id::of(PARSER_RUN_BY_LOADERS_ALONE),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {

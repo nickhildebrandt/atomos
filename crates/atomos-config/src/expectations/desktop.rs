@@ -87,6 +87,7 @@
 //! the image tree's test holds it.
 
 use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
+use crate::expectations::subjects::Id;
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
 
@@ -213,7 +214,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     breaks: format!("mv {path} {aside}"),
                     mends: format!("mv {aside} {path}"),
                 },
-                id: format!("desktop:manual/{page}"),
+                id: Id::of(format!("desktop:manual/{page}")),
                 level: Level::Two,
                 origin: origin(),
                 check: Check::ManualPage { path },
@@ -231,7 +232,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
             mends: format!("umount {APPLICATIONS}"),
         },
-        id: "desktop:opens/text/html".to_owned(),
+        id: Id::of("desktop:opens/text/html"),
         level: Level::Three,
         origin: origin(),
         check: Check::DefaultApplication {
@@ -246,7 +247,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaks: format!("mount -t tmpfs -o mode=0755 atomos-broken-fonts {FONTS}"),
             mends: format!("umount {FONTS}"),
         },
-        id: "desktop:fonts/scripts".to_owned(),
+        id: Id::of("desktop:fonts/scripts"),
         level: Level::Three,
         origin: origin(),
         check: Check::FontScripts {
@@ -294,7 +295,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: "desktop:screen/console".to_owned(),
+        id: Id::of("desktop:screen/console"),
         level: Level::Two,
         origin: origin(),
         check: Check::CommandSucceeds {
@@ -322,7 +323,7 @@ fn favoured_dynamic_modifications(origin: Origin) -> Expectation {
             "a word of the kernel's command line, read once as it boots: every later mount and \
              remount of the hierarchy carries it, and only another boot changes it",
         ),
-        id: "desktop:cgroup/favordynmods".to_owned(),
+        id: Id::of("desktop:cgroup/favordynmods"),
         level: Level::Two,
         origin,
         check: Check::MountOption {
@@ -343,7 +344,7 @@ fn session_runs(origin: Origin) -> Expectation {
             breaks: format!("systemctl stop {unit}"),
             mends: format!("systemctl start {unit}"),
         },
-        id: "desktop:session".to_owned(),
+        id: Id::of("desktop:session"),
         level: Level::Three,
         origin,
         // `ActiveState=active` rather than `is-active` and "active": the
@@ -378,7 +379,7 @@ fn app_openable(
             breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
             mends: format!("systemctl --user {manager} unmask --runtime {unit}"),
         },
-        id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
+        id: Id::of(format!("desktop:app/{}", crate::schema::desktop::name(app))),
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
@@ -425,7 +426,7 @@ pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) ->
                 atomos_programs::COMPOSITOR.path
             ),
         ),
-        id: format!("{module}:compositor/as-shipped"),
+        id: Id::of(format!("{module}:compositor/as-shipped")),
         level: Level::Two,
         origin,
         check: Check::CommandOutputExcludes {
@@ -455,7 +456,7 @@ fn undumpable_compositor(origin: Origin) -> Expectation {
             ),
             mends: format!("umount {path} && rm {readable}"),
         },
-        id: "desktop:compositor/undumpable".to_owned(),
+        id: Id::of("desktop:compositor/undumpable"),
         level: Level::Two,
         origin,
         check: Check::FileMode {
@@ -482,7 +483,7 @@ fn root_s_compositor(origin: Origin) -> Expectation {
             ),
             mends: format!("umount {path} && rm {another_s}"),
         },
-        id: "desktop:compositor/owner".to_owned(),
+        id: Id::of("desktop:compositor/owner"),
         level: Level::Two,
         origin,
         check: Check::FileOwner {
@@ -513,7 +514,7 @@ pub(super) fn compositor_watched(unit: &str, id: &str, origin: Origin) -> Expect
             &[(Section::Service, "WatchdogSec=0\n")],
             Some((&restarted, &restarted)),
         ),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
@@ -542,7 +543,7 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
             ),
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
         },
-        id: "desktop:no-kiosk".to_owned(),
+        id: Id::of("desktop:no-kiosk"),
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {

@@ -517,7 +517,7 @@ fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
     let claimed = atomos_config::expectations::claimed(&config);
     let ids: Vec<String> = atomos_config::expectations::derive(&config)
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     for name in ["lan-1", "lan-2"] {
         for kept in ["kept_on", "kept_through_isolation"] {
@@ -733,7 +733,7 @@ fn a_card_plugged_in_is_claimed_on_a_network_whose_port_is_a_card() {
         atomos_config::expectations::derive(&config)
             .into_iter()
             .filter(|claim| claim.id.starts_with("ingress:late_port/"))
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .collect()
     };
     assert_eq!(late(&[], &[]), ["ingress:late_port/lan"]);
@@ -1048,7 +1048,7 @@ fn kea_is_claimed_held_back_once_on_the_network_made_last() {
         atomos_config::expectations::derive(&config)
             .into_iter()
             .filter(|claim| claim.id.starts_with("ingress:dhcp_held_back/"))
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .collect()
     };
     assert_eq!(held(&["lan"]), ["ingress:dhcp_held_back/lan"]);

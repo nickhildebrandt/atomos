@@ -417,7 +417,10 @@ fn a_machine_whose_vault_a_tpm_opens_is_pulled_as_every_other_is() {
             .collect::<Vec<_>>()
     };
     let sealed = backup_claims("tpm");
-    assert!(sealed.contains(&"backup:endpoint".to_owned()), "{sealed:?}");
+    assert!(
+        sealed.iter().any(|id| id == "backup:endpoint"),
+        "{sealed:?}"
+    );
     assert_eq!(sealed, backup_claims("passphrase"));
 }
 
@@ -430,7 +433,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
     let ids = |name: &str| -> Vec<String> {
         atomos_config::expectations::derive(machine_named(&machines, name))
             .into_iter()
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .filter(|id| id.starts_with("backup:"))
             .collect()
     };

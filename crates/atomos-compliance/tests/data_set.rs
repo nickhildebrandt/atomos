@@ -205,7 +205,7 @@ static ASKED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
             asked.extend(
                 atomos_config::expectations::derive(&config)
                     .into_iter()
-                    .map(|claim| claim.id),
+                    .map(|claim| String::from(claim.id)),
             );
             // And as the project publishes to it, once an owner is
             // admitted (decision 0096): what a machine that takes updates
@@ -220,7 +220,7 @@ static ASKED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
             asked.extend(
                 atomos_config::expectations::derive(&config)
                     .into_iter()
-                    .map(|claim| claim.id),
+                    .map(|claim| String::from(claim.id)),
             );
         }
     }
@@ -228,7 +228,7 @@ static ASKED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
         asked.extend(
             atomos_config::expectations::derive(&config)
                 .into_iter()
-                .map(|claim| claim.id),
+                .map(|claim| String::from(claim.id)),
         );
     }
     asked

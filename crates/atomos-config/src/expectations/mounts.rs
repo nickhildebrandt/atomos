@@ -12,6 +12,7 @@
 //! storage claims.
 
 use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -33,7 +34,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 )])
                 .stopped_by(format!("umount --lazy {}", quoted(path))),
             ),
-            id: format!("mounts:mounted{path}"),
+            id: Id::of(format!("mounts:mounted{path}")),
             level: Level::Three,
             origin: at.clone(),
             check: Check::CommandSucceeds {
@@ -71,7 +72,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
         out.push(Expectation {
             breaker: covered(path),
-            id: format!("mounts:confined{path}"),
+            id: Id::of(format!("mounts:confined{path}")),
             level: Level::Three,
             origin: at,
             check: Check::CommandSucceeds {
@@ -121,7 +122,7 @@ pub(super) fn answered(
 ) -> Expectation {
     Expectation {
         breaker: covered(path),
-        id,
+        id: Id::of(id),
         level: Level::Three,
         origin,
         check: answers(

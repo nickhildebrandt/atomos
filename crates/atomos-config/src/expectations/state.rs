@@ -40,6 +40,7 @@
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
 
 use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::state::Place;
 
@@ -91,7 +92,7 @@ fn written_where_declared(config: &Config) -> Expectation {
     let homes = config.users.iter().filter_map(crate::schema::User::home);
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: "state:written_where_declared".to_owned(),
+        id: Id::of("state:written_where_declared"),
         level: Level::Three,
         origin: Origin::defaulted("(always)"),
         check: Check::WritesDeclared {
@@ -112,7 +113,7 @@ fn places(config: &Config) -> Vec<Expectation> {
             .into_iter()
             .map(|place| Expectation {
                 breaker: laid_over(place.path),
-                id: format!("state:in_memory{}", place.path),
+                id: Id::of(format!("state:in_memory{}", place.path)),
                 level: Level::Three,
                 origin: Origin::defaulted("pools"),
                 check: Check::CommandSucceeds {
@@ -148,7 +149,7 @@ fn places(config: &Config) -> Vec<Expectation> {
                          {witness})\" | systemd-cat -t atomos-claim && journalctl --sync"
                     ),
                 },
-                id: format!("state:outlived{}", place.path),
+                id: Id::of(format!("state:outlived{}", place.path)),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandSucceeds {
