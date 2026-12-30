@@ -327,7 +327,7 @@ pub enum Error {
     /// environment names none.
     #[error(
         "started by the driver to draw on the run's jobserver, and none of {} names one",
-        crate::programs::pool::VARIABLES.join(", ")
+        atomos_syscall_process::jobserver::VARIABLES.join(", ")
     )]
     Unpooled,
     /// What the driver handed in `ATOMOS_CI_JOBSERVER` is not its word.

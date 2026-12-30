@@ -84,7 +84,18 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
 
 /// [`realised`], the crate pinned by `pinned`.
 fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, sandbox::Error> {
-    let root = with_a_shell();
+    realised_on(work, plan, &with_a_shell(), pinned)
+}
+
+/// [`realised_pinned`] on `root`.
+fn realised_on(
+    work: &Path,
+    plan: &Plan,
+    root: &Rootfs,
+    pinned: &str,
+) -> Result<Realised, sandbox::Error> {
+    let tokens = tempfile::tempdir().expect("a directory");
+    let pool = atomos_engine::jobs::Pool::own(tokens.path(), 2).expect("a job server");
     let (configuration, certificate) = (Sha256::of(CONFIGURATION), Sha256::of(CERTIFICATE));
     let (configured, certified) = (
         atomos_recipe_runner::handed(&configuration),
@@ -150,7 +161,7 @@ fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, s
     ];
     sandbox_in(work).realise(&Realisation {
         recipe: "hello",
-        root: &root,
+        root,
         plan,
         release: Some("hello-1.0.tar.gz"),
         releases: &[
@@ -175,7 +186,7 @@ fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, s
             bytes: &itoa,
         }],
         laid: &laid,
-        jobs: 2,
+        pool: &pool,
     })
 }
 
@@ -291,6 +302,78 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
     assert!(directories(work).is_empty(), "nothing is left");
 }
 
+/// The machine's GNU make, with the loader and the C library it is linked
+/// against, where Debian 13 lays them (`build-essential`, ci/tools.tsv).
+const MAKE: [&str; 3] = [
+    "/usr/bin/make",
+    "/lib64/ld-linux-x86-64.so.2",
+    "/lib/x86_64-linux-gnu/libc.so.6",
+];
+
+/// Verifies: REQ-BUILD-783. Technique: scenario -- the machine's GNU make
+/// in a recipe's sandbox of two tokens, its two jobs meeting at a named
+/// pipe, which neither can pass until the other has opened it. Oracle: the
+/// pipe's own semantics (`fifo(7)`: an open for writing waits for a
+/// reader) -- the line written comes through only where make ran both
+/// jobs at once, by the tokens it took from the pool at the one path; one
+/// after another, the first waits out its deadline and make fails. No
+/// `-j` reaches make: the one a plan names is told over by the sandbox's
+/// own `MAKEFLAGS`, and the jobs are the pool's.
+pub(super) fn a_make_in_the_sandbox_runs_its_jobs_from_the_pool(work: &Path) {
+    let mut root = with_a_shell();
+    for path in MAKE {
+        let bytes = std::fs::read(path)
+            .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
+        root.put(path, Entry::file(bytes, 0o755)).expect("written");
+    }
+    let mut plan = plan(vec![
+        Step::Write {
+            path: "/build/Makefile".to_owned(),
+            lines: words(&[
+                "all: written read",
+                "written:",
+                "\tbusybox timeout 60 busybox sh -c 'echo met > met'",
+                "read:",
+                "\tbusybox timeout 60 busybox cp met /destination/met",
+            ]),
+        },
+        Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "mkfifo", "met"]),
+        },
+        Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&["make", "-s"]),
+        },
+        Step::Capture {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "stat", "-c", "%F", "/run/jobserver"]),
+            into: "/destination/jobserver".to_owned(),
+        },
+        Step::Capture {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "sh", "-c", "echo \"$MAKEFLAGS\""]),
+            into: "/destination/makeflags".to_owned(),
+        },
+    ]);
+    plan.environment = vec![("MAKEFLAGS".to_owned(), "-j1".to_owned())];
+    let realised = realised_on(work, &plan, &root, &checksum_of(&itoa()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let destination = &realised.destination;
+    assert_eq!(
+        destination.read("/met"),
+        Some(&b"met\n"[..]),
+        "both jobs at once"
+    );
+    // The pool at its one path, as every program is told it.
+    assert_eq!(destination.read("/jobserver"), Some(&b"fifo\n"[..]));
+    assert_eq!(
+        destination.read("/makeflags"),
+        Some(&b"--jobserver-auth=fifo:/run/jobserver\n"[..])
+    );
+    assert!(directories(work).is_empty(), "nothing is left");
+}
+
 /// Roadmap M24.13, 02-buildpath2's first item (requirement: a kernel's
 /// configuration and the certificate its modules are trusted by, laid
 /// beside the releases by their SHA-256, are written inside the sandbox
@@ -395,6 +478,8 @@ pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
 /// sandbox's refusal names the file, and nothing is left in `work`).
 pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
     let root = with_a_shell();
+    let tokens = tempfile::tempdir().expect("a directory");
+    let pool = atomos_engine::jobs::Pool::own(tokens.path(), 1).expect("a job server");
     let release = archived("hello-1.0", &[("hello.txt", b"hello\n")]);
     // Through the line's own door to the sandbox, as a part of the line
     // asks it (`atomos_engine::line::part`).
@@ -418,7 +503,7 @@ pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
             certificate: None,
             crates: &[],
             laid: &[],
-            jobs: 1,
+            pool: &pool,
         },
     )
     .expect_err("two releases of one name");

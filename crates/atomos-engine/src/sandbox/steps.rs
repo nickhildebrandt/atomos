@@ -177,9 +177,10 @@ pub(super) fn located(error: &Error) -> (Step, Option<i32>) {
         | Error::DeclaredLink { .. }
         | Error::Unmade { .. } => (Step::ReadBack, None),
         Error::Refused { .. } | Error::Programs { .. } => (Step::HandedBack, None),
-        Error::Unavailable { .. } | Error::FirstProcess { .. } | Error::BelowTheFloor { .. } => {
-            (Step::Started, None)
-        }
+        Error::Unavailable { .. }
+        | Error::Jobs(_)
+        | Error::FirstProcess { .. }
+        | Error::BelowTheFloor { .. } => (Step::Started, None),
     }
 }
 
