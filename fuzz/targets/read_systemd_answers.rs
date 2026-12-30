@@ -13,13 +13,17 @@
 use std::os::fd::OwnedFd;
 
 use atomos_dbus::message::Message;
-use atomos_systemd_client::manager::{self, JobRemoved, Mode};
+use atomos_systemd_client::manager::{self, Instance, JobRemoved, Mode};
 use atomos_systemd_client::service::{self, MainEnded};
 use atomos_systemd_client::unit::{self, UnitPath};
 use atomos_systemd_client::{Answer, timer};
 
 /// The sender the signals are believed from.
 const MANAGER: &str = ":1.1";
+
+/// The manager the calls are addressed to: the reading of an answer is the
+/// same whichever manager is asked.
+const SYSTEM: Instance<'static> = Instance::System;
 
 /// How the answer `call` asks for reads `message`: read, or refused.
 fn answered<A>(
@@ -60,25 +64,31 @@ fn exercise(data: &[u8]) {
     };
     let path = UnitPath::of("a.service");
     match choice % 16 {
-        0 => answered(manager::unit("a.service"), &message),
-        1 => answered(manager::unit_of_process(descriptor()), &message),
-        2 => answered(manager::start_unit("a.service", Mode::Replace), &message),
-        3 => answered(manager::freeze_unit("a.service"), &message),
-        4 => answered(manager::units_by_patterns(&[], &["a*"]), &message),
+        0 => answered(manager::unit(SYSTEM, "a.service"), &message),
+        1 => answered(manager::unit_of_process(SYSTEM, descriptor()), &message),
+        2 => answered(
+            manager::start_unit(SYSTEM, "a.service", Mode::Replace),
+            &message,
+        ),
+        3 => answered(manager::freeze_unit(SYSTEM, "a.service"), &message),
+        4 => answered(manager::units_by_patterns(SYSTEM, &[], &["a*"]), &message),
         5 => answered(manager::owner(), &message),
-        6 => answered(manager::virtualisation(), &message),
-        7 => answered(unit::described(&path), &message),
-        8 => answered(unit::ACTIVE_STATE.of(&path), &message),
-        9 => answered(service::MAIN_PID.of(&path), &message),
-        10 => answered(service::EXEC_MAIN_CODE.of(&path), &message),
-        11 => answered(timer::NEXT_ELAPSE_REALTIME.of(&path), &message),
+        6 => answered(manager::virtualisation(SYSTEM), &message),
+        7 => answered(unit::described(SYSTEM, &path), &message),
+        8 => answered(unit::ACTIVE_STATE.of(SYSTEM, &path), &message),
+        9 => answered(service::MAIN_PID.of(SYSTEM, &path), &message),
+        10 => answered(service::EXEC_MAIN_CODE.of(SYSTEM, &path), &message),
+        11 => answered(timer::NEXT_ELAPSE_REALTIME.of(SYSTEM, &path), &message),
         12 => {
             let _ = JobRemoved::read(&message, MANAGER);
         }
         13 => {
             let _ = MainEnded::read(&message, MANAGER);
         }
-        _ => answered(manager::stop_unit("a.service", Mode::Replace), &message),
+        _ => answered(
+            manager::stop_unit(SYSTEM, "a.service", Mode::Replace),
+            &message,
+        ),
     }
 }
 

@@ -32,17 +32,21 @@
 //! through a function here, and a method this crate does not offer is
 //! added here.
 //!
-//! **The system's manager.** A call goes to the name systemd holds on the
-//! bus it is made on: on the system bus, where only PID 1 may own it, the
-//! system's manager. A person's service manager goes with the person's own
-//! units (Nick, 2026-12-23 08:22); until the programs that still ask one
-//! on a session's bus move to the system's (roadmap row of 12-appunits),
-//! they make the same calls over that bus, and a caller who must not
-//! believe the well-known name there sends to the unique name of its
-//! owner ([`manager::owner`]).
+//! **Every call names its manager** ([`manager::Instance`]). The system's
+//! manager, PID 1, is called by systemd's well-known name: on the system
+//! bus, where only root may own it, or on its private socket. A person's
+//! service manager goes with the person's own units (Nick, 2026-12-23
+//! 08:22); until the programs that still ask one on a session's bus move
+//! to the system's (roadmap row of 12-appunits), they call it there by the
+//! unique name of the connection PID 1 names as hers ([`anchor`]), never by
+//! the well-known name, which any program of hers may take on her bus: a
+//! call to a person's manager is not made until it is anchored, as the
+//! one value that addresses it is made by the anchoring alone
+//! ([`anchor::UserInstance`]).
 
 #![forbid(unsafe_code)]
 
+pub mod anchor;
 mod call;
 mod interface;
 pub mod manager;

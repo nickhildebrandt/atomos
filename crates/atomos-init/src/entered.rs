@@ -24,7 +24,7 @@ use atomos_init::boot::Again;
 use atomos_init::emergency::{
     self, Mode, RESTARTING, TRYING_AGAIN, keys_not_blocked, not_said_on, not_tried_again,
 };
-use atomos_systemd_client::manager::{self, Mode as Queued};
+use atomos_systemd_client::manager::{self, Instance, Mode as Queued};
 use atomos_systemd_client::service;
 use atomos_systemd_client::unit::{self, ActiveState, UnitPath};
 
@@ -192,7 +192,7 @@ fn asked(mode: Mode, machine: &Machine<'_>) -> Asked {
             };
         }
     };
-    let failed = manager::units_by_patterns(&[ActiveState::Failed], &[])
+    let failed = manager::units_by_patterns(Instance::System, &[ActiveState::Failed], &[])
         .and_then(|call| call.on(&mut connection, machine.within))
         .map(|units| {
             let mut described: Vec<String> =
@@ -204,13 +204,13 @@ fn asked(mode: Mode, machine: &Machine<'_>) -> Asked {
         .map_err(|why| atomos_error::said(&why));
     let path = UnitPath::of(mode.unit());
     let restarts = unit::SUCCESS_ACTION
-        .of(&path)
+        .of(Instance::System, &path)
         .and_then(|call| call.on(&mut connection, machine.within))
         .is_ok_and(|action| emergency::restarts(&action));
     // When it ends by itself: the unit's `RuntimeMaxSec=`, the trial's.
     let trial = restarts.then(|| {
         let runtime = service::RUNTIME_MAX
-            .of(&path)
+            .of(Instance::System, &path)
             .and_then(|call| call.on(&mut connection, machine.within));
         emergency::again(runtime.ok().and_then(emergency::runtime))
     });
@@ -223,7 +223,7 @@ fn asked(mode: Mode, machine: &Machine<'_>) -> Asked {
 fn tried_again(machine: &Machine<'_>, target: &str) -> Result<(), String> {
     let mut connection = PeerConnection::open(machine.manager, machine.within)
         .map_err(|why| atomos_error::said(&why))?;
-    manager::start_unit(target, Queued::Isolate)
+    manager::start_unit(Instance::System, target, Queued::Isolate)
         .and_then(|call| call.on(&mut connection, machine.within))
         .map(|_| ())
         .map_err(|why| atomos_error::said(&why))

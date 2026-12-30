@@ -14,12 +14,15 @@
 //! shortcuts, the service channel and introspection of windows M22.82.
 //!
 //! **Every privileged call is judged before it runs** (rulebook R22.35):
-//! its sender is asked of the bus and judged by its pidfd, and the unit it
-//! is judged in asked of the person's service manager -- installed, not
-//! made at run time ([`callers`]). Each question goes out and the loop goes
-//! on; the call runs when the last answer comes -- only the asked's own: an
-//! answer of any other connection with a question's serial is passed over
-//! -- and is answered `AccessDenied` where a judgment refuses it.
+//! its sender is asked of the bus and judged by its pidfd, the person's
+//! service manager anchored -- the holder of systemd's name on the session's
+//! bus that the system's manager, asked on the system bus, names as hers
+//! --, and the unit the sender is judged in asked of it -- installed, not
+//! made at run time ([`callers`]). Each question goes out on its bus and
+//! the loop goes on; the call runs when the last answer comes -- only the
+//! asked's own: an answer of any other connection with a question's serial
+//! is passed over -- and is answered `AccessDenied` where a judgment
+//! refuses it.
 //!
 //! **The compositor's thread does not wait for the bus.** The connection
 //! is opened and the name taken on a thread of their own ([`start`]), so
@@ -60,7 +63,6 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection, Credentials, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
-use atomos_dbus::names::BusName;
 use atomos_dbus::specified::{
     ACCESS_DENIED, BUS, FAILED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE, UNKNOWN_METHOD,
     UNKNOWN_OBJECT,
@@ -76,6 +78,7 @@ use atomos_journal::message::compositor::{
 use atomos_journal::{Priority, Said};
 use atomos_namespace::ReverseDomainName;
 use atomos_systemd_client::Answer;
+use atomos_systemd_client::anchor::{self, Anchoring, Next, UserInstance};
 use atomos_systemd_client::unit::Unit;
 
 use crate::capture::{self, Asked, Delivery, Picture, Taken};
@@ -104,10 +107,11 @@ pub const JUDGING: usize = 16;
 /// answer. A bound of liveness alone (decision 0219 point 4, amended
 /// 2026-12-22): a call is judged by its answers, never by how soon they
 /// come, and past the bound a manager that does not answer holds no place
-/// for good. Three questions on the session's bus, the last to the
+/// for good. Four questions on the session's bus, the last to the
 /// person's own manager, which a starved session, just after the manager
 /// reloaded its units, answers in seconds rather than milliseconds
-/// (measurement 0209).
+/// (measurement 0209), and three to the system's manager, which anchor
+/// hers.
 pub const JUDGED_WITHIN: Duration = Duration::from_secs(REPLY_TIMEOUT.as_secs() / 2);
 
 /// The most messages one turn of the loop reads: a peer that floods the
@@ -145,6 +149,9 @@ pub enum Error {
     /// The bus failed.
     #[error("the session's bus failed")]
     Bus(#[from] connection::Error),
+    /// The system bus, where the person's manager is anchored, failed.
+    #[error("the system bus failed")]
+    System(#[source] connection::Error),
     /// A message could not be made.
     #[error("a message could not be made")]
     Message(#[from] message::Error),
@@ -228,20 +235,21 @@ struct Judging {
 enum Question {
     /// Who the sender is, asked of the bus.
     Credentials,
-    /// Who the person's manager is, asked of the bus for the sender
-    /// judged so.
+    /// Who the person's manager is, anchored for the sender judged so: a
+    /// question of the anchoring's, of the session's bus or the system's
+    /// manager.
     Manager {
         /// The sender, as judged by its pidfd.
         judged: Judged,
-        /// How the bus's answer is read.
-        reading: Answer<BusName>,
+        /// The anchoring under way.
+        anchoring: Anchoring,
     },
     /// What the sender's unit is, asked of the manager by its unique name.
     Unit {
         /// The sender, as judged by its pidfd.
         judged: Judged,
-        /// The manager's unique name.
-        manager: String,
+        /// The manager, anchored.
+        manager: UserInstance,
         /// How the manager's answer is read.
         reading: Answer<Unit>,
     },
@@ -249,30 +257,41 @@ enum Question {
 
 impl Question {
     /// The answer it waits for, as a refusal for its time says it.
-    const fn said(&self) -> &'static str {
+    fn said(&self) -> &'static str {
         match self {
             Self::Credentials => "the bus's answer of who the sender is",
-            Self::Manager { .. } => "the bus's answer of who the person's manager is",
+            Self::Manager { anchoring, .. } => anchoring.awaited(),
             Self::Unit { .. } => "the manager's answer of what the sender's unit is",
         }
     }
 
-    /// Whether `answer` is of the connection asked: the bus's own, or the
-    /// manager's -- or the bus's error for it, where the manager is gone.
+    /// Whether `answer` is of the connection asked: the bus's own, the
+    /// system's manager's, or the manager's -- or the bus's error for it,
+    /// where the manager is gone.
     fn answered_by(&self, answer: &Message) -> bool {
-        from_the_bus(answer)
-            || matches!(self, Self::Unit { manager, .. }
-                if answer.sender().is_some_and(|sender| sender == manager.as_str()))
+        match self {
+            Self::Credentials => from_the_bus(answer),
+            Self::Manager { anchoring, .. } => anchoring.answers(answer),
+            Self::Unit { manager, .. } => {
+                from_the_bus(answer)
+                    || answer
+                        .sender()
+                        .is_some_and(|sender| sender == manager.name())
+            }
+        }
     }
 }
 
-/// The interfaces on the session's bus: the connection, who may call, and
-/// the calls waiting for their judgment.
+/// The interfaces on the session's bus: the connection, the one to the
+/// system bus the person's manager is anchored on, who may call, and the
+/// calls waiting for their judgment, by the bus and the serial of the
+/// question each waits on.
 #[derive(Debug)]
 pub struct Interfaces {
     connection: Connection,
+    system: Connection,
     callers: Callers,
-    judging: BTreeMap<NonZeroU32, Judging>,
+    judging: BTreeMap<(anchor::Bus, NonZeroU32), Judging>,
     /// The captures started whose pixels the GPU has still to read back:
     /// each call, how long its judgment took, when it was started, and how
     /// many times the session had locked then ([`capture::released`]).
@@ -301,22 +320,27 @@ fn record_noted(record: &mut impl FnMut(&Entry<'_>), ((priority, message, line),
 }
 
 impl Interfaces {
-    /// The interfaces on the bus at `address`, its name taken, answering
-    /// `callers`, within [`OPENING`].
+    /// The interfaces on the session's bus at `address`, its name taken,
+    /// answering `callers`, the person's manager anchored on the system bus
+    /// at `system`, within [`OPENING`].
     ///
     /// # Errors
     ///
     /// [`Error::Bus`] where the bus cannot be connected to or does not
-    /// answer in time, [`Error::Taken`] where another connection holds the
-    /// name.
-    pub fn open(address: &str, callers: Callers) -> Result<Self, Error> {
-        Self::opened(address, callers, OPENING)
+    /// answer in time, [`Error::System`] where the system bus cannot,
+    /// [`Error::Taken`] where another connection holds the name.
+    pub fn open(address: &str, system: &str, callers: Callers) -> Result<Self, Error> {
+        Self::opened((address, system), callers, OPENING)
     }
 
     /// [`Interfaces::open`] within `within`: the one way they are opened,
     /// its bound named apart so that a test holds that the bound ends the
     /// wait without waiting [`OPENING`] out.
-    fn opened(address: &str, callers: Callers, within: Duration) -> Result<Self, Error> {
+    fn opened(
+        (address, system): (&str, &str),
+        callers: Callers,
+        within: Duration,
+    ) -> Result<Self, Error> {
         let start = Instant::now();
         let mut connection = Connection::open(address, within)?;
         let answer =
@@ -324,8 +348,11 @@ impl Interfaces {
         if answer != PRIMARY_OWNER {
             return Err(Error::Taken { answer });
         }
+        let system = Connection::open(system, within.saturating_sub(start.elapsed()))
+            .map_err(Error::System)?;
         Ok(Self {
             connection,
+            system,
             callers,
             judging: BTreeMap::new(),
             capturing: BTreeMap::new(),
@@ -346,19 +373,28 @@ impl Interfaces {
         self.judging.len()
     }
 
-    /// Whether a message the connection read already waits: the next turn
-    /// reads it without the socket saying so.
+    /// Whether a message either connection read already waits: the next
+    /// turn reads it without the socket saying so.
     #[must_use]
     pub fn pending(&self) -> bool {
-        self.connection.pending()
+        self.connection.pending() || self.system.pending()
     }
 
-    /// Ends the interfaces: the bus's socket shut both ways, whoever else
-    /// holds a descriptor of it -- the loop's source among them -- so that
-    /// the bus lets go of the name at once, and the connection closed.
+    /// The system bus's socket: readable when the system's manager
+    /// answered.
+    #[must_use]
+    pub fn system(&self) -> BorrowedFd<'_> {
+        self.system.as_fd()
+    }
+
+    /// Ends the interfaces: each bus's socket shut both ways, whoever else
+    /// holds a descriptor of it -- the loop's sources among them -- so that
+    /// the bus lets go of the name at once, and the connections closed.
     pub fn end(self) {
         // A socket the bus closed already is shut as it is.
-        let _shut = UnixStream::from(OwnedFd::from(self.connection)).shutdown(Shutdown::Both);
+        for connection in [self.connection, self.system] {
+            let _shut = UnixStream::from(OwnedFd::from(connection)).shutdown(Shutdown::Both);
+        }
     }
 
     /// Reads what the bus sent at `now_us`, at most [`BATCH`] messages;
@@ -381,24 +417,46 @@ impl Interfaces {
             match message.kind() {
                 Kind::MethodCall => self.called(message, now_us)?,
                 Kind::MethodReturn | Kind::Error => {
-                    let judging = message
-                        .reply_serial()
-                        .filter(|serial| {
-                            self.judging
-                                .get(serial)
-                                .is_some_and(|judging| judging.question.answered_by(&message))
-                        })
-                        .and_then(|serial| self.judging.remove(&serial));
-                    if let Some(ready) =
-                        judging.map(|judging| self.judged(judging, message, now_us))
-                    {
-                        served.extend(ready?);
-                    }
+                    served.extend(self.replied(anchor::Bus::Session, message, now_us)?);
                 }
                 Kind::Signal => {}
             }
         }
+        // The system bus brings the system's manager's answers alone: no
+        // name is held there, so whatever else comes is passed over.
+        for _ in 0..BATCH {
+            let Some(message) = self.system.receive(Duration::ZERO).map_err(Error::System)? else {
+                break;
+            };
+            if matches!(message.kind(), Kind::MethodReturn | Kind::Error) {
+                served.extend(self.replied(anchor::Bus::System, message, now_us)?);
+            }
+        }
         Ok(served)
+    }
+
+    /// The judgment that waits on the question `message` answers on `bus`,
+    /// on by it at `now_us`, where its asked answered it: the call served
+    /// where it is the last answer.
+    fn replied(
+        &mut self,
+        bus: anchor::Bus,
+        message: Message,
+        now_us: i64,
+    ) -> Result<Option<Served>, Error> {
+        let judging = message
+            .reply_serial()
+            .map(|serial| (bus, serial))
+            .filter(|asked| {
+                self.judging
+                    .get(asked)
+                    .is_some_and(|judging| judging.question.answered_by(&message))
+            })
+            .and_then(|asked| self.judging.remove(&asked));
+        match judging {
+            Some(judging) => self.judged(judging, message, now_us),
+            None => Ok(None),
+        }
     }
 
     /// Answers `call`, judged in `judged_in`, with what was taken -- its
@@ -578,6 +636,7 @@ impl Interfaces {
         }
         let question = Credentials::asked(&sender)?;
         self.ask(
+            anchor::Bus::Session,
             &question,
             Judging {
                 call,
@@ -590,10 +649,14 @@ impl Interfaces {
         )
     }
 
-    /// Sends `question`, and keeps `judging` until its answer comes.
-    fn ask(&mut self, question: &Message, judging: Judging) -> Result<(), Error> {
-        let serial = self.send_returning(question)?;
-        self.judging.insert(serial, judging);
+    /// Sends `question` on `bus`, and keeps `judging` until its answer
+    /// comes.
+    fn ask(&mut self, bus: anchor::Bus, question: &Message, judging: Judging) -> Result<(), Error> {
+        let serial = match bus {
+            anchor::Bus::Session => self.send_returning(question)?,
+            anchor::Bus::System => self.system.send(question, SENDING).map_err(Error::System)?,
+        };
+        self.judging.insert((bus, serial), judging);
         Ok(())
     }
 
@@ -614,46 +677,64 @@ impl Interfaces {
             question,
             ..
         } = judging;
-        let next =
-            match question {
-                Question::Credentials => self.callers.judged(&sender, answer).map(|judged| {
-                    Some(Callers::manager_asked().map(|(question, reading)| {
-                        (question, Question::Manager { judged, reading })
-                    }))
-                }),
-                Question::Manager { judged, reading } => {
-                    let unit = self.callers.name_of(judged.unit);
-                    Callers::manager(&sender, &unit, &reading, &answer).map(|manager| {
-                        Some(
+        let next = match question {
+            // The manager anchored for the sender judged: its first
+            // question.
+            Question::Credentials => self.callers.judged(&sender, answer).and_then(|judged| {
+                let unit = self.callers.name_of(judged.unit);
+                Callers::anchoring_begun(&sender, &unit).map(|(anchoring, asking)| {
+                    let bus = asking.bus();
+                    Some(Ok((
+                        bus,
+                        asking.into_message(),
+                        Question::Manager { judged, anchoring },
+                    )))
+                })
+            }),
+            // The anchoring on, and once anchored, the unit asked of the
+            // manager.
+            Question::Manager { judged, anchoring } => {
+                let unit = self.callers.name_of(judged.unit);
+                Callers::anchoring(&sender, &unit, anchoring, answer).map(|next| {
+                    Some(match next {
+                        Next::Ask(anchoring, asking) => {
+                            let bus = asking.bus();
+                            Ok((
+                                bus,
+                                asking.into_message(),
+                                Question::Manager { judged, anchoring },
+                            ))
+                        }
+                        Next::Anchored(manager) => {
                             Callers::unit_asked(&manager, &unit).map(|(question, reading)| {
-                                (
-                                    question,
-                                    Question::Unit {
-                                        judged,
-                                        manager,
-                                        reading,
-                                    },
-                                )
-                            }),
-                        )
+                                let unit = Question::Unit {
+                                    judged,
+                                    manager,
+                                    reading,
+                                };
+                                (anchor::Bus::Session, question, unit)
+                            })
+                        }
                     })
-                }
-                // The unit installed, and the process still in it.
-                Question::Unit {
-                    judged, reading, ..
-                } => Callers::installed(
-                    &sender,
-                    &self.callers.name_of(judged.unit),
-                    &reading,
-                    &answer,
-                )
-                .and_then(|()| self.callers.still(&sender, &judged))
-                .map(|()| None),
-            };
+                })
+            }
+            // The unit installed, and the process still in it.
+            Question::Unit {
+                judged, reading, ..
+            } => Callers::installed(
+                &sender,
+                &self.callers.name_of(judged.unit),
+                &reading,
+                &answer,
+            )
+            .and_then(|()| self.callers.still(&sender, &judged))
+            .map(|()| None),
+        };
         match next {
             Ok(Some(following)) => {
-                let (question, asking) = following?;
+                let (bus, question, asking) = following?;
                 self.ask(
+                    bus,
                     &question,
                     Judging {
                         call,
@@ -754,17 +835,19 @@ impl AsFd for Interfaces {
     }
 }
 
-/// Opens the interfaces on the bus at `address`, answering `callers`, on a
-/// thread of their own, and serves them in the loop of `handle` once they
-/// are open ([`register`]); every entry said through `record`. Where they
-/// cannot be opened, that is said, and the compositor runs without them.
+/// Opens the interfaces on the session's bus at `address`, answering
+/// `callers`, the person's manager anchored on the system bus at `system`,
+/// on a thread of their own, and serves them in the loop of `handle` once
+/// they are open ([`register`]); every entry said through `record`. Where
+/// they cannot be opened, that is said, and the compositor runs without
+/// them.
 ///
 /// # Errors
 ///
 /// When the thread cannot be started or the loop refuses its channel.
 pub fn start<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
-    address: String,
+    (address, system): (String, String),
     callers: Callers,
     mut record: impl FnMut(&Entry<'_>) + Clone + 'static,
 ) -> Result<(), session::Error> {
@@ -783,7 +866,7 @@ pub fn start<S: Screen + 'static>(
         .spawn(move || {
             // The one value of a channel of one is never refused as full;
             // the loop may be gone by then, and nobody is left to tell.
-            let _sent = sender.send(Interfaces::open(&address, callers));
+            let _sent = sender.send(Interfaces::open(&address, &system, callers));
         })?;
     Ok(())
 }
@@ -818,8 +901,9 @@ fn served_as_opened<S: Screen + 'static>(
     }
 }
 
-/// Serves `interfaces` in the loop of `handle`: what the bus sends is read
-/// when its socket says so, or when a turn left messages read and waiting,
+/// Serves `interfaces` in the loop of `handle`: what either bus sends is
+/// read when its socket says so, or when a turn left messages read and
+/// waiting,
 /// the calls judged run on the session, each capture answered at the turn
 /// its pixels' read back brings -- the session pings the interfaces then
 /// -- and every entry said through `record`.
@@ -846,6 +930,7 @@ pub fn register<S: Screen + 'static>(
     record: impl FnMut(&Entry<'_>) + 'static,
 ) -> Result<(), session::Error> {
     let socket = interfaces.as_fd().try_clone_to_owned()?;
+    let system = interfaces.system().try_clone_to_owned()?;
     let (again, waiting) = make_ping()?;
     let turn = Rc::new(RefCell::new(Turn {
         serving: None,
@@ -859,12 +944,14 @@ pub fn register<S: Screen + 'static>(
             .now_us()
             .map(|now_us| by_ping.borrow_mut().served(session, now_us));
     })?;
-    let by_socket = Rc::clone(&turn);
-    let readable = Generic::<_, session::Error>::new(socket);
-    handle.insert_source(readable, move |_, session: &mut Session<S>| {
-        let now_us = session.now_us()?;
-        Ok(by_socket.borrow_mut().served(session, now_us))
-    })?;
+    for socket in [socket, system] {
+        let by_socket = Rc::clone(&turn);
+        let readable = Generic::<_, session::Error>::new(socket);
+        handle.insert_source(readable, move |_, session: &mut Session<S>| {
+            let now_us = session.now_us()?;
+            Ok(by_socket.borrow_mut().served(session, now_us))
+        })?;
+    }
     // What came while the name was taken may wait read already.
     again.ping();
     // A capture's read back wakes the next turn by the same ping, which
@@ -943,7 +1030,7 @@ fn from_the_bus(message: &Message) -> bool {
 
 /// Why a call of `sender` cannot wait for its judgment beside those
 /// `judging`: the sender has one waiting, or [`JUDGING`] wait.
-fn busy(judging: &BTreeMap<NonZeroU32, Judging>, sender: &str) -> Option<String> {
+fn busy<K>(judging: &BTreeMap<K, Judging>, sender: &str) -> Option<String> {
     if judging.len() >= JUDGING {
         Some(format!("{JUDGING} calls wait for their judgment already"))
     } else if judging.values().any(|waiting| waiting.sender == sender) {
@@ -997,6 +1084,8 @@ mod tests {
     use atomos_error::said;
     use atomos_syscall::fs::Unsealed;
     use atomos_syscall_process::Errno;
+    use atomos_systemd_client::anchor::{self, Anchoring};
+    use atomos_testkit::user_manager::anchored;
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
     use super::{
@@ -1015,21 +1104,23 @@ mod tests {
             .expect("a call")
     }
 
-    /// The question to the bus of who the manager is.
+    /// The anchoring's first question, to the bus, of who holds systemd's
+    /// name.
     fn asking_the_bus() -> Question {
-        let (_, reading) = Callers::manager_asked().expect("asked");
+        let (anchoring, _) = Anchoring::begin().expect("begun");
         Question::Manager {
             judged: judged(),
-            reading,
+            anchoring,
         }
     }
 
-    /// The question to the manager, `:1.2`, of what the unit is.
+    /// The question to the manager anchored, `:1.2`, of what the unit is.
     fn asking_the_manager() -> Question {
-        let (_, reading) = Callers::unit_asked(":1.2", "a.service").expect("asked");
+        let manager = anchored(":1.2");
+        let (_, reading) = Callers::unit_asked(&manager, "a.service").expect("asked");
         Question::Unit {
             judged: judged(),
-            manager: ":1.2".to_owned(),
+            manager,
             reading,
         }
     }
@@ -1110,7 +1201,10 @@ mod tests {
         let within = Duration::from_millis(200);
         let start = Instant::now();
         let failed = Interfaces::opened(
-            &atomos_dbus::address::Address::of_socket(&path).to_string(),
+            (
+                &atomos_dbus::address::Address::of_socket(&path).to_string(),
+                atomos_dbus::address::SYSTEM_BUS,
+            ),
             Callers::machine(),
             within,
         )
@@ -1151,7 +1245,7 @@ mod tests {
         );
         assert_eq!(
             asking_the_bus().said(),
-            "the bus's answer of who the person's manager is"
+            "the bus's answer of who holds systemd's name"
         );
         assert_eq!(
             asking_the_manager().said(),
@@ -1163,15 +1257,21 @@ mod tests {
     fn one_call_per_sender_and_a_bounded_number_in_all_wait_for_judgment() {
         let mut judging = BTreeMap::new();
         assert_eq!(busy(&judging, ":1.1"), None);
-        judging.insert(NonZeroU32::MIN, waiting(":1.1"));
+        judging.insert((anchor::Bus::Session, NonZeroU32::MIN), waiting(":1.1"));
         assert_eq!(
             busy(&judging, ":1.1").as_deref(),
             Some("a call of :1.1 waits for its judgment already")
         );
         assert_eq!(busy(&judging, ":1.2"), None);
         for serial in 2..=u32::try_from(JUDGING).expect("a count") {
+            // A question of the system bus's has a serial of its own.
+            let bus = if serial % 2 == 0 {
+                anchor::Bus::System
+            } else {
+                anchor::Bus::Session
+            };
             judging.insert(
-                NonZeroU32::new(serial).expect("not zero"),
+                (bus, NonZeroU32::new(serial).expect("not zero")),
                 waiting(&format!(":2.{serial}")),
             );
         }

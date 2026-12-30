@@ -42,7 +42,8 @@ use std::path::{Path, PathBuf};
 use atomos_console_model::interface;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_systemd_client::manager::{self, Job, Mode};
+use atomos_systemd_client::anchor::UserInstance;
+use atomos_systemd_client::manager::{self, Instance, Job, Mode};
 use atomos_systemd_client::{Call, Error};
 
 /// The shell where the service manager names none, or one that is no
@@ -185,7 +186,8 @@ pub fn arguments(request: &Request, shell: &Path) -> (String, Vec<String>) {
 }
 
 /// The call that starts `request`'s shell -- `shell`, the person's -- as
-/// the transient unit `unit`, on the terminal at `terminal`: the one call
+/// the transient unit `unit` of `manager`, the person's anchored manager,
+/// on the terminal at `terminal`: the one call
 /// of the client's `start_transient_unit`, which CONTRIBUTING §3's clause
 /// on the host-spawn service grants this file alone.
 ///
@@ -194,6 +196,7 @@ pub fn arguments(request: &Request, shell: &Path) -> (String, Vec<String>) {
 /// What making the message failed with: never, for a request
 /// [`Request::read`] read.
 pub fn start_unit(
+    manager: &UserInstance,
     request: &Request,
     unit: &str,
     terminal: &Path,
@@ -230,7 +233,7 @@ pub fn start_unit(
             Value::Array(Array::new(exec.type_of(), vec![exec])?),
         ),
     ];
-    manager::start_transient_unit(unit, Mode::Fail, properties)
+    manager::start_transient_unit(Instance::User(manager), unit, Mode::Fail, properties)
 }
 
 /// `strings` as an `as`.

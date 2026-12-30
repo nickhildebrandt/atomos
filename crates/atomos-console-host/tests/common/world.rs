@@ -3,11 +3,15 @@
 //! A bus of the test's own with a service manager and the service on it,
 //! and a client: the test itself, whose process the kernel's files the
 //! world writes place in the unit the test chooses -- the Console's, as
-//! the image installs it, where it chooses none other.
+//! the image installs it, where it chooses none other. Beside it a system
+//! bus of the test's own with the system's manager on it
+//! (atomos-testkit's [`SystemManager`]), which names the test's process --
+//! the service manager's, on a thread of the test -- the person's manager.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -24,8 +28,9 @@ use atomos_journal::message::Message as Catalogued;
 use atomos_journal::{Recorded, Recording, Sending};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 
-use super::systemd::{State, Systemd, Unit, owner_until};
+use super::systemd::{SYSTEMD, State, Systemd, Unit, owner_until, serving};
 
 /// How long an answer is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
@@ -82,6 +87,23 @@ impl Said {
             .map(|entry| entry.text.clone())
             .collect()
     }
+
+    /// The value of the field `field` of each entry of `message` said so
+    /// far, in order: none for an entry without it.
+    pub(crate) fn field_of(&self, message: &Catalogued, field: &str) -> Vec<Option<String>> {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.heard.try_iter());
+        kept.of(message)
+            .into_iter()
+            .map(|entry| {
+                entry
+                    .fields
+                    .iter()
+                    .find(|(name, _)| name == field)
+                    .map(|(_, value)| value.clone())
+            })
+            .collect()
+    }
 }
 
 /// A world: the bus, the manager, the service and the client.
@@ -96,6 +118,8 @@ pub(crate) struct World {
     pub(crate) kernel: tempfile::TempDir,
     /// What the service said.
     pub(crate) said: Said,
+    /// The system's manager, on its system bus.
+    pub(crate) system: SystemManager,
     /// The bus, last to go.
     pub(crate) bus: Bus,
 }
@@ -143,6 +167,7 @@ impl World {
         };
         atomos_testkit::peers::placed(&kernel.path().join("proc"), std::process::id(), &group);
         let systemd = Systemd::start(bus.address(), making.state);
+        let system = SystemManager::played(name);
         let settings = Settings {
             shell: PathBuf::from("/bin/sh"),
             kernel: Kernel {
@@ -151,24 +176,33 @@ impl World {
             },
             idle: making.idle,
         };
-        let address = bus.address().to_owned();
+        let addresses = (bus.address().to_owned(), system.address().to_owned());
         let mut client = Connection::open(bus.address(), PATIENCE).expect("the client");
         let (mut journal, said) = Said::journal();
         let service = std::thread::spawn(move || {
-            let mut connection = Connection::open(&address, PATIENCE)?;
-            service::run(&mut connection, &settings, &mut journal)
+            let mut connection = Connection::open(&addresses.0, PATIENCE)?;
+            let mut system = Connection::open(&addresses.1, PATIENCE)?;
+            service::run((&mut connection, &mut system), &settings, &mut journal)
         });
-        // Served once the name has an owner, as the bus says.
+        // Served once the name has an owner, as the bus says, and the
+        // service answers from its loop: the manager anchored, subscribed
+        // to and its shells taken up by then.
         assert!(
             owner_until(&mut client, interface::NAME.word(), true, PATIENCE),
             "the service did not take its name"
         );
+        let ping = Message::method_call(interface::PATH, interface::PING)
+            .and_then(|call| call.with_interface(atomos_dbus::specified::PEER))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
+            .expect("a call");
+        client.call(&ping, PATIENCE).expect("the service serves");
         Self {
             systemd,
             service: Some(service),
             client,
             kernel,
             said,
+            system,
             bus,
         }
     }
@@ -243,6 +277,37 @@ impl World {
     /// as it ends: the bus says so.
     pub(crate) fn let_go(&mut self, within: Duration) -> bool {
         owner_until(&mut self.client, interface::NAME.word(), false, within)
+    }
+
+    /// The manager re-executed, as `systemctl --user daemon-reexec` has
+    /// it: its connection closed, and a new one -- of a new unique name --
+    /// holding systemd's name, with what it held and was asked; the client
+    /// hears the bus say the name was let go before it is taken again.
+    pub(crate) fn reexecuted(&mut self) {
+        self.systemd.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.systemd.thread.take() {
+            thread.join().expect("the manager's thread");
+        }
+        assert!(
+            owner_until(&mut self.client, SYSTEMD, false, PATIENCE),
+            "the manager let go of its name"
+        );
+        let (stop, thread) = serving(self.bus.address(), &self.systemd.state);
+        self.systemd.stop = stop;
+        self.systemd.thread = Some(thread);
+    }
+
+    /// The manager gone from the bus, nobody holding systemd's name after
+    /// it: its connection closed, and the client hearing the bus say so.
+    pub(crate) fn unheld(&mut self) {
+        self.systemd.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.systemd.thread.take() {
+            thread.join().expect("the manager's thread");
+        }
+        assert!(
+            owner_until(&mut self.client, SYSTEMD, false, PATIENCE),
+            "the manager let go of its name"
+        );
     }
 
     /// Ends the bus and waits for the service, which ends with it.

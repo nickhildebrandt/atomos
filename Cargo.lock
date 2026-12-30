@@ -5346,6 +5346,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-world",

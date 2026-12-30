@@ -9,7 +9,8 @@ use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 
 use crate::call::{Error, Property};
-use crate::interface::{NAME, SERVICE};
+use crate::interface::SERVICE;
+use crate::manager::Instance;
 use crate::timer::microseconds;
 use crate::unit::{UnitPath, text};
 
@@ -36,16 +37,17 @@ pub const EXEC_MAIN_CODE: Property<i32> = Property::new(SERVICE, "ExecMainCode",
 pub const EXEC_MAIN_STATUS: Property<i32> = Property::new(SERVICE, "ExecMainStatus", Value::int32);
 
 /// The rule of the changes to the service interface of the unit at `unit`,
-/// sent by the manager: those of one service alone, so that no other
-/// unit's change wakes whoever listens.
+/// sent by the manager `from`: those of one service alone, so that no
+/// other unit's change wakes whoever listens.
 ///
 /// # Errors
 ///
-/// [`Error::Rule`]: never, for a unit's object and the fixed names.
-pub fn changes(unit: &UnitPath) -> Result<MatchRule, Error> {
+/// [`Error::Rule`]: never, for a unit's object and the names an
+/// [`Instance`] has.
+pub fn changes(from: Instance<'_>, unit: &UnitPath) -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
-        .sender(NAME)
+        .sender(from.name())
         .and_then(|rule| rule.interface(PROPERTIES.word()))
         .and_then(|rule| rule.member("PropertiesChanged"))
         .and_then(|rule| rule.path(unit.as_ref()))

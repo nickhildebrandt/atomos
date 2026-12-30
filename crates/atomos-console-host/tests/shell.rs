@@ -14,6 +14,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::is_terminal;
+use atomos_testkit::user_manager::anchored;
 use proptest::prelude::*;
 
 fn options(entries: Vec<(&str, Value)>) -> Value {
@@ -176,6 +177,7 @@ fn the_start_call_asks_for_the_unit_as_its_properties_say() {
         ..Request::default()
     };
     let call = start_unit(
+        &anchored(":1.7"),
         &request,
         &unit_name([1; 16]),
         Path::new("/dev/pts/4"),
@@ -186,6 +188,11 @@ fn the_start_call_asks_for_the_unit_as_its_properties_say() {
     assert_eq!(
         call.member().map(ToString::to_string).as_deref(),
         Some("StartTransientUnit")
+    );
+    // Asked of the person's manager as anchored, by its unique name.
+    assert_eq!(
+        call.destination().map(ToString::to_string).as_deref(),
+        Some(":1.7")
     );
     assert_eq!(call.signature().to_string(), "ssa(sv)a(sa(sv))");
     let body = call.body().expect("a body");

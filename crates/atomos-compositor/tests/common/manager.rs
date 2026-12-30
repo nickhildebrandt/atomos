@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The person's service manager of the test's own, on a session's bus: what
-//! the session's end asks of it ([`atomos_compositor::ending`]).
+//! the session's end asks of it ([`atomos_compositor::ending`]), and its
+//! start ([`atomos_compositor::starting`]). It is a connection of the
+//! test's process, which the system's manager of the test's own names the
+//! person's manager (`atomos_testkit::user_manager`).
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -12,9 +15,11 @@ use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_systemd_client::Call;
-use atomos_systemd_client::manager::{self, Job, Mode};
+use atomos_systemd_client::anchor::UserInstance;
+use atomos_systemd_client::manager::{self, Instance, Job, Mode};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::anchored;
 
 /// A `StopUnit` the manager was asked, and whether the compositor's socket
 /// was still there when it came.
@@ -84,13 +89,32 @@ pub(crate) fn manager(
 /// [`manager`] there: what follows every call the compositor made before
 /// it, which the manager was asked first.
 pub(crate) fn stop_as_the_test(bus: &Bus, unit: &str) {
-    as_the_test(bus, manager::stop_unit(unit, Mode::Replace));
+    let manager = holder(bus);
+    as_the_test(
+        bus,
+        manager::stop_unit(Instance::User(&manager), unit, Mode::Replace),
+    );
 }
 
 /// The test's own `StartUnit` of `unit` on `bus`, answered by the
 /// [`starter`] there, as [`stop_as_the_test`].
 pub(crate) fn start_as_the_test(bus: &Bus, unit: &str) {
-    as_the_test(bus, manager::start_unit(unit, Mode::Replace));
+    let manager = holder(bus);
+    as_the_test(
+        bus,
+        manager::start_unit(Instance::User(&manager), unit, Mode::Replace),
+    );
+}
+
+/// The holder of systemd's name on `bus` now, the test's own manager,
+/// anchored as the test's process it is.
+fn holder(bus: &Bus) -> UserInstance {
+    let holder = bus
+        .connect()
+        .name_owner("org.freedesktop.systemd1", Timeout::Answer.duration())
+        .expect("the bus answered")
+        .expect("the manager holds its name");
+    anchored(&holder)
 }
 
 /// The test's own `call` on `bus`, answered by the manager there.

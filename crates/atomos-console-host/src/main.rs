@@ -14,6 +14,7 @@ use atomos_console_host::inspect::Kernel;
 use atomos_console_host::manager;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_host::shell;
+use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::Connection;
 use atomos_journal::Priority;
 use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
@@ -37,10 +38,23 @@ fn main() -> ExitCode {
         kernel: Kernel::default(),
         idle: service::IDLE,
     };
+    // The system bus, where PID 1 names the person's manager: the one
+    // `DBUS_SYSTEM_BUS_ADDRESS` names, or where the D-Bus specification
+    // puts it.
+    let system = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap_or_else(|_| SYSTEM_BUS.to_owned());
     let served = Connection::open(&address.to_string_lossy(), manager::PATIENCE)
         .map_err(service::Error::from)
-        .and_then(|mut connection| {
-            service::run(&mut connection, &settings, &mut atomos_journal::Process)
+        .and_then(|session| {
+            Connection::open(&system, manager::PATIENCE)
+                .map(|system| (session, system))
+                .map_err(service::Error::System)
+        })
+        .and_then(|(mut connection, mut system)| {
+            service::run(
+                (&mut connection, &mut system),
+                &settings,
+                &mut atomos_journal::Process,
+            )
         });
     match served {
         Ok(()) => ExitCode::SUCCESS,

@@ -131,6 +131,7 @@ pub mod specification;
 mod starters;
 pub mod surfaces;
 pub mod syntax;
+mod system_manager;
 pub mod target_gates;
 pub mod technology_register;
 mod test_code;
@@ -622,6 +623,7 @@ pub const RULES: &[Rule] = &[
     formats::FUZZ,
     starters::RULE,
     transient::RULE,
+    system_manager::RULE,
     secrets::PRINTED,
     motion::RULE,
     specification::pages::RULE,
@@ -1174,6 +1176,7 @@ mod tests {
         "C-FORMATS-2",
         "C-PROCESS-2",
         "C-PROCESS-3",
+        "C-MANAGER-1",
         "C-SECRET-1",
         "C-MOTION-1",
         "C-SPEC-1",
