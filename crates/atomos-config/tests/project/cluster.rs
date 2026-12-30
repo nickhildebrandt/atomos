@@ -551,8 +551,9 @@ fn a_member_that_cannot_keep_what_a_voter_keeps_is_refused() {
     assert_eq!(refusal.found, "\"node2\"");
 }
 
-#[test]
-fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
+/// [`LAB`] with a second network, `storage`, and its three members' files,
+/// each on both at a fixed address.
+fn lab_with_storage() -> (String, [String; 3]) {
     let storage = LAB.replace(
         "machines:\n  - name: node1",
         "  - name: storage\n    range: 10.9.2.0/24\n    internet: none\nmachines:\n  - name: node1",
@@ -563,17 +564,156 @@ fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
             &format!("  - network: storage\n    address: 10.9.2.{last}\npools:"),
         )
     };
-    let files = [on_both(11), on_both(12), on_both(13)];
-    // Several shared, none named.
-    let refusal = refused(cluster_lab(&storage, three(&files)));
+    (storage, [on_both(11), on_both(12), on_both(13)])
+}
+
+#[test]
+fn several_networks_shared_and_none_named_are_a_choice_not_written() {
+    let (storage, files) = lab_with_storage();
+    // A choice not written, with nothing recommended, after the block's
+    // last line -- as `atomos validate` reads the files, every other choice
+    // written.
+    let missing = asked_once_assembled(&storage, three(&files), true);
     assert_eq!(
-        (refusal.field.as_str(), refusal.found.as_str()),
-        ("sites.cluster.network", "\"lab\", \"storage\"")
+        missing
+            .iter()
+            .map(|missing| {
+                (
+                    missing.field.as_str(),
+                    missing.after,
+                    missing.text.as_str(),
+                    missing.recommended.as_deref(),
+                    missing.command.as_str(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        [(
+            "sites.cluster.advertised_on",
+            7,
+            "      advertised_on: <network>  # one of lab, storage: the network the members know \
+             each other by",
+            None,
+            "atomos site set lab cluster.advertised_on=<network>",
+        )]
     );
+    assert!(
+        missing.first().is_some_and(|missing| missing
+            .why
+            .contains("share several networks at fixed addresses -- \"lab\", \"storage\" --")),
+        "{missing:?}"
+    );
+    // The tests' helper writes the first, as it writes any choice nothing
+    // recommends.
+    let filled = cluster_lab(&storage, three(&files)).expect("filled, it assembles");
+    let cluster = filled[0].cluster.as_ref().expect("node1 is a member");
+    assert_eq!(
+        (cluster.network.as_str(), cluster.network_written),
+        ("lab", true)
+    );
+}
+
+/// Verifies: S-CLASS-14. Technique: one case. Oracle: specification
+/// (rules.md, "removed": a key whose meaning went to another key is a key
+/// nobody knows, Q-331; decision 0082).
+///
+/// A cluster's `network` is a key nobody knows: it is refused as one, with
+/// the keys a cluster's block takes offered -- `advertised_on`, which says
+/// the network its members know each other by, among them.
+#[test]
+fn a_cluster_s_network_is_a_key_nobody_knows_offering_advertised_on() {
+    let written = LAB.replace(
+        "      machines: [node1, node2, node3]\n",
+        "      machines: [node1, node2, node3]\n      network: lab\n",
+    );
+    let refusal = project::read(project::FILE, &written)
+        .map(drop)
+        .map_err(|error| atomos_error::said(&error));
+    assert!(
+        refusal.as_ref().is_err_and(|said| {
+            said.contains("unknown field `network`, expected one of ")
+                && said.contains("advertised_on")
+                && said.contains("machines")
+        }),
+        "{refusal:?}"
+    );
+}
+
+/// Verifies: S-CLASS-7. Technique: one case. Oracle: specification.
+///
+/// The cluster's network is asked with the project's other choices, all at
+/// once: a project that leaves out its `language` too is told both in one
+/// run -- not the cluster's network only once the language is written.
+#[test]
+fn the_cluster_s_network_is_asked_with_every_other_choice_at_once() {
+    let (storage, files) = lab_with_storage();
+    let missing = asked_once_assembled(&storage, three(&files), false);
+    let fields: Vec<&str> = missing
+        .iter()
+        .map(|missing| missing.field.as_str())
+        .collect();
+    assert!(
+        fields.contains(&"language") && fields.contains(&"sites.cluster.advertised_on"),
+        "{fields:?}"
+    );
+    // Where the members share one network at fixed addresses, there is no
+    // choice to ask, the others missing or not.
+    let alone = asked_once_assembled(LAB, three(&members()), false);
+    assert!(
+        alone
+            .iter()
+            .all(|missing| missing.field != "sites.cluster.advertised_on"),
+        "{alone:?}"
+    );
+}
+
+/// Verifies: S-CLASS-7. Technique: partition. Oracle: specification.
+///
+/// The networks the cluster's choice is asked of are read as assembling
+/// the members puts their addresses: one a member's name derives is fixed,
+/// and one assembling refuses is refused as it refuses it, before the
+/// choice is asked.
+#[test]
+fn the_networks_asked_of_are_the_addresses_the_members_are_to_have() {
+    let files = members();
+    let router = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n",
+    );
+    let tagged = LAB
+        .replace("    internet: none\n", "    internet: none\n    vlan: 9\n")
+        .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");
+    // node1 and node3 write no address: theirs derive from their names.
+    let named = [
+        files[0].replace("    address: 10.9.1.11\n", ""),
+        router,
+        files[2].replace("    address: 10.9.1.13\n", ""),
+    ];
+    let machines = cluster_lab(&tagged, three(&named)).expect("derived, they are members");
+    let cluster = machines[0].cluster.as_ref().expect("node1 is a member");
+    assert_eq!(
+        (cluster.network.as_str(), cluster.network_written),
+        ("lab", false)
+    );
+    // An address written with the range's prefix length again, refused at
+    // its line as assembling the member refuses it.
+    let prefixed = files[0].replace("address: 10.9.1.11", "address: 10.9.1.11/24");
+    let refusal = refused(cluster_lab(LAB, [&prefixed, &files[1], &files[2]]));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "networks.address",
+            "a prefix length the network has already"
+        )
+    );
+}
+
+#[test]
+fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
+    let (storage, files) = lab_with_storage();
     // Named among them: the cluster speaks on it.
     let named = storage.replace(
         "      machines: [node1, node2, node3]\n",
-        "      machines: [node1, node2, node3]\n      network: storage\n",
+        "      machines: [node1, node2, node3]\n      advertised_on: storage\n",
     );
     let machines = cluster_lab(&named, three(&files)).expect("named, it assembles");
     let cluster = machines[1].cluster.as_ref().expect("node2 is a member");
@@ -601,32 +741,69 @@ fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
         "{decided:?}"
     );
     // Named, and not one they share.
-    let elsewhere = named.replace("network: storage", "network: dmz").replace(
-        "machines:\n  - name: node1",
-        "  - name: dmz\n    range: 10.9.3.0/24\n    internet: none\nmachines:\n  - name: node1",
-    );
+    let elsewhere = named
+        .replace("advertised_on: storage", "advertised_on: dmz")
+        .replace(
+            "machines:\n  - name: node1",
+            "  - name: dmz\n    range: 10.9.3.0/24\n    internet: none\nmachines:\n  - name: node1",
+        );
     let refusal = refused(cluster_lab(&elsewhere, three(&files)));
     assert_eq!(
         (refusal.field.as_str(), refusal.problem.as_str()),
         (
-            "sites.cluster.network",
+            "sites.cluster.advertised_on",
             "a network not every member is on at a fixed address"
         )
     );
-    // Written where the one shared follows.
+    // Written where it does not apply: the one network shared is the
+    // cluster's.
     let written = LAB.replace(
         "      machines: [node1, node2, node3]\n",
-        "      machines: [node1, node2, node3]\n      network: lab\n",
+        "      machines: [node1, node2, node3]\n      advertised_on: lab\n",
     );
     let plain = members();
     let refusal = refused(cluster_lab(&written, three(&plain)));
     assert_eq!(
         (refusal.field.as_str(), refusal.problem.as_str()),
         (
-            "sites.cluster.network",
-            "a network written where it follows from the members"
+            "sites.cluster.advertised_on",
+            "a choice written where it does not apply: the members share one network"
         )
     );
+}
+
+/// The choices `project` with its members' `files` and the desk's leaves
+/// out, read as `atomos validate` reads them -- where `filled`, every
+/// choice but those only the machines read together can ask written as
+/// recommended.
+fn asked_once_assembled(
+    project: &str,
+    files: [&str; 3],
+    filled: bool,
+) -> Vec<atomos_config::choices::Missing> {
+    let mut read = project::read(project::FILE, project).expect("the project reads");
+    let [one, two, three] = files;
+    let mut machines: Vec<(usize, String, project::ImageFile)> = [one, two, three, DESK]
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let path = read.machines[index].file();
+            let file = project::image(&path, text).expect("the machine reads");
+            (index, path, file)
+        })
+        .collect();
+    if filled {
+        atomos_config::recommended::fill(&mut read, project::FILE, &mut machines)
+            .expect("its other choices are written");
+    }
+    let machines = machines
+        .into_iter()
+        .map(|(index, path, file)| (&read.machines[index], path, file))
+        .collect();
+    match project::assemble_every(&read, project::FILE, machines) {
+        Err(atomos_config::error::Error::Unwritten(unwritten)) => unwritten.missing,
+        other => panic!("expected choices not written, got {other:?}"),
+    }
 }
 
 #[test]

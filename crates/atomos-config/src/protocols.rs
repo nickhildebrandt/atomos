@@ -679,6 +679,13 @@ pub struct Spoken {
     form: Form,
 }
 
+/// What a service speaks, as a file writes it: read by its own reader
+/// against the catalogue.
+impl crate::schema::registry::Shaped for Spoken {
+    const SHAPE: crate::schema::registry::Shape =
+        crate::schema::registry::Shape::Value(crate::schema::registry::Value::Protocol);
+}
+
 /// The two forms an entry of `speaks` takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Form {

@@ -41,15 +41,16 @@ pub use assemble::{
     FromTheProject, alone, alone_s, alone_with, assemble_every, lone, written_in_the_project,
 };
 pub use check::one_provider_each;
+pub(crate) use cluster::unwritten as cluster_network_unwritten;
 pub use cluster::{
-    API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, Block as ClusterBlock, CLUSTER_DATA,
-    CLUSTER_DATASET, CLUSTER_RESERVATION, CLUSTER_RESOLVER, Cluster, DELEGATED_CONTROLLERS,
-    ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_BESIDE, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS,
-    K3S_SHA256, K3S_SIZE, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, K3S_VERSION, KUBELET_PORT, MOST_VOTERS,
+    API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, CLUSTER_DATA, CLUSTER_DATASET,
+    CLUSTER_RESERVATION, CLUSTER_RESOLVER, Cluster, DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT,
+    ETCD_PEER_PORT, K3S_BESIDE, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256,
+    K3S_SIZE, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, K3S_VERSION, KUBELET_PORT, MOST_VOTERS,
     Member as ClusterMember, POD_INTERFACE_PREFIX, POD_PREFIX, POD_RANGE, POD_TUNNEL_PORT,
     PODS_FILE, PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET, POLICY_MANIFEST, SERVICE_RANGE,
-    UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST, added_nothing as cluster_adds_nothing,
-    runs as cluster_runs,
+    SiteCluster, UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST,
+    added_nothing as cluster_adds_nothing, runs as cluster_runs,
 };
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};

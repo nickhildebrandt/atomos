@@ -37,6 +37,7 @@ use serde::de::{Deserializer, Error as _};
 
 use crate::error::{Error, Invalid};
 use crate::schema::at;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 use crate::schema::removed::{Deduplication, Removed};
 use crate::schema::units::Size;
 use crate::warnings::{self, Warning};
@@ -97,6 +98,356 @@ pub struct Properties {
     pub dedup: Removed<Deduplication>,
 }
 
+impl Described for Properties {
+    const BLOCK: &'static Block = {
+        let (
+            recordsize,
+            compression,
+            primarycache,
+            secondarycache,
+            logbias,
+            special_small_blocks,
+            quota,
+            refquota,
+            direct,
+            copies,
+            sync,
+            redundant_metadata,
+            dedup,
+        ) = match None::<&Self> {
+            Some(Self {
+                recordsize,
+                compression,
+                primarycache,
+                secondarycache,
+                logbias,
+                special_small_blocks,
+                quota,
+                refquota,
+                direct,
+                copies,
+                sync,
+                redundant_metadata,
+                dedup,
+            }) => (
+                Some(recordsize),
+                Some(compression),
+                Some(primarycache),
+                Some(secondarycache),
+                Some(logbias),
+                Some(special_small_blocks),
+                Some(quota),
+                Some(refquota),
+                Some(direct),
+                Some(copies),
+                Some(sync),
+                Some(redundant_metadata),
+                Some(dedup),
+            ),
+            None => (
+                None, None, None, None, None, None, None, None, None, None, None, None, None,
+            ),
+        };
+        &Block {
+            name: "Properties",
+            help: "A dataset's `zfs` block: ZFS's own properties, an allow-list (zfsprops(7)).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    recordsize,
+                    "recordsize",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "The largest block a file's data is written in: a power of two from 512 B to \
+                        16 MiB.",
+                ),
+                Field::of(
+                    compression,
+                    "compression",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "How its blocks are compressed: lz4, zstd-1 to zstd-19, or off -- off a \
+                        weakening, acknowledged.",
+                ),
+                Field::of(
+                    primarycache,
+                    "primarycache",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "What of it the ARC, the cache in memory, keeps.",
+                ),
+                Field::of(
+                    secondarycache,
+                    "secondarycache",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "What of it the L2ARC, the cache on a disk, keeps.",
+                ),
+                Field::of(
+                    logbias,
+                    "logbias",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "How its synchronous writes use a log device.",
+                ),
+                Field::of(
+                    special_small_blocks,
+                    "special_small_blocks",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "The largest block that goes to the special vdev, up to 16 MiB.",
+                ),
+                Field::of(
+                    quota,
+                    "quota",
+                    Kind::Narrowing,
+                    Absence::Nothing("no limit: the pool's room"),
+                    "The most it and its descendants may hold.",
+                ),
+                Field::of(
+                    refquota,
+                    "refquota",
+                    Kind::Narrowing,
+                    Absence::Nothing("no limit: the pool's room"),
+                    "The most it may hold itself.",
+                ),
+                Field::of(
+                    direct,
+                    "direct",
+                    Kind::Standard,
+                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
+                    "Whether a program's direct I/O passes the ARC by.",
+                ),
+                Field::of(
+                    copies,
+                    "copies",
+                    Kind::Standard,
+                    Absence::Standard("the pool's own redundancy alone, one copy of each block"),
+                    "How many copies of each block it keeps beyond the pool's own redundancy: two \
+                        or three.",
+                ),
+                Field::of(
+                    sync,
+                    "sync",
+                    Kind::Standard,
+                    Absence::Standard("when a program asks: ZFS's own"),
+                    "When its writes are committed: `always`, every write as it is made.",
+                ),
+                Field::of(
+                    redundant_metadata,
+                    "redundant_metadata",
+                    Kind::Standard,
+                    Absence::Standard("all of it: ZFS's own"),
+                    "Which of its metadata is kept twice.",
+                ),
+                Field::of(
+                    dedup,
+                    "dedup",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written, with any value -- atomos offers no \
+                            deduplication at all (Q-510)",
+                    ),
+                    "Refused: ZFS's deduplication, which atomos does not offer at all.",
+                ),
+            ],
+        }
+    };
+}
+
+/// A compression is one of a closed set of words, its level in the word:
+/// what its reader reads, [`Compression::expected`], of the levels
+/// [`Compression::ZSTD_LEVELS`] -- held to them by a test, as a word of a
+/// const list cannot be made of a number.
+impl Shaped for Compression {
+    const SHAPE: Shape = Shape::Value(Value::Word(&[
+        Word {
+            word: "lz4",
+            help: "LZ4, which gives up early on what does not compress.",
+        },
+        Word {
+            word: "zstd-1",
+            help: "Zstandard at level 1.",
+        },
+        Word {
+            word: "zstd-2",
+            help: "Zstandard at level 2.",
+        },
+        Word {
+            word: "zstd-3",
+            help: "Zstandard at level 3.",
+        },
+        Word {
+            word: "zstd-4",
+            help: "Zstandard at level 4.",
+        },
+        Word {
+            word: "zstd-5",
+            help: "Zstandard at level 5.",
+        },
+        Word {
+            word: "zstd-6",
+            help: "Zstandard at level 6.",
+        },
+        Word {
+            word: "zstd-7",
+            help: "Zstandard at level 7.",
+        },
+        Word {
+            word: "zstd-8",
+            help: "Zstandard at level 8.",
+        },
+        Word {
+            word: "zstd-9",
+            help: "Zstandard at level 9.",
+        },
+        Word {
+            word: "zstd-10",
+            help: "Zstandard at level 10.",
+        },
+        Word {
+            word: "zstd-11",
+            help: "Zstandard at level 11.",
+        },
+        Word {
+            word: "zstd-12",
+            help: "Zstandard at level 12.",
+        },
+        Word {
+            word: "zstd-13",
+            help: "Zstandard at level 13.",
+        },
+        Word {
+            word: "zstd-14",
+            help: "Zstandard at level 14.",
+        },
+        Word {
+            word: "zstd-15",
+            help: "Zstandard at level 15.",
+        },
+        Word {
+            word: "zstd-16",
+            help: "Zstandard at level 16.",
+        },
+        Word {
+            word: "zstd-17",
+            help: "Zstandard at level 17.",
+        },
+        Word {
+            word: "zstd-18",
+            help: "Zstandard at level 18.",
+        },
+        Word {
+            word: "zstd-19",
+            help: "Zstandard at level 19.",
+        },
+        Word {
+            word: "off",
+            help: "Not at all: a weakening, acknowledged.",
+        },
+    ]));
+}
+
+impl Shaped for Cached {
+    const SHAPE: Shape = {
+        let (Some(Self::All | Self::Metadata | Self::None) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "all",
+                help: "Its data and its metadata.",
+            },
+            Word {
+                word: "metadata",
+                help: "Its metadata alone.",
+            },
+            Word {
+                word: "none",
+                help: "Nothing of it.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for LogBias {
+    const SHAPE: Shape = {
+        let (Some(Self::Latency | Self::Throughput) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "latency",
+                help: "On the log, at once.",
+            },
+            Word {
+                word: "throughput",
+                help: "Straight to the pool, in larger writes.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for Direct {
+    const SHAPE: Shape = {
+        let (Some(Self::Standard | Self::Always | Self::Disabled) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "standard",
+                help: "Where a program asks for it.",
+            },
+            Word {
+                word: "always",
+                help: "For every read and write.",
+            },
+            Word {
+                word: "disabled",
+                help: "Never.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for Sync {
+    const SHAPE: Shape = {
+        let (Some(Self::Standard | Self::Always | Self::Disabled) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "standard",
+                help: "When a program asks: ZFS's own, which needs no line.",
+            },
+            Word {
+                word: "always",
+                help: "Every write as it is made.",
+            },
+            Word {
+                word: "disabled",
+                help: "Never: refused, as a program told its write is kept loses it.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for RedundantMetadata {
+    const SHAPE: Shape = {
+        let (Some(Self::All | Self::Most | Self::Some | Self::None) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "all",
+                help: "All of it: ZFS's own, which needs no line.",
+            },
+            Word {
+                word: "most",
+                help: "All but the indirect blocks of files' data.",
+            },
+            Word {
+                word: "some",
+                help: "The most critical alone.",
+            },
+            Word {
+                word: "none",
+                help: "None: refused, as one bad block loses whatever it describes.",
+            },
+        ]))
+    };
+}
+
 /// How a dataset's blocks are compressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compression {
@@ -109,13 +460,24 @@ pub enum Compression {
 }
 
 impl Compression {
+    /// The levels of Zstandard a dataset may be compressed at, zfsprops(7)'s:
+    /// the one source of the reader's bounds and what it expects.
+    pub const ZSTD_LEVELS: std::ops::RangeInclusive<u8> = 1..=19;
+
     /// What a field of it expects.
-    pub const EXPECTED: &'static str = "lz4, zstd-1 to zstd-19, or off";
+    #[must_use]
+    pub fn expected() -> String {
+        format!(
+            "lz4, zstd-{} to zstd-{}, or off",
+            Self::ZSTD_LEVELS.start(),
+            Self::ZSTD_LEVELS.end()
+        )
+    }
 }
 
 /// A compression no dataset has.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no compression: {expected}", expected = Compression::EXPECTED)]
+#[error("{0:?} is no compression: {expected}", expected = Compression::expected())]
 pub struct Uncompressible(pub String);
 
 impl FromStr for Compression {
@@ -129,7 +491,7 @@ impl FromStr for Compression {
                 .strip_prefix("zstd-")
                 .filter(|level| !level.starts_with('0'))
                 .and_then(|level| level.parse::<u8>().ok())
-                .filter(|level| (1..=19).contains(level))
+                .filter(|level| Self::ZSTD_LEVELS.contains(level))
                 .map(Self::Zstd)
                 .ok_or_else(|| Uncompressible(text.to_owned())),
         }
@@ -447,7 +809,8 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Cached, Compression, Direct, LogBias, Properties, Size, Sync, validate, weakenings,
+        Cached, Compression, Described, Direct, LogBias, Properties, Shape, Shaped, Size, Sync,
+        Value, validate, weakenings,
     };
     use crate::schema::removed::{Deduplication, Removal};
 
@@ -612,8 +975,42 @@ mod tests {
         assert!(
             block("compression: gzip\n")
                 .expect_err("refused")
-                .contains(Compression::EXPECTED)
+                .contains(&Compression::expected())
         );
+    }
+
+    /// Verifies: S-VALUE-1. Technique: boundary. Oracle: reference.
+    ///
+    /// The words the schema lists for a compression are those its reader
+    /// reads, of the one bounds of the levels: each word is read, the
+    /// levels beyond either bound are not, and the help an editor shows
+    /// says what the reader expects.
+    #[test]
+    fn each_word_of_a_compression_is_read_and_no_level_beyond_them() {
+        let every: Vec<String> = std::iter::once("lz4".to_owned())
+            .chain(Compression::ZSTD_LEVELS.map(|level| format!("zstd-{level}")))
+            .chain(std::iter::once("off".to_owned()))
+            .collect();
+        assert!(matches!(
+            <Compression as Shaped>::SHAPE,
+            Shape::Value(Value::Word(words))
+                if words.iter().map(|word| word.word).eq(every.iter().map(String::as_str))
+        ));
+        for word in &every {
+            assert!(word.parse::<Compression>().is_ok(), "{word}");
+        }
+        for beyond in [
+            Compression::ZSTD_LEVELS.start() - 1,
+            Compression::ZSTD_LEVELS.end() + 1,
+        ] {
+            assert!(
+                format!("zstd-{beyond}").parse::<Compression>().is_err(),
+                "{beyond}"
+            );
+        }
+        assert!(Properties::BLOCK.fields.iter().any(
+            |field| field.key == "compression" && field.help.contains(&Compression::expected())
+        ));
     }
 
     proptest! {

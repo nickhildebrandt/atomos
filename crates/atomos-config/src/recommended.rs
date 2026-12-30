@@ -78,13 +78,40 @@ pub fn assembled(
 }
 
 /// [`assembled`], of the project `project` already read from
-/// `project_source`.
+/// `project_source`. The choices only every machine read together can ask
+/// -- a site's cluster's `advertised_on`, among the networks its members
+/// are to share, which [`crate::choices::settle`] asks of the files read
+/// and [`fill`] does not -- are filled from that refusal as the rest are,
+/// and the project assembled once more.
 fn assembled_in(
     mut project: crate::project::Project,
     project_path: &str,
     project_source: &str,
     machines: &[(&str, &str, &str)],
 ) -> Result<Vec<Config>, Error> {
+    let mut files = read(&project, project_path, project_source, machines)?;
+    fill(&mut project, project_path, &mut files)?;
+    match every_assembled(&project, project_path, files) {
+        Err(Error::Unwritten(unwritten)) => {
+            let mut files = read(&project, project_path, project_source, machines)?;
+            fill(&mut project, project_path, &mut files)?;
+            for missing in unwritten.missing {
+                written(&mut project, &mut files, missing.fill);
+            }
+            every_assembled(&project, project_path, files)
+        }
+        assembled => assembled,
+    }
+}
+
+/// The machines `machines` names, each read from its text, with its entry's
+/// index in `project` and its file's path.
+fn read(
+    project: &Project,
+    project_path: &str,
+    project_source: &str,
+    machines: &[(&str, &str, &str)],
+) -> Result<Vec<(usize, String, ImageFile)>, Error> {
     let mut files = Vec::with_capacity(machines.len());
     for (name, path, text) in machines {
         let Some(index) = project
@@ -100,17 +127,24 @@ fn assembled_in(
             crate::project::image(path, text)?,
         ));
     }
-    fill(&mut project, project_path, &mut files)?;
+    Ok(files)
+}
+
+/// Every machine of `files` assembled with the others, as
+/// [`crate::project::assemble_every`] does.
+fn every_assembled(
+    project: &Project,
+    project_path: &str,
+    files: Vec<(usize, String, ImageFile)>,
+) -> Result<Vec<Config>, Error> {
     let read = files
         .into_iter()
         .map(|(index, path, file)| (&project.machines[index], path, file))
         .collect();
-    Ok(
-        crate::project::assemble_every(&project, project_path, read)?
-            .into_iter()
-            .map(|(_, _, config)| config)
-            .collect(),
-    )
+    Ok(crate::project::assemble_every(project, project_path, read)?
+        .into_iter()
+        .map(|(_, _, config)| config)
+        .collect())
 }
 
 /// A value written at no line of a file: line 0.
@@ -201,16 +235,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         Fill::Shell(index, user, shell) => changed(files, index, |file| {
             file.users[user].shell = Some(nowhere(shell));
         }),
-        Fill::Site(name, timezone) => project.sites.push(crate::project::Site {
-            name: nowhere(name),
-            timezone: nowhere(timezone),
-            country: None,
-            position: None,
-            rooms: Vec::new(),
-            people: Some(nowhere(1)),
-            hours: None,
-            cluster: None,
-        }),
+        Fill::Site(name, timezone) => project.sites.push(site(name, timezone)),
         Fill::People(index) => {
             if let Some(site) = project.sites.get_mut(index) {
                 site.people = Some(nowhere(1));
@@ -262,6 +287,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
             }
         }
         Fill::Plane(machine) => project.plane = Some(nowhere(machine)),
+        Fill::ClusterNetwork(site, network) => advertised_on(project, site, network),
         Fill::Tunnel(network, peer, tunnel) => {
             if let Some(tunnelled) = project.networks[network].wireguard.as_mut() {
                 tunnelled.value.peers.value[peer].tunnel = Some(nowhere(tunnel));
@@ -269,6 +295,32 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         }
         Fill::Platform(fill) => platform_written(project, fill),
     }
+}
+
+/// The site `name`, of the zone `timezone`, a missing site written as
+/// recommended: one person works from it, and nothing else is said of it.
+fn site(name: String, timezone: String) -> crate::project::Site {
+    crate::project::Site {
+        name: nowhere(name),
+        timezone: nowhere(timezone),
+        country: None,
+        position: None,
+        rooms: Vec::new(),
+        people: Some(nowhere(1)),
+        hours: None,
+        cluster: None,
+    }
+}
+
+/// The network `network` written as the one the cluster of the site at
+/// `site` is advertised on: asked of a site's cluster alone, whose block
+/// is there.
+fn advertised_on(project: &mut Project, site: usize, network: String) {
+    let cluster = &mut project.sites[site].cluster;
+    *cluster = cluster.take().map(|mut block| {
+        block.value.advertised_on = Some(nowhere(network));
+        block
+    });
 }
 
 /// What the helper writes for a project's `organisation`, a fact nothing
