@@ -370,6 +370,7 @@ const ROWS: &[Row] = &[
         scenario: Tests(&[
             "a_version_pushed_into_the_other_slot_starts_and_is_marked_good",
             "a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_first",
+            "a_desktop_s_person_holding_an_inhibitor_is_restarted_only_once_it_is_let_go",
         ]),
         faults: Tests(&[
             "a_version_pushed_that_never_starts_falls_back_to_the_version_before_said",
