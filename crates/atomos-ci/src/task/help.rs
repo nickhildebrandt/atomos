@@ -120,6 +120,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 coverage <exports> <host|machines>\n\
     \x20                    what a coverage run measured judged against the lists: a change's own\n\
     \x20                    lines in the feature tier, the whole tree otherwise (ATOMOS_COVERAGE_SCOPE)\n\
+    \x20 properties <root>  the names the coverage stage leaves the property tests out by, a\n\
+    \x20                    line each, of the index at <root>; refused where one would leave\n\
+    \x20                    out another test too (C-TESTCODE-23)\n\
     \x20 withhold <from> <to>\n\
     \x20                    <from> written to <to> with every secret withheld, as evidence is\n\
     \x20 setup [--check] [--for <stage>[,...]]\n\
