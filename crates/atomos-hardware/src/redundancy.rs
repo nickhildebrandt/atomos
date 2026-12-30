@@ -59,10 +59,6 @@ pub const MOST_PARITY: u8 = 3;
 /// resilver arithmetic of disks of 16 TB or more at 30 hours each tips).
 pub const DECLUSTERED_FROM: u32 = 48;
 
-/// From how many bytes a rotational member makes a dRAID pool's parity
-/// triple: 16 TB, as its maker counts, whose resilver takes 30 hours or more.
-pub const LARGE_MEMBER: u64 = 16_000_000_000_000;
-
 /// The width of a RAIDZ3 vdev the table takes where no equal width of six to
 /// ten divides a rotational pool's members (zfs-tuning §4.1, after Klara: an
 /// eleven-wide RAIDZ3 beats a ten-wide RAIDZ2 and a spare).
@@ -108,8 +104,8 @@ pub enum Refinement {
     /// RAIDZ3 vdevs of [`TRIPLE_PARITY_WIDTH`] where that is the one equal
     /// width that divides the count: survives three.
     ElevenWide,
-    /// dRAID3 where the members hold [`LARGE_MEMBER`] bytes or more:
-    /// survives three.
+    /// dRAID3 where the members hold 16 TB or more, as their maker counts,
+    /// whose resilver takes 30 hours or more: survives three.
     LargeMembers,
 }
 
@@ -239,7 +235,7 @@ pub const TABLE: &[Row] = &[
 ];
 
 /// What the table says of a pool of `members` disks of `medium`, the
-/// members `large` where each holds [`LARGE_MEMBER`] bytes or more. Nothing
+/// members `large` where each holds 16 TB or more, as its maker counts. Nothing
 /// of a pool of no disks, which no row covers.
 #[must_use]
 pub fn standard(medium: Medium, members: u32, large: bool) -> Option<Standard> {

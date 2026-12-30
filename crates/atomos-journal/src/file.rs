@@ -266,8 +266,6 @@ pub mod at {
     pub const OBJECTS: usize = 144;
     /// `n_entries`.
     pub const ENTRIES: usize = 152;
-    /// `tail_entry_seqnum`.
-    pub const TAIL_ENTRY_SEQNUM: usize = 160;
     /// `head_entry_seqnum`.
     pub const HEAD_ENTRY_SEQNUM: usize = 168;
     /// `entry_array_offset`.

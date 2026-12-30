@@ -673,17 +673,6 @@ impl Config {
         })
     }
 
-    /// Whether its TPM opens its vault (`vault: { unlock: tpm }`): atomos
-    /// Setup makes the machine's own unlock key as it installs it and seals
-    /// it to the TPM, which alone opens it from then on (decision 0258 as
-    /// amended 2026-12-24).
-    #[must_use]
-    pub fn tpm_opens_the_vault(&self) -> bool {
-        self.vault
-            .as_ref()
-            .is_some_and(|vault| vault.value.unlock.value == vault::Unlock::Tpm)
-    }
-
     /// Where this machine asks about names (Q-053), derived from its roles,
     /// its addresses and its `dns` block: the one answer the resolver file,
     /// the resolver, the network backend, the decisions and the claims all
