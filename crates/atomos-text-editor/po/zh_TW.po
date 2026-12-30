@@ -102,8 +102,14 @@ msgstr "硬碟上的檔案已更動"
 msgid "The file has been changed by another program."
 msgstr "檔案已被其他程式更動過。"
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "捨棄更動並重新載入(_D)"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "已還原文件"

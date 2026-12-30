@@ -94,8 +94,14 @@ msgstr "ਫਾਇਲ ਨੂੰ ਡਿਸਕ ਉੱਤੇ ਬਦਲਿਆ ਗਿ�
 msgid "The file has been changed by another program."
 msgstr "ਫ਼ਾਇਲ ਨੂੰ ਹੋਰ ਪਰੋਗਰਾਮ ਰਾਹੀਂ ਬਦਲਿਆ ਗਿਆ ਹੈ।"
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "ਤਬਦੀਲੀਆਂ ਅਣਡਿੱਠ ਕਰੋ ਅਤੇ ਮੁੜ-ਲੋਡ ਕਰੋ(_D)"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "ਦਸਤਾਵੇਜ਼ ਬਹਾਲ ਕੀਤਾ"

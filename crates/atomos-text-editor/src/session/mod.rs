@@ -44,7 +44,7 @@ use atomos_journal::message::text_editor::{
 };
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::session::{
-    self as model, Draft, DraftId, Encoding, Item, Language, Selection, State, Title, Uri,
+    self as model, Draft, DraftId, Encoding, Item, Language, Selection, Stamp, State, Title, Uri,
 };
 use glib::subclass::prelude::*;
 use sourceview5::prelude::*;
@@ -404,6 +404,7 @@ impl Session {
                 id,
                 title: None,
                 uri: None,
+                stamp: None,
                 stashed: now(),
                 remnant: false,
             });
@@ -480,29 +481,27 @@ impl Session {
         document
     }
 
-    /// The document of the draft `id`, of `file` where it has one, a
-    /// remnant where the list says its draft holds one, followed.
+    /// The document of the draft `id`, of `file` where it has one, followed:
+    /// as the list says its draft is -- a remnant where its draft holds one
+    /// (see [`Document::remnant`]), and with the stamp of its file as the
+    /// person last read or saved it, which its read compares the file with
+    /// (see [`Document::stamp`]). A draft the list does not hold, or holds
+    /// without a stamp, has none: its file, where it is there, is told
+    /// changed.
     fn restored_document(&self, id: &str, file: Option<&gio::File>) -> Document {
-        let document = Document::restored(&self.drafts_directory(), id, file);
-        self.mark_listed_remnant(&document);
-        self.follow(&document);
-        document
-    }
-
-    /// Marks `document`, whose draft is read next, as the remnant the list
-    /// says its draft holds (see [`Document::remnant`]).
-    fn mark_listed_remnant(&self, document: &Document) {
-        let remnant = DraftId::from_str(&document.draft_id()).is_ok_and(|id| {
-            self.imp()
-                .state
-                .borrow()
-                .drafts
-                .get(&id)
-                .is_some_and(|draft| draft.remnant)
-        });
-        if remnant {
+        let listed = DraftId::from_str(id)
+            .ok()
+            .and_then(|id| self.imp().state.borrow().drafts.get(&id).cloned());
+        let stamp = listed
+            .as_ref()
+            .and_then(|draft| draft.stamp.clone())
+            .map(String::from);
+        let document = Document::restored(&self.drafts_directory(), id, file, stamp);
+        if listed.is_some_and(|draft| draft.remnant) {
             document.mark_remnant();
         }
+        self.follow(&document);
+        document
     }
 
     /// Reads `document`, which a draft restores, in `language` where one
@@ -591,7 +590,12 @@ impl Session {
         document.connect_remnant_notify(glib::clone!(
             #[weak(rename_to = session)]
             self,
-            move |document| session.remnant_changed(document)
+            move |document| session.listing_changed(document)
+        ));
+        document.connect_stamp_notify(glib::clone!(
+            #[weak(rename_to = session)]
+            self,
+            move |document| session.listing_changed(document)
         ));
         let weak = self.downgrade();
         document.connect_changed(move |document| {
@@ -729,6 +733,12 @@ impl Session {
             uri: document
                 .file()
                 .and_then(|file| Uri::from_str(&file.uri()).ok()),
+            // A stamp no session holds -- too long, or not printable ASCII,
+            // as no local file's is -- is listed as none: the file is told
+            // changed as the draft is read back, never taken as unchanged.
+            stamp: document
+                .stamp()
+                .and_then(|stamp| Stamp::from_str(&stamp).ok()),
             stashed: now(),
             remnant: document.remnant(),
         };
@@ -754,11 +764,12 @@ impl Session {
         }
     }
 
-    /// `document` became a remnant, or is one no more: a draft the session
-    /// lists says so at the next write, so that a draft read back is what
-    /// its document was; one not listed yet is listed with it as it is
-    /// written.
-    fn remnant_changed(&self, document: &Document) {
+    /// `document` became a remnant, or is one no more, or its file was
+    /// read or written, which changed its stamp: a draft the session lists
+    /// says so at the next write, so that a draft read back is what its
+    /// document was, and is compared with its file as the person last read
+    /// or saved it; one not listed yet is listed with it as it is written.
+    fn listing_changed(&self, document: &Document) {
         let listed = DraftId::from_str(&document.draft_id())
             .is_ok_and(|id| self.imp().state.borrow().drafts.get(&id).is_some());
         if listed {
@@ -1588,6 +1599,7 @@ mod tests {
                 id: draft(LISTED_DRAFT),
                 title: Title::from_str("Listed").ok(),
                 uri: None,
+                stamp: None,
                 stashed: 100,
                 remnant: false,
             })
