@@ -1015,18 +1015,24 @@ fn fetched(said: &str) -> Vec<u64> {
 /// fetched more files than the bound of its row warm-fetches-<example>
 /// of ci/budgets.tsv.
 fn fetched_within_the_bound(example: &str, said: &str) {
-    let row = format!("warm-fetches-{example}");
-    let bound = crate::common::budgets::bound(&row);
     let fetched = fetched(said);
     assert!(!fetched.is_empty(), "{example}: no Fetched row:\n{said}");
-    eprintln!("{example}: its machines fetched {fetched:?} files ({row}: at most {bound})");
-    assert!(
+    let row = format!("warm-fetches-{example}");
+    let judged = crate::common::budgets::judged(&row, |bound| {
         fetched
             .iter()
-            .all(|&files| u32::try_from(files).is_ok_and(|files| f64::from(files) <= bound)),
-        "{example}: its machines fetched {fetched:?} files, beyond the bound of {bound} of \
-         ci/budgets.tsv's row {row}:\n{said}"
-    );
+            .all(|&files| u32::try_from(files).is_ok_and(|files| f64::from(files) <= bound))
+    });
+    match judged {
+        Ok(held) => eprintln!(
+            "{example}: its machines fetched {fetched:?} files, ci/budgets.tsv's row {row}: {held}"
+        ),
+        Err(beyond) => panic!(
+            "{example}: its machines fetched {fetched:?} files, ci/budgets.tsv's row {row}: \
+             {}:\n{said}",
+            atomos_error::said(&beyond)
+        ),
+    }
 }
 
 /// What `atomos cache show` says of the cache at `cache`.
@@ -1069,8 +1075,6 @@ fn entries_counted(amount: &str) -> u64 {
 /// warm-store-<example> of ci/budgets.tsv that no record reaches: none
 /// used lately, none the next collection takes.
 fn kept_within_the_bound(example: &str, shown: &str) {
-    let row = format!("warm-store-{example}");
-    let bound = crate::common::budgets::bound(&row);
     let steps = report_line(shown, "steps");
     let unreached: Option<u64> = steps.split_once(" kept, ").and_then(|(_, rest)| {
         let (recent, rest) = rest.split_once(" used lately, ")?;
@@ -1078,12 +1082,21 @@ fn kept_within_the_bound(example: &str, shown: &str) {
         Some(entries_counted(recent) + entries_counted(taken))
     });
     let unreached = unreached.unwrap_or_else(|| panic!("{example}: no row of the steps:\n{shown}"));
-    eprintln!("{example}: the cache's steps: {steps} ({row}: at most {bound} no record reaches)");
-    assert!(
-        u32::try_from(unreached).is_ok_and(|count| f64::from(count) <= bound),
-        "{example}: the cache keeps {unreached} entries of its steps no record reaches, beyond \
-         the bound of {bound} of ci/budgets.tsv's row {row}:\n{shown}"
-    );
+    let row = format!("warm-store-{example}");
+    let judged = crate::common::budgets::judged(&row, |bound| {
+        u32::try_from(unreached).is_ok_and(|count| f64::from(count) <= bound)
+    });
+    match judged {
+        Ok(held) => eprintln!(
+            "{example}: the cache's steps: {steps}, {unreached} entries no record reaches, \
+             ci/budgets.tsv's row {row}: {held}"
+        ),
+        Err(beyond) => panic!(
+            "{example}: the cache keeps {unreached} entries of its steps no record reaches, \
+             ci/budgets.tsv's row {row}: {}:\n{shown}",
+            atomos_error::said(&beyond)
+        ),
+    }
 }
 
 /// Every step's result in the cache at `cache` last used longer ago than
