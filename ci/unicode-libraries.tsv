@@ -20,15 +20,22 @@ font-types	none	-	OpenType's scalar types; a font's character map is the font's,
 harfrust	tables, development only	harfrust_gives_every_code_point_the_tree_s_script every_library_gives_every_code_point_the_tree_s_combining_class every_library_decomposes_every_code_point_as_the_tree_does every_library_composes_every_code_point_as_the_tree_does	the shaper: its scripts, combining classes, decompositions and compositions are held; its general categories, mirrors, emoji, vertical orientation and its shapers' categories are private, which no interface lets a test reach -- a development dependency until the shaping block (02-uishaping) reaches them
 icu_collections	none	-	ICU4X's code point tries: the shape of its data, no data of their own
 icu_locale_core	none	-	locale identifiers, no property of a character
+icu_locale_fallback	none	-	ICU4X's fallback of locales, which the segmenters' compiled data brings for tailorings atomos-text asks for none of: no property of a character
+icu_locale_fallback_data	none	-	CLDR's parents of locales and likely subtags, the fallback's compiled data: no property of a character
 icu_properties	none	-	ICU4X's properties: its code, whose data is icu_properties_data's
 icu_properties_data	tables	icu4x_gives_every_code_point_the_tree_s_value_of_each_enumerated_property icu4x_gives_every_code_point_the_tree_s_scripts_brackets_and_mirrors icu4x_gives_every_code_point_the_tree_s_emoji_properties every_library_gives_every_code_point_the_tree_s_combining_class the_algorithm_s_data_source_gives_every_character_the_tree_s_class the_algorithm_s_data_source_pairs_every_bracket_as_the_tree_does	ICU4X's compiled data, every property atomos reads of it held
 icu_provider	none	-	ICU4X's interface to its data
+icu_segmenter	none	-	ICU4X's segmenters (decision 0426): their code, whose machines and dictionaries are icu_segmenter_data's; its LSTM models not built
+icu_segmenter_data	tables	icu4x_s_segmenters_tell_the_code_points_apart_as_the_tree_s_properties_do	ICU4X's compiled machines of UAX #14 and #29, each reading every code point as a symbol of its trie, held to Line_Break, Grapheme_Cluster_Break, Word_Break and Sentence_Break and the properties their rules read beside them over every code point (decision 0426); its dictionaries hold words, no property of a character
 litemap	none	-	a sorted map
 once_cell	none	-	a value made once
 potential_utf	none	-	text that may be UTF-8 or UTF-16, no property of a character
 proc-macro2	none	-	the compiler's tokens; identifiers it reads by unicode-ident's tables
 quote	none	-	tokens written by procedural macros
 read-fonts	none	-	OpenType's tables read; a font's character map is the font's, no table of Unicode
+serde	none	-	serialisation's framework, in the lock beneath ICU4X's crates by weak features (`serde?/alloc` of icu_provider's `alloc`, which icu_locale_fallback turns on), which Cargo writes into the lock whether built or not; no crate of the text stack is built with it, and it holds no property of a character
+serde_core	none	-	serialisation's traits, in the lock beneath ICU4X's crates by weak features (`serde?/alloc` of icu_provider's `alloc`, which icu_locale_fallback turns on), which Cargo writes into the lock whether built or not; no crate of the text stack is built with it, and it holds no property of a character
+serde_derive	none	-	serialisation's derive, in the lock beneath ICU4X's crates by weak features (`serde?/alloc` of icu_provider's `alloc`, which icu_locale_fallback turns on), which Cargo writes into the lock whether built or not; no crate of the text stack is built with it, and it holds no property of a character
 smallvec	none	-	a vector held inline
 stable_deref_trait	none	-	a marker trait
 syn	none	-	Rust's syntax; identifiers it reads by unicode-ident's tables
