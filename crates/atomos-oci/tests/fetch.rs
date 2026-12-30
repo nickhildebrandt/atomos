@@ -102,12 +102,63 @@ fn listed(cache: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// The file `have` handed over, read whole.
 fn had(fetcher: &Fetcher, wanted: &Wanted) -> Vec<u8> {
+    tried(fetcher, wanted).unwrap_or_else(|why| panic!("{}: {why}", wanted.sources[0]))
+}
+
+/// What the fetcher had of `wanted`, or its error, said whole.
+fn tried(fetcher: &Fetcher, wanted: &Wanted) -> Result<Vec<u8>, String> {
     let mut file = fetcher
         .have(wanted)
-        .unwrap_or_else(|error| panic!("{}: {}", wanted.sources[0], atomos_error::said(&error)));
+        .map_err(|error| atomos_error::said(&error))?;
     let mut read = Vec::new();
     std::io::Read::read_to_end(&mut file, &mut read).expect("read");
-    read
+    Ok(read)
+}
+
+/// Whether `host` sent its answer of `path` numbered `answer` -- 0 for the
+/// first -- a body of `size` bytes, at `rate` bytes a second and a quarter
+/// more, and never stood silent for `still`: from its request heard to the
+/// end of its last write, as far as it came before the client let it go --
+/// the pace a client holds it to, whatever held the host up. Where it did
+/// not, what it did: no such answer -- the client never asked again -- or
+/// its longest silence and its time against their bounds.
+fn kept_its_pace(
+    host: &Hosted,
+    path: &str,
+    answer: usize,
+    size: usize,
+    rate: u64,
+    still: Duration,
+) -> Result<(), String> {
+    let writes = host.writes(path);
+    let Some(answered) = writes.get(answer) else {
+        return Err(format!(
+            "{path} answered {} times, its answer {} never sent",
+            writes.len(),
+            answer + 1
+        ));
+    };
+    let silence = answered
+        .windows(2)
+        .map(|pair| pair[1].end.saturating_duration_since(pair[0].start))
+        .max()
+        .unwrap_or_default();
+    let took = answered.last().map_or(Duration::ZERO, |last| {
+        last.end.saturating_duration_since(answered[0].start)
+    });
+    // The whole body's time at the rate, of which the host is to take no
+    // more than four fifths: its pace a quarter above the rate.
+    let allowed = Duration::from_secs(u64::try_from(size).unwrap_or(u64::MAX)) * 4
+        / u32::try_from(rate * 5).unwrap_or(u32::MAX);
+    if silence < still && took <= allowed {
+        Ok(())
+    } else {
+        Err(format!(
+            "{path}'s answer {}: silent {silence:?} of {still:?} at the most, \
+             {took:?} of {allowed:?}",
+            answer + 1
+        ))
+    }
 }
 
 #[test]
@@ -1086,33 +1137,62 @@ fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came()
 /// small file asked for its bytes is (above), and the rest is asked for
 /// again from where it stopped: the transfer to the cache reads its body
 /// by the same bound.
+///
+/// The second answer is held against what the host did
+/// ([`Hosted::writes`]): the rest is had at its first asking where the
+/// host sent it at the slowest rate and a quarter more and never stood
+/// silent for the bound. A host the machine held up past it once turned
+/// the rest into one asked twice (2026-12-30, a gate under load). The
+/// claim is asked of a round in which the host kept that pace, and the
+/// rounds go on until one has.
 #[test]
 fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
-    let host = Hosted::start();
-    let cache = directory();
+    const ROUNDS: usize = 10;
+    let settings = bounded();
     let content = bytes(42, 20_000);
-    let wanted = hosted(
-        &host,
-        cache.path(),
-        "/pool/still.deb",
-        &content,
-        Fault {
-            cut_after: Some(5_000),
-            still: true,
-            times: 1,
-            ..Fault::default()
-        },
-    );
-    let fetcher = Scheduler::new(bounded()).fetcher();
-    let mut file = fetcher.have(&wanted).expect("had once asked again");
-    let mut had = Vec::new();
-    std::io::Read::read_to_end(&mut file, &mut had).expect("read");
-    assert_eq!(had, content);
-    let asked: Vec<String> = host.heard().into_iter().map(|heard| heard.path).collect();
-    assert_eq!(
-        asked, ["/pool/still.deb"; 2],
-        "asked again once it stood still"
-    );
+    let mut last = String::new();
+    for round in 1.. {
+        assert!(
+            round <= ROUNDS,
+            "the host was held up in each of {ROUNDS} rounds, the last: {last}"
+        );
+        let host = Hosted::start();
+        let cache = directory();
+        let wanted = hosted(
+            &host,
+            cache.path(),
+            "/pool/still.deb",
+            &content,
+            Fault {
+                cut_after: Some(5_000),
+                still: true,
+                times: 1,
+                ..Fault::default()
+            },
+        );
+        let fetcher = Scheduler::new(settings.clone()).fetcher();
+        let had = tried(&fetcher, &wanted);
+        let rest = content.len() - 5_000;
+        match kept_its_pace(
+            &host,
+            "/pool/still.deb",
+            1,
+            rest,
+            settings.slowest,
+            settings.still,
+        ) {
+            Ok(()) => {
+                assert_eq!(had, Ok(content.clone()), "had once asked again");
+                let asked: Vec<String> = host.heard().into_iter().map(|heard| heard.path).collect();
+                assert_eq!(
+                    asked, ["/pool/still.deb"; 2],
+                    "asked again once it stood still"
+                );
+                break;
+            }
+            Err(why) => last = format!("{why}; asked {:?}; had {had:?}", host.heard()),
+        }
+    }
 }
 
 /// A line at the slowest rate a build waits out, shared by every
@@ -1124,36 +1204,71 @@ fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
 /// each was given up after 0.8 s when each body was held to the whole
 /// floor. And the build's wait for them is credited while their bytes
 /// come.
+///
+/// Each verdict is held against what the host did ([`Hosted::writes`]),
+/// as the second host's below: a body is had at its first asking where
+/// the host sent it at its share's rate and a quarter more and never stood
+/// silent for the bound. A paced host the machine held up below that once
+/// turned eight files asked once into nine asks (2026-12-30, a gate under
+/// load). The claim is asked of a round in which the host kept that pace
+/// for every file, and the rounds go on until one has.
 #[test]
 fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
-    let host = Hosted::start();
-    let cache = directory();
-    let files: Vec<(Wanted, Vec<u8>)> = (0..8u8)
-        .map(|seed| {
-            let content = bytes(60 + seed, 8_000);
-            let paced = Fault {
-                slow: Some(2_000),
-                ..Fault::default()
-            };
-            let path = format!("/pool/paced{seed}.deb");
-            (hosted(&host, cache.path(), &path, &content, paced), content)
-        })
-        .collect();
-    let fetcher = Scheduler::new(bounded()).fetcher();
-    let waits = fetcher.waits();
-    fetcher.ahead(files.iter().map(|(one, _)| one.clone()));
-    let began = std::time::Instant::now();
-    for (one, content) in &files {
-        assert_eq!(&had(&fetcher, one), content);
+    const ROUNDS: usize = 10;
+    const FILES: u8 = 8;
+    let settings = bounded();
+    // Each body's share of the line, among the eight transfers.
+    let share = settings.slowest / u64::from(FILES);
+    let mut last = String::new();
+    for round in 1.. {
+        assert!(
+            round <= ROUNDS,
+            "the host was held up in each of {ROUNDS} rounds, the last: {last}"
+        );
+        let host = Hosted::start();
+        let cache = directory();
+        let files: Vec<(String, Wanted, Vec<u8>)> = (0..FILES)
+            .map(|seed| {
+                let content = bytes(60 + seed, 8_000);
+                let paced = Fault {
+                    slow: Some(2_000),
+                    ..Fault::default()
+                };
+                let path = format!("/pool/paced{seed}.deb");
+                let wanted = hosted(&host, cache.path(), &path, &content, paced);
+                (path, wanted, content)
+            })
+            .collect();
+        let fetcher = Scheduler::new(settings.clone()).fetcher();
+        let waits = fetcher.waits();
+        fetcher.ahead(files.iter().map(|(_, one, _)| one.clone()));
+        let began = std::time::Instant::now();
+        let had: Vec<Result<Vec<u8>, String>> = files
+            .iter()
+            .map(|(_, one, _)| tried(&fetcher, one))
+            .collect();
+        let took = began.elapsed();
+        let kept = files.iter().try_for_each(|(path, _, content)| {
+            kept_its_pace(&host, path, 0, content.len(), share, settings.still)
+        });
+        if let Err(why) = kept {
+            last = format!("{why}; asked {:?}", host.heard());
+        } else {
+            let contents: Vec<Result<Vec<u8>, String>> = files
+                .into_iter()
+                .map(|(_, _, content)| Ok(content))
+                .collect();
+            assert_eq!(had, contents, "every file had");
+            assert_eq!(host.heard().len(), 8, "each asked once, none given up");
+            let waited = waits.read();
+            assert_eq!(waited.current, None, "no wait under way");
+            assert!(
+                waited.credited > Duration::ZERO && waited.credited <= took,
+                "{waited:?} of {took:?}"
+            );
+            break;
+        }
     }
-    let took = began.elapsed();
-    assert_eq!(host.heard().len(), 8, "each asked once, none given up");
-    let waited = waits.read();
-    assert_eq!(waited.current, None, "no wait under way");
-    assert!(
-        waited.credited > Duration::ZERO && waited.credited <= took,
-        "{waited:?} of {took:?}"
-    );
 }
 
 /// The line is shared by every host's transfers, not by one host's: a file
@@ -1162,36 +1277,80 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
 /// asked once. Four transfers at 4 kB a second each, 16 kB together, above
 /// the slowest 10 kB: the second host's one was given up after 0.8 s when
 /// it was held to the whole floor, its host carrying it alone.
+///
+/// Each verdict is held against what the hosts did ([`Hosted::writes`]),
+/// never against the pace they were asked for: a body is its share's to
+/// carry only where its host sent it at its share's rate and a quarter
+/// more -- the room for the client's own reading, which the machine holds
+/// up as well -- and never stood silent for the bound. A paced host the
+/// machine held up below that once turned a file asked once into one
+/// asked twice (2026-12-29, a gate under load). The claim is asked of a
+/// round in which every host kept that pace, and the rounds go on until
+/// one has.
 #[test]
 fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
-    let (busy, second) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    const ROUNDS: usize = 10;
+    let settings = bounded();
+    // Each body's share of the line, among the four transfers.
+    let share = settings.slowest / 4;
+    let still = settings.still;
     let paced = || Fault {
         slow: Some(4_000),
         ..Fault::default()
     };
-    let crowd: Vec<Wanted> = (0..3u8)
-        .map(|seed| {
-            let path = format!("/pool/crowd{seed}.deb");
-            hosted(
-                &busy,
-                cache.path(),
-                &path,
-                &bytes(80 + seed, 20_000),
-                paced(),
-            )
-        })
-        .collect();
-    let content = bytes(90, 8_000);
-    let lone = hosted(&second, cache.path(), "/pool/lone.deb", &content, paced());
-    let fetcher = Scheduler::new(bounded()).fetcher();
-    fetcher.ahead(crowd.iter().cloned().chain(std::iter::once(lone.clone())));
-    assert_eq!(had(&fetcher, &lone), content);
-    assert_eq!(second.heard().len(), 1, "asked once, never given up");
-    for one in &crowd {
-        drop(had(&fetcher, one));
+    let mut last = String::new();
+    for round in 1.. {
+        assert!(
+            round <= ROUNDS,
+            "a host was held up in each of {ROUNDS} rounds, the last: {last}"
+        );
+        let (busy, second) = (Hosted::start(), Hosted::start());
+        let cache = directory();
+        let crowd: Vec<(String, Wanted)> = (0..3u8)
+            .map(|seed| {
+                let path = format!("/pool/crowd{seed}.deb");
+                let wanted = hosted(
+                    &busy,
+                    cache.path(),
+                    &path,
+                    &bytes(80 + seed, 20_000),
+                    paced(),
+                );
+                (path, wanted)
+            })
+            .collect();
+        let content = bytes(90, 8_000);
+        let lone = hosted(&second, cache.path(), "/pool/lone.deb", &content, paced());
+        let fetcher = Scheduler::new(bounded()).fetcher();
+        fetcher.ahead(
+            crowd
+                .iter()
+                .map(|(_, wanted)| wanted.clone())
+                .chain(std::iter::once(lone.clone())),
+        );
+        let had = tried(&fetcher, &lone);
+        for (_, one) in &crowd {
+            drop(tried(&fetcher, one));
+        }
+        let kept = kept_its_pace(&second, "/pool/lone.deb", 0, content.len(), share, still)
+            .and_then(|()| {
+                crowd
+                    .iter()
+                    .try_for_each(|(path, _)| kept_its_pace(&busy, path, 0, 20_000, share, still))
+            });
+        if let Err(why) = kept {
+            last = format!(
+                "{why}; asked {:?} and {:?}; had {had:?}",
+                second.heard(),
+                busy.heard()
+            );
+        } else {
+            assert_eq!(had, Ok(content), "the second host's file had");
+            assert_eq!(second.heard().len(), 1, "asked once, never given up");
+            assert_eq!(busy.heard().len(), 3, "each asked once");
+            break;
+        }
     }
-    assert_eq!(busy.heard().len(), 3, "each asked once");
 }
 
 /// A file whose line is slower than the slowest waited out is given up by
