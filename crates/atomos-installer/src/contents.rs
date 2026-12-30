@@ -95,7 +95,7 @@ pub enum Holds {
         /// ([`crate::layout::disk_guid`]).
         disk: Guid,
         /// Whether its ESP holds an atomos machine's record, its ID
-        /// ([`crate::install::ID_ON_THE_ESP`]): none where it has no ESP
+        /// ([`atomos_init::esp::ID_FILE`]): none where it has no ESP
         /// of atomos's, a pool's member alone.
         record: bool,
         /// The machine its ESP's settings name, where they name one -- a
