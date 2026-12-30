@@ -38,19 +38,22 @@ outside the range the network hands out, and no other machine may use it.
 
 ## VRRP decides who holds the address
 
-The Virtual Router Redundancy Protocol, VRRP, version 3 (RFC 9568), decides
-which member holds the virtual address. The member that holds it sends an
-*advertisement* every second; the other listens. When the listener has heard
-nothing for three advertisement intervals and a short delay that depends on
-its priority, it takes the address: it adds it to its own interface and
-announces it on the network with a gratuitous ARP, so that switches and
-clients send to it from then on. With the usual one-second interval, that
-takes between three and four seconds.
+The state machine of the Virtual Router Redundancy Protocol, VRRP, version 3
+(RFC 9568), decides which member holds the virtual address. The two members
+tell each other every second whether they hold it, and with which priority.
+When the member that does not hold it has heard nothing from its partner for
+three intervals and a short delay that depends on its priority, it takes
+the address: it adds it to its own interface and announces it on the
+network with a gratuitous ARP, so that switches and clients send to it from
+then on. With the usual one-second interval, that takes between three and
+four seconds. A member that stops says so, and its partner takes over in
+under a second.
 
 {{#diagram a-router-pair}}
 
-In atomos, VRRP is an engine of its own network subsystem, which is planned
-and not built yet. Until it is, and until the DHCP failover below follows
+In atomos, VRRP is part of its own network subsystem: the state machine is
+built, and what carries the members' word to each other is not yet. Until
+it is, and until the DHCP failover below follows
 which member holds the address, atomos does not build a pair: `atomos
 validate` and `atomos build` refuse each member at `machines.instances` and
 name the two roadmap rows, M21.11 for the engine and M5.5 for the DHCP
@@ -63,9 +66,18 @@ What a pair asks of the engine:
 
 - **The partner alone.** VRRP normally sends its advertisements to a
   multicast group that every host on the network hears, and VRRP 3 has no
-  authentication, so any host could send a forged advertisement and take
-  the address. A pair's members accept VRRP from each other and from
-  nobody else.
+  authentication, so any host could forge one: keep a dead member alive,
+  or take the address. A pair sends no advertisement on the network at
+  all. Its members tell each other only through encrypted tunnels between
+  the two, one over the network and one over a cable of their own, and a
+  member believes nothing else.
+- **Both ways.** A member takes over only once its partner is silent on
+  both tunnels. A member that loses one of the two still hears its partner
+  on the other.
+- **Back, but not at once.** A member that comes back, or whose network
+  cable comes back, waits ten seconds before it takes the address back, so
+  that a cable that keeps dropping out moves the address once and not at
+  every drop.
 - **All networks together.** A member holds all of the pair's virtual
   addresses or none. A client is never sent to one member on one network
   and answered by the other on another.
