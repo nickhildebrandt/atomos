@@ -23,6 +23,10 @@ use proptest::prelude::*;
 #[path = "recipes/go.rs"]
 mod go;
 
+/// What a recipe leaves out of every image by its own statement.
+#[path = "recipes/left_out.rs"]
+mod left_out;
+
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 

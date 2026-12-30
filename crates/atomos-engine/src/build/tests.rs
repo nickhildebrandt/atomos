@@ -1251,6 +1251,51 @@ mod told {
     }
 }
 
+/// Verifies: REQ-PERM-279. Technique: partition -- a person's own file
+/// at a line, and a unit, each held about itself. Oracle: the
+/// catalogue's entry and the subject an acknowledgement names.
+#[test]
+fn a_person_s_own_repair_is_held_about_its_file_or_unit() {
+    let held = super::set_again(crate::audit::SetAgain {
+        file: "/etc/tmpfiles.d/releases.conf".to_owned(),
+        through: None,
+        line: Some(2),
+        said: "CreateDirectory on /srv/releases".to_owned(),
+        place: "/srv".to_owned(),
+        at: false,
+        what: "the dataset data/srv".to_owned(),
+    });
+    assert_eq!(held.entry.id, "state-set-again-at-start");
+    assert_eq!(
+        held.subject.as_deref(),
+        Some("/etc/tmpfiles.d/releases.conf")
+    );
+    assert!(
+        held.text.starts_with(
+            "/etc/tmpfiles.d/releases.conf, at line 2, sets the state of /srv, the dataset \
+             data/srv, again at every start: CreateDirectory on /srv/releases."
+        ),
+        "{}",
+        held.text
+    );
+    let unit = super::set_again(crate::audit::SetAgain {
+        file: "/etc/systemd/system/releases.service".to_owned(),
+        through: None,
+        line: None,
+        said: "/usr/bin/chown -R www-data /srv".to_owned(),
+        place: "/srv".to_owned(),
+        at: false,
+        what: "the dataset data/srv".to_owned(),
+    });
+    assert!(
+        unit.text
+            .starts_with("/etc/systemd/system/releases.service sets the state of /srv,"),
+        "{}",
+        unit.text
+    );
+    assert_ne!(held.digest(), unit.digest());
+}
+
 /// Verifies: REQ-BOOT-229 -- every image's emergency and rescue mode run
 /// `atomos-init` (D-20261226-1715, the brief emergencywords). Technique:
 /// partition, a root it is laid into, an init the image cannot run, a place

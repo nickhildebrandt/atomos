@@ -66,6 +66,7 @@ pub mod telemetry;
 pub mod threats;
 pub mod time;
 pub mod timezone;
+pub mod tmpfiles;
 pub mod trust;
 pub mod unbound;
 pub mod updates;
@@ -229,7 +230,12 @@ mod tests {
                 .find_map(|(arm, reached)| (*arm == id).then_some(reached.clone()))
                 .unwrap_or_else(|| panic!("{id} is not in the table:\n{table}"))
         };
-        assert_eq!(reached("systemd-unit"), ["systemd", "systemfile"]);
+        // The system-file writer lays the one writer of `tmpfiles.d` lines'
+        // files, by a token only `tmpfiles` makes: it reaches that module.
+        assert_eq!(
+            reached("systemd-unit"),
+            ["systemd", "systemfile", "tmpfiles"]
+        );
         assert!(reached("ssh").contains(&"systemd"), "{table}");
         for (id, reached) in &arms {
             assert!(

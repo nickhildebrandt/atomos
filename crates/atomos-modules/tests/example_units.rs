@@ -29,6 +29,18 @@
 //! not see, because no package step, no package's script and no tree of a
 //! package's is in a build on the stand-in.
 //!
+//! The same composed tree is held to the image's seventeenth rule, with
+//! the machine's own persistent places -- its datasets, its mounts, the
+//! ESP (`atomos_engine::tmpfiles::reach::persistent`): no line a package's
+//! `tmpfiles.d` file brings, and no command of a package's service that
+//! runs, sets one of them again at every start (REQ-PERM-279). A build
+//! asks that of the tree it ships; `assemble` stops before it, so this is
+//! where a vendor's file is met on the machines that have the place it
+//! reaches -- systemd's `home.conf` on a machine with a dataset at `/srv`,
+//! which every image masks (`atomos_modules::tmpfiles::MASKED`), and,
+//! with the mask taken away again, refuses. `/home` and `/srv` are in every
+//! tree, root's, `0755`, as base-files makes them.
+//!
 //! Both halves in one binary, as the apt test: with the sentinel it is the
 //! inside of a sandbox. Behind the `network` feature: it talks to a
 //! registry and a Debian mirror. The machines are built a few at a time, in
@@ -100,33 +112,48 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
                     let Some(machine) = waiting.lock().expect("the list").pop() else {
                         break;
                     };
-                    let said = assembled_for_real(at, worker, &machine).map(|image| held(&image));
+                    let said =
+                        assembled_for_real(at, worker, &machine).map(|(config, mut image)| {
+                            let mut refused = held(&image);
+                            let (audit, broken) = audited(&config, &mut image);
+                            refused.extend(audit);
+                            (refused, broken)
+                        });
                     judged.lock().expect("the verdicts").insert(machine, said);
                 }
             });
         }
     });
 
-    let (mut passed, mut failed) = (0, 0);
+    let (mut passed, mut failed, mut broken) = (0, 0, 0);
     for (machine, said) in judged.into_inner().expect("the verdicts") {
         match said {
             Err(why) => {
                 println!("FAILED: {machine} builds: {why}");
                 failed += 1;
             }
-            Ok(refused) if refused.is_empty() => {
+            Ok((refused, broke)) if refused.is_empty() => {
+                broken += usize::from(broke);
                 println!(
                     "ok: every unit of {machine} is the builder's, a package's or one every image keeps"
                 );
                 passed += 1;
             }
-            Ok(refused) => {
+            Ok((refused, _)) => {
                 for why in refused {
                     println!("FAILED: {machine}: {why}");
                 }
                 failed += 1;
             }
         }
+    }
+    // The breaker ran on a machine with a dataset at /srv or /home: the
+    // flagship's gateway keeps one at /srv.
+    if broken == 0 {
+        println!(
+            "FAILED: no example machine has a dataset home.conf reaches: the breaker ran nowhere"
+        );
+        failed += 1;
     }
     if failed == 0 {
         println!("test result: ok. {passed} passed; 0 failed;");
@@ -139,7 +166,11 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
 
 /// `machine`, `<project>/<file>`, assembled whole in a sandbox of
 /// `worker`'s own under `at`, in the store all of them share.
-fn assembled_for_real(at: &Path, worker: usize, machine: &str) -> Result<Rootfs, String> {
+fn assembled_for_real(
+    at: &Path,
+    worker: usize,
+    machine: &str,
+) -> Result<(atomos_config::schema::Config, Rootfs), String> {
     let (config, sources) = common::assembled_as_built(machine);
     let registry = atomos_modules::registry().map_err(|error| atomos_error::said(&error))?;
     let cache = atomos_engine::store::Cache::at(at).map_err(|error| atomos_error::said(&error))?;
@@ -159,8 +190,76 @@ fn assembled_for_real(at: &Path, worker: usize, machine: &str) -> Result<Rootfs,
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
     )
-    .map(|assembled| assembled.rootfs)
+    .map(|assembled| (config, assembled.rootfs))
     .map_err(|error| atomos_error::said(&error))
+}
+
+/// What of `image`, built of `config`, the seventeenth rule refuses with
+/// the machine's persistent places, whether `/home` and `/srv` are not in
+/// it as base-files makes them, and whether systemd's `home.conf` is not
+/// masked; and whether the breaker ran: on a machine with a persistent
+/// place at `/home` or `/srv` -- where `home.conf`'s lines act, at their
+/// paths alone (`Q`, `q`), so a place below them is not reached -- or
+/// above them, the tree with the mask taken away again, the last thing
+/// asked of it, must be refused, naming the file.
+fn audited(config: &atomos_config::schema::Config, image: &mut Rootfs) -> (Vec<String>, bool) {
+    const HOME_CONF: &str = "/usr/lib/tmpfiles.d/home.conf";
+    let places = atomos_engine::tmpfiles::reach::persistent(config, image);
+    let own = atomos_engine::audit::Own::of(config);
+    let mut refused = Vec::new();
+    if let Err(carries) = atomos_engine::audit::nothing_set_again_at_start(image, &places, &own) {
+        refused.push(atomos_error::said(&carries));
+    }
+    for path in ["/home", "/srv"] {
+        let laid = image.entry(path).is_some_and(|entry| {
+            matches!(entry.content, Content::Directory)
+                && entry.mode & 0o7777 == 0o755
+                && entry.owner == atomos_modulekit::rootfs::Owner::ROOT
+        });
+        if !laid {
+            refused.push(format!(
+                "{path} is not in the tree as base-files makes it: root's, 0755"
+            ));
+        }
+    }
+    let masks: Vec<String> = atomos_modules::tmpfiles::MASKED
+        .iter()
+        .map(|masked| format!("{}/{}", atomos_modules::tmpfiles::DIRECTORY, masked.name))
+        .collect();
+    for mask in &masks {
+        let leads = image.entry(mask).map(|entry| &entry.content);
+        if leads != Some(&Content::Symlink("/dev/null".to_owned())) {
+            refused.push(format!(
+                "{mask} is no link to /dev/null in the tree: {leads:?}"
+            ));
+        }
+    }
+    let reached = places.iter().any(|place| {
+        ["/srv", "/home"].iter().any(|line| {
+            place.path == "/"
+                || line
+                    .strip_prefix(place.path.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    });
+    if !reached || !image.exists(HOME_CONF) {
+        return (refused, false);
+    }
+    for mask in &masks {
+        if let Err(error) = image.remove(mask) {
+            refused.push(format!(
+                "{mask} cannot be taken away: {}",
+                atomos_error::said(&error)
+            ));
+        }
+    }
+    match atomos_engine::audit::nothing_set_again_at_start(image, &places, &own) {
+        Err(atomos_engine::audit::Carries::SetAgain { file, .. }) if file == HOME_CONF => {}
+        other => refused.push(format!(
+            "unmasked, {HOME_CONF} is not refused on a machine with a place it reaches: {other:?}"
+        )),
+    }
+    (refused, true)
 }
 
 /// What of `image`'s units is in none of the three enumerations, and what

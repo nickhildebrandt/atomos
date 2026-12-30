@@ -181,7 +181,15 @@ card is there; so each place's owner and mode are also a rule of
 which `systemd-tmpfiles-setup.service` applies at every start once the local
 filesystems are mounted -- the places' datasets among them, as the journal's
 dataset is given its owner by systemd's own rule. A place is its service's
-though the service never started on this start. What a
+though the service never started on this start. That rule sets a
+persistent place's state again at every start, which the owner refuses
+(D-20261226-1659, D-20261226-1701): it is written through the one writer
+of `tmpfiles.d` lines as a member of the closed list
+`atomos_config::repairs::RepairDebt` -- `StatePlacesOwned`, as the homes'
+file's dataset tops are `DatasetHomesGiven`, its homes below a top made
+once (`:`) and no repair -- until 05-datasetsonce makes each dataset with
+its owner and mode once,
+and the image's audit refuses any other such line (CONTRIBUTING §12b). What a
 service makes again at its next start is kept nowhere, and the image's audit
 refuses a unit whose state
 directory the model does not name, and a kept place's unit whose owner or

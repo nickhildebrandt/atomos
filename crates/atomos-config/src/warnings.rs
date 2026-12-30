@@ -550,6 +550,13 @@ entries! {
     /// for each service.
     APPLICATION_WITHOUT_TESTS = "application-without-tests", Reliability, Held(Medium), Configuration, Some("service"),
         "An application of the project's own has no test of its behaviour";
+    /// A person's own file of `tmpfiles.d`, or a service of theirs, that
+    /// sets the state of a place that outlives a start again at every start
+    /// (D-20261226-1659, D-20261226-1701): atomos refuses it of everything
+    /// but a person's own (`atomos_engine::audit`), and says it of theirs,
+    /// once for each file or unit.
+    STATE_SET_AGAIN_AT_START = "state-set-again-at-start", Reliability, Held(Low), Tree, Some("file"),
+        "A person's own file or service sets a persistent place's state at every start";
     /// A machine whose TPM opens its vault, in a project with no recovery
     /// key (decision 0258 as amended 2026-12-24, the coordinator's ruling
     /// Q3; roadmap M8.48): the unlock key atomos Setup makes for it is

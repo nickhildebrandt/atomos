@@ -81,7 +81,7 @@ use atomos_program_manifest::{
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service, Stage, TpmRole, Watch, Watched};
-use crate::systemfile::{self, SystemFile};
+use crate::tmpfiles::{self, Directory, Setting};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("keyring");
@@ -205,7 +205,7 @@ impl Legacy for Keyring {
                 units = units.writes(place);
             }
         }
-        units = units.writes(Place::path(BUS_DIRECTORY_MADE));
+        units = units.writes(Place::path(bus_directory()?.path()));
         steps.push(units);
         Ok(steps)
     }
@@ -265,26 +265,17 @@ impl Legacy for Keyring {
         if way == Unlock::Passphrase {
             systemd::watch(build.image, ID, &serial_watch())?;
         }
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: BUS_DIRECTORY_MADE.to_owned(),
-                contents: BUS_DIRECTORY_RULE.to_owned(),
-                because: "the system bus's directory, there before the keyring starts, which it \
-                          is shown whatever starts first (decision 0327 as amended 2026-12-28)"
-                    .to_owned(),
-            },
-        )
+        tmpfiles::install(build.image, &bus_directory()?)
     }
 }
 
-/// Where the rule of [`BUS_DIRECTORY_RULE`] is written: one file of the
-/// keyring module's among `tmpfiles.d(5)`'s.
-const BUS_DIRECTORY_MADE: &str = "/etc/tmpfiles.d/atomos-keyring.conf";
-
-/// The system bus's directory ([`atomos_program_manifest::BUS_DIRECTORY`]),
-/// made by systemd's tmpfiles at every start (`systemd-tmpfiles-setup.service`)
-/// as `dbus.socket` would make it: root's, `0755` -- `DirectoryMode=`'s
+/// The keyring module's one file among `tmpfiles.d(5)`'s,
+/// `/etc/tmpfiles.d/atomos-keyring.conf`, written by the one writer of
+/// such lines for a place in memory. Its one line,
+/// `d /run/dbus 0755 root root -`, makes the system bus's directory
+/// ([`atomos_program_manifest::BUS_DIRECTORY`]) at every start, by
+/// systemd's tmpfiles (`systemd-tmpfiles-setup.service`), as
+/// `dbus.socket` would make it: root's, `0755` -- `DirectoryMode=`'s
 /// default (systemd.socket(5)), which every account connecting to the bus
 /// passes through -- and never cleaned.
 ///
@@ -301,7 +292,22 @@ const BUS_DIRECTORY_MADE: &str = "/etc/tmpfiles.d/atomos-keyring.conf";
 /// event (decision 0032 as amended 2026-12-28). Neither Debian's `dbus`
 /// nor systemd's own rules make the directory (`dbus-daemon`'s
 /// `/usr/lib/tmpfiles.d/dbus.conf` makes `/var/lib/dbus` alone, 1.16.2-2).
-const BUS_DIRECTORY_RULE: &str = "d /run/dbus 0755 root root -";
+fn bus_directory() -> Result<tmpfiles::File, Error> {
+    let mut file = tmpfiles::File::volatile(
+        "keyring",
+        "the system bus's directory, there before the keyring starts, which it is shown \
+         whatever starts first (decision 0327 as amended 2026-12-28)",
+    )?;
+    let directory = Directory {
+        place: tmpfiles::Place::volatile(atomos_program_manifest::BUS_DIRECTORY)?,
+        mode: 0o755,
+        user: "root".to_owned(),
+        group: "root".to_owned(),
+        setting: Setting::Always,
+    };
+    file.directory(directory)?;
+    Ok(file)
+}
 
 /// systemd's unit that runs the rules of `tmpfiles.d(5)` at every start:
 /// after the local filesystems, before `sysinit.target`.
@@ -476,7 +482,7 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// never outlives the bus -- but for the TPM's way, which opens the vault
 /// before `sysinit.target`, before the bus can start. After systemd's
 /// tmpfiles, whichever way, which make the bus's directory the keyring is
-/// shown before it starts ([`BUS_DIRECTORY_RULE`]; decision 0327 as amended
+/// shown before it starts ([`bus_directory`]; decision 0327 as amended
 /// 2026-12-28).
 fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
     let mut service = holding(manifest(way, device_vault, keyboard), way)
@@ -498,7 +504,7 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
     }
     // The bus's directory there as it starts, whichever way: made by
     // systemd's tmpfiles, which it wants and waits for
-    // ([`BUS_DIRECTORY_RULE`]).
+    // ([`bus_directory`]).
     service.after.push(TMPFILES.to_owned());
     service.wants.push(TMPFILES.to_owned());
     if device_vault {
@@ -2007,7 +2013,7 @@ mod tests {
                 let image = ran(&step);
                 let rule = String::from_utf8(
                     image
-                        .read(super::BUS_DIRECTORY_MADE)
+                        .read(super::bus_directory().expect("the file").path())
                         .unwrap_or_else(|| panic!("{way:?} on {pool:?}: the rule is written"))
                         .to_vec(),
                 )

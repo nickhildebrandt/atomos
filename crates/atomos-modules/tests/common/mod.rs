@@ -1141,3 +1141,25 @@ fn golden_entry(path: &str, entry: &Entry) -> String {
     }
     out
 }
+
+/// Every golden case's text, by its path under `tests/golden/`.
+pub(crate) fn goldens() -> Vec<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let mut out = Vec::new();
+    for module in std::fs::read_dir(&root).expect("the golden cases") {
+        let module = module.expect("an entry").path();
+        for case in std::fs::read_dir(&module).expect("a module's cases") {
+            let case = case.expect("an entry").path();
+            let text = std::fs::read_to_string(&case).expect("a case's text");
+            let name = case
+                .strip_prefix(&root)
+                .expect("under the root")
+                .display()
+                .to_string();
+            out.push((name, text));
+        }
+    }
+    out.sort();
+    assert!(out.len() > 40, "{}", out.len());
+    out
+}

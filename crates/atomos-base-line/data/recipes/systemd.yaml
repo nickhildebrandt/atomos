@@ -63,6 +63,12 @@
 # when an image is laid. The compiled hwdb (hwdb.bin) is
 # made from the installed hwdb.d by `systemd-hwdb update` where an image is
 # composed; its vendor files stay (the coordinator, 2026-12-23).
+#
+# tmpfiles.d/home.conf, which meson installs whatever the switches, is left
+# out (D-20261226-1701): its two lines make /home and /srv, 0755, which the
+# image's tree already holds (base-files), and set them again at every
+# start on what may be a dataset or a mount there -- a repair of a
+# persistent place, which atomos never ships.
 name: systemd
 version: "263"
 tag: v263
@@ -604,8 +610,6 @@ outputs:
       mode: "0644"
     - file: /usr/lib/tmpfiles.d/etc.conf
       mode: "0644"
-    - file: /usr/lib/tmpfiles.d/home.conf
-      mode: "0644"
     - file: /usr/lib/tmpfiles.d/journal-nocow.conf
       mode: "0644"
     - file: /usr/lib/tmpfiles.d/provision.conf
@@ -874,3 +878,5 @@ outputs:
       reason: {row: M24.78}
     - path: /usr/lib/systemd/system/systemd-nsresourced.socket
       reason: {row: M24.78}
+    - path: /usr/lib/tmpfiles.d/home.conf
+      reason: {decision: D-20261226-1701}

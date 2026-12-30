@@ -1001,53 +1001,6 @@ fn the_services_module_makes_the_accounts_and_groups_the_project_declares_and_no
 }
 
 #[test]
-fn only_the_storage_module_writes_a_tmpfiles_rule_and_the_keyring_s_its_bus_directory() {
-    // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;
-    // the `tmpfiles.d` rules are the storage module's, each derived from
-    // data: the state model's places' owners (decision 0094). The places of
-    // a person's home the session's programs see are made by the person's
-    // own unit from a file outside `tmpfiles.d` (D-20261226-1659). The second
-    // is the keyring module's: the system bus's directory, there before the
-    // keyring starts, which its unit binds always (decision 0327 as amended
-    // 2026-12-28). A third is a decision, and this test with it.
-    let mut found = Vec::new();
-    every_source(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut found,
-    );
-    let writing: BTreeSet<(String, String)> = found
-        .iter()
-        .flat_map(|(path, text)| {
-            text.lines()
-                // What a comment says of Debian's own rules is no rule.
-                .filter(|line| line.contains("tmpfiles.d/") && !line.trim().starts_with("//"))
-                .map(move |line| {
-                    let file = path
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or_default()
-                        .to_owned();
-                    (file, line.trim().to_owned())
-                })
-        })
-        .collect();
-    let rules: BTreeSet<(String, String)> = [
-        (
-            "storage.rs",
-            "pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";",
-        ),
-        (
-            "keyring.rs",
-            "const BUS_DIRECTORY_MADE: &str = \"/etc/tmpfiles.d/atomos-keyring.conf\";",
-        ),
-    ]
-    .into_iter()
-    .map(|(file, rule)| (file.to_owned(), rule.to_owned()))
-    .collect();
-    assert_eq!(writing, rules);
-}
-
-#[test]
 fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     let registry = atomos_modules::registry().expect("the registry");
     let modules: Vec<&str> = registry

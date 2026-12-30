@@ -98,20 +98,19 @@ impl Unit {
     }
 }
 
-/// `word` with its specifiers resolved by `table`: `%%` is a `%`, and `%`
-/// and a letter the table holds is what the table says it stands for.
-/// `table` is what a specifier stands for, `None` where the table does not
-/// hold it: a unit's ([`Unit::specifier`]) or another of systemd's formats'
-/// own.
+/// `word` with its specifiers resolved by `table`, as systemd's one walk of
+/// them, `specifier_printf` (src/shared/specifier.c), resolves them: `%%`
+/// is a `%`, and `%` and a letter or digit the table holds is what the
+/// table says it stands for; a `%` before any other character is kept with
+/// it, and a `%` that ends the word is kept as it is. `table` is what a
+/// specifier stands for, `None` where the table does not hold it: a unit's
+/// ([`Unit::specifier`]) or another of systemd's formats' own, a
+/// `tmpfiles.d` line's among them.
 ///
 /// # Errors
 ///
-/// A `%` before a character the table does not hold, or a `%` that ends
-/// the word.
+/// A `%` before a letter or a digit the table does not hold (`EBADSLT`).
 pub fn specified(word: &str, table: impl Fn(char) -> Option<String>) -> Result<String, Unknown> {
-    let unknown = || Unknown {
-        word: word.to_owned(),
-    };
     let mut resolved = String::new();
     let mut characters = word.chars();
     while let Some(character) = characters.next() {
@@ -119,9 +118,23 @@ pub fn specified(word: &str, table: impl Fn(char) -> Option<String>) -> Result<S
             resolved.push(character);
             continue;
         }
-        match characters.next().ok_or_else(unknown)? {
-            '%' => resolved.push('%'),
-            letter => resolved.push_str(&table(letter).ok_or_else(unknown)?),
+        match characters.next() {
+            // `%%` is a `%`, and a stray `%` at the end stays one ("If
+            // string ended with a stray %, also end with %").
+            None | Some('%') => resolved.push('%'),
+            Some(letter) => match table(letter) {
+                Some(value) => resolved.push_str(&value),
+                None if letter.is_ascii_alphanumeric() => {
+                    return Err(Unknown {
+                        word: word.to_owned(),
+                    });
+                }
+                // Anything else is no specifier, kept with its `%`.
+                None => {
+                    resolved.push('%');
+                    resolved.push(letter);
+                }
+            },
         }
     }
     Ok(resolved)
@@ -150,7 +163,11 @@ mod tests {
         assert_eq!(specified("[%e]", table), Ok("[]".to_owned()));
         assert_eq!(specified("%%%%", table), Ok("%%".to_owned()));
         assert_eq!(specified("plain", table), Ok("plain".to_owned()));
-        for word in ["%b", "x%Z", "%7", "%-", "x%"] {
+        // A `%` before what is neither a letter nor a digit, and one that
+        // ends the word, are kept, as `specifier_printf` keeps them.
+        assert_eq!(specified("%-", table), Ok("%-".to_owned()));
+        assert_eq!(specified("x%", table), Ok("x%".to_owned()));
+        for word in ["%b", "x%Z", "%7"] {
             assert_eq!(
                 specified(word, table),
                 Err(Unknown {
