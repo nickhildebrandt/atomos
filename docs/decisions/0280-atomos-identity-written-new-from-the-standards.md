@@ -1,6 +1,7 @@
 # 0280 -- atomos Identity written new from the standards: what Kanidm teaches, what is not taken, and the crates it lives in
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: Q1 and Q2 by the
+**Date:** 2026-12-22 · **Status:** amended 2026-12-24 by 0291 (its devices
+as directory objects); accepted 2026-12-22: Q1 and Q2 by the
 owner (voice, ~21:43 and ~21:44; the evening list notes them at ~22:20 and
 ~22:28), Q3 and Q4 the coordinator's as recommended (the evening list,
 15.8); the map of roadmap M6.5; built of it: nothing. It amends Q-346 and
@@ -11,7 +12,10 @@ follows Q-339, Q-347, Q-354, Q-356, Q-363, Q-482, Q-489, Q-512, [decision
 [0074](0074-the-cryptography-crate.md) (its standing exception EX-5 names
 the verification an authenticator's protocol dictates, verification only:
 "The answers", Q2) · **Paragraphs:** §3, §4, §5, §5d, §11, §12g, §14 ·
-[measurement 0192](../measurements/0192-kanidm-census-for-atomos-identity.md)
+[measurement 0192](../measurements/0192-kanidm-census-for-atomos-identity.md) ·
+**Amended by:** [0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, recorded 2026-12-30: its devices as
+directory objects -- an administrator's act admits a device, the admission
+register logs it, Identity shows it)
 
 In this record, "section n" is a section of the record and "§n" a
 paragraph of CONTRIBUTING.
@@ -130,7 +134,7 @@ the roadmap are where the work falls.
 | Unix client: `kanidm-hsm-crypto` (the TPM) | 3,504 | not taken | The device's key is the CA's TPM-born key (Q-485); TPM calls are `atomos-tpm`'s (M18.4) | (M18.4) | M6.14 |
 | Unix client: Kanidm's own authentication API for the desktop login | -- | not taken | The device authenticated by its certificate (RFC 8705) and a first-party login as the IETF OAuth working group's Internet-Draft "OAuth 2.0 for First-Party Applications" describes -- a draft, not a standard, its state checked when M6.14 starts, and M6.14's to replace if it does not progress -- never the password grant, which RFC 9700 forbids | `atomos-identity-unix`, `atomos-oauth` | M6.14 |
 | Single sign-on from the desktop login into the browser | -- | (none in Kanidm) | New design | -- | M6.14 |
-| Devices as directory objects | -- | (none in Kanidm) | Kanidm has no device class (research `identity-vs-active-directory.md` §2.2); the CA admits, Identity records (Q-485, Q-486) | `atomos-identity`, the schema | M6.11 |
+| Devices as directory objects | -- | (none in Kanidm) | Kanidm has no device class (research `identity-vs-active-directory.md` §2.2); the CA admits, Identity records (Q-485, Q-486) **Amended 2026-12-24 by [decision 0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md)** (recorded 2026-12-30): an administrator's signed act admits a device, the admission register logs it ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)), the CA issues only from a proof, and Identity shows the register | `atomos-identity`, the schema | M6.11 |
 | Directory engine: entries, value sets, filters, schema as entries | 18,989 | not taken | DDS-011, DDS-012: a relational schema (section 8) | -- | M6.9 |
 | Query server: transactions, create, modify, delete, recycle bin | 6,430 | not taken | PostgreSQL's transactions and `SERIALIZABLE` writes (the Access Standard); history is the ledger's, erasure by crypto-shredding (M6.21) | -- | M6.9 |
 | Plugins: referential integrity, uniqueness, `memberof`, dynamic groups, SPN, GID numbers | 4,965 | not taken | Foreign keys and unique constraints; nested and dynamic groups not taken (Q4); a person's and a group's numeric id are the schema's (section 8) | -- | M6.10 |
