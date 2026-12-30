@@ -41,6 +41,10 @@ atomos-hexadecimal = { workspace = true }
 # A test target's path, made lexically normal as every crate makes a path
 # (§5d rule 28): a leaf.
 atomos-lexical-path = { workspace = true }
+# The manual's pictures and their pins, read by their one definition,
+# which the manual's build writes the lock by (C-PICTURES-1): a leaf on
+# atomos-yaml and atomos-cryptography.
+atomos-manual-pictures = { workspace = true }
 # The project's one namespace and address, which an API's problem types,
 # its events' types and its contact are built from (Q-417, F43): a leaf.
 atomos-namespace = { workspace = true }
