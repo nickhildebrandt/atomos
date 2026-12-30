@@ -14369,13 +14369,54 @@ module's as well, never a right more for a unit of the person's session --
 save a dataset of an encrypted pool, mounted after those rules once the pool
 has its key, whose home stays root's until roadmap M6.39's open item: the
 held finding `unbuilt-encrypted-home`.
-One rule is no service's place but the system bus's directory, `/run/dbus`:
-`/etc/tmpfiles.d/atomos-keyring.conf`, the keyring module's, which makes it
-before the keyring starts -- where the TPM opens the vault, before
-`dbus.socket` would -- as the keyring's own `/run` binds it always
-(decision 0327 as amended 2026-12-28).
-No module writes another `tmpfiles.d` rule (held by the modules' contract
-test `only_the_storage_module_writes_a_tmpfiles_rule_and_the_keyring_s_its_bus_directory`).
+The state places' owners and the homes' (`atomos-state.conf` and
+`atomos-homes.conf`) are repairs of a persistent place at every start,
+which the owner refuses (D-20261226-1659, D-20261226-1701): they stand on
+the closed list `atomos_config::repairs::RepairDebt` until their
+carriers -- 05-datasetsonce and 01-homesonmounts -- set the state once,
+where it arises.
+
+One more rule is no service's place but the system bus's directory,
+`/run/dbus`: `/etc/tmpfiles.d/atomos-keyring.conf`, the keyring module's,
+which makes it before the keyring starts -- where the TPM opens the vault,
+before `dbus.socket` would -- as the keyring's own `/run` binds it always
+(decision 0327 as amended 2026-12-28); a place in memory, written through
+the one writer below.
+
+**A `tmpfiles.d` line is written for a place in memory alone**
+(D-20261226-1701). `systemd-tmpfiles` applies every line at every start: on
+`/run`, `/tmp`, `/dev`, `/proc` or `/sys` that is how a place comes to be;
+on a place that outlives the start -- a dataset, a filesystem of `mounts`,
+the ESP, a home one of them holds -- it puts back an owner or a mode
+somebody changed, and makes a deleted place again, empty and without a
+word. A line is built by the one writer, `atomos_modules::tmpfiles`, for a
+`Place` its constructor proved below one of those five -- a persistent
+place has no constructor but a member of `RepairDebt`, the closed list
+that only shrinks, each member with its carrier, its last day, its
+roadmap row and the owner's grant where one widened it, typed in
+`atomos_config::repairs` and written into `ci/repair-debts.tsv`, which
+the lists' rules hold (§10), and a test pins the list to its three
+members -- and the system-file writer refuses every path in a directory
+`systemd-tmpfiles` reads, the system's or a person's. What packages bring
+is held by the image's audit, a security invariant of class S
+(`atomos_engine::audit`): every `tmpfiles.d` file the finished image has,
+the system's and a person's, read by its grammar (`atomos_engine::tmpfiles`),
+and the commands whose program directly changes a place's state of every
+unit a package ships -- whatever starts it, or nothing today: a unit is
+judged by what it would do -- with every drop-in the packages ship, and
+of a person's `services:`, refuse the image
+where they reach a persistent place of the machine and no member names
+them. A line reaches below its path, across the mounts there, only by `C`
+or a recursive `Z`, `A`, `T`, `H` or `K`; an age, `D`, `e` and `R` clean
+or remove at their path's own mount, as systemd does. atomos's own units
+are not read: what a module writes is its decision, held by its tests. A
+person's own `files:` or `services:` raise `state-set-again-at-start`,
+held until acknowledged. A vendor's file whose lines set a persistent place
+again is left out of every image by systemd's own way: a link of its name
+in `/etc/tmpfiles.d` that leads to `/dev/null`, laid with the root by the
+one writer (`atomos_modules::tmpfiles::MASKED`) -- systemd's `home.conf`
+until M24.4 lays the line's own systemd, whose recipe leaves it out -- and
+the audit reads a masked file as no file, as `systemd-tmpfiles` does.
 
 Where a service of atomos's own owns nothing that outlasts it, it runs as a
 **user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing

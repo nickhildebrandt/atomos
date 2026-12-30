@@ -4461,7 +4461,6 @@ output runtime file /usr/lib/tmpfiles.d/20-systemd-stub.conf 0644
 output runtime file /usr/lib/tmpfiles.d/20-systemd-varlink.conf 0644
 output runtime file /usr/lib/tmpfiles.d/credstore.conf 0644
 output runtime file /usr/lib/tmpfiles.d/etc.conf 0644
-output runtime file /usr/lib/tmpfiles.d/home.conf 0644
 output runtime file /usr/lib/tmpfiles.d/journal-nocow.conf 0644
 output runtime file /usr/lib/tmpfiles.d/provision.conf 0644
 output runtime file /usr/lib/tmpfiles.d/root.conf 0644
@@ -4590,6 +4589,7 @@ output left out /usr/lib/systemd/systemd-nsresourced
 output left out /usr/lib/systemd/systemd-nsresourcework
 output left out /usr/lib/systemd/system/systemd-nsresourced.service
 output left out /usr/lib/systemd/system/systemd-nsresourced.socket
+output left out /usr/lib/tmpfiles.d/home.conf
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == util-linux 2.42.4 (v2.42.4, autotools build)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it

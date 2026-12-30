@@ -234,6 +234,7 @@ Each held entry's own impact:
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
 | [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | high |
 | [`application-without-tests`](application-without-tests.md) | medium |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | low |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | low |
@@ -439,6 +440,7 @@ space of the identifiers here.
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
 | [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | reliability | The machine's unlock key is escrowed nowhere: its TPM alone holds it | held until acknowledged | -- |
 | [`application-without-tests`](application-without-tests.md) | reliability | An application of the project's own has no test of its behaviour | held until acknowledged | service |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | reliability | A person's own file or service sets a persistent place's state at every start | held until acknowledged | file |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
 | [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |

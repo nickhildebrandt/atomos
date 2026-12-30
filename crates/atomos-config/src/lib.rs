@@ -46,6 +46,7 @@ pub mod protocols;
 #[cfg(any(test, feature = "recommended"))]
 pub mod recommended;
 pub mod reflection;
+pub mod repairs;
 pub mod requirements;
 pub mod risk;
 pub mod schema;

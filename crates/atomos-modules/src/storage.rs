@@ -116,6 +116,7 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
+use atomos_config::repairs::RepairDebt;
 use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
@@ -144,6 +145,7 @@ use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Mount, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
+use crate::tmpfiles::{self, Setting};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("storage");
@@ -178,8 +180,10 @@ const OWNED: &str = "owned:";
 /// given at every start, by `systemd-tmpfiles-setup.service`, once the
 /// local filesystems -- the places' datasets among them -- are mounted:
 /// so that a place is its service's though the service has not started, as
-/// systemd's own rule gives the journal's dataset its owner.
-pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
+/// systemd's own rule gives the journal's dataset its owner. A repair of
+/// the closed list, [`RepairDebt::StatePlacesOwned`], until 05-datasetsonce
+/// sets them once, as each dataset is made.
+pub const OWNERS: &str = atomos_config::repairs::STATE_PLACES;
 
 /// The rules of the places of each desktop person's home the session's
 /// programs see: each a directory of the person's, `0700`, only where it is
@@ -844,7 +848,7 @@ fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         HELD,
         build.image,
-        HOMES_OWNED,
+        RepairDebt::MountedHomesOwned,
         "each person's home a mount or a dataset holds the person's, whoever made the \
          filesystem (users, mounts, pools.datasets)",
     )
@@ -1106,7 +1110,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         OWNED,
         build.image,
-        OWNERS,
+        RepairDebt::StatePlacesOwned,
         "each place a service keeps state in its owner's, though the service has not started \
          (decision 0094)",
     )?;
@@ -1136,19 +1140,19 @@ fn planned(step: &Step, pool: &str) -> Vec<String> {
         .collect()
 }
 
-/// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
-/// step says is owned under the inputs' `prefix`, [`OWNED`] or [`HELD`], a
-/// directory of its owner, group and mode -- made where it is not there,
-/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing
-/// where the step says none.
+/// The rules of the repair `debt`'s file, [`OWNERS`] or [`HOMES_OWNED`]:
+/// each place the step says is owned under the inputs' `prefix`, [`OWNED`]
+/// or [`HELD`], a directory of its owner, group and mode -- made where it is
+/// not there, and given them where it is, as `tmpfiles.d(5)` reads `d` -- or
+/// nothing where the step says none.
 fn owned(
     step: &Step,
     prefix: &str,
     image: &mut Rootfs,
-    file: &str,
+    debt: RepairDebt,
     because: &str,
 ) -> Result<(), Error> {
-    let mut rules = String::new();
+    let mut file = tmpfiles::File::owed(debt, because)?;
     for (key, value) in &step.inputs {
         let Some(path) = key.strip_prefix(prefix) else {
             continue;
@@ -1163,19 +1167,12 @@ fn owned(
         else {
             return Err(unplanned(&format!("the place {path} owned as {value:?}")));
         };
-        let _ = writeln!(rules, "d {path} {mode:04o} {user} {group} -");
+        file.owed_directory(path, Setting::Always, (mode, user, group))?;
     }
-    if rules.is_empty() {
+    if file.is_empty() {
         return Ok(());
     }
-    systemfile::install(
-        image,
-        &SystemFile {
-            path: file.to_owned(),
-            contents: rules,
-            because: because.to_owned(),
-        },
-    )
+    tmpfiles::install(image, &file)
 }
 
 /// The credential a pool's key is given to its unit under.

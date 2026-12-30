@@ -226,8 +226,32 @@ pub(crate) const SPECIFIERS: &str = "aAbBCdDEfgGhHiIjJlLmMnNopPqsStTuUvVwWyY%";
 ///
 /// # Errors
 ///
-/// A specifier systemd does not know, or a `%` that ends the word.
+/// A specifier systemd does not know.
 pub(crate) fn specified(word: &str, unit: &Unit) -> Result<String, Error> {
+    walked(word, SPECIFIERS, |specifier| {
+        specifier_value(specifier, unit)
+    })
+    .map_err(|_| Error::Specifier {
+        word: word.to_owned(),
+    })
+}
+
+/// `word` with its specifiers resolved as systemd's one walk of them,
+/// `specifier_printf` (src/shared/specifier.c), resolves them against a
+/// table: each letter of `table` by `value` -- what the image determines,
+/// or none, which only the machine knows ([`UNKNOWN`]); `%%` a `%`; a `%`
+/// before a character that is neither a letter nor a digit kept with it;
+/// and a `%` that ends the word kept as it is. A unit's table and a
+/// `tmpfiles.d` line's are their callers', the walk is this one.
+///
+/// # Errors
+///
+/// The letter or digit after a `%` that `table` does not hold.
+pub(crate) fn walked(
+    word: &str,
+    table: &str,
+    value: impl Fn(char) -> Option<String>,
+) -> Result<String, char> {
     let mut resolved = String::new();
     let mut characters = word.chars();
     while let Some(character) = characters.next() {
@@ -235,17 +259,21 @@ pub(crate) fn specified(word: &str, unit: &Unit) -> Result<String, Error> {
             resolved.push(character);
             continue;
         }
-        let Some(specifier) = characters
-            .next()
-            .filter(|letter| SPECIFIERS.contains(*letter))
-        else {
-            return Err(Error::Specifier {
-                word: word.to_owned(),
-            });
-        };
-        match specifier_value(specifier, unit) {
-            Some(value) => resolved.push_str(&value),
-            None => resolved.push(UNKNOWN),
+        match characters.next() {
+            // `%%` is a `%`, and a stray `%` at the end stays one ("If
+            // string ended with a stray %, also end with %").
+            None | Some('%') => resolved.push('%'),
+            Some(specifier) if table.contains(specifier) => match value(specifier) {
+                Some(value) => resolved.push_str(&value),
+                None => resolved.push(UNKNOWN),
+            },
+            // A letter or a digit no table holds is refused (`EBADSLT`);
+            // anything else is no specifier, kept with its `%`.
+            Some(specifier) if specifier.is_ascii_alphanumeric() => return Err(specifier),
+            Some(other) => {
+                resolved.push('%');
+                resolved.push(other);
+            }
         }
     }
     Ok(resolved)
@@ -259,7 +287,6 @@ pub(crate) fn specifier_value(specifier: char, unit: &Unit) -> Option<String> {
     let prefix = stem.map(|stem| stem.split_once('@').map_or(stem, |(prefix, _)| prefix));
     let directory = |path: &str| unit.system.then(|| path.to_owned());
     match specifier {
-        '%' => Some("%".to_owned()),
         'n' => name.map(str::to_owned),
         'N' => stem.map(str::to_owned),
         'p' => prefix.map(str::to_owned),
@@ -316,7 +343,26 @@ pub(crate) fn substituted(word: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, UNKNOWN, Unit, unit_commands, unit_starts};
+    use super::{Error, UNKNOWN, Unit, unit_commands, unit_starts, walked};
+
+    /// Verifies: systemd's one walk of specifiers (`specifier_printf`,
+    /// src/shared/specifier.c), which a unit's words and a `tmpfiles.d`
+    /// line's path each call with their own table. Technique: known answers
+    /// of that walk: `%%` a `%`, a stray `%` at the end kept, a letter of
+    /// the table resolved or left to the machine, a letter or digit outside
+    /// it refused, any other character kept with its `%`.
+    /// Oracle: specifier.c's `specifier_printf`.
+    #[test]
+    fn the_walk_of_specifiers_is_systemd_s_with_the_caller_s_table() {
+        let value = |letter: char| (letter == 'a').then(|| "A".to_owned());
+        assert_eq!(walked("x%a%%y%", "ab", value), Ok("xA%y%".to_owned()));
+        assert_eq!(walked("%b", "ab", value), Ok(UNKNOWN.to_string()));
+        assert_eq!(walked("/%c/", "ab", value), Err('c'));
+        assert_eq!(walked("/%1", "ab", value), Err('1'));
+        assert_eq!(walked("/%-/%.", "ab", value), Ok("/%-/%.".to_owned()));
+        assert_eq!(walked("%", "", value), Ok("%".to_owned()));
+        assert_eq!(walked("", "ab", value), Ok(String::new()));
+    }
 
     /// The commands systemd reads of the value `value` of `unit`'s, each
     /// its prefixes and its words.
@@ -443,9 +489,14 @@ mod tests {
             read(":/x $A", &template),
             Ok(vec![(":".to_owned(), owned(&["/x", "$A"]))])
         );
-        for value in ["%i/x", "/x %z", "/x %", "%H"] {
+        for value in ["%i/x", "/x %z", "%H"] {
             assert!(read(value, &template).is_err(), "{value}");
         }
+        // A `%` that ends a word stays one, as `specifier_printf` keeps it.
+        assert_eq!(
+            read("/x %", &template),
+            plain(vec!["/x".to_owned(), "%".to_owned()])
+        );
     }
 
     #[test]

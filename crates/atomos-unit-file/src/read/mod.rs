@@ -290,6 +290,15 @@ impl Whole {
     }
 }
 
+/// The lines of `text` as systemd's `read_line_full` ends them: at a run
+/// of a line feed, a carriage return and a NUL, each at most once and a NUL
+/// last. The one ending of a line, which a unit's reader and a `tmpfiles.d`
+/// file's (`atomos_engine::tmpfiles`) share, as systemd's do.
+#[must_use]
+pub fn lines(text: &str) -> Vec<&str> {
+    ended(text).into_iter().map(|(_, line)| line).collect()
+}
+
 /// The lines of `text` as systemd's `read_line_full` ends them, each with
 /// its offset: at a run of a line feed, a carriage return and a NUL, each
 /// at most once and a NUL last -- `\n\r`, `\r\n`, `\n\0` and `\r\n\0` are

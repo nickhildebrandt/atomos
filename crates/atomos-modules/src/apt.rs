@@ -1157,6 +1157,10 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // decision, and a `path-exclude` that is not there yet when dpkg runs
     // has not decided what a package contains.
     settings(build)?;
+    // The vendors' `tmpfiles.d` files no image applies, left out by
+    // systemd's own way before any package brings them -- and before any
+    // package's script runs `systemd-tmpfiles --create` (`crate::tmpfiles::mask`).
+    crate::tmpfiles::mask(build.image)?;
 
     // What the image holds at every path anybody is guarding, before somebody
     // else's software is let near it. See `taken`.
