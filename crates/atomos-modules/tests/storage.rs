@@ -680,19 +680,25 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         "/etc/systemd/system/local-fs.target.wants/{}",
         atomos_config::schema::storage::ARC_UNIT
     )));
-    // kmod's file is the image's, a constant: block cloning off from the
-    // module's load (Q-510, as amended on 2026-12-24), and nothing of the
-    // ARC's, which only the machine can work out.
+    // kmod's file is the image's, a constant: block cloning off (Q-510, as
+    // amended on 2026-12-24) and Direct I/O off (D-20261230-0913) from the
+    // module's load, one line, and nothing of the ARC's, which only the
+    // machine can work out.
     let options = text(&image, "/etc/modprobe.d/atomos-zfs.conf");
     let given: Vec<&str> = options
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
-    assert_eq!(given, ["options zfs zfs_bclone_enabled=0"], "{options}");
+    assert_eq!(
+        given,
+        ["options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0"],
+        "{options}"
+    );
     assert_eq!(
         atomos_modules::storage::BLOCK_CLONING_OFF,
         "zfs_bclone_enabled=0"
     );
+    assert_eq!(atomos_modules::storage::DIRECT_IO_OFF, "zfs_dio_enabled=0");
 }
 
 /// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory

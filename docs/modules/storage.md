@@ -860,8 +860,9 @@ claim `storage:arc` finds it. It is held under the sizing units' ceiling,
 `hardening:confined/atomos-zfs-arc.service`, and stays active once it wrote
 the parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is
 PID 1's
-([atomos-init](../boot/atomos-init.md#what-pid-1-does)). The one option the image
-gives the module as it loads is [block cloning's](#block-cloning-off).
+([atomos-init](../boot/atomos-init.md#what-pid-1-does)). The options the image
+gives the module as it loads, in one line, are [block cloning's](#block-cloning-off)
+and [Direct I/O's](#direct-io-off).
 
 OpenZFS takes that most only where it is at least 64 MiB (`MIN_ARC_MAX`,
 `DMU_MAX_ACCESS`) and below all the memory; any other it ignores, says
@@ -893,8 +894,8 @@ atomos turns it off (the owner, 2026-12-24 14:24, amending
 [Q-510](../QUESTIONS.md#settled)): OpenZFS's open
 [#19739](zfs.md#known-defects-of-the-pinned-release) can leave a file just
 cloned with wrong contents where several writers write into it at once.
-The image of every machine with ZFS carries `options zfs
-zfs_bclone_enabled=0` in `/etc/modprobe.d/atomos-zfs.conf`, so OpenZFS is
+The image of every machine with ZFS carries `zfs_bclone_enabled=0` in its
+`options zfs` line of `/etc/modprobe.d/atomos-zfs.conf`, so OpenZFS is
 given it as `/etc/modules-load.d/atomos-zfs.conf` loads it, before any pool
 is imported, and nothing writes it at run time. It stays off until the
 first OpenZFS release atomos ships holds the fix: the list of the pinned
@@ -914,6 +915,32 @@ Nothing atomos sizes counts on shared blocks: a pool's room, its reservations
 and the room watch count what is allocated, and an update writes its free
 slot's partitions and the ESP, never a pool. Blocks a pool holds cloned from
 before are read and freed as ever.
+
+### Direct I/O off
+
+OpenZFS writes a request a program makes with `O_DIRECT` straight to the
+disks, past its cache, the ARC, where the request is page-aligned and at
+least a block of the file (Direct I/O, OpenZFS's default since 2.3).
+atomos turns it off (the coordinator, 2026-12-30 09:13, D-20261230-0913,
+after the owner's word on block cloning): OpenZFS's open
+[#20459](zfs.md#known-defects-of-the-pinned-release) ends the kernel where
+several writers write into a new file with `O_DIRECT` at once, and its open
+[#20257](zfs.md#known-defects-of-the-pinned-release) can lose a Direct I/O
+write `fsync` acknowledged at a power failure -- shown with a separate log
+device, and likely on a pool of several top-level devices too.
+The same line of `/etc/modprobe.d/atomos-zfs.conf` carries `zfs_dio_enabled=0`
+beside block cloning's option -- `options zfs zfs_bclone_enabled=0
+zfs_dio_enabled=0` -- so OpenZFS is given both as it loads, before any pool
+is imported, and nothing writes them at run time. A program that asks for
+`O_DIRECT` is still served: each request goes through the ARC as uncached
+I/O, its buffer dropped once it is written or read, as under the dataset
+property `direct=disabled`; its write is made in the transaction group and
+logged as every other write, at the cost of one copy through memory. A
+dataset's `direct=standard` acts as `disabled` then, and `direct=always`
+only makes its every request uncached. It stays off until the first
+OpenZFS release atomos ships holds the fix of #20459, and a test of the
+storage module holds the option to that issue's row in the list of the
+pinned release's known defects.
 
 ### Looked after
 
