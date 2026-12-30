@@ -96,8 +96,8 @@ pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, timer, watch,
-    watched_by, written_by_deadline,
+    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, marked_for,
+    marked_for_by, timer, watch, watched_by, written_by_deadline,
 };
 pub use user_daemon::{UserDaemon, harden_user};
 
@@ -888,7 +888,7 @@ fn what_it_does(service: &Service) -> Part {
     part.directive("Type", service.program.kind.directive());
     its_slice(&mut part, service);
     streams(&mut part, service);
-    if matches!(service.program.kind, Kind::Standing | Kind::Held) {
+    if service.program.kind.stays() {
         part.directive("RemainAfterExit", "yes");
     }
     commands(&mut part, service);
@@ -1190,9 +1190,12 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
             Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
-            Kind::Simple | Kind::Exec | Kind::Batch | Kind::Notify | Kind::Forking => {
-                "RuntimeMaxSec"
-            }
+            Kind::Simple
+            | Kind::Exec
+            | Kind::Batch
+            | Kind::StandingBatch
+            | Kind::Notify
+            | Kind::Forking => "RuntimeMaxSec",
         };
         part.directive(directive, time);
     }

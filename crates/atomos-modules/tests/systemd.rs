@@ -541,6 +541,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Simple, "simple"),
         (Kind::Exec, "exec"),
         (Kind::Batch, "exec"),
+        (Kind::StandingBatch, "exec"),
         (Kind::Oneshot, "oneshot"),
         (Kind::Standing, "oneshot"),
         (Kind::Held, "oneshot"),
@@ -552,10 +553,10 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
             ..plain()
         })));
         assert_eq!(rendered["Type"], expected);
-        // Active once it has exited, for the two kinds that stand.
+        // Active once it has exited, for the three kinds that stand.
         assert_eq!(
             rendered.get("RemainAfterExit").map(String::as_str),
-            matches!(kind, Kind::Standing | Kind::Held).then_some("yes"),
+            matches!(kind, Kind::Standing | Kind::Held | Kind::StandingBatch).then_some("yes"),
             "{kind:?}"
         );
     }

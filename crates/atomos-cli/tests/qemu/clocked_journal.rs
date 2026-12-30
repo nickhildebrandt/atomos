@@ -6,8 +6,12 @@
 
 use std::path::Path;
 
+use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
+use atomos_journal::message::time::{JOURNAL_KEPT, JOURNAL_UNREAD};
+use atomos_testkit::qemu::Machine;
+use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::entries;
 use crate::acceptance::pooled::as_root;
@@ -103,4 +107,99 @@ pub(super) fn entries_read_by_root(
 /// by their identity (`atomos_journal::identity`).
 pub(super) fn kept_on_the_stream(said: &str, message: &Message) -> Vec<String> {
     entries::texts(said, &[message])
+}
+
+/// Where the machine's journal ends now: the cursor a read of what comes
+/// after starts from.
+pub(super) fn journal_ends(port: u16, root: &Path) -> String {
+    as_root(port, root, &atomos_config::expectations::reading::cursor())
+        .trim()
+        .to_owned()
+}
+
+/// The retention unit's last run, started after `cursor`: its result and
+/// its journal lines -- the unit's after `cursor`, never those of the run's
+/// invocation, whose ID a line said after systemd counted the run done does
+/// not carry (seen 2026-12-30 with `PrivatePIDs=yes`).
+pub(super) fn its_last_run(port: u16, root: &Path, cursor: &str) -> (String, String) {
+    let unit = format!("{RETENTION}.service");
+    let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
+    let lines = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --sync; {}",
+            entries::command(
+                &format!("_SYSTEMD_UNIT={unit} --after-cursor='{cursor}'"),
+                &[]
+            )
+        ),
+    );
+    (result.trim().to_owned(), lines)
+}
+
+/// That a run of the retention, its journal lines `said`, said its verdict
+/// once ([`JOURNAL_KEPT`]).
+pub(super) fn said_its_verdict(said: &str) {
+    assert_eq!(
+        kept_on_the_stream(said, &JOURNAL_KEPT).len(),
+        1,
+        "the run said no verdict, or more than one:\n{said}"
+    );
+}
+
+/// That `journal:keep` holds a run of the retention by its verdict, never
+/// by systemd's `Result=` (the earlydone study, row S4; REQ-TIME-255):
+/// systemd 257 may count a run with `PrivatePIDs=yes` done while it still
+/// runs, kill it and record a success, and a run so cut short never says
+/// its verdict. Asked by the machine's daemon as a round asks it, the
+/// claim holds; then, the retention's unit given a drop-in of `/run` that
+/// keeps its command line whole and hides the journal's directory from it
+/// (`InaccessiblePaths=/var/log/journal`) -- a run that judges nothing,
+/// says the directory is not there, says no verdict and ends well, as a
+/// run cut short is recorded --, the claim fails though systemd records
+/// the run a success; the drop-in taken away, it holds again. Oracles:
+/// the daemon's answer, and the run's own lines and result.
+pub(super) fn a_run_without_its_verdict_keeps_nothing(
+    machine: &mut Machine,
+    port: u16,
+    root: &Path,
+) {
+    const CLAIM: &str = "journal:keep";
+    let patience = Timeout::Scenario.duration();
+    let held = |answer: &str| answer.starts_with(&format!("TESTD ok {CLAIM} "));
+    let answer = machine.asked_once(CLAIM, patience);
+    assert!(held(&answer), "{CLAIM} does not hold as built: {answer}");
+    let hidden = format!("/run/systemd/system/{RETENTION}.service.d/hidden.conf");
+    as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p $(dirname {hidden}) && printf \
+             '[Service]\\nInaccessiblePaths=/var/log/journal\\n' > {hidden} && \
+             systemctl daemon-reload"
+        ),
+    );
+    let cursor = journal_ends(port, root);
+    let answer = machine.asked_once(CLAIM, patience);
+    let (result, said) = its_last_run(port, root, &cursor);
+    eprintln!("a run that ended well without its verdict:\n{said}");
+    assert!(
+        result == "success"
+            && !kept_on_the_stream(&said, &JOURNAL_UNREAD).is_empty()
+            && kept_on_the_stream(&said, &JOURNAL_KEPT).is_empty(),
+        "the hidden directory did not leave a run that ends well without its verdict \
+         ({result}): the breaker broke nothing:\n{said}"
+    );
+    assert!(
+        answer.starts_with(&format!("TESTD failed {CLAIM} ")),
+        "{CLAIM} held a run that said no verdict, by its result alone: {answer}"
+    );
+    as_root(
+        port,
+        root,
+        &format!("rm {hidden} && systemctl daemon-reload"),
+    );
+    let answer = machine.asked_once(CLAIM, patience);
+    assert!(held(&answer), "{CLAIM} does not hold once mended: {answer}");
 }

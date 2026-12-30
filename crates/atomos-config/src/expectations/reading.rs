@@ -26,6 +26,12 @@ pub const TESTD: &str = atomos_programs::TESTD.path;
 /// half a minute is that, and a machine loaded many times over.
 pub const LATE: u32 = 30;
 
+/// The lines of the run whose invocation is `$run`, as a script asks the
+/// journal for them: `journalctl`'s arguments for [`says`], [`says_line`]
+/// and [`read`], once the script has set `run` to the unit's
+/// `InvocationID`.
+pub const RUN: &str = "--quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\"";
+
 /// The program a script is never to read the journal with.
 const JOURNALCTL: &str = "journalctl";
 

@@ -381,6 +381,15 @@ pub fn order_restart_unit(pool: &str) -> String {
     format!("atomos-restore-order-restart-{pool}.service")
 }
 
+/// The target reached once [`order_check_unit`] left its word that it
+/// marked what it checked -- the file it writes last --, which starts
+/// [`order_restart_unit`]: by the check's own result, never by systemd's
+/// word that the check ended (the earlydone study, row S3).
+#[must_use]
+pub fn order_checked_target(pool: &str) -> String {
+    format!("atomos-restore-order-checked-{pool}.target")
+}
+
 /// The unit that carries out the pool `pool`'s restore order as the machine
 /// starts, before anything of the pool's key is mounted: what was fetched
 /// and checked put in the place of the live datasets, or, confirmed, what
@@ -1824,7 +1833,8 @@ mod tests {
     use super::{
         Dataset, Guid, LONGEST_PROPERTY, List, Listed, Machine, Mislisted, Moment, Order, Request,
         Scope, Sender, Signature, Unlisted, Unrequested, Unresumable, Unscoped, Volume, calendar,
-        host_entry, pull_entry, receive_account, restore_entry, signer_entry, volume_place,
+        host_entry, order_checked_target, order_restart_unit, pull_entry, receive_account,
+        restore_entry, signer_entry, volume_place,
     };
 
     /// A signature as the snapshots' program keeps it: `ssh-keygen -Y sign`
@@ -1851,6 +1861,23 @@ mod tests {
         assert_eq!(restore_entry("files"), "backup_restore_files");
         assert_eq!(signer_entry("files"), "backup_signer_files");
         assert_eq!(receive_account(2), "atomos-receive-2");
+    }
+
+    /// Verifies: M10.57. Technique: example. Oracle: systemd.unit(5) -- a
+    /// target's name ends `.target`, a service's `.service`.
+    ///
+    /// The restore order's restart and the target the check's word reaches,
+    /// which wants it, named for their pool.
+    #[test]
+    fn the_order_s_restart_is_wanted_by_a_target_named_for_its_pool() {
+        assert_eq!(
+            order_checked_target("data"),
+            "atomos-restore-order-checked-data.target"
+        );
+        assert_eq!(
+            order_restart_unit("data"),
+            "atomos-restore-order-restart-data.service"
+        );
     }
 
     /// Verifies: REQ-BACKUP-1, REQ-BACKUP-6. Technique: partition, boundary.
