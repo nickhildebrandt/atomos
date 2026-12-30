@@ -45,8 +45,9 @@
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
 //! the doc tests and the `docbuild` stage's documentation built and every
 //! example, transcript and revision it shows held ([`docbuild`]), the
-//! fuzz targets' corpora replayed ([`replay`]), the
-//! mutants of the commits' changes of the core ([`mutation`]), the
+//! fuzz targets' corpora replayed ([`replay`]) and fuzzed by AFL for a
+//! campaign ([`fuzzing`]), the mutants of the commits' changes of the core
+//! ([`mutation`]), the
 //! formal models of the protocols proven by `ProVerif` with their breakers
 //! ([`protocol_models`]), the
 //! generated bindings to C libraries held to their generator ([`binding`]),
@@ -155,6 +156,7 @@ pub mod flakes;
 pub mod fold;
 pub mod format;
 pub mod frametrace;
+pub mod fuzzing;
 pub mod generate;
 pub mod hardware;
 pub mod history;
