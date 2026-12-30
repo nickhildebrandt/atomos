@@ -1,6 +1,6 @@
 # 0127 -- Volumes replicated by atomos
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: replication of the
+**Date:** 2026-12-20 · **Status:** amended 2026-12-28 by 0420 (below); accepted 2026-12-20: replication of the
 volumes that do not replicate themselves, its failover and its drain by the
 owner's voice (F10, 03:35 to 03:50), its automatic failover taken back by
 him 2026-12-26 (D-20261226-1644, -1658, -1658-2); the design reviewed independently (the research report
@@ -10,7 +10,38 @@ agent, the copy programs, the CSI driver, the configuration, the claims and
 the virtual-machine tests, which wait for k3s (M5.1), the workload schema
 (M5.87) and the CSI driver (M19.29) · **Amends:** [0084](0084-the-continuity-model.md)'s
 synchronous option across sites, struck (roadmap M5.39 dropped) ·
-**Paragraphs:** §5, §7
+**Paragraphs:** §5, §7 · **Amended by:**
+[0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+(2026-12-28: rule 2's site token raised by the standing's takeover too;
+rules 3 and 4 lifted to the site's standing for workloads of the project
+where three or more sites vote)
+
+> **Amended 2026-12-28** by
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> (the owner, D-20261227-1930, -1930-2 and -2253). **Rule 2's site token**
+> is raised by the site's standing when it moves to the majority by itself
+> (D-20261227-1930), as well as by a person's declaration where no
+> majority remains. **Rules 3 and 4 hold at the site's level** for a
+> workload of the project in a project of three or more sites (with two
+> there is no majority without the other site, so nothing is taken over by
+> itself across sites: the site that holds a workload's writer runs it on
+> through a cut, and the other site starts it only after a person's
+> declaration, which is the fence), the
+> standing's period `T_s`, drift bound `e` and
+> margin `m` in the places of `L`, `d` and `m_stop` (no `m_take` at the
+> site's level): its holder at a cut site believes it holds for
+> `T_s(1 - e) - m` after its last confirmed round, on its own boot clock,
+> and fences itself a watchdog's interval before that (the workload's
+> cgroup killed, its volume quiesced read-only, a database instance
+> demoted), while no other site starts it before `T_s(1 + e)` without the
+> holder's renewal; this record's arithmetic -- the belief, the margins,
+> the drift bound and `2 m_stop <= w` -- is the fence's. **A volume
+> this record replicates is still never started elsewhere from its copy by
+> itself after an unplanned failure**, inside a site or between sites: one
+> person with `full` starts it, after a preview of the copy's age and what
+> would be lost (D-20261227-2253); a planned move goes by itself (rule 8).
+> What rules 3 to 7 mean inside a site, rule by rule, is the removal
+> block's (47-moveremoval; roadmap M5.114, M5.115) to write.
 
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): machines and
 cluster nodes are counted as such, not as "servers".

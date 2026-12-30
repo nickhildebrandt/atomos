@@ -1,6 +1,6 @@
 # 0376 -- High availability in the application, and one replication path per data class
 
-**Date:** 2026-12-25 · **Status:** amended; accepted; the direction by the owner,
+**Date:** 2026-12-25 · **Status:** amended (0418, 0420; below); accepted; the direction by the owner,
 in writing, 2026-12-18 about 18:00, confirmed by voice 2026-12-20 about
 02:15 (D-20261218-1800); classical fencing removed, F2, F3 and F4 by his
 voice 2026-12-20 about 02:15; the replicated block layers rejected about
@@ -18,7 +18,11 @@ the rest not (below) · **Amends:**
 [0081](0081-the-site-switch-by-majority.md) (Ceph struck; two servers at
 one site) · **Amended by:**
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (`out-of-service`
-on one administrator's signature) · **Research:** atomos-coordination
+on one administrator's signature); [0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md),
+2026-12-28 (between sites: by itself where a majority of three or more
+sites remains for what proves its one writer; with two sites by one
+person's declaration; a cut site runs what it owns) · **Research:** atomos-coordination
+ atomos-coordination
 `research/stateless-ha.md` (§0 to §2, §5, §8.3), `research/replication-review.md`
 (§1, §2.1, §2.2, §6.1) · **Paragraphs:** §11b, §11d, §12
 
@@ -27,6 +31,36 @@ on one administrator's signature) · **Research:** atomos-coordination
 > voice, about 19:12, D-20261227-1912): `atomos machine out-of-service`,
 > which item 5 says "takes four eyes", is signed by one administrator who
 > holds `full` and counted by the velocity brake, without four eyes.
+
+> **Amended 2026-12-28** by
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> (the owner, D-20261227-1930, -1930-2 and -2253; the coordinator's
+> reading D-20261227-2119-2 and his ruling of 2026-12-29, R7-1). **Between
+> sites** (3., "Across sites", and 4., "Several sites"):
+> D-20261226-1658-2, by which applications and virtual machines start at
+> another site by command only, now holds only where no majority of the
+> sites remains -- with two sites always -- and there one person with
+> `full` declares the gone sites out of service. Where a majority of three
+> or more sites remains, the standing moves to it by itself, and with it
+> the writers of the stores that replicate across sites, every workload
+> without data of its own and every workload of the project whose data are
+> in atomos's PostgreSQL or S3. **A workload on a class-C volume**, or on
+> a key-value store that keeps its keys without copies of its own, is
+> still never started elsewhere from its copy by itself after an
+> unplanned failure, inside a site or between sites: one person with
+> `full` starts it, after a preview of the copy's age and what would be
+> lost (D-20261227-2253). **A site cut off** writes nothing that touches
+> other sites and runs and writes what it alone owns, with a warning
+> (D-20261227-1930-2): a workload whose data lie at that site alone -- a
+> volume's standby copy elsewhere does not count, a database's does -- is
+> the site's and is started elsewhere only by a person, after the site is
+> declared out of service. With two sites there is no majority without
+> the other site, so nothing is taken over by itself across sites: the
+> site that holds a workload's writer runs it on through a cut, and the
+> other site starts it only after a person's declaration; with three or
+> more sites the majority decides, and a site cut off from it stops
+> writing. The rest of the concept of several sites, which 4. leaves
+> to the owner (D-20261224-1452-4), is recorded in 0420.
 
 ## Context
 
