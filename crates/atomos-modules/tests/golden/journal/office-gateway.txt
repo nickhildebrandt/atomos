@@ -136,6 +136,20 @@ Unit=atomos-time-retain-journal.service
 
 [Install]
 WantedBy=timers.target
+== /etc/systemd/system/systemd-journal-flush.service.d/20-atomos-synchronised.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-journal-flush.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# journald synchronised before it leaves the pool (REQ-OBSERVE-391): it serves
+# a request before the records waiting on its sockets, so that, asked to leave
+# while records wait, it writes them to memory, which the restart empties --
+# a stop's last records, a restore's among them. journalctl --sync answers once
+# every record sent before it is written; the unit's TimeoutSec= bounds each.
+[Service]
+ExecStop=
+ExecStop=/usr/bin/journalctl --sync
+ExecStop=/usr/bin/journalctl --smart-relinquish-var
+# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 == /etc/systemd/system/timers.target.wants/atomos-time-retain-journal.timer  link to ../atomos-time-retain-journal.timer, 0777, 0:0
 == /usr/lib/systemd/catalog/atomos.catalog  file, 0644, 0:0
 # Written by atomos: what atomos's messages mean and what to do about them, for journalctl -x.

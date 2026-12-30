@@ -1742,6 +1742,7 @@ entered by the block that adds it.
 | M7.55 | - | in force | REQ-OBSERVE-326 |
 | M7.101 | - | in force | REQ-OBSERVE-381, REQ-OBSERVE-382, REQ-OBSERVE-383 |
 | M7.110 | - | in force | REQ-OBSERVE-389, REQ-OBSERVE-390 |
+| M7.111 | - | in force | REQ-OBSERVE-391 |
 | M8.1 | amended 2026-12-12 | superseded by Q-367 | REQ-INSTALL-118, REQ-STORAGE-101 |
 | M8.2 | amended 2026-12-22 | in force | REQ-BOOT-143, REQ-BOOT-144, REQ-INSTALL-119, REQ-INSTALL-120, REQ-VAULT-296 |
 | M8.3 | amended 2026-12-22 | in force in part; superseded in part by M8.24 | REQ-IMAGE-149, REQ-INSTALL-40, REQ-INSTALL-121, REQ-INSTALL-122 |
