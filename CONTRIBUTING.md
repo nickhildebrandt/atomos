@@ -8935,7 +8935,23 @@ Two rules govern them, and the second is the one that gets forgotten:
   judges the same thing every time. A program whose logic atomos does not
   hold -- a foreign daemon on the kernel's clock and sockets -- is tested in
   network namespaces instead, and a simulated component keeps one such test
-  of its own I/O beside its model.
+  of its own I/O beside its model. **In the build measured for coverage** a
+  model check runs a share of its work, on one thread, by the kit's one way
+  (`simulation::explore` and `simulation::simulate`; roadmap M0.637): that
+  build adds every line it runs to a counter all threads share, so that
+  threads wait on each other there, and the cluster's turn's model ran past
+  the half hour a program never measured is given (decision 0144 point 4)
+  on sixty-four of them where the plain build runs it in seconds ([measurement 0537](docs/measurements/0537-model-checks-measured-for-coverage.md)).
+  What coverage needs of a model is the lines it reaches: an exploration
+  there runs one case in `COVERAGE_SHARE`, drawn by one fixed seed, a
+  simulation the first of its seeds, and both run every case a test keeps
+  -- each planted fault's first breach, which the plain build holds to be
+  its first, so that both builds find it alike and the same assertions
+  judge both. The plain build, which every other stage of tests runs (`affected`,
+  `mechanism`), explores every case
+  and every seed, held by the kit's own test; the coverage stage says the
+  share in its log. A model check names each mutant's first breach, by its
+  case or its seed, beside the property it breaks.
 - **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing

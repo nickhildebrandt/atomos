@@ -1697,6 +1697,26 @@ fn summary_of(
         ),
         &foreign,
     );
+    // A program its job's run never started -- the run ended at a red, or
+    // past a bound while it waited -- passed nothing: said by its stage.
+    let not_started: Vec<String> = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .flat_map(|(job, done)| {
+            done.not_started
+                .iter()
+                .map(move |program| format!("{}: {program}", job.stage))
+        })
+        .collect();
+    listed(
+        &mut summary,
+        format!(
+            "{} test program(s) not started: none of their tests passed or failed",
+            not_started.len()
+        ),
+        &not_started,
+    );
     (summary, skipped, quarantined)
 }
 
