@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-sysroot-check`: whether the sysroot `ATOMOS_SYSROOT` names is
-//! every component's pin, said in one line -- what `cargo xtask sysroot
-//! check`, `cargo xtask setup --check` and the CI's driver run before
-//! anything compiles. `atomos-sysroot-check components` also answers, on
-//! its standard output, the sysroot and each component's release and pin
+//! every component's pin, said in one line -- what `cargo xtask validate
+//! sysroot`, `cargo xtask doctor` and the CI's driver run before anything
+//! compiles. `atomos-sysroot-check components` also answers, on its
+//! standard output, the sysroot and each component's release and pin
 //! ([`atomos_sysroot::identified`]), what the generator of the bindings
 //! reads (atomos-ci's `binding`). It links the sysroot's own crate,
 //! `atomos-sysroot`, a library alone, so that a build script may link it
 //! too (C-DEPS-3), and a sysroot already laid costs the compile of the two
 //! crates and a read of its files, never the build of the program that
-//! lays one (`atomos-manual-build`, `cargo xtask sysroot lay`). Never
+//! lays one (`atomos-manual-build`, `cargo xtask build sysroot`). Never
 //! shipped.
 
 #![forbid(unsafe_code)]
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
         }
         Err(error) => {
             output.error(&format!(
-                "{}: `cargo xtask sysroot lay` lays it",
+                "{}: `cargo xtask build sysroot` lays it",
                 atomos_error::said(&error)
             ));
             ExitCode::FAILURE

@@ -20,7 +20,7 @@ allow-dbg-in-tests = true
 # reason. Each refusal is a row of the one owner table, ci/owners.tsv, with
 # the files it is granted to and why (CONTRIBUTING.md §7a rule 17, decision
 # 0259 §14): the lists below are generated from it.
-# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines
+# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines
 disallowed-methods = [
     # A test starts a program through atomos_testkit::run::command, the one way:
     # it gives the program both D-Bus buses at the testkit's closed address, or

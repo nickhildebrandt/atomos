@@ -37,8 +37,8 @@ cargo turns on in each of those crates in every build that builds the
 module -- unified across one build, so another member's manifest can change
 them -- and the package version (`atomos-epoch`,
 [decision 0159](../decisions/0159-the-dependency-model-s-engine.md)). The
-features are read where running cargo is the job: `cargo xtask features
-regenerate` writes what cargo resolves to
+features are read where running cargo is the job: `cargo xtask build
+features` writes what cargo resolves to
 `crates/atomos-epoch/data/resolved-features.tsv`, the `deps` stage holds the
 file to it byte for byte, and a build from a file written from another lock
 or manifest takes every manifest into the epochs and warns until it is
@@ -289,7 +289,7 @@ written -- fails it too, as a run in which no step ran twice does. What a shared
 second run of an identical step: a result that is not repeatable, which
 the guard finds, and a step that fails only by chance on a later try,
 which is the flakes stage's. So the guard keeps each of its runs in the
-machine's history (`steps-compared.tsv`), and `cargo xtask schedule check
+machine's history (`steps-compared.tsv`), and `cargo xtask validate schedule
 steps-compared` is red where its last run ended more than 48 hours ago,
 did not find every repeated step alike, or is not there: a share that went
 unguarded is never silent.

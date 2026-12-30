@@ -97,7 +97,7 @@ The changes are atomos's, licensed Apache-2.0.
 
 The code is atomos's own: held to every rule of atomos's, compatible with
 nothing upstream, offered back nowhere. Upstream is watched all the same:
-the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
+the CI driver (`cargo xtask __adopted`) fails the `deps` stage where an
 advisory names a version followed, and the upstream watch
 (`upstream-watch`, decision 0125 §6) reads each commit of s3s's `main`
 after the one followed that changes a file named under `## Files`, and
@@ -134,7 +134,7 @@ What the crate guarantees beyond s3s, each where it is made:
   keys never outside a wiped buffer.
 - **The operations generated from AWS's model, pinned**: `model/` holds the
   files the `operation` module is generated from by `atomos-s3-generator`
-  (`cargo xtask generate s3`), each byte for byte as it was published and
+  (`cargo xtask build generated s3`), each byte for byte as it was published and
   pinned by its SHA-256 and its address in `model/pins.yaml`; the code
   generated from them, `src/operation/bindings.rs`, `catalogue.rs`,
   `codes.rs` and `enumerations.rs`, says in its header where it comes from;

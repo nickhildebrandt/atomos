@@ -18,7 +18,7 @@
 //! nothing. An output made anew each run -- the reference's administrators,
 //! whose keys are made at random; the bus's transcripts, which hold the
 //! recording process's number -- keeps the golden one run wrote for as long
-//! as the test judges the next alike: `cargo xtask generate` run twice
+//! as the test judges the next alike: `cargo xtask build generated` run twice
 //! writes nothing the second time, and two trees that each generate agree.
 //! A golden that is not there is refused unless the run blesses. A
 //! difference is shown as `diff -u` shows it, the golden the old text and
@@ -32,9 +32,17 @@ use std::path::{Path, PathBuf};
 /// The variable a person sets to bless: `ATOMOS_BLESS`.
 pub const VARIABLE: &str = "ATOMOS_BLESS";
 
-/// What a failure says to do where a change is meant.
-pub const REMEDY: &str = "if the change is meant, ATOMOS_BLESS=1 writes it -- cargo xtask bless \
-     [--ignored] <package> <test> [<filter>] -- for its diff to be read before it is committed";
+/// The command that writes golden files: one spelling for every mark a
+/// generated file opens with and for [`REMEDY`], which the driver's test
+/// holds to its grammar (`atomos-ci`'s `task::tests`), so that a change to
+/// the command line changes every mark with it.
+pub const COMMAND: &str = "cargo xtask build golden";
+
+/// What a failure says to do where a change is meant; it names
+/// [`COMMAND`], as the driver's test holds.
+pub const REMEDY: &str = "if the change is meant, ATOMOS_BLESS=1 writes it -- cargo xtask build \
+                          golden [--ignored] --package <package> --test <test> [<filter>] -- for \
+                          its diff to be read before it is committed";
 
 /// How many lines of a difference are shown; the rest are counted.
 const SHOWN: usize = 400;
@@ -173,7 +181,7 @@ pub enum Error {
 
 /// `made` held to the golden file at `path` byte for byte, in the mode the
 /// run was asked for ([`Mode::asked`]); what it found, said in the
-/// test's log where it was written (`cargo xtask bless` lists the files).
+/// test's log where it was written (`cargo xtask build golden` lists the files).
 ///
 /// # Panics
 ///

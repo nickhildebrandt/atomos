@@ -431,7 +431,7 @@ pub enum NotCurrent {
     },
     /// Its place holds no current copy.
     #[error(
-        "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask schedule check {} whether its timer runs this program's schedule",
+        "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask validate schedule {} whether its timer runs this program's schedule",
         .kind.named(),
         .kind.job(),
         .kind.job()
@@ -461,7 +461,7 @@ pub enum NotCurrent {
     /// A version the checkout adopts has no index entry: the deps stage of
     /// a run of it could not judge whether upstream yanked it.
     #[error(
-        "the advisory snapshot in {place} keeps no index entry of {unkept}, which {checkout} adopts; refresh it with cargo xtask schedule run advisory-snapshot {checkout}"
+        "the advisory snapshot in {place} keeps no index entry of {unkept}, which {checkout} adopts; refresh it with cargo xtask schedule run --checkout {checkout} advisory-snapshot"
     )]
     Unkept {
         /// Its place.
@@ -1306,7 +1306,7 @@ mod tests {
         assert_eq!(
             why,
             format!(
-                "the advisory snapshot in {} is not current; refresh it with cargo xtask schedule run advisory-snapshot, and ask cargo xtask schedule check advisory-snapshot whether its timer runs this program's schedule: the advisory snapshot holds 0 copies of the database, not one",
+                "the advisory snapshot in {} is not current; refresh it with cargo xtask schedule run advisory-snapshot, and ask cargo xtask validate schedule advisory-snapshot whether its timer runs this program's schedule: the advisory snapshot holds 0 copies of the database, not one",
                 place.display()
             )
         );
@@ -1705,7 +1705,7 @@ mod tests {
             format!(
                 "the advisory snapshot in {} keeps no index entry of foreign-types 0.5.0, \
                  foreign-types-shared 0.3.1, openssl 0.10.83, which {} adopts; refresh it with \
-                 cargo xtask schedule run advisory-snapshot {}",
+                 cargo xtask schedule run --checkout {} advisory-snapshot",
                 place.display(),
                 checkout.display(),
                 checkout.display()

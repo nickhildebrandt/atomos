@@ -1,0 +1,3892 @@
+==> cargo xtask  <==
+Usage: cargo xtask [OPTION]... COMMAND [ARGUMENT]...
+Run the atomos repository's own tasks
+
+Every task of the atomos repository's own, acting on the repository found
+upward from the working directory: its pipeline, its generated files, its
+host's tools, its release and its harnesses.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+      --version               output version information and exit
+
+Commands:
+  build                       Write something generated from the tree
+  doctor                      Say every tool this host lacks, and its state
+  format                      Put files in the form the lint stage holds
+  publish                     Run stage 3, the release tier, or its stages
+                              named
+  setup                       Install every tool this host lacks, and the merge
+                              drivers
+  test                        Run stage 2, the feature tier, or a stage of the
+                              CI alone
+  validate                    Run stage 1, the commit tier, or judge one thing
+                              of the tree
+  animation                   A reference animation's runs
+  base                        The commit a change is compared with
+  budget                      A bound of ci/budgets.tsv, measured by the
+                              bench's instruments
+  campaign                    The router's campaigns of fuzzing and mutation
+  compliance                  The Grundschutz++ catalogue the compliance data
+                              set maps
+  component                   Foreign code atomos builds in, and the releases
+                              it follows
+  corpus                      The PDF engine's corpus, pinned file by file
+  deadline                    The deadline a job is held to
+  evidence                    What a run keeps for a person to read
+  fold                        A batch of blocks folded onto a line
+  frame                       The compositor's frame records
+  history                     A machine's history of the stages' times
+  intrusion-rules             The pinned rule set the intrusion detection's
+                              tests read
+  landing                     A tree moved onto develop, by the runs that prove
+                              it
+  latency                     Input to latch, over the inputs marked
+  layout                      The repository's move into its domain folders
+  machine                     A machine under test, asked over SSH
+  manual                      The atomos Manual, in manual/
+  oracle                      The Debian programs the oracle tests ask, pinned
+  protocol                    The Wayland protocols' code, checked in
+  release                     A release built once and signed as that build
+  run                         A run of the CI, its record under target/ci
+  rust-release                A release of Rust's, as the Rust project signs it
+  scenario                    The scenarios the bench measures
+  schedule                    The CI's scheduled jobs, each defined once
+  site                        The atomos website, in site/, built with the
+                              manual
+  stage                       The pipeline's stages
+  suite                       The suites a stage runs the tests of
+  sysroot                     The sysroot atomos's programs link against
+  trace                       The kernel's trace of the display, recorded in a
+                              guest
+  trend                       A machine's records of its claims, held against
+                              another desktop's
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+   3  if the command line is wrong; nothing was done
+   4  if it is not whole: a check did not run, or something was found that a person must look at
+   5  if every crate is done at its key: nothing was run
+  65  if a trend mixes images, or the second trend is of another image than the candidate's
+  74  if a trend could not be read
+  75  if no verdict was reached: the machine unreachable, the measure too noisy
+ 125  if the program passed but left a process running, which was ended and said
+ 126  if the program was not started; why is said
+ 127  if the program could not be run, the driver left in its group
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+Examples:
+  $ cargo xtask doctor
+      what this machine lacks of the tools the stages need
+  $ cargo xtask validate
+      stage 1, before every commit
+  $ cargo xtask test
+      stage 2, before a block is handed over
+
+==> cargo xtask build <==
+Usage: cargo xtask build [OPTION]... COMMAND [ARGUMENT]...
+Write something generated from the tree
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  binding                     Write the bindings to C libraries again from
+                              their headers
+  corpus                      Fetch every file the corpus table pins into a
+                              store
+  coverage-gaps               Write the coverage gaps list from what is
+                              measured
+  derived                     Write every derived file again from the tree, or
+                              keep ours's in a merge
+  desktop                     Gather the desktop's programs into a tree rooted
+                              as the image is
+  features                    Write the features each build root turns on, and
+                              the release set
+  generated                   Write every generated file again by its
+                              generator, or those named
+  golden                      Write a test's golden files by the test's own
+                              run, and list them
+  branch                      Carry a branch begun before the move over it
+  layout                      Write the moved tree into a new directory, or
+                              into the checkout
+  manual                      Build the manual's pages, with their search, as
+                              the website has them
+  oracles                     Lay out the packages the lock list pins, each
+                              held to its SHA-256
+  part-times                  Write the times parts are divided by from a
+                              machine's history
+  programs                    Build every program a release carries, the one
+                              way
+  release                     Build a release of a commit once, listed and
+                              attested
+  seeds                       Write the corpus's files that make seeds into the
+                              fuzz target's corpus
+  site                        Build the website into one directory, ready to
+                              upload
+  sysroot                     Lay the sysroot the programs link against
+  synthetic                   Write the synthetic heavy user project
+  unicode                     Take in the database's files, checked, and write
+                              the width table
+
+==> cargo xtask build binding <==
+Usage: cargo xtask build binding [OPTION]... [CRATE]...
+Write the bindings to C libraries again from their headers
+
+Writes each binding named, or every binding of the generator's table, from its
+crate's bindings.h and bindings.list over the headers its source holds -- a
+component's of the project's sysroot, laid first where it is not its pins, or
+an installed package's -- in place.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  CRATE                       a crate whose binding is written; every binding
+                              where none is named; CRATE is 'atomos-openssl',
+                              'atomos-pam', 'atomos-zfs', or 'atomos-syscall'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build binding atomos-pam
+      Linux-PAM's binding written again from its headers
+
+==> cargo xtask build corpus <==
+Usage: cargo xtask build corpus [OPTION]...
+Fetch every file the corpus table pins into a store
+
+Fetches every file the corpus table pins into a store, each kept only where it
+is that file: pdf-corpus beneath the target directory, where --into names no
+other directory.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build coverage-gaps <==
+Usage: cargo xtask build coverage-gaps [OPTION]...
+Write the coverage gaps list from what is measured
+
+Runs the coverage stage alone, in no tier, writes ci/coverage-gaps.tsv from
+what it measured, then holds the coverage to it: a person's command, never a
+gate's, as a gate never writes what it judges.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --strict                fail where a check did not run, or a test in
+                              quarantine failed
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+   3  if the command line is wrong; nothing was done
+   4  if it is not whole: a check did not run, or something was found that a person must look at
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+==> cargo xtask build derived <==
+Usage: cargo xtask build derived [OPTION]... [FILE]
+Write every derived file again from the tree, or keep ours's in a merge
+
+Writes every file ci/generated.tsv marks derived: again from the tree, each by
+its derivation, where it differs, and says the change; a fold's last step. The
+table and .gitattributes must name one set of files. With --ancestor, --ours
+and --theirs it is the merge driver Git's configuration defines for a derived
+file, the one path named: ours's version stands, as the tree it is derived from
+is not yet whole, and is derived again once it is.
+
+      --ancestor=FILE         the common ancestor's version of the path, a file
+                              Git hands its merge driver (%O)
+      --ours=FILE             ours's version of the path, a file Git hands its
+                              merge driver and takes the result from (%A)
+      --theirs=FILE           theirs' version of the path, a file Git hands its
+                              merge driver (%B)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        the derived file Git's versions are of, with
+                              --ancestor, --ours and --theirs alone
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build derived
+      every derived file written again from the tree
+  $ cargo xtask build derived --ancestor %O --ours %A --theirs %B %P
+      the merge driver Git's configuration defines for a derived file
+
+==> cargo xtask build desktop <==
+Usage: cargo xtask build desktop [OPTION]...
+Gather the desktop's programs into a tree rooted as the image is
+
+Gathers the desktop's internal programs -- the compositor, the wake broker, the
+alarm service and the Secret Service -- and the kit's apps from the target
+directory, the compositor from release-compositor and every other from release,
+with the apps' desktop entries, message catalogues, icons and settings schemas,
+into a tree rooted as the image is: release/desktop beneath the target
+directory, beside the programs, where atomos looks for it, where --into names
+no other directory.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build features <==
+Usage: cargo xtask build features [OPTION]...
+Write the features each build root turns on, and the release set
+
+Asks cargo what each build root of the workspace turns on in each crate it
+builds -- the workspace, the workspace with its tests' dependencies, the
+release's one invocation and each program whose build works out a cache epoch
+-- and writes it, with the hash of what cargo resolves from, where atomos-epoch
+reads it; and writes the release set beside it.
+
+      --workspace=DIRECTORY   the workspace at DIRECTORY, not the repository
+                              the working directory is in
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build features
+      both files written for the repository the working directory is in
+
+==> cargo xtask build generated <==
+Usage: cargo xtask build generated [OPTION]... [GENERATOR]...
+Write every generated file again by its generator, or those named
+
+Runs the command ci/generated.tsv names for each generated file of the tree:
+the driver's own pages, the product's generators by atomos-manual-build, and
+every test that writes its golden files, each once. A file written from outside
+the tree is named with its command and not run. Every file the run changed is
+listed in target/bless/written.tsv, as build golden lists a test's. A file
+derived where a tree is put together is named, and left to build derived. With
+--settled every generator runs again once the first run held, and a file the
+second run writes fails: its generator draws it anew and its test does not
+judge it alike its golden, so two trees that each generate would not agree.
+
+      --settled               run every generator again, and fail where the
+                              second run writes a file
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  GENERATOR                   a generator, as a row of ci/generated.tsv names
+                              it; every row's command where none is named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build generated
+      every generated file of the tree written again
+  $ cargo xtask build generated vocabulary
+      what Vale reads of the manual's terminology written again, alone
+
+==> cargo xtask build golden <==
+Usage: cargo xtask build golden [OPTION]...
+Write a test's golden files by the test's own run, and list them
+
+Runs the test target of the package named -- with --only, its one test of that
+name, by libtest's filter -- with ATOMOS_BLESS=1, so that it writes its golden
+files, then lists every file of the work tree the run changed, made or took
+away -- its Git object, or deleted -- in target/bless/written.tsv, and says the
+list.
+
+      --ignored               the tests the program ignores, alone
+      --package=CRATE         the package whose test writes the files
+      --test=TEST             the package's test target that writes them, lib
+                              for its unit tests
+      --only=TEST             run the one test named alone
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build golden --package atomos-calculator --test translations
+      the calculator's translation template and list of languages written again
+  $ cargo xtask build golden --package atomos-ci --test lib
+      the golden files of the driver's unit tests written again
+
+==> cargo xtask build branch <==
+Usage: cargo xtask build branch [OPTION]...
+Carry a branch begun before the move over it
+
+The branch, rebased onto the move's parent, is carried onto the move's commit
+--onto names, and written to refs/carried/BRANCH; the work staged in the
+worktree that has it checked out is carried as its last commit.
+
+      --branch=NAME           the branch carried, begun before the move and
+                              rebased onto its parent
+      --onto=COMMIT           the commit laid onto, as Git names it
+      --structure             move every crate into its place (both steps where
+                              neither is named)
+      --tests                 move every inline test module into its own file
+                              (both steps where neither is named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build layout <==
+Usage: cargo xtask build layout [OPTION]...
+Write the moved tree into a new directory, or into the checkout
+
+Nothing is written unless every check of the trees holds. With --into, the
+moved tree is written into that new directory, the checkout left as it is;
+without it, into the checkout itself, which must hold exactly its index.
+
+      --structure             move every crate into its place (both steps where
+                              neither is named)
+      --tests                 move every inline test module into its own file
+                              (both steps where neither is named)
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build manual <==
+Usage: cargo xtask build manual [OPTION]...
+Build the manual's pages, with their search, as the website has them
+
+Builds the manual's pages as HTML, with their search, which works from a copy
+on the disk as from the website: into manual/html beneath the target directory
+cargo built atomos-manual-build into, where --into names no other directory. A
+directory of other files outside the target directory is refused, never
+emptied.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build manual
+      the pages, in target/manual/html
+
+==> cargo xtask build oracles <==
+Usage: cargo xtask build oracles [OPTION]...
+Lay out the packages the lock list pins, each held to its SHA-256
+
+Lays out the packages the lock list pins, each held to its SHA-256, and says
+where on standard output: the list ci/oracles/packages.lock where --lock names
+no other, laid out beneath oracles in the target directory where --into names
+no other directory.
+
+      --lock=FILE             lay out the packages the lock list FILE pins
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build part-times <==
+Usage: cargo xtask build part-times [OPTION]... TARGET...
+Write the times parts are divided by from a machine's history
+
+Answers the file ci/effect-times.tsv on standard output, from the histories of
+the targets named -- the effect stage's, as cargo xtask suite list lists them
+-- in the directory --history, acceptance-<crate>-<target>.tsv as the stage
+keeps them, each test's time the median of its last five passed runs in --tier.
+A target with no history yet has no times.
+
+      --history=FILE          the machine's history of times, a file of the
+                              CI's
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TARGET                      a target of the effect stage, <crate>/<target>
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build part-times --history target/times --tier release atomos-cli/qemu
+      the times of the QEMU tests of atomos-cli, from the release tier's runs
+
+==> cargo xtask build programs <==
+Usage: cargo xtask build programs [OPTION]...
+Build every program a release carries, the one way
+
+Every program a release carries, the release set, built in the checkout the one
+way the effect stage, the release step, the README and every hint build them
+(decision 0318): one cargo build a profile, the revision stated, the paths of
+the machine written as neutral ones, the atomos Desktop's tree gathered and the
+atomos Manual built beside them. No --list: the release's shell steps read the
+set's file.
+
+      --measured              keep the source paths, and take the caller's
+                              flags and wrapper, which instrument the build
+      --unchanged             fail where cargo compiles anything anew: the
+                              release step's build of what was tested
+      --tested                build the programs a machine's test alone runs,
+                              in place of the release set
+      --target=DIRECTORY      build in the target directory DIRECTORY, where
+                              not cargo's own choice
+      --messages=FILE         add cargo's JSON messages to FILE
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+Examples:
+  $ cargo xtask build programs
+      the release set, built as a release ships it
+  $ cargo xtask build programs --unchanged
+      the release set again, failing where anything is compiled anew
+
+==> cargo xtask build release <==
+Usage: cargo xtask build release [OPTION]... COMMIT
+Build a release of a commit once, listed and attested
+
+In the reference surroundings, the release VM's: the programs stage 3 tested
+packaged in stage 3's own checkout, compiling nothing, the stage-3 run named by
+--tested-by. In the changed ones: the commit compiled anew alone, to show that
+builds are repeatable, naming no run. The build is kept in a directory of the
+commit's own beneath --into's; a commit built already is not built again. With
+-n the commit is named and each step said, none taken.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --environment=ENVIRONMENT
+                              the surroundings the build runs in: reference,
+                              the release VM's own, or changed, a rebuild's;
+                              ENVIRONMENT is 'reference' or 'changed' (default:
+                              reference)
+      --tested-by=RUN         the stage-3 run that tested what the release VM
+                              packages, named as a file is (reference alone)
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  COMMIT                      the commit built, as Git names it
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+Examples:
+  $ cargo xtask build release --tested-by 2026-12-27-01 --into ~/.local/state/atomos-release/builds develop
+      the release VM's build of develop, tested by that stage-3 run
+  $ cargo xtask build release --environment changed --into /srv/rebuilds develop
+      a rebuild of develop, in surroundings changed on purpose
+
+==> cargo xtask build seeds <==
+Usage: cargo xtask build seeds [OPTION]...
+Write the corpus's files that make seeds into the fuzz target's corpus
+
+Writes the files of the corpus table that make seeds into the corpus of the
+fuzz target that reads a whole file, read_pdf_cross_reference, fetched first
+into the store: pdf-corpus beneath the target directory, where --store names no
+other directory.
+
+      --store=DIRECTORY       fetch the files into the store in DIRECTORY first
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build site <==
+Usage: cargo xtask build site [OPTION]...
+Build the website into one directory, ready to upload
+
+Builds the website into one directory ready to upload -- its public/, which a
+static web server publishes as it is, the manual cargo xtask build manual built
+copied beneath it -- with each common server's headers and README-DEPLOY.txt
+beside it: into site beneath the target directory where --into names no other
+directory, the manual taken from manual/html beneath it where --manual names no
+other. A build with --release is one to publish: it refuses the placeholder
+address, a build dated by no day and one without an Impressum.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+      --manual=DIRECTORY      take the manual cargo xtask build manual built
+                              from DIRECTORY
+      --release=RELEASE       the release meant: validate schedule's, a version
+                              of Rust; build site's, the directory of a build
+                              offered for download -- its files, SHA256SUMS and
+                              both signatures
+      --url=URL               write every address beneath URL, where the site
+                              is published: https:// and ending in / (default:
+                              https://atomos.invalid/)
+      --date=DATE             date the build by DATE, YYYY-MM-DD, the
+                              revision's day; security.txt expires 364 days
+                              after it, and none is written without it
+      --impressum=FILE        take the Impressum from FILE, the publisher's
+                              details kept outside the repository, its
+                              paragraphs apart by an empty line
+      --draft                 show a figure not measured yet as its gap rather
+                              than refuse it: a build to look at, never one to
+                              publish
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build site --draft
+      the website to look at, in target/site
+
+==> cargo xtask build sysroot <==
+Usage: cargo xtask build sysroot [OPTION]...
+Lay the sysroot the programs link against
+
+Lays the sysroot ATOMOS_SYSROOT names, unless it is every component's pin
+already: a component laid as its pin carried over, each other taken from the
+build facility's store or built, held to the lock list ci/sysroot.lock and to
+its pin. Whether it is, laying nothing, cargo xtask validate sysroot says.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask build synthetic <==
+Usage: cargo xtask build synthetic [OPTION]...
+Write the synthetic heavy user project
+
+The synthetic heavy user project, a pure function of its scale, written into
+--into's directory, which is not there yet.
+
+      --scale=SCALE           the synthetic project's scale, 1 to 64: sixteen
+                              machines a scale
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4
+      the project at scale 4, sixty-four machines
+
+==> cargo xtask build unicode <==
+Usage: cargo xtask build unicode [OPTION]...
+Take in the database's files, checked, and write the width table
+
+Checks each file sources.tsv names, fetched by hand from www.unicode.org into
+the directory named, against its SHA-256 as published; only where every one
+agrees writes each as the tree holds it, records each held SHA-256, and writes
+the width table again from them.
+
+      --files=DIRECTORY       the directory the database's files were fetched
+                              into, as sources.tsv names them
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build unicode --files ~/ucd-18.0.0
+      Unicode 18.0.0's files taken in from where they were fetched
+
+==> cargo xtask doctor <==
+Usage: cargo xtask doctor [OPTION]...
+Say every tool this host lacks, and its state
+
+      --for=STAGE[,STAGE]...  the stages, or the groups all, compile, workspace
+                              and tests, comma-separated
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask doctor
+      every tool this host lacks, for every stage
+
+==> cargo xtask format <==
+Usage: cargo xtask format [OPTION]... [FILE]...
+Put files in the form the lint stage holds
+
+Writes into the files the change touches against its base, or the files Git
+lists under those named, every order a rule of form holds -- derive order and
+import groups, a crate root's attributes, a manifest's sections and keys --
+then runs rustfmt over each file it wrote, and writes the width table and the
+owner table's entries again. What it cannot move it says.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        a file or directory whose files are put in their
+                              form; the files the change touches where none is
+                              named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask publish <==
+Usage: cargo xtask publish [OPTION]... [STAGE]...
+Run stage 3, the release tier, or its stages named
+
+Stage 3, everything over the whole tree, the images booted. With -n the plan is
+said and nothing is run. The release's own steps -- its build, signature and
+publication -- follow it on the release's machines.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --bound                 say in seconds the most the run may take by its
+                              jobs' own deadlines, and run nothing
+      --strict                fail where a check did not run, or a test in
+                              quarantine failed
+      --keep-going            run every job to its end whatever fails (the
+                              feature tier always does)
+      --part=INDEX/COUNT      run part INDEX of COUNT of the effect stage,
+                              named alone
+      --message=FILE          the commit message the commit stage checks, as
+                              the commit hook hands it
+      --commits=RANGE         the commits whose messages the commit stage
+                              checks, as Git names a range
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  STAGE                       a stage to run alone, in no tier, as the CI's
+                              stage of that name; the whole tier where none is
+                              named; STAGE is 'commit', 'format', 'lint',
+                              'unsafe', 'deps', 'secrets', 'docs', 'contract',
+                              'clippy', 'docbuild', 'replay', 'models',
+                              'affected', 'mechanism', 'coverage', 'flakes',
+                              'fuzz', 'effect', 'package', 'readme', 'bench',
+                              'outstanding', 'measurements', 'mutation',
+                              'budgets', 'candidate', or 'sanitizers'
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+   3  if the command line is wrong; nothing was done
+   4  if it is not whole: a check did not run, or something was found that a person must look at
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+Examples:
+  $ cargo xtask publish --part 1/2 effect
+      part 1 of 2 of the effect stage, on one machine
+
+==> cargo xtask setup <==
+Usage: cargo xtask setup [OPTION]... [COMMAND [ARGUMENT]...]
+Install every tool this host lacks, and the merge drivers
+
+Configures the repository's merge drivers and installs what ci/tools.tsv lists
+for the stages named, or for every stage: sudo only for what needs root. The
+command beneath lays what a run on this host needs besides.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --for=STAGE[,STAGE]...  the stages, or the groups all, compile, workspace
+                              and tests, comma-separated
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  corpus                      Lay the files the PDF parse-level gate reads in a
+                              tier
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask setup --for fuzz,mutation
+      the tools of the fuzzing and mutation stages
+
+==> cargo xtask setup corpus <==
+Usage: cargo xtask setup corpus [OPTION]...
+Lay the files the PDF parse-level gate reads in a tier
+
+Lays the files the PDF engine's parse-level gate reads in a tier into a store
+before the gate runs, which reads them offline: every file of the gate in the
+release tier, the sample stage 2 reads in every other. Each is kept only where
+it is that file, and a lay that stopped is resumed. It is bounded by the bytes
+it fetches, or by --within where that is shorter, and says where it stands each
+minute it runs on. The store -- pdf-corpus beneath the target directory, where
+--into names no other directory -- is answered on standard output; the gate is
+told it in ATOMOS_PDF_CORPUS.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+      --within=SECONDS        how long it is given to end, in whole seconds: at
+                              most a week where a machine is asked; setup
+                              corpus's, where that is shorter than the bound of
+                              the bytes it fetches
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask setup corpus --tier release
+      every file of the gate, in target/pdf-corpus
+
+==> cargo xtask test <==
+Usage: cargo xtask test [OPTION]... [STAGE]...
+Run stage 2, the feature tier, or a stage of the CI alone
+
+Stage 2, before a block is handed over: compiled, the tests of what changed. A
+stage named runs alone, in no tier, as the CI runs it, by the CI's name of it.
+With -n the plan is said and nothing is run. With --record and --only, the test
+named is run again as its stage ran it in that run. With --first, the change's
+first answer, in minutes: the crates it affects checked and their tests run
+nearest first, ended at the first red. The commit hook runs the commit stage
+alone with the message it hands over.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --bound                 say in seconds the most the run may take by its
+                              jobs' own deadlines, and run nothing
+      --strict                fail where a check did not run, or a test in
+                              quarantine failed
+      --keep-going            run every job to its end whatever fails (the
+                              feature tier always does)
+      --part=INDEX/COUNT      run part INDEX of COUNT of the effect stage,
+                              named alone
+      --message=FILE          the commit message the commit stage checks, as
+                              the commit hook hands it
+      --commits=RANGE         the commits whose messages the commit stage
+                              checks, as Git names a range
+      --record=RUN            run a test of this run again, as its stage ran it
+                              (with --only)
+      --only=TEST             run the one test named alone
+      --program=KIND/NAME     the test's program, where its name is in several
+      --times=COUNT           run it again COUNT times, one after the other
+                              (default: 1)
+      --first                 answer first: check the crates the change
+                              affects, run their tests nearest first, and end
+                              at the first red
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  STAGE                       a stage to run alone, in no tier, as the CI's
+                              stage of that name; the whole tier where none is
+                              named; STAGE is 'commit', 'format', 'lint',
+                              'unsafe', 'deps', 'secrets', 'docs', 'contract',
+                              'clippy', 'docbuild', 'replay', 'models',
+                              'affected', 'mechanism', 'coverage', 'flakes',
+                              'fuzz', 'effect', 'package', 'readme', 'bench',
+                              'outstanding', 'measurements', 'mutation',
+                              'budgets', 'candidate', or 'sanitizers'
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+   3  if the command line is wrong; nothing was done
+   4  if it is not whole: a check did not run, or something was found that a person must look at
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+Examples:
+  $ cargo xtask test
+      stage 2, the whole feature tier
+  $ cargo xtask test --dry-run
+      what stage 2 would run, and why each job
+  $ cargo xtask test --first
+      the change's first answer, before stage 2
+  $ cargo xtask test clippy docbuild
+      those stages alone
+  $ cargo xtask test --message .git/COMMIT_EDITMSG commit
+      the commit stage alone, on a message
+
+==> cargo xtask validate <==
+Usage: cargo xtask validate [OPTION]... [COMMAND [ARGUMENT]...]
+Run stage 1, the commit tier, or judge one thing of the tree
+
+Stage 1, before every commit: the tree read and held to its rules, nothing of
+the product compiled. With -n the plan is said and nothing is run. Each command
+beneath judges one thing of the tree alone, and runs no stage.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --bound                 say in seconds the most the run may take by its
+                              jobs' own deadlines, and run nothing
+      --strict                fail where a check did not run, or a test in
+                              quarantine failed
+      --keep-going            run every job to its end whatever fails (the
+                              feature tier always does)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  derived                     Hold every derived file to what the tree derives
+  generated                   Compare every generated file with what its
+                              generator writes
+  golden                      Hold the golden files a list names to where they
+                              arrived
+  features                    Hold the release set to what the driver derives
+  fold                        Hold the stack to its checks after a block's
+                              commit is picked
+  layout                      Compare two checkouts' metadata, tests and
+                              programs
+  schedule                    Hold a job's snapshot, a toolchain or this
+                              program to the schedule
+  times                       Judge a run's times, read on standard input
+  manual                      Check the manual as stage 2 does
+  compliance                  Hold the compliance data set to the pinned
+                              Grundschutz++ catalogue
+  sysroot                     Say whether the sysroot is its pins
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+   3  if the command line is wrong; nothing was done
+   4  if it is not whole: a check did not run, or something was found that a person must look at
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+Examples:
+  $ cargo xtask validate
+      stage 1, the whole commit tier
+  $ cargo xtask validate generated
+      every generated file held to what its generator writes
+
+==> cargo xtask validate derived <==
+Usage: cargo xtask validate derived [OPTION]...
+Hold every derived file to what the tree derives
+
+Writes nothing, and fails where a file ci/generated.tsv marks derived: is not
+what its derivation writes from the tree now, byte for byte, saying the change,
+or where the table and .gitattributes name other files.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate derived
+      every derived file held to what the tree derives
+
+==> cargo xtask validate generated <==
+Usage: cargo xtask validate generated [OPTION]... [GENERATOR]...
+Compare every generated file with what its generator writes
+
+Runs what build generated runs, writing nothing: each generator compares its
+files, and each test that writes golden files runs without writing them,
+failing where a file differs.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  GENERATOR                   a generator, as a row of ci/generated.tsv names
+                              it; every row's command where none is named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate generated host-tools
+      the page of the host's tools held to ci/tools.tsv
+
+==> cargo xtask validate golden <==
+Usage: cargo xtask validate golden [OPTION]...
+Hold the golden files a list names to where they arrived
+
+Holds each file of a list build golden wrote to the object the list names, or
+to not being there where the list says the run took it away.
+
+      --list=FILE             the list of the files a run wrote, as build
+                              golden writes it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate golden --list target/bless/written.tsv
+      the files a run wrote, held where they were brought back to
+
+==> cargo xtask validate features <==
+Usage: cargo xtask validate features [OPTION]...
+Hold the release set to what the driver derives
+
+Writes nothing, and fails where the release set is not what the driver derives
+from the table of programs, byte for byte, naming the first lines that differ:
+the deps stage's check. The resolved features beside it are validate derived's.
+
+      --workspace=DIRECTORY   the workspace at DIRECTORY, not the repository
+                              the working directory is in
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate features
+      the release set held to the table of programs now
+
+==> cargo xtask validate fold <==
+Usage: cargo xtask validate fold [OPTION]... COMMIT
+Hold the stack to its checks after a block's commit is picked
+
+Checks the index after a block's commit was picked onto the stack named by
+--onto, whether Git stopped or not: what the pick lost or kept twice, the
+repository's rules over the result and the stack before it, and the compile.
+With --base, the commit named is a pin, and every message its base translated
+is held translated at the pin, where its template holds it: the fold's last
+step before a train's generated files are made anew.
+
+      --onto=COMMIT           the commit laid onto, as Git names it
+      --base=COMMIT           the commit meant as the base: the bench's, the
+                              release before's in full, which a shift the
+                              candidate's ci/budgets.tsv accepts for one
+                              release names; validate fold's, the base a pin's
+                              translations are held to
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  COMMIT                      the block's commit, as it was made; with --base,
+                              the pin
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate fold --onto HEAD~1 block
+      the commit at the tip of the branch block, picked onto the stack HEAD~1,
+      checked
+  $ cargo xtask validate fold --base develop refs/qa/d
+      every translation of develop's still translated at the pin refs/qa/d
+
+==> cargo xtask validate layout <==
+Usage: cargo xtask validate layout [OPTION]... [CHECK]...
+Compare two checkouts' metadata, tests and programs
+
+V5, the two checkouts' cargo metadata the same through the move's map; V6,
+their tests; V11, their programs. Every check where none is named.
+
+      --before=DIRECTORY      the checkout compared with, as it was before
+      --after=DIRECTORY       the checkout compared, as it is after the move
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  CHECK                       a check made alone; CHECK is 'V5', 'V6', or 'V11'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask validate schedule <==
+Usage: cargo xtask validate schedule [OPTION]... [JOB]
+Hold a job's snapshot, a toolchain or this program to the schedule
+
+With a JOB: whether the snapshot it keeps is current and in the form this
+program reads, and its timer runs a program built from this one's schedule
+code, by the record the install laid beside it; with --checkout too, whether
+the advisory snapshot keeps the index entry of every release that checkout's
+adopted code follows, each named. With steps-compared: whether the guard of
+repeatable image steps kept its last run in this machine's history less than 48
+hours ago, and found every repeated step alike in it. With toolchain-snapshot
+and --release, as the installed copy, ~/.local/libexec/atomos/atomos-xtask,
+runs it -- never in a checkout that pins the release: whether the toolchain
+rustup installed here for the release is, artefact by artefact, the one its
+signed manifest names, by the record the snapshot keeps or the manifest
+believed now; it is not where it is not installed, or holds a target or
+component the record does not speak for (reinstall it with the pin's alone).
+With --checkout alone: whether this program is built from the schedule's code
+the checkout holds, each file that differs named. Exit 1 where any of it does
+not hold.
+
+      --checkout=DIRECTORY    the checkout whose adopted code the advisory
+                              snapshot keeps, or whose schedule code this
+                              program is held to
+      --release=RELEASE       the release meant: validate schedule's, a version
+                              of Rust; build site's, the directory of a build
+                              offered for download -- its files, SHA256SUMS and
+                              both signatures
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  JOB                         the job whose snapshot and timer are held; JOB is
+                              'fuzzing', 'mutation', 'coverage', 'sanitizers',
+                              'budgets-judged', 'steps-compared',
+                              'advisory-snapshot', 'toolchain-snapshot',
+                              'technology-choices', 'upstream-watch',
+                              'release-build', or 'release-signature'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate schedule advisory-snapshot
+      whether the advisory snapshot is current and its timer runs this program
+  $ cargo xtask validate schedule --release 1.101.0 toolchain-snapshot
+      whether the toolchain rustup installed for Rust 1.101.0 is the one its
+      signed manifest names, asked of the installed copy in a checkout that
+      pins another release
+  $ cargo xtask validate schedule --checkout ~/atomos
+      whether this program is the schedule of that checkout
+
+==> cargo xtask validate times <==
+Usage: cargo xtask validate times [OPTION]...
+Judge a run's times, read on standard input
+
+Judges the run's results on standard input, a test or a job a line -- its name,
+its seconds, its result -- against the history --history, kept under --tier, on
+the tree --tree; with the run's records of its QEMU tests --records and the
+history of their phases --phases, the phase that grew is named, and each test's
+phases are added to that history.
+
+      --history=FILE          the machine's history of times, a file of the
+                              CI's
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+      --tree=TREE             the tree, as Git names it: a run's commit, -
+                              where none is known, or the tree a landing lands,
+                              in full
+      --records=PATH          read the records at PATH: a file of the
+                              compositor's frame records, or the directory of a
+                              run's QEMU tests' records
+      --phases=FILE           add each QEMU test's phases to the history in
+                              FILE, naming the phase that grew
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate times --history times.tsv --tier release --tree c7
+      the results on standard input judged against the release tier's runs, on
+      the tree c7
+
+==> cargo xtask validate manual <==
+Usage: cargo xtask validate manual [OPTION]...
+Check the manual as stage 2 does
+
+Checks the manual as stage 2 does: every page's front matter and shape, every
+transcript's mark, the command reference complete, every link and anchor of the
+built pages, and two builds the same to the byte, built in manual/check beneath
+the target directory. With --pages it follows instead every link and anchor of
+pages built elsewhere -- the Debian package's manual unpacked, or the website
+-- every file a page loads or links to there, every fragment to an id, and
+nothing loaded from another site.
+
+      --pages=DIRECTORY       follow every link and anchor of the pages built
+                              in DIRECTORY, and check nothing else
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask validate manual --pages target/site/public
+      every link and anchor of the website built
+
+==> cargo xtask validate compliance <==
+Usage: cargo xtask validate compliance [OPTION]...
+Hold the compliance data set to the pinned Grundschutz++ catalogue
+
+Fetches the pinned release of the Grundschutz++ catalogue again, holds it to
+the pin's SHA-256 and versions, the pin to what it writes and the compliance
+data set's rows to the release, and counts the requirements no row maps.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask validate sysroot <==
+Usage: cargo xtask validate sysroot [OPTION]...
+Say whether the sysroot is its pins
+
+Says whether the sysroot the workspace's programs link against is every
+component's pin, by atomos-sysroot-check, a program that links the sysroot's
+own crate alone, and lays nothing: cargo xtask build sysroot lays it.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask animation <==
+Usage: cargo xtask animation [OPTION]... COMMAND [ARGUMENT]...
+A reference animation's runs
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Judge the runs of one reference animation, a
+                              trace each
+
+==> cargo xtask animation verify <==
+Usage: cargo xtask animation verify [OPTION]... TRACE...
+Judge the runs of one reference animation, a trace each
+
+      --duration=DURATION     how long the animation takes from its trigger, a
+                              whole number of ms or s: every blank in that time
+                              without a new frame is dropped
+      --refresh=RATE          the mode's refresh rate, a whole number of mHz or
+                              Hz, which the blanks keep to a microsecond
+      --slack-baseline=DURATION
+                              the last release's median slack, a whole number
+                              of us, ms or s, which the batch's may pass by a
+                              millisecond at the most
+      --recorded              say dropped frames and fail on none (120 Hz until
+                              calibrated)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TRACE                       a trace of one run
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask base <==
+Usage: cargo xtask base [OPTION]... COMMAND [ARGUMENT]...
+The commit a change is compared with
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  show                        Show the change's base a run compares with
+
+==> cargo xtask base show <==
+Usage: cargo xtask base show [OPTION]...
+Show the change's base a run compares with
+
+Says the object a comparison with the change's base reads and, after a tab, the
+base said -- the one ATOMOS_AFFECTED_BASE names, else Git's history's -- or why
+there is none and how to give one.
+
+      --repository=DIRECTORY  the repository at DIRECTORY, not the one the
+                              working directory is in
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask base show
+      the base a run here would compare with
+
+==> cargo xtask budget <==
+Usage: cargo xtask budget [OPTION]... COMMAND [ARGUMENT]...
+A bound of ci/budgets.tsv, measured by the bench's instruments
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Measure a row of the budgets the bench's
+                              instruments measure alone
+
+==> cargo xtask budget verify <==
+Usage: cargo xtask budget verify [OPTION]... ROW
+Measure a row of the budgets the bench's instruments measure alone
+
+validate-instructions-reference: the instructions the atomos of --candidate's
+target/release, built as a release builds it, executes over a copy of the
+checkout's docs/schema/reference made in --into's directory, counted by
+Valgrind's callgrind and judged by the checkout's own row.
+synthetic-processor-exponent: the synthetic heavy user project at scales 1, 2,
+4 and 8 written into --into's directory and planned by --atomos's validate
+--plan --rounds times a scale, the scales in turn: each scale's steps and
+processor time, and the exponents of their growth, said -- a measurement, never
+judged. --into names a directory not there yet.
+
+      --candidate=PATH        the candidate held against the version before,
+                              its budgets or the reference: scenario verify's
+                              and budget verify's checkout, trend verify's
+                              trend
+      --atomos=PROGRAM        the atomos program whose validate --plan the
+                              synthetic project is measured by
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+      --rounds=COUNT          runs a version of each scenario of minutes, or
+                              runs a scale of the synthetic project, an even
+                              count from 6 to 50, so that each goes first as
+                              often (default: 6)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  ROW                         the row of ci/budgets.tsv measured; ROW is
+                              'validate-instructions-reference' or
+                              'synthetic-processor-exponent'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask budget verify validate-instructions-reference --candidate . --into /srv/work/count
+      validate's instructions over the reference, held to their row
+  $ cargo xtask budget verify synthetic-processor-exponent --atomos target/release/atomos --into /srv/work/synthetic
+      the synthetic project's growth, said
+
+==> cargo xtask campaign <==
+Usage: cargo xtask campaign [OPTION]... COMMAND [ARGUMENT]...
+The router's campaigns of fuzzing and mutation
+
+Fuzzing and mutation run on the router's VM around the clock, in none of the
+three stages (decision 0059); what they find comes back into the repository by
+their own job.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  prune                       Strike the survivors of code that is gone from
+                              their table
+  verify                      Name each router job whose last good run is older
+                              than a day
+
+==> cargo xtask campaign prune <==
+Usage: cargo xtask campaign prune [OPTION]...
+Strike the survivors of code that is gone from their table
+
+Strikes from ci/mutants-survived.tsv every survivor of code that is gone -- a
+file the checkout no longer has, or a function its file no longer names -- by
+the import's own rule, with no results, and says each file's once; the rest of
+the table stays as it was. The commit that takes code away runs it, so that no
+row of the lists names what the tree no longer has (rule C-LISTS-3).
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask campaign prune
+      the survivors' table without the rows of code that is gone
+
+==> cargo xtask campaign verify <==
+Usage: cargo xtask campaign verify [OPTION]...
+Name each router job whose last good run is older than a day
+
+Reads ci/continuous-jobs.tsv as the commit of the repository holds it, and says
+each of the router's jobs, fuzzing and mutation, with the age of its last good
+run; a job whose last good run ended more than a day ago, or that has none, is
+warned of by name (rule C-CONTINUOUS-1). It fails no gate: no change of a block
+mends a job's age.
+
+      --repository=DIRECTORY  the repository at DIRECTORY, not the one the
+                              working directory is in
+      --revision=COMMIT       the commit whose table of jobs is read, as Git
+                              names it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
+Examples:
+  $ cargo xtask campaign verify --repository . --revision develop
+      each router job's last good run, as develop records it
+
+==> cargo xtask compliance <==
+Usage: cargo xtask compliance [OPTION]... COMMAND [ARGUMENT]...
+The Grundschutz++ catalogue the compliance data set maps
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin the Grundschutz++ catalogue at a commit of
+                              the BSI's
+
+==> cargo xtask compliance update <==
+Usage: cargo xtask compliance update [OPTION]...
+Pin the Grundschutz++ catalogue at a commit of the BSI's
+
+Fetches the catalogue at the commit named, reads it as a release of the
+catalogue, holds the compliance data set's rows to it and writes the pin -- the
+commit, the document's SHA-256 and its versions -- to
+crates/atomos-compliance/src/grundschutz/pin.rs.
+
+      --commit=COMMIT         the commit meant, its full name: compliance
+                              update's of the BSI's repository, forty
+                              hexadecimal digits; __programs's, the one the
+                              times are kept with
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask component <==
+Usage: cargo xtask component [OPTION]... COMMAND [ARGUMENT]...
+Foreign code atomos builds in, and the releases it follows
+
+Adopted code is another project's code taken into a crate of atomos's own and
+held to the whole standard there (decisions 0125 and 0149); what it follows is
+a fact of its manifest alone.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Hold the files adopted code follows to an
+                              upstream release's
+
+==> cargo xtask component verify <==
+Usage: cargo xtask component verify [OPTION]...
+Hold the files adopted code follows to an upstream release's
+
+In the repository found upward from the working directory: each file
+ci/adopted/NAME.sha256 keeps that the release changed or lacks, a line FAIL
+each, and a line NOTE saying how many are as kept. Exit 1 where one is not, 2
+where either record cannot be read or names a path outside the upstream's root.
+
+      --upstream=NAME         the upstream crate whose kept files are held, by
+                              its name, as ci/adopted/NAME.sha256 names it
+      --checksums=FILE        the upstream release's files and their SHA-256
+                              sums, as sha256sum writes them over its tree
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask component verify --upstream rustix --checksums rustix-1.1.8.sha256
+      whether rustix 1.1.8 changed a file atomos follows
+
+==> cargo xtask corpus <==
+Usage: cargo xtask corpus [OPTION]... COMMAND [ARGUMENT]...
+The PDF engine's corpus, pinned file by file
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin every file of the corpus's sources by its
+                              SHA-256
+
+==> cargo xtask corpus update <==
+Usage: cargo xtask corpus update [OPTION]...
+Pin every file of the corpus's sources by its SHA-256
+
+Writes the corpus table again from the sources table -- every source listed at
+its pinned version, every file fetched for its SHA-256 -- to
+crates/atomos-pdf-lab/data/corpus.tsv, where --output names no other file
+(decision 0254 section 8).
+
+Mandatory arguments to long options are mandatory for short options too.
+  -o, --output=PATH           write the file to PATH
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask deadline <==
+Usage: cargo xtask deadline [OPTION]... COMMAND [ARGUMENT]...
+The deadline a job is held to
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Replay stage histories against the deadlines of
+                              the jobs
+
+==> cargo xtask deadline verify <==
+Usage: cargo xtask deadline verify [OPTION]... HISTORY...
+Replay stage histories against the deadlines of the jobs
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  HISTORY                     a machine's history of the stages' times, in a
+                              directory of the machine's name
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask evidence <==
+Usage: cargo xtask evidence [OPTION]... COMMAND [ARGUMENT]...
+What a run keeps for a person to read
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  create                      Write a file again with every secret withheld
+
+==> cargo xtask evidence create <==
+Usage: cargo xtask evidence create [OPTION]... FILE
+Write a file again with every secret withheld
+
+Writes FILE to the file --output names as the one redaction of evidence reads
+it: what the secrets scan finds is withheld. Nothing is said where it was
+written; why not where it was not.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -o, --output=PATH           write the file to PATH
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        the file read, a log or another record of a run
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask evidence create --output kept.log run/output.log
+      the run's log, every secret withheld, in kept.log
+
+==> cargo xtask fold <==
+Usage: cargo xtask fold [OPTION]... COMMAND [ARGUMENT]...
+A batch of blocks folded onto a line
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  merge                       Merge conflicted files three ways, as their kind
+                              is merged
+
+==> cargo xtask fold merge <==
+Usage: cargo xtask fold merge [OPTION]... FILE...
+Merge conflicted files three ways, as their kind is merged
+
+Merges each file a pick left in conflict three ways, from the base, ours and
+theirs as Git's index holds them: an index's rows row by row, a Cargo lock
+package by package, a file of counts number by number. A file merged whole is
+written and staged; one with a conflict left is written with Git's markers and
+not staged, and a lock that does not merge is left as it was. With --ancestor,
+--ours and --theirs it is Git's merge driver of the one path named: the merge
+is written into ours's file, and the exit is Git's verdict, 0 merged and 1 in
+conflict. .gitattributes names which merge each path takes.
+
+      --kind=KIND             merge the files as KIND is merged; KIND is
+                              'rows', 'locks', or 'numbers'
+      --ancestor=FILE         the common ancestor's version of the path, a file
+                              Git hands its merge driver (%O)
+      --ours=FILE             ours's version of the path, a file Git hands its
+                              merge driver and takes the result from (%A)
+      --theirs=FILE           theirs' version of the path, a file Git hands its
+                              merge driver (%B)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        a conflicted file; with Git's versions, the one
+                              path they are of
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask fold merge --kind rows docs/QUESTIONS.md
+      the index's rows both sides changed, merged row by row
+  $ cargo xtask fold merge --kind numbers --ancestor %O --ours %A --theirs %B %P
+      the merge driver Git's configuration defines for a file of counts
+
+==> cargo xtask frame <==
+Usage: cargo xtask frame [OPTION]... COMMAND [ARGUMENT]...
+The compositor's frame records
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Hold the compositor's frame records to the trace
+                              of their run
+
+==> cargo xtask frame verify <==
+Usage: cargo xtask frame verify [OPTION]... TRACE
+Hold the compositor's frame records to the trace of their run
+
+      --records=PATH          read the records at PATH: a file of the
+                              compositor's frame records, or the directory of a
+                              run's QEMU tests' records
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TRACE                       a trace the harness wrote
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask history <==
+Usage: cargo xtask history [OPTION]... COMMAND [ARGUMENT]...
+A machine's history of the stages' times
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  add                         Keep a run the shell script timed in its history
+  show                        Say stage 1's processor time over the machines'
+                              histories
+  verify                      Judge a history's times as each of its runs was
+                              judged
+
+==> cargo xtask history add <==
+Usage: cargo xtask history add [OPTION]... HISTORY
+Keep a run the shell script timed in its history
+
+Keeps a row in the history HISTORY as the driver keeps every row: ended now,
+under --tier and on --tree, the fields it does not measure unsaid. A history of
+an older form is left behind, kept aside, and begun anew.
+
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+      --tree=TREE             the tree, as Git names it: a run's commit, -
+                              where none is known, or the tree a landing lands,
+                              in full
+      --elapsed=SECONDS       the seconds the run took, a finite number such as
+                              12.34
+      --result=RESULT         how the run came out, the word the history keeps:
+                              ok, failed, hung...
+      --name=NAME             what the run was, the name the history keeps it
+                              under: a step's or a test's
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  HISTORY                     the machine's history of the stages' times
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask history add steps.tsv --tier feature --tree c1 --elapsed 12.3 --result ok --name build
+      a step of 12.3 s that passed, kept
+
+==> cargo xtask history show <==
+Usage: cargo xtask history show [OPTION]... HISTORY...
+Say stage 1's processor time over the machines' histories
+
+Says stage 1's processor time over the whole runs of the commit tier the
+histories kept since its bound last stepped: their count on each machine, the
+least and the most, their level and spread, and the level and three spreads
+against the bound in force, as the repository's index writes it; and the same
+in each band of the machine's load a core. Exits 1 where no run was kept since.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  HISTORY                     a machine's history of the stages' times, in a
+                              directory of the machine's name
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask history show build1/stages.tsv build3/stages.tsv
+      stage 1's figure over the runs of the two machines
+
+==> cargo xtask history verify <==
+Usage: cargo xtask history verify [OPTION]... HISTORY
+Judge a history's times as each of its runs was judged
+
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  HISTORY                     the machine's history of the stages' times
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask intrusion-rules <==
+Usage: cargo xtask intrusion-rules [OPTION]... COMMAND [ARGUMENT]...
+The pinned rule set the intrusion detection's tests read
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin the ET Open rule set Emerging Threats
+                              publishes now
+
+==> cargo xtask intrusion-rules update <==
+Usage: cargo xtask intrusion-rules update [OPTION]...
+Pin the ET Open rule set Emerging Threats publishes now
+
+Fetches the ET Open rule set Emerging Threats publishes now, with its version
+and its MD5, refuses an archive the MD5 does not hold, and writes the archive,
+its licence texts and its pin to
+crates/atomos-intrusion-rules/tests/fixtures/et-open.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask landing <==
+Usage: cargo xtask landing [OPTION]... COMMAND [ARGUMENT]...
+A tree moved onto develop, by the runs that prove it
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Say whether runs prove a tree for the landing's
+                              tier
+
+==> cargo xtask landing verify <==
+Usage: cargo xtask landing verify [OPTION]... RUN...
+Say whether runs prove a tree for the landing's tier
+
+Says whether the runs whose evidence is named prove the tree for the feature
+tier, landing onto the commit --onto names: each run of that tree, unnarrowed,
+judged against that commit or one before it, the runs' jobs covering the tier's
+plan, every failure classified and named. Asked in the repository whose history
+holds the commit.
+
+      --tree=TREE             the tree, as Git names it: a run's commit, -
+                              where none is known, or the tree a landing lands,
+                              in full
+      --onto=COMMIT           the commit laid onto, as Git names it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RUN                         a run's evidence, its directory
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
+Examples:
+  $ cargo xtask landing verify --tree TREE --onto COMMIT target/ci/1797700000-1
+      whether that run proves the tree landing onto the commit
+
+==> cargo xtask latency <==
+Usage: cargo xtask latency [OPTION]... COMMAND [ARGUMENT]...
+Input to latch, over the inputs marked
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Judge input to latch over the inputs the traces
+                              marked
+
+==> cargo xtask latency verify <==
+Usage: cargo xtask latency verify [OPTION]... TRACE...
+Judge input to latch over the inputs the traces marked
+
+      --input=KIND            the kind of input injected; KIND is 'key' or
+                              'motion'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TRACE                       a trace of one run
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask layout <==
+Usage: cargo xtask layout [OPTION]... COMMAND [ARGUMENT]...
+The repository's move into its domain folders
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  show                        Say the move's map and its checks
+  why                         Say where each path goes in the moved tree
+
+==> cargo xtask layout show <==
+Usage: cargo xtask layout show [OPTION]...
+Say the move's map and its checks
+
+The map, the test modules left and every check of the trees, on the checkout
+the command runs in, which nothing changes.
+
+      --structure             move every crate into its place (both steps where
+                              neither is named)
+      --tests                 move every inline test module into its own file
+                              (both steps where neither is named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask layout why <==
+Usage: cargo xtask layout why [OPTION]... FILE...
+Say where each path goes in the moved tree
+
+Each file named, outside the repository -- the coordination's briefs, tables
+and runners -- is rewritten by the move's maps as the move rewrites its own
+texts; nothing is rewritten unless every check of the trees holds. With -n each
+file the move would rewrite is said, and none is written.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        a file outside the repository, rewritten
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask machine <==
+Usage: cargo xtask machine [OPTION]... COMMAND [ARGUMENT]...
+A machine under test, asked over SSH
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Ask one claim of the machine under test
+  restart                     Restart the machine under test, the reason in its
+                              journal
+  show                        Capture what the machine's hardware is into a
+                              private archive
+
+==> cargo xtask machine verify <==
+Usage: cargo xtask machine verify [OPTION]... CLAIM
+Ask one claim of the machine under test
+
+The harness's program is copied into the machine's /run, started there as a
+unit of root's, looked at until it ended -- within what its numbers size unless
+--within says -- and its record kept in the trend. For app-memory, which holds
+each app's memory alone on the GPU against its budget, --samples is the most
+starts of each app cold and warm, 15 to 45; files-resize resizes Files' window
+a step a refresh, and files-resize-reference GNOME Files', opened by its
+operator over the folder the claim lays out, and for both --samples is their
+runs, given 70 seconds each and fifteen minutes besides unless --within says.
+typed-at-once and clicked-at-once press Super, then type the app's name and
+Return at a fast typist's pace, or click its dock item, with no pause: ask them
+once after each start; --app names the app, files or weather, files where none
+is. app-motion and click-after-drag measure the apps' own motions. camera-path
+opens the Camera in the person's session, takes its first picture and frames
+and switches its modes, watched for --seconds, 10 unless said; camera-record
+records a video of --seconds, 20 unless said, and removes it, its playing
+waiting for a player. A claim that starts the person's apps anew -- app-motion,
+click-after-drag -- is refused (2) on a machine without the mark
+/var/lib/atomos-hardware-harness/test-machine, and one that acts in the session
+first waits for 30 minutes without a person's input, on top of its time.
+seal-opening says how this start opened what the TPM seals: ask it once after
+each start. restore-rate writes a scratch file of /srv/work for --seconds, at
+most --samples MiB, and reads it back past the cache. undriven-graphics holds
+an NVIDIA card no driver takes asleep and cut from its power. boot-authority,
+unlock-policy and tpm-parameters are the firmware's and the TPM's. The claim
+rollback judges a trial machine restart --rollback left on the machine and
+takes it away.
+
+      --host=DESTINATION      the machine under test, as SSH names it:
+                              USER@HOST
+      --harness=FILE          the harness's program, built on a build machine,
+                              copied to the machine
+      --known-hosts=FILE      the known hosts file SSH holds the machine's host
+                              key to
+      --trend=FILE            the trend the record is kept in, where not
+                              $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl
+      --within=SECONDS        how long it is given to end, in whole seconds: at
+                              most a week where a machine is asked; setup
+                              corpus's, where that is shorter than the bound of
+                              the bytes it fetches
+      --cycles=COUNT          the cycles a claim runs, at most 10000
+      --seconds=COUNT         how long each cycle or recording measures, in
+                              seconds, at most 86400
+      --samples=COUNT         the inputs a claim injects, at most 100000
+      --app=APP               the app typed-at-once and clicked-at-once open at
+                              once after Super, files where none is; APP is
+                              'files' or 'weather'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  CLAIM                       the claim asked; CLAIM is 'suspend', 'power',
+                              'thermal', 'gpu', 'renderer', 'cursor-plane',
+                              'pointer-latency', 'touchpad-latency',
+                              'gestures', 'clicks', 'overview',
+                              'window-switcher', 'files-resize',
+                              'files-resize-reference', 'typed-at-once',
+                              'clicked-at-once', 'app-motion',
+                              'click-after-drag', 'lid', 'camera',
+                              'camera-path', 'camera-record', 'sound', 'wifi',
+                              'idle-memory', 'rollback', 'boot-authority',
+                              'unlock-policy', 'tpm-parameters', 'idle-lit',
+                              'idle-blanked', 'attack-surface', 'app-memory',
+                              'storm', 'seal-opening', 'restore-rate', or
+                              'undriven-graphics'
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask machine restart <==
+Usage: cargo xtask machine restart [OPTION]...
+Restart the machine under test, the reason in its journal
+
+The machine is back within its time (600 seconds unless --within says), with
+the same host key and image; each runtime file named with --restore is written
+back after it. With --rollback, a version that cannot start is put on trial
+first through the machine's own boot counting, and the machine is judged back
+on the version it ran (900 seconds). With -n the machine is looked at and each
+runtime file read, and every step said, none done.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --host=DESTINATION      the machine under test, as SSH names it:
+                              USER@HOST
+      --reason=TEXT           why the machine restarts, written to its journal
+                              first
+      --known-hosts=FILE      the known hosts file SSH holds the machine's host
+                              key to
+      --trend=FILE            the trend the record is kept in, where not
+                              $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl
+      --within=SECONDS        how long it is given to end, in whole seconds: at
+                              most a week where a machine is asked; setup
+                              corpus's, where that is shorter than the bound of
+                              the bytes it fetches
+      --restore=PATH          a runtime file under /run/ written back after the
+                              restart, the unit a drop-in belongs to restarted
+      --rollback              put a version that cannot start on trial first,
+                              and judge the machine back on the version it ran
+      --harness=FILE          the harness's program, built on a build machine,
+                              copied to the machine
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask machine show <==
+Usage: cargo xtask machine show [OPTION]... TOPIC
+Capture what the machine's hardware is into a private archive
+
+The harness captures the topic into an archive its privacy check found no
+identifier of the machine in; it is pulled into the private archive as a file
+of mode 0600 and taken away on the machine. frames takes --samples (each
+latency claim's motions) and --cycles (each animation's and each app step's
+runs), suspend --cycles and --seconds, gestures the --seconds recorded while a
+person at the machine follows the script said before it starts; the other
+topics none. frames starts the person's apps anew, and is refused (2) on a
+machine without the mark /var/lib/atomos-hardware-harness/test-machine.
+
+      --host=DESTINATION      the machine under test, as SSH names it:
+                              USER@HOST
+      --harness=FILE          the harness's program, built on a build machine,
+                              copied to the machine
+      --known-hosts=FILE      the known hosts file SSH holds the machine's host
+                              key to
+      --trend=FILE            the trend the record is kept in, where not
+                              $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl
+      --archive=DIRECTORY     the private archive, a directory of yours alone
+                              outside every Git repository, where not
+                              $XDG_STATE_HOME/atomos-ci/hardware/HOST/captures/
+      --within=SECONDS        how long it is given to end, in whole seconds: at
+                              most a week where a machine is asked; setup
+                              corpus's, where that is shorter than the bound of
+                              the bytes it fetches
+      --samples=COUNT         the inputs a claim injects, at most 100000
+      --cycles=COUNT          the cycles a claim runs, at most 10000
+      --seconds=COUNT         how long each cycle or recording measures, in
+                              seconds, at most 86400
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TOPIC                       what of the machine's hardware is captured; TOPIC
+                              is 'firmware', 'display', 'frames', 'input',
+                              'power', 'kms', 'suspend', 'gestures', 'tpm',
+                              'variables', 'sound', 'camera', 'wifi',
+                              'bluetooth', 'devices', or 'kdf'
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask manual <==
+Usage: cargo xtask manual [OPTION]... COMMAND [ARGUMENT]...
+The atomos Manual, in manual/
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin the pixels of every picture of the manual
+                              with its words
+
+==> cargo xtask manual update <==
+Usage: cargo xtask manual update [OPTION]...
+Pin the pixels of every picture of the manual with its words
+
+Records the pixels of every picture manual/pictures.yaml names in
+manual/pictures.lock, once its alt text and caption are read against it: the
+build then fails on a picture that changed since.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask oracle <==
+Usage: cargo xtask oracle [OPTION]... COMMAND [ARGUMENT]...
+The Debian programs the oracle tests ask, pinned
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin the packages the oracle tests ask
+
+==> cargo xtask oracle update <==
+Usage: cargo xtask oracle update [OPTION]...
+Pin the packages the oracle tests ask
+
+Pins the packages ci/oracles/packages names, and what they need, from Debian's
+archive as it is now: written to ci/oracles/packages.lock.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask protocol <==
+Usage: cargo xtask protocol [OPTION]... COMMAND [ARGUMENT]...
+The Wayland protocols' code, checked in
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Pin each Wayland protocol's newest release, and
+                              generate the code again
+
+==> cargo xtask protocol update <==
+Usage: cargo xtask protocol update [OPTION]...
+Pin each Wayland protocol's newest release, and generate the code again
+
+Pins each upstream release's newest version -- its tarball fetched from
+freedesktop.org and its signature held to the keys pinned -- takes each
+protocol's XML from it, and generates the code again, under
+crates/atomos-wayland-protocols/src/generated.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask release <==
+Usage: cargo xtask release [OPTION]... COMMAND [ARGUMENT]...
+A release built once and signed as that build
+
+A release is built once and signed as that one build (decision 0115 as amended
+on 2026-12-24): cargo xtask build release builds it, and its signature is the
+release's machines' own step.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Compare two builds of a commit byte for byte
+
+==> cargo xtask release verify <==
+Usage: cargo xtask release verify [OPTION]... FROM TO
+Compare two builds of a commit byte for byte
+
+Two builds' directories compared byte for byte, from the one to the other, the
+first artefact that differs named: a test of repeatability, scheduled by no
+job.
+
+      --evidence=DIRECTORY    keep diffoscope's report on the first artefact
+                              that differs in DIRECTORY
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FROM                        the build's directory compared from
+  TO                          the build's directory compared to
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask release verify --evidence /srv/evidence builds/one builds/other
+      two builds compared, diffoscope's report kept where they differ
+
+==> cargo xtask run <==
+Usage: cargo xtask run [OPTION]... COMMAND [ARGUMENT]...
+A run of the CI, its record under target/ci
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Give the one verdict over the runs of a stage's
+                              parts
+
+==> cargo xtask run verify <==
+Usage: cargo xtask run verify [OPTION]... RUN...
+Give the one verdict over the runs of a stage's parts
+
+Reads the events of every part's run, asked in the checkout whose index they
+are held to, and exits as one run of the whole stage would: 0 where every part
+of one division of one tree ran and passed, 2 where each passed but for
+failures its run classified, 4 where something was skipped, and 1 for anything
+else: a part missing or twice, runs of different trees, tiers or divisions, a
+run cut short, a job that failed.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RUN                         a part's run, its directory under target/ci or a
+                              path to it
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
+Examples:
+  $ cargo xtask run verify target/ci/first target/ci/second
+      the one verdict over the two parts' runs
+
+==> cargo xtask rust-release <==
+Usage: cargo xtask rust-release [OPTION]... COMMAND [ARGUMENT]...
+A release of Rust's, as the Rust project signs it
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Verify a release of Rust's by its signed
+                              manifest, and say it
+
+==> cargo xtask rust-release verify <==
+Usage: cargo xtask rust-release verify [OPTION]... MANIFEST
+Verify a release of Rust's by its signed manifest, and say it
+
+Verifies a release's manifest, channel-rust-<version>.toml, by its detached
+signature against the Rust project's release key atomos pins, and says the
+release as one line of JSON: its version, the SHA-256 of the manifest and of
+every artefact. It reads no checkout, no target directory and no network: the
+toolchain snapshot's scheduled job runs a copy of atomos-manual-build so.
+
+      --signature=FILE        the manifest's detached signature, the .asc
+                              beside it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  MANIFEST                    the release's manifest
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask scenario <==
+Usage: cargo xtask scenario [OPTION]... COMMAND [ARGUMENT]...
+The scenarios the bench measures
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  list                        List the scenarios, what each measures and what
+                              any waits for
+  verify                      Measure the scenarios of two versions in turn,
+                              judged by their budgets
+
+==> cargo xtask scenario list <==
+Usage: cargo xtask scenario list [OPTION]...
+List the scenarios, what each measures and what any waits for
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask scenario verify <==
+Usage: cargo xtask scenario verify [OPTION]...
+Measure the scenarios of two versions in turn, judged by their budgets
+
+Each version is a checkout whose target/release holds the programs a release
+ships, built as a release builds them; the same checkout as --before and
+--candidate measures the bench's own noise. Everything -- the runs, their logs,
+timelines and caches -- goes into the directory --into names, which is not
+there yet or is empty: a directory on the machine's large disk. Each scenario
+is judged by its row of the candidate's ci/budgets.tsv; one slower is measured
+again and fails only where it is slower twice, and one not compared is written
+to left-out.tsv with why. Where every scenario is asked, the candidate's
+validate-instructions-reference is counted and judged too.
+
+      --before=DIRECTORY      the checkout compared with, as it was before
+      --candidate=PATH        the candidate held against the version before,
+                              its budgets or the reference: scenario verify's
+                              and budget verify's checkout, trend verify's
+                              trend
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+      --rounds=COUNT          runs a version of each scenario of minutes, or
+                              runs a scale of the synthetic project, an even
+                              count from 6 to 50, so that each goes first as
+                              often (default: 6)
+      --warm-rounds=COUNT     runs a version of each scenario of seconds, an
+                              even count from 6 to 50 (default: 12)
+      --scenario=NAME         this scenario alone; named again, these alone;
+                              every scenario where none is named; NAME is
+                              'office-cold', 'office-kernel-update',
+                              'office-archive-move', 'office-warm',
+                              'office-test', 'laptop-cold', 'laptop-warm',
+                              'lobby-cold', 'lobby-warm', 'lobby-test',
+                              'studio-cold', or 'studio-warm'
+      --base=COMMIT           the commit meant as the base: the bench's, the
+                              release before's in full, which a shift the
+                              candidate's ci/budgets.tsv accepts for one
+                              release names; validate fold's, the base a pin's
+                              translations are held to
+      --seed-room=GIB         the room a seed is counted as, a project's cache
+                              with everything fetched and its images, in GiB
+                              from 0 to 1024: the bench refuses a directory
+                              whose file system cannot hold each seed and a
+                              run's copy (default: 6)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
+Examples:
+  $ cargo xtask scenario verify --before ../atomos-base --candidate . --into /srv/work/bench/myblock --scenario office-cold
+      one scenario of the release before and the candidate, in turn
+
+==> cargo xtask schedule <==
+Usage: cargo xtask schedule [OPTION]... COMMAND [ARGUMENT]...
+The CI's scheduled jobs, each defined once
+
+Every scheduled job of the CI is defined once (decision 0200): the systemd user
+units a machine installs and the table of docs/ci.md are written from the one
+definition; cargo xtask validate schedule holds a job's snapshot and timer to
+what they must be.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  list                        List the CI's scheduled jobs and when each runs
+  show                        Say the files of the schedule's own code, a path
+                              a line
+  run                         Run a scheduled job here and now
+  install                     Install this machine's jobs as systemd user
+                              timers
+
+==> cargo xtask schedule list <==
+Usage: cargo xtask schedule list [OPTION]...
+List the CI's scheduled jobs and when each runs
+
+The table docs/ci.md says under "Scheduled jobs": each job, the command it
+runs, when, what it needs and where.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask schedule list
+      every scheduled job of the CI, and when it runs
+
+==> cargo xtask schedule show <==
+Usage: cargo xtask schedule show [OPTION]...
+Say the files of the schedule's own code, a path a line
+
+Each file a change to which makes another schedule: what decides what the jobs
+do, what they read of a checkout, and the units they are installed as.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask schedule run <==
+Usage: cargo xtask schedule run [OPTION]... JOB
+Run a scheduled job here and now
+
+Runs the job in the working directory, as its timer would: a snapshot
+refreshed, a stage no tier runs started as cargo xtask test STAGE, the register
+of technology choices counted. The release's steps run by their own units and
+are refused here. With --checkout, the advisory snapshot's refresh also records
+and keeps the index entries of the crates that checkout's adopted code follows,
+fetched with the Rust release it pins; a checkout whose manifests or pin cannot
+be read fails it. With -n what the job would do is said, and nothing is run.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --checkout=DIRECTORY    the checkout whose adopted code the advisory
+                              snapshot keeps, or whose schedule code this
+                              program is held to
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  JOB                         the job, by its name; JOB is 'fuzzing',
+                              'mutation', 'coverage', 'sanitizers',
+                              'budgets-judged', 'steps-compared',
+                              'advisory-snapshot', 'toolchain-snapshot',
+                              'technology-choices', 'upstream-watch',
+                              'release-build', or 'release-signature'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask schedule run toolchain-snapshot
+      the toolchain snapshot refreshed now
+  $ cargo xtask schedule run --checkout . advisory-snapshot
+      the advisory snapshot refreshed, keeping what this checkout's adopted
+      code needs
+
+==> cargo xtask schedule install <==
+Usage: cargo xtask schedule install [OPTION]...
+Install this machine's jobs as systemd user timers
+
+Copies this task program and the toolchain snapshot's verifier, built here, to
+~/.local/libexec/atomos, so that no checkout need stay in place, writes each
+gate machine's job of times as a systemd user service and timer, and enables
+the timers; the schedule's code the program was built from is recorded beside
+it. With -n each file it would write or remove and each command it would run is
+said, and nothing is done.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask site <==
+Usage: cargo xtask site [OPTION]... COMMAND [ARGUMENT]...
+The atomos website, in site/, built with the manual
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Record the decisions the site's claims were
+                              written from
+
+==> cargo xtask site update <==
+Usage: cargo xtask site update [OPTION]...
+Record the decisions the site's claims were written from
+
+Records every decision the site's claims were written from, each with its
+SHA-256, in site/claims.lock, once the claims are read against them.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask stage <==
+Usage: cargo xtask stage [OPTION]... COMMAND [ARGUMENT]...
+The pipeline's stages
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  list                        List the stages, in order, and the tiers that run
+                              each
+
+==> cargo xtask stage list <==
+Usage: cargo xtask stage list [OPTION]...
+List the stages, in order, and the tiers that run each
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask suite <==
+Usage: cargo xtask suite [OPTION]... COMMAND [ARGUMENT]...
+The suites a stage runs the tests of
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  list                        List every test in its suite and the stages that
+                              run it
+
+==> cargo xtask suite list <==
+Usage: cargo xtask suite list [OPTION]...
+List every test in its suite and the stages that run it
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask sysroot <==
+Usage: cargo xtask sysroot [OPTION]... COMMAND [ARGUMENT]...
+The sysroot atomos's programs link against
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Build the sysroot anew from Debian's archive, and
+                              pin it
+
+==> cargo xtask sysroot update <==
+Usage: cargo xtask sysroot update [OPTION]...
+Build the sysroot anew from Debian's archive, and pin it
+
+Builds every component of the sysroot anew against Debian's archive as it is
+now, lays it, and writes the lock list ci/sysroot.lock and every pin in
+crates/atomos-sysroot/data from it.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask trace <==
+Usage: cargo xtask trace [OPTION]... COMMAND [ARGUMENT]...
+The kernel's trace of the display, recorded in a guest
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  create                      Set up and start the kernel's trace of the
+                              display
+  add                         Mark a moment in the trace: an animation asked
+                              for, or an input
+  write                       Stop the trace, write it out, and take away what
+                              create set
+  verify                      Hold a trace of a stretch of idle to no flip at
+                              all
+
+==> cargo xtask trace create <==
+Usage: cargo xtask trace create [OPTION]...
+Set up and start the kernel's trace of the display
+
+In the guest, as root: the trace's events and probes set, its buffer sized and
+emptied, and the trace started, the start marked. With -n each step is said,
+none taken.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --tracefs=DIRECTORY     where tracefs is mounted (default:
+                              /sys/kernel/tracing)
+      --buffer=SIZE           the trace's buffer per CPU, a whole number of
+                              KiB, MiB or GiB (default: 64MiB)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask trace add <==
+Usage: cargo xtask trace add [OPTION]...
+Mark a moment in the trace: an animation asked for, or an input
+
+In the guest, as root: --trigger marks a reference animation asked for, --input
+an input injected. With -n the mark is said, not written.
+
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --tracefs=DIRECTORY     where tracefs is mounted (default:
+                              /sys/kernel/tracing)
+      --trigger=NAME          mark a reference animation asked for, by its
+                              name: 1 to 64 lower-case letters, digits and
+                              hyphens
+      --input=KIND            the kind of input injected; KIND is 'key' or
+                              'motion'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask trace write <==
+Usage: cargo xtask trace write [OPTION]...
+Stop the trace, write it out, and take away what create set
+
+In the guest, as root: the trace is kept where -o names, and what create set is
+taken away even where something failed. With -n each step is said, none taken.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -n, --dry-run               check everything, change nothing, and say what
+                              would be done
+      --tracefs=DIRECTORY     where tracefs is mounted (default:
+                              /sys/kernel/tracing)
+  -o, --output=PATH           write the file to PATH
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask trace verify <==
+Usage: cargo xtask trace verify [OPTION]... TRACE
+Hold a trace of a stretch of idle to no flip at all
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TRACE                       a trace the harness wrote
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+  3  if the command line is wrong; nothing was done
+ 75  if no verdict was reached: the machine unreachable, the measure too noisy
+
+==> cargo xtask trend <==
+Usage: cargo xtask trend [OPTION]... COMMAND [ARGUMENT]...
+A machine's records of its claims, held against another desktop's
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  verify                      Hold one desktop's trend against another's,
+                              figure by figure
+
+==> cargo xtask trend verify <==
+Usage: cargo xtask trend verify [OPTION]...
+Hold one desktop's trend against another's, figure by figure
+
+Each figure both trends hold for a claim is compared by the Hodges-Lehmann
+estimate and its exact 99 % interval against the figure's least change, raised
+to the candidate's own noise where --again names a second trend of its image:
+better, equal within noise, worse or undecided; a figure one trend lacks is
+said not comparable.
+
+      --reference=FILE        the reference's trend: the desktop held against,
+                              GNOME's frozen records
+      --candidate=PATH        the candidate held against the version before,
+                              its budgets or the reference: scenario verify's
+                              and budget verify's checkout, trend verify's
+                              trend
+      --again=FILE            a second trend of the candidate's image, whose
+                              distance from the first is the day's noise
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+  0  if what was asked was done and holds
+  1  if it failed, or what was asked does not hold
+  3  if the command line is wrong; nothing was done
+ 65  if a trend mixes images, or the second trend is of another image than the candidate's
+ 74  if a trend could not be read
+
+Examples:
+  $ cargo xtask trend verify --reference gnome.jsonl --candidate atomos.jsonl
+      atomos's records held against GNOME's, figure by figure
+
+==> cargo xtask __acceptance <==
+Usage: cargo xtask __acceptance [OPTION]... MEMORY TIER JOBS SCOPE DIRECTORY BINARY RESULTS
+Run the acceptance tests named on standard input, by their machines' memory
+
+      --ignored               the tests the program ignores, alone
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  MEMORY                      the history of what each test held
+  TIER                        the tier the history keeps the runs under
+  JOBS                        how many tests may run at once
+  SCOPE                       the control group laid for the run, or - for none
+  DIRECTORY                   the run's directory
+  BINARY                      the test program
+  RESULTS                     where each test's result is written
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __adopted <==
+Usage: cargo xtask __adopted [OPTION]... COMMAND [ARGUMENT]...
+Answer the deps stage's questions of adopted code
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  lock                        Write a lock of the releases adopted code is
+                              judged by
+  unjudged                    Name what the run's advisory snapshot cannot
+                              judge
+  advisories                  Judge cargo audit's report on adopted code
+
+==> cargo xtask __adopted lock <==
+Usage: cargo xtask __adopted lock [OPTION]... ROOT
+Write a lock of the releases adopted code is judged by
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  ROOT                        the tree whose adopted code is judged
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __adopted unjudged <==
+Usage: cargo xtask __adopted unjudged [OPTION]... ROOT [INDEX]
+Name what the run's advisory snapshot cannot judge
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  ROOT                        the tree whose adopted code is judged
+  INDEX                       the current advisory snapshot's registry, where
+                              one is
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __adopted advisories <==
+Usage: cargo xtask __adopted advisories [OPTION]... ROOT REPORT
+Judge cargo audit's report on adopted code
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  ROOT                        the tree whose adopted code is judged
+  REPORT                      cargo audit's JSON report on the lock
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __claims <==
+Usage: cargo xtask __claims [OPTION]... COMMAND [ARGUMENT]...
+The claims a run's machine tests judged
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  counted                     Count the claims a run's machine tests judged, by
+                              kind
+
+==> cargo xtask __claims counted <==
+Usage: cargo xtask __claims counted [OPTION]... RECORDS RAN
+Count the claims a run's machine tests judged, by kind
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RECORDS                     the run's directory of QEMU tests' records
+  RAN                         the number of acceptance test targets the stage
+                              ran
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __conservation <==
+Usage: cargo xtask __conservation [OPTION]... RUN
+Settle a coverage run's processes ended in a call
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RUN                         the coverage run's directory
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __continuous <==
+Usage: cargo xtask __continuous [OPTION]... COMMAND [ARGUMENT]...
+Bring the router's finds in, and record its campaigns
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  import                      Bring the router's finds into the checkout
+  record                      Record a campaign that ended in the results
+
+==> cargo xtask __continuous import <==
+Usage: cargo xtask __continuous import [OPTION]... RESULTS
+Bring the router's finds into the checkout
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RESULTS                     the router's results directory
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
+==> cargo xtask __continuous record <==
+Usage: cargo xtask __continuous record [OPTION]... RESULTS TARGET REVISION OUTCOME
+Record a campaign that ended in the results
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RESULTS                     the router's results directory
+  TARGET                      the fuzz target the campaign ran
+  REVISION                    the revision of the targets it ran, seven to
+                              forty hexadecimal digits
+  OUTCOME                     how it ended; OUTCOME is 'completed' or 'failed'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __control-groups <==
+Usage: cargo xtask __control-groups [OPTION]... COMMAND [ARGUMENT]...
+Run acceptance tests in control groups of their own
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  scope                       Run acceptance tests in a delegated scope of
+                              their own
+  laid                        Lay a run's control groups and run its tests in
+                              them
+  enter                       Bear a test's program in its control groups
+
+==> cargo xtask __control-groups scope <==
+Usage: cargo xtask __control-groups scope [OPTION]... UNIT PROCESSORS MEMORY TIER JOBS DIRECTORY BINARY RESULTS
+Run acceptance tests in a delegated scope of their own
+
+Asks the user's service manager for the scope UNIT, delegated, in the slice the
+driver runs in and weighed by JOBS, and becomes it there as __control-groups
+laid, handed the same words: the run of acceptance tests in a scope of its own.
+Its status is the run's.
+
+      --ignored               the tests the program ignores, alone
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  UNIT                        the scope's unit, without .scope, a run's:
+                              atomos-acceptance-<shell>-<n>
+  PROCESSORS                  the processors the run is given, at least one,
+                              which the builds' ceiling is drawn from
+  MEMORY                      the history of what each test held
+  TIER                        the tier the history keeps the runs under
+  JOBS                        how many tests may run at once
+  DIRECTORY                   the run's directory
+  BINARY                      the test program
+  RESULTS                     where each test's result is written
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __control-groups laid <==
+Usage: cargo xtask __control-groups laid [OPTION]... PROCESSORS MEMORY TIER JOBS DIRECTORY BINARY RESULTS
+Lay a run's control groups and run its tests in them
+
+Lays the control groups of a run of acceptance tests in the scope of the user's
+service manager the driver runs in, which must be a run's and delegated: the
+driver moved into its runner/ group, the tests' and the builds' groups made,
+weighed, and the builds held below the ceiling of a machine of PROCESSORS; then
+runs the tests as __acceptance, handed the scope. Its status is the run's.
+
+      --ignored               the tests the program ignores, alone
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  PROCESSORS                  the processors the run is given, at least one,
+                              which the builds' ceiling is drawn from
+  MEMORY                      the history of what each test held
+  TIER                        the tier the history keeps the runs under
+  JOBS                        how many tests may run at once
+  DIRECTORY                   the run's directory
+  BINARY                      the test program
+  RESULTS                     where each test's result is written
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __control-groups enter <==
+Usage: cargo xtask __control-groups enter [OPTION]... SCOPE TEST PROGRAM [ARGUMENT]...
+Bear a test's program in its control groups
+
+Makes the groups of TEST under tests/ and builds/ of the run laid in SCOPE,
+enters the first and becomes PROGRAM, given its arguments and every variable
+the driver was, and told its builds' group in ATOMOS_ACCEPTANCE_BUILDS:
+everything it starts is born in its groups. Its status is the program's; the
+driver's own only where it could not.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  SCOPE                       the run's scope, as __control-groups laid laid it
+  TEST                        the test, by its name, which names its groups
+  PROGRAM                     the test's program, which the driver becomes
+  ARGUMENT                    what the program is given, word for word
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 126  if the program was not started; why is said
+ 127  if the program could not be run, the driver left in its group
+
+==> cargo xtask __corpus <==
+Usage: cargo xtask __corpus [OPTION]... COMMAND [ARGUMENT]...
+Name the PDF corpus's readers, and lay it before them
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  list                        Name the workspace's crates whose tests read the
+                              PDF corpus
+  lay                         Lay the PDF corpus's files of a tier within the
+                              job's deadline
+
+==> cargo xtask __corpus list <==
+Usage: cargo xtask __corpus list [OPTION]...
+Name the workspace's crates whose tests read the PDF corpus
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __corpus lay <==
+Usage: cargo xtask __corpus lay [OPTION]... HISTORY KEPT [TIER]
+Lay the PDF corpus's files of a tier within the job's deadline
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  HISTORY                     the history the job's time is kept in
+  KEPT                        the tier the time is kept under
+  TIER                        the tier whose files are laid: none lays the
+                              sample; TIER is 'commit', 'feature', or 'release'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __coverage <==
+Usage: cargo xtask __coverage [OPTION]... EXPORTS RAN
+Judge what a coverage run measured against the lists
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  EXPORTS                     the run's lcov exports, a `:` between
+  RAN                         what ran: host or machines
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __deadlines <==
+Usage: cargo xtask __deadlines [OPTION]...
+Say the deadline of each name on standard input
+
+      --history=FILE          the machine's history of times, a file of the
+                              CI's
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+      --floor=SECONDS         the least deadline given, in whole seconds
+      --unmeasured=SECONDS    the deadline of a name no run counts for, in
+                              whole seconds
+      --counted=RESULTS       the results whose runs count, a space between
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __flakes <==
+Usage: cargo xtask __flakes [OPTION]... COMMAND [ARGUMENT]...
+The flakes stage's own steps
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  enter                       Become a test program under a round's conditions
+
+==> cargo xtask __flakes enter <==
+Usage: cargo xtask __flakes enter [OPTION]... PROGRAM [ARGUMENT]...
+Become a test program under a round's conditions
+
+Sets the round's conditions on this process -- its control group, its mask, its
+network, the machine's where none is named, and its ports, its zone -- marks
+every descriptor above the standard streams close-on-exec, and becomes PROGRAM:
+it ends as the program does, or 126 where a condition could not be set.
+
+      --group=DIRECTORY       the control group it is moved into first, its
+                              directory in the unified hierarchy
+      --umask=MASK            the mask of permissions, in octal, at most 777
+      --network=NETWORK       the network it runs in: own, a user and a network
+                              namespace of its own with the loopback alone, or
+                              machine, the machine's; NETWORK is 'own' or
+                              'machine'
+      --ports=LOW-HIGH        the ephemeral ports of a network of its own, LOW
+                              to HIGH; the kernel's where none are named
+      --zone=ZONE             the zone it runs in, as TZ names it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  PROGRAM                     the test program it becomes
+  ARGUMENT                    the program's own arguments
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 126  if the program was not started; why is said
+
+==> cargo xtask __gating <==
+Usage: cargo xtask __gating [OPTION]... IGNORED
+Name the tests a stage runs of a program's listing
+
+      --ignored               the tests the program ignores, alone
+      --module=MODULE         the tests of MODULE alone
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  IGNORED                     the program's listing of its ignored tests
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __generate <==
+Usage: cargo xtask __generate [OPTION]... COMMAND [ARGUMENT]...
+Generate the files only atomos-manual-build can, for build generated
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  build                       Write the files the generators named write again
+  verify                      Compare the files the generators named write
+
+==> cargo xtask __generate build <==
+Usage: cargo xtask __generate build [OPTION]... [GENERATOR]...
+Write the files the generators named write again
+
+Writes again every file of ci/generated.tsv the generators named write -- every
+generator's where none is named -- where it differs from what its generator
+writes, as cargo xtask build generated hands it over.
+
+      --driver=NAME           a generator cargo xtask runs itself, whose rows
+                              of ci/generated.tsv are its own
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  GENERATOR                   a generator to run, as a row of ci/generated.tsv
+                              names it; every one where none is named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __generate verify <==
+Usage: cargo xtask __generate verify [OPTION]... [GENERATOR]...
+Compare the files the generators named write
+
+Compares every file of ci/generated.tsv the generators named write -- every
+generator's where none is named -- with what its generator writes, writing
+nothing, each file that differs named, as cargo xtask validate generated hands
+it over.
+
+      --driver=NAME           a generator cargo xtask runs itself, whose rows
+                              of ci/generated.tsv are its own
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  GENERATOR                   a generator to run, as a row of ci/generated.tsv
+                              names it; every one where none is named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __job <==
+Usage: cargo xtask __job [OPTION]... STAGE/NAME [ARGUMENT]...
+Do a job of the driver's own, as a run starts it
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  STAGE/NAME                  the job, as the run's plan names it
+  ARGUMENT                    what the job's stage was handed
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+   3  if the command line is wrong; nothing was done
+   4  if it is not whole: a check did not run, or something was found that a person must look at
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+==> cargo xtask __mutation <==
+Usage: cargo xtask __mutation [OPTION]... COMMAND [ARGUMENT]...
+Run the mutation job's steps
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  run                         Run the next part of the workspace's mutants
+  yield                       Freeze the mutation job while a gate claims the
+                              machine
+
+==> cargo xtask __mutation run <==
+Usage: cargo xtask __mutation run [OPTION]... RESULTS [SHARE]
+Run the next part of the workspace's mutants
+
+The next part of the workspace's mutants the plan names -- the crates by risk,
+each run again only where what decides its mutants moved -- run in copies of
+the checkout and recorded in the results' mutation.tsv. I/N names this
+machine's share of the plan where several machines run it.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RESULTS                     the mutation job's results directory
+  SHARE                       this machine's share of the plan, I/N, I below N
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+ 5  if every crate is done at its key: nothing was run
+
+==> cargo xtask __mutation yield <==
+Usage: cargo xtask __mutation yield [OPTION]... CLAIMS
+Freeze the mutation job while a gate claims the machine
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  CLAIMS                      the directory the gates' claims on the machine
+                              are made in
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __parts <==
+Usage: cargo xtask __parts [OPTION]... COMMAND [ARGUMENT]...
+Divide a target's tests into parts, and say a part's tests
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  select                      Divide a target's tests, and say one part's
+  ran                         Write the tests a part ran of a target for the
+                              verdict
+
+==> cargo xtask __parts select <==
+Usage: cargo xtask __parts select [OPTION]... INDEX/COUNT TARGET TIMES
+Divide a target's tests, and say one part's
+
+The tests on standard input, a line each, divided by the times in the file
+TIMES; the tests of the part answered a line each, and the division appended as
+a line of JSON to the file ATOMOS_CI_DIVISION names.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  INDEX/COUNT                 the part, of how many
+  TARGET                      the target, <crate>/<target>
+  TIMES                       the tree's times of the tests,
+                              ci/effect-times.tsv
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __parts ran <==
+Usage: cargo xtask __parts ran [OPTION]... TARGET
+Write the tests a part ran of a target for the verdict
+
+The tests on standard input, a line each, those of TARGET a part ran to their
+end, appended as a line of JSON to the file ATOMOS_CI_DIVISION names.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  TARGET                      the target, <crate>/<target>
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __programs <==
+Usage: cargo xtask __programs [OPTION]... COMMAND [ARGUMENT]...
+Record and run a test step's programs, as cargo starts them
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  record                      Note how cargo starts a test program, and run
+                              nothing
+  targets                     Give each recorded program the target cargo built
+                              it from
+  stale                       Name each recording a binary of which was built
+                              again since
+  again                       Write a step's programs again, handed another
+                              step's arguments
+  run                         Run every program of the steps on standard input,
+                              side by side
+  enter                       Start a test program in its network, and fail
+                              what it leaves
+  bond                        Bind this process to its stage, and turn into the
+                              program
+
+==> cargo xtask __programs record <==
+Usage: cargo xtask __programs record [OPTION]... FILE PROGRAM [ARGUMENT]...
+Note how cargo starts a test program, and run nothing
+
+Cargo's runner of a step's recording pass (target.<host>.runner): how cargo
+starts PROGRAM -- its arguments, directory and environment -- noted in FILE,
+and nothing run. Every word after FILE is the program's own, an option among
+them.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        the recording the start is added to
+  PROGRAM                     the test program cargo starts
+  ARGUMENT                    what cargo hands the program
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __programs targets <==
+Usage: cargo xtask __programs targets [OPTION]... RECORDED MESSAGES
+Give each recorded program the target cargo built it from
+
+Writes RECORDED again, each program with the target of its crate cargo built it
+from, as MESSAGES -- cargo's artifact messages of the step's build -- say it;
+writes nothing where they name no target of a program.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RECORDED                    the recording of a step's programs
+  MESSAGES                    cargo's artifact messages of the step's build
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __programs stale <==
+Usage: cargo xtask __programs stale [OPTION]... RECORDED...
+Name each recording a binary of which was built again since
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RECORDED                    a recording of a step's programs
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __programs again <==
+Usage: cargo xtask __programs again [OPTION]... RECORDED HANDED TO HANDING
+Write a step's programs again, handed another step's arguments
+
+The programs of RECORDED, which cargo handed the arguments of the file HANDED,
+written to TO as cargo starts them handed those of HANDING; nothing written
+where one was not handed exactly those, or a binary it starts was built again
+since.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RECORDED                    the recording of a step's programs
+  HANDED                      the arguments cargo handed the recorded step,
+                              each ended by a NUL
+  TO                          the recording to write
+  HANDING                     the arguments this step hands, each ended by a
+                              NUL
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __programs run <==
+Usage: cargo xtask __programs run [OPTION]...
+Run every program of the steps on standard input, side by side
+
+Every program of the steps standard input names -- a line each: its number, its
+deadline, its recording and its network -- run side by side, the slowest first,
+each admitted from the jobserver --jobserver says and run in its network, its
+time kept in --timings and its step's files written in --results.
+
+      --jobs=COUNT            run COUNT programs at once at the most
+      --floor=SECONDS         the least deadline given, in whole seconds
+      --ceiling=SECONDS       the most a hang raises a deadline to, and the
+                              bound of a program never measured, in whole
+                              seconds
+      --history=FILE          the machine's history of times, a file of the
+                              CI's
+      --timings=FILE          the tree's history of the programs' times, which
+                              gives their deadlines
+      --tier=TIER             the tier meant: commit, feature, release, or none
+                              for a stage no tier runs -- the one the history
+                              kept the runs under; setup corpus's, the one
+                              whose gate's files are laid, every file in
+                              release and the sample in the others; TIER is
+                              'commit', 'feature', 'release', or 'none'
+      --commit=COMMIT         the commit meant, its full name: compliance
+                              update's of the BSI's repository, forty
+                              hexadecimal digits; __programs's, the one the
+                              times are kept with
+      --results=DIRECTORY     write each step's files in DIRECTORY
+      --machine-bound=FILE    the list of the tests that need the machine's
+                              network
+      --jobserver=JOBSERVER   admit each program from the run's jobserver its
+                              environment names (environment), or from none
+                              (none), where it is started outside a run, by a
+                              test; JOBSERVER is 'environment' or 'none'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 129  if it was ended by SIGHUP, every job ended with it
+ 130  if it was interrupted (SIGINT), every job ended with it
+ 143  if it was ended by SIGTERM, every job ended with it
+
+==> cargo xtask __programs enter <==
+Usage: cargo xtask __programs enter [OPTION]... PROGRAM [ARGUMENT]...
+Start a test program in its network, and fail what it leaves
+
+Starts PROGRAM in its network -- bound to its runner where --runner names one,
+its ephemeral ports kept to --ports where they are named -- and waits for it:
+ends as the program did, 125 where it passed and left a process running, 126
+where it was not started.
+
+      --runner=ID             the process ID of the runner the stage binds
+                              itself to, whose end ends it; bound to none where
+                              none is named
+      --network=NETWORK       the network it runs in: own, a user and a network
+                              namespace of its own with the loopback alone, or
+                              machine, the machine's; NETWORK is 'own' or
+                              'machine'
+      --ports=LOW-HIGH        the ephemeral ports of a network of its own, LOW
+                              to HIGH; the kernel's where none are named
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  PROGRAM                     the test program it starts
+  ARGUMENT                    the program's own arguments
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 125  if the program passed but left a process running, which was ended and said
+ 126  if the program was not started; why is said
+
+==> cargo xtask __programs bond <==
+Usage: cargo xtask __programs bond [OPTION]... STAGE COMMAND...
+Bind this process to its stage, and turn into the program
+
+This process bound to its stage, whose ID is STAGE, and turned into the
+program, with the environment it was handed; 126 where it was not.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  STAGE                       the stage's process ID
+  COMMAND                     --, then the program to start and its arguments
+
+Exit status:
+   0  if what was asked was done and holds
+   1  if it failed, or what was asked does not hold
+   3  if the command line is wrong; nothing was done
+ 126  if the program was not started; why is said
+
+==> cargo xtask __recipes <==
+Usage: cargo xtask __recipes [OPTION]... COMMAND [ARGUMENT]...
+Build the acceptance tests' recipes before them, and hold them after
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  warm                        Build every example project's recipes into the
+                              tests' store
+  held                        Hold the tests' store of recipes to what the
+                              warming left
+
+==> cargo xtask __recipes warm <==
+Usage: cargo xtask __recipes warm [OPTION]... ATOMOS EXAMPLES SHARED HISTORY TIER
+Build every example project's recipes into the tests' store
+
+Runs ATOMOS build --recipes-only on every example project in EXAMPLES, side by
+side, each in a cache laid as each test lays its own in SHARED; its time kept
+in HISTORY under TIER, never judged, and the store's entries written down.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  ATOMOS                      the atomos program that builds
+  EXAMPLES                    the directory of the example projects
+  SHARED                      the target's tmp/, where the store every test
+                              shares is
+  HISTORY                     the history the job's time is kept in
+  TIER                        the tier the time is kept under
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __recipes held <==
+Usage: cargo xtask __recipes held [OPTION]... SHARED
+Hold the tests' store of recipes to what the warming left
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  SHARED                      the target's tmp/, where the store every test
+                              shares is
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __release <==
+Usage: cargo xtask __release [OPTION]... COMMAND [ARGUMENT]...
+Do the release's steps its machines' units start
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  request                     Hand the release build to the signer and verify
+                              its answer
+  sign                        Sign the release build a request hands over
+
+==> cargo xtask __release request <==
+Usage: cargo xtask __release request [OPTION]... REVISION BUILD EXCHANGE
+Hand the release build to the signer and verify its answer
+
+      --keys=DIRECTORY        the directory of the release key's public halves
+                              (the repository's docs/ where not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  REVISION                    the commit the release build is of
+  BUILD                       the release build's directory
+  EXCHANGE                    the directory the signer's unit watches
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __release sign <==
+Usage: cargo xtask __release sign [OPTION]... EXCHANGE
+Sign the release build a request hands over
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  EXCHANGE                    the directory the request is in
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __sandbox <==
+Usage: cargo xtask __sandbox [OPTION]... WORK [COMMAND]...
+Be the inside of a build sandbox, for the sysroot's build
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  WORK                        the directory the build and the sandbox share
+  COMMAND                     the part to be and its words: none for the part
+                              that makes the namespace
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __shares <==
+Usage: cargo xtask __shares [OPTION]... SHARES RUN
+Read the measured machines' records off their shares
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  SHARES                      the directory of the machines' shares
+  RUN                         the coverage run's directory
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __suites <==
+Usage: cargo xtask __suites [OPTION]... SUITE [CRATE]...
+Name the targets of a suite, a crate or a target a line
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  SUITE                       the suite; SUITE is 'network', 'effect',
+                              'measurements', or 'feature-gated'
+  CRATE                       a crate whose targets are meant; every crate
+                              where none is named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __verdict <==
+Usage: cargo xtask __verdict [OPTION]... JOB ROOT RUN SHARE
+Judge a test job's tests when its program ends
+
+The tests of the test job JOB of the run whose directory is RUN judged, in the
+repository ROOT, within SHARE seconds of the job's deadline; the verdict
+written beside the job's log. Ends 128 and the signal's number where a signal
+ended the repetitions, and writes no verdict then.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  JOB                         the job, as the run's plan names it
+  ROOT                        the repository whose ci/quarantine.tsv is read
+  RUN                         the run's directory
+  SHARE                       the seconds of the job's deadline the repetitions
+                              may take
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+

@@ -16,7 +16,7 @@ generated: `BidiBrackets.txt`, `BidiMirroring.txt`, `DerivedBidiClass.txt`,
 `PropertyValueAliases.txt`, `ScriptExtensions.txt`, `Scripts.txt`,
 `SentenceBreakProperty.txt`, `VerticalOrientation.txt` and
 `WordBreakProperty.txt`. `data/character-database/sources.tsv` records where
-Unicode publishes each, its SHA-256 as published, which `cargo xtask unicode`
+Unicode publishes each, its SHA-256 as published, which `cargo xtask build unicode`
 checks a fetched file against before it takes it in, and its SHA-256 as held,
 to which `tests/sources.rs` holds it.
 
@@ -40,7 +40,7 @@ Apache-2.0 (the owner's decision D-20261230-0011-4; CONTRIBUTING §11, "A
 shared part offered under MIT as well"). Before the offer, every file's
 origin was read, file by file (D-20261230-0011-3): every source file is
 atomos's own -- `src/columns/table.rs` written by atomos's generator,
-`cargo xtask unicode` -- and the only data of others is the Unicode
+`cargo xtask build unicode` -- and the only data of others is the Unicode
 Character Database's above, whose licence, Unicode-3.0, the GPL, version 2,
 takes in as well. glibc's width table, which `tests/glibc.rs` compares the
 columns with, is read from the machine at the test's run and carried

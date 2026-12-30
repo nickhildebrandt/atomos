@@ -13,7 +13,7 @@
 //! to run (line I, 2026-12-23). So the effect stage builds them first, as a
 //! job of its own with its own name, time and level:
 //!
-//! - **`recipes warm`** runs `atomos build <project> --recipes-only` on
+//! - **`__recipes warm`** runs `atomos build <project> --recipes-only` on
 //!   every example project, side by side, each in a cache laid as each test
 //!   lays its own -- its recipes and downloads the shared ones -- so that
 //!   what a test's build asks for is there. Which projects build from
@@ -25,7 +25,7 @@
 //!   them all kept take two times by construction, and a level of them
 //!   would fail the one it is there to remove. The store's entries are
 //!   written down beside it.
-//! - **`recipes held`**, at the stage's end, holds the store to what was
+//! - **`__recipes held`**, at the stage's end, holds the store to what was
 //!   written down: an entry more is a recipe something kept there that was
 //!   not this job.
 //!
@@ -42,10 +42,78 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
 use atomos_output::Output;
 
 use crate::history::{self, Row};
 use crate::process::Program;
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{self, Misread};
+
+/// The directory of the target's `tmp/`, where the store every test shares
+/// is.
+const SHARED_OPERAND: Operand = Operand::new(
+    Argument::new("SHARED", Kind::Path),
+    Arity::One,
+    "the target's tmp/, where the store every test shares is",
+);
+
+/// `__recipes warm`: every example project's recipes built before the
+/// tests.
+pub static RECIPES_WARM: Command = Command {
+    description: "Runs ATOMOS build --recipes-only on every example project in EXAMPLES, side \
+                  by side, each in a cache laid as each test lays its own in SHARED; its time \
+                  kept in HISTORY under TIER, never judged, and the store's entries written \
+                  down.",
+    operands: &[
+        Operand::new(
+            Argument::new("ATOMOS", Kind::Path),
+            Arity::One,
+            "the atomos program that builds",
+        ),
+        Operand::new(
+            Argument::new("EXAMPLES", Kind::Path),
+            Arity::One,
+            "the directory of the example projects",
+        ),
+        SHARED_OPERAND,
+        Operand::new(
+            Argument::new("HISTORY", Kind::Path),
+            Arity::One,
+            "the history the job's time is kept in",
+        ),
+        Operand::new(
+            Argument::new("TIER", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the tier the time is kept under",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "warm",
+        "Build every example project's recipes into the tests' store",
+    )
+};
+
+/// `__recipes held`: the store held to what `warm` left.
+pub static RECIPES_HELD: Command = Command {
+    operands: &[SHARED_OPERAND],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "held",
+        "Hold the tests' store of recipes to what the warming left",
+    )
+};
+
+/// `__recipes`: the acceptance tests' recipes, before them and after.
+pub static RECIPES: Command = Command {
+    shown: false,
+    commands: &[&RECIPES_WARM, &RECIPES_HELD],
+    ..Command::named(
+        "__recipes",
+        "Build the acceptance tests' recipes before them, and hold them after",
+    )
+};
 
 /// What a project's recipes may take at most: OpenZFS compiled on a busy
 /// build machine, with the steps before it, is minutes.
@@ -73,11 +141,6 @@ const WRITTEN: &str = "acceptance-recipes.held";
 /// What the job could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It was asked for something else.
-    #[error(
-        "recipes takes `warm <atomos> <examples> <shared> <history> <tier>` or `held <shared>`"
-    )]
-    Usage,
     /// A file or folder could not be read.
     #[error("{} could not be read", path.display())]
     Unread {
@@ -139,27 +202,71 @@ pub enum Error {
     Changed(Vec<String>),
 }
 
-/// `recipes warm <atomos> <examples> <shared> <history> <tier>` or
-/// `recipes held <shared>`: what the process exits with.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let done = match arguments {
-        [verb, atomos, examples, shared, history, tier] if verb == "warm" => warm(
-            Path::new(atomos),
-            Path::new(examples),
-            Path::new(shared),
-            (Path::new(history), tier),
-            output,
-        ),
-        [verb, shared] if verb == "held" => held(Path::new(shared), output),
-        _ => Err(Error::Usage),
+/// A command of `__recipes`, as the tree read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Task {
+    /// `warm ATOMOS EXAMPLES SHARED HISTORY TIER`.
+    Warm {
+        /// The atomos program.
+        atomos: PathBuf,
+        /// The example projects' directory.
+        examples: PathBuf,
+        /// The target's `tmp/`.
+        shared: PathBuf,
+        /// The history.
+        history: PathBuf,
+        /// The tier.
+        tier: String,
+    },
+    /// `held SHARED`.
+    Held(PathBuf),
+}
+
+/// The command `invocation` names, read.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+fn asked(invocation: &Invocation) -> Result<Task, Misread> {
+    Ok(
+        if std::ptr::eq(invocation.command(), &raw const RECIPES_HELD) {
+            Task::Held(task::operand(invocation, 0)?)
+        } else {
+            Task::Warm {
+                atomos: task::operand(invocation, 0)?,
+                examples: task::operand(invocation, 1)?,
+                shared: task::operand(invocation, 2)?,
+                history: task::operand(invocation, 3)?,
+                tier: task::operand(invocation, 4)?,
+            }
+        },
+    )
+}
+
+/// `cargo xtask __recipes warm|held`, as `invocation` asks, saying what it
+/// does through `output`: what the process exits with.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let done = match asked(invocation)? {
+        Task::Warm {
+            atomos,
+            examples,
+            shared,
+            history,
+            tier,
+        } => warm(&atomos, &examples, &shared, (&history, &tier), output),
+        Task::Held(shared) => held(&shared, output),
     };
-    match done {
+    Ok(match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 /// Every example project's recipes built into the store the tests share in
@@ -431,15 +538,82 @@ fn differences(before: &BTreeMap<String, u64>, after: &BTreeMap<String, u64>) ->
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::Path;
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
+    use atomos_arguments::{Asked, Environment, Refusal};
     use atomos_output::Output;
 
     use super::{
-        Error, differences, entries, held, laid, listed, main, panicked, projects, read, unmade,
-        unread, warm,
+        Error, Task, asked, differences, entries, held, laid, listed, panicked, projects, read,
+        unmade, unread, warm,
     };
+    use crate::task::grammar::PROGRAM;
+
+    /// `__recipes` asked as the effect stage asks it, through the driver's
+    /// one entry, its display kept: what it exits with.
+    fn task(words: &[&str]) -> ExitCode {
+        let words = ["xtask", "__recipes"].iter().chain(words);
+        crate::task::dispatch(words.map(Into::into).collect(), &Output::kept(false).0)
+    }
+
+    /// `words`, after the program's name, read by the tree of `cargo
+    /// xtask`: the command this module's handler reads of them, or the
+    /// refusal.
+    fn read_words(words: &[&str]) -> Result<Task, Refusal> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+            Ok(Asked::Run(invocation)) => {
+                Ok(asked(&invocation)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+            }
+            Ok(other) => panic!("{words:?} asked {other:?}"),
+            Err(error) => {
+                assert_eq!(error.status, PROGRAM.usage, "{words:?}");
+                Err(error.refusal)
+            }
+        }
+    }
+
+    /// Verifies: CLI-006, CLI-001. Technique: syntax, partition of each
+    /// command's operands -- all, one too few, one too many, a path that is
+    /// none -- and the former spelling. Oracle: specification (the tree:
+    /// `__recipes warm ATOMOS EXAMPLES SHARED HISTORY TIER`, `__recipes
+    /// held SHARED`).
+    #[test]
+    fn each_command_reads_its_operands_by_the_tree() {
+        assert_eq!(
+            read_words(&["__recipes", "warm", "a", "e", "s", "h", "feature"]),
+            Ok(Task::Warm {
+                atomos: PathBuf::from("a"),
+                examples: PathBuf::from("e"),
+                shared: PathBuf::from("s"),
+                history: PathBuf::from("h"),
+                tier: "feature".to_owned(),
+            })
+        );
+        assert_eq!(
+            read_words(&["__recipes", "held", "s"]),
+            Ok(Task::Held(PathBuf::from("s")))
+        );
+        assert_eq!(
+            read_words(&["__recipes", "warm", "a", "e", "s", "h"]),
+            Err(Refusal::MissingOperand("TIER"))
+        );
+        assert_eq!(
+            read_words(&["__recipes", "held", "s", "t"]),
+            Err(Refusal::ExtraOperand(OsString::from("t")))
+        );
+        assert!(matches!(
+            read_words(&["__recipes", "held", ""]),
+            Err(Refusal::InvalidArgument { .. })
+        ));
+        assert!(matches!(
+            read_words(&["recipes", "held", "s"]),
+            Err(Refusal::UnknownCommand { .. })
+        ));
+    }
 
     fn scratch() -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -586,12 +760,8 @@ mod tests {
         );
         held(&shared, &output).expect("as it was left");
         let named = shared.display().to_string();
-        assert_eq!(main(&words(&["held", &named]), &output), ExitCode::SUCCESS);
+        assert_eq!(task(&["held", &named]), ExitCode::SUCCESS);
         // And as the effect stage asks for both, through the driver's task.
-        let task = |words: &[&str]| {
-            let words = ["xtask", "recipes"].iter().chain(words);
-            crate::task::dispatch(words.map(Into::into).collect(), &output)
-        };
         let (examples, history_named) = (examples.display().to_string(), history.display());
         let history_named = history_named.to_string();
         let warming = ["warm", "true", &examples, &named, &history_named, "feature"];
@@ -608,7 +778,7 @@ mod tests {
             built.ends_with("\n  abcdef: built by a test, 5 bytes"),
             "{built}"
         );
-        assert_eq!(main(&words(&["held", &named]), &output), ExitCode::FAILURE);
+        assert_eq!(task(&["held", &named]), ExitCode::FAILURE);
     }
 
     #[test]
@@ -680,17 +850,17 @@ mod tests {
             unread.contains("acceptance-recipes.held could not be read"),
             "{unread}"
         );
-        assert_eq!(main(&words(&["warm"]), &output), ExitCode::FAILURE);
+        assert_eq!(
+            task(&["warm"]),
+            ExitCode::from(crate::task::USAGE),
+            "the tree refuses a command line short of its operands"
+        );
         let (said, done) = panicked(Box::new("a panic"));
         assert_eq!(said, "");
         assert_eq!(
             done.map_err(|error| atomos_error::said(&error)),
             Err("a project's build ended in a panic".to_owned())
         );
-    }
-
-    fn words(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
     }
 
     #[test]
@@ -724,10 +894,6 @@ mod tests {
         assert_eq!(
             atomos_error::said(&unmade(Path::new("/store"), error())),
             "/store could not be made or written: permission denied"
-        );
-        assert_eq!(
-            atomos_error::said(&Error::Usage),
-            "recipes takes `warm <atomos> <examples> <shared> <history> <tier>` or `held <shared>`"
         );
     }
 }

@@ -5,7 +5,7 @@
 //! packages', pinned as every oracle's are (`ci/oracles/packages`, decision
 //! 0077), and its own faces and order of the faces, the fonts library's of
 //! `atomos-modules` -- the faces pinned in the same lock list as downloads
-//! -- each laid out by `cargo xtask oracles lay` where the image has it -- never the faces of the machine the tests run on, which
+//! -- each laid out by `cargo xtask build oracles` where the image has it -- never the faces of the machine the tests run on, which
 //! neither has nor needs the image's.
 //!
 //! The configuration ([`configuration`]) names the laid-out

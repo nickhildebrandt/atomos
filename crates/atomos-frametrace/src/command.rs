@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The harness's commands, as `cargo xtask frametrace` runs them (decision
-//! 0225): every tool of the project lives in the CI folder, and its
+//! The harness's commands, as `cargo xtask trace`, `animation`, `latency`
+//! and `frame` run them (decision 0225): every tool of the project lives in the CI folder, and its
 //! grammar is the workspace's task runner's; what a command does, and the
 //! exit status it ends with, is here.
 //!

@@ -47,8 +47,8 @@ M21.7)
 > `atomos-syscall-process`, both rows of the table of binding crates
 > (`atomos_conformance::bindings`). A glibc function `libc` does not
 > declare is a row of this crate's generated binding over glibc's headers
-> (`src/raw/ffi.rs`, `cargo xtask binding atomos-syscall`), never a hand
-> declaration: the first is `vsnprintf`, taking its list as
+> (`src/raw/ffi.rs`, `cargo xtask build binding atomos-syscall`), never a
+> hand declaration: the first is `vsnprintf`, taking its list as
 > `core::ffi::VaList`, which the bindings' log handlers format a library's
 > message with, exposed as one `unsafe fn` over a `&CStr` format. The
 > oracle of what is still declared by hand here -- a constant or a

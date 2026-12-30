@@ -48,7 +48,7 @@
 //! The record names the desktop by the compositor running
 //! ([`session::COMPOSITORS`]) and the largest processes by memory,
 //! processor time and wakeups. No bound holds it: its bound is the
-//! comparison with GNOME's frozen records (`cargo xtask hardware compare`),
+//! comparison with GNOME's frozen records (`cargo xtask trend verify`),
 //! so it is recorded.
 
 use std::time::Duration;

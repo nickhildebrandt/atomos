@@ -287,7 +287,7 @@ sudo bash ci/host-setup.sh   # the host
 
 <!-- debian-13: build -->
 ```sh
-cargo xtask release programs
+cargo xtask build programs
 ```
 
 <!-- debian-13: package -->
@@ -345,7 +345,7 @@ FIXED = [
 STEPS_FIXED = (
     "printf '%s\\n' '### step: source'\ngit clone https://example.org/x.git\ncd x\n"
     "printf '%s\\n' '### step: host'\nsudo bash ci/host-setup.sh   # the host\n"
-    "printf '%s\\n' '### step: build'\ncargo xtask release programs\n"
+    "printf '%s\\n' '### step: build'\ncargo xtask build programs\n"
     "printf '%s\\n' '### step: package'\nci/release-package.sh --compile target/debian\n"
 )
 

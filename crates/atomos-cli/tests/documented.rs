@@ -40,7 +40,8 @@
 //!   measured or planned at the time -- of `site/`, of the examples' READMEs,
 //!   of the manual, and of every
 //!   command's help, read as a shell reads it and parsed by the grammar
-//!   the program parses with (`common::command_lines`).
+//!   the program parses with (`atomos_conformance::command_line::shown`,
+//!   `common::command_lines`).
 
 #[expect(
     dead_code,
@@ -51,10 +52,11 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_conformance::command_line::shown::shown_in;
 use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
-use common::command_lines::{atomos_words, commands_of, lines_run, refused, shown_in};
+use common::command_lines::refused;
 use common::manual::{Block, blocks_of, reader};
 use common::transcript::{Shown, held};
 
@@ -89,16 +91,8 @@ const TESTS: &[Test] = &[
         body: every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes,
     },
     Test {
-        name: "a_command_line_is_read_as_a_shell_reads_it",
-        body: a_command_line_is_read_as_a_shell_reads_it,
-    },
-    Test {
-        name: "a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers",
-        body: a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers,
-    },
-    Test {
-        name: "a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line",
-        body: a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line,
+        name: "a_shown_command_the_grammar_refuses_is_said_at_its_place",
+        body: a_shown_command_the_grammar_refuses_is_said_at_its_place,
     },
 ];
 
@@ -546,7 +540,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
 }
 
 /// Every `$ atomos ...` line of `pages`' fenced blocks.
-fn command_lines_of(pages: &[PathBuf]) -> Vec<common::command_lines::Shown> {
+fn command_lines_of(pages: &[PathBuf]) -> Vec<atomos_conformance::command_line::shown::Shown> {
     let mut found = Vec::new();
     for page in pages {
         let text = std::fs::read_to_string(root().join(page)).expect("a page is readable");
@@ -556,7 +550,13 @@ fn command_lines_of(pages: &[PathBuf]) -> Vec<common::command_lines::Shown> {
                 .rsplit_once(':')
                 .expect("a block's place ends in its line");
             let line: usize = line.parse().expect("a line's number");
-            found.extend(shown_in(&block.text, at, line + 1, true));
+            found.extend(shown_in(
+                &block.text,
+                at,
+                line + 1,
+                true,
+                common::command_lines::ATOMOS,
+            ));
         }
     }
     found
@@ -564,7 +564,7 @@ fn command_lines_of(pages: &[PathBuf]) -> Vec<common::command_lines::Shown> {
 
 /// Every `$ atomos ...` line of every help a command for people gives: what
 /// it says it does, and what each of its arguments is.
-fn command_lines_of_the_help() -> Vec<common::command_lines::Shown> {
+fn command_lines_of_the_help() -> Vec<atomos_conformance::command_line::shown::Shown> {
     let grammar = atomos_cli::command_line::command();
     let mut found = Vec::new();
     for (words, command) in atomos_cli::command_line::documented(&grammar) {
@@ -586,7 +586,7 @@ fn command_lines_of_the_help() -> Vec<common::command_lines::Shown> {
         .flatten()
         .map(ToString::to_string);
         for text in texts {
-            found.extend(shown_in(&text, &at, 1, true));
+            found.extend(shown_in(&text, &at, 1, true, common::command_lines::ATOMOS));
         }
     }
     found
@@ -621,119 +621,17 @@ fn every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_
 }
 
 /// Verifies: CLI-071.
-fn a_command_line_is_read_as_a_shell_reads_it() {
-    // Technique: partition over the shell's quoting (XBD 2.2): plain
-    // words, single and double quotes, escapes inside and outside them, a
-    // comment, the separators, and a quote left open. Oracle: the words
-    // POSIX's shell would hand the program.
-    let own = |commands: &[&[&str]]| -> Vec<Vec<String>> {
-        commands
-            .iter()
-            .map(|command| command.iter().map(|word| (*word).to_owned()).collect())
-            .collect()
-    };
-    for (line, said) in [
-        ("atomos build  gw", own(&[&["atomos", "build", "gw"]])),
-        (
-            "atomos approve --because \"ada's laptop was wiped\"",
-            own(&[&["atomos", "approve", "--because", "ada's laptop was wiped"]]),
-        ),
-        (
-            "atomos x 'a \\ \"b\"' c",
-            own(&[&["atomos", "x", "a \\ \"b\"", "c"]]),
-        ),
-        (
-            "atomos x \"a \\\" \\$ \\q\"",
-            own(&[&["atomos", "x", "a \" $ \\q"]]),
-        ),
-        ("atomos x a\\ b \"\"", own(&[&["atomos", "x", "a b", ""]])),
-        ("atomos x # a comment", own(&[&["atomos", "x"]])),
-        ("atomos x a#b", own(&[&["atomos", "x", "a#b"]])),
-        (
-            "cd x && atomos build | tee log; ls",
-            own(&[&["cd", "x"], &["atomos", "build"], &["tee", "log"], &["ls"]]),
-        ),
-        ("atomos x 'open", own(&[&["atomos", "x", "open"]])),
-        ("atomos build >log 2>&1", own(&[&["atomos", "build"]])),
-        ("atomos build 2> err < in", own(&[&["atomos", "build"]])),
-        ("atomos scan x>>out", own(&[&["atomos", "scan", "x"]])),
-        ("atomos build &> log", own(&[&["atomos", "build"]])),
-        ("atomos x '>' \\>", own(&[&["atomos", "x", ">", ">"]])),
-        ("atomos x \"\">out", own(&[&["atomos", "x", ""]])),
-        (
-            "atomos x >; atomos y",
-            own(&[&["atomos", "x"], &["atomos", "y"]]),
-        ),
-        ("", own(&[])),
-    ] {
-        assert_eq!(commands_of(line), said, "{line}");
-    }
-}
-
-/// Verifies: CLI-071.
-fn a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers() {
-    // Technique: partition over what stands before a program (XBD 2.9.1):
-    // a prompt, assignments, `sudo` and `env` with options that take a
-    // value and options that take none; and commands of another program.
-    // Oracle: the program a shell runs and the words it hands it.
-    let words = |line: &str| {
-        commands_of(line)
-            .into_iter()
-            .next()
-            .and_then(|words| atomos_words(&words))
-    };
-    let atomos = |rest: &[&str]| {
-        Some(
-            std::iter::once("atomos")
-                .chain(rest.iter().copied())
-                .map(str::to_owned)
-                .collect::<Vec<_>>(),
-        )
-    };
-    for (line, said) in [
-        ("atomos build", atomos(&["build"])),
-        ("/usr/bin/atomos build", atomos(&["build"])),
-        ("$ atomos build", atomos(&["build"])),
-        (
-            "ATOMOS_CACHE_SIZE=1GiB _A1=x atomos build",
-            atomos(&["build"]),
-        ),
-        ("sudo -E atomos install -n", atomos(&["install", "-n"])),
-        ("sudo -u root atomos doctor", atomos(&["doctor"])),
-        ("env -C /tmp A=1 atomos validate", atomos(&["validate"])),
-        ("sudo ls atomos", None),
-        ("A=1 ls", None),
-        ("=x atomos", None),
-        ("1A=x atomos", None),
-        ("A-B=x atomos", None),
-        ("sudo", None),
-    ] {
-        assert_eq!(words(line), said, "{line}");
-    }
-}
-
-/// Verifies: CLI-071.
-fn a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line() {
-    // Technique: partition -- a prompted line, its continuation, an output
-    // line, an indented prompt; and a block without prompts. Oracle: what
-    // a reader types, the prompt not among it.
-    let block = "$ atomos build \\\n    --fresh\natomos 0.1.0\n  $ atomos validate\n";
-    assert_eq!(
-        lines_run(block, true),
-        [
-            (0, "atomos build --fresh".to_owned()),
-            (3, "atomos validate".to_owned()),
-        ]
+fn a_shown_command_the_grammar_refuses_is_said_at_its_place() {
+    // Technique: one command of a transcript the grammar refuses, behind a
+    // wrapper. Oracle: the page and line it stands at, its words from the
+    // program on, and that atomos does not take it (CLI-071).
+    let refused_line = shown_in(
+        "$ sudo atomos frobnicate\n",
+        "docs/y.md",
+        1,
+        true,
+        common::command_lines::ATOMOS,
     );
-    assert_eq!(
-        lines_run("atomos build\nls \\", false),
-        [(0, "atomos build".to_owned()), (1, "ls ".to_owned())]
-    );
-    let shown = shown_in(block, "docs/x.md", 7, true);
-    let at: Vec<&str> = shown.iter().map(|one| one.at.as_str()).collect();
-    assert_eq!(at, ["docs/x.md:7", "docs/x.md:10"]);
-    assert!(shown.iter().all(|one| one.whole));
-    let refused_line = shown_in("$ sudo atomos frobnicate\n", "docs/y.md", 1, true);
     assert_eq!(refused_line.len(), 1);
     assert!(
         refused(&refused_line[0])

@@ -113,7 +113,7 @@ impl Served<'_> {
 pub(super) fn htaccess(served: &Served<'_>) -> String {
     let path = served.path;
     let mut text = format!(
-        "# Written by `cargo xtask site build` (CONTRIBUTING §8b), for Apache 2.4 with\n\
+        "# Written by `cargo xtask build site` (CONTRIBUTING §8b), for Apache 2.4 with\n\
          # mod_rewrite and mod_headers: every response's headers, the page of an\n\
          # address that has none, the Brotli or gzip copy the build wrote beside each\n\
          # text file, and how long each file is kept. Regenerated with the site.\n\
@@ -188,7 +188,7 @@ pub(super) fn htaccess(served: &Served<'_>) -> String {
 /// root's headers, which Apache applies first.
 pub(super) fn manual_htaccess(served: &Served<'_>) -> String {
     format!(
-        "# Written by `cargo xtask site build` (CONTRIBUTING §8b): the manual's pages\n\
+        "# Written by `cargo xtask build site` (CONTRIBUTING §8b): the manual's pages\n\
          # run mdBook's inline scripts, each allowed by its SHA-256 alone.\n\
          \n\
          <IfModule mod_headers.c>\n\
@@ -205,7 +205,7 @@ pub(super) fn manual_htaccess(served: &Served<'_>) -> String {
 pub(super) fn headers_file(served: &Served<'_>) -> String {
     let path = served.path;
     let mut text = format!(
-        "# Written by `cargo xtask site build` (CONTRIBUTING §8b), for Netlify and\n\
+        "# Written by `cargo xtask build site` (CONTRIBUTING §8b), for Netlify and\n\
          # Cloudflare Pages: a path's headers are those of every rule it matches.\n\
          {path}*\n"
     );
@@ -258,7 +258,7 @@ fn nginx_headers(policy: &str, cache: &str) -> String {
 pub(super) fn nginx(served: &Served<'_>) -> String {
     let path = served.path;
     format!(
-        "# Written by `cargo xtask site build` (CONTRIBUTING §8b), for nginx: include it\n\
+        "# Written by `cargo xtask build site` (CONTRIBUTING §8b), for nginx: include it\n\
          # in the `server` block that answers https://{host}{path} over TLS, whose\n\
          # `root` is the directory `public/` is copied into{beneath}.\n\
          # nginx hands a location's `add_header` on only where the location sets none of\n\
@@ -325,7 +325,7 @@ pub(super) fn readme(served: &Served<'_>, built: &Built<'_>) -> String {
         "atomos website -- how to deploy this build\n\
          ==========================================\n\
          \n\
-         Written by `cargo xtask site build` (CONTRIBUTING §8b). Publishing it is the\n\
+         Written by `cargo xtask build site` (CONTRIBUTING §8b). Publishing it is the\n\
          owner's decision and act alone.\n\
          \n\
          This build\n\
@@ -406,7 +406,7 @@ fn gaps(built: &Built<'_>) -> String {
 const GIVEN: &str = "What a build is given\n\
          ---------------------\n\
          ci/site.sh builds the manual's diagrams, the manual and the site in one\n\
-         command, and hands every argument to `cargo xtask site build`:\n\
+         command, and hands every argument to `cargo xtask build site`:\n\
          \n\
          - --url <address>: where the site is published, https:// and ending in /;\n\
          \x20 the canonical addresses, the sitemap, the preview card and security.txt\n\

@@ -66,7 +66,7 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
         assert!(
             environment.join(pinned.trim_start_matches('/')).is_file(),
             "{pinned} is not in the pinned environment {}: name its package in \
-             ci/oracles/packages, and run `cargo xtask oracles pin`",
+             ci/oracles/packages, and run `cargo xtask oracle update`",
             environment.display()
         );
     }

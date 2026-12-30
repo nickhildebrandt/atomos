@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that reads it; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped"
+description = "The CI's driver, run as `cargo xtask validate`, `test` and `publish`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that reads it; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask component`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask scenario verify`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask trace`, `animation`, `latency` and `frame`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask machine`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask build features`; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -39,8 +39,12 @@ atomos-archive-methods = { workspace = true }
 # on the writers' crate, the one bounded decoder, the CRC-32 and the one
 # reader of ELF.
 atomos-archive-read = { workspace = true }
+# The command line read as every program of atomos reads its own: GNU's
+# getopt_long beneath the tree `cargo xtask` declares as data, from which
+# its help and its surface are written (D-20261223-0659-4, decision 0285).
+atomos-arguments = { workspace = true }
 # Cargo's files a shipped program reads too, a leaf (R9-4): the resolved
-# features' writer and inputs, which `cargo xtask features` writes the
+# features' writer and inputs, which `cargo xtask build features` writes the
 # cache epochs' file with, and the one reader of Cargo's configuration,
 # which the deps stage holds every configuration of Cargo's the index holds
 # to (decision 0149).
@@ -100,8 +104,9 @@ atomos-error = { workspace = true }
 # office-test binds each machine by. A leaf of nothing of the project.
 atomos-example-operation = { workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
-# does, which `cargo xtask frametrace` gives its grammar. No crate of the
-# product, so that the driver still builds while the product does not.
+# does, which `cargo xtask trace`, `animation`, `latency` and `frame` give
+# their grammar. No crate of the product, so that the driver still builds
+# while the product does not.
 atomos-frametrace = { workspace = true }
 # GNU gettext's catalogues, read by the one reader of the format, by
 # which a fold proves that no pick and no pin loses a translation
@@ -127,7 +132,7 @@ atomos-lexical-path = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
-# The one table of atomos's programs, from which `cargo xtask release
+# The one table of atomos's programs, from which `cargo xtask build
 # programs` takes the set a release builds together (decision 0318). A
 # leaf that depends on nothing, so that the driver still builds while the
 # product does not.
@@ -155,7 +160,7 @@ atomos-syscall-process = { workspace = true }
 atomos-terminal-text = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition: the claims a run's machine tests kept in their records,
-# counted and held to their consoles (`cargo xtask claims`, roadmap
+# counted and held to their consoles (`cargo xtask __claims counted`, roadmap
 # M0.268). A leaf on the one bounded decoder alone, so that the driver
 # still builds while the product does not.
 atomos-test-world = { workspace = true }
@@ -173,6 +178,10 @@ atomos-tsv = { workspace = true }
 # URI references (RFC 3986): a pure leaf of thiserror, so that the driver
 # still builds while the product does not.
 atomos-uri = { workspace = true }
+# The line `cargo xtask --version` says, as every program of atomos's says
+# it (decision 0068): its name, the workspace's version and the commit it
+# was built from, by the leaf every program may link.
+atomos-version = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).

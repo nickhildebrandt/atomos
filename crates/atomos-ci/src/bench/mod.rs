@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask bench`: the performance of atomos measured -- its builds
-//! and `atomos test`, whole and by phase, and its images' start, memory and
-//! size (roadmap M0.44) -- as a comparison of two
+//! `cargo xtask scenario verify`: the performance of atomos measured -- its
+//! builds and `atomos test`, whole and by phase, and its images' start,
+//! memory and size (roadmap M0.44) -- as a comparison of two
 //! versions on the same machine, the release before and the candidate,
 //! their runs taken in turn (roadmap M15.49, research performance-2026-12
 //! §10; decision 0059's stage 3: "the release before and the candidate,
 //! alternating within the same run, repeated, and reported only where the
 //! difference is significant; every measurement names the load of the
-//! machine it ran on").
+//! machine it ran on"). `cargo xtask scenario list` says the scenarios it
+//! runs; `cargo xtask budget verify` measures a row of the table of budgets
+//! one of the bench's instruments measures alone -- the instructions of a
+//! checkout's `atomos validate` ([`instructions`]) and the growth of the
+//! synthetic heavy user project ([`synthetic`]); `cargo xtask build
+//! synthetic` writes that project. Each is declared here in the tree of
+//! `cargo xtask` ([`crate::task::grammar`]).
 //!
 //! It is the instrument every block that makes atomos faster measures
 //! itself with, before and after, and the stage-3 gate that holds what they
@@ -96,56 +102,231 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Arity, Command, Flag, Invocation, Kind, Operand, Relation};
 use atomos_output::{Output, Summary, Table};
 use atomos_statistics::{Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
+use crate::task::grammar::{BEFORE, CANDIDATE, DONE, FAILED, FOUND, INTO, TASK_EXITS, USAGE};
+use crate::task::{self, Misread};
 use scenario::{Lock, MACHINE_LEAST, Rounds, Scenario, Start};
 
-/// What `cargo xtask bench help` says.
-pub const USAGE: &str = "\
-usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <directory>
-                         [--rounds <n>] [--warm-rounds <n>] [--scenario <name>]...
-                         [--base <commit>] [--seed-room <GiB>]
-       cargo xtask bench --list
-       cargo xtask bench --synthetic <scale> --into <directory>
-       cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
-       cargo xtask bench --count-validate <checkout> --into <directory>
+/// `--rounds`: the runs a version of each scenario of minutes, or a scale
+/// of the synthetic project -- the fewest [`ROUNDS`] allows where it is not
+/// given.
+static ROUNDS_FLAG: Flag = Flag::long(
+    "rounds",
+    "runs a version of each scenario of minutes, or runs a scale of the synthetic project, an \
+     even count from 6 to 50, so that each goes first as often",
+)
+.takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
+.default("6");
 
-  --before <checkout>     the version compared with: a checkout whose target/release holds
-                          the programs a release ships, built as a release builds them
-  --candidate <checkout>  the version measured, likewise; the same as --before measures
-                          the bench's own noise
-  --into <directory>      where the runs, their logs, timelines and caches go: a directory
-                          not there yet, or empty
-  --rounds <n>            runs a version of each scenario of minutes, an even count from 6
-                          to 50, so that each version goes first as often (default 6)
-  --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
-  --scenario <name>       this scenario alone; named again, these alone (default: all)
-  --base <commit>         the release before's commit in full, which a shift the
-                          candidate's ci/budgets.tsv accepts for one release names
-  --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
-                          fetched and its images: the bench refuses a directory whose file
-                          system cannot hold each seed and a run's copy (default 6)
-  --list                  the scenarios and what each measures, and the images' quantities
-                          that wait for a row of the roadmap
-  --synthetic <scale>     the synthetic heavy user project at <scale>, 1 to 64, written into
-                          --into's directory, not there yet: sixteen machines a scale
-  --measure-synthetic <atomos>
-                          the synthetic project at scales 1, 2, 4 and 8 written into --into's
-                          directory and planned by <atomos> validate --plan --rounds times a
-                          scale, the scales in turn: each scale's steps and processor time, and
-                          the exponents of their growth (ci/budgets.tsv, synthetic-*)
-  --count-validate <checkout>
-                          the instructions the checkout's target/release/atomos validate
-                          executes over a copy of its docs/schema/reference made in --into's
-                          directory, counted by Valgrind's callgrind and judged by the
-                          checkout's ci/budgets.tsv, validate-instructions-reference
+/// `--warm-rounds`: the runs a version of each scenario of seconds --
+/// twice the least, as a run of seconds is noisier and cheap.
+static WARM_ROUNDS: Flag = Flag::long(
+    "warm-rounds",
+    "runs a version of each scenario of seconds, an even count from 6 to 50",
+)
+.takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
+.default("12");
 
-exit: 0 none slower, 1 slower twice in the time its row judges, a candidate's run failed or
-more instructions than the row of the count allows, 2 none slower and a scenario not
-compared (left-out.tsv says why), 3 usage
-";
+/// The scenarios' names, in the order [`scenario::ALL`] holds them: the
+/// one list of them, which `--scenario`'s choice is written from.
+const SCENARIO_NAMES: [&str; scenario::ALL.len()] = {
+    let mut names = [""; scenario::ALL.len()];
+    let mut index = 0;
+    while index < names.len() {
+        names[index] = scenario::ALL[index].name;
+        index += 1;
+    }
+    names
+};
+
+/// `--scenario`'s choice: a scenario by its name, so that a new one needs no
+/// line of the grammar's.
+static SCENARIOS: [&[&str]; scenario::ALL.len()] = crate::task::grammar::choices(&SCENARIO_NAMES);
+
+/// `--scenario`: a scenario measured alone.
+static SCENARIO_FLAG: Flag = Flag::long(
+    "scenario",
+    "this scenario alone; named again, these alone; every scenario where none is named",
+)
+.takes(Argument::new("NAME", Kind::Choice(&SCENARIOS)).read_as::<String>())
+.repeated();
+
+/// `--base`: the commit something is held against as its base -- the
+/// release before, which a shift the candidate's table of budgets accepts
+/// for one release names, or the base a pin's translations are held to
+/// (`validate fold`): one name, one definition (CLI-035).
+pub static BASE: Flag = Flag::long(
+    "base",
+    "the commit meant as the base: the bench's, the release before's in full, which a shift the \
+     candidate's ci/budgets.tsv accepts for one release names; validate fold's, the base a pin's \
+     translations are held to",
+)
+.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
+
+/// `--seed-room`: the room one seed is counted as, a project's cache with
+/// everything fetched and its images, and so a run's copy of it: 13 GB
+/// held four seeds -- the studio and the office, each version's -- on
+/// atomos-build5 on 2026-12-23, when they filled a system disk of 32 GB.
+/// Six gibibytes by default, with room to spare for a project that grows.
+static SEED_ROOM: Flag = Flag::long(
+    "seed-room",
+    "the room a seed is counted as, a project's cache with everything fetched and its images, \
+     in GiB from 0 to 1024: the bench refuses a directory whose file system cannot hold each \
+     seed and a run's copy",
+)
+.takes(Argument::new("GIB", Kind::Number))
+.default("6");
+
+/// `--atomos`: the `atomos` whose plan of the synthetic project is
+/// measured.
+static ATOMOS: Flag = Flag::long(
+    "atomos",
+    "the atomos program whose validate --plan the synthetic project is measured by",
+)
+.takes(Argument::new("PROGRAM", Kind::Path));
+
+/// `--scale`: the synthetic project's scale.
+static SCALE: Flag = Flag::long(
+    "scale",
+    "the synthetic project's scale, 1 to 64: sixteen machines a scale",
+)
+.takes(Argument::new("SCALE", Kind::Number).read_as::<usize>());
+
+/// `scenario verify`: two versions' builds and tests measured in turn, and
+/// judged by the candidate's table of budgets.
+pub static SCENARIO_VERIFY: Command = Command {
+    description: "Each version is a checkout whose target/release holds the programs a release \
+                  ships, built as a release builds them; the same checkout as --before and \
+                  --candidate measures the bench's own noise. Everything -- the runs, their \
+                  logs, timelines and caches -- goes into the directory --into names, which is \
+                  not there yet or is empty: a directory on the machine's large disk. Each \
+                  scenario is judged by its row of the candidate's ci/budgets.tsv; one slower \
+                  is measured again and fails only where it is slower twice, and one not \
+                  compared is written to left-out.tsv with why. Where every scenario is asked, \
+                  the candidate's validate-instructions-reference is counted and judged too.",
+    flags: &[
+        &BEFORE,
+        &CANDIDATE,
+        &INTO,
+        &ROUNDS_FLAG,
+        &WARM_ROUNDS,
+        &SCENARIO_FLAG,
+        &BASE,
+        &SEED_ROOM,
+    ],
+    relations: &[
+        Relation::AtLeastOne(&[&BEFORE]),
+        Relation::AtLeastOne(&[&CANDIDATE]),
+        Relation::AtLeastOne(&[&INTO]),
+    ],
+    examples: &[atomos_arguments::Example {
+        line: "cargo xtask scenario verify --before ../atomos-base --candidate . --into \
+               /srv/work/bench/myblock --scenario office-cold",
+        says: "one scenario of the release before and the candidate, in turn",
+    }],
+    exits: VERIFY_EXITS,
+    ..Command::named(
+        "verify",
+        "Measure the scenarios of two versions in turn, judged by their budgets",
+    )
+};
+
+/// `scenario list`: the scenarios, what each measures and what any waits
+/// for.
+pub static SCENARIO_LIST: Command = Command {
+    exits: &[&DONE, &USAGE],
+    ..Command::named(
+        "list",
+        "List the scenarios, what each measures and what any waits for",
+    )
+};
+
+/// The noun `scenario`.
+pub static SCENARIO: Command = Command {
+    commands: &[&SCENARIO_LIST, &SCENARIO_VERIFY],
+    ..Command::named("scenario", "The scenarios the bench measures")
+};
+
+/// The rows of `ci/budgets.tsv` one of the bench's instruments measures
+/// alone, by their ids: the one list `budget verify`'s choice is written
+/// from.
+const BUDGET_ROWS: [&str; 2] = [instructions::ROW, synthetic::ROW];
+
+/// `budget verify`'s choice: a row by its id.
+static BUDGET_CHOICES: [&[&str]; BUDGET_ROWS.len()] = crate::task::grammar::choices(&BUDGET_ROWS);
+
+/// `budget verify`: a row of the table of budgets measured, and judged
+/// where it is a gate.
+pub static BUDGET_VERIFY: Command = Command {
+    description: "validate-instructions-reference: the instructions the atomos of --candidate's \
+                  target/release, built as a release builds it, executes over a copy of the \
+                  checkout's docs/schema/reference made in --into's directory, counted by \
+                  Valgrind's callgrind and judged by the checkout's own row. \
+                  synthetic-processor-exponent: the synthetic heavy user project at scales 1, \
+                  2, 4 and 8 written into --into's directory and planned by --atomos's \
+                  validate --plan --rounds times a scale, the scales in turn: each scale's \
+                  steps and processor time, and the exponents of their growth, said -- a \
+                  measurement, never judged. --into names a directory not there yet.",
+    flags: &[&CANDIDATE, &ATOMOS, &INTO, &ROUNDS_FLAG],
+    operands: &[Operand::new(
+        Argument::new("ROW", Kind::Choice(&BUDGET_CHOICES)).read_as::<String>(),
+        Arity::One,
+        "the row of ci/budgets.tsv measured",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&CANDIDATE, &ATOMOS]),
+        Relation::Conflicts(&CANDIDATE, &ATOMOS),
+        Relation::Requires(&ROUNDS_FLAG, &ATOMOS),
+        Relation::AtLeastOne(&[&INTO]),
+    ],
+    examples: &[
+        atomos_arguments::Example {
+            line: "cargo xtask budget verify validate-instructions-reference --candidate . \
+                   --into /srv/work/count",
+            says: "validate's instructions over the reference, held to their row",
+        },
+        atomos_arguments::Example {
+            line: "cargo xtask budget verify synthetic-processor-exponent --atomos \
+                   target/release/atomos --into /srv/work/synthetic",
+            says: "the synthetic project's growth, said",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "verify",
+        "Measure a row of the budgets the bench's instruments measure alone",
+    )
+};
+
+/// The noun `budget`.
+pub static BUDGET: Command = Command {
+    commands: &[&BUDGET_VERIFY],
+    ..Command::named(
+        "budget",
+        "A bound of ci/budgets.tsv, measured by the bench's instruments",
+    )
+};
+
+/// `build synthetic`: the synthetic heavy user project written.
+pub static BUILD_SYNTHETIC: Command = Command {
+    description: "The synthetic heavy user project, a pure function of its scale, written into \
+                  --into's directory, which is not there yet.",
+    flags: &[&SCALE, &INTO],
+    relations: &[
+        Relation::AtLeastOne(&[&SCALE]),
+        Relation::AtLeastOne(&[&INTO]),
+    ],
+    examples: &[atomos_arguments::Example {
+        line: "cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4",
+        says: "the project at scale 4, sixty-four machines",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named("synthetic", "Write the synthetic heavy user project")
+};
 
 /// The confidence of every interval.
 pub const CONFIDENCE: Level = Level::percent::<99>();
@@ -163,31 +344,27 @@ const DEADLINE: Duration = Duration::from_secs(3600);
 /// computes in a moment.
 const ROUNDS: std::ops::RangeInclusive<usize> = 6..=50;
 
-/// The runs a version of a scenario of minutes, where the command line
-/// names none: the fewest [`ROUNDS`] allows.
-const DEFAULT_ROUNDS: usize = 6;
-
-/// The runs a version of a scenario of seconds, where the command line
-/// names none: twice as many, as a run of seconds is noisier and cheap.
-const DEFAULT_WARM_ROUNDS: usize = 2 * DEFAULT_ROUNDS;
-
-/// A usage error's status.
-const USAGE_STATUS: u8 = 3;
+/// The most gibibytes `--seed-room` takes: a tebibyte.
+const MOST_SEED_ROOM: u64 = 1024;
 
 /// The status of a comparison in which nothing was slower and something was
 /// not compared: the CI's for a run with skips (decision 0424 point 4).
 const LEFT_OUT_STATUS: u8 = crate::task::INCOMPLETE;
 
-/// A command line of the bench, read.
+/// What `scenario verify` exits with: 0 nothing slower, 1 something slower
+/// or failed, 3 the command line refused, and [`LEFT_OUT_STATUS`] nothing
+/// slower with something not compared.
+static VERIFY_EXITS: &[&atomos_arguments::Exit] = &[&DONE, &FAILED, &USAGE, &FOUND];
+
+/// A command of the bench, as the tree read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    /// The usage.
-    Help,
-    /// The scenarios.
+pub enum Task {
+    /// The scenarios (`scenario list`).
     List,
-    /// A comparison.
+    /// A comparison (`scenario verify`).
     Run(Asked),
-    /// The synthetic heavy user project measured ([`synthetic`]).
+    /// The synthetic heavy user project measured ([`synthetic`]; `budget
+    /// verify synthetic-processor-exponent`).
     Measure {
         /// The `atomos` that plans it.
         atomos: PathBuf,
@@ -197,14 +374,16 @@ pub enum Command {
         rounds: usize,
     },
     /// The instructions a checkout's `atomos validate` executes over its
-    /// reference project counted, and judged ([`instructions`]).
+    /// reference project counted, and judged ([`instructions`]; `budget
+    /// verify validate-instructions-reference`).
     Count {
         /// The checkout.
         checkout: PathBuf,
         /// The directory the count is made in.
         into: PathBuf,
     },
-    /// The synthetic heavy user project written ([`synthetic`]).
+    /// The synthetic heavy user project written ([`synthetic`]; `build
+    /// synthetic`).
     Synthetic {
         /// Its scale.
         scale: usize,
@@ -237,186 +416,194 @@ pub struct Asked {
     pub seed_room: u64,
 }
 
-/// A usage error of the bench.
+/// Why a command line the tree took is refused all the same: what the
+/// bench's counts, room and scale say, and the input a row of the budgets
+/// is measured over, which the tree cannot.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
-    /// An option without its value.
-    #[error("{0} names nothing")]
-    Unvalued(String),
-    /// A word that is no option.
-    #[error("unknown option: {0}")]
-    Option(String),
-    /// A count that is none, odd, or outside 6 to 50.
+    /// A count that is odd, or outside 6 to 50.
     #[error("{option} takes an even count from 6 to 50, not {value}")]
     Count {
         /// The option.
         option: String,
         /// What it was given.
-        value: String,
+        value: usize,
     },
-    /// A scenario that is none.
-    #[error("no scenario is named {0} (cargo xtask bench --list)")]
-    Scenario(String),
-    /// A version not named.
-    #[error("--before, --candidate and --into are each to be named")]
-    Unnamed,
-    /// A scale that is no whole number from 1 to [`atomos_synthetic::LARGEST`].
-    #[error("--synthetic takes a scale from 1 to 64, not {0}")]
-    Scale(String),
-    /// The synthetic project asked with a comparison's options, or without
-    /// its directory.
-    #[error("--synthetic and --measure-synthetic take --into alone, and --rounds")]
-    Synthetic,
-    /// The count asked with other options than its directory.
-    #[error("--count-validate takes --into alone")]
-    Counted,
-    /// A room that is no whole number of gibibytes up to a tebibyte.
+    /// A room above a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
-    Room(String),
+    Room(u64),
+    /// A scale that is no whole number from 1 to [`atomos_synthetic::LARGEST`].
+    #[error("--scale takes a scale from 1 to 64, not {0}")]
+    Scale(usize),
+    /// A row of the budgets named with the input of the other.
+    #[error("{row} is measured over {input}, which {flag} names")]
+    Unfed {
+        /// The row.
+        row: &'static str,
+        /// What it is measured over.
+        input: &'static str,
+        /// The flag that names it.
+        flag: String,
+    },
+    /// The tree and the reading disagree: a fault of the program.
+    #[error(transparent)]
+    Misread(#[from] Misread),
 }
 
-/// The bench's command line read.
+/// A count of [`ROUNDS`], even, as `flag` was given it.
 ///
 /// # Errors
 ///
-/// A usage error, named.
-pub fn read(arguments: &[String]) -> Result<Command, Misused> {
-    let (mut before, mut candidate, mut into) = (None, None, None);
-    let mut base = None;
-    let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
-    let mut scenarios = Vec::new();
-    let mut seed_room = SEED_ROOM;
-    let mut synthetic = None;
-    let mut measure = None;
-    let mut count_of = None;
-    let mut words = arguments.iter();
-    while let Some(word) = words.next() {
-        let mut value = || {
-            words
-                .next()
-                .cloned()
-                .ok_or_else(|| Misused::Unvalued(word.clone()))
-        };
-        // A place made whole against the bench's own directory: every run
-        // starts in its project's, where a relative one would name another
-        // place -- its timeline, its consoles, the version's programs.
-        let mut place =
-            || std::path::absolute(value()?).map_err(|_| Misused::Unvalued(word.clone()));
-        match word.as_str() {
-            "help" | "--help" | "-h" => return Ok(Command::Help),
-            "--list" => return Ok(Command::List),
-            "--before" => before = Some(place()?),
-            "--candidate" => candidate = Some(place()?),
-            "--into" => into = Some(place()?),
-            "--rounds" => rounds = count(word, &value()?)?,
-            "--warm-rounds" => warm_rounds = count(word, &value()?)?,
-            "--base" => base = Some(value()?),
-            "--measure-synthetic" => measure = Some(PathBuf::from(value()?)),
-            "--count-validate" => count_of = Some(place()?),
-            "--synthetic" => {
-                let given = value()?;
-                synthetic = Some(
-                    given
-                        .parse::<usize>()
-                        .ok()
-                        .filter(|scale| (1..=atomos_synthetic::LARGEST).contains(scale))
-                        .ok_or(Misused::Scale(given))?,
-                );
-            }
-            "--seed-room" => {
-                let given = value()?;
-                seed_room = given
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|gibibytes| *gibibytes <= 1024)
-                    .ok_or(Misused::Room(given))?
-                    * GIB;
-            }
-            "--scenario" => {
-                let name = value()?;
-                if scenario::named(&name).is_none() {
-                    return Err(Misused::Scenario(name));
-                }
-                scenarios.push(name);
-            }
-            other => return Err(Misused::Option(other.to_owned())),
-        }
-    }
-    if let Some(checkout) = count_of {
-        return match (&before, &candidate, synthetic, &measure, into) {
-            (None, None, None, None, Some(into)) => Ok(Command::Count { checkout, into }),
-            _ => Err(Misused::Counted),
-        };
-    }
-    if let Some(atomos) = measure {
-        return match (&before, &candidate, synthetic, into) {
-            (None, None, None, Some(into)) => Ok(Command::Measure {
-                atomos,
-                into,
-                rounds,
-            }),
-            _ => Err(Misused::Synthetic),
-        };
-    }
-    if let Some(scale) = synthetic {
-        return match (&before, &candidate, into) {
-            (None, None, Some(into)) => Ok(Command::Synthetic { scale, into }),
-            _ => Err(Misused::Synthetic),
-        };
-    }
-    let (Some(before), Some(candidate), Some(into)) = (before, candidate, into) else {
-        return Err(Misused::Unnamed);
-    };
-    Ok(Command::Run(Asked {
-        before,
-        candidate,
-        into,
-        deadline: DEADLINE,
-        rounds,
-        warm_rounds,
-        scenarios,
-        base,
-        seed_room,
-    }))
-}
-
-/// A count of [`ROUNDS`], even.
-fn count(option: &str, value: &str) -> Result<usize, Misused> {
-    value
-        .parse::<usize>()
-        .ok()
-        .filter(|count| ROUNDS.contains(count) && count % 2 == 0)
-        .ok_or_else(|| Misused::Count {
-            option: option.to_owned(),
-            value: value.to_owned(),
+/// [`Misused::Count`], [`Misused::Misread`].
+fn count(invocation: &Invocation, flag: &'static Flag) -> Result<usize, Misused> {
+    let value: usize = task::required(invocation, flag)?;
+    if ROUNDS.contains(&value) && value % 2 == 0 {
+        Ok(value)
+    } else {
+        Err(Misused::Count {
+            option: flag.spelled(),
+            value,
         })
+    }
 }
 
-/// `cargo xtask bench`: its status.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    main_with(arguments, output, Path::new(instructions::VALGRIND))
+/// The place `flag` names, made whole against the bench's own directory:
+/// every run starts in its project's, where a relative one would name
+/// another place -- its timeline, its consoles, the version's programs. A
+/// working directory that cannot be read leaves the path as given -- the
+/// reader refuses an empty one, the one path `absolute` refuses besides --
+/// and the run then fails where it first uses it, naming it.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for it or does not require
+/// it.
+fn place(invocation: &Invocation, flag: &'static Flag) -> Result<PathBuf, Misread> {
+    let given: PathBuf = task::required(invocation, flag)?;
+    Ok(std::path::absolute(&given).unwrap_or(given))
 }
 
-/// `cargo xtask bench`, a count's instructions counted by `valgrind`: its
-/// status.
-fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode {
+/// The comparison `invocation` asks for (`scenario verify`).
+///
+/// # Errors
+///
+/// [`Misused`]: a count or a room the bench does not take, or a fault of
+/// the tree.
+pub fn asked_of(invocation: &Invocation) -> Result<Asked, Misused> {
+    let gibibytes: u64 = task::required(invocation, &SEED_ROOM)?;
+    if gibibytes > MOST_SEED_ROOM {
+        return Err(Misused::Room(gibibytes));
+    }
+    Ok(Asked {
+        before: place(invocation, &BEFORE)?,
+        candidate: place(invocation, &CANDIDATE)?,
+        into: place(invocation, &INTO)?,
+        deadline: DEADLINE,
+        rounds: count(invocation, &ROUNDS_FLAG)?,
+        warm_rounds: count(invocation, &WARM_ROUNDS)?,
+        scenarios: task::every(invocation, &SCENARIO_FLAG)?,
+        base: task::optional(invocation, &BASE)?,
+        seed_room: gibibytes * GIB,
+    })
+}
+
+/// The row of the budgets `budget verify` names, measured over the input
+/// its flag names.
+///
+/// # Errors
+///
+/// [`Misused::Unfed`], the row named with the other row's input;
+/// [`Misused::Count`]; [`Misused::Misread`].
+fn budget_of(invocation: &Invocation) -> Result<Task, Misused> {
+    let row: String = task::operand(invocation, 0)?;
+    if row == instructions::ROW {
+        if !invocation.flag(&CANDIDATE) {
+            return Err(Misused::Unfed {
+                row: instructions::ROW,
+                input: "a checkout's release build",
+                flag: CANDIDATE.spelled(),
+            });
+        }
+        Ok(Task::Count {
+            checkout: place(invocation, &CANDIDATE)?,
+            into: place(invocation, &INTO)?,
+        })
+    } else {
+        if !invocation.flag(&ATOMOS) {
+            return Err(Misused::Unfed {
+                row: synthetic::ROW,
+                input: "an atomos program",
+                flag: ATOMOS.spelled(),
+            });
+        }
+        Ok(Task::Measure {
+            atomos: task::required(invocation, &ATOMOS)?,
+            into: place(invocation, &INTO)?,
+            rounds: count(invocation, &ROUNDS_FLAG)?,
+        })
+    }
+}
+
+/// The command `invocation` names, as the bench takes it.
+///
+/// # Errors
+///
+/// [`Misused`]: what the tree cannot say, or a fault of the tree.
+pub fn task_of(invocation: &Invocation) -> Result<Task, Misused> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const SCENARIO_LIST) {
+        Ok(Task::List)
+    } else if std::ptr::eq(command, &raw const BUDGET_VERIFY) {
+        budget_of(invocation)
+    } else if std::ptr::eq(command, &raw const BUILD_SYNTHETIC) {
+        let scale: usize = task::required(invocation, &SCALE)?;
+        if !(1..=atomos_synthetic::LARGEST).contains(&scale) {
+            return Err(Misused::Scale(scale));
+        }
+        Ok(Task::Synthetic {
+            scale,
+            into: place(invocation, &INTO)?,
+        })
+    } else {
+        // `scenario verify`, the last command of this module's tree.
+        Ok(Task::Run(asked_of(invocation)?))
+    }
+}
+
+/// `cargo xtask scenario list`, `scenario verify`, `budget verify` and
+/// `build synthetic`, as the tree read them, said on `output`, the
+/// program's one display: the status.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    run_with(invocation, output, Path::new(instructions::VALGRIND))
+}
+
+/// A command of the bench, as the tree read it, a count's instructions
+/// counted by `valgrind`: the status.
+fn run_with(
+    invocation: &Invocation,
+    output: &Output,
+    valgrind: &Path,
+) -> Result<ExitCode, Misread> {
     process::fixed_mask();
     process::fixed_descriptors();
-    match read(arguments) {
+    let task = match task_of(invocation) {
+        Ok(task) => task,
+        Err(Misused::Misread(error)) => return Err(error),
         Err(error) => {
-            output.error(&atomos_error::said(&error));
-            output.relayed(USAGE);
-            ExitCode::from(USAGE_STATUS)
+            output.error(&format!(
+                "{}: {}",
+                task::path_of(invocation),
+                atomos_error::said(&error)
+            ));
+            return Ok(ExitCode::from(task::USAGE));
         }
-        Ok(Command::Help) => {
-            output.answer(USAGE);
-            ExitCode::SUCCESS
-        }
-        Ok(Command::List) => {
+    };
+    Ok(match task {
+        Task::List => {
             output.answer(&listed());
             ExitCode::SUCCESS
         }
-        Ok(Command::Synthetic { scale, into }) => match synthetic::write(scale, &into) {
+        Task::Synthetic { scale, into } => match synthetic::write(scale, &into) {
             Ok(files) => {
                 output.answer(&format!(
                     "the synthetic project at scale {scale}: {files} files in {}\n",
@@ -429,11 +616,11 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
                 ExitCode::FAILURE
             }
         },
-        Ok(Command::Measure {
+        Task::Measure {
             atomos,
             into,
             rounds,
-        }) => match synthetic::measured(&atomos, (&synthetic::SCALES, rounds), &into) {
+        } => match synthetic::measured(&atomos, (&synthetic::SCALES, rounds), &into) {
             Ok(points) => {
                 output.answer(&synthetic::said(&points));
                 ExitCode::SUCCESS
@@ -443,19 +630,17 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
                 ExitCode::FAILURE
             }
         },
-        Ok(Command::Count { checkout, into }) => {
-            match instructions::counted(valgrind, &checkout, &into) {
-                Ok(counted) => {
-                    output.answer(&counted.said());
-                    count_status(counted)
-                }
-                Err(error) => {
-                    output.error(&atomos_error::said(&error));
-                    ExitCode::FAILURE
-                }
+        Task::Count { checkout, into } => match instructions::counted(valgrind, &checkout, &into) {
+            Ok(counted) => {
+                output.answer(&counted.said());
+                count_status(counted)
             }
-        }
-        Ok(Command::Run(asked)) => {
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::FAILURE
+            }
+        },
+        Task::Run(asked) => {
             // Noted, as the driver notes them, so that a run asked to end
             // ends its runs' groups first; where the kernel would not take
             // the handlers, a signal ends the bench as it ends any program
@@ -469,7 +654,7 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
                 }
             }
         }
-    }
+    })
 }
 
 /// The scenarios, a line each: name, project, what it starts from and what
@@ -976,14 +1161,6 @@ fn confirmed(
 
 /// A gibibyte, in bytes.
 const GIB: u64 = 1 << 30;
-
-/// The room one seed is counted as unless `--seed-room` says otherwise, a
-/// project's cache with everything fetched and its images, and so a run's
-/// copy of it: 13 GB held four seeds -- the studio and the office, each
-/// version's -- on atomos-build5 on 2026-12-23, when they filled a system
-/// disk of 32 GB. Six gibibytes, with room to spare for a project that
-/// grows.
-const SEED_ROOM: u64 = 6 * GIB;
 
 /// The seeds `scenarios` are measured from, in one version: each project's
 /// build, and its tested build where a scenario tests.

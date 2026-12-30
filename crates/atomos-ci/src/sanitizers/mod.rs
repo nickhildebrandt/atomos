@@ -59,7 +59,7 @@
 //! directory's `finds.tsv`, in the form of the repository's
 //! `ci/sanitizer-finds.tsv` ([`finds`]); and a line of `sanitizers.tsv`
 //! once it ended ([`Recorded`]), `completed` where it ran every unit and
-//! wrote its finds. `cargo xtask continuous import` reads the two
+//! wrote its finds. `cargo xtask __continuous import` reads the two
 //! ([`crate::continuous`]).
 //!
 //! Its rules, as each finding says them (decision 0279's draft of classes,

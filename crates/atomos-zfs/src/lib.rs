@@ -883,8 +883,8 @@ mod tests {
 
     /// Verifies: REQ-ZFS-1. Technique: exhaustive over the list and the
     /// generated file. Oracle: `bindings.list`, the allowlist `cargo xtask
-    /// binding` hands bindgen (§3: the binding is generated, never written
-    /// by hand).
+    /// build binding` hands bindgen (§3: the binding is generated, never
+    /// written by hand).
     ///
     /// Verifies: ZF-1
     #[test]
@@ -929,8 +929,8 @@ mod tests {
 
     /// Verifies: REQ-ZFS-5. Technique: a worked example, the one pin.
     /// Oracle: `atomos-sysroot`'s own answer of its component openzfs
-    /// (`atomos_sysroot::identified`, what `cargo xtask binding` names the
-    /// headers by) and the release atomos builds, links and ships
+    /// (`atomos_sysroot::identified`, what `cargo xtask build binding` names
+    /// the headers by) and the release atomos builds, links and ships
     /// ([`atomos_zfs_model::pin::VERSION`]) -- the binding is generated from
     /// the sysroot's headers of that release, under the pin whose SHA-256
     /// atomos-sysroot computes, so a pin or a release that moves fails here

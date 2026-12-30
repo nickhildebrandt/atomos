@@ -14,7 +14,7 @@
 //! where the driver says the release tier (`ATOMOS_CI_TIER=release`), every
 //! file ([`Manifest::parse_gate`]). The gate fetches nothing: the stage's
 //! preparation lays those files into the lab's store before any test
-//! starts -- the driver's job `cargo xtask pdf-corpus lay`, which
+//! starts -- the driver's job `cargo xtask __corpus lay`, which
 //! `ci/legacy.sh` runs for every crate whose tests take the lab -- and
 //! names it in `ATOMOS_PDF_CORPUS`; the gate reads them offline, its step
 //! in a network of its own, by the lab's one reading of the laid store
@@ -25,7 +25,7 @@
 //! lay said it could not have. By hand, the whole of it in one line:
 //!
 //! ```text
-//! ATOMOS_PDF_CORPUS=$(cargo xtask pdf-lab lay) cargo test -p atomos-pdf-interpret --features network --test corpus
+//! ATOMOS_PDF_CORPUS=$(cargo xtask setup corpus) cargo test -p atomos-pdf-interpret --features network --test corpus
 //! ```
 //!
 //! A panic and an overrun are caught page by page and named; an abort ends

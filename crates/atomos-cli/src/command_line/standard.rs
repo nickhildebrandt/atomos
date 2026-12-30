@@ -1204,6 +1204,10 @@ mod tests {
 
     use std::collections::{BTreeMap, BTreeSet};
 
+    // The one reading of the book's tables and rules and of a gaps list,
+    // atomos-conformance's, shared with cargo xtask's checks (the
+    // coordinator's ruling of 2026-12-27; 25-climove moves the rest).
+    use atomos_conformance::command_line::{listed, rules, table};
     use clap::{Arg, Command};
 
     use super::{
@@ -1734,44 +1738,17 @@ mod tests {
 
     /// Verifies: CLI-004.
     #[test]
-    fn every_word_of_the_vocabulary_is_lower_case_ascii_once_in_order_and_of_one_kind() {
-        // Technique: invariant over the lists. Oracle: CLI-004, whose form
-        // of a name the vocabulary's words carry; a word in two kinds, or
-        // twice, would make the book's table ambiguous.
-        let mut seen = BTreeSet::new();
-        for kind in [WORDS, ACRONYMS, ABBREVIATIONS] {
-            let mut sorted = kind.to_vec();
-            sorted.sort_unstable();
-            sorted.dedup();
-            assert_eq!(sorted, kind, "a kind's words, once each and in order");
-            for word in kind {
-                assert!(
-                    word.starts_with(|letter: char| letter.is_ascii_lowercase())
-                        && word
-                            .chars()
-                            .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit()),
-                    "`{word}` is lower-case ASCII beginning with a letter"
-                );
-                assert!(seen.insert(*word), "`{word}` is of one kind");
-            }
-        }
-    }
-
-    /// The rows of the book's table whose header begins with `header`: each
-    /// row's cells, the backticks taken off.
-    fn table(book: &str, header: &str) -> Vec<Vec<String>> {
-        let mut lines = book.lines().skip_while(|line| !line.starts_with(header));
-        assert!(lines.next().is_some(), "the book has a table `{header}`");
-        lines
-            .skip(1)
-            .take_while(|line| line.starts_with('|'))
-            .map(|line| {
-                line.trim_matches('|')
-                    .split(" | ")
-                    .map(|cell| cell.trim().trim_matches('`').to_owned())
-                    .collect()
-            })
-            .collect()
+    fn the_vocabulary_is_the_one_the_conformance_checks_hold_every_tree_to() {
+        // Technique: model equality. Oracle: atomos_conformance's lists,
+        // whose own test holds each word to CLI-004's form, once and of one
+        // kind: clap's tree and the trees of atomos-arguments are judged by
+        // one vocabulary, so a word one takes the other cannot refuse.
+        assert_eq!(WORDS, atomos_conformance::command_line::WORDS);
+        assert_eq!(ACRONYMS, atomos_conformance::command_line::ACRONYMS);
+        assert_eq!(
+            ABBREVIATIONS,
+            atomos_conformance::command_line::ABBREVIATIONS
+        );
     }
 
     /// Where the column `name` stands in the book's table whose header
@@ -1792,6 +1769,12 @@ mod tests {
         at.unwrap_or_default()
     }
 
+    /// The rows of the book's table whose header begins with `header`, which
+    /// the book has.
+    fn rows(book: &str, header: &str) -> Vec<Vec<String>> {
+        table(book, header).unwrap_or_else(|| panic!("the book has a table `{header}`"))
+    }
+
     /// The book's text.
     fn book() -> String {
         std::fs::read_to_string(BOOK).expect("docs/cli/standard.md is readable")
@@ -1808,7 +1791,7 @@ mod tests {
             "no" => false,
             other => panic!("`{other}` says neither yes nor no"),
         };
-        let top: Vec<(String, bool)> = table(&book, "| Top-level verb |")
+        let top: Vec<(String, bool)> = rows(&book, "| Top-level verb |")
             .iter()
             .map(|row| (row[0].clone(), changes(&row[1])))
             .collect();
@@ -1820,7 +1803,7 @@ mod tests {
         // The vocabulary is every suite's (CLI-171): `atomos`'s verbs are
         // its rows whose suites name `atomos`.
         let suites = column(&book, "| Verb |", "Suites");
-        let verbs: Vec<(String, bool)> = table(&book, "| Verb |")
+        let verbs: Vec<(String, bool)> = rows(&book, "| Verb |")
             .iter()
             .filter(|row| {
                 row[suites]
@@ -1835,7 +1818,7 @@ mod tests {
             .collect();
         assert_eq!(verbs, held, "the verbs");
         let first = |header: &str| -> Vec<String> {
-            table(&book, header)
+            rows(&book, header)
                 .into_iter()
                 .map(|row| row[0].clone())
                 .collect()
@@ -1852,7 +1835,7 @@ mod tests {
             .map(|[one, two]| format!("<{one}> <{two}>"))
             .collect();
         assert_eq!(pairs, held, "the ordered pairs");
-        let vocabulary: BTreeMap<String, Vec<String>> = table(&book, "| Kind |")
+        let vocabulary: BTreeMap<String, Vec<String>> = rows(&book, "| Kind |")
             .into_iter()
             .map(|row| {
                 let words = row[1]
@@ -1877,7 +1860,7 @@ mod tests {
         .collect();
         assert_eq!(vocabulary, held, "the vocabulary");
         let none = |cell: &str| (cell != "--").then(|| cell.to_owned());
-        let flags: Vec<(String, Option<String>, Option<String>, bool)> = table(&book, "| Flag |")
+        let flags: Vec<(String, Option<String>, Option<String>, bool)> = rows(&book, "| Flag |")
             .iter()
             .map(|row| {
                 (
@@ -1902,29 +1885,13 @@ mod tests {
         assert_eq!(flags, held, "the common flags");
     }
 
-    /// The rules of the book: every row of a table whose first cell is a
-    /// rule's identifier, with its check's cell.
-    fn rules(book: &str) -> BTreeMap<String, String> {
-        let mut found = BTreeMap::new();
-        for line in book.lines().filter(|line| line.starts_with("| CLI-")) {
-            let cells: Vec<&str> = line.trim_matches('|').split(" | ").map(str::trim).collect();
-            let check = cells.last().copied().unwrap_or_default().to_owned();
-            assert!(
-                found.insert(cells[0].to_owned(), check).is_none(),
-                "{} is the book's twice: an identifier names one rule",
-                cells[0]
-            );
-        }
-        found
-    }
-
     /// Verifies: STD-UNI-09.
     #[test]
     fn every_rule_the_book_holds_by_the_tree_is_a_check_s_and_every_check_s_is_the_book_s() {
         // Technique: model equality, both ways. Oracle: the book's check
         // column, which names `tree` and the class for a rule these checks
         // hold, and a security invariant's reason.
-        let rules = rules(&book());
+        let rules = rules(&book()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let held: BTreeSet<String> = CHECKS
             .iter()
             .flat_map(|check| check.verifies.iter().map(|rule| (*rule).to_owned()))
@@ -1948,41 +1915,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// The departures the gaps list's rows name: `CLI-022 atomos vault
-    /// set` for each.
-    fn listed() -> Vec<String> {
-        let text = std::fs::read_to_string(GAPS).expect("ci/cli-standard-gaps.tsv is readable");
-        // The list's declared columns; a debt's own, `until:` and `row:`,
-        // are the list rule's (CONTRIBUTING §10).
-        let declaration =
-            atomos_tsv::list::declaration(&text, &["id", "departure", "decision", "why"])
-                .unwrap_or_else(|undeclared| panic!("{GAPS}: {}", atomos_error::said(&undeclared)));
-        let (rows, misread) = atomos_tsv::list::rows(&text, &declaration);
-        assert_eq!(misread, [], "{GAPS}: lines that are no row of it");
-        let mut identifiers = BTreeSet::new();
-        rows.iter()
-            .map(|row| {
-                assert!(
-                    row.until.is_some() && row.ended_by.is_some(),
-                    "{GAPS}: line {} is a debt, its last day and the roadmap row that mends it \
-                     before its why",
-                    row.line
-                );
-                let mut named = row.named();
-                let (Some(id), Some(departure)) = (named.next(), named.next()) else {
-                    panic!("{GAPS}: line {} names no id and departure", row.line);
-                };
-                assert!(
-                    id.strip_prefix("cli-gap-").is_some_and(|number| {
-                        number.len() == 3 && number.chars().all(|digit| digit.is_ascii_digit())
-                    }) && identifiers.insert(id.to_owned()),
-                    "a row's identifier is `cli-gap-<nnn>`, its own: {id}"
-                );
-                departure.to_owned()
-            })
-            .collect()
     }
 
     /// What the test says of departures the gaps list does not name: each
@@ -2050,7 +1982,11 @@ mod tests {
         // refused, a row no departure needs is mended and goes.
         let departed = departures(&crate::command_line::command());
         let found: Vec<String> = departed.iter().map(ToString::to_string).collect();
-        let listed = listed();
+        let listed = listed(
+            &std::fs::read_to_string(GAPS).expect("ci/cli-standard-gaps.tsv is readable"),
+            "cli-gap-",
+        )
+        .unwrap_or_else(|unlisted| panic!("{GAPS}: {}", atomos_error::said(&unlisted)));
         let unique: BTreeSet<&String> = listed.iter().collect();
         assert_eq!(unique.len(), listed.len(), "a departure listed twice");
         let new: Vec<&Departure> = departed

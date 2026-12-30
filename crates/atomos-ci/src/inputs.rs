@@ -12,8 +12,8 @@
 //! (CONTRIBUTING §5d rule 32), and `ATOMOS_COVERAGE_GAPS`, which makes the
 //! coverage stage write the list it judges by, are no input of a job's --
 //! a job that rewrites what it judges passes whatever it found. Writing
-//! them is a person's command of its own: `cargo xtask bless` for a test's
-//! goldens, `cargo xtask ci coverage --write-gaps` for the list of gaps
+//! them is a person's command of its own: `cargo xtask build golden` for
+//! a test's goldens, `cargo xtask build coverage-gaps` for the list of gaps
 //! ([`crate::plan::gaps_written`]), which hands its one job the variable
 //! itself.
 //!
@@ -328,11 +328,11 @@ fn why_withheld(name: &str) -> &'static str {
     match name {
         "ATOMOS_BLESS" => {
             "handed to no job: a test it reaches would write its golden and pass \
-             (cargo xtask bless writes them)"
+             (cargo xtask build golden writes them)"
         }
         "ATOMOS_COVERAGE_GAPS" => {
             "handed to no job: the coverage stage would write the list it judges by and pass \
-             (cargo xtask ci coverage --write-gaps writes it)"
+             (cargo xtask build coverage-gaps writes it)"
         }
         _ => "handed to no job: no input of a run's",
     }
@@ -438,10 +438,10 @@ mod tests {
              of ci/legacy.sh (default: 256)\n\
              \x20     set for a machine given more time, or less, for the property tests\n\
              \x20 ATOMOS_BLESS  handed to no job: a test it reaches would write its golden and \
-             pass (cargo xtask bless writes them)\n\
+             pass (cargo xtask build golden writes them)\n\
              \x20 ATOMOS_CACHE_SIZE  handed to no job: no input of a run's\n\
              \x20 ATOMOS_COVERAGE_GAPS  handed to no job: the coverage stage would write the \
-             list it judges by and pass (cargo xtask ci coverage --write-gaps writes it)\n"
+             list it judges by and pass (cargo xtask build coverage-gaps writes it)\n"
         );
     }
 

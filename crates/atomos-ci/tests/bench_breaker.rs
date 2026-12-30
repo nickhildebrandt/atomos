@@ -129,7 +129,10 @@ fn a_kiosk_kept_busy_as_it_starts_is_read_slower_to_start() {
     managed.push_str("plane: kiosk01\n");
     std::fs::write(&project, managed).expect("the managed project");
     let into = root.join("into");
-    let arguments: Vec<String> = [
+    let arguments: Vec<std::ffi::OsString> = [
+        "cargo xtask",
+        "scenario",
+        "verify",
         "--before",
         &before.display().to_string(),
         "--candidate",
@@ -142,9 +145,9 @@ fn a_kiosk_kept_busy_as_it_starts_is_read_slower_to_start() {
         "lobby-test",
     ]
     .iter()
-    .map(|word| (*word).to_owned())
+    .map(std::ffi::OsString::from)
     .collect();
-    let _ = atomos_ci::bench::main(&arguments, &atomos_output::Output::kept(false).0);
+    let _ = atomos_ci::task::dispatch(arguments, &atomos_output::Output::kept(false).0);
     let verdicts = std::fs::read_to_string(into.join("verdicts.tsv")).unwrap_or_default();
     println!("{verdicts}");
     let factor: Option<f64> = verdicts

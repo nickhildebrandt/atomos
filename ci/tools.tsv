@@ -1,11 +1,11 @@
 # What a machine needs to develop and test atomos, beyond Debian 13's
 # defaults, in one list (decision 0200; the owner, 2026-12-20). Every run of
-# `cargo xtask ci` looks first at the rows its stages need and starts no job
-# on a machine that lacks one; `cargo xtask setup` installs what it lacks --
-# the packages, Vale, ProVerif, the devices' access and the settings by
-# ci/host-setup.sh as root, the programs cargo installs and the toolchain's
-# targets rustup adds as the person -- and docs/host-tools.md is written
-# from it.
+# a tier (`cargo xtask validate`, `test` or `publish`) looks first at the
+# rows its stages need and starts no job on a machine that lacks one;
+# `cargo xtask doctor` says what it lacks and `cargo xtask setup` installs it --
+# the packages, Vale, ProVerif, the devices' access and the settings by ci/host-setup.sh
+# as root, the programs cargo installs and the toolchain's targets rustup
+# adds as the person -- and docs/host-tools.md is written from it.
 #
 # A row: its kind (toolchain, package, cargo, program, device, setting,
 # target, memory), its name, the version pinned or - (a toolchain's is its
@@ -94,7 +94,7 @@ package	strace	-	tests	crates/atomos-xtask/tests/programs.rs	what a program atte
 package	fonts-dejavu-core	-	tests	crates/atomos-desktop-testkit/src/display.rs (dejavu)	the one font family the UI tests' reference pictures are drawn in (decision 0104)
 package	adwaita-icon-theme	-	tests	crates/atomos-compositor/src/cursor.rs (Adwaita)	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	crates/atomos-gettext/tests/mo.rs (msgfmt)	msgfmt, the oracle of atomos-gettext (decision 0105)
-package	libglib2.0-bin	-	tests,effect,package,measurements,bench	crates/atomos-ci/src/release/programs.rs (glib-compile-schemas)	glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104); gio, GIO's program, the oracle of atomos-mime's reader (decision 0393)
+package	libglib2.0-bin	-	tests,effect,package,measurements,bench	crates/atomos-ci/src/release/programs.rs (glib-compile-schemas)	glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask build programs` gathers (decision 0104); gio, GIO's program, the oracle of atomos-mime's reader (decision 0393)
 package	shared-mime-info	-	tests	crates/atomos-mime/src/cache/tests.rs (update-mime-database)	update-mime-database, the oracle of atomos-mime's writer, and freedesktop.org.xml, the definitions its differential tests compile and gio is asked over (decision 0393)
 package	libxml2-utils	-	tests	crates/atomos-cli/src/testing/record/junit.rs (xmllint)	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
 package	libgweather-4-common	-	tests	crates/atomos-places/tests/oracle.rs (Locations.xml)	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
@@ -126,7 +126,7 @@ package	conntrack	-	by-hand	docs/measurements/0353-web-traffic-at-the-ingress.md
 package	linux-perf	-	by-hand	docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md (perf)	perf, whose record measurement 0123 reads where a test spends its processor (with the setting perf-events)
 package	hyperfine	-	by-hand	docs/measurements/0172-the-settings-sound-client.md	the wall times of the Settings' sound client measurement 0172 takes
 package	sbsigntool	-	tests	crates/atomos-engine/tests/secure_boot.rs (sbverify)	sbverify, which checks a UKI atomos signs for Secure Boot as firmware checks it (Q-137)
-package	openssh-client	-	effect,readme	crates/atomos-cli/tests/acceptance/login.rs (ssh-keygen)	ssh and ssh-keygen: the acceptance tests' connection to a machine under test, the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh, ci/cloud-machine.sh), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
+package	openssh-client	-	effect,readme	crates/atomos-cli/tests/acceptance/login.rs (ssh-keygen)	ssh and ssh-keygen: the acceptance tests' connection to a machine under test, the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh, ci/cloud-machine.sh), and cargo xtask machine verify, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
 package	ssh-audit	-	tests	crates/atomos-testd/src/ssh.rs	the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182)
 package	bind9-utils	-	tests	crates/atomos-engine/src/world.rs (dnssec-verify)	dnssec-verify, BIND's own check of the zone the prober serves, signed for the run (Q-151)
 package	bind9-dnsutils	-	tests	crates/atomos-testd/src/dns.rs (delv)	dig, delv and nsupdate, the resolver's oracles and BIND's update client, which atomos-dyndns's signed updates and the prober's zone server are held to (decision 0038, Q-135)
@@ -149,14 +149,14 @@ package	qemu-system-x86	-	effect,measurements,readme,bench	crates/atomos-qemu/sr
 # What a stage of its own needs.
 package	clang-19	-	deps,tests	crates/atomos-syscall/src/raw/bpf.rs	clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it; and the compiler a binding's header probe compiles its C side with at its test's run (decision 0422 section 7.2)
 package	clang-tools-19	-	deps,tests	crates/atomos-ci/src/binding/generator.rs (c-index-test)	c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261); and the items of a header probe's fixture library, which its tests place by it (decision 0422 section 7.2)
-package	graphviz	-	docbuild,coverage,effect,package,measurements,bench	ci/manual-diagrams.sh (dot)	dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask release programs` builds beside the programs, which the package carries (decision 0087)
+package	graphviz	-	docbuild,coverage,effect,package,measurements,bench	ci/manual-diagrams.sh (dot)	dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask build programs` builds beside the programs, which the package carries (decision 0087)
 package	util-linux	-	replay,models,tests,contract	crates/atomos-ci/src/replay.rs (prlimit)	prlimit, which ends each fuzz target the replay runs, and each run of ProVerif the models stage makes, past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
 package	e2fsprogs	-	tests	crates/atomos-ci/src/shares.rs (debugfs)	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
 package	iproute2	-	tests,contract	crates/atomos-ci/src/programs/network.rs (ip)	ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144), and the addresses and links of the network oracles' namespaces
 package	dpkg-dev	-	package	ci/release-package.sh (dpkg-shlibdeps)	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	ci/package-check.sh	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
 package	xz-utils	-	package	ci/package-check.sh (xz)	xz, which ci/package-check.sh reads the package's members with (decision 0069)
-package	diffoscope-minimal	-	package	crates/atomos-ci/src/release/evidence.rs (diffoscope)	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
+package	diffoscope-minimal	-	package	crates/atomos-ci/src/release/evidence.rs (diffoscope)	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release verify --evidence DIRECTORY` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
 package	ocaml	-	models	ci/host-setup.sh (ocamlopt)	the OCaml compiler with which ci/host-setup.sh builds ProVerif, a program Debian does not package
 package	llvm	-	sanitizers	crates/atomos-ci/src/sanitizers/mod.rs (llvm-symbolizer)	llvm-symbolizer, which both sanitizers' runtimes start to name a report's frames: without it a frame is a module and an offset, no function, and the planted breakers go unseen (measurement 0390)
 cargo	cargo-deny	0.20.2	deps,tests	crates/atomos-ci/src/deps/mod.rs (deny)	licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it

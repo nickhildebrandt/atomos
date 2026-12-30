@@ -688,7 +688,7 @@ fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
     assert!(
         environment.join("usr/bin/dpkg").is_file(),
         "dpkg is not in the pinned environment {}: name its package in ci/oracles/packages, \
-         and run `cargo xtask oracles pin`",
+         and run `cargo xtask oracle update`",
         environment.display()
     );
     let bound = atomos_testkit::timeout::Timeout::Start
