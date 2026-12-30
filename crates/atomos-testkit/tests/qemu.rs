@@ -1267,14 +1267,16 @@ fn the_shipped_init_lined(
 
 /// The command line the UKI of the system `written` holds, as a build
 /// writes one: the writable layer's share, every word that hardens the
-/// kernel, and the root hash with how the system is read (decision 0061) --
-/// and the serial console a test reads, and `panic=1`, which ends a run that
-/// panics at once.
+/// kernel and every image's words of its memory (decision 0443), and the
+/// root hash with how the system is read (decision 0061) -- and the serial
+/// console a test reads, and `panic=1`, which ends a run that panics at
+/// once.
 fn the_image_s_line(written: &atomos_image::verity::Written) -> String {
     format!(
-        "console=ttyS0 panic=1 {} atomos.upper_size=50% {} {}",
+        "console=ttyS0 panic=1 {} atomos.upper_size=50% {} {} {}",
         atomos_testkit::qemu::FITTING,
         atomos_config::expectations::KERNEL_COMMAND_LINE.join(" "),
+        atomos_config::expectations::MEMORY_COMMAND_LINE.join(" "),
         written.verity.cmdline()
     )
 }
