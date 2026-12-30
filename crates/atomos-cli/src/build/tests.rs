@@ -840,6 +840,53 @@ fn a_build_says_why_its_steps_ran_from_the_build_before() {
     assert_eq!(ran_because(Some(&earlier), &built()), Some(expected));
 }
 
+/// Verifies: REQ-ENGINE-11. Technique: scenario -- a crate beneath a
+/// module changed and nothing of the step: the module's epoch moved, the
+/// step's key with it, and the step after it is built on it. Oracle: the
+/// golden of the summary (`tests/golden/why/an-epoch-moved.txt`), written
+/// by a run with `ATOMOS_BLESS=1`: the epoch named, and the first of its
+/// parts that moved, in the words of a recipe's key.
+#[test]
+fn a_build_says_which_part_of_an_epoch_moved_where_a_step_ran_because_one_did() {
+    let runner = manifest::Epoch::of(manifest::STEP_RUNNER, &[7; 32], &[("code", [7; 32])]);
+    let files = |digest: u8| {
+        manifest::Epoch::of(
+            "files",
+            &[digest; 32],
+            &[("code", [1; 32]), ("crate atomos-init", [digest; 32])],
+        )
+    };
+    let mut now = built();
+    now.manifest.epochs = vec![runner.clone(), files(3)];
+    let earlier = Recorded::earlier(
+        &manifest::Manifest {
+            steps: ["Add users", "Write files"]
+                .into_iter()
+                .zip(["0", "9"])
+                .map(|(summary, key)| manifest::Step {
+                    module: "files",
+                    summary: summary.to_owned(),
+                    key: key.to_owned(),
+                    outcome: Outcome::Ran(Miss::Absent),
+                    cost: Some(atomos_engine::accounting::Cost::default()),
+                })
+                .collect(),
+            epochs: vec![runner, files(2)],
+            ..crate::slot::tests::a_record_of("gw")
+        }
+        .json(),
+    )
+    .expect("a record");
+    // Both steps ran: the first's key moved with its module's epoch.
+    now.manifest.steps.first_mut().expect("a step").outcome = Outcome::Ran(Miss::Absent);
+    let said = ran_because(Some(&earlier), &now).expect("steps ran");
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/why/an-epoch-moved.txt"),
+        said.to_string(),
+    );
+}
+
 /// Verifies: REQ-BUILD-19. Technique: partition. Oracle: specification
 /// (the bound with its basis, and why what was not measured was not).
 #[test]

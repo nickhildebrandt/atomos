@@ -268,6 +268,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             variables: Vec::new(),
             steps: Vec::new(),
             tree_bytes: None,
+            epochs: Vec::new(),
             durations: Vec::new(),
             packages,
             tooling: atomos_engine::manifest::Tooling::default(),
