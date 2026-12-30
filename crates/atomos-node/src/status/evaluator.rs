@@ -44,14 +44,15 @@ pub const FRESHNESS: Freshness = Freshness {
     told_within: None,
 };
 
-/// How the time service's record is judged: read as every reading is, and
-/// told as of the moment it was written (`updated`) no longer than the
-/// record's one bound ago, [`atomos_time_record::STALE_AFTER`], which the
-/// time service's server answers by too -- a synchroniser that died leaves
-/// a record that says the clock unknown, never one that says it fine.
+/// How what the time service said is judged: read as every reading is,
+/// and told as of the moment its synchronisation was taken (`updated`) no
+/// longer than the interface's one bound ago,
+/// [`atomos_time_interface::STALE_AFTER`], which the time service serves
+/// and trusts by too -- a synchroniser that hung, or a service that went
+/// quiet, leaves the clock unknown, never fine.
 pub const RECORDED: Freshness = Freshness {
     read_within: FRESHNESS.read_within,
-    told_within: Some(atomos_time_record::STALE_AFTER),
+    told_within: Some(atomos_time_interface::STALE_AFTER),
 };
 
 /// The field of [`FINDING_RAISED`] and [`FINDING_CLEARED`] naming the
@@ -223,13 +224,14 @@ impl Evaluator {
             }];
             (value, None)
         });
-        // The record as of the moment it was written.
-        let clock = reading(&readings.clock, now, |record| {
+        // What the time service said, as of the moment its synchronisation
+        // was taken.
+        let clock = reading(&readings.clock, now, |said| {
             let clock = Clock {
-                synchronised: record.synchronised,
-                offset: record.offset,
+                synchronised: said.standing == atomos_time_interface::Standing::Synchronised,
+                offset: said.offset,
             };
-            let updated = record
+            let updated = said
                 .updated
                 .and_then(|updated| Timestamp::from_nanosecond(i128::from(updated)).ok());
             (clock, updated)
@@ -478,11 +480,11 @@ mod tests {
     fn readings(offset: i64, available: u64, percent: u8) -> Readings {
         Readings {
             machine: Ok("laptop".to_owned()),
-            clock: Ok(atomos_time_record::Status {
-                synchronised: true,
+            clock: Ok(atomos_time_interface::Synchronisation {
+                standing: atomos_time_interface::Standing::Synchronised,
                 offset: Some(offset),
                 updated: Some(nanoseconds(at(0))),
-                ..atomos_time_record::Status::default()
+                ..atomos_time_interface::Synchronisation::default()
             }),
             state: Ok(Room {
                 available,
@@ -612,7 +614,7 @@ mod tests {
         let mut journal = Recording::default();
         let unread = Readings {
             machine: Err(Unread::NameNotText),
-            clock: Err(Unread::Long(PathBuf::from("status"))),
+            clock: Err(Unread::Unanswered(PathBuf::from("status"))),
             state: Err(Unread::Room(PathBuf::from("/gone"), Errno::NOENT)),
             supply: Err(Unread::NameNotText),
         };
@@ -632,21 +634,21 @@ mod tests {
             );
         }
         let mut unsynchronised = readings(0, 500, 50);
-        unsynchronised.clock = Ok(atomos_time_record::Status::default());
+        unsynchronised.clock = Ok(atomos_time_interface::Synchronisation::default());
         let status = Evaluator::new().evaluate(&unsynchronised, at(0), &mut journal);
         assert_eq!(verdict(&status, &table::TIME), Some(Verdict::Unknown));
         // Unknown raises nothing.
         assert_eq!(journal, Recording::default());
     }
 
-    /// `moment` in nanoseconds since 1970, as the time service's record
-    /// says its `updated`.
+    /// `moment` in nanoseconds since 1970, as the time service says its
+    /// `updated`.
     fn nanoseconds(moment: Timestamp) -> i64 {
-        i64::try_from(moment.as_nanosecond()).expect("a moment of the record")
+        i64::try_from(moment.as_nanosecond()).expect("a moment of the synchronisation")
     }
 
     /// Verifies: REQ-STATUS-18. Technique: partition -- a clock whose
-    /// record names no offset. Oracle: specification (only what was read
+    /// synchronisation names no offset. Oracle: specification (only what was read
     /// is said).
     #[test]
     fn a_clock_that_names_no_offset_says_only_whether_it_is_synchronised() {
@@ -664,22 +666,22 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-STATUS-18. Technique: boundary -- a record written
-    /// the record's bound ago and a nanosecond more, and one of no moment.
-    /// Oracle: the time service's record (`STALE_AFTER`, the bound
-    /// `atomos-time serve` answers by: a synchroniser that died leaves the
-    /// clock unknown, never fine).
+    /// Verifies: REQ-STATUS-18. Technique: boundary -- a synchronisation
+    /// taken the interface's bound ago and a nanosecond more, and one of
+    /// no moment. Oracle: the time service's interface (`STALE_AFTER`, the
+    /// bound `atomos-time serve` serves by: a synchroniser that hung leaves
+    /// the clock unknown, never fine).
     #[test]
-    fn the_time_record_is_judged_as_of_when_it_was_written_by_its_one_bound() {
+    fn what_the_time_service_said_is_judged_as_of_when_it_was_taken_by_its_one_bound() {
         use atomos_status::Cause;
         let mut journal = Recording::default();
-        let bound = i64::try_from(atomos_time_record::STALE_AFTER.as_secs()).expect("seconds");
+        let bound = i64::try_from(atomos_time_interface::STALE_AFTER.as_secs()).expect("seconds");
         let written = |updated: Option<i64>| Readings {
-            clock: Ok(atomos_time_record::Status {
-                synchronised: true,
+            clock: Ok(atomos_time_interface::Synchronisation {
+                standing: atomos_time_interface::Standing::Synchronised,
                 offset: Some(0),
                 updated,
-                ..atomos_time_record::Status::default()
+                ..atomos_time_interface::Synchronisation::default()
             }),
             ..readings(0, 500, 50)
         };
