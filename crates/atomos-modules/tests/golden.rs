@@ -1237,7 +1237,7 @@ fn pushed_to_on_its_card(bound: bool) -> atomos_config::schema::Config {
             tagged: Vec::new(),
             bonds: Vec::new(),
             sockets: if bound {
-                vec![("lan".to_owned(), "pci-0000:00:11.0".to_owned())]
+                vec![("lan".to_owned(), "pci-0000:00:11.0".into())]
             } else {
                 Vec::new()
             },

@@ -31,10 +31,12 @@
 
 pub mod steps;
 
+use atomos_uri::{Authority, Reference};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use self::steps::Step;
+use super::Read;
 use super::at;
 use super::firewall::{Protocol, parse_port};
 use super::units::{Duration, Program, Size};
@@ -134,12 +136,12 @@ pub struct Test {
     /// A page, by its URL, that the machine answers with `status` -- holding
     /// `contains`, where it says -- asked from `from` at its address on `network`.
     #[serde(default)]
-    pub http: Option<Spanned<String>>,
+    pub http: Option<Read<Reference>>,
     /// A name the machine serves a certificate for that the world or the
     /// instance trusts -- on 443, or on the port after a colon -- asked
     /// from `from` at its address on `network`.
     #[serde(default)]
-    pub tls: Option<Spanned<String>>,
+    pub tls: Option<Read<Authority>>,
     /// The network at whose address of the machine its clock answers a
     /// time request sent from `from`.
     #[serde(default)]
@@ -161,7 +163,7 @@ pub struct Test {
     /// What an auditor finds nothing weak in, asked from `from` at `network`:
     /// `ssh`, the SSH server, or a TLS server by its name, on 443.
     #[serde(default)]
-    pub audit: Option<Spanned<String>>,
+    pub audit: Option<Read<Authority>>,
     /// A TCP port of the machine's that answers `within` a time, asked from
     /// `from` at its address on `network` (Q-256): the time a connection takes
     /// to be made, the middle of five.
@@ -1119,9 +1121,9 @@ pub enum Kind<'a> {
     /// `resolves`.
     Resolves(&'a Spanned<String>),
     /// `http`, and what the page holds.
-    Http(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    Http(&'a Read<Reference>, Option<&'a Spanned<String>>),
     /// `tls`.
-    Tls(&'a Spanned<String>),
+    Tls(&'a Read<Authority>),
     /// `ntp`.
     Ntp(&'a Spanned<String>),
     /// `dhcp`.
@@ -1131,7 +1133,7 @@ pub enum Kind<'a> {
     /// `encrypted`.
     Encrypted(&'a Spanned<String>),
     /// `audit`.
-    Audit(&'a Spanned<String>),
+    Audit(&'a Read<Authority>),
     /// `latency`, and how long it takes at most -- which the check requires.
     Latency(&'a Spanned<String>, Option<&'a Spanned<Duration>>),
     /// `journal`.
@@ -1148,13 +1150,13 @@ impl Kind<'_> {
             Self::Route(to, _) => Some(("route", at(to))),
             Self::Ping(to) => Some(("ping", at(to))),
             Self::Resolves(name) => Some(("resolves", at(name))),
-            Self::Http(url, _) => Some(("http", at(url))),
-            Self::Tls(site) => Some(("tls", at(site))),
+            Self::Http(url, _) => Some(("http", at(url.written()))),
+            Self::Tls(site) => Some(("tls", at(site.written()))),
             Self::Ntp(network) => Some(("ntp", at(network))),
             Self::Dhcp(within) => Some(("dhcp", at(within))),
             Self::Reachable(ports) => Some(("reachable", at(ports))),
             Self::Encrypted(port) => Some(("encrypted", at(port))),
-            Self::Audit(target) => Some(("audit", at(target))),
+            Self::Audit(target) => Some(("audit", at(target.written()))),
             Self::Latency(port, _) => Some(("latency", at(port))),
             Self::Command(_)
             | Self::File(..)
@@ -1219,45 +1221,45 @@ impl Test {
     #[must_use]
     pub fn spans(&self) -> Vec<Location> {
         let texts = [
-            &self.file,
-            &self.directory,
-            &self.mount,
-            &self.unit,
-            &self.process,
-            &self.sysctl,
-            &self.kernel,
-            &self.user,
-            &self.group,
-            &self.package,
-            &self.link,
-            &self.listening,
-            &self.disk,
-            &self.version,
-            &self.to,
-            &self.port,
-            &self.route,
-            &self.ping,
-            &self.resolves,
-            &self.http,
-            &self.tls,
-            &self.ntp,
-            &self.dhcp,
-            &self.encrypted,
-            &self.audit,
-            &self.latency,
-            &self.journal,
-            &self.contains,
-            &self.value,
-            &self.method,
-            &self.body,
-            &self.json,
-            &self.message_id,
-            &self.severity,
-            &self.from,
-            &self.network,
-            &self.address,
-            &self.on,
-            &self.by,
+            self.file.as_ref(),
+            self.directory.as_ref(),
+            self.mount.as_ref(),
+            self.unit.as_ref(),
+            self.process.as_ref(),
+            self.sysctl.as_ref(),
+            self.kernel.as_ref(),
+            self.user.as_ref(),
+            self.group.as_ref(),
+            self.package.as_ref(),
+            self.link.as_ref(),
+            self.listening.as_ref(),
+            self.disk.as_ref(),
+            self.version.as_ref(),
+            self.to.as_ref(),
+            self.port.as_ref(),
+            self.route.as_ref(),
+            self.ping.as_ref(),
+            self.resolves.as_ref(),
+            self.http.as_ref().map(Read::written),
+            self.tls.as_ref().map(Read::written),
+            self.ntp.as_ref(),
+            self.dhcp.as_ref(),
+            self.encrypted.as_ref(),
+            self.audit.as_ref().map(Read::written),
+            self.latency.as_ref(),
+            self.journal.as_ref(),
+            self.contains.as_ref(),
+            self.value.as_ref(),
+            self.method.as_ref(),
+            self.body.as_ref(),
+            self.json.as_ref(),
+            self.message_id.as_ref(),
+            self.severity.as_ref(),
+            self.from.as_ref(),
+            self.network.as_ref(),
+            self.address.as_ref(),
+            self.on.as_ref(),
+            self.by.as_ref(),
         ];
         let mut spans: Vec<Location> = std::iter::once(at(&self.name))
             .chain(texts.into_iter().flatten().map(at))
@@ -1528,14 +1530,15 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
             ),
             _ => Ok(()),
         },
-        Kind::Tls(named) | Kind::Resolves(named) => named_itself(path, test, named),
+        Kind::Tls(named) => named_itself(path, test, named),
+        Kind::Resolves(named) => named_itself(path, test, named),
         Kind::Http(url, _) => {
             named_itself(path, test, url)?;
             if url.value.starts_with("https://") {
                 return Ok(());
             }
             refused(
-                at(url),
+                at(url.written()),
                 "tests.http",
                 (
                     "a page in the clear asked from a machine",
@@ -1724,12 +1727,12 @@ pub fn open_part(value: &str) -> Option<&'static str> {
 /// that field, since such a test asks nothing its author meant.
 fn written_out(path: &str, test: &Test) -> Result<(), Error> {
     let open = [
-        ("tests.http", &test.http),
-        ("tests.resolves", &test.resolves),
-        ("tests.file", &test.file),
+        ("tests.http", test.http.as_ref().map(Read::written)),
+        ("tests.resolves", test.resolves.as_ref()),
+        ("tests.file", test.file.as_ref()),
     ]
     .into_iter()
-    .filter_map(|(field, text)| Some((field, text.as_ref()?)))
+    .filter_map(|(field, text)| Some((field, text?)))
     .find_map(|(field, text)| Some((field, at(text), open_part(&text.value)?)));
     let Some((field, location, open)) = open else {
         return Ok(());
@@ -1819,13 +1822,17 @@ fn named(value: &str) -> bool {
 /// A site whose certificate a test asks for: a name, and a port after a
 /// colon where it is not 443, read by atomos-uri's one reader of an
 /// authority.
-fn a_site(path: &str, site: &Spanned<String>) -> Result<(), Error> {
-    if super::address::Site::read(&site.value, 443).is_some_and(|site| site.is_named_or_ipv4()) {
+fn a_site(path: &str, site: &Read<Authority>) -> Result<(), Error> {
+    if site
+        .read()
+        .and_then(|read| super::address::Site::of(read, 443))
+        .is_some_and(|site| site.is_named_or_ipv4())
+    {
         return Ok(());
     }
     Err(invalid(
         path,
-        at(site),
+        at(site.written()),
         "tests.tls",
         "not a site a certificate is asked for",
         "a name, and a port after a colon where it is not 443: wiki.example.org:8443",
@@ -1856,14 +1863,18 @@ fn a_range(path: &str, within: &Spanned<String>) -> Result<(), Error> {
 /// A page a test asks for: `http://` or `https://`, a host, a port where it
 /// is not the scheme's, and a path -- nothing a shell or a line would read
 /// as more than that.
-fn a_page(path: &str, url: &Spanned<String>) -> Result<(), Error> {
+fn a_page(path: &str, url: &Read<Reference>) -> Result<(), Error> {
     let value = &url.value;
-    if super::address::Page::read(value).is_some_and(|page| page.site.is_named_or_ipv4()) {
+    if url
+        .read()
+        .and_then(super::address::Page::of)
+        .is_some_and(|page| page.site.is_named_or_ipv4())
+    {
         return Ok(());
     }
     Err(invalid(
         path,
-        at(url),
+        at(url.written()),
         "tests.http",
         "not a page a browser is asked for",
         "a URL: http:// or https://, a host, a port where it is not the scheme's, a path",
@@ -2210,16 +2221,18 @@ fn latent(path: &str, port: &Spanned<String>) -> Result<(), Error> {
 
 /// What an auditor is asked of: `ssh`, or a TLS server by its name, and a
 /// port after a colon where it is not 443, as `tls` writes it.
-fn audited(path: &str, target: &Spanned<String>) -> Result<(), Error> {
+fn audited(path: &str, target: &Read<Authority>) -> Result<(), Error> {
     if target.value == "ssh"
-        || super::address::Site::read(&target.value, 443)
+        || target
+            .read()
+            .and_then(|read| super::address::Site::of(read, 443))
             .is_some_and(|site| site.is_named_or_ipv4())
     {
         return Ok(());
     }
     Err(invalid(
         path,
-        at(target),
+        at(target.written()),
         "tests.audit",
         "nothing an auditor is asked of",
         "ssh, the SSH server, or a TLS server by its name, and a port after a colon where it \
