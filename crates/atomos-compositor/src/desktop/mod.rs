@@ -1240,9 +1240,11 @@ impl Desktop {
     /// presentation, in microseconds of the screen's clock, and what became
     /// of the frame drawn before it on that head. What was asked to
     /// move since the last frame starts at it where the head shows the
-    /// primary output, which it moves on (the module `transition`); once
-    /// the overview's passage comes to rest, what is under the pointer is
-    /// looked for again, to be highlighted.
+    /// primary output, which it moves on (the module `transition`), and an
+    /// app's layer's motion where the frame's reads give the layer
+    /// something to draw ([`Desktop::upload`]); once the overview's passage
+    /// comes to rest, what is under the pointer is looked for again, to be
+    /// highlighted.
     pub fn set_frame_time(&mut self, frame: FrameTime, area: Rectangle<Logical>) {
         let at_us = frame.at_us;
         let passage_was_moving = self
@@ -1251,7 +1253,7 @@ impl Desktop {
             .passage
             .is_moving(self.management.frame_us);
         self.management.frame_us = at_us;
-        self.start_motions(frame, area);
+        self.motions_start_at(frame, area);
         if area.intersection(self.output_rect()).is_some() {
             self.management.overview.passage.start(frame);
             self.start_overview_motion(frame);
@@ -1385,6 +1387,9 @@ impl Desktop {
         read.extend(self.icons_to_read());
         self.reads_waiting.clear();
         self.upload_surfaces(renderer, read);
+        // A layer's motion starts at the first frame that can show it:
+        // one whose reads gave the layer something to draw.
+        self.start_motions();
         self.upload_handover(renderer);
         // What changed is drawn: each surface told where it is now where
         // something moved, the pointer's own where it did, and what moves
@@ -1950,13 +1955,13 @@ impl Desktop {
         ))
     }
 
-    /// Whether `surface` has something to draw at the frame being drawn:
-    /// its texture, or a buffer committed since, which the frame reads
-    /// before it draws ([`Desktop::upload`]).
+    /// Whether `surface` has something to draw: a texture. A buffer
+    /// committed since is not yet one: the turn of a frame's reads may
+    /// leave it waiting for frames ([`Desktop::grant_reads`]).
     fn has_pixels(&self, surface: &WlSurface) -> bool {
         self.contents
             .get(&surface.id())
-            .is_some_and(|content| content.texture.is_some() || content.pending.is_some())
+            .is_some_and(|content| content.texture.is_some())
     }
 
     /// The texture `surface` shows and its size in logical pixels: the
