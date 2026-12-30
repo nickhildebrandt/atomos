@@ -59,6 +59,12 @@ atomos-namespace = { workspace = true }
 # netlink layer, the tracker's attributes walked by netlink's own iterator
 # (decision 0312).
 atomos-netlink = { workspace = true }
+# A server's wait and a list's age said as a person reads a span of time,
+# by the one writer of them (`atomos_output::span`).
+atomos-output = { workspace = true }
+# The machine's revocation list written by its one writer, at the place
+# every program reads it (decision 0415).
+atomos-revocation = { workspace = true }
 # A feed's key, read as systemd hands it (the one credential reader) and
 # held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
