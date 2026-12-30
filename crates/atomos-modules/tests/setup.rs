@@ -292,23 +292,47 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
     }
     assert!(image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup.service"));
     // Started again once it is installed, and only then: what restarts the
-    // machine is the program's `OnSuccess=`, runs nothing, and starts on
-    // the mark the program leaves in its directory, kept past its run.
+    // machine runs nothing, and is started by the mark the program leaves
+    // in its directory, kept past its run -- a path unit reaches a target
+    // as the mark is there --, never by systemd's word that the program
+    // succeeded, which systemd 257 may give while it still runs. The
+    // program's unit stays active once it ended, so that such a word
+    // never stops it half-way (earlydone S2).
     for line in [
-        "\nOnSuccess=atomos-setup-restart.service\n",
+        "\nRemainAfterExit=yes\n",
         "\nRuntimeDirectoryPreserve=yes\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
+    assert!(!unit.contains("OnSuccess="), "{unit}");
     let restart = text(&image, "/etc/systemd/system/atomos-setup-restart.service");
     for line in [
         "\nDefaultDependencies=no\n",
         "\nConditionPathExists=/run/atomos-setup/installed\n",
+        "\nAfter=atomos-setup.service\n",
         "\nSuccessAction=reboot\n",
+        "\nWantedBy=atomos-setup-installed.target\n",
     ] {
         assert!(restart.contains(line), "{line:?} in:\n{restart}");
     }
     assert!(!restart.contains("\nExecStart="), "{restart}");
+    let path = text(&image, "/etc/systemd/system/atomos-setup-installed.path");
+    for line in [
+        "\nPathExists=/run/atomos-setup/installed\n",
+        "\nUnit=atomos-setup-installed.target\n",
+        "\nWantedBy=atomos-setup.target\n",
+    ] {
+        assert!(path.contains(line), "{line:?} in:\n{path}");
+    }
+    // Setup holds none of `basic.target`, which alone pulls in
+    // `paths.target`: the path unit is Setup's own target's.
+    assert!(
+        image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup-installed.path")
+    );
+    assert!(!image.exists("/etc/systemd/system/paths.target.wants/atomos-setup-installed.path"));
+    assert!(image.exists(
+        "/etc/systemd/system/atomos-setup-installed.target.wants/atomos-setup-restart.service"
+    ));
     assert!(
         !image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup-restart.service")
     );

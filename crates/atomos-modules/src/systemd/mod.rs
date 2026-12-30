@@ -96,8 +96,8 @@ pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, timer, watch,
-    watched_by, written_by_deadline,
+    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, marked_for,
+    marked_for_by, timer, watch, watched_by, written_by_deadline,
 };
 pub use user_daemon::{UserDaemon, harden_user};
 

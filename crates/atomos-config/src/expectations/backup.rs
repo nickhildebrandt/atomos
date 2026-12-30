@@ -154,15 +154,11 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
              \"{NAMESPACE} $machine {pool}/$name@$taken $guid\" | ssh-keygen -q -Y verify -f \
              {ALLOWED_SIGNERS} -I \"$machine\" -n {NAMESPACE} -s \"$signature\" >/dev/null || exit 1; \
              done < {DATASETS}/{pool}",
-            said = reading::says(RUN, &[&quoted(SNAPSHOTTED)], reading::LATE),
-            read = reading::read(RUN),
+            said = reading::says(reading::RUN, &[&quoted(SNAPSHOTTED)], reading::LATE),
+            read = reading::read(reading::RUN),
         )),
     }
 }
-
-/// The lines of the run whose invocation is `$run`, as a script asks the
-/// journal for them.
-const RUN: &str = "--quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\"";
 
 /// What the endpoint's account may do with a pool's datasets, as the kernel
 /// holds it: send a snapshot raw, and nothing that is not -- a stream in
@@ -562,7 +558,7 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
              {before}\" >&2; exit 1; }}; }} && run=$(systemctl show --property=InvocationID \
              --value {unit}) && {{ {} || {{ echo \"{unit} pulled nothing it said; {before}\" >&2; \
              exit 1; }}; }}",
-            reading::says(RUN, &[&quoted(PULLED)], reading::LATE)
+            reading::says(reading::RUN, &[&quoted(PULLED)], reading::LATE)
         )),
     }
 }

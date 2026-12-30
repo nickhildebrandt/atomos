@@ -12,13 +12,17 @@ use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
     MOMENT, ORDERED, READ_WHOLE, REPLACED, RESTORED, STAGING, check_unit, fetch_unit,
-    order_check_unit, order_fetch_unit, order_restart_unit, release_unit, restore_unit,
+    order_check_unit, order_checked_target, order_fetch_unit, order_restart_unit, release_unit,
+    restore_unit,
 };
-use atomos_modules::backup::programs::{CHECK_PROGRAM, RESTORE_PROGRAM, UNLOADED_FIRST};
+use atomos_config::schema::storage::key_unit;
+use atomos_journal::message::pools::POOL_ACT_FAILED;
+use atomos_modules::backup::programs::{CHECK_PROGRAM, MARKED, RESTORE_PROGRAM, UNLOADED_FIRST};
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
+use crate::acceptance::entries;
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
     BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, Stop, started_jobs,
@@ -28,10 +32,12 @@ use crate::acceptance::stop_ends::{Ended, UnitStop};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::value_of;
 
-/// The restart's condition in a start that has nothing marked: checked, and
-/// not held.
+/// The restart's condition in a start that has nothing marked: never
+/// checked, as the restart is never started -- only the check's word, the
+/// file it writes last, reaches the target that starts it, never systemd's
+/// account that the check ended (the earlydone study, row S3).
 const NOTHING_MARKED: Condition = Condition {
-    checked: true,
+    checked: false,
     held: false,
 };
 
@@ -204,6 +210,17 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     assert!(fetched < checked && checked < restarted, "{started:?}");
     // This start: nothing marked any more, nothing restarts again.
     assert_eq!(site.restart_condition(), NOTHING_MARKED);
+    // The restart came by the check's word, through its path unit, and by
+    // nothing else (the earlydone study, row S3): the path unit stopped,
+    // the word starts nothing; started, the word starts the restart.
+    super::installed_by_setup::restarted_by_its_mark_alone(
+        &|script: &str| site.root(script),
+        (
+            &order_checked_target(POOL),
+            &order_restart_unit(POOL),
+            &format!("{MARKED}/{POOL}"),
+        ),
+    );
     // The backup's moment, read whole: the witness as it was taken, the
     // live dataset another than the one that took the change, holding the
     // snapshot taken as the backup's and none of the change's.
@@ -237,6 +254,63 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     );
     assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
     assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+}
+
+/// While a restore is stopped right before its record, the pool's key
+/// reads the restore's own result, never systemd's account of it, which
+/// 257 may give while the restore still runs, and then kill it (the
+/// earlydone study, row D8; REQ-ZFS-21): the order begun, a dataset moved
+/// aside and the order not recorded carried out, the key's unit started
+/// loads and makes nothing, says the pool and the order at the error
+/// level -- the catalogue's `pool-act-failed`, found by its identity --,
+/// and fails. Its breaker: the same unit's act without the check
+/// -- the early key's word, which no restore holds back, written over its
+/// command by a drop-in of `/run` -- loads all the same. Each start is
+/// told by its own run, a new invocation, and not by a `Result=` that a
+/// start which ran nothing leaves as `reset-failed` set it.
+fn the_key_waits_for_the_restore(site: &Site, order: &str) {
+    let key = key_unit(POOL);
+    let due = format!(
+        "the pool {POOL}'s restore {order} has moved datasets aside and is not recorded \
+         carried out: nothing of the pool's key is loaded or made"
+    );
+    let started = |script: &str| {
+        let shown = format!("systemctl show --property=InvocationID --value {key}");
+        let ran = site.root(&format!(
+            "{script}systemctl reset-failed {key}; before=$({shown}); systemctl start {key} \
+             >/dev/null 2>&1; if [ \"$({shown})\" != \"$before\" ]; then systemctl show \
+             --property=Result --value {key}; else echo 'no run of its own'; fi"
+        ));
+        ran.trim().to_owned()
+    };
+    assert_eq!(started(""), "exit-code", "{}", site.refused(&key));
+    // The unit's lines of this start: a line said after systemd counted the
+    // run done carries no `_SYSTEMD_INVOCATION_ID` (seen 2026-12-30).
+    let written = site.root(&format!(
+        "journalctl --sync; {}",
+        entries::command(&format!("-b _SYSTEMD_UNIT={key}"), &[])
+    ));
+    let refused = entries::texts(&written, &[&POOL_ACT_FAILED]);
+    assert!(
+        refused.iter().any(|text| text.starts_with(&due)),
+        "the key's unit does not say the restore due: {refused:?}\n{written}"
+    );
+    let unchecked = format!("/run/systemd/system/{key}.d");
+    assert_eq!(
+        started(&format!(
+            "mkdir -p {unchecked} && {{ echo '[Service]'; echo 'ExecStart='; sed -n \
+             's|^ExecStart=\\(.*/atomos-pools\\) key |ExecStart=\\1 early-key |p' \
+             /etc/systemd/system/{key}; }} > {unchecked}/unchecked.conf && grep -q \
+             '^ExecStart=.*/atomos-pools early-key ' {unchecked}/unchecked.conf && systemctl \
+             daemon-reload && "
+        )),
+        "success",
+        "the key loaded nothing without its check either, or the breaker was not laid: the \
+         breaker broke nothing"
+    );
+    site.root(&format!(
+        "rm -r {unchecked} && systemctl daemon-reload && systemctl reset-failed {key}"
+    ));
 }
 
 #[test]
@@ -347,6 +421,7 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
     stopped(&site, Stop::BeforeTheRecord);
     assert_eq!(site.own_property(POOL, RESTORED), None);
     assert_eq!(site.own_property(POOL, ORDERED), Some(mark.clone()));
+    the_key_waits_for_the_restore(&site, &order);
     let said = site.restarted(&ordered.version);
     assert_eq!(
         said.matches(&starting(&ordered.version)).count(),
@@ -354,6 +429,8 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
         "{said}"
     );
     unchanged(&site);
+    // Carried out at this start, the key loaded after it.
+    assert_eq!(site.result(&key_unit(POOL)), "success");
     assert_eq!(
         site.said(&restore_unit(POOL), "debug"),
         format!(
@@ -381,6 +458,67 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
             )
         );
     }
+
+    refused_before_it_moved_anything(&mut site, (&ordered.version, &order, &mark));
+}
+
+/// A restore that refused before it moved anything holds the pool's key
+/// back nowhere (the coordinator's ruling D1 of 2026-12-30, REQ-ZFS-21):
+/// root lays the state of an order checked and not carried out whose
+/// fetched datasets are gone -- the check's mark of `order` (`mark`) on
+/// the pool, nothing below the staging, nothing kept aside, the order not
+/// recorded -- and the machine starts again, as `version`. The restore
+/// marks the order begun on `atomos-replaced`, as it does before it checks
+/// what it puts in place, and refuses, nothing fetched; the key, which
+/// held while a dataset was moved aside ([`the_key_waits_for_the_restore`]),
+/// loads the live datasets as they are. Its breaker, in the same state:
+/// one dataset of the key moved aside below `atomos-replaced` -- laid by
+/// root, as a restore cut after its first rename leaves it -- and the key
+/// holds back ([`the_key_waits_for_the_restore`]); so the mark alone, the
+/// key's former rule, which held it here at every start, is no longer
+/// what holds it.
+fn refused_before_it_moved_anything(site: &mut Site, (version, order, mark): (&str, &str, &str)) {
+    let replaced = format!("{POOL}/{REPLACED}");
+    site.root(&format!(
+        "zfs destroy -r {replaced} && zfs set '{ORDERED}={mark}' {POOL} && \
+         zfs inherit {RESTORED} {POOL}"
+    ));
+    assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
+    let said = site.restarted(version);
+    assert_eq!(said.matches(&starting(version)).count(), 1, "{said}");
+    assert_eq!(site.result(&restore_unit(POOL)), "exit-code");
+    let refused = site.refused(&restore_unit(POOL));
+    assert!(
+        refused
+            .lines()
+            .any(|line| line.starts_with(&format!("nothing of {POOL}/"))
+                && line.ends_with(&format!(" was fetched for the restore {order}"))),
+        "the restore refused for another reason than nothing fetched: {refused:?}"
+    );
+    assert_eq!(
+        site.own_property(&replaced, ORDERED).as_deref(),
+        Some(order)
+    );
+    assert_eq!(site.own_property(POOL, RESTORED), None);
+    assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
+    assert_eq!(
+        site.result(&key_unit(POOL)),
+        "success",
+        "{}",
+        site.refused(&key_unit(POOL))
+    );
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+    // The breaker, run: the same state, the witness's dataset moved aside.
+    let (live, _) = Site::witnessed("");
+    let name = live
+        .strip_prefix(&format!("{POOL}/"))
+        .expect("the witness's dataset is the pool's");
+    let aside = format!("{replaced}/{name}");
+    site.root(&format!(
+        "zfs create -u -o canmount=off -o mountpoint=none {aside}"
+    ));
+    the_key_waits_for_the_restore(site, order);
+    site.root(&format!("zfs destroy {aside}"));
 }
 
 #[test]

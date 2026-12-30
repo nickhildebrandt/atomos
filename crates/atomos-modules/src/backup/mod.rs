@@ -76,9 +76,9 @@ use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS,
     Order, PORT, RESTORE_ACCOUNT, SETTINGS, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit,
-    fetch_unit, host_entry, mark_unit, marker_directory, order_check_unit, order_fetch_unit,
-    order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry, restore_unit,
-    signer_entry, snapshot_unit,
+    fetch_unit, host_entry, mark_unit, marker_directory, order_check_unit, order_checked_target,
+    order_fetch_unit, order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry,
+    restore_unit, signer_entry, snapshot_unit,
 };
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::GIVE;
@@ -951,7 +951,8 @@ fn checking(name: &str, description: String, argv: &[&str]) -> ProgramManifest {
 /// The units that carry out the pool `pool`'s restore order as the machine
 /// starts, after `release` took away what a fetch cut short left: the
 /// fetch of what it asks for, its check, and the start of the machine
-/// again that puts it in place.
+/// again that puts it in place -- started by a target the check's word
+/// reaches, the file it writes last ([`MARKED`]), as it is there.
 fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Error> {
     let ordered = order_fetch_unit(pool);
     // The order's fetch, check and restart are waited for by no target:
@@ -987,6 +988,23 @@ fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Err
     service.after = vec![ordered];
     systemd::install(build.image, ID, &service.waited_for_by_no_target())?;
 
+    // Started by the check's word itself, the file it writes last, never by
+    // systemd's word that the check ended: systemd 257 may count the check
+    // done while it still runs (the earlydone study, row S3), and a
+    // condition read then finds no word yet, and nothing restarts.
+    let word = format!("{MARKED}/{pool}");
+    let reached = order_checked_target(pool);
+    systemd::marked(
+        build.image,
+        ID,
+        &systemd::Marked {
+            target: &reached,
+            description: &format!(
+                "The pool {pool}'s backups fetched and checked for its restore order"
+            ),
+            file: &word,
+        },
+    )?;
     let restart = order_restart_unit(pool);
     let mut program = ProgramManifest::new(
         restart.trim_end_matches(".service"),
@@ -995,11 +1013,11 @@ fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Err
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
     program.succeeding = Succeeding::Restarts;
-    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
-        Stage::MultiUser,
-        "the image carries the pool's restore order, which takes a start of its own once checked",
+    let mut service = Service::declared(program).in_layer(Layer::Storage).with(
+        &reached,
+        "the restore order's backups are checked, and are put in place in a start of their own",
     );
-    service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
+    service.conditions = vec![("ConditionPathExists".to_owned(), word)];
     service.after = vec![checked];
     systemd::install(build.image, ID, &service.waited_for_by_no_target())?;
     Ok(())
@@ -1296,5 +1314,40 @@ mod tests {
             told.contains("the key the machine signs its snapshots with"),
             "{told}"
         );
+    }
+
+    /// Verifies: REQ-ZFS-21. Technique: example. Oracle: atomos-config's
+    /// names and its `Order`, which the build writes the file from
+    /// ([`order_file`]).
+    ///
+    /// The pool's key reads the image's restore order and the pool's marks
+    /// of its restore by the backup's own names and form (earlydone D8):
+    /// each kind of order, the moment named and the newest.
+    #[test]
+    fn the_key_reads_the_restore_order_by_the_backup_s_names_and_form() {
+        use atomos_config::schema::backup::{ORDERED, ORDERS, Order, REPLACED, RESTORED};
+        use atomos_pools_model::restoring::{self, Carried};
+        assert_eq!(restoring::ORDERS, ORDERS);
+        assert_eq!(restoring::ORDERED, ORDERED);
+        assert_eq!(restoring::RESTORED, RESTORED);
+        assert_eq!(restoring::REPLACED, REPLACED);
+        for (line, read) in [
+            (
+                "restore data 20261215T103000Z newest",
+                Carried::Restore("20261215T103000Z".to_owned()),
+            ),
+            (
+                "restore data 20261216T100000Z 20261215T020000Z",
+                Carried::Restore("20261216T100000Z".to_owned()),
+            ),
+            ("confirm data 20261215T103000Z", Carried::Confirm),
+        ] {
+            let order = Order::read(line).expect(line);
+            assert_eq!(
+                Carried::read(order.pool(), &super::order_file(&order)),
+                Ok(read),
+                "{line}"
+            );
+        }
     }
 }

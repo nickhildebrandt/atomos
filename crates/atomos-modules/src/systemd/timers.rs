@@ -377,11 +377,18 @@ pub struct Marked<'a> {
 /// `paths.target` -- what a step that reaches one says it writes.
 #[must_use]
 pub fn marked_by(target: &str) -> [Place; 3] {
+    marked_for_by(target, PATHS)
+}
+
+/// What [`marked_for`] writes for `target`, a [`Marked`] target's unit
+/// name, its path unit enabled for `wanted_by`: as [`marked_by`].
+#[must_use]
+pub fn marked_for_by(target: &str, wanted_by: &str) -> [Place; 3] {
     let stem = target.strip_suffix(".target").unwrap_or(target);
     [
         Place::path(format!("{DIRECTORY}/{target}")),
         Place::path(format!("{DIRECTORY}/{stem}.path")),
-        Place::path(format!("{DIRECTORY}/paths.target.wants/{stem}.path")),
+        Place::path(format!("{DIRECTORY}/{wanted_by}.wants/{stem}.path")),
     ]
 }
 
@@ -394,6 +401,40 @@ pub fn marked_by(target: &str) -> [Place; 3] {
 /// description that is not one line, or a file that is no absolute path a
 /// unit says as it is; [`Error::Tree`], naming the unit.
 pub fn marked(rootfs: &mut Rootfs, module: ModuleId, marked: &Marked<'_>) -> Result<(), Error> {
+    marked_for(rootfs, module, marked, PATHS)
+}
+
+/// The target every path unit of atomos's is enabled for, but where a boot
+/// holds none of `basic.target`, which wants it.
+const PATHS: &str = "paths.target";
+
+/// Write a [`Marked`] target and its path unit, the path unit enabled for
+/// `wanted_by` -- a target of atomos's own that holds none of `basic.target`,
+/// and so not `paths.target` either: atomos Setup's (decision 0260).
+///
+/// # Errors
+///
+/// Those of [`marked`], and [`Error::Unsupported`] for a `wanted_by` that is
+/// no target's name.
+pub fn marked_for(
+    rootfs: &mut Rootfs,
+    module: ModuleId,
+    marked: &Marked<'_>,
+    wanted_by: &str,
+) -> Result<(), Error> {
+    if wanted_by
+        .strip_suffix(".target")
+        .is_none_or(|stem| !super::sayable::is_unit_name(stem))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the marked target {}: its path unit is enabled for {wanted_by:?}, which is no \
+                 target's name",
+                marked.target
+            ),
+        });
+    }
     let stem = marked
         .target
         .strip_suffix(".target")
@@ -431,7 +472,7 @@ pub fn marked(rootfs: &mut Rootfs, module: ModuleId, marked: &Marked<'_>) -> Res
         .directive("PathExists", marked.file)
         .directive("Unit", marked.target);
     let mut install = Part::new("Install");
-    install.directive("WantedBy", "paths.target");
+    install.directive("WantedBy", wanted_by);
     let path_unit = text_or_refusal(&unit_of([about, watched, install]), &refused)?;
     super::write_unit(
         rootfs,
@@ -454,7 +495,7 @@ pub fn marked(rootfs: &mut Rootfs, module: ModuleId, marked: &Marked<'_>) -> Res
         rootfs,
         module,
         (
-            &format!("{DIRECTORY}/paths.target.wants/{name}"),
+            &format!("{DIRECTORY}/{wanted_by}.wants/{name}"),
             &format!("../{name}"),
         ),
         format!("enabling {name}"),
@@ -588,7 +629,7 @@ mod tests {
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::{Content, Rootfs};
 
-    use super::{Deadline, Marked, deadline, marked, written_by_deadline};
+    use super::{Deadline, Marked, deadline, marked, marked_for, written_by_deadline};
 
     /// The deadline of `atomos-thing`, counted from the keyring as well.
     fn after_the_keyring() -> Deadline<'static> {
@@ -832,6 +873,68 @@ mod tests {
                 .map(|entry| entry.content.clone()),
             Some(Content::Symlink("../atomos-x-synchronised.path".to_owned()))
         );
+    }
+
+    /// Verifies: M8.53. Technique: example, error guessing. Oracle:
+    /// systemd.path(5), systemd.special(7) -- `basic.target` wants
+    /// `paths.target`.
+    ///
+    /// A marked target in a boot that holds none of `basic.target` -- atomos
+    /// Setup's, decision 0260 -- is reached all the same: its path unit
+    /// enabled for the boot's own target, never for `paths.target`, which
+    /// nothing there pulls in (earlydone S2); a target that is no target's
+    /// name is refused, nothing written.
+    #[test]
+    fn a_marked_target_s_path_unit_is_enabled_for_the_target_it_is_given() {
+        let mut rootfs = Rootfs::new();
+        marked_for(
+            &mut rootfs,
+            super::ID,
+            &synchronised(),
+            "atomos-setup.target",
+        )
+        .expect("written");
+        assert!(
+            below_the_header(&rootfs, "atomos-x-synchronised.path")
+                .ends_with("[Install]\nWantedBy=atomos-setup.target\n")
+        );
+        assert_eq!(
+            rootfs
+                .entry("/etc/systemd/system/atomos-setup.target.wants/atomos-x-synchronised.path")
+                .map(|entry| entry.content.clone()),
+            Some(Content::Symlink("../atomos-x-synchronised.path".to_owned()))
+        );
+        assert!(
+            rootfs
+                .entry("/etc/systemd/system/paths.target.wants/atomos-x-synchronised.path")
+                .is_none()
+        );
+        // What a step that writes it says it writes: the same three places.
+        assert_eq!(
+            super::marked_for_by("atomos-x-synchronised.target", "atomos-setup.target"),
+            [
+                "/etc/systemd/system/atomos-x-synchronised.target",
+                "/etc/systemd/system/atomos-x-synchronised.path",
+                "/etc/systemd/system/atomos-setup.target.wants/atomos-x-synchronised.path",
+            ]
+            .map(super::Place::path)
+        );
+        for target in [
+            "atomos-setup",
+            "atomos setup.target",
+            ".target",
+            "a.service",
+        ] {
+            let mut rootfs = Rootfs::new();
+            let said = marked_for(&mut rootfs, super::ID, &synchronised(), target)
+                .expect_err(target)
+                .to_string();
+            assert!(
+                said.contains("which is no target's name"),
+                "{target}: {said}"
+            );
+            assert!(rootfs.changes().is_empty(), "{target}");
+        }
     }
 
     /// Requirement: what a unit cannot say as it is given is refused, and

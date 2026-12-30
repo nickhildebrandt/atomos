@@ -136,7 +136,7 @@ restore:
 | `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the newest at which the hub holds every one -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
 | `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `check-a-restore <pool> asked`: each dataset fetched held to being sealed, to being a snapshot this machine took, and read whole | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
-| `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started on the check's mark (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
+| `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started by `atomos-restore-order-checked-<pool>.target`, which a path unit reaches as the check's word is there (`/run/atomos-restore/<pool>`, the file it writes last), and run on that word alone (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
 | `atomos-restore-<pool>.service`, early, after the pool is imported and before its key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
 
 `userprop` lets the thinning set any property of a user's, the signature a
@@ -236,8 +236,12 @@ way into a machine is opened for it. As the machine starts with it:
    program ends (a stop leaves it loaded: below). Done for the order, it
    takes the fetching account's powers over what was fetched back, marks
    the order, the moment and each GUID it read on the pool's own dataset
-   (`atomos:restore-order`, which only root sets), and the restart unit
-   restarts the machine.
+   (`atomos:restore-order`, which only root sets), and leaves its word last
+   (`/run/atomos-restore/<pool>`), which starts the restart unit, and that
+   restarts the machine. The word, not systemd's account of the check,
+   starts it: systemd 257 may count the check done while it still runs, a
+   condition read then finds no word yet, and the restart never came (the
+   earlydone study, row S3).
 3. **Early in the next start**, after the pool is imported and before its
    key is loaded or anything of it mounted, `restore-a-pool` holds each
    fetched dataset to what the check marked -- the snapshot of its GUID, and
@@ -248,6 +252,33 @@ way into a machine is opened for it. As the machine starts with it:
    only after that takes the check's mark and the fetch's moment away. A
    start cut short is taken up where it was left. It is refused while an
    earlier restore's replaced datasets are kept unconfirmed.
+
+**The pool's key waits for the restore's own result.** The key's unit is
+ordered after the restore's, but systemd 257 may count `restore-a-pool`
+done while it still runs -- about once in 13,000 starts, for any command
+of a unit with `PrivatePIDs=yes` -- and then kill it and record its
+success (the earlydone study, row D8). So the pool's key reads, in its own
+process and before it loads or makes anything, whether the restore is
+due: the image carries a restore order, the pool marks it begun -- the
+mark `restore-a-pool` sets on `atomos-replaced` before it checks what it
+puts in place --, a dataset of the key is moved aside below
+`atomos-replaced`, the proof of a rename, and the pool does not record the
+order carried out. While it is, the key loads and makes nothing, says so
+at the error level and fails its unit, so that nothing of the pool's key
+is mounted: no service starts on datasets of two moments, or on a dataset
+moved aside and not yet replaced. A start of the machine takes the restore
+up where it was left, and the key loads then. A restore that moved
+nothing holds nothing back: one that refused -- an earlier one kept
+unconfirmed, or, its mark already set, what it was to put in place not
+sealed, not what was checked, or not fetched at all -- fails its own
+unit, saying why, and the key loads the live datasets as they are. Not a
+dataset missing from what was fetched is the proof, which a failed fetch
+leaves too, nor a live dataset with the checked snapshot's GUID, which the
+dataset the backup was taken of carries as well. A restore cut after it
+renamed in only datasets that had no live one, before any that had, is
+not seen: the pool's own live datasets are untouched, and the next start
+puts the rest in place. The early key's datasets, which no restore puts
+back, are loaded as ever (`atomos-pools early-key`).
 
 **What a stop in the middle of a restore leaves.** A stop ends the restore
 at once -- by `SIGKILL`, which atomos's unit gives as its stop signal,

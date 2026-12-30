@@ -166,7 +166,16 @@ directories to write:
   journald's share of the filesystem, a tenth and at most 4 GiB, bounds
   what is held, so the hold never fills the pool;
 - says how the running boot's clock was set, each file it removes and why,
-  and a pool's directory of the journal that is missing.
+  and a pool's directory of the journal that is missing;
+- says last, at info level, as the catalogue's message `journal-kept`,
+  `the journal is kept for <days> days: every archived file past them is
+  removed, and none is held` -- only where it read every directory and
+  file of the journal, judged them, removed every archive past its days
+  and held none, and the clock was not stepped meanwhile. Not where the clock is not set yet, though nothing is held
+  then: nothing was judged. This verdict, not the unit's `Result=`, is
+  what `journal:keep` reads: systemd 257 may count a run of a unit with
+  `PrivatePIDs=yes` done while it still runs, kill it and record a
+  success, and a run so cut short never says it.
 
 With no step, every date is the stamp: an entry goes once its days have
 passed, within the hour and at most a tenth of the days later. journald's
@@ -357,7 +366,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:boot_kept` | L3 | A line said now, and synced, is in the kept journal under `/var/log/journal`, of this boot: journald writes there still. Broken by `journalctl --relinquish-var`, which sends it to memory; mended by `journalctl --flush` (Q-287) |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
 | `journal:in_memory_at_most`, `journal:compressed`, `journal:files_at_most` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes` and `SystemMaxFileSize=16M` in effect — not only written somewhere in it, where a later file could say otherwise; the last broken by `SystemMaxFileSize=128M`, journald's own largest |
-| `journal:keep` | L3 | The same view has `MaxRetentionSec=` in effect as 0, the retention's unit runs `atomos-time retain-journal` with `keep`'s days, its timer is active, and its last run's `Result` is `success` -- a run that could not remove a file, or holds one its stamps say has passed its days, fails it. Broken by journald told to keep the days itself (`MaxRetentionSec=<keep>d`) |
+| `journal:keep` | L3 | The same view has `MaxRetentionSec=` in effect as 0, the retention's unit runs `atomos-time retain-journal` with `keep`'s days, its timer is active, and a run of the unit the claim starts says its own verdict, `the journal is kept for <days> days: every archived file past them is removed, and none is held`, read from the unit's lines after where the journal ended as the claim started it, by the test daemon -- never by the run's invocation, whose ID a line said after systemd counted the run done does not carry -- a run that could not remove a file, holds one its stamps say has passed its days, or finds the clock not set yet fails it. The run's verdict, not its `Result`: systemd 257 may count a run done while it still runs, kill it and record `success`, and a run so cut short never says it. Started by the claim because the timer runs the unit only at its hour. Broken by journald told to keep the days itself (`MaxRetentionSec=<keep>d`) |
 
 **Its fault**: the kept machine of
 `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s` keeps its

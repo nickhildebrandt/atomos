@@ -1,3 +1,21 @@
+== /etc/systemd/system/atomos-setup-installed.path  file, 0644, 0:0
+# Written by atomos: what reaches atomos-setup-installed.target.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos Setup installed this machine, as /run/atomos-setup/installed is there
+
+[Path]
+PathExists=/run/atomos-setup/installed
+Unit=atomos-setup-installed.target
+
+[Install]
+WantedBy=atomos-setup.target
+== /etc/systemd/system/atomos-setup-installed.target  file, 0644, 0:0
+# Written by atomos: what is reached once /run/atomos-setup/installed is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos Setup installed this machine
+== /etc/systemd/system/atomos-setup-installed.target.wants/atomos-setup-restart.service  link to ../atomos-setup-restart.service, 0777, 0:0
 == /etc/systemd/system/atomos-setup-restart.service  file, 0644, 0:0
 # Written by atomos: the atomos-setup-restart service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -6,6 +24,7 @@ Description=atomos Setup: start the machine again from the disks it installed
 DefaultDependencies=no
 SuccessAction=reboot
 Conflicts=shutdown.target
+After=atomos-setup.service
 Before=shutdown.target
 ConditionPathExists=/run/atomos-setup/installed
 
@@ -47,13 +66,16 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.8
+
+[Install]
+WantedBy=atomos-setup-installed.target
+X-AtomosStartedBecause=a machine atomos Setup installed starts again from the disks it wrote
 == /etc/systemd/system/atomos-setup.service  file, 0644, 0:0
 # Written by atomos: the atomos-setup service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=atomos Setup: install this image onto the disks its settings name
 DefaultDependencies=no
-OnSuccess=atomos-setup-restart.service
 Conflicts=shutdown.target
 After=sysinit.target
 Before=shutdown.target
@@ -65,6 +87,7 @@ StandardError=journal+console
 StandardOutput=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-setup
 Restart=no
 KillSignal=SIGKILL
@@ -126,6 +149,7 @@ Requires=sysinit.target
 Conflicts=rescue.service rescue.target
 After=sysinit.target rescue.service rescue.target
 AllowIsolate=yes
+== /etc/systemd/system/atomos-setup.target.wants/atomos-setup-installed.path  link to ../atomos-setup-installed.path, 0777, 0:0
 == /etc/systemd/system/atomos-setup.target.wants/atomos-setup.service  link to ../atomos-setup.service, 0777, 0:0
 == /usr/lib/atomos/installation  file, 0644, 0:0
 machine gw01
@@ -193,6 +217,8 @@ enable NetworkManager.service
 enable unbound.service
 
 # The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
 enable atomos-setup.service
 
 # The units the sleep module runs:

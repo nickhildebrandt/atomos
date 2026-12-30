@@ -127,13 +127,27 @@ them. Any other entry is refused, nothing written:
    where every disk is a device fixed in the machine (decision 0102).
 
 Done, the machine starts again -- from the disks it wrote, first in its
-boot order -- by `atomos-setup-restart.service`, the install program's
-`OnSuccess=`, which runs nothing and has `SuccessAction=reboot`: systemd
-starts it only where the program succeeded, and it starts the machine
-again only on the mark the program leaves once it installed the machine
-and wrote its boot entry first (`/run/atomos-setup/installed`, its
-directory kept past its run), as the updater's restart does. Refused or
-failed, the machine stays in Setup, the reason on the console. A run that
+boot order -- by `atomos-setup-restart.service`, which runs nothing and
+has `SuccessAction=reboot`. It is started by the mark the program leaves
+once it installed the machine and wrote its boot entry first
+(`/run/atomos-setup/installed`, its directory kept past its run): a path
+unit, `atomos-setup-installed.path`, reaches `atomos-setup-installed.target`
+as the mark is there, which wants the restart, and the restart starts the
+machine again only on that mark, a condition of systemd's, as the
+updater's restart does. The path unit is Setup's own target's: Setup holds
+none of `basic.target`, so nothing there pulls in `paths.target`. Refused
+or failed, the program leaves no mark, and the machine stays in Setup, the
+reason on the console.
+
+Never by systemd's word that the program succeeded: systemd 257 may count
+the command of a unit with `PrivatePIDs=yes` -- the program's is one --
+done while it still runs, about once in 13,000 starts (the earlydone
+study, row S2). As a oneshot that did not stay active, the program was then
+killed before it wrote anything, and the machine stayed in Setup with no
+reason on the screen. So its unit stays active once the program ended
+(`RemainAfterExit=yes`): such a word leaves the program running to its end,
+which says what it did on the console, and its mark starts the machine
+again. A run that
 wrote every disk and no boot entry fails too -- the disks another
 machine's (a disk anybody can take out is, decision 0099, and gets no
 entry of this machine's, decision 0102), the firmware's variables not

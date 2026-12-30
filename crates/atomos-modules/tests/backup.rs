@@ -380,6 +380,71 @@ fn a_pool_is_checked_by_units_nothing_starts_but_a_person_and_its_check_reaches_
     );
 }
 
+/// The order's restart -- no command at all, which the unit module refuses
+/// one of that starts the machine again -- run on the check's mark, a
+/// condition of systemd's, and started by the check's word: the path unit
+/// on the file the check writes last reaches the order's target, wanted by
+/// `paths.target`, and the target -- never `multi-user.target` -- wants the
+/// restart (earlydone S3).
+fn started_by_the_check_s_word(image: &Rootfs) {
+    written_with(
+        &text(
+            image,
+            "/etc/systemd/system/atomos-restore-order-restart-data.service",
+        ),
+        &[
+            "SuccessAction=reboot\n",
+            "ConditionPathExists=/run/atomos-restore/data\n",
+            "DefaultDependencies=no\n",
+            "After=basic.target atomos-restore-order-check-data.service\n",
+            "Type=oneshot\n",
+            "WantedBy=atomos-restore-order-checked-data.target\n",
+        ],
+        &["ExecCondition", "ExecStartPre", "multi-user.target"],
+    );
+    written_with(
+        &text(
+            image,
+            "/etc/systemd/system/atomos-restore-order-checked-data.path",
+        ),
+        &[
+            "PathExists=/run/atomos-restore/data\n",
+            "Unit=atomos-restore-order-checked-data.target\n",
+            "WantedBy=paths.target\n",
+        ],
+        &[],
+    );
+    for (link, target) in [
+        (
+            "paths.target.wants/atomos-restore-order-checked-data.path",
+            "../atomos-restore-order-checked-data.path",
+        ),
+        (
+            "atomos-restore-order-checked-data.target.wants/\
+             atomos-restore-order-restart-data.service",
+            "../atomos-restore-order-restart-data.service",
+        ),
+    ] {
+        assert_eq!(
+            image
+                .entry(&format!("/etc/systemd/system/{link}"))
+                .map(|entry| entry.content.clone()),
+            Some(atomos_modulekit::rootfs::Content::Symlink(
+                target.to_owned()
+            )),
+            "{link}"
+        );
+    }
+    assert!(
+        image
+            .entry(
+                "/etc/systemd/system/multi-user.target.wants/\
+                 atomos-restore-order-restart-data.service"
+            )
+            .is_none()
+    );
+}
+
 #[test]
 fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_the_pool_mounts() {
     let (_, mut files) = site(&files("passphrase", ""), "");
@@ -431,23 +496,7 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
         ],
         &["SuccessAction"],
     );
-    // The restart: no command at all, which the unit module refuses one of
-    // that starts the machine again; the check's mark, a condition of
-    // systemd's, decides.
-    written_with(
-        &text(
-            &image,
-            "/etc/systemd/system/atomos-restore-order-restart-data.service",
-        ),
-        &[
-            "SuccessAction=reboot\n",
-            "ConditionPathExists=/run/atomos-restore/data\n",
-            "DefaultDependencies=no\n",
-            "After=basic.target atomos-restore-order-check-data.service\n",
-            "Type=oneshot\n",
-        ],
-        &["ExecCondition", "ExecStartPre"],
-    );
+    started_by_the_check_s_word(&image);
     // Put in place early, after the pool's import and before its key.
     written_with(
         &text(&image, "/etc/systemd/system/atomos-restore-data.service"),

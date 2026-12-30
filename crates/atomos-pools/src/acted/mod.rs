@@ -49,7 +49,11 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             pool,
             encryption,
             datasets,
-        } => opened().and_then(|zfs| keys::loaded(&zfs, (pool, *encryption), datasets, &mut told)),
+            restored,
+        } => opened().and_then(|zfs| {
+            let keyed = (pool.as_str(), *encryption, *restored);
+            keys::loaded(&zfs, keyed, datasets, &mut told)
+        }),
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),
         Act::Health(pool) => opened().and_then(|zfs| upkeep::checked(&zfs, pool, &mut told)),

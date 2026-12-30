@@ -1520,7 +1520,7 @@ struct Loading<'a> {
 /// A key loaded into each of the `datasets` that does not have it yet:
 /// given as a credential -- by the keyring, an encrypted pool's, or by the
 /// early unit, the early key (Q-399) -- in memory of the unit's own that
-/// systemd takes away as the unit ends, read by `atomos-pools key` into
+/// systemd takes away as the unit ends, read by `atomos-pools` ([`load`]) into
 /// memory it wipes, handed to ZFS's library from there, and written
 /// nowhere. A oneshot, so that it does end. Where what gives it opened
 /// nothing, it does not start, and the datasets it opens stay shut; nothing
@@ -1640,9 +1640,15 @@ fn lost_said(image: &mut Rootfs, pool: &str, after: Vec<String>) -> Result<(), E
 }
 
 /// What loads the key of [`key_loaded`], or makes a dataset with it:
-/// `atomos-pools key`.
+/// `atomos-pools key` for the pool's own key, which loads and makes nothing
+/// while a restore order of the pool is begun, has moved a dataset aside and
+/// is not carried out (`atomos_pools_model::restoring`) -- a restore systemd
+/// counted done while it still ran leaves a pool half restored --, and
+/// `atomos-pools early-key` for the early key, whose datasets no restore
+/// puts back.
 fn load<'a>(loading: &Loading<'a>) -> Vec<&'a str> {
-    let mut start = vec![CHECKER, "key", loading.pool, ENCRYPTION];
+    let verb = if loading.early { "early-key" } else { "key" };
+    let mut start = vec![CHECKER, verb, loading.pool, ENCRYPTION];
     start.extend(loading.datasets.iter().map(String::as_str));
     start
 }
@@ -1929,17 +1935,23 @@ mod tests {
         let journal = vec!["data/atomos-journal".to_owned()];
         // The early key and a key the vault derives are loaded alike: the
         // early key is kept nowhere (decision 0258 as amended 2026-12-23).
-        for early in [true, false] {
+        // The pool's own key's act alone waits for the pool's restore
+        // (earlydone D8): no restore puts the early key's datasets back.
+        for (early, verb) in [(true, "early-key"), (false, "key")] {
             assert_eq!(
                 loading(&journal, early),
                 [
                     super::CHECKER,
-                    "key",
+                    verb,
                     "data",
                     super::ENCRYPTION,
                     "data/atomos-journal"
                 ]
             );
+            assert!(matches!(
+                atomos_pools_model::acts::Act::of(&loading(&journal, early)[1..]),
+                Some(atomos_pools_model::acts::Act::Key { restored, .. }) if restored != early
+            ));
         }
         assert_eq!(
             super::reserve(

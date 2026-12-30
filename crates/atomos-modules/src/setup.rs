@@ -80,6 +80,11 @@ pub const LINKS: &[&str] = &["libssl3t64"];
 /// What starts the machine again once it is installed, by its name.
 const RESTART: &str = "atomos-setup-restart";
 
+/// The target the install program's mark that it installed the machine
+/// reaches ([`atomos_installer::installation::INSTALLED`]), which starts
+/// [`RESTART`]; its path unit has its name.
+const INSTALLED: &str = "atomos-setup-installed.target";
+
 /// The step's input that carries what the image declares, as
 /// [`declared::FILE`] holds it.
 const DECLARED: &str = "declared";
@@ -161,6 +166,13 @@ pub fn declared(config: &Config) -> Declared {
 /// ([`restart`]) -- from the
 /// disks it wrote, first in the firmware's boot order; failed, it stays in
 /// Setup, the reason said.
+///
+/// It stays active once its program ended (`RemainAfterExit=yes`): systemd
+/// 257 may count the program done while it still runs (the earlydone
+/// study, row S2), and a oneshot that does not stay active is stopped then,
+/// the program killed before it wrote anything and nothing said. Staying,
+/// the program runs to its end and says it; what follows is started by its
+/// own mark, never by systemd's word that it succeeded.
 fn service() -> Service {
     let mut program = ProgramManifest::new(
         SERVICE,
@@ -168,7 +180,7 @@ fn service() -> Service {
     )
     .running(&[atomos_programs::SETUP.path])
     .reaching(Network::Interfaces);
-    program.kind = Kind::Oneshot;
+    program.kind = Kind::Standing;
     program.restart = Restart::Never;
     program.user = User::Root(Root::Install);
     program.devices = vec![Device::Disks, Device::VerifiedSystem];
@@ -196,18 +208,33 @@ fn service() -> Service {
     );
     service.ordering = systemd::Ordering::Early;
     service.after = vec!["sysinit.target".to_owned()];
-    service.then_starts = Some(RESTART.to_owned());
     service
 }
 
-/// What starts the machine again once the install program has succeeded,
-/// and only then (`SuccessAction=reboot`): the program's `OnSuccess=`,
-/// running nothing -- systemd starts the machine again as it succeeds --
-/// and started on a condition of systemd's alone, the mark the program
-/// leaves once it installed the machine and wrote its boot entry first
-/// ([`atomos_installer::installation::INSTALLED`]), as the updater's
-/// restart is. A program that failed starts it not, and leaves no mark;
-/// the machine stays in Setup, the reason said.
+/// What reaches [`INSTALLED`]: the mark the install program leaves once it
+/// installed the machine and wrote its boot entry first
+/// ([`atomos_installer::installation::INSTALLED`]), its path unit enabled
+/// for Setup's own target -- Setup holds none of `basic.target`, so nothing
+/// there pulls in `paths.target`.
+fn installed() -> systemd::Marked<'static> {
+    systemd::Marked {
+        target: INSTALLED,
+        description: "atomos Setup installed this machine",
+        file: atomos_installer::installation::INSTALLED,
+    }
+}
+
+/// What starts the machine again once the install program has installed
+/// it, and only then (`SuccessAction=reboot`): running nothing -- systemd
+/// starts the machine again as it succeeds -- started by [`INSTALLED`],
+/// which the program's mark reaches ([`installed`]), and on a condition of
+/// systemd's alone, that mark, as the updater's restart is. Ordered after
+/// the program's service, so that the machine starts again once the
+/// program has ended -- the mark is its last act -- and not merely once it
+/// marked; an end systemd counts too early holds nothing back, as the
+/// service stays active, and the mark alone decides. A program that failed
+/// leaves no mark, and starts it not; the machine stays in Setup, the
+/// reason said.
 fn restart() -> Service {
     let mut program = ProgramManifest::new(
         RESTART,
@@ -216,8 +243,12 @@ fn restart() -> Service {
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
     program.succeeding = Succeeding::Restarts;
-    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    let mut service = Service::declared(program).in_layer(Layer::Agent).with(
+        INSTALLED,
+        "a machine atomos Setup installed starts again from the disks it wrote",
+    );
     service.ordering = systemd::Ordering::Early;
+    service.after = vec![format!("{SERVICE}.service")];
     service.conditions = vec![(
         "ConditionPathExists".to_owned(),
         atomos_installer::installation::INSTALLED.to_owned(),
@@ -266,6 +297,24 @@ impl Module for Setup {
 impl Legacy for Setup {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
+        let writing = systemd::presets::deciding(Step::new(
+            ID,
+            "Write atomos Setup's target, its install program's service and what the image \
+             declares its installation lays out",
+            crate::limits::WRITES,
+        ))
+        .with(DECLARED, declared(config).written())
+        .writes(unit(SETUP_TARGET))
+        .writes(unit(&format!("{SERVICE}.service")))
+        .writes(unit(&format!("{SETUP_TARGET}.wants/{SERVICE}.service")))
+        .writes(unit(&format!("{RESTART}.service")))
+        .writes(unit(&format!("{INSTALLED}.wants/{RESTART}.service")))
+        .writes(Place::path(declared::FILE));
+        // The target the program's mark reaches, and its path unit, enabled
+        // for Setup's own target ([`installed`]).
+        let writing = systemd::marked_for_by(INSTALLED, SETUP_TARGET)
+            .into_iter()
+            .fold(writing, Step::writes);
         Ok(vec![
             apt::installing(
                 Step::new(
@@ -275,19 +324,7 @@ impl Legacy for Setup {
                 ),
                 LINKS.iter().copied(),
             ),
-            systemd::presets::deciding(Step::new(
-                ID,
-                "Write atomos Setup's target, its install program's service and what the image \
-                 declares its installation lays out",
-                crate::limits::WRITES,
-            ))
-            .with(DECLARED, declared(config).written())
-            .writes(unit(SETUP_TARGET))
-            .writes(unit(&format!("{SERVICE}.service")))
-            .writes(unit(&format!("{SETUP_TARGET}.wants/{SERVICE}.service")))
-            .writes(unit(&format!("{RESTART}.service")))
-            .writes(unit(&format!("{SETUP_TARGET}.wants/{RESTART}.service")))
-            .writes(Place::path(declared::FILE)),
+            writing,
         ])
     }
 
@@ -297,6 +334,7 @@ impl Legacy for Setup {
         };
         systemd::target(build.image, &TARGET)?;
         systemd::install(build.image, ID, &service())?;
+        systemd::marked_for(build.image, ID, &installed(), SETUP_TARGET)?;
         systemd::install(build.image, ID, &restart())?;
         // A format of its own, without comments: read line by line by the
         // program, as `atomos_installer::declared` writes it.

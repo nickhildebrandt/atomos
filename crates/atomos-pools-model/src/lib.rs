@@ -149,6 +149,7 @@ pub mod datasets;
 mod labels;
 pub mod members;
 pub mod record;
+pub mod restoring;
 pub mod signatures;
 mod tables;
 

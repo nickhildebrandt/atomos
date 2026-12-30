@@ -29,6 +29,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_config::expectations::reading::LATE;
 use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
@@ -42,8 +43,10 @@ use crate::acceptance::building::{
     Starting, around, db_certificate, enrolled_firmware, every_machine_keyed, machine_keys,
     shipped, signed_with,
 };
+use crate::acceptance::pooled::{as_root, started_on_its_pool};
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
+use crate::common::value_of;
 
 /// The serial the installed fixture's settings put its pool on.
 const SERIAL: &str = "TEST-DISK-1";
@@ -663,10 +666,101 @@ const SYSINIT: &[&str] = &[
 
 /// The targets systemd reaches as it starts the machine again
 /// (`SuccessAction=reboot`): what Setup's restart reaches after Setup's
-/// target, and nothing else.
+/// target, and nothing else -- the first the target the program's mark
+/// reaches, which starts the restart (`atomos-setup-installed.target`; the
+/// earlydone study, row S2).
 const RESTART: &[&str] = &[
+    "atomos Setup installed this machine",
     "Unmount All Filesystems",
     "System Shutdown",
     "Late Shutdown Services",
     "System Reboot",
 ];
+
+#[test]
+fn atomos_setup_s_restart_is_started_by_the_program_s_mark_through_its_path_unit_alone() {
+    // The earlydone study, row S2: systemd 257 may count the install
+    // program's service done while the program still runs, so the restart
+    // is started by the program's last act, its mark, through Setup's path
+    // unit -- never by systemd's account that the service ended. Technique:
+    // fault injection on a machine of an image, which carries Setup's units
+    // as every image does, by root over SSH: the mark without the path
+    // unit -- inactive, as on every start but Setup's -- starts nothing, and
+    // with it starts the restart. Oracle: systemd's own account of the
+    // target and the restart ([`restarted_by_its_mark_alone`]). That the
+    // restart in Setup's own start comes through the mark's target is told
+    // by `atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name`
+    // ([`RESTART`]).
+    let at = workspace();
+    let (machine, port, root, _) = started_on_its_pool(&at, None);
+    restarted_by_its_mark_alone(
+        &|script: &str| as_root(port, &root, script),
+        (
+            "atomos-setup-installed.target",
+            "atomos-setup-restart.service",
+            atomos_installer::installation::INSTALLED,
+        ),
+    );
+    drop(machine);
+}
+
+/// That a restart started by a program's mark (the earlydone study, rows
+/// S2 and S3) is started by that mark, through the path unit of `target`,
+/// and by nothing else -- `run` runs a script as root on a machine of the
+/// image and says what it printed. The breaker first: the path unit
+/// stopped -- as it is on every start but the one its own target pulls it
+/// into --, `mark` written as the program writes it starts nothing within
+/// [`LATE`] seconds: `target` not reached, `restart` neither started nor its
+/// condition checked. Then, `restart`'s `SuccessAction=` taken away by a
+/// drop-in of `/run` so that the machine runs on -- with a command that
+/// does nothing, as systemd loads no service that has neither a command
+/// nor a `SuccessAction=` --, the path unit started: `target` reached and
+/// `restart` run, ending well. Everything laid is taken away after, and
+/// the path unit left as it was found. What it does not tell apart is the
+/// former start by systemd's account that the program ended, which never
+/// ran on a mark alone either: that the restart no longer comes by it is
+/// told by the start the program ran in -- for Setup the targets reached
+/// after its own, the mark's first ([`RESTART`]); for the order the
+/// restart's condition never checked in a start that marks nothing.
+pub(super) fn restarted_by_its_mark_alone(
+    run: &dyn Fn(&str) -> String,
+    (target, restart, mark): (&str, &str, &str),
+) {
+    let path = format!("{}.path", target.trim_end_matches(".target"));
+    let stays = format!("/run/systemd/system/{restart}.d/stays.conf");
+    let shown = format!(
+        "echo \"target=$(systemctl is-active {target})\"; echo \"run=$(systemctl show -P \
+         InvocationID {restart})\"; echo \"result=$(systemctl show -P Result {restart})\"; echo \
+         \"checked=$(systemctl show -P ConditionTimestampMonotonic {restart})\""
+    );
+    let said = run(&format!(
+        "was=$(systemctl is-active {path}); echo \"was=$was\"; systemctl stop {path} && \
+         mkdir -p $(dirname {mark}) && : > {mark} && sleep {LATE} && {shown}"
+    ));
+    let was = value_of(&said, "was");
+    assert!(
+        value_of(&said, "target") != "active"
+            && value_of(&said, "run").is_empty()
+            && value_of(&said, "checked") == "0",
+        "{mark} started the restart without the path unit {path}: the restart comes by another \
+         way than the mark:\n{said}"
+    );
+    let said = run(&format!(
+        "mkdir -p $(dirname {stays}) && printf '%s\\n' '[Unit]' SuccessAction=none \
+         '[Service]' ExecStart=/usr/bin/true > {stays} && systemctl daemon-reload && test \
+         \"$(systemctl show -P SuccessAction {restart})\" = none && systemctl start {path} && \
+         timeout {LATE} sh -c 'until test -n \"$(systemctl show -P InvocationID {restart})\" \
+         && test \"$(systemctl show -P ActiveState {restart})\" != activating; do sleep 0.2; \
+         done'; {shown}"
+    ));
+    let (run_of_its_own, result) = (value_of(&said, "run"), value_of(&said, "result"));
+    run(&format!(
+        "rm -f {mark} {stays} && systemctl daemon-reload && systemctl stop {target} && \
+         if [ {was} = active ]; then systemctl start {path}; else systemctl stop {path}; fi"
+    ));
+    assert!(
+        value_of(&said, "target") == "active" && !run_of_its_own.is_empty() && result == "success",
+        "{mark} did not start the restart through the path unit {path}: the breaker broke \
+         nothing:\n{said}"
+    );
+}

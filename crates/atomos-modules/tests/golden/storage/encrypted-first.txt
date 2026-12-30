@@ -101,7 +101,7 @@ Slice=base-storage.slice
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring
+ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -921,6 +921,8 @@ enable atomos-keyring.service
 enable atomos-vault-opened.service
 
 # The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
 enable atomos-setup.service
 
 # The units the sleep module runs:

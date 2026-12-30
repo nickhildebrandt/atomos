@@ -317,12 +317,13 @@ fn written(
 }
 
 /// Whether the machine under `root` is started again once its disks are
-/// installed (`atomos-setup-restart.service`, after a success alone, on
-/// [`installation::INSTALLED`]): only where a boot entry for its disks was
-/// written first in its boot order, as the firmware then starts what was
-/// installed -- marked so, for the unit's condition. With none, whatever
-/// the reason, it would start what it started before -- the medium -- so
-/// Setup fails, saying why, and marks nothing.
+/// installed (`atomos-setup-restart.service`, started by
+/// [`installation::INSTALLED`] and run on it alone): only where a boot
+/// entry for its disks was written first in its boot order, as the
+/// firmware then starts what was installed -- marked so, the program's last
+/// act, which starts the restart whatever systemd says of the program. With
+/// none, whatever the reason, it would start what it started before -- the
+/// medium -- so Setup fails, saying why, and marks nothing.
 fn restarted(
     root: &Path,
     entries: Result<Vec<atomos_installer::install::Written>, atomos_installer::install::Unwritten>,
