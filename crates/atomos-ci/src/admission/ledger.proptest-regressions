@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 7f5bbbae203392b0aa55cf318d36ab075c17d4de9a028e0789b75a646e061d4c # shrinks to steps = [Admit(1), Admit(1), End(0), Admit(60), Admit(40), Ask(3, 1), Admit(40), Ask(1, 41), Ask(2, 38), Ask(2, 1), Ask(1, 1), Admit(1)]
+cc 3e650be4610817cce38d3e1eaf0b47e6e4a5d10ceb4dce39661882149dfcfdb6 # shrinks to steps = [Admit(1), Host(0, false), Ask(0, 43), Ask(0, 43), Host(85, true)]
