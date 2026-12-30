@@ -716,36 +716,63 @@ fn sysroot() -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(&out.stdout).trim())
 }
 
-/// The copy of [`BUILT`]'s sources of the highest version anywhere in
-/// cargo's registry (`$CARGO_HOME`, else `~/.cargo`, as cargo reads it),
-/// its version compared number by number: the one the workspace's lock
-/// names where no other was fetched. Its path, and with it its version,
-/// is said with the price.
+/// The directory of [`BUILT`]'s sources the workspace builds with, as
+/// cargo itself names it (`cargo metadata`, offline, by the lock): under a
+/// cargo home's registry, or the build VMs' crate store, which a slot's
+/// home names in its stead -- a slot's `registry/` there holds index
+/// entries alone. Its path, and with it its version, is said with the
+/// price.
 fn sources() -> PathBuf {
-    let home = std::env::var_os("CARGO_HOME").map_or_else(
-        || PathBuf::from(std::env::var_os("HOME").expect("a home")).join(".cargo"),
-        PathBuf::from,
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let out = atomos_testkit::run::command(&cargo)
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--locked",
+            "--offline",
+            "--manifest-path",
+        ])
+        .arg(&manifest)
+        .output()
+        .expect("cargo runs: the test was built by it");
+    assert!(
+        out.status.success(),
+        "cargo metadata: {}",
+        String::from_utf8_lossy(&out.stderr)
     );
-    let registries = std::fs::read_dir(home.join("registry/src")).expect("cargo's registry");
-    registries
-        .filter_map(Result::ok)
-        .filter_map(|registry| std::fs::read_dir(registry.path()).ok())
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name();
-            let version: Vec<u64> = name
-                .to_str()?
-                .strip_prefix(BUILT)?
-                .strip_prefix('-')?
+    built_sources(&String::from_utf8_lossy(&out.stdout))
+        .expect("the crate's sources, which the workspace's lock holds")
+}
+
+/// The directory of the highest version of [`BUILT`] that `cargo metadata`'s
+/// output names from a registry, its version compared number by number;
+/// `None` where it names none.
+fn built_sources(metadata: &str) -> Option<PathBuf> {
+    let metadata: atomos_json::Value = atomos_json::from_str(metadata).ok()?;
+    metadata["packages"]
+        .as_array()?
+        .iter()
+        .filter(|package| package["name"].as_str() == Some(BUILT))
+        .filter(|package| {
+            package["source"]
+                .as_str()
+                .is_some_and(|source| source.starts_with("registry+"))
+        })
+        .filter_map(|package| {
+            let version: Vec<u64> = package["version"]
+                .as_str()?
                 .split('.')
                 .map(|part| part.parse().ok())
                 .collect::<Option<_>>()?;
-            Some((version, entry.path()))
+            let root = Path::new(package["manifest_path"].as_str()?)
+                .parent()?
+                .to_path_buf();
+            Some((version, root))
         })
         .max()
-        .map(|(_, path)| path)
-        .expect("the crate's sources, which the workspace's lock holds")
+        .map(|(_, root)| root)
 }
 
 /// Every file under `root`, by its path below it.
@@ -978,7 +1005,33 @@ pub(crate) fn measured(at: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOOKS, after, frame_read, ids, line_parsed, wayland_stages, without_dependencies};
+    use super::{
+        LOOKS, after, built_sources, frame_read, ids, line_parsed, wayland_stages,
+        without_dependencies,
+    };
+
+    #[test]
+    fn the_built_crate_s_sources_are_where_cargo_names_them_in_the_crate_store_too() {
+        // A slot's cargo home names the build VMs' crate store: cargo reads
+        // the crate there, and its registry holds no sources at all.
+        let metadata = r#"{"packages":[
+            {"name":"regex-syntax","version":"0.6.29","source":"registry+https://github.com/rust-lang/crates.io-index",
+             "manifest_path":"/srv/work/crates/regex-syntax-0.6.29/Cargo.toml"},
+            {"name":"regex-syntax","version":"0.8.12","source":"registry+https://github.com/rust-lang/crates.io-index",
+             "manifest_path":"/srv/work/crates/regex-syntax-0.8.12/Cargo.toml"},
+            {"name":"regex-syntax","version":"9.0.0","source":null,
+             "manifest_path":"/w/crates/regex-syntax/Cargo.toml"},
+            {"name":"regex","version":"1.11.1","source":"registry+https://github.com/rust-lang/crates.io-index",
+             "manifest_path":"/srv/work/crates/regex-1.11.1/Cargo.toml"}
+        ]}"#;
+        assert_eq!(
+            built_sources(metadata),
+            Some("/srv/work/crates/regex-syntax-0.8.12".into()),
+            "the highest version from a registry, a path package of the name aside"
+        );
+        assert_eq!(built_sources(r#"{"packages":[]}"#), None);
+        assert_eq!(built_sources("no metadata"), None);
+    }
 
     #[test]
     fn libwayland_s_lines_are_read_as_it_prints_them() {
