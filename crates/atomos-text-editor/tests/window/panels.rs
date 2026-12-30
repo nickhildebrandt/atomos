@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::utility_pane::{self, Presentation};
+use atomos_desktop_testkit::activation::Handler;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::typing;
@@ -53,7 +54,10 @@ pub(super) fn panel_tests() -> Vec<Test> {
         ),
         Test::new("a_remote_document_s_folder_failing_is_said", remote_folder),
         Test::new("a_draft_has_no_folder_to_open", draft_folder),
-        Test::new("a_file_s_folder_is_shown_by_the_file_manager", file_folder),
+        Test::new(
+            "a_file_s_folder_opens_in_the_app_that_opens_folders",
+            file_folder,
+        ),
         Test::new("an_open_popover_without_documents_says_so", popover_alone),
         Test::new("the_open_popover_searches_and_opens", popover_searches),
         Test::new("the_open_popover_is_gone_through_by_key", popover_keys),
@@ -283,8 +287,8 @@ fn panel_edits() {
 }
 
 /// A document whose file is remote names it and its folder by address;
-/// its folder cannot be shown by GTK's launcher, which is said in an alert
-/// and in the journal as a warning.
+/// its folder, which no app here opens, cannot be shown, which is said in
+/// an alert and in the journal as a warning.
 fn remote_folder() {
     let window = window();
     let page = page(&window);
@@ -310,57 +314,17 @@ fn remote_folder() {
     window.destroy();
 }
 
-/// The file manager's D-Bus interface, as GTK's file launcher calls it.
-const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
-
-/// The file manager's interface, its one method GTK calls.
-const FILE_MANAGER_INTERFACE: &str = r#"<node>
-  <interface name="org.freedesktop.FileManager1">
-    <method name="ShowItems">
-      <arg type="as" name="uris" direction="in"/>
-      <arg type="s" name="startup_id" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// A file's folder is shown by the file manager on the session bus, which
-/// is asked for the file itself; nothing is said.
+/// The document's Open Folder opens its file's folder in the app that
+/// opens folders -- Files on the desktop -- by the kit's one way, the file
+/// not yet marked there (roadmap M22.23); nothing is said (requirement: the
+/// location row's command; technique: the one success, the failures being
+/// `remote_folder`'s and `draft_folder`'s; oracle: the folder the app
+/// is asked to open, by D-Bus activation's `Open`).
 fn file_folder() {
-    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let node = gio::DBusNodeInfo::for_xml(FILE_MANAGER_INTERFACE)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let interface = node
-        .lookup_interface(FILE_MANAGER)
-        .unwrap_or_else(|| panic!("no {FILE_MANAGER} interface"));
-    let asked: Rc<RefCell<Vec<String>>> = Rc::default();
-    let heard = Rc::clone(&asked);
-    let registration = bus
-        .register_object("/org/freedesktop/FileManager1", &interface)
-        .method_call(move |_, _, _, _, method, parameters, invocation| {
-            if method == "ShowItems"
-                && let Some((uris, _)) = parameters.get::<(Vec<String>, String)>()
-            {
-                heard.borrow_mut().extend(uris);
-            }
-            invocation.return_value(None);
-        })
-        .build()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let on_bus = Rc::new(std::cell::Cell::new(false));
-    let acquired = Rc::clone(&on_bus);
-    let name_owner = gio::bus_own_name_on_connection(
-        &bus,
-        FILE_MANAGER,
-        gio::BusNameOwnerFlags::NONE,
-        move |_, _| acquired.set(true),
-        |_, _| {},
-    );
-    until("the file manager on the bus", || on_bus.get());
-
+    let folders = Handler::folders().unwrap_or_else(|error| panic!("{}", said(&error)));
     let scratch = scratch();
     let window = window();
-    let (page, file) = opened(&window, scratch.path(), "shown.txt", b"shown\n");
+    let (page, _) = opened(&window, scratch.path(), "shown.txt", b"shown\n");
     activate(&window, "win.toggle-properties");
     let panel = panel_of(&window);
     assert_eq!(panel.properties().name(), "shown.txt");
@@ -369,8 +333,8 @@ fn file_folder() {
         scratch.path().to_string_lossy()
     );
     activate(&panel, "panel.open-folder");
-    until("the file manager asked", || !asked.borrow().is_empty());
-    assert_eq!(*asked.borrow(), [file.uri().to_string()]);
+    let folder = gio::File::for_path(scratch.path()).uri().to_string();
+    assert_eq!(folders.opened(1), [vec![folder]]);
     drained();
     assert!(
         window.visible_dialog().is_none(),
@@ -379,9 +343,7 @@ fn file_folder() {
     activate(&window, "win.toggle-properties");
     page.document().set_modified(false);
     window.destroy();
-    gio::bus_unown_name(name_owner);
-    bus.unregister_object(registration)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(folders);
 }
 
 /// A draft has no folder: the panel's command is off, and the properties

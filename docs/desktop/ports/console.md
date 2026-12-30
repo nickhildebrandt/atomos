@@ -218,7 +218,7 @@ section 4):
 | kgx-paste-dialog.c (199) | the administrator-paste alert | `paste_dialog` | |
 | kgx-close-dialog.c (257) | Close Tab?/Close Window? | `close_dialog` | |
 | kgx-depot.c (396), kgx-train.c (508), kgx-watcher.c (309), kgx-process.c (268), pids/ (71+37+48+42+25) | spawning, child watch, process polling | `session` (client of the host-spawn service) | spawning and process inspection move to the host-spawn service (section 10) |
-| kgx-despatcher.c (435), org.freedesktop.FileManager1.xml (33) | open URI, show in Files | `gtk::UriLauncher`, `gtk::FileLauncher` in `terminal` | no D-Bus of the app's own, as the Text Editor |
+| kgx-despatcher.c (435), org.freedesktop.FileManager1.xml (33) | open URI, show in Files | `gtk::UriLauncher` and the kit's `file_manager::show_folder` in `tab` | no D-Bus of the app's own, as the Text Editor |
 | preferences/kgx-preferences-window.c/.ui (280+113), preferences/kgx-font-picker.c/.ui (318+191) | preferences, font picker | `preferences` (`mod`, `imp`, `font_picker`) | |
 | kgx-spad.c (384), kgx-spad.ui (119), kgx-spad-source.c (94) | error toasts with a details dialog | `error_details` | |
 | kgx-empty.c (218), kgx-empty.ui (41) | logo and spinner placeholder | `empty` | |
@@ -1242,8 +1242,10 @@ and QEMU shell sessions (M22.24).
   is never in the main menu (R23.2, `docs/desktop/rules.md:1252-1255`). The
   day/night palette follows the desktop.
 - **`AdwShortcutsDialog`**: libadwaita 1.8; the kit's dialog (R7.4).
-- **FileManager1 D-Bus client** (`kgx-despatcher.c`): `gtk::FileLauncher`
-  and `gtk::UriLauncher`, as the Text Editor.
+- **FileManager1 D-Bus client** (`kgx-despatcher.c`): the kit's
+  `file_manager::show_folder` for Show in Files, which opens the shell's
+  directory in the app that opens folders, and `gtk::UriLauncher` for a
+  link.
 - **`kgx-templated.c`, marshallers, GResource, git tag**: GObject plumbing
   with no Rust counterpart (R5.1).
 - **`--about` logo**, **`--wait`** (a TODO no-op), **`--colour-table`**

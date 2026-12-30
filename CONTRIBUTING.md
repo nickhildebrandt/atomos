@@ -5574,9 +5574,13 @@ the row not yet built (under 90 %). A program only a test image's
 preview carries is such a service to every program an ordinary image
 carries: waited for, never needed, and the lint stage refuses a need of
 it and a preview the Desktop root takes, as it refuses a preview whose
-decision no record holds or whose row is built. A name
-made at run time or handed in from outside, one of another namespace,
-one read through the table of programs, in an attribute, a data file or
+decision no record holds or whose row is built. A name of another namespace that
+atomos takes on to serve (`org.freedesktop.FileManager1`, which Files is
+to serve) is held as atomos's own are, written whole in `serves`, and is
+asked by a program an image carries only once a program declares it
+served: none would answer it. A name
+made at run time or handed in from outside, any other of another
+namespace, one read through the table of programs, in an attribute, a data file or
 an object path, and the askers of a name a program serves undeclared are
 not seen. Those the Desktop root does not take are separate files
 beside the `atomos` binary, found by it and never through a shell

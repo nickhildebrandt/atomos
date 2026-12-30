@@ -13,6 +13,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::reading::Archive;
+use atomos_desktop_kit::file_manager;
 use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_NOT_OPENED;
 
 use crate::clock;
@@ -71,30 +72,30 @@ impl Properties {
         imp.ratio_row.set_subtitle(&format!("{ratio:.2}"));
         imp.count_row
             .set_subtitle(&archive.listing.file_count().to_string());
-        imp.folder.replace(folder);
+        imp.archive.replace(archive.path.clone());
         dialog
     }
 
-    /// Opens the archive's folder.
+    /// Shows the archive in its folder, in Files -- the app that opens
+    /// folders --, by the kit's one way (`atomos_desktop_kit::file_manager`):
+    /// the folder opened, the archive not yet marked in it (Files's port,
+    /// roadmap M22.23); a failure is said in the journal.
     #[template_callback]
     fn open_location(&self) {
-        let folder = gio::File::for_path(&*self.imp().folder.borrow());
+        let archive = gio::File::for_path(&*self.imp().archive.borrow());
         let parent = self.root().and_downcast::<gtk::Window>();
-        gtk::FileLauncher::new(Some(&folder)).launch(
-            parent.as_ref(),
-            gio::Cancellable::NONE,
-            |result| {
-                let _ = result.inspect_err(|error| {
-                    atomos_journal::say(
-                        atomos_journal::Priority::Warning,
-                        &ARCHIVE_MANAGER_NOT_OPENED,
-                        format_args!(
-                            "the archive's folder could not be opened: {}",
-                            atomos_error::said(error)
-                        ),
-                    );
-                });
-            },
-        );
+        glib::spawn_future_local(async move {
+            let shown = file_manager::show_item(parent.as_ref(), &archive).await;
+            shown.err().iter().for_each(unopened);
+        });
     }
+}
+
+/// Says in the journal that the archive's folder could not be opened.
+fn unopened(error: &file_manager::Error) {
+    atomos_journal::say(
+        atomos_journal::Priority::Warning,
+        &ARCHIVE_MANAGER_NOT_OPENED,
+        atomos_error::said(error),
+    );
 }

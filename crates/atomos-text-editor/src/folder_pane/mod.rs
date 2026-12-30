@@ -36,7 +36,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::{menu, toast};
+use atomos_desktop_kit::{file_manager, menu, toast};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
 use gtk::gdk::{Key, ModifierType};
@@ -205,17 +205,12 @@ impl FolderPane {
     }
 
     /// The menu's "Open in Files": the entry of the row it was opened for
-    /// in Files -- a folder opened, a file's folder opened.
+    /// in Files -- a folder opened, a file in its folder.
     fn open_entry_in_files(&self) -> Option<()> {
         let row = self.imp().menu_row.borrow().clone()?;
         let info = row.item().and_downcast::<gio::FileInfo>()?;
         let file = entry_file(&info)?;
-        let folder = if info.file_type() == gio::FileType::Directory {
-            file
-        } else {
-            file.parent()?
-        };
-        self.shown_in_files(folder);
+        self.shown_in_files(file, info.file_type() == gio::FileType::Directory);
         Some(())
     }
 
@@ -292,33 +287,30 @@ impl FolderPane {
         // The action is enabled only while the pane shows a folder.
         self.folder()
             .into_iter()
-            .for_each(|folder| self.shown_in_files(folder));
+            .for_each(|folder| self.shown_in_files(folder, true));
     }
 
-    /// Opens `folder` in Files -- the app that opens folders -- through
-    /// GTK's file launcher, as the Console's Show in Files does; where it
-    /// cannot, a toast says so and the journal why. No atomos program
-    /// serves `org.freedesktop.FileManager1`, which the pane asked before
-    /// (2026-12-29), so a file's folder opens without the file marked:
-    /// Files's own interface brings that (its port's row).
-    fn shown_in_files(&self, folder: gio::File) {
+    /// Shows `file` in Files -- the app that opens folders --, by the kit's
+    /// one way (`atomos_desktop_kit::file_manager`): a folder (`is_folder`)
+    /// opened, any other file in its folder, not yet marked there (Files's
+    /// port, roadmap M22.23); where it cannot, a toast says so and the
+    /// journal why.
+    fn shown_in_files(&self, file: gio::File, is_folder: bool) {
         let window = self.root().and_downcast::<gtk::Window>();
-        let launcher = gtk::FileLauncher::new(Some(&folder));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             async move {
-                if let Err(error) = launcher.launch_future(window.as_ref()).await
-                    && !error.matches(gtk::DialogError::Dismissed)
-                {
+                let shown = if is_folder {
+                    file_manager::show_folder(window.as_ref(), &file).await
+                } else {
+                    file_manager::show_item(window.as_ref(), &file).await
+                };
+                if let Err(error) = shown {
                     atomos_journal::say(
                         Priority::Warning,
                         &TEXT_EDITOR_FOLDER_NOT_SHOWN,
-                        format_args!(
-                            "the folder {} could not be opened in Files: {}",
-                            folder.uri(),
-                            atomos_error::said(&error)
-                        ),
+                        atomos_error::said(&error),
                     );
                     if let Some(window) = pane.root() {
                         toast::show(&window, &translated(messages::FOLDER_NOT_SHOWN));

@@ -25,8 +25,8 @@ use atomos_archive_manager_model::naming;
 use atomos_archive_manager_model::reading::{self, Archive};
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
-use atomos_desktop_kit::label;
 use atomos_desktop_kit::operations::Scope;
+use atomos_desktop_kit::{file_manager, label};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::archive_manager::{
@@ -231,9 +231,31 @@ fn extracted(window: &Window, destination: &Path) {
         glib::clone!(
             #[weak]
             window,
-            move || launch(&window, &folder, false)
+            move || shown_in_files(&window, &folder)
         ),
     );
+}
+
+/// Opens `folder` in Files -- the app that opens folders --, by the kit's
+/// one way (`atomos_desktop_kit::file_manager`); a failure is said in a
+/// toast.
+fn shown_in_files(window: &Window, folder: &gio::File) {
+    let folder = folder.clone();
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        window,
+        async move {
+            let parent = window.upcast_ref::<gtk::Window>();
+            if let Err(error) = file_manager::show_folder(Some(parent), &folder).await {
+                atomos_journal::say(
+                    Priority::Warning,
+                    &ARCHIVE_MANAGER_NOT_OPENED,
+                    atomos_error::said(&error),
+                );
+                window.toast(&translated(messages::UNLAUNCHED));
+            }
+        }
+    ));
 }
 
 /// Opens `file` in its application, or in one the person chooses; a

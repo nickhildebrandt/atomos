@@ -20,7 +20,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::utility_pane::Presentation;
-use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::activation::Handler;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::until_telling;
@@ -960,69 +960,8 @@ fn unreadable_folder() {
     window.destroy();
 }
 
-/// The app the tests install to open folders, reached by D-Bus
-/// activation, as Files is.
-const FOLDERS: &str = "de.ts13.atomos.test.Folders";
-
-/// Installs the app [`FOLDERS`] as the default for folders, and waits until
-/// GIO knows it.
-fn folders_app_installed() {
-    let data = glib::user_data_dir().join("applications");
-    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        data.join(format!("{FOLDERS}.desktop")),
-        format!(
-            "[Desktop Entry]\nType=Application\nName={FOLDERS}\nDBusActivatable=true\n\
-             MimeType=inode/directory;\n"
-        ),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let config = glib::user_config_dir();
-    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        config.join("mimeapps.list"),
-        format!("[Default Applications]\ninode/directory={FOLDERS}.desktop\n"),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("GIO knows the app that opens folders", || {
-        folders_app().is_some_and(|id| id == format!("{FOLDERS}.desktop"))
-    });
-}
-
-/// Removes the app [`folders_app_installed`] installed, and waits until GIO
-/// forgets it.
-fn folders_app_removed() {
-    std::fs::remove_file(
-        glib::user_data_dir()
-            .join("applications")
-            .join(format!("{FOLDERS}.desktop")),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::remove_file(glib::user_config_dir().join("mimeapps.list"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("GIO forgets the app that opens folders", || {
-        folders_app().is_none()
-    });
-}
-
-/// The desktop identifier of the app that opens folders.
-fn folders_app() -> Option<String> {
-    gio::AppInfo::default_for_type("inode/directory", false)
-        .and_then(|app| app.id())
-        .map(String::from)
-}
-
-/// The addresses the app that opens folders was asked to open, once it
-/// was asked `count` times, in order.
-fn folders_opened(app: &App, count: usize) -> Vec<Vec<String>> {
-    until("the app that opens folders asked", || {
-        app.opened().len() >= count
-    });
-    app.opened().into_iter().map(|(uris, _)| uris).collect()
-}
-
 /// "Open in Files" opens the folder with the app that opens folders --
-/// Files on the desktop -- through GTK's file launcher; with no such app a
+/// Files on the desktop -- by the kit's one way; with no such app a
 /// toast says it could not, and the journal why (requirement: "Open in
 /// Files is in the pane's menu"; technique: partition by the app's
 /// presence; oracle: the folder the app is asked to open, by D-Bus
@@ -1041,14 +980,12 @@ fn in_files() {
     });
     let unshown = journal::awaited(Sought::Message(&TEXT_EDITOR_FOLDER_NOT_SHOWN));
     assert_eq!(unshown.priority, Priority::Warning);
-    folders_app_installed();
-    let folders = App::served(FOLDERS).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let folders = Handler::folders().unwrap_or_else(|error| panic!("{}", said(&error)));
     activate(&pane, "folder.open-in-files");
     let folder = gio::File::for_path(root.path()).uri().to_string();
-    assert_eq!(folders_opened(&folders, 1), [vec![folder]]);
+    assert_eq!(folders.opened(1), [vec![folder]]);
     window.destroy();
     drop(folders);
-    folders_app_removed();
 }
 
 /// The widget of the row named `name` -- its expander --, once the list
@@ -1283,8 +1220,7 @@ fn row_in_files() {
     place(root.path(), "folder/inner.txt", "inner\n");
     let (window, pane) = folder_opened(root.path());
     until_rows(&pane, "the tree read", &["folder", "notes.txt"]);
-    folders_app_installed();
-    let folders = App::served(FOLDERS).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let folders = Handler::folders().unwrap_or_else(|error| panic!("{}", said(&error)));
     let address = |path: &Path| vec![gio::File::for_path(path).uri().to_string()];
     let pages = window.pages().len();
     activate(&pane, "folder.open-entry");
@@ -1296,17 +1232,16 @@ fn row_in_files() {
         &pane_menu_shown(&pane, "on a file's row"),
         "folder.open-entry-in-files",
     );
-    assert_eq!(folders_opened(&folders, 1), [address(root.path())]);
+    assert_eq!(folders.opened(1), [address(root.path())]);
     row_secondary_click(&pane, "folder");
     menu_item_chosen(
         &pane_menu_shown(&pane, "on a folder's row"),
         "folder.open-entry-in-files",
     );
     assert_eq!(
-        folders_opened(&folders, 2),
+        folders.opened(2),
         [address(root.path()), address(&root.path().join("folder"))]
     );
     window.destroy();
     drop(folders);
-    folders_app_removed();
 }

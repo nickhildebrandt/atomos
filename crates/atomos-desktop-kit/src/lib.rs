@@ -23,6 +23,9 @@
 //!   and run from where its key would be;
 //! - [`help`]: the app's page of the manual installed on the machine,
 //!   opened in the default browser;
+//! - [`file_manager`]: Show in Files -- a folder, or an item in its
+//!   folder, shown in the app that opens folders, the one way every app
+//!   shows one;
 //! - [`about`]: the about dialog: atomos and its developer, the version and
 //!   commit the program was built from, the upstream project it ports, the
 //!   libraries it links and every licence readable offline;
@@ -105,6 +108,7 @@ pub mod colour;
 pub mod commands;
 pub mod credentials;
 pub mod empty_state;
+pub mod file_manager;
 pub mod help;
 pub mod inhibit;
 pub mod journal;

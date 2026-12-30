@@ -209,16 +209,14 @@ messages! {
         id: 0x09fb_fbcf_8a22_4da0_aff4_18ab_11ff_1f23,
         name: "text-editor-folder-not-shown",
         subject: "The Text Editor could not show a folder in Files",
-        explanation: "The person asked the Text Editor to open a folder -- \
-                      the folder pane's or one of its entries' through GTK's \
-                      file launcher, which opens it with the app that opens \
-                      folders, or a document's through the file manager's \
-                      interface on the session bus \
-                      (org.freedesktop.FileManager1). The folder could not \
-                      be opened, for the reason the entry says, and a toast \
-                      or an alert said so.",
-        remedy: "Read the file manager's entries (atomos-files): it may not \
-                 start, or not serve the interface.",
+        explanation: "The person asked the Text Editor to show a folder in \
+                      Files -- the folder pane's, one of its entries', or a \
+                      document's --, which it opens with the app that opens \
+                      folders. The folder could not be opened, for the \
+                      reason the entry says, and a toast or an alert said \
+                      so.",
+        remedy: "Read Files's entries (atomos-files): it may not start; and \
+                 see that it is the app that opens folders.",
         finding: None,
     };
 

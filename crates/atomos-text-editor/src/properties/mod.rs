@@ -66,9 +66,9 @@ pub enum Error {
     /// The document has no file, so no folder to open.
     #[error("the document has no file")]
     NoFile,
-    /// The file manager could not be asked to show the file.
+    /// The app that opens folders could not open the file's folder.
     #[error("the folder could not be opened")]
-    Open(#[source] glib::Error),
+    Open(#[source] atomos_desktop_kit::file_manager::Error),
 }
 
 /// A property a document or the page's settings tell, and the property of
@@ -93,19 +93,21 @@ impl Properties {
         glib::Object::new()
     }
 
-    /// Shows the document's file in the file manager, its folder open.
+    /// Shows the document's file in its folder, in Files -- the app that
+    /// opens folders --, by the kit's one way
+    /// (`atomos_desktop_kit::file_manager`): the folder opened, the file not
+    /// yet marked in it (Files's port, roadmap M22.23).
     ///
     /// # Errors
     ///
-    /// [`Error::NoFile`] for a draft, [`Error::Open`] where the file manager
-    /// could not be asked.
+    /// [`Error::NoFile`] for a draft, [`Error::Open`] where no app opened
+    /// the folder.
     pub async fn open_folder(&self, parent: Option<&gtk::Window>) -> Result<(), Error> {
         let file = self
             .page()
             .and_then(|page| page.document().file())
             .ok_or(Error::NoFile)?;
-        gtk::FileLauncher::new(Some(&file))
-            .open_containing_folder_future(parent)
+        atomos_desktop_kit::file_manager::show_item(parent, &file)
             .await
             .map_err(Error::Open)
     }

@@ -32,10 +32,19 @@
 //! answered as the test's main loop turns, as a `block_on` or a wait for a
 //! condition turns it. Dropped, it closes its connection, and its name and
 //! object leave the bus with it.
+//!
+//! A fake app made the person's default app of a type of files
+//! ([`Handler`]) is what a launcher of such a file reaches -- GTK's file
+//! launcher, GIO's default app --, as the desktop reaches Files for a
+//! folder: its desktop entry laid in the person's data and chosen for the
+//! type through GIO, which keeps the person's other choices
+//! ([`Handler::folders`], the app of folders, in Files's place). Dropped,
+//! its entry goes, and the type's former default app is chosen again, once
+//! GIO knows it so.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,6 +107,12 @@ pub enum Error {
         /// The name asked for.
         name: String,
     },
+    /// The app's desktop entry could not be laid in the person's data.
+    #[error("the app's desktop entry could not be written")]
+    Entry(#[source] std::io::Error),
+    /// GIO could not make the app the default of its type.
+    #[error("the app could not be made the default of its type")]
+    Chosen(#[source] glib::Error),
 }
 
 /// A fake activatable app, serving until it is dropped.
@@ -265,6 +280,128 @@ impl Drop for App {
     fn drop(&mut self) {
         // Its name and object leave the bus with the connection.
         let _ = self.connection.close_sync(gio::Cancellable::NONE);
+    }
+}
+
+/// A fake app ([`App`]) made the person's default app of a type of files,
+/// serving until it is dropped.
+#[derive(Debug)]
+pub struct Handler {
+    /// The app.
+    app: App,
+    /// Its desktop entry, in the person's data.
+    entry: PathBuf,
+    /// The type of files it is the default of.
+    content_type: String,
+    /// The type's default app before it, chosen again as it is dropped.
+    former: Option<gio::AppInfo>,
+}
+
+/// The app the tests make the default of folders, as Files is on the
+/// desktop: [`Handler::folders`].
+const FOLDERS: &str = "de.ts13.atomos.test.Folders";
+
+/// The type of a folder, which Files opens.
+const FOLDER: &str = "inode/directory";
+
+impl Handler {
+    /// The app `de.ts13.atomos.test.Folders`, the default of folders,
+    /// serving once this returns: what Show in Files reaches in a test, in
+    /// Files's place.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the app could not be served, its entry could not be
+    /// written, or GIO could not make it the default.
+    pub fn folders() -> Result<Self, Error> {
+        Self::installed(FOLDERS, FOLDER)
+    }
+
+    /// The app `name`, an activatable app of `content_type`, serving on
+    /// the session bus and GIO's default of the type once this returns;
+    /// where it cannot be, nothing of it is left.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the app could not be served, its entry could not be
+    /// written, or GIO could not make it the default.
+    fn installed(name: &str, content_type: &str) -> Result<Self, Error> {
+        let app = App::served(name)?;
+        let applications = glib::user_data_dir().join("applications");
+        std::fs::create_dir_all(&applications).map_err(Error::Entry)?;
+        let id = format!("{name}.desktop");
+        let handler = Self {
+            app,
+            entry: applications.join(&id),
+            content_type: content_type.to_owned(),
+            former: gio::AppInfo::default_for_type(content_type, false),
+        };
+        std::fs::write(
+            &handler.entry,
+            format!(
+                "[Desktop Entry]\nType=Application\nName={name}\nDBusActivatable=true\n\
+                 MimeType={content_type};\nNoDisplay=true\n"
+            ),
+        )
+        .map_err(Error::Entry)?;
+        let mut known = None;
+        wait::until(&format!("GIO knows {id}"), || {
+            known = gio::AppInfo::all()
+                .into_iter()
+                .find(|app| app.id().is_some_and(|listed| listed == id));
+            known.is_some()
+        });
+        known
+            .into_iter()
+            .try_for_each(|app| app.set_as_default_for_type(content_type))
+            .map_err(Error::Chosen)?;
+        wait::until(&format!("{id} the default of {content_type}"), || {
+            handler.is_default(Some(&id))
+        });
+        Ok(handler)
+    }
+
+    /// The URIs of each `Open` the app was asked, in order, once it was
+    /// asked `count` times.
+    #[must_use]
+    pub fn opened(&self, count: usize) -> Vec<Vec<String>> {
+        wait::until(&format!("{count} files opened"), || {
+            self.app.opened().len() >= count
+        });
+        self.app
+            .opened()
+            .into_iter()
+            .map(|(uris, _)| uris)
+            .collect()
+    }
+
+    /// Whether GIO's default app of the type is the one `id` names, or
+    /// none.
+    fn is_default(&self, id: Option<&str>) -> bool {
+        gio::AppInfo::default_for_type(&self.content_type, false)
+            .and_then(|app| app.id())
+            .as_deref()
+            == id
+    }
+}
+
+impl Drop for Handler {
+    fn drop(&mut self) {
+        // The type's former default is chosen again; with none, the
+        // person's choices for the type are forgotten, the app's with them.
+        // The next test finds GIO knowing it so, and takes it as the former
+        // default of its own app.
+        let _ = std::fs::remove_file(&self.entry);
+        if let Some(former) = &self.former {
+            let _ = former.set_as_default_for_type(&self.content_type);
+        } else {
+            gio::AppInfo::reset_type_associations(&self.content_type);
+        }
+        // Waited for, not judged: a drop also runs as a failed test unwinds,
+        // where a second panic would end every test of the program; a
+        // default GIO never came to know shows in the next test's wait.
+        let former = self.former.as_ref().and_then(gio::AppInfo::id);
+        let _ = wait::waited(wait::LIVENESS, || self.is_default(former.as_deref()));
     }
 }
 
