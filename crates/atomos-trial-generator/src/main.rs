@@ -42,8 +42,8 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_init::esp::trial::Trial;
-use atomos_init::{boot, esp, slot};
+use atomos_init::esp::trial::{Running as Boot, Trial};
+use atomos_init::slot;
 use atomos_journal::Priority;
 
 fn main() {
@@ -119,81 +119,10 @@ impl Machine {
     }
 }
 
-/// What the boot is to the generator: on trial or not, and why.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Boot {
-    /// The start is atomos Setup's, which gives its try back.
-    Setup,
-    /// Its state, read by the one reader PID 1 and `atomos-update` ask too
-    /// ([`Trial::of`]).
-    Read(Trial),
-    /// Counted, and its state not known, said -- `why` -- and taken to be on
-    /// trial where `try_left`: an ESP that does not read, as having a try
-    /// left; a file counted in that the reader refuses, as
-    /// [`Trial::counted`] says of the ESP's names.
-    Unknown {
-        /// Why the state is not known.
-        why: String,
-        /// Whether a start again starts a version with a try left.
-        try_left: bool,
-    },
-}
-
-impl Boot {
-    /// Whether the version is on trial: a start again starts a version with
-    /// a try left.
-    fn on_trial(&self) -> bool {
-        matches!(
-            self,
-            Self::Read(Trial::Restarted) | Self::Unknown { try_left: true, .. }
-        )
-    }
-}
-
-/// What `machine`'s boot is.
+/// What the boot is to the generator: on trial or not, and why -- read
+/// by the one reader of the running machine's boot ([`Boot::of`]).
 fn boot_of(machine: &Machine) -> Boot {
-    let variable = machine.at(esp::EFIVARS).join(slot::LOADER_BOOT_COUNT_PATH);
-    let Some(counted) = std::fs::read(variable)
-        .ok()
-        .and_then(|variable| slot::counted_file(&variable))
-    else {
-        return Boot::Read(Trial::Uncounted);
-    };
-    let cmdline = std::fs::read(machine.at("/proc/cmdline")).unwrap_or_default();
-    if boot::asks_for_setup(&boot::text(&cmdline)) {
-        return Boot::Setup;
-    }
-    let images = machine.at(esp::RUNNING_AT).join(esp::BOOT_IMAGES);
-    let names = match names(&images) {
-        Ok(names) => names,
-        Err(error) => {
-            return Boot::Unknown {
-                why: format!(
-                    "{} does not read ({}), and is taken to have a version with a try left",
-                    images.display(),
-                    atomos_error::said(&error)
-                ),
-                try_left: true,
-            };
-        }
-    };
-    match Trial::of(Some(&counted), &names) {
-        Ok(state) => Boot::Read(state),
-        Err(error) => Boot::Unknown {
-            why: format!(
-                "{}, and it is counted all the same",
-                atomos_error::said(&error)
-            ),
-            try_left: Trial::counted(&names) == Trial::Restarted,
-        },
-    }
-}
-
-/// The names in the directory `at`.
-fn names(at: &Path) -> Result<Vec<String>, std::io::Error> {
-    std::fs::read_dir(at)?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .collect()
+    Boot::of(&machine.root)
 }
 
 /// What was laid over which units on `machine`, into `output`: on a boot on

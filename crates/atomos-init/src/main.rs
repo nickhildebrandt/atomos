@@ -55,6 +55,7 @@ use atomos_image_names::{COMMAND_LINE, TEST_LAYER, WRITABLE_LAYER};
 use atomos_init::boot;
 use atomos_init::slot::Error as Untold;
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
 
 /// Where the read-only image is mounted.
 const LOWER: &str = "/mnt/lower";
@@ -129,79 +130,116 @@ fn answered(
     if matches!(arguments.as_slice(), [word] if *word == boot::HOLD_THE_CONSOLE) {
         return the_console_held(said_to);
     }
-    let (status, priority, said) = as_a_program(
+    let (status, said) = as_a_program(
         &arguments,
         Path::new(sys::FRAMEBUFFER),
         &atomos_init::sealing::Places::running(),
     );
-    atomos_journal::Journal::record(said_to, &atomos_journal::entry::Entry::new(priority, &said));
+    if let Some((priority, message, text)) = said {
+        let journal: &mut dyn atomos_journal::Journal = said_to;
+        journal.say(priority, message, text);
+    }
     status
 }
 
 /// What `atomos-init` does as a program of the started system, asked by
 /// `arguments`, the consoles put on the framebuffer device at
 /// `framebuffer` and the SSH host key's sealing done at `sealing`: its exit
-/// status, and what it says at which priority -- a refusal of the sealing's
-/// an error, a key kept a notice, everything else information. Each of its
-/// words alone: every console put
-/// on the screen (0), said why where that failed (1); whether the SSH host
-/// key may be sealed at this boot (0), said why not (1); the key sealed at
-/// this start kept on the ESP (0), said why not and what stays (1);
-/// whether the key PID 1 handed on is in place, said where it is not (0). Any
+/// status, and what it says, where it says anything -- at which priority,
+/// as which message of the journal's catalogue
+/// (`atomos_journal::message::init`): a refusal of the sealing's and a key
+/// that did not open an error, a key kept a notice, everything else
+/// information. Each of its words alone: every console put on the screen
+/// (0), said why where that failed (1); whether the SSH host key may be
+/// sealed at this boot (0), said why not (1); the key sealed at this start
+/// kept on the ESP (0), said why not and what stays (1); whether the key
+/// PID 1 handed on is in place, nothing said where it is, and where it is
+/// not, why, the kept key's public half and the next step (0). Any
 /// other line is no line of it (2, the status of a wrong command line).
 fn as_a_program(
     arguments: &[std::ffi::OsString],
     framebuffer: &Path,
     sealing: &atomos_init::sealing::Places,
-) -> (i32, Priority, String) {
+) -> (i32, Option<(Priority, &'static Message, String)>) {
     use atomos_init::sealing;
-    let failed = |why: &dyn std::error::Error| {
-        (
+    use atomos_journal::message::init::{
+        INIT_ASKED_WRONGLY, INIT_CONSOLES_ON_THE_SCREEN, INIT_SSH_HOST_KEY_MADE_ANEW,
+        INIT_SSH_HOST_KEY_NOT_SEALED, INIT_SSH_HOST_KEY_SEALED, INIT_SSH_HOST_KEY_SEALING_ALLOWED,
+        INIT_SSH_HOST_KEY_UNOPENED,
+    };
+    let said = |status, priority, message, text: String| (status, Some((priority, message, text)));
+    let not_sealed = |why: &dyn std::error::Error| {
+        said(
             1,
             Priority::Error,
+            &INIT_SSH_HOST_KEY_NOT_SEALED,
             format!("atomos-init: {}\n", atomos_error::said(why)),
         )
     };
     match arguments {
         [word] if *word == boot::SEALING_ALLOWED => match sealing::allowed(&sealing.pcr_12) {
-            Ok(()) => (
+            Ok(()) => said(
                 0,
                 Priority::Info,
+                &INIT_SSH_HOST_KEY_SEALING_ALLOWED,
                 "atomos-init: PCR 12 holds noughts: the SSH host key made at this start may be \
                  sealed\n"
                     .to_owned(),
             ),
-            Err(why) => failed(&why),
+            Err(why) => not_sealed(&why),
         },
-        [word] if *word == boot::KEEP_THE_SEALED_HOST_KEY => match sealing::keep(sealing) {
-            Ok(kept) => (0, Priority::Notice, format!("atomos-init: {kept}\n")),
-            Err(why) => failed(&why),
-        },
+        [word] if *word == boot::KEEP_THE_SEALED_HOST_KEY => {
+            match sealing::keep(sealing) {
+                // A record left without its key: a first sealing cut short,
+                // or a key taken away and the mark put back -- said as a
+                // warning with both keys.
+                Ok(kept) if kept.lost.is_some() => said(
+                    0,
+                    Priority::Warning,
+                    &INIT_SSH_HOST_KEY_MADE_ANEW,
+                    format!("atomos-init: {kept}\n"),
+                ),
+                Ok(kept) => said(
+                    0,
+                    Priority::Notice,
+                    &INIT_SSH_HOST_KEY_SEALED,
+                    format!("atomos-init: {kept}\n"),
+                ),
+                Err(why) => not_sealed(&why),
+            }
+        }
         // Never failed: the unit's stop is no step of the boot's. A key in
         // place is said by nothing -- the unit that opened it stays up, and
-        // stops only as the machine does -- and an entry of no text is no
-        // line.
+        // stops only as the machine does.
         [word] if *word == boot::HOST_KEY_OPENED => match sealing::Opening::at(sealing) {
-            sealing::Opening::Opened => (0, Priority::Info, String::new()),
-            not @ sealing::Opening::NotOpened => {
-                (0, Priority::Error, format!("atomos-init: {not}\n"))
+            sealing::Opening::Opened => (0, None),
+            sealing::Opening::NotOpened => {
+                let unopened = atomos_init::host_identity::Unopened::read(&sealing.identity());
+                said(
+                    0,
+                    Priority::Error,
+                    &INIT_SSH_HOST_KEY_UNOPENED,
+                    format!("atomos-init: {unopened}\n"),
+                )
             }
         },
         [word] if *word == boot::CONSOLES_ONTO_THE_SCREEN => {
             let failed = sys::consoles_onto(framebuffer);
             if failed.is_empty() {
-                (
+                said(
                     0,
                     Priority::Info,
+                    &INIT_CONSOLES_ON_THE_SCREEN,
                     "atomos-init: every console is on the screen\n".to_owned(),
                 )
             } else {
-                (1, Priority::Info, failed)
+                said(1, Priority::Info, &INIT_CONSOLES_ON_THE_SCREEN, failed)
             }
         }
-        _ => (
+        _ => said(
             2,
             Priority::Info,
+            &INIT_ASKED_WRONGLY,
             format!(
                 "atomos-init: as a program of the started system, it is asked one of its words \
                  alone: atomos-init {}\n",
@@ -922,37 +960,139 @@ fn handed_the_policy(setup: bool) {
 
 /// The SSH host key sealed on the ESP mounted for the machine, held to the
 /// image's signed PCR policy handed before it ([`atomos_init::sealed_key`]):
-/// handed on to be opened where it is sealed as atomos seals it, and
-/// refused, said, where it is not. Never a reason to stop the boot: a host
-/// key refused is made anew and sealed in its place.
+/// handed on to be opened where it is sealed as atomos seals it -- the
+/// installation's mark taken away where it lies beside it -- and refused,
+/// said as the finding of a key that does not open
+/// ([`atomos_init::host_identity`]), where it is not; the record beside it
+/// left for the program that says why a key did not open. Where the ESP
+/// keeps no sealed key, a key is made at this start only where the
+/// installation's mark says so; where it does not, nothing is made and the
+/// finding is said ([`atomos_init::host_identity::Missing`]). Never a
+/// reason to stop the boot, and never a key made where one was ever kept:
+/// a start that cannot open the machine's key offers no SSH (roadmap
+/// M4.276).
 fn handed_the_sealed_host_key() {
+    use atomos_init::host_identity::{self, Cause, Missing, Unopened};
     use atomos_init::sealed_key::{self, HOST_KEY, Handed};
     let root = Path::new(MERGED);
     let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
-    let instead = "this boot makes a new one and seals it in its place";
-    match sealed_key::hand(&esp, root, &HOST_KEY) {
-        Ok(Handed::Nothing) => {}
-        Ok(Handed::Handed) => say(
-            Priority::Info,
-            &format!(
-                "atomos-init: the {} sealed on the ESP is sealed as atomos seals it, and handed \
-                 on to be opened\n",
-                HOST_KEY.what
-            ),
-        ),
-        Ok(Handed::Refused(refusal)) => say(
+    let handed = sealed_key::hand(&esp, root, &HOST_KEY);
+    if matches!(handed, Ok(Handed::ToMake)) {
+        return;
+    }
+    let recorded = host_identity::kept(&esp);
+    let key = recorded
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .map(|record| record.key.clone());
+    match handed {
+        // Returned above: the installation's first start, nothing to say.
+        Ok(Handed::ToMake) => {}
+        // Said only by an image that seals a key: one whose vault keeps
+        // it, or that serves no SSH, has none on the ESP to miss.
+        Ok(Handed::Missing) => {
+            if root.join(atomos_init::sealing::SEALING_UNIT).exists() {
+                say(
+                    Priority::Error,
+                    &format!("atomos-init: {}\n", Missing { key }),
+                );
+            }
+            return;
+        }
+        Ok(Handed::Handed) => {
+            say(
+                Priority::Info,
+                &format!(
+                    "atomos-init: the {} sealed on the ESP is sealed as atomos seals it, and \
+                     handed on to be opened\n",
+                    HOST_KEY.what
+                ),
+            );
+            settled(&esp);
+        }
+        // A refused file beside the mark is one no start ever served -- a
+        // key is served only once its sealing took the mark away -- so the
+        // mark stays: the file put back whole, or taken away, the machine
+        // is still an installation's first start.
+        Ok(Handed::Refused(refusal)) => {
+            let unopened = Unopened {
+                cause: Cause::Refused(refusal),
+                key,
+            };
+            say(Priority::Error, &format!("atomos-init: {unopened}\n"));
+        }
+        // Nothing opens and nothing is made, so no unit asks for the
+        // record; and whether a key is on the ESP is not known.
+        Err(why) => {
+            say(
+                Priority::Error,
+                &format!(
+                    "atomos-init: {}\n",
+                    host_identity::Unleft(atomos_error::said(&why))
+                ),
+            );
+            return;
+        }
+    }
+    match recorded {
+        Ok(Some(record)) => {
+            if let Err(why) = host_identity::leave(root, &record) {
+                say(
+                    Priority::Warning,
+                    &format!("atomos-init: {}\n", atomos_error::said(&why)),
+                );
+            }
+        }
+        Ok(None) => say(
             Priority::Warning,
             &format!(
-                "atomos-init: the {} sealed on the ESP is refused, as {}: {instead}\n",
+                "atomos-init: no record lies beside the sealed {} at {}: where it does not \
+                 open, which key is kept is not said\n",
                 HOST_KEY.what,
-                atomos_error::said(&refusal)
+                host_identity::RECORD
             ),
         ),
         Err(why) => say(
             Priority::Warning,
             &format!(
-                "atomos-init: the {} sealed on the ESP is not handed on, so {instead}: {}\n",
+                "atomos-init: the record beside the sealed {} at {} is not read, as {}: where \
+                 it does not open, which key is kept is not said\n",
                 HOST_KEY.what,
+                host_identity::RECORD,
+                atomos_error::said(&why)
+            ),
+        ),
+    }
+}
+
+/// The installation's mark beside the sealed key PID 1 handed on, on the
+/// ESP at `esp`, taken away, where a sealing cut after it put the key left
+/// it, or the key was put beside a new installation's mark
+/// ([`atomos_init::sealed_key::settled`]), and said; where it cannot be,
+/// said as a warning at every start that finds it.
+fn settled(esp: &Path) {
+    use atomos_init::sealed_key::{self, HOST_KEY};
+    match sealed_key::settled(esp, &HOST_KEY) {
+        Ok(false) => {}
+        Ok(true) => say(
+            Priority::Notice,
+            &format!(
+                "atomos-init: the installation's mark lay beside the sealed {} at {} -- a \
+                 sealing cut after it put the key, or the key put beside a new installation's \
+                 mark: taken away, as the key is the machine's, so that no start makes a key \
+                 here again\n",
+                HOST_KEY.what, HOST_KEY.mark
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the installation's mark beside the sealed {} at {} could not be \
+                 taken away ({}): were the key lost, a start would take it for the installation's \
+                 first and make another\n",
+                HOST_KEY.what,
+                HOST_KEY.mark,
                 atomos_error::said(&why)
             ),
         ),
@@ -1291,8 +1431,30 @@ fn hand_over() -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::message::Message;
 
-    use super::{answered, as_a_program, identity, lay};
+    use super::{answered, identity, lay};
+
+    /// What [`super::as_a_program`] answers, its message by name: the status,
+    /// and what it says -- nothing where it says nothing.
+    fn as_a_program(
+        arguments: &[std::ffi::OsString],
+        framebuffer: &std::path::Path,
+        sealing: &atomos_init::sealing::Places,
+    ) -> (i32, Priority, String) {
+        spoken(super::as_a_program(arguments, framebuffer, sealing)).0
+    }
+
+    /// `answer` as status, priority and text, and the name of its message:
+    /// an entry that says nothing as `Debug` and no name.
+    fn spoken(
+        (status, said): (i32, Option<(Priority, &'static Message, String)>),
+    ) -> ((i32, Priority, String), &'static str) {
+        match said {
+            Some((priority, message, text)) => ((status, priority, text), message.name),
+            None => ((status, Priority::Debug, String::new()), ""),
+        }
+    }
 
     #[test]
     fn what_it_says_as_a_program_is_written_and_its_status_answered() {
@@ -1302,10 +1464,10 @@ mod tests {
         assert_eq!(answered(std::iter::empty(), &mut said), 2);
         let said = String::from_utf8_lossy(&said);
         assert!(
-            said.starts_with("<6>atomos-init: as a program of the started system")
-                && said.ends_with(
-                    "atomos-init keep-the-sealed-host-key, atomos-init host-key-opened\n"
-                ),
+            said.starts_with(
+                "<6>[init-asked-wrongly] atomos-init: as a program of the started system"
+            ) && said
+                .ends_with("atomos-init keep-the-sealed-host-key, atomos-init host-key-opened\n"),
             "{said:?}"
         );
         // Where nothing can be written -- a file open for reading alone --
@@ -1371,12 +1533,61 @@ mod tests {
         let nowhere = std::path::PathBuf::from("/nonexistent");
         atomos_init::sealing::Places {
             pcr_12: nowhere.clone(),
+            pcr_7: nowhere.clone(),
+            storage_key: nowhere.clone(),
             policy_key: nowhere.clone(),
             handed: nowhere.clone(),
             sealed_now: nowhere.clone(),
             sealed: nowhere.clone(),
-            replaced: nowhere.clone(),
-            public: nowhere,
+            record: nowhere.clone(),
+            mark: nowhere.clone(),
+            public: nowhere.clone(),
+            recorded: nowhere.clone(),
+            root: nowhere,
+        }
+    }
+
+    /// Ed25519 public keys as a record holds them, their point 7, 8 and 9
+    /// repeated: their type, then their blob in base64, as Python's
+    /// `base64` wrote them when these tests were written.
+    const KEYS: [&str; 3] = [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ",
+    ];
+
+    /// [`KEYS`]' key `seed`, 7 to 9, as OpenSSH writes its line: with a
+    /// comment.
+    fn key_line(seed: u8) -> String {
+        format!("{} root@made\n", KEYS[usize::from(seed - 7)])
+    }
+
+    /// The sealing's places in `directory`, a test's own.
+    fn sealing_places(directory: &std::path::Path) -> atomos_init::sealing::Places {
+        let at = |name: &str| directory.join(name);
+        atomos_init::sealing::Places {
+            pcr_12: at("pcr-12"),
+            pcr_7: at("pcr-7"),
+            storage_key: at("srk"),
+            policy_key: at("policy-key.pem"),
+            handed: at("handed"),
+            sealed_now: at("sealed-now"),
+            sealed: at("host.tpm"),
+            record: at("host.rec"),
+            mark: at("host.new"),
+            public: at("key.pub"),
+            recorded: at("recorded"),
+            // No boot loader's variable under it: a boot not counted.
+            root: directory.to_owned(),
+        }
+    }
+
+    /// The record of [`KEYS`]' key `seed`, sealed to PCR 7 `ab...`.
+    fn record_of(seed: u8) -> atomos_init::host_identity::Record {
+        atomos_init::host_identity::Record {
+            key: KEYS[usize::from(seed - 7)].to_owned(),
+            pcr_7: [0xab; 32],
+            storage_key: None,
         }
     }
 
@@ -1388,16 +1599,7 @@ mod tests {
             .prefix("atomos-init-sealing-")
             .tempdir()
             .expect("a directory");
-        let at = |name: &str| directory.path().join(name);
-        let places = atomos_init::sealing::Places {
-            pcr_12: at("pcr-12"),
-            policy_key: at("policy-key.pem"),
-            handed: at("handed"),
-            sealed_now: at("sealed-now"),
-            sealed: at("host.tpm"),
-            replaced: at("host.old"),
-            public: at("key.pub"),
-        };
+        let places = sealing_places(directory.path());
         let word = |word: &str| [OsString::from(word)];
         let allowed = word(atomos_init::boot::SEALING_ALLOWED);
         let keep = word(atomos_init::boot::KEEP_THE_SEALED_HOST_KEY);
@@ -1421,6 +1623,7 @@ mod tests {
             )
         );
         // Nothing sealed yet: refused, and nothing kept.
+        std::fs::write(&places.mark, b"").expect("the installation's mark");
         let (status, priority, said) = as_a_program(&keep, fb, &places);
         assert_eq!((status, priority), (1, Priority::Error), "{said}");
         assert!(
@@ -1432,14 +1635,19 @@ mod tests {
         std::fs::write(&places.policy_key, atomos_testkit::credentials::POLICY_KEY)
             .expect("written");
         std::fs::write(&places.sealed_now, atomos_testkit::credentials::SEALED).expect("written");
+        std::fs::write(&places.public, key_line(7)).expect("written");
+        std::fs::write(&places.pcr_7, "AB".repeat(32) + "\n").expect("written");
         assert_eq!(
             as_a_program(&keep, fb, &places),
             (
                 0,
                 Priority::Notice,
                 format!(
-                    "atomos-init: the SSH host key made at this start is sealed at {}\n",
-                    places.sealed.display()
+                    "atomos-init: the SSH host key made at this start, {}, is sealed at {}, its \
+                     record beside it at {}\n",
+                    KEYS[0],
+                    places.sealed.display(),
+                    places.record.display()
                 )
             )
         );
@@ -1447,6 +1655,68 @@ mod tests {
             std::fs::read(&places.sealed).expect("kept"),
             atomos_testkit::credentials::SEALED
         );
+        assert!(!places.mark.exists(), "the mark taken away");
+        // Each said as its message of the catalogue: kept, and -- as it is
+        // there now, never replaced -- not sealed again.
+        assert_eq!(
+            spoken(super::as_a_program(&allowed, fb, &places)).1,
+            "ssh-host-key-sealing-allowed"
+        );
+        let ((status, priority, said), name) = spoken(super::as_a_program(&keep, fb, &places));
+        assert_eq!(
+            (status, priority, name),
+            (1, Priority::Error, "ssh-host-key-not-sealed"),
+            "{said}"
+        );
+        assert!(
+            said.starts_with("atomos-init: a sealed key is on the ESP at "),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn as_a_program_it_says_a_key_made_where_a_record_lay_without_its_key_as_a_warning() {
+        use std::ffi::OsString;
+        use std::path::Path;
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-init-lost-")
+            .tempdir()
+            .expect("a directory");
+        let places = sealing_places(directory.path());
+        let keep = [OsString::from(atomos_init::boot::KEEP_THE_SEALED_HOST_KEY)];
+        let fb = Path::new("/nonexistent/fb0");
+        std::fs::write(&places.policy_key, atomos_testkit::credentials::POLICY_KEY)
+            .expect("written");
+        std::fs::write(&places.pcr_12, "0".repeat(64) + "\n").expect("written");
+        std::fs::write(&places.pcr_7, "AB".repeat(32) + "\n").expect("written");
+        std::fs::write(&places.record, record_of(7).to_text()).expect("written");
+        std::fs::write(&places.mark, b"").expect("the installation's mark");
+        // The installation's mark, and a record without its key: a first
+        // sealing cut before its key was put, or the machine's key taken
+        // away and the mark put back -- the key made is sealed, said as the
+        // warning that names both.
+        std::fs::write(&places.sealed_now, atomos_testkit::credentials::SEALED).expect("written");
+        std::fs::write(&places.public, key_line(8)).expect("written");
+        let ((status, priority, said), name) = spoken(super::as_a_program(&keep, fb, &places));
+        assert_eq!(
+            (status, priority, name),
+            (0, Priority::Warning, "ssh-host-key-made-anew"),
+            "{said}"
+        );
+        for named in [
+            format!(
+                "atomos-init: the installation's mark and no sealed SSH host key were on the ESP \
+                 at this start, and the record left at {} names {}: the key made at this start, \
+                 {}, is sealed at {}, its record beside it.",
+                places.record.display(),
+                KEYS[0],
+                KEYS[1],
+                places.sealed.display()
+            ),
+            "a client that knew this machine is shown another identity".to_owned(),
+        ] {
+            assert!(said.contains(&named), "{named} in {said}");
+        }
     }
 
     #[test]
@@ -1457,42 +1727,63 @@ mod tests {
             .prefix("atomos-init-opened-")
             .tempdir()
             .expect("a directory");
+        let at = |name: &str| directory.path().join(name);
         let places = atomos_init::sealing::Places {
-            public: directory.path().join("ssh_host_ed25519_key.pub"),
+            public: at("ssh_host_ed25519_key.pub"),
+            pcr_12: at("pcr-12"),
+            pcr_7: at("pcr-7"),
+            recorded: at("recorded"),
             ..unused()
         };
+        std::fs::write(&places.pcr_12, "0".repeat(64) + "\n").expect("written");
         let opened = [OsString::from(atomos_init::boot::HOST_KEY_OPENED)];
         let fb = Path::new("/nonexistent/fb0");
         // No key in place -- the opening failed, or was cut under
-        // `systemd-creds`: an error in the journal, that this start offers
-        // no SSH, and the next step; the unit's stop never fails for it.
+        // `systemd-creds` -- with the TPM and PCR 12 as it was sealed: an
+        // error in the journal, why, that this start offers no SSH, and the
+        // next step; the unit's stop never fails for it.
         let (status, priority, said) = as_a_program(&opened, fb, &places);
         assert_eq!((status, priority), (0, Priority::Error), "{said}");
         for words in [
             "atomos-init: the SSH host key sealed on the ESP did not open at this start, and is \
-             kept",
-            "this start offers no SSH",
-            "Start the machine again: the start that opens the key serves it again.",
+             kept: nothing this start can compare with its record -- the TPM's storage root key, \
+             PCR 7, PCR 12 -- shows a change",
+            "This start offers no SSH, and no key is made in its place.",
+            "No record PID 1 read beside it says which key is kept.",
+            "Start the machine again once: an opening cut short (roadmap M24.79) opens at the \
+             next start. Where this finding comes back",
         ] {
             assert!(said.contains(words), "{words}: {said}");
         }
-        // The public half alone is no key in place.
+        // The public half alone is no key in place; what PID 1 left of the
+        // record says which key is kept, and where PCR 7 holds
+        // another value than it was sealed to, Secure Boot's state is why.
         std::fs::write(&places.public, "public").expect("written");
-        assert_eq!(as_a_program(&opened, fb, &places).1, Priority::Error);
+        std::fs::write(&places.recorded, record_of(9).to_text()).expect("written");
+        std::fs::write(&places.pcr_7, "cd".repeat(32) + "\n").expect("written");
+        let (_, priority, said) = as_a_program(&opened, fb, &places);
+        assert_eq!(priority, Priority::Error);
+        let kept = format!("The kept key is {}.", KEYS[2]);
+        for words in [
+            kept.as_str(),
+            "PCR 7 holds cdcd",
+            "Where Secure Boot was switched off or its keys were changed by hand, bring that \
+             state back",
+            "never roll dbx back",
+        ] {
+            assert!(said.contains(words), "{words}: {said}");
+        }
+        // Said as its message of the catalogue.
+        assert_eq!(
+            spoken(super::as_a_program(&opened, fb, &places)).1,
+            "ssh-host-key-unopened"
+        );
         // The key in place: nothing said -- the unit stops only as the
-        // machine does -- and an entry of no text writes no line.
-        std::fs::write(directory.path().join("ssh_host_ed25519_key"), "key").expect("written");
+        // machine does.
+        std::fs::write(at("ssh_host_ed25519_key"), "key").expect("written");
         assert_eq!(
-            as_a_program(&opened, fb, &places),
-            (0, Priority::Info, String::new())
-        );
-        assert_eq!(
-            atomos_journal::entry::Entry::new(Priority::Info, "").text(),
-            ""
-        );
-        assert_eq!(
-            atomos_init::sealing::Opening::Opened.to_string(),
-            "the SSH host key sealed on the ESP is in place"
+            spoken(super::as_a_program(&opened, fb, &places)),
+            ((0, Priority::Debug, String::new()), "")
         );
     }
 

@@ -1645,6 +1645,24 @@ pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
     Firmware::enrolled(&db_certificate(keys), workspace)
 }
 
+/// [`enrolled_firmware`] of the build's keys in `at`, Secure Boot switched
+/// off by its owner as on the test laptop: systemd's stub then takes the
+/// entry's options for the kernel's command line, and PCR 7 measures
+/// another Secure Boot state.
+pub(crate) fn with_secure_boot_off(at: &Path) -> Firmware {
+    use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
+    enrolled_firmware(&at.join("keys"), at).changed(at, "secure-boot-off.vars.fd", |store| {
+        store
+            .set(
+                "SecureBootEnable",
+                SECURE_BOOT_ENABLE_DISABLE,
+                SETTING,
+                &[0],
+            )
+            .expect("room for the setting");
+    })
+}
+
 /// The db certificate in `keys` -- [`signing_keys`]'s -- in DER, as the
 /// firmware's store enrols it.
 pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {

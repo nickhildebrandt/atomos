@@ -196,6 +196,8 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
         files,
         [
             ("EFI/ATOMOS/MEMBERS.ID", b"data:1 own\n".as_slice()),
+            // The installation's mark (roadmap M4.276).
+            (disk::HOST_KEY_TO_MAKE, disk::HOST_KEY_TO_MAKE_SAYS),
             ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
             (
                 "EFI/Linux/atomos_20261209t0130z.efi",

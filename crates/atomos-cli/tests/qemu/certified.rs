@@ -219,43 +219,55 @@ fn vouched_for(at: &Path, key: &str) {
 }
 
 /// The machine built anew, as an update reaches it: the host key it sealed
-/// to its TPM, on its ESP, kept from the disk it started from before and
-/// put on the disk the build writes -- what an update leaves in place.
+/// to its TPM, on its ESP, and the record beside it kept from the disk it
+/// started from before and put on the disk the build writes -- what an
+/// update leaves in place.
 fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
-    let sealed = at.join("host.tpm");
-    let _ = std::fs::remove_file(&sealed);
+    let kept = [
+        atomos_init::sealed_key::HOST_KEY.sealed,
+        atomos_init::host_identity::RECORD,
+    ]
+    .map(|place| {
+        let file = at.join(Path::new(place).file_name().expect("a file's place"));
+        let _ = std::fs::remove_file(&file);
+        (place, file)
+    });
     on_the_esp(
         &started_from(at),
-        &[(
-            "/usr/bin/mcopy",
-            vec![
-                format!("::/{}", atomos_init::sealed_key::HOST_KEY.sealed),
-                sealed.display().to_string(),
-            ],
-        )],
+        &kept
+            .iter()
+            .map(|(place, file)| {
+                (
+                    "/usr/bin/mcopy",
+                    vec![format!("::/{place}"), file.display().to_string()],
+                )
+            })
+            .collect::<Vec<_>>(),
     );
     built_anew(at, build);
+    let directory = (
+        "/usr/bin/mmd",
+        vec![
+            "-D".to_owned(),
+            "s".to_owned(),
+            "::/EFI/atomos".to_owned(),
+            "::/EFI/atomos/ssh".to_owned(),
+        ],
+    );
     on_the_esp(
         &started_from(at),
-        &[
-            (
-                "/usr/bin/mmd",
-                vec![
-                    "-D".to_owned(),
-                    "s".to_owned(),
-                    "::/EFI/atomos".to_owned(),
-                    "::/EFI/atomos/ssh".to_owned(),
-                ],
-            ),
-            (
-                "/usr/bin/mcopy",
-                vec![
-                    "-o".to_owned(),
-                    sealed.display().to_string(),
-                    format!("::/{}", atomos_init::sealed_key::HOST_KEY.sealed),
-                ],
-            ),
-        ],
+        &std::iter::once(directory)
+            .chain(kept.iter().map(|(place, file)| {
+                (
+                    "/usr/bin/mcopy",
+                    vec![
+                        "-o".to_owned(),
+                        file.display().to_string(),
+                        format!("::/{place}"),
+                    ],
+                )
+            }))
+            .collect::<Vec<_>>(),
     );
 }
 

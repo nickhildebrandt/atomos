@@ -584,29 +584,50 @@ as the ssh module's unit seals it:
 - the signed policy for PCR 11;
 - the image's public key, byte for byte.
 
-The opening unit opens that copy and nothing else. Anything else is refused
-as a warning. The reason is left, `0444`, in
+The opening unit opens that copy and nothing else. Anything else is refused,
+said as an error, and kept: the reason is left, `0444`, in
 `/run/atomos-init/ssh-host-key-refused`, which the claim `ssh:host_key_sealed`
-says, and the machine makes a new key. An ESP with no sealed key -- a first
-boot, a machine without SSH -- is said nothing of on the console, and left
-in `/run/atomos-init/ssh-host-key-none`: the claim takes a key made at this
-boot for the machine's first only where that says so. A copy, a reason or
-that word that cannot be written is said as a warning, and nothing half
-written is left: nothing is opened then either, and the claim fails. Never a
-reason to stop.
+says, no key is made in its place, and the start offers no SSH -- the
+refused file is the machine's identity as far as any start knows, and only a
+person's act changes it (roadmap M4.276,
+[`ssh`](../modules/ssh.md#a-key-that-does-not-open)). An ESP with no sealed
+key and the installation's mark, `EFI/atomos/ssh/host.new`, which every disk
+atomos lays out carries -- an installation's first start -- is said nothing
+of on the console, and left in `/run/atomos-init/ssh-host-key-to-make`: the
+one start whose units make a key. An ESP with neither makes no key: the
+machine had one, or its ESP lost both, and a key made would be another
+identity -- said as an error where the image seals a key, with the key the
+record beside its place names and the way back
+([`ssh`](../modules/ssh.md#a-key-is-made-once)). A mark beside a sealed key
+-- a sealing cut between putting the key and taking the mark away -- is
+taken away, said, so that no later loss of the key reads as a first start.
+A copy, a reason or that word that cannot be written is said as an error,
+and nothing half written is left: nothing is opened or made then either,
+and the claim fails. Never a reason to stop.
+
+Beside a sealed key `atomos-init` reads its record, `EFI/atomos/ssh/host.rec`
+(`atomos_init::host_identity`): the key's public half, PCR 7 and the TPM's
+storage root key as they were when it was sealed -- and leaves it, `0444`,
+in `/run/atomos-init/ssh-host-key-recorded`, so that a start whose key does
+not open says which key it keeps, by its public half, and why. No
+fingerprint is worked out: PID 1 links no cryptography library, and the
+public half is what a client is shown and `ssh-keygen -l` takes. A record that is missing or does not
+read is said as a warning; the key opens all the same.
 
 ```
 atomos-init: the SSH host key sealed on the ESP is sealed as atomos seals it, and handed on to be opened
-atomos-init: the SSH host key sealed on the ESP is refused, as it is sealed with a host secret alone, not to the TPM: this boot makes a new one and seals it in its place
+atomos-init: the SSH host key sealed on the ESP did not open at this start, and is kept: PID 1 refused it before it was opened, as it is sealed with a host secret alone, not to the TPM. This start offers no SSH, and no key is made in its place. The kept key is ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOrnEqcB0Fh1ZbyCjU3e9d0RCV8TRJr3BnEWCHGp3Ty. Put back the sealed key this machine wrote at EFI/atomos/ssh/host.tpm on its ESP, from where it was copied, and start it again: a start that opens it serves it again. Where no copy is kept, install the machine anew, whose first start makes and seals a new key, and admit that key to the project (atomos ssh admit).
 ```
 
 The base64 is read here, not by OpenSSL (Q-205): PID 1 links no
 cryptography library, and base64 is no cryptography. Tested by unit and
 property tests against credentials systemd 257.13 sealed every way it seals
-one (`crates/atomos-init/tests/sealed_key.rs`), by the fuzz target
-`check_sealed_key`, and on a booted machine that has a credential sealed
-with systemd's null key, and one sealed with a host secret, planted on its
-ESP (`crates/atomos-cli/tests/qemu/sealed.rs`).
+one (`crates/atomos-init/tests/sealed_key.rs`), the record by unit and
+property tests (`crates/atomos-init/tests/host_identity.rs`), both by the
+fuzz target `check_sealed_key`, and on a booted machine that has a
+credential sealed with systemd's null key, and one sealed with a host
+secret, planted on its ESP, and its own put back after
+(`crates/atomos-cli/tests/qemu/sealed.rs`).
 
 The vault's seal on the ESP, `EFI/atomos/vault/vault.tpm`, is not read here.
 It is a sealed data object of the TPM's, not a credential of `systemd-creds`'s,

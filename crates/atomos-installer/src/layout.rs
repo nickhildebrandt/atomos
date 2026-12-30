@@ -513,10 +513,13 @@ mod tests {
             .expect("read back");
             let mut laid: Vec<String> = esp.files.into_iter().map(|(path, _)| path).collect();
             laid.sort();
+            // And the installation's mark, as on every disk installed
+            // (roadmap M4.276).
             let mut wanted = vec![
                 atomos_image::disk::BOOT_FILE.to_owned(),
                 atomos_image::disk::boot_image("20261209t0130z"),
                 atomos_image::disk::MEMBERS_FILE.to_owned(),
+                atomos_image::disk::HOST_KEY_TO_MAKE.to_owned(),
             ];
             wanted.sort();
             assert_eq!(laid, wanted);

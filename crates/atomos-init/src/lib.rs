@@ -20,6 +20,7 @@ pub mod boot;
 pub mod direct;
 pub mod esp;
 pub mod host;
+pub mod host_identity;
 pub mod layers;
 pub mod measurement;
 pub mod peripherals;

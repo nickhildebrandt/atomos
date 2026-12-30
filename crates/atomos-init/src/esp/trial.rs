@@ -32,6 +32,8 @@
 //! FAT finds a name in any case, and so does the reader; the order the
 //! names are listed in changes nothing.
 
+use std::path::Path;
+
 use super::boot_count::{self, Count};
 use super::{BOOT_IMAGES, a_try_left};
 use crate::slot::CountedFile;
@@ -150,6 +152,139 @@ impl Trial {
             Self::Exhausted
         }
     }
+}
+
+/// What the running machine's boot is, read through its mounts -- the
+/// boot loader's variables in efivarfs, the kernel's command line, the
+/// ESP mounted where the machine mounts it -- by the trial's generator and
+/// by what may change what the machine is ([`Running::settled`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Running {
+    /// The start is atomos Setup's, which gives its try back.
+    Setup,
+    /// Its state, read by the one reader PID 1 and `atomos-update` ask too
+    /// ([`Trial::of`]).
+    Read(Trial),
+    /// Its state not known, said -- `why` -- and taken to be on trial
+    /// where `try_left`: the boot loader's variable, the kernel's command
+    /// line of a counted boot or the ESP that does not read, as having a
+    /// try left; a file counted in that the reader refuses, as
+    /// [`Trial::counted`] says of the ESP's names.
+    Unknown {
+        /// Why the state is not known.
+        why: String,
+        /// Whether a start again starts a version with a try left.
+        try_left: bool,
+    },
+}
+
+impl Running {
+    /// The boot of the machine whose root is `root` -- `/` on a machine.
+    #[must_use]
+    pub fn of(root: &Path) -> Self {
+        let at = |path: &str| root.join(path.trim_start_matches('/'));
+        // What does not read is no state: taken to have a try left, as
+        // nothing then may change what the machine is.
+        let unread = |path: &Path, error: &std::io::Error, what: &str| Self::Unknown {
+            why: format!(
+                "{} does not read ({}), so {what} is not known",
+                path.display(),
+                atomos_error::said(error)
+            ),
+            try_left: true,
+        };
+        let variable = at(super::EFIVARS).join(crate::slot::LOADER_BOOT_COUNT_PATH);
+        let counted = match std::fs::read(&variable) {
+            Ok(read) => crate::slot::counted_file(&read),
+            // The boot loader counts no boot it sets no variable for.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return unread(&variable, &error, "whether the boot is counted"),
+        };
+        let Some(counted) = counted else {
+            return Self::Read(Trial::Uncounted);
+        };
+        let line = at("/proc/cmdline");
+        let cmdline = match std::fs::read(&line) {
+            Ok(cmdline) => cmdline,
+            Err(error) => return unread(&line, &error, "whether the start is atomos Setup's"),
+        };
+        if crate::boot::asks_for_setup(&crate::boot::text(&cmdline)) {
+            return Self::Setup;
+        }
+        let images = at(super::RUNNING_AT).join(BOOT_IMAGES);
+        let names = match names(&images) {
+            Ok(names) => names,
+            Err(error) => {
+                return Self::Unknown {
+                    why: format!(
+                        "{} does not read ({}), and is taken to have a version with a try left",
+                        images.display(),
+                        atomos_error::said(&error)
+                    ),
+                    try_left: true,
+                };
+            }
+        };
+        match Trial::of(Some(&counted), &names) {
+            Ok(state) => Self::Read(state),
+            Err(error) => Self::Unknown {
+                why: format!(
+                    "{}, and it is counted all the same",
+                    atomos_error::said(&error)
+                ),
+                try_left: Trial::counted(&names) == Trial::Restarted,
+            },
+        }
+    }
+
+    /// Whether the version is on trial: a start again starts a version with
+    /// a try left.
+    #[must_use]
+    pub fn on_trial(&self) -> bool {
+        matches!(
+            self,
+            Self::Read(Trial::Restarted) | Self::Unknown { try_left: true, .. }
+        )
+    }
+
+    /// Whether this boot may change what the machine is -- its identity
+    /// above all: a boot systemd-boot counts no try of, or one marked good
+    /// since. Never a version on trial, whose try may be rolled back, nor
+    /// one whose state is not known, nor a counted start of atomos Setup's
+    /// (decision 0067). Setup's start is told only among counted ones, by
+    /// the command line read where the boot is counted: an uncounted start
+    /// of Setup's reads as [`Trial::Uncounted`], settled -- a unit that
+    /// must not act in Setup holds itself out of it by its own condition
+    /// (`ConditionKernelCommandLine=`), as the sealing of the SSH host key
+    /// does.
+    #[must_use]
+    pub fn settled(&self) -> bool {
+        matches!(self, Self::Read(Trial::Uncounted | Trial::Good))
+    }
+}
+
+impl std::fmt::Display for Running {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Setup => out.write_str("the start is atomos Setup's"),
+            Self::Read(Trial::Uncounted) => out.write_str("the boot is not counted"),
+            Self::Read(Trial::Restarted) => out.write_str("the version is on trial"),
+            Self::Read(Trial::Exhausted) => {
+                out.write_str("the version is on trial with no try left")
+            }
+            Self::Read(Trial::Good) => out.write_str("the version has been marked good"),
+            Self::Read(Trial::Bad) => out.write_str("the version has been marked bad"),
+            Self::Read(Trial::Renamed) => out.write_str("the version's file has been renamed"),
+            Self::Unknown { why, .. } => write!(out, "the boot's state is not known: {why}"),
+        }
+    }
+}
+
+/// The names in the directory `at`.
+fn names(at: &Path) -> Result<Vec<String>, std::io::Error> {
+    std::fs::read_dir(at)?
+        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -425,6 +560,199 @@ mod tests {
                 }
             });
             prop_assert_eq!(Trial::of(counted.as_ref(), &images), Ok(row.state), "{}", row.step);
+        }
+    }
+
+    /// The running machine's boot, read through its mounts under a root of
+    /// the test's own.
+    mod running {
+        use std::path::Path;
+
+        use super::super::{Running, Trial};
+
+        /// `contents` written at `path` under `root`, its directory made.
+        fn put(root: &Path, path: &str, contents: &[u8]) {
+            let path = root.join(path.trim_start_matches('/'));
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, contents).expect("written");
+        }
+
+        /// A root whose boot loader counted the start in `counted` -- none
+        /// where it counts nothing -- whose ESP holds the UKIs `ukis`, and
+        /// whose kernel line is `cmdline`.
+        fn root(counted: Option<&str>, ukis: &[&str], cmdline: &str) -> tempfile::TempDir {
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-init-running-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let root = directory.path();
+            for uki in ukis {
+                put(root, &format!("/efi/EFI/Linux/{uki}"), b"");
+            }
+            put(root, "/proc/cmdline", cmdline.as_bytes());
+            if let Some(counted) = counted {
+                let mut variable = vec![6, 0, 0, 0];
+                for unit in format!("\\EFI\\Linux\\{counted}").encode_utf16().chain([0]) {
+                    variable.extend_from_slice(&unit.to_le_bytes());
+                }
+                put(
+                    root,
+                    &format!(
+                        "{}/{}",
+                        crate::esp::EFIVARS,
+                        crate::slot::LOADER_BOOT_COUNT_PATH
+                    ),
+                    &variable,
+                );
+            }
+            directory
+        }
+
+        #[test]
+        fn a_boot_is_read_through_the_mounts_and_only_an_uncounted_or_good_one_is_settled() {
+            // Technique: decision table over the boot loader's states, as
+            // the module's table says them. Oracle: the Boot Loader
+            // Interface's assessment (`systemd-bless-boot status`).
+            let uki = "atomos_20261229t0800z";
+            let on_trial = format!("{uki}+2-1.efi");
+            let setup = format!(
+                "quiet {}={}\n",
+                crate::boot::SETUP_PARAMETER.0,
+                crate::boot::SETUP_PARAMETER.1
+            );
+            for (counted, ukis, cmdline, running, on, settled, said) in [
+                (
+                    None,
+                    vec![on_trial.clone()],
+                    "quiet\n".to_owned(),
+                    Running::Read(Trial::Uncounted),
+                    false,
+                    true,
+                    "the boot is not counted",
+                ),
+                (
+                    Some(on_trial.clone()),
+                    vec![on_trial.clone()],
+                    "quiet\n".to_owned(),
+                    Running::Read(Trial::Restarted),
+                    true,
+                    false,
+                    "the version is on trial",
+                ),
+                (
+                    Some(format!("{uki}+0-3.efi")),
+                    vec![format!("{uki}+0-3.efi")],
+                    "quiet\n".to_owned(),
+                    Running::Read(Trial::Exhausted),
+                    false,
+                    false,
+                    "the version is on trial with no try left",
+                ),
+                (
+                    Some(on_trial.clone()),
+                    vec![format!("{uki}.efi")],
+                    "quiet\n".to_owned(),
+                    Running::Read(Trial::Good),
+                    false,
+                    true,
+                    "the version has been marked good",
+                ),
+                (
+                    Some(on_trial.clone()),
+                    vec![format!("{uki}+0-1.efi")],
+                    "quiet\n".to_owned(),
+                    Running::Read(Trial::Bad),
+                    false,
+                    false,
+                    "the version has been marked bad",
+                ),
+                (
+                    Some(on_trial.clone()),
+                    vec![format!("{uki}+1-2.efi")],
+                    "quiet\n".to_owned(),
+                    Running::Read(Trial::Renamed),
+                    false,
+                    false,
+                    "the version's file has been renamed",
+                ),
+                (
+                    Some(on_trial.clone()),
+                    vec![on_trial.clone()],
+                    setup,
+                    Running::Setup,
+                    false,
+                    false,
+                    "the start is atomos Setup's",
+                ),
+            ] {
+                let directory = root(
+                    counted.as_deref(),
+                    &ukis.iter().map(String::as_str).collect::<Vec<_>>(),
+                    &cmdline,
+                );
+                let read = Running::of(directory.path());
+                assert_eq!(read, running, "{said}");
+                assert_eq!((read.on_trial(), read.settled()), (on, settled), "{said}");
+                assert_eq!(read.to_string(), said);
+            }
+        }
+
+        #[test]
+        fn a_counted_boot_whose_state_is_not_known_is_never_settled() {
+            // An ESP whose UKIs do not read -- no directory of them at all:
+            // taken to have a try left, on trial. A file counted in that
+            // names no count: counted all the same, by what the ESP's names
+            // say.
+            let unread = root(Some("atomos_1+2-1.efi"), &[], "quiet\n");
+            let read = Running::of(unread.path());
+            assert!(
+                matches!(&read, Running::Unknown { try_left: true, why } if why.contains("does not read")),
+                "{read:?}"
+            );
+            assert!(read.on_trial() && !read.settled());
+            assert!(
+                read.to_string()
+                    .starts_with("the boot's state is not known: ")
+            );
+            let countless = root(Some("atomos_1.efi"), &["atomos_1.efi"], "quiet\n");
+            let read = Running::of(countless.path());
+            assert!(
+                matches!(&read, Running::Unknown { try_left: true, why } if why.ends_with("and it is counted all the same")),
+                "{read:?}"
+            );
+            // A UKI without a count -- a version marked good -- is one a
+            // start again starts: a try left.
+            assert!(read.on_trial() && !read.settled());
+        }
+
+        #[test]
+        fn a_boot_whose_variable_or_command_line_does_not_read_is_never_settled() {
+            // Technique: error guessing -- what a sandbox hides. Oracle: the
+            // brief's "a trial start never changes identity", which a
+            // boot not known to be settled may be. A variable that does not
+            // read is no boot without one; a counted boot's command line
+            // that does not read is no start known not to be Setup's.
+            let variable = root(None, &[], "quiet\n");
+            std::fs::create_dir_all(
+                variable
+                    .path()
+                    .join(crate::esp::EFIVARS.trim_start_matches('/'))
+                    .join(crate::slot::LOADER_BOOT_COUNT_PATH),
+            )
+            .expect("a directory where the variable is");
+            let line = root(Some("atomos_1+2-1.efi"), &["atomos_1+2-1.efi"], "quiet\n");
+            std::fs::remove_file(line.path().join("proc/cmdline")).expect("removed");
+            for (directory, what) in [
+                (&variable, "whether the boot is counted is not known"),
+                (&line, "whether the start is atomos Setup's is not known"),
+            ] {
+                let read = Running::of(directory.path());
+                assert!(
+                    matches!(&read, Running::Unknown { try_left: true, why } if why.contains("does not read") && why.ends_with(what)),
+                    "{read:?}"
+                );
+                assert!(read.on_trial() && !read.settled(), "{read:?}");
+            }
         }
     }
 }

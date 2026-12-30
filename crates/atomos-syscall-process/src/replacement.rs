@@ -20,7 +20,16 @@
 //! where it is not put in place.
 //!
 //! **Durability.** A replacement is [`Durability::Synced`] by itself: its
-//! file is synced before it is named and its directory after. One of a
+//! file is synced before it is named, again once it is named on FAT, and
+//! its directory after. The second sync is FAT's alone: a FAT directory
+//! entry holds the file's size and first cluster, which Linux's rename
+//! writes as noughts in the new entry and fills only when the renamed file
+//! is next written back (`fs/fat/namei_vfat.c`, `vfat_rename`); the directory's
+//! sync alone puts that empty entry on the disk, and a power cut before
+//! the writeback leaves the target empty -- seen on the ESP, the sealed SSH
+//! host key cut seconds after its sealing ended (roadmap M4.276). A name on
+//! a journalling or copy-on-write file system is held by the directory's
+//! own sync, and is not synced twice (coretech-r62 D-1). One of a
 //! [`Batch`] is [`Durability::Batched`]: one `syncfs(2)` of each file
 //! system the batch wrote on puts every file's data on the disk before the
 //! first of them is named ([`Batch::synced`]; each file's own `fsync(2)`
@@ -64,6 +73,11 @@ pub const STAGING_PREFIX: &str = ".replacing-";
 /// may put nothing on the disk.
 const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
 
+/// The magic number of FAT (`statfs(2)`; vfat and msdos alike), whose
+/// rename leaves the new entry's size and first cluster to the file's next
+/// writeback.
+const MSDOS_SUPER_MAGIC: i64 = 0x4d44;
+
 /// Who owns the file that takes a target's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -104,7 +118,8 @@ pub enum Existing {
 /// When a replacement's content and name are on the disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Durability {
-    /// By itself: the file synced before it is named, the directory after.
+    /// By itself: the file synced before it is named and, on FAT, once it
+    /// is named; the directory after.
     Synced,
     /// With its [`Batch`]: its data by the batch's one `syncfs(2)` before
     /// its name is given ([`Batch::synced`]), its name once its owner syncs
@@ -555,9 +570,18 @@ impl Replacement {
         })
     }
 
-    /// The directory synced, after the name was given, where it is synced
-    /// by itself.
+    /// The file synced again under its name on FAT, and the directory
+    /// after, where they are synced by themselves: the module's
+    /// durability, whose second sync of the file writes FAT's entry of the
+    /// name whole. A file system that cannot be told is synced as FAT is.
     fn directory_synced(mut self, observer: &mut impl Observer) -> Result<(), io::Error> {
+        observer.before(Step::SyncNamed, &mut self)?;
+        if self.sync_directory
+            && !(self.kernel.file_system)(self.directory.as_fd())
+                .is_ok_and(|magic| magic != MSDOS_SUPER_MAGIC)
+        {
+            (self.kernel.synced)(&self.file)?;
+        }
         observer.before(Step::SyncDirectory, &mut self)?;
         if self.sync_directory {
             (self.kernel.synced)(&self.directory)
@@ -955,6 +979,8 @@ enum Step {
     Link,
     /// The target's name given.
     Place,
+    /// The file synced under its name, on FAT.
+    SyncNamed,
     /// The directory synced.
     SyncDirectory,
 }
@@ -1017,9 +1043,10 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
-        Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unflushed, Unowned,
-        directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
+        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MSDOS_SUPER_MAGIC, Name,
+        Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted,
+        Unflushed, Unowned, directory_of, exchanged, moved, moved_with, replace, staged_in,
+        without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -1269,6 +1296,7 @@ mod tests {
                     Step::SyncFile,
                     Step::Link,
                     Step::Place,
+                    Step::SyncNamed,
                     Step::SyncDirectory,
                 ] {
                     let directory = scratch();
@@ -1321,26 +1349,48 @@ mod tests {
     /// Verifies: REQ-FILE-2. Technique: state transition -- the steps of
     /// each staging and the syncs the kernel is asked for, in the order
     /// they are made. Oracle: specification -- the file synced before any
-    /// name is given it, and the directory after the target's.
+    /// name is given it -- on FAT, and where the file system cannot be
+    /// told, again under the target's -- and the directory after: FAT
+    /// writes a renamed file's size and first cluster into its new entry
+    /// only when the file is written back (`vfat_rename`), which the QEMU
+    /// test of the sealed SSH host key found by a power cut; a journalling
+    /// or copy-on-write file system holds the name by the directory's sync
+    /// (coretech-r62 D-1). The scratch directory is on no FAT, so the
+    /// other side is the kernel's own answer.
     #[test]
     fn the_file_is_synced_before_it_is_named_and_the_directory_after() {
-        let order = |link: bool| {
+        let order = |link: bool, fat: bool| {
             let mut steps = vec!["Own", "Mode", "SyncFile", "the file synced"];
             if link {
                 steps.push("Link");
             }
-            steps.extend(["Place", "SyncDirectory", "the directory synced"]);
+            steps.extend(["Place", "SyncNamed"]);
+            if fat {
+                steps.push("the file synced");
+            }
+            steps.extend(["SyncDirectory", "the directory synced"]);
             steps
         };
         let named = Kernel {
             unnamed: WITHOUT_UNNAMED_FILES.unnamed,
             ..RECORDING
         };
+        let fat = Kernel {
+            file_system: |_| Ok(MSDOS_SUPER_MAGIC),
+            ..RECORDING
+        };
+        let untold = Kernel {
+            file_system: |_| Err(Errno::IO),
+            ..RECORDING
+        };
         for (kernel, existing, steps) in [
-            (RECORDING, Existing::Replaced, order(true)),
-            (RECORDING, Existing::Refused, order(false)),
-            (named, Existing::Replaced, order(false)),
-            (named, Existing::Refused, order(false)),
+            (RECORDING, Existing::Replaced, order(true, false)),
+            (RECORDING, Existing::Refused, order(false, false)),
+            (named, Existing::Replaced, order(false, false)),
+            (named, Existing::Refused, order(false, false)),
+            (fat, Existing::Replaced, order(true, true)),
+            (fat, Existing::Refused, order(false, true)),
+            (untold, Existing::Replaced, order(true, true)),
         ] {
             TOLD.with(|told| told.borrow_mut().clear());
             let directory = scratch();
@@ -1578,6 +1628,7 @@ mod tests {
                 "SyncFile",
                 "Link",
                 "Place",
+                "SyncNamed",
                 "SyncDirectory"
             ]
         );

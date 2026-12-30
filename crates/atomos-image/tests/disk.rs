@@ -530,10 +530,11 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
 }
 
 #[test]
-fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
+fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_and_the_installation_s_mark_alone() {
     // Decision 0078, amended 2026-12-23: the version is inside the signed
     // UKI, so the ESP a build lays holds systemd-boot and the UKI under its
-    // version's name, and nothing beside them.
+    // version's name -- and the installation's mark, as every disk with a
+    // system in its slot (roadmap M4.276) -- and nothing beside them.
     let image = vec![5; 4096];
     let written = verity::write(&image, [7; 32]).expect("held");
     let uki = vec![0xAB; 4096];
@@ -568,6 +569,10 @@ fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
     let mut wanted = vec![
         (disk::BOOT_FILE.to_owned(), loader.to_vec()),
         (disk::boot_image("20261209t0130z"), uki.clone()),
+        (
+            disk::HOST_KEY_TO_MAKE.to_owned(),
+            disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
+        ),
     ];
     wanted.sort();
     assert_eq!(files, wanted);
@@ -955,6 +960,57 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     assert_eq!(read("::EFI/BOOT/BOOTX64.EFI"), uki);
     assert_eq!(read("::EFI/atomos/machine.id"), id);
     assert_eq!(read("::EFI/ATOMOS/SETTINGS.YML"), settings);
+}
+
+#[test]
+fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
+    // Verifies: the installation's mark is an installation's -- a disk with
+    // a system in its slot, which the test above holds -- and never a
+    // medium's or a prober's, which start no system that makes a key
+    // (roadmap M4.276). Technique: partition over what is beside the UKI
+    // (nothing, a machine ID). Oracle: the ESP read back. And its name is
+    // the one atomos-init reads, in whichever case, as FAT names are.
+    assert!(
+        disk::HOST_KEY_TO_MAKE.eq_ignore_ascii_case(atomos_init::sealed_key::HOST_KEY.mark),
+        "{}",
+        disk::HOST_KEY_TO_MAKE
+    );
+    let uki = vec![0xAB; 4096];
+    let id = b"0123456789abcdef0123456789abcdef\n";
+    for beside in [
+        &[][..],
+        &[atomos_image::fat::File {
+            path: "EFI/ATOMOS/MACHINE.ID",
+            contents: id,
+        }][..],
+    ] {
+        let layout = Layout {
+            sector: Size::Bytes512,
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            beside,
+            system: None,
+            data: Vec::new(),
+            whole: None,
+        };
+        let mut laid = Vec::new();
+        disk::write(&layout, &mut laid).expect("written");
+        let esp = atomos_image::read::esp_from_reader(
+            std::io::Cursor::new(&laid),
+            laid.len() as u64,
+            std::path::Path::new("disk.qcow2"),
+        )
+        .expect("its ESP read back");
+        assert!(
+            esp.files
+                .iter()
+                .all(|(path, _)| path != disk::HOST_KEY_TO_MAKE),
+            "{:?}",
+            esp.files.iter().map(|(path, _)| path).collect::<Vec<_>>()
+        );
+        assert_eq!(esp.files.len(), 1 + beside.len());
+    }
 }
 
 #[test]

@@ -20,12 +20,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
-use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
-use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
-use crate::acceptance::building::{around_with, enrolled_firmware, output, signed_test_image};
+use crate::acceptance::building::{around_with, output, signed_test_image, with_secure_boot_off};
 use crate::acceptance::slots::after_the_last;
 
 /// The entry the harness writes, its placeholders unfilled: the harness's
@@ -197,22 +196,6 @@ fn released_as<'a>(released: &'a str, key: &str) -> Option<&'a str> {
             .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
             .unwrap_or(value);
         Some(unquoted).filter(|value| !value.is_empty())
-    })
-}
-
-/// The firmware enrolling the build's db key in `at`, Secure Boot switched
-/// off by its owner as on the test laptop: systemd's stub then takes the
-/// entry's options for the kernel's command line.
-fn with_secure_boot_off(at: &Path) -> Firmware {
-    enrolled_firmware(&at.join("keys"), at).changed(at, "secure-boot-off.vars.fd", |store| {
-        store
-            .set(
-                "SecureBootEnable",
-                SECURE_BOOT_ENABLE_DISABLE,
-                SETTING,
-                &[0],
-            )
-            .expect("room for the setting");
     })
 }
 

@@ -440,8 +440,9 @@ pub const SEALING_ALLOWED: &str = "sealing-allowed";
 
 /// What `atomos-init` is asked, as a program of the started system, once
 /// `systemd-creds` sealed the SSH host key made at this start: the sealing
-/// proven, the key it replaces set aside, the new one put on the ESP and
-/// the public half taken away, in one process ([`crate::sealing::keep`]).
+/// proven, its record and the new key put on the ESP where none is, the
+/// installation's mark and the public half taken away, in one process
+/// ([`crate::sealing::keep`]).
 pub const KEEP_THE_SEALED_HOST_KEY: &str = "keep-the-sealed-host-key";
 
 /// What `atomos-init` is asked, as a program of the started system, once
