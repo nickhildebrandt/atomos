@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e87c7c3c532e3a83
+inputs	e9b124175c625e9e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -21,6 +21,20 @@ workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
 workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
+workspace	atomos-aosh 0.1.0	-
+workspace	atomos-aosh-colour 0.1.0	-
+workspace	atomos-aosh-common 0.1.0	-
+workspace	atomos-aosh-fallback 0.1.0	-
+workspace	atomos-aosh-feature-flags 0.1.0	-
+workspace	atomos-aosh-pcre2 0.1.0	-
+workspace	atomos-aosh-printf 0.1.0	-
+workspace	atomos-aosh-sys 0.1.0	-
+workspace	atomos-aosh-tempfile 0.1.0	-
+workspace	atomos-aosh-util 0.1.0	-
+workspace	atomos-aosh-wcstringutil 0.1.0	-
+workspace	atomos-aosh-wgetopt 0.1.0	-
+workspace	atomos-aosh-widecharwidth 0.1.0	-
+workspace	atomos-aosh-widestring 0.1.0	-
 workspace	atomos-append 0.1.0	-
 workspace	atomos-archive 0.1.0	-
 workspace	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -371,6 +385,7 @@ workspace	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 workspace	cc 1.4.7	parallel
 workspace	cfg-expr 0.20.11	default,target-lexicon,targets
 workspace	cfg-if 1.0.5	-
+workspace	cfg_aliases 0.2.2	-
 workspace	chacha20 0.10.2	rng
 workspace	clap 4.6.7	derive,error-context,help,std,suggestions,usage
 workspace	clap_builder 4.6.7	error-context,help,std,suggestions,usage
@@ -466,7 +481,7 @@ workspace	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace	guillotiere 0.7.0	-
 workspace	handlebars 6.4.4	default
 workspace	hashbrown 0.17.2	-
-workspace	hashbrown 0.17.2	default-hasher
+workspace	hashbrown 0.17.2	default-hasher,inline-more
 workspace	heck 0.5.0	-
 workspace	hex 0.4.3	alloc,default,std
 workspace	hostname-validator 1.1.1	-
@@ -494,6 +509,7 @@ workspace	kstring 2.0.5	default,std,unsafe
 workspace	kurbo 0.13.2	std
 workspace	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
+workspace	libc 0.2.192	default,extra_traits,std
 workspace	libc 0.2.192	default,std
 workspace	liblzma 0.4.8	bindgen,default
 workspace	liblzma-sys 0.4.9	bindgen
@@ -504,6 +520,9 @@ workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netli
 workspace	litemap 0.8.3	-
 workspace	lock_api 0.4.14	atomic_usize,default
 workspace	log 0.4.34	alloc,std
+workspace	lru 0.18.5	default,hashbrown
+workspace	macro_rules_attribute 0.2.3	default
+workspace	macro_rules_attribute-proc_macro 0.2.3	-
 workspace	markup5ever 0.39.0	-
 workspace	mbox 0.7.1	default,stable_deref_trait,std
 workspace	mdbook-core 0.5.4	-
@@ -522,6 +541,7 @@ workspace	muldiv 1.0.1	-
 workspace	netlink-packet-core 0.9.0	-
 workspace	netlink-packet-route 0.34.0	-
 workspace	new_debug_unreachable 1.0.6	-
+workspace	nix 0.31.4	event,feature,fs,hostname,inotify,mman,poll,process,resource,signal,term,time,user
 workspace	num-derive 0.4.2	-
 workspace	num-integer 0.1.47	i128
 workspace	num-modular 0.6.5	-
@@ -568,7 +588,7 @@ workspace	pxfm 0.2.2	default
 workspace	quick-error 2.0.1	-
 workspace	quick-xml 0.41.0	default
 workspace	quote 1.0.47	default,proc-macro
-workspace	rand 0.10.4	alloc,std,sys_rng
+workspace	rand 0.10.4	alloc,std,std_rng,sys_rng,thread_rng
 workspace	rand_core 0.10.1	-
 workspace	rand_xorshift 0.5.0	-
 workspace	read-fonts 0.47.0	agl,std,type1
@@ -636,6 +656,8 @@ workspace	unicase 2.10.0	-
 workspace	unicode-bidi 0.3.18	-
 workspace	unicode-ident 1.0.26	-
 workspace	unicode-normalization 0.1.26	std
+workspace	unicode-segmentation 1.14.0	-
+workspace	unicode-width 0.2.3	cjk,default
 workspace	utf8_iter 1.1.0	-
 workspace	utf_types 1.0.0	-
 workspace	vcpkg 0.2.15	-
@@ -649,6 +671,7 @@ workspace	wayland-client 0.31.15	-
 workspace	wayland-scanner 0.31.11	-
 workspace	wayland-sys 0.31.11	-
 workspace	web_atoms 0.2.6	-
+workspace	widestring 1.2.1	alloc,default,std
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace	writeable 0.6.4	-
@@ -684,6 +707,20 @@ workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
+workspace-tests	atomos-aosh 0.1.0	-
+workspace-tests	atomos-aosh-colour 0.1.0	-
+workspace-tests	atomos-aosh-common 0.1.0	-
+workspace-tests	atomos-aosh-fallback 0.1.0	-
+workspace-tests	atomos-aosh-feature-flags 0.1.0	-
+workspace-tests	atomos-aosh-pcre2 0.1.0	-
+workspace-tests	atomos-aosh-printf 0.1.0	-
+workspace-tests	atomos-aosh-sys 0.1.0	-
+workspace-tests	atomos-aosh-tempfile 0.1.0	-
+workspace-tests	atomos-aosh-util 0.1.0	-
+workspace-tests	atomos-aosh-wcstringutil 0.1.0	-
+workspace-tests	atomos-aosh-wgetopt 0.1.0	-
+workspace-tests	atomos-aosh-widecharwidth 0.1.0	-
+workspace-tests	atomos-aosh-widestring 0.1.0	-
 workspace-tests	atomos-append 0.1.0	-
 workspace-tests	atomos-archive 0.1.0	-
 workspace-tests	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -1034,6 +1071,7 @@ workspace-tests	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 workspace-tests	cc 1.4.7	parallel
 workspace-tests	cfg-expr 0.20.11	default,target-lexicon,targets
 workspace-tests	cfg-if 1.0.5	-
+workspace-tests	cfg_aliases 0.2.2	-
 workspace-tests	chacha20 0.10.2	rng
 workspace-tests	ciborium 0.2.2	default,std
 workspace-tests	ciborium-io 0.2.2	alloc,std
@@ -1134,7 +1172,7 @@ workspace-tests	guillotiere 0.7.0	-
 workspace-tests	half 2.7.1	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	harfrust 0.16.2	default,std
-workspace-tests	hashbrown 0.17.2	default-hasher
+workspace-tests	hashbrown 0.17.2	default-hasher,inline-more
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
 workspace-tests	hostname-validator 1.1.1	-
@@ -1164,6 +1202,7 @@ workspace-tests	kstring 2.0.5	default,std,unsafe
 workspace-tests	kurbo 0.13.2	std
 workspace-tests	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
+workspace-tests	libc 0.2.192	default,extra_traits,std
 workspace-tests	libc 0.2.192	default,std
 workspace-tests	liblzma 0.4.8	bindgen,default
 workspace-tests	liblzma-sys 0.4.9	bindgen
@@ -1174,6 +1213,9 @@ workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,
 workspace-tests	litemap 0.8.3	-
 workspace-tests	lock_api 0.4.14	atomic_usize,default
 workspace-tests	log 0.4.34	alloc,std
+workspace-tests	lru 0.18.5	default,hashbrown
+workspace-tests	macro_rules_attribute 0.2.3	default
+workspace-tests	macro_rules_attribute-proc_macro 0.2.3	-
 workspace-tests	markup5ever 0.39.0	-
 workspace-tests	mbox 0.7.1	default,stable_deref_trait,std
 workspace-tests	mdbook-core 0.5.4	-
@@ -1192,6 +1234,7 @@ workspace-tests	muldiv 1.0.1	-
 workspace-tests	netlink-packet-core 0.9.0	-
 workspace-tests	netlink-packet-route 0.34.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
+workspace-tests	nix 0.31.4	event,feature,fs,hostname,inotify,mman,poll,process,resource,signal,term,time,user
 workspace-tests	num-derive 0.4.2	-
 workspace-tests	num-integer 0.1.47	i128
 workspace-tests	num-modular 0.6.5	-
@@ -1238,7 +1281,7 @@ workspace-tests	pxfm 0.2.2	default
 workspace-tests	quick-error 2.0.1	-
 workspace-tests	quick-xml 0.41.0	default
 workspace-tests	quote 1.0.47	default,proc-macro
-workspace-tests	rand 0.10.4	alloc,std,sys_rng
+workspace-tests	rand 0.10.4	alloc,std,std_rng,sys_rng,thread_rng
 workspace-tests	rand_core 0.10.1	-
 workspace-tests	rand_xorshift 0.5.0	-
 workspace-tests	read-fonts 0.47.0	agl,std,type1
@@ -1307,6 +1350,8 @@ workspace-tests	unicase 2.10.0	-
 workspace-tests	unicode-bidi 0.3.18	-
 workspace-tests	unicode-ident 1.0.26	-
 workspace-tests	unicode-normalization 0.1.26	std
+workspace-tests	unicode-segmentation 1.14.0	-
+workspace-tests	unicode-width 0.2.3	cjk,default
 workspace-tests	utf8_iter 1.1.0	-
 workspace-tests	utf_types 1.0.0	-
 workspace-tests	vcpkg 0.2.15	-
@@ -1320,6 +1365,7 @@ workspace-tests	wayland-client 0.31.15	-
 workspace-tests	wayland-scanner 0.31.11	-
 workspace-tests	wayland-sys 0.31.11	-
 workspace-tests	web_atoms 0.2.6	-
+workspace-tests	widestring 1.2.1	alloc,default,std
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace-tests	writeable 0.6.4	-
