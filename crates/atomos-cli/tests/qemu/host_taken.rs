@@ -19,21 +19,31 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
 
-/// The claim asked: the time service's record, read by `atomos-time
-/// status`, which its breaker stops the service for and takes away.
+/// The claim asked: what the time service says over its interface, asked
+/// by `atomos-time status`, which its breaker stops the service and its
+/// socket for.
 const CLAIM: &str = "time:kept";
 
-/// The record the claim reads: laid as a pipe with no writer while the
-/// claim is broken, so that its read waits until the daemon stops the
-/// command, a minute after it began -- an ask long enough for the host to
-/// take from.
-const RECORD: &str = atomos_config::schema::time::STATUS;
+/// The time service's interface, which the claim asks: while the claim is
+/// broken, a socket of a unit of the moment, [`SILENT`], is laid there,
+/// whose process takes it and never answers, so that the claim's ask waits
+/// out its client's bound for the first answer
+/// (`atomos_time_interface::client::ANSWERED_WITHIN`, ten seconds) -- an
+/// ask long enough for the host to take from. It was a pipe with no writer
+/// laid at the status record until the record went (decision 0207, amended
+/// 2026-12-30): a wait of the interface's client always has its end.
+const INTERFACE: &str = atomos_namespace::varlink_socket!("atomos-time", "Time");
 
-/// How long into the ask its QEMU is stopped, and for how long: below the
+/// The unit of the moment that listens at [`INTERFACE`] and never answers.
+const SILENT: &str = "atomos-time-silent";
+
+/// How long into the ask its QEMU is stopped, and for how long: well
+/// within the ten seconds the claim's ask waits for an answer, so that the
+/// stop begins inside the ask, which ends only after it; and below the
 /// kernel's twenty seconds of a soft lockup and its RCU stall's
 /// twenty-one, so that the guest's kernel says nothing of it on the line
 /// the answer comes on.
-const STOPPED: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(12));
+const STOPPED: (Duration, Duration) = (Duration::from_secs(4), Duration::from_secs(12));
 
 /// Threads spinning on the host processor QEMU is held to while the
 /// throttled claim is asked.
@@ -48,6 +58,18 @@ const BUSY: &str = "for i in $(seq 0 $(( $(nproc) - 1 ))); do systemd-run --quie
 
 /// [`BUSY`]'s processes stopped.
 const STILL: &str = "systemctl stop 'atomos-busy-*'";
+
+/// [`SILENT`] laid at [`INTERFACE`]: a socket of the moment whose service
+/// takes it at the first connection and sleeps.
+fn silent() -> String {
+    format!(
+        "mkdir -p {} && rm -f {INTERFACE} && systemd-run --quiet --collect --unit={SILENT} \
+         --socket-property=ListenStream={INTERFACE} sleep infinity",
+        INTERFACE
+            .rsplit_once('/')
+            .map_or("/", |(directory, _)| directory)
+    )
+}
 
 /// Requirement: REQ-TEST-894 -- a failed answer on a virtual machine says
 /// first what the machine's host took while it was asked, as the values
@@ -80,12 +102,7 @@ fn a_failed_answer_says_first_what_its_host_took_stopped_or_throttled() {
 
     let broke = machine.broke(CLAIM, patience);
     assert_eq!(broke.trim_end(), format!("TESTD broke {CLAIM}"));
-    as_root(&format!(
-        "mkdir -p {} && rm -f {RECORD} && mkfifo -m 644 {RECORD} && {BUSY}",
-        RECORD
-            .rsplit_once('/')
-            .map_or("/", |(directory, _)| directory)
-    ));
+    as_root(&format!("{} && {BUSY}", silent()));
     let standstill = stopped_later(&machine);
     let stopped = answer_read(&machine.asked_once(CLAIM, patience));
     let how = standstill.join().expect("the stopping thread ended");
@@ -110,11 +127,13 @@ fn a_failed_answer_says_first_what_its_host_took_stopped_or_throttled() {
         taken.steal
     );
 
-    as_root(&format!("{STILL}; rm -f {RECORD}"));
+    as_root(&format!(
+        "{STILL}; systemctl stop {SILENT}.socket {SILENT}.service; rm -f {INTERFACE}"
+    ));
     let mended = machine.mended(CLAIM, patience);
     assert_eq!(mended.trim_end(), format!("TESTD mended {CLAIM}"));
-    // Asked until the service has written its record again, as the
-    // breaking run asks a mended claim.
+    // Asked until the service answers again, as the breaking run asks a
+    // mended claim.
     let until = std::time::Instant::now() + patience;
     let again = loop {
         let again = answer_read(&machine.asked_once(CLAIM, patience));
