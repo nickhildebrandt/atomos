@@ -513,13 +513,47 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
         "machine": {
           "pattern": "\\S",
           "type": "string"
+        },
+        "services": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "of": {
+                  "items": {
+                    "$ref": "#/$defs/service_exposure"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "of"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "none": {
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "none"
+              ],
+              "type": "object"
+            }
+          ]
         }
       },
       "required": [
         "machine",
         "level",
         "factors",
-        "findings"
+        "findings",
+        "services"
       ],
       "type": "object"
     },
@@ -794,6 +828,31 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
         "people",
         "machines",
         "tier"
+      ],
+      "type": "object"
+    },
+    "service_exposure": {
+      "additionalProperties": false,
+      "properties": {
+        "ceiling": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "service": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "ungranted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "service",
+        "ceiling",
+        "ungranted"
       ],
       "type": "object"
     },
