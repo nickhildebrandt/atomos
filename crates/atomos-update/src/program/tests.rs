@@ -60,7 +60,7 @@ fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
     assert_eq!(
         held.text,
         "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service held at most 2621440 \
-         bytes"
+             bytes"
     );
     assert_eq!(
         held.fields,
@@ -384,7 +384,7 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
         );
     }
     let unknown = " whether the version that runs is marked good is not known, so the \
-                   minimum is not raised";
+                       minimum is not raised";
     assert_eq!(
         marked_good_judged(Ok((Trial::Renamed, Some(counted)))),
         (
@@ -393,8 +393,8 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
                 Priority::Alert,
                 format!(
                     "the boot loader counted this boot's try in /EFI/Linux/atomos_2+2-1.efi, \
-                     which the ESP holds under none of the names its assessment gives \
-                     it:{unknown}"
+                         which the ESP holds under none of the names its assessment gives \
+                         it:{unknown}"
                 )
             ))
         )
@@ -818,12 +818,12 @@ fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_
     assert_eq!(
         said,
         "20261226t0800z runs, its boot counted by nothing, and a check of the boot failed, \
-         while 20261227t0800z, 20261228t0800z ran out of its tries here: no version on the \
-         ESP completes a boot on this machine -- as a fault of the machine's own, a TPM that \
-         does not answer or a link down, fails every version -- so it stays where it is, \
-         nothing repaired. A person decides: `systemctl --failed` names the check and \
-         `journalctl -b -u <check>` says why it failed, and with that mended a version newer \
-         than 20261228t0800z, which is not tried again, is pushed"
+             while 20261227t0800z, 20261228t0800z ran out of its tries here: no version on the \
+             ESP completes a boot on this machine -- as a fault of the machine's own, a TPM that \
+             does not answer or a link down, fails every version -- so it stays where it is, \
+             nothing repaired. A person decides: `systemctl --failed` names the check and \
+             `journalctl -b -u <check>` says why it failed, and with that mended a version newer \
+             than 20261228t0800z, which is not tried again, is pushed"
     );
     assert_eq!(stayed_said(Some("20261226t0800z"), &[]), None);
     // An image that says no version: said all the same.
@@ -833,4 +833,520 @@ fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_
             .starts_with("the version, whose image says none, runs, its boot counted by nothing"),
         "{unversioned}"
     );
+}
+
+/// `restart` and what it reads (M9.63).
+mod restarted {
+    use super::super::{pending, restart, restarting};
+    use crate::machine::{Machine, Restart, Waiting};
+
+    /// A machine in `root`, with the settings' `lines` and the reasons
+    /// to start it again `reasons` left -- a version written's,
+    /// [`Restart::Written`] or [`Restart::Risked`], carrying
+    /// `20261213t1200z` and the deadline `deadline`.
+    fn machine(
+        root: &std::path::Path,
+        lines: &str,
+        reasons: &[Restart],
+        deadline: Option<crate::deadline::Deadline>,
+    ) -> Machine {
+        let at = |relative: &str| {
+            let path = root.join(relative.trim_start_matches('/'));
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            path
+        };
+        std::fs::write(
+            at(crate::settings::FILE),
+            format!("project office\nmachine gw\n{lines}"),
+        )
+        .expect("written");
+        std::fs::create_dir_all(root.join(crate::machine::RESTART)).expect("made");
+        let machine = Machine::under(root);
+        for reason in reasons {
+            if *reason == Restart::Trial {
+                machine.restart_for(*reason, "left").expect("left");
+            } else {
+                machine
+                    .restart_into(*reason, &waiting(deadline))
+                    .expect("left");
+            }
+        }
+        machine
+    }
+
+    /// The version written of the tests, `20261213t1200z`, by `deadline`.
+    fn waiting(deadline: Option<crate::deadline::Deadline>) -> Waiting {
+        Waiting {
+            version: "20261213t1200z".to_owned(),
+            deadline,
+        }
+    }
+
+    /// A security-critical version's deadline, in 2027.
+    fn critical() -> crate::deadline::Deadline {
+        crate::deadline::Deadline {
+            at: jiff::Timestamp::constant(1_798_761_600, 0),
+        }
+    }
+
+    #[test]
+    fn a_version_on_trial_starts_the_machine_again_at_once() {
+        // Technique: equivalence partitioning over the reasons left --
+        // a version on trial, beside a version written or alone; oracle:
+        // decision 0067 (a boot that did not complete falls back at
+        // once) and the coordinator's ruling of 2026-12-26 (with the
+        // trial's reason the program ends at once). No bus is there:
+        // nothing is read of logind, and nothing asked.
+        for reasons in [&[Restart::Trial][..], &[Restart::Written, Restart::Trial]] {
+            let root = tempfile::tempdir().expect("a directory");
+            let machine = machine(root.path(), "", reasons, None);
+            assert_eq!(restart(&machine, "unix:path=/nonexistent/bus"), 0);
+        }
+    }
+
+    #[test]
+    fn reasons_that_do_not_read_end_in_a_failure_that_starts_nothing() {
+        // Technique: equivalence partitioning over the reasons -- a
+        // directory that is not there; a version written's reason whose
+        // lines are no version and deadline -- each a failure, said,
+        // which systemd counts no success, so the machine is not started
+        // again; oracle: systemd.unit(5) (`OnSuccess=` on a success
+        // alone). An empty one is waited on
+        // (`a_reason_taken_away_while_the_run_waits_...`).
+        let root = tempfile::tempdir().expect("a directory");
+        let none = Machine::under(root.path());
+        assert!(none.restarts().is_err(), "no directory to list");
+        assert_eq!(restart(&none, "unix:path=/nonexistent/bus"), 1);
+        let root = tempfile::tempdir().expect("a directory");
+        let garbled = machine(root.path(), "restart unattended\n", &[], None);
+        std::fs::write(
+            root.path()
+                .join(crate::machine::RESTART)
+                .join(Restart::Written.file()),
+            "20261213t1200z is written\n",
+        )
+        .expect("left");
+        assert_eq!(restart(&garbled, "unix:path=/nonexistent/bus"), 1);
+    }
+
+    #[test]
+    fn a_logind_out_of_reach_ends_the_run_in_a_failure_for_systemd_to_start_it_again() {
+        // Technique: error guessing -- a version written, and no bus at
+        // the address: the run fails, restarting nothing, and its unit's
+        // `Restart=on-failure` starts it again. Oracle: the review of
+        // 2026-12-26 (the program keeps no pause of its own).
+        let root = tempfile::tempdir().expect("a directory");
+        let written = machine(
+            root.path(),
+            "restart unattended\n",
+            &[Restart::Written],
+            None,
+        );
+        assert_eq!(restart(&written, "unix:path=/nonexistent/bus"), 1);
+    }
+
+    #[test]
+    fn what_a_restart_is_decided_by_is_read_from_the_settings_and_the_version_written() {
+        // Technique: equivalence partitioning over what is there to read,
+        // each missing piece refused with why; oracle: M9.63 (the device
+        // restarts by the deadline its signed manifest says, which the
+        // writer left with the version's reason) and D-20261229-2152-4 (a
+        // deadline for a security-critical version alone).
+        let read = |lines: &str, reasons: &[Restart], deadline| {
+            let root = tempfile::tempdir().expect("a directory");
+            restarting(&machine(root.path(), lines, reasons, deadline))
+        };
+        for (lines, policy) in [
+            ("restart session\n", crate::restart::Policy::Session),
+            ("restart unattended\n", crate::restart::Policy::Unattended),
+        ] {
+            for reason in [Restart::Written, Restart::Risked] {
+                for deadline in [Some(critical()), None] {
+                    assert_eq!(
+                        read(lines, &[reason], deadline).expect("read"),
+                        crate::restart::logind::Restarting { policy, deadline }
+                    );
+                }
+            }
+        }
+        for (lines, reasons, why) in [
+            ("", &[Restart::Written][..], "say no `restart`"),
+            (
+                "restart unattended\n",
+                &[],
+                "no reason of a version written is left",
+            ),
+            (
+                "colour blue\n",
+                &[Restart::Written],
+                "the update's settings do not read",
+            ),
+            (
+                "restart daily 02:00-04:00\n",
+                &[Restart::Written],
+                "the update's settings do not read",
+            ),
+        ] {
+            let refused = atomos_error::said(&read(lines, reasons, None).expect_err("refused"));
+            assert!(refused.contains(why), "{refused}");
+        }
+        // Where what it restarts by does not read, it says so and fails
+        // its unit, which starts the machine again for no failure.
+        let root = tempfile::tempdir().expect("a directory");
+        let unread = machine(root.path(), "", &[Restart::Written], Some(critical()));
+        assert_eq!(restart(&unread, "unix:path=/nonexistent/bus"), 1);
+    }
+
+    #[test]
+    fn a_version_written_whose_reason_says_no_version_and_deadline_is_no_deadline() {
+        // Technique: error guessing -- the written version's reason in
+        // another form: free text, a version of no form, a deadline of
+        // no form, the urgency it once carried. Oracle: M9.63 (the device
+        // restarts by the deadline its signed manifest says, as its writer
+        // left it, and by nothing else).
+        for (left, why) in [
+            (
+                "20261213t1200z is written\n",
+                "does not say a version written",
+            ),
+            (
+                "version 20261213T1200Z\ndeadline 20270101t0000z\n",
+                "line 1 of",
+            ),
+            (
+                "version 20261213t1200z\ndeadline soon\n",
+                "says no deadline",
+            ),
+            (
+                "version 20261213t1200z\ndeadline 20270101t0000z ordinary\n",
+                "says no deadline",
+            ),
+        ] {
+            let root = tempfile::tempdir().expect("a directory");
+            let machine = machine(root.path(), "restart unattended\n", &[], None);
+            std::fs::write(
+                root.path()
+                    .join(crate::machine::RESTART)
+                    .join(Restart::Written.file()),
+                left,
+            )
+            .expect("left");
+            let refused = atomos_error::said(&restarting(&machine).expect_err("refused"));
+            assert!(refused.contains(why), "{left:?}: {refused}");
+        }
+    }
+
+    #[test]
+    fn the_report_says_the_version_written_and_not_yet_run() {
+        // Requirement: M9.63 reading 5 -- the pending version and its
+        // deadline in the machine's report. Technique: equivalence
+        // partitioning over the reasons -- none; a version written's, of a
+        // deadline and of none; the trial's alone. Oracle: the reason the
+        // writer left.
+        let root = tempfile::tempdir().expect("a directory");
+        let nothing = machine(root.path(), "", &[], None);
+        assert_eq!(pending(&nothing).expect("read"), None);
+        let root = tempfile::tempdir().expect("a directory");
+        let trial = machine(root.path(), "", &[Restart::Trial], None);
+        assert_eq!(pending(&trial).expect("read"), None);
+        for deadline in [Some(critical()), None] {
+            let root = tempfile::tempdir().expect("a directory");
+            let written = machine(root.path(), "", &[Restart::Written], deadline);
+            assert_eq!(
+                pending(&written).expect("read"),
+                Some(crate::report::Pending {
+                    version: "20261213t1200z".to_owned(),
+                    deadline,
+                })
+            );
+        }
+        // A reason that does not read: said, as the report fails.
+        let root = tempfile::tempdir().expect("a directory");
+        let unread = machine(root.path(), "", &[], None);
+        std::fs::write(
+            root.path()
+                .join(crate::machine::RESTART)
+                .join(Restart::Written.file()),
+            "20261213t1200z is written\n",
+        )
+        .expect("left");
+        let refused = atomos_error::said(&pending(&unread).expect_err("refused"));
+        assert!(
+            refused.contains("does not say a version written"),
+            "{refused}"
+        );
+    }
+
+    /// A logind of the test's own on a system bus of the test's own,
+    /// on a thread: nobody's session, and an inhibitor held where
+    /// `held` says until it is first read, then let go -- `meanwhile`
+    /// done first -- with a change announced where `announced` says.
+    /// Every method asked of it is what the thread ends with, once
+    /// nothing is asked any more; it answers each but `ListSessions` as a
+    /// `Get` of `BlockInhibited`.
+    fn logind(
+        bus: &atomos_testkit::bus::Bus,
+        (held, announced): (bool, bool),
+        meanwhile: impl FnOnce() + Send + 'static,
+    ) -> std::thread::JoinHandle<Vec<String>> {
+        use atomos_dbus::connection::Connection;
+        use atomos_dbus::message::{Kind, Message};
+        use atomos_dbus::signature::Type;
+        use atomos_dbus::specified::PROPERTIES;
+        use atomos_dbus::value::{Array, Value};
+        use atomos_testkit::timeout::Timeout;
+
+        use crate::restart::logind::{LOGIND, MANAGER, MANAGER_PATH};
+
+        let mut logind =
+            Connection::open(bus.address(), Timeout::Answer.duration()).expect("connected");
+        logind
+            .request_name(
+                const {
+                    atomos_namespace::ReverseDomainName::standard(
+                        atomos_namespace::Standard::FreeDesktop,
+                        LOGIND,
+                    )
+                },
+                0,
+                Timeout::Answer.duration(),
+            )
+            .expect("logind's name");
+        std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            let mut held = held;
+            let mut meanwhile: Box<dyn FnOnce() + Send> = Box::new(meanwhile);
+            while let Ok(Some(call)) = logind.receive(Timeout::Answer.duration()) {
+                if call.kind() != Kind::MethodCall {
+                    continue;
+                }
+                let member = call
+                    .member()
+                    .map_or_else(String::new, |member| member.as_ref().to_owned());
+                asked.push(member.clone());
+                let body = match member.as_str() {
+                    "ListSessions" => vec![Value::Array(
+                        Array::new(
+                            Type::Struct(vec![
+                                Type::String,
+                                Type::Uint32,
+                                Type::String,
+                                Type::String,
+                                Type::ObjectPath,
+                            ]),
+                            Vec::new(),
+                        )
+                        .expect("an array"),
+                    )],
+                    "Get" if held => {
+                        held = false;
+                        std::mem::replace(&mut meanwhile, Box::new(|| ()))();
+                        let changed =
+                            Message::signal(MANAGER_PATH, PROPERTIES, "PropertiesChanged")
+                                .and_then(|signal| {
+                                    signal.with_body(vec![
+                                        MANAGER.word().into(),
+                                        Value::Array(
+                                            Array::new(
+                                                Type::DictEntry(
+                                                    Box::new(Type::String),
+                                                    Box::new(Type::Variant),
+                                                ),
+                                                Vec::new(),
+                                            )
+                                            .expect("an array"),
+                                        ),
+                                        Value::Array(
+                                            Array::new(Type::String, vec!["BlockInhibited".into()])
+                                                .expect("an array"),
+                                        ),
+                                    ])
+                                })
+                                .expect("a signal");
+                        if announced {
+                            logind
+                                .send(&changed, Timeout::Answer.duration())
+                                .expect("sent");
+                        }
+                        vec![Value::Variant(Box::new("shutdown".into()))]
+                    }
+                    _ => vec![Value::Variant(Box::new("".into()))],
+                };
+                let answer = Message::method_return(&call)
+                    .and_then(|answer| answer.with_body(body))
+                    .expect("an answer");
+                logind
+                    .send(&answer, Timeout::Answer.duration())
+                    .expect("answered");
+            }
+            asked
+        })
+    }
+
+    /// The system bus of a test, logind's name its own.
+    fn system_bus(name: &str) -> atomos_testkit::bus::Bus {
+        atomos_testkit::bus::Bus::configured(
+            name,
+            atomos_testkit::bus::Configuration::system().owning(crate::restart::logind::LOGIND),
+        )
+    }
+
+    #[test]
+    fn a_version_written_ends_the_run_in_success_at_its_moment_asking_nothing() {
+        // Technique: the program's one success for a version written,
+        // against a logind of the test's own that keeps nobody's session
+        // and no inhibitor. Oracle: M9.63 (nobody there: the
+        // restart at once) and the coordinator's ruling of
+        // 2026-12-26 (it ends 0, and systemd restarts the machine as its
+        // unit succeeds; it never asks logind or systemd's manager).
+        let bus = system_bus("update-restart-ends");
+        let answering = logind(&bus, (false, false), || {});
+        let root = tempfile::tempdir().expect("a directory");
+        let written = machine(
+            root.path(),
+            "restart unattended\n",
+            &[Restart::Written],
+            None,
+        );
+        assert_eq!(restart(&written, bus.address()), 0);
+        drop(bus);
+        assert_eq!(
+            answering.join().expect("logind answered"),
+            ["ListSessions", "Get"]
+        );
+    }
+
+    /// A version written whose restart an inhibitor holds, run against
+    /// the test's logind on a bus named `name`, which announces the
+    /// inhibitor let go where `announced` says: while the run waits a
+    /// later push's writer takes the reason away as it begins to
+    /// overwrite the version, the run reads the reasons anew and finds
+    /// none, and only then the writer leaves the reason of the version
+    /// it wrote -- what the run ends with, and every method it asked of
+    /// logind.
+    fn taken_away_and_left_again(name: &str, announced: bool) -> (u8, Vec<String>) {
+        use atomos_event_loop::{EventLoop, Generic, PostAction};
+        use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+
+        let bus = system_bus(name);
+        let root = tempfile::tempdir().expect("a directory");
+        let written = machine(
+            root.path(),
+            "restart unattended\n",
+            &[Restart::Written],
+            None,
+        );
+        let directory = root.path().join(crate::machine::RESTART);
+        let taker = Machine::under(root.path());
+        let watching = directory.clone();
+        let (cleared, handed) = std::sync::mpsc::channel();
+        let answering = logind(&bus, (true, announced), move || {
+            // Each listing of the directory closed from here on: the
+            // writer's own as it takes the reasons away, then the run's.
+            let listings = inotify::init(CreateFlags::empty()).expect("inotify");
+            inotify::add_watch(&listings, &watching, WatchFlags::CLOSE_NOWRITE).expect("watched");
+            taker.restart_cleared().expect("taken away");
+            cleared.send(listings).expect("the test waits");
+        });
+        let address = bus.address().to_owned();
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(restart(&written, &address));
+        });
+        let listings = handed
+            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("taken away while the run waits");
+        // Each within an answer's time, waited for on the one event loop.
+        let mut events = EventLoop::<bool>::new().expect("a loop");
+        events
+            .handle()
+            .insert_source(
+                Generic::<_, std::convert::Infallible>::new(
+                    listings.try_clone().expect("its descriptor twice"),
+                ),
+                |_, ready: &mut bool| {
+                    *ready = true;
+                    Ok(PostAction::Continue)
+                },
+            )
+            .expect("watched");
+        let mut closed = 0;
+        while closed < 2 {
+            let mut ready = false;
+            events
+                .dispatch(
+                    Some(atomos_testkit::timeout::Timeout::Answer.duration()),
+                    &mut ready,
+                )
+                .expect("waited");
+            assert!(
+                ready,
+                "the run lists the reasons anew within an answer's time"
+            );
+            let mut told = [0_u8; 4096];
+            let read = atomos_syscall::io::read(&listings, &mut told).expect("told");
+            // Each `struct inotify_event`: sixteen bytes and its name's
+            // length, which the last four of them say.
+            let mut at = 0;
+            while at + 16 <= read {
+                let named =
+                    u32::from_ne_bytes(told[at + 12..at + 16].try_into().expect("four bytes"));
+                at += 16 + usize::try_from(named).expect("small");
+                closed += 1;
+            }
+        }
+        Machine::under(root.path())
+            .restart_into(Restart::Written, &waiting(None))
+            .expect("left");
+        let status = ended
+            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("the run ended");
+        drop(bus);
+        (status, answering.join().expect("logind answered"))
+    }
+
+    #[test]
+    fn a_reason_taken_away_while_the_run_waits_is_waited_for_and_the_version_then_written_decided()
+    {
+        // Technique: state transition -- an inhibitor holds the restart,
+        // and while the run waits a second push's writer takes the
+        // reason away as it begins to overwrite the version, and the
+        // inhibitor is let go, a change logind announces: the change of
+        // the reasons comes first, the run reads them anew, finds none,
+        // and waits -- neither failing nor asking logind -- until the
+        // writer leaves the reason of the version it wrote, which it
+        // decides then: nobody there, nothing held, at once. Oracle:
+        // decision 0067 as amended 2026-12-29 (the deadline and the
+        // warning kept over a version written later), and
+        // systemd.unit(5).
+        assert_eq!(
+            taken_away_and_left_again("update-restart-taken-away", true),
+            (
+                0,
+                ["ListSessions", "Get", "ListSessions", "Get"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_reasons_while_the_run_waits_wakes_it_to_decide_anew() {
+        // Technique: state transition -- an inhibitor holds the restart,
+        // nothing of logind's changes, and while the run waits a later
+        // push's writer takes the reason away as it begins to write:
+        // the change of the reasons' directory alone wakes the run,
+        // which would otherwise wait for the inhibitor's release, and it
+        // decides anew once the writer left its version's reason.
+        // Oracle: inotify(7) and the review of 2026-12-26.
+        assert_eq!(
+            taken_away_and_left_again("update-restart-reasons-changed", false),
+            (
+                0,
+                ["ListSessions", "Get", "ListSessions", "Get"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )
+        );
+    }
 }
