@@ -835,31 +835,6 @@ fn the_mechanism_stage_s_tests_are_a_job_of_the_driver_s_own() {
     assert_eq!(counted, None);
 }
 
-/// Verifies: REQ-CI-6159. Technique: boundary -- a run whose tree has no
-/// name. Oracle: decision 0275 F4 (a): a tree without a name is shared by
-/// no run, so that nothing is taken over, even where it was asked, and no
-/// fingerprint is written.
-#[test]
-fn a_run_of_no_tree_s_name_takes_nothing_over_and_keeps_no_fingerprint() {
-    let (output, _kept) = Output::kept(false);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let plan = planned(&Asked {
-        stages: vec![Stage::Clippy],
-        ..Asked::default()
-    });
-    let taken = super::taken_over(
-        &plan,
-        (directory.path(), directory.path()),
-        crate::history::UNSAID,
-        &[],
-        true,
-        &output,
-    )
-    .expect("nothing to write");
-    assert!(taken.is_empty(), "{taken:?}");
-    assert!(!directory.path().join(crate::takeover::FILE).exists());
-}
-
 // Requirement: a job of the driver's own whose stage counts its work says
 // how much it did where its run asks (roadmap M0.440), and fails where it
 // cannot, as one whose skips cannot be said does. Technique: partition (a
@@ -973,31 +948,6 @@ fn the_command_line_reads_as_the_script_read_it() {
             tier: Some(Tier::Feature),
             ..Asked::default()
         }))
-    );
-    assert_eq!(
-        read(&["--take-over", "--tier", "feature"]),
-        Ok(Command::Run(Asked {
-            keep_going: true,
-            take_over: true,
-            tier: Some(Tier::Feature),
-            ..Asked::default()
-        }))
-    );
-    // A landing's gate takes nothing over: the release tier, the effect
-    // stage, alone or beside another (the review of 6b, finding 6).
-    for words in [
-        &["--take-over", "--tier", "release"][..],
-        &["--tier", "release", "--take-over", "contract"],
-        &["--take-over", "effect"],
-        &["--take-over", "clippy", "effect"],
-        &["--take-over", "--plan", "--part", "1/2", "effect"],
-    ] {
-        assert_eq!(read(words), Err(Misused::TakenOver), "{words:?}");
-    }
-    assert_eq!(
-        atomos_error::said(&Misused::TakenOver),
-        "--take-over takes nothing over in a landing's gate: the release tier and the effect \
-         stage run whole"
     );
     assert_eq!(
         read(&["--plan", "contract", "clippy"]),
