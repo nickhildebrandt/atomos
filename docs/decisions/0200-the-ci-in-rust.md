@@ -1016,6 +1016,12 @@ jobserver. So:
   `target/clippy-fuzz`, which the plan names) or the test programs', which
   no other stage reads. The cost, a second build of the dependencies the
   test programs link, is measured in the block's report.
+  *Amended 2026-12-30 (M0.344, block clippypanicsdir):* clippy's pass over
+  the compositor's protocol code, a job of the driver's own with lints of
+  its own (`-D clippy::indexing_slicing -D clippy::panic`), builds in
+  `target/clippy-panics`, which the driver hands it as `CARGO_TARGET_DIR`:
+  in the target directory its lints made the workspace's pass check 302
+  crates again in every warm stage 2 (buildspeed-r3, 2026-12-29).
 - **Places of its own for each test job.** Two test jobs side by side run
   the same tests at once (the affected tests and coverage): each runs in a
   temporary directory and a home of its own below the run's temporary
