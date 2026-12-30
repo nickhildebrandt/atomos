@@ -13,13 +13,24 @@
 //! first question and keeps running while questions come
 //! ([`atomos_calculator_model::answers::answerer`]): the query is any
 //! process's text, and the engine that reads it runs where a misread
-//! reaches nothing (decision 0139). The front waits [`WAIT`] for an
-//! answer from the moment the query came, well inside the shell's second
-//! (decision 0262 point 6): a query that waited behind another is given
-//! what is left of its wait, and one whose wait ran out before it was
-//! asked is answered with no result, unasked. A helper that does not
-//! answer in time, that ended, or whose answer does not read is ended,
-//! the query answered with no result, and the next query starts another.
+//! reaches nothing (decision 0139). The front waits
+//! [`atomos_calculator_model::answers::WAIT`] for an answer from the
+//! moment the helper can answer it -- the moment the call came, or, where
+//! the helper was still starting then, the helper's word that it is ready
+//! -- and answers every call within [`shown`], the shell's second less
+//! that wait, which it leaves the call's way to it and back (decision 0262
+//! point 6): a query that waited behind another is given what is left of
+//! its wait, and one whose wait ran out before it was asked is answered
+//! with no result, unasked. The helper's start is never taken for a slow
+//! answer: on a loaded machine it is mostly a wait for a processor
+//! (measurement 0554), and a query that came while it started is asked
+//! once it is ready, as long as its answer's wait still ends within
+//! [`shown`]; else the query is answered with no result, unasked, and the
+//! helper starts on for the next. A ready helper that does not answer in
+//! time, one that ended, or one whose answer does not read is ended, the
+//! query answered with no result, and the next query starts another. The
+//! questions of one call -- a description asked for each of several
+//! results -- are bounded by that call's time together.
 //! An expression with `=` is answered with no result, unasked, as
 //! upstream's: an assignment is no calculation the search shows.
 //!
@@ -49,8 +60,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_calculator_model::answers::WAIT;
 use atomos_calculator_model::answers::answer::Answer;
-use atomos_calculator_model::answers::answerer::{Answerer, Failure};
+use atomos_calculator_model::answers::answerer::{Answerer, Bounds, Failure};
 use atomos_calculator_model::answers::question::Question;
 use atomos_journal::Priority;
 use atomos_journal::message::calculator::{
@@ -71,12 +83,18 @@ pub const OBJECT: &str = "/de/ts13/atomos/Calculator";
 /// The application's action that opens an expression in a tab of its own.
 pub const SHOW_EQUATION: &str = "show-equation";
 
-/// How long the front waits for the helper's answer: a quarter of the
-/// shell's second (decision 0262 point 6), so that a helper that does not
-/// answer is ended, and the section said empty, well before the shell
-/// gives up on the provider. The helper's own budget is
-/// [`atomos_calculator_model::answers::BUDGET`].
-pub const WAIT: Duration = Duration::from_millis(250);
+/// How long after a call came an answer to it is still shown
+/// ([`atomos_calculator_model::answers::shown`]) under the shell's deadline
+/// for a provider's answer
+/// (`atomos_shell_model::provided::DEADLINE_MILLISECONDS`, decision 0262
+/// point 6): the quarter of the second the front kept for the call's way
+/// and its answer's before it counted from the helper's readiness.
+#[must_use]
+pub fn shown() -> Duration {
+    atomos_calculator_model::answers::shown(Duration::from_millis(u64::from(
+        atomos_shell_model::provided::DEADLINE_MILLISECONDS,
+    )))
+}
 
 /// How long an instance the bus started as a service runs after the last
 /// call: upstream's search provider's ten seconds, which each answer
@@ -92,8 +110,8 @@ const UNASKED: &str = "the search's calculations cannot be asked";
 /// descriptions are asked for after its results.
 const REMEMBERED: usize = 16;
 
-/// A question for the asking thread, its deadline -- the time it came and
-/// the front's wait -- and where its answer goes.
+/// A question for the asking thread, the time it came, and where its
+/// answer goes.
 type Asked = (Question, Instant, mpsc::Sender<Result<Answer, Failure>>);
 
 /// The front's answerer, and the answers it remembers.
@@ -108,31 +126,32 @@ pub struct Answers {
     remembered: Arc<Mutex<VecDeque<(String, String)>>>,
     /// The radix answers are written with.
     radix: char,
-    /// How long a question is waited for from the time it came.
-    wait: Duration,
 }
 
 impl Answers {
     /// The image's helper, `/usr/libexec/atomos/atomos-calculator-answers`,
-    /// the locale's radix and the front's [`WAIT`].
+    /// the locale's radix, the Calculator's [`WAIT`] and the front's
+    /// [`shown`].
     #[must_use]
     pub fn system() -> Self {
         Self::of(
             atomos_programs::CALCULATOR_ANSWERS.path,
             atomos_desktop_kit::numbers::radix(),
             WAIT,
+            shown(),
         )
     }
 
     /// The helper `program`, answers written with `radix`, each waited for
-    /// `wait` at most.
+    /// `wait` once the helper can answer, and shown `shown` after its
+    /// question came ([`Bounds`]).
     #[must_use]
-    pub fn of(program: &str, radix: char, wait: Duration) -> Self {
+    pub fn of(program: &str, radix: char, wait: Duration, shown: Duration) -> Self {
         let (asking, questions) = mpsc::channel::<Asked>();
         let mut answerer = Answerer::new(program);
         let started = std::thread::Builder::new()
             .name("search answers".to_owned())
-            .spawn(move || served(&mut answerer, &questions));
+            .spawn(move || served(&mut answerer, &questions, wait, shown));
         let asking = started.is_ok().then_some(asking);
         atomos_journal::failed_if(
             &started,
@@ -144,18 +163,18 @@ impl Answers {
             asking,
             remembered: Arc::default(),
             radix,
-            wait,
         }
     }
 
-    /// The value of `expression`, remembered or from the helper; none where
-    /// it has none, where it is not asked, or where the helper did not
-    /// answer, which the journal says.
-    async fn value(&self, expression: String) -> Option<String> {
+    /// The value of `expression`, remembered or from the helper within the
+    /// bounds of a call that came at `came`; none where it has none, where
+    /// it is not asked, or where the helper did not answer, which the
+    /// journal says.
+    async fn value(&self, expression: String, came: Instant) -> Option<String> {
         if let Some(value) = self.remembered(&expression) {
             return Some(value);
         }
-        match self.asked(&expression).await? {
+        match self.asked(&expression, came).await? {
             Ok(Answer::Value(value)) => {
                 self.remember(expression, value.clone());
                 Some(value)
@@ -176,21 +195,21 @@ impl Answers {
     }
 
     /// The helper's answer to `expression`, or why there is none, waited
-    /// for off the main thread, the front's wait from now at most; none
-    /// where it is not asked: an expression that is no question, one with
+    /// for off the main thread within the bounds of a call that came at
+    /// `came` ([`Bounds`]); none where it is not asked: an expression that
+    /// is no question, one with
     /// `=`, as upstream's (GNOME Calculator 51.1's
     /// `search-provider/search-provider.vala`, lines 120-122), or where no
     /// thread asks.
-    pub async fn asked(&self, expression: &str) -> Option<Result<Answer, Failure>> {
+    pub async fn asked(&self, expression: &str, came: Instant) -> Option<Result<Answer, Failure>> {
         if expression.contains('=') {
             return None;
         }
         let question = Question::new(expression, self.radix).ok()?;
-        let deadline = Instant::now().checked_add(self.wait)?;
         let (replying, reply) = mpsc::channel();
         let asking = self.asking.as_ref()?;
-        asking.send((question, deadline, replying)).ok()?;
-        // The asking thread answers every question by its deadline, those
+        asking.send((question, came, replying)).ok()?;
+        // The asking thread answers every question within its bounds, those
         // before it in turn first: the reply is waited for off the main
         // thread.
         gio::spawn_blocking(move || reply.recv()).await.ok()?.ok()
@@ -265,14 +284,16 @@ pub fn register(
     })
 }
 
-/// The answer to `call`.
+/// The answer to `call`, each of its questions within the bounds of the
+/// call, which came now.
 async fn answered(application: &adw::Application, answers: &Answers, call: Call) -> Answered {
+    let came = Instant::now();
     match call {
         Call::Initial(Initial { terms }) | Call::Subsearch(Subsearch { terms, .. }) => {
             let expression = terms.join(" ");
             Answered::Results(
                 answers
-                    .value(expression.clone())
+                    .value(expression.clone(), came)
                     .await
                     .map(|_| expression)
                     .into_iter()
@@ -282,7 +303,7 @@ async fn answered(application: &adw::Application, answers: &Answers, call: Call)
         Call::Metas(search::Metas { identifiers }) => {
             let mut metas = Vec::with_capacity(identifiers.len());
             for expression in identifiers {
-                let value = answers.value(expression.clone()).await;
+                let value = answers.value(expression.clone(), came).await;
                 metas.push(meta(expression, value));
             }
             Answered::Metas(metas)
@@ -321,11 +342,17 @@ pub fn meta(expression: String, value: Option<String>) -> Meta {
 }
 
 /// The asking thread's work: each question asked of `answerer` as it
-/// comes, by its deadline, and the helper ended once it has been kept
-/// unasked for its idle time (`answerer::IDLE`) -- the wait for the next
-/// question bounded by that time, never a poll -- until the last sender of
-/// questions is gone.
-fn served(answerer: &mut Answerer, questions: &mpsc::Receiver<Asked>) {
+/// comes, within its bounds -- its answer waited for `wait` once the
+/// helper can answer, and shown `shown` after it came ([`Bounds`]) --, and
+/// the helper ended once it has been kept unasked for its idle time
+/// (`answerer::IDLE`) -- the wait for the next question bounded by that
+/// time, never a poll -- until the last sender of questions is gone.
+fn served(
+    answerer: &mut Answerer,
+    questions: &mpsc::Receiver<Asked>,
+    wait: Duration,
+    shown: Duration,
+) {
     loop {
         let next = match answerer.idle_until() {
             Some(until) => questions.recv_timeout(until.saturating_duration_since(Instant::now())),
@@ -334,8 +361,13 @@ fn served(answerer: &mut Answerer, questions: &mpsc::Receiver<Asked>) {
                 .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
         };
         match next {
-            Ok((question, deadline, reply)) => {
-                let _ = reply.send(answerer.ask_by(&question, deadline));
+            Ok((question, came, reply)) => {
+                let bounds = Bounds {
+                    came,
+                    answer_within: wait,
+                    shown_within: shown,
+                };
+                let _ = reply.send(answerer.ask(&question, &bounds));
             }
             Err(mpsc::RecvTimeoutError::Timeout) => answerer.rest(),
             Err(mpsc::RecvTimeoutError::Disconnected) => return,

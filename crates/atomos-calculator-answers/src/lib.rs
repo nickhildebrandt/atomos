@@ -17,15 +17,17 @@
 //! no socket, opens no path and starts no program, and its one channel is
 //! the descriptor it was handed -- beside its standard error, the
 //! Calculator's, where a helper that could not confine itself says why, and
-//! why its work ended, as every helper of decision 0139 has it. One helper
-//! answers every question, one at a time, for as long as the Calculator
-//! keeps it.
+//! why its work ended, as every helper of decision 0139 has it. Confined,
+//! it says once that it is ready ([`ready`]), and the Calculator counts a
+//! question's wait from that word, never from the helper's start. One
+//! helper answers every question, one at a time, for as long as the
+//! Calculator keeps it.
 
 #![forbid(unsafe_code)]
 
 use atomos_calculator_model::answers::answerer::Questions;
 use atomos_calculator_model::answers::{self, BUDGET, question};
-use atomos_confinement::channel::Serving as _;
+use atomos_confinement::channel::Serving;
 use atomos_confinement::helper::{self, Ended, Given};
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::AllowList;
@@ -69,25 +71,50 @@ pub fn confine() {
     });
 }
 
-/// The helper's work on the channel it was handed: each question answered
-/// by the one engine under the search's budget, until the Calculator
-/// closes its end, a question does not read, or an answer finds the
-/// channel closed: what ended it. The channel is borrowed and never
-/// dropped: closing a descriptor is a call off the helper's list.
+/// The helper's work on the channel it was handed ([`work_on`]'s). The
+/// channel is borrowed and never dropped: closing a descriptor is a call
+/// off the helper's list.
 #[must_use]
 pub fn work(given: &Given) -> Ended<question::Malformed> {
-    helper::serve::<Questions>(&given.channel, |received| {
+    work_on(&given.channel)
+}
+
+/// The helper's work on `channel`: its word that it is ready said
+/// ([`ready`]), then each question answered by the one engine under the
+/// search's budget, until the Calculator closes its end, a question does
+/// not read, or a word finds the channel closed: what ended it. `channel`
+/// is the end its parent handed it, or -- where a test serves in its own
+/// process -- a channel's end ([`Serving`]).
+#[must_use]
+pub fn work_on(channel: &dyn Serving) -> Ended<question::Malformed> {
+    if let Err(unsent) = ready(channel) {
+        return Ended::Unsent(unsent);
+    }
+    helper::serve::<Questions>(channel, |received| {
         let answer = answers::answered(&received.message, BUDGET);
-        given
-            .channel
+        channel
             .answer(&answer.bytes(), &[])
             .map_err(std::io::Error::from)
     })
 }
 
+/// The helper's word that it is ready ([`answers::answer::READY`]) said on
+/// `channel`, once it is confined and before it reads a question: the
+/// Calculator counts a question's wait from it.
+///
+/// # Errors
+///
+/// Why it could not be said: the Calculator's end closed, say.
+pub fn ready(channel: &dyn Serving) -> Result<(), std::io::Error> {
+    channel
+        .answer(answers::answer::READY, &[])
+        .map_err(std::io::Error::from)
+}
+
 /// The helper's life after its `--version`, as every helper's
 /// (`atomos_confinement::helper::main`): its channel taken, confined, its
-/// questions answered and why its work ended said.
+/// word that it is ready said, its questions answered and why its work
+/// ended said.
 pub fn main() -> ! {
     helper::main(NAME, &[], |_| confine(), |given, ()| work(given))
 }

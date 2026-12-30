@@ -25,7 +25,13 @@
 //! makes a call off its list in its first question, and the filter ends
 //! it; as `long`, confined, it answers past an answer's bound; as `once` it answers one question and ends at the next, and as
 //! `ends` it answers one question and ends at once -- both without the
-//! layers, whose filter would end them at their own end first.
+//! layers, whose filter would end them at their own end first. Each of
+//! these says it is ready first, as the helper does. As `unready` it says
+//! an answer where its word that it is ready belongs; as `gone` it ends at
+//! its start, before that word; and as `kept`, it is the helper
+//! held at its start until the test releases it through a named pipe
+//! beside its link: its word that it is ready comes only once the test has
+//! seen it start and let it go, by an event and never by a pause.
 //!
 //! The list is `data/system-calls`, compiled into the helper:
 //! `ATOMOS_BLESS=1` writes it again from the trace of the reference work.
@@ -35,15 +41,16 @@ use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use atomos_calculator_answers::{LIMITS, system_calls};
 use atomos_calculator_model::answers;
 use atomos_calculator_model::answers::answer::Answer;
-use atomos_calculator_model::answers::answerer::{Answerer, Failure};
+use atomos_calculator_model::answers::answerer::{Answerer, Bounds, Failure};
 use atomos_calculator_model::answers::question::{self, Question};
-use atomos_confinement::channel::Breach;
-use atomos_confinement::helper::Given;
+use atomos_confinement::channel::{Breach, Channel, FRAMED, Handed};
+use atomos_confinement::helper::{Ended, Given};
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
@@ -90,6 +97,18 @@ const GARBLED: &str = "garbled";
 /// linked as.
 const LONG: &str = "long";
 
+/// The name a helper that says an answer where its word that it is ready
+/// belongs is linked as.
+const UNREADY: &str = "unready";
+
+/// The name a helper that ends at its start, before it says it is ready,
+/// is linked as.
+const GONE: &str = "gone";
+
+/// The name the helper held at its start until the test releases it is
+/// linked as, for the question it was not ready for in time.
+const KEPT: &str = "kept";
+
 /// The helper's program itself, as the Calculator starts it.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-calculator-answers");
 
@@ -100,8 +119,9 @@ const HELPER: &str = "helper";
 /// The list's file, beneath the manifest.
 const LIST_FILE: &str = "data/system-calls";
 
-/// The Calculator's wait for an answer in these tests: the provider's own
-/// is shorter, and a test that holds it to its deadline names its own.
+/// The Calculator's wait for an answer in these tests: the search's own
+/// ([`answers::WAIT`]) is shorter, and a test that holds it to its
+/// deadline names its own.
 const WAIT: Duration = Timeout::Answer.duration();
 
 fn main() -> ExitCode {
@@ -118,6 +138,12 @@ fn main() -> ExitCode {
         Some(GARBLED) => probe(&["helper".to_owned(), "garbled".to_owned()]),
         Some(LONG) => probe(&["helper".to_owned(), "long".to_owned()]),
         Some(HELPER) => probe(&["helper".to_owned(), "work".to_owned()]),
+        Some(UNREADY) => probe(&["helper".to_owned(), "unready".to_owned()]),
+        Some(GONE) => std::process::exit(4),
+        Some(KEPT) => {
+            held(KEPT);
+            probe(&["helper".to_owned(), "work".to_owned()]);
+        }
         _ => {}
     }
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
@@ -126,9 +152,10 @@ fn main() -> ExitCode {
     atomos_test_harness::main(Threads::Asked, |_| trials())
 }
 
-/// The tests, in their order.
+/// The tests, in their order: the confinement's, then the Calculator's
+/// side's ([`answerer_trials`]).
 fn trials() -> Vec<Trial> {
-    vec![
+    let mut trials = vec![
         Trial::test(
             "the_list_is_the_trace_of_the_work",
             the_list_is_the_trace_of_the_work,
@@ -161,6 +188,14 @@ fn trials() -> Vec<Trial> {
             "a_write_into_a_file_ends_the_helper_and_without_the_limit_it_is_written",
             a_write_into_a_file_ends_the_helper_and_without_the_limit_it_is_written,
         ),
+    ];
+    trials.extend(answerer_trials());
+    trials
+}
+
+/// The tests of the Calculator's side of the helper, in their order.
+fn answerer_trials() -> Vec<Trial> {
+    vec![
         Trial::test(
             "the_calculator_s_side_answers_from_the_helper_and_keeps_it_running",
             the_calculator_s_side_answers_from_the_helper_and_keeps_it_running,
@@ -168,6 +203,22 @@ fn trials() -> Vec<Trial> {
         Trial::test(
             "a_question_whose_time_ran_out_is_not_asked",
             a_question_whose_time_ran_out_is_not_asked,
+        ),
+        Trial::test(
+            "a_question_that_came_while_the_helper_started_is_asked_once_it_is_ready",
+            a_question_that_came_while_the_helper_started_is_asked_once_it_is_ready,
+        ),
+        Trial::test(
+            "a_helper_not_ready_in_time_is_kept_and_answers_the_next_question_alone",
+            a_helper_not_ready_in_time_is_kept_and_answers_the_next_question_alone,
+        ),
+        Trial::test(
+            "a_first_word_that_is_no_readiness_ends_the_helper",
+            a_first_word_that_is_no_readiness_ends_the_helper,
+        ),
+        Trial::test(
+            "a_helper_that_ends_at_its_start_is_said_and_not_kept",
+            a_helper_that_ends_at_its_start_is_said_and_not_kept,
         ),
         Trial::test(
             "a_silent_helper_is_ended_at_the_deadline_and_the_next_question_starts_another",
@@ -198,6 +249,10 @@ fn trials() -> Vec<Trial> {
             the_program_answers_and_its_filter_ends_it_once_its_work_is_done,
         ),
         Trial::test(
+            "the_helper_s_work_says_its_word_then_answers_until_its_channel_closes",
+            the_helper_s_work_says_its_word_then_answers_until_its_channel_closes,
+        ),
+        Trial::test(
             "a_helper_that_crashes_in_its_question_costs_that_question",
             a_helper_that_crashes_in_its_question_costs_that_question,
         ),
@@ -220,6 +275,16 @@ fn trials() -> Vec<Trial> {
             the_time_of_a_question_measured();
             Ok(())
         })
+        .with_ignored_flag(true),
+        // A measurement, run by hand on a machine loaded as it says
+        // (measurement 0554).
+        Trial::test(
+            "the_first_answer_of_a_helper_started_for_it_measured",
+            || {
+                the_first_answer_of_a_helper_started_for_it_measured();
+                Ok(())
+            },
+        )
         .with_ignored_flag(true),
     ]
 }
@@ -313,7 +378,17 @@ fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
             std::fs::write(argument, b"one byte too many")
                 .map_or_else(refused, |()| "ok".to_owned()),
         ),
+        other => misbehaved(other, channel),
+    }
+}
+
+/// What the probe does as a helper that misbehaves on its channel, once
+/// its layers are laid -- each but `unready` says it is ready first, as
+/// the helper does --, and what it says of it.
+fn misbehaved(action: &str, channel: &Handed) -> Option<String> {
+    match action {
         "silent" => {
+            let _ = atomos_calculator_answers::ready(channel);
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
             while matches!(heard(channel, &mut buffer, RecvFlags::empty()), Ok((_, came)) if came > 0)
             {
@@ -321,6 +396,7 @@ fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
             None
         }
         "once" => {
+            let _ = atomos_calculator_answers::ready(channel);
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
             if let Ok((came, _)) = heard(channel, &mut buffer, RecvFlags::empty())
                 && let Ok(question) = question::read(&buffer[..came])
@@ -332,6 +408,7 @@ fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
             std::process::exit(3);
         }
         "ends" => {
+            let _ = atomos_calculator_answers::ready(channel);
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
             if let Ok((came, _)) = heard(channel, &mut buffer, RecvFlags::empty())
                 && let Ok(question) = question::read(&buffer[..came])
@@ -342,6 +419,7 @@ fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
             std::process::exit(3);
         }
         "crash" => {
+            let _ = atomos_calculator_answers::ready(channel);
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
             let _ = heard(channel, &mut buffer, RecvFlags::empty());
             // A call off the list in the middle of the question: the
@@ -350,6 +428,7 @@ fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
             None
         }
         "long" => {
+            let _ = atomos_calculator_answers::ready(channel);
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
             if heard(channel, &mut buffer, RecvFlags::empty()).is_ok() {
                 let long = vec![b'='; 2 * answers::answer::MAXIMUM_ANSWER];
@@ -358,10 +437,15 @@ fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
             None
         }
         "garbled" => {
+            let _ = atomos_calculator_answers::ready(channel);
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
             if heard(channel, &mut buffer, RecvFlags::empty()).is_ok() {
                 let _ = send(channel, b"4");
             }
+            None
+        }
+        "unready" => {
+            let _ = send(channel, &Answer::Value("4".to_owned()).bytes());
             None
         }
         other => Some(format!("unknown action {other:?}")),
@@ -433,6 +517,18 @@ fn started_program() -> String {
             format!("refused {}", source.raw_os_error())
         }
         Err(error) => format!("failed {}", atomos_error::said(&error)),
+    }
+}
+
+/// The probe linked as `name` held at its start, before its layers and its
+/// word that it is ready: the named pipe beside its link ([`release`]),
+/// read until the test has opened and closed it.
+fn held(name: &str) {
+    if let Some(folder) = std::env::current_exe()
+        .ok()
+        .and_then(|link| link.parent().map(Path::to_path_buf))
+    {
+        let _ = std::fs::read(folder.join(format!("{name}.release")));
     }
 }
 
@@ -510,6 +606,59 @@ fn linked(name: &str) -> PathBuf {
         }
     }
     path
+}
+
+/// The named pipe the probe linked as `name` is held at its start by,
+/// made beside its link before it starts.
+fn release_pipe(name: &str) -> PathBuf {
+    let path = linked(name).with_file_name(format!("{name}.release"));
+    atomos_testkit::told::pipe(&path);
+    path
+}
+
+/// The probe held at its start released ([`held`]): its named pipe at
+/// `pipe` opened for writing and closed, on a thread of its own, since the
+/// open waits until the probe has opened its end -- the event that it is
+/// held. The answer is the thread's word that it did, waited for within an
+/// answer's bound.
+fn release(pipe: PathBuf) -> mpsc::Receiver<Result<(), String>> {
+    let (released, heard) = mpsc::channel();
+    std::thread::spawn(move || {
+        let opened = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&pipe)
+            .map(drop)
+            .map_err(|error| atomos_error::said(&error));
+        let _ = released.send(opened);
+    });
+    heard
+}
+
+/// Whether the release ([`release`]) was done within an answer's bound.
+fn released(heard: &mpsc::Receiver<Result<(), String>>) -> Result<(), String> {
+    heard
+        .recv_timeout(Timeout::Answer.duration())
+        .map_err(|_| "the held helper was not released".to_owned())?
+}
+
+/// The bounds of a question that came now: its answer waited for [`WAIT`]
+/// once the helper can answer, and shown as long as a program the test
+/// starts may take ([`Timeout::Start`]), so that a helper still starting
+/// is waited for the difference.
+fn now() -> Bounds {
+    Bounds {
+        came: Instant::now(),
+        answer_within: WAIT,
+        shown_within: Timeout::Start.duration(),
+    }
+}
+
+/// The helper's word that it is ready, read from `channel` before its
+/// first answer.
+fn readied(channel: &OwnedFd) -> Result<(), String> {
+    let word = received(channel, Timeout::Answer.duration())
+        .ok_or("the channel closed before the helper was ready")?;
+    answers::answer::ready(&word).map_err(|error| atomos_error::said(&error))
 }
 
 /// A channel: the test's end and the probe's, `SOCK_SEQPACKET` as the
@@ -616,9 +765,11 @@ fn reference() -> Vec<(Question, bool)> {
     .collect()
 }
 
-/// The reference work asked of a helper on `channel`: whether every
-/// question was answered as it should be, and what came where not.
+/// The reference work asked of a helper on `channel`, once it said it is
+/// ready: whether every question was answered as it should be, and what
+/// came where not.
 fn asked_the_reference(channel: &OwnedFd) -> Result<(), String> {
+    readied(channel)?;
     for (question, valued) in reference() {
         sendmsg(channel, &question.bytes(), &[], SendFlags::NOSIGNAL)
             .map_err(|error| atomos_error::said(&error))?;
@@ -857,8 +1008,8 @@ fn the_calculator_s_side_answers_from_the_helper_and_keeps_it_running() -> Resul
     if answerer.is_running() {
         return Err("a helper ran before the first question".into());
     }
-    let first = answerer.ask(&question("2+3*4"), WAIT);
-    let second = answerer.ask(&question("1 inch in cm"), WAIT);
+    let first = answerer.ask(&question("2+3*4"), &now());
+    let second = answerer.ask(&question("1 inch in cm"), &now());
     if first.as_ref().ok() != Some(&Answer::Value("14".to_owned()))
         || second.as_ref().ok() != Some(&Answer::Value("2.54".to_owned()))
         || !answerer.is_running()
@@ -878,17 +1029,163 @@ fn the_calculator_s_side_answers_from_the_helper_and_keeps_it_running() -> Resul
 /// nor ended by the late one: its next answer comes from it).
 fn a_question_whose_time_ran_out_is_not_asked() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked_helper());
-    let first = answerer.ask(&question("2+2"), WAIT);
-    let passed = std::time::Instant::now();
-    let late = answerer.ask_by(&question("3+3"), passed);
+    let first = answerer.ask(&question("2+2"), &now());
+    // A wait that ran out as the question came, the helper ready by then.
+    let late = answerer.ask(
+        &question("3+3"),
+        &Bounds {
+            answer_within: Duration::ZERO,
+            ..now()
+        },
+    );
     let running = answerer.is_running();
-    let next = answerer.ask(&question("4+4"), WAIT);
+    let next = answerer.ask(&question("4+4"), &now());
     if first.as_ref().ok() != Some(&Answer::Value("4".to_owned()))
         || !matches!(late, Err(Failure::Late))
         || !running
         || next.as_ref().ok() != Some(&Answer::Value("8".to_owned()))
     {
         return Err(format!("answered {first:?}, {late:?} ({running}), {next:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: R21.6 (an answer that comes a moment late is not thrown
+/// away). Technique: state transition (a question whose whole wait had run
+/// out from when it came, as one that waited for the app's own start; the
+/// helper started for it; its word; the question asked). The lateness is
+/// the question's own: it came a whole wait before the helper's start
+/// began, which no start, however quick, gives back; a start held past
+/// that by an event is `kept`'s. Oracle: specification (the helper's start
+/// counts in no question's wait: the wait runs from the helper's word, so
+/// the question is asked once the helper is ready, and answered -- counted
+/// from the question, it would be given nothing; measurement 0554).
+fn a_question_that_came_while_the_helper_started_is_asked_once_it_is_ready() -> Result<(), Failed> {
+    let mut answerer = Answerer::new(linked_helper());
+    // Its wait run out from when it came: counted from the question, the
+    // start would leave it no time at all.
+    let came = Instant::now()
+        .checked_sub(WAIT)
+        .ok_or("the clock began less than a wait ago")?;
+    let asked = answerer.ask(
+        &question("2+3"),
+        &Bounds {
+            came,
+            answer_within: WAIT,
+            shown_within: WAIT + Timeout::Start.duration(),
+        },
+    );
+    if asked.as_ref().ok() != Some(&Answer::Value("5".to_owned())) {
+        return Err(format!("a question that came while the helper started: {asked:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: R21.6 (the shell's deadline; a slow start costs no later
+/// question; an outdated question's answer is never shown). Technique:
+/// state transition (a helper held at its start; a question with no time
+/// to be asked, and one whose time runs out while it waits; the release;
+/// the next question; then one that came before the helper was ready, its
+/// time to be asked past). Oracle: specification (a question a helper was
+/// not ready for in time is not asked, its time's end said as the cause,
+/// and the helper is kept, not ended: the next question is answered by
+/// it, its own answer and not an outdated question's -- a helper started
+/// again would be held at its start for good, its pipe closed, and answer
+/// nothing; a question that came with one the helper got ready too late
+/// for is not asked of it either, though it is ready by then).
+fn a_helper_not_ready_in_time_is_kept_and_answers_the_next_question_alone() -> Result<(), Failed> {
+    let pipe = release_pipe(KEPT);
+    let mut answerer = Answerer::new(linked(KEPT));
+    // No time to be asked at all: what is shown is the answer's wait.
+    let unwaited = answerer.ask(
+        &question("2+2"),
+        &Bounds {
+            shown_within: WAIT,
+            ..now()
+        },
+    );
+    // A real wait for the word, the search's own, which the held helper
+    // outlasts: the bound the code keeps, held by its cause (§5d rule 45).
+    let waited = answerer.ask(
+        &question("4+4"),
+        &Bounds {
+            came: Instant::now(),
+            answer_within: answers::WAIT,
+            shown_within: answers::WAIT * 2,
+        },
+    );
+    let kept = answerer.is_running();
+    // Still starting: not idle, so no idle time ends it.
+    let idle = answerer.idle_until();
+    let before = Instant::now();
+    released(&release(pipe))?;
+    let next = answerer.ask(&question("3+3"), &now());
+    // Came before the release, with no time to be asked once its helper
+    // was ready: the helper answers it at once, so only the bound keeps
+    // its answer from being shown.
+    let outdated = answerer.ask(
+        &question("5+5"),
+        &Bounds {
+            came: before,
+            answer_within: answers::WAIT,
+            shown_within: answers::WAIT,
+        },
+    );
+    if !matches!(unwaited, Err(Failure::Starting))
+        || !matches!(waited, Err(Failure::Starting))
+        || !kept
+        || idle.is_some()
+        || next.as_ref().ok() != Some(&Answer::Value("6".to_owned()))
+        || !matches!(outdated, Err(Failure::Starting))
+    {
+        return Err(format!(
+            "answered {unwaited:?}, {waited:?} (kept: {kept}, idle until {idle:?}), then \
+             {next:?}, then {outdated:?}"
+        )
+        .into());
+    }
+    // Still the helper released: one started again would be held at its
+    // start for good, its pipe's writer gone, and answer nothing.
+    let after = answerer.ask(&question("6+6"), &now());
+    if after.as_ref().ok() != Some(&Answer::Value("12".to_owned())) {
+        return Err(format!("the kept helper, after the outdated question: {after:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: R18.2. Technique: partition (a first message that is an
+/// answer, not the helper's word that it is ready). Oracle: specification
+/// (the channel's form: the word first; its breach, and the helper
+/// ended).
+fn a_first_word_that_is_no_readiness_ends_the_helper() -> Result<(), Failed> {
+    let mut answerer = Answerer::new(linked(UNREADY));
+    let asked = answerer.ask(&question("2+2"), &now());
+    if !matches!(
+        asked,
+        Err(Failure::Helper(Helped::Breach {
+            breach: answers::answer::Malformed::Unready,
+            ..
+        }))
+    ) || answerer.is_running()
+    {
+        return Err(format!("an answer for the word: {asked:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: R21.6 (a crashed provider). Technique: partition (a helper
+/// that ends at its start, before it says it is ready). Oracle:
+/// specification (its exit status, 4; no helper kept as starting: a start
+/// that ended is no start).
+fn a_helper_that_ends_at_its_start_is_said_and_not_kept() -> Result<(), Failed> {
+    let mut answerer = Answerer::new(linked(GONE));
+    let asked = answerer.ask(&question("2+2"), &now());
+    if !matches!(
+        &asked,
+        Err(Failure::Helper(Helped::Ended { ending, .. })) if ending.0 == ChildStatus::Exited(4)
+    ) || answerer.is_running()
+    {
+        return Err(format!("a helper ended at its start: {asked:?}").into());
     }
     Ok(())
 }
@@ -907,16 +1204,20 @@ fn linked_helper() -> PathBuf {
 fn a_silent_helper_is_ended_at_the_deadline_and_the_next_question_starts_another()
 -> Result<(), Failed> {
     let mut silent = Answerer::new(linked(SILENT));
-    let within = Duration::from_millis(250);
-    let asked = silent.ask(&question("2+2"), within);
-    if !matches!(asked, Err(Failure::Helper(Helped::Deadline { within: deadline, .. })) if deadline == within)
+    let within = answers::WAIT;
+    let bounds = Bounds {
+        answer_within: within,
+        ..now()
+    };
+    let asked = silent.ask(&question("2+2"), &bounds);
+    if !matches!(asked, Err(Failure::Helper(Helped::Deadline { within: left, .. })) if !left.is_zero() && left <= within)
         || silent.is_running()
     {
         return Err(format!("a silent helper: {asked:?}").into());
     }
     // The control: a helper that answers is answered within the same.
     let mut working = Answerer::new(linked_helper());
-    let asked = working.ask(&question("2+2"), Timeout::Answer.duration());
+    let asked = working.ask(&question("2+2"), &now());
     if asked.as_ref().ok() != Some(&Answer::Value("4".to_owned())) {
         return Err(format!("a working helper: {asked:?}").into());
     }
@@ -928,9 +1229,9 @@ fn a_silent_helper_is_ended_at_the_deadline_and_the_next_question_starts_another
 /// specification (the answers; the helper's exit status, 3).
 fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(ONCE));
-    let first = answerer.ask(&question("2+2"), WAIT);
-    let second = answerer.ask(&question("3+3"), WAIT);
-    let third = answerer.ask(&question("4+4"), WAIT);
+    let first = answerer.ask(&question("2+2"), &now());
+    let second = answerer.ask(&question("3+3"), &now());
+    let third = answerer.ask(&question("4+4"), &now());
     if first.as_ref().ok() != Some(&Answer::Value("4".to_owned()))
         || !matches!(
             &second,
@@ -950,7 +1251,7 @@ fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result
 /// another helper, not lost).
 fn a_helper_that_ended_between_questions_costs_none() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(ENDS));
-    let first = answerer.ask(&question("2+2"), WAIT);
+    let first = answerer.ask(&question("2+2"), &now());
     // Its end waited for, so that the next question comes after it: by
     // its pidfd, ready once it has ended (`pidfd_open(2)`).
     let pid = child_named(ENDS).ok_or("the helper is no child of the test's")?;
@@ -964,7 +1265,7 @@ fn a_helper_that_ended_between_questions_costs_none() -> Result<(), Failed> {
     };
     let woken = retry_on_intr(|| poll(&mut ready, Some(&within)))
         .map_err(|error| atomos_error::said(&error))?;
-    let second = answerer.ask(&question("3+3"), WAIT);
+    let second = answerer.ask(&question("3+3"), &now());
     if first.as_ref().ok() != Some(&Answer::Value("4".to_owned()))
         || woken != 1
         || second.as_ref().ok() != Some(&Answer::Value("6".to_owned()))
@@ -1001,7 +1302,7 @@ fn child_named(name: &str) -> Option<Pid> {
 /// filter's end, `SIGSYS`; no helper left running).
 fn a_helper_that_crashes_in_its_question_costs_that_question() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(CRASHING));
-    let asked = answerer.ask(&question("2+2"), WAIT);
+    let asked = answerer.ask(&question("2+2"), &now());
     let crashed = matches!(
         &asked,
         Err(Failure::Helper(Helped::Ended { ending, .. })) if ending.0 == ChildStatus::Killed(Signal::SYS)
@@ -1016,7 +1317,7 @@ fn a_helper_that_crashes_in_its_question_costs_that_question() -> Result<(), Fai
 /// Oracle: specification (the answer's form: no mark).
 fn an_answer_that_does_not_read_ends_the_helper() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(GARBLED));
-    let asked = answerer.ask(&question("2+2"), WAIT);
+    let asked = answerer.ask(&question("2+2"), &now());
     if !matches!(asked, Err(Failure::Helper(Helped::Breach { .. }))) || answerer.is_running() {
         return Err(format!("a garbled answer: {asked:?}").into());
     }
@@ -1029,7 +1330,7 @@ fn an_answer_that_does_not_read_ends_the_helper() -> Result<(), Failed> {
 /// ended).
 fn an_answer_past_its_bound_ends_the_helper() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(LONG));
-    let asked = answerer.ask(&question("2+2"), WAIT);
+    let asked = answerer.ask(&question("2+2"), &now());
     let bound = answers::answer::MAXIMUM_ANSWER;
     let refused = matches!(
         &asked,
@@ -1065,6 +1366,31 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() -> Result<(),
     Ok(())
 }
 
+/// Verifies: R21.6. Technique: state transition (the helper's work, run on
+/// a thread of the test's own process and a channel of its own, unconfined:
+/// its word, a question and its answer, the Calculator's end closed).
+/// Oracle: specification (the channel's form: the word that it is ready
+/// first, before any question is read; the question answered; the work
+/// ends once the other end is closed, and says so). The confined program's
+/// own run of it is
+/// [`the_program_answers_and_its_filter_ends_it_once_its_work_is_done`]'s.
+fn the_helper_s_work_says_its_word_then_answers_until_its_channel_closes() -> Result<(), Failed> {
+    let (ours, theirs) = channel();
+    let theirs = Channel::of(theirs, FRAMED).map_err(|error| atomos_error::said(&error))?;
+    let working = std::thread::spawn(move || atomos_calculator_answers::work_on(&theirs));
+    readied(&ours)?;
+    sendmsg(&ours, &question("2+3").bytes(), &[], SendFlags::NOSIGNAL)
+        .map_err(|error| atomos_error::said(&error))?;
+    let answered = received(&ours, WAIT).map(|answer| answers::answer::read(&answer));
+    // The Calculator's end closed: the work reads the end, and returns.
+    drop(ours);
+    let ended = working.join().map_err(|_| "the helper's work panicked")?;
+    if answered != Some(Ok(Answer::Value("5".to_owned()))) || !matches!(ended, Ended::Closed) {
+        return Err(format!("answered {answered:?}, then {ended:?}").into());
+    }
+    Ok(())
+}
+
 /// Verifies: R21.6, R18.2. Technique: state transition (the program as the
 /// Calculator starts it: a question answered; a question whose asker
 /// closed its end before the answer; and the program handed no channel at
@@ -1087,6 +1413,7 @@ fn the_program_answers_and_its_filter_ends_it_once_its_work_is_done() -> Result<
     })
     .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
+    readied(&ours)?;
     let send = |expression: &str| {
         sendmsg(
             &ours,
@@ -1132,7 +1459,7 @@ fn the_program_answers_and_its_filter_ends_it_once_its_work_is_done() -> Result<
 /// Oracle: specification (the launcher's refusal).
 fn a_helper_that_cannot_be_started_is_said() -> Result<(), Failed> {
     let mut answerer = Answerer::new("/nonexistent/atomos-calculator-answers");
-    let asked = answerer.ask(&question("2+2"), WAIT);
+    let asked = answerer.ask(&question("2+2"), &now());
     if !matches!(asked, Err(Failure::Helper(Helped::Start { .. }))) || answerer.is_running() {
         return Err(format!("a helper not there: {asked:?}").into());
     }
@@ -1175,6 +1502,7 @@ fn a_question_that_does_not_read_ends_the_work() -> Result<(), Failed> {
         )
         .map_err(|error| atomos_error::said(&error))?;
         drop((theirs, standard_error));
+        readied(&ours)?;
         sendmsg(&ours, &datagram, &[], SendFlags::NOSIGNAL)
             .map_err(|error| atomos_error::said(&error))?;
         let answered = received(&ours, Timeout::Answer.duration());
@@ -1214,14 +1542,14 @@ fn the_time_of_a_question_measured() {
     let questions = reference();
     let mut answerer = Answerer::new(linked_helper());
     let started = std::time::Instant::now();
-    let first = answerer.ask(&question("2+2"), WAIT);
+    let first = answerer.ask(&question("2+2"), &now());
     let start = started.elapsed();
     assert!(first.is_ok(), "the first question: {first:?}");
     let mut times: Vec<Duration> = Vec::with_capacity(ROUNDS * questions.len());
     for _ in 0..ROUNDS {
         for (question, _) in &questions {
             let asked = std::time::Instant::now();
-            let answer = answerer.ask(question, WAIT);
+            let answer = answerer.ask(question, &now());
             times.push(asked.elapsed());
             assert!(answer.is_ok(), "{question:?}: {answer:?}");
         }
@@ -1241,7 +1569,7 @@ fn the_time_of_a_question_measured() {
         let each: Vec<Duration> = (0..ROUNDS)
             .map(|_| {
                 let asked = std::time::Instant::now();
-                let _ = answerer.ask(question, WAIT);
+                let _ = answerer.ask(question, &now());
                 asked.elapsed()
             })
             .collect();
@@ -1253,6 +1581,150 @@ fn the_time_of_a_question_measured() {
             time(each.most_rounded())
         );
     }
+}
+
+/// Verifies: R21.6. Technique: scenario (rounds of a helper started for a
+/// question). Oracle: observation (measurement 0554).
+///
+/// What a first question costs, the helper started for it: in each round
+/// the program itself, as the image lays it, started on a channel of the
+/// test's own and asked `2+3` -- the time to its word that it is ready, to
+/// its answer, and the processor time it had used by then, its own work,
+/// which load does not lengthen --; its next question's time; and a fresh
+/// [`Answerer`] asked `2+3` within the front's bounds ([`answers::WAIT`],
+/// and [`answers::shown`] under the shell's deadline): how
+/// many it answered, and how many it would have lost had the wait been
+/// counted from the question, the start in it. `ATOMOS_ROUNDS` sets the
+/// rounds, 200 by default. The machine's load is the reader's to set and
+/// note beside the figures.
+#[expect(
+    clippy::print_stdout,
+    reason = "the trial's figures, which the test harness shows with the trial, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the measurement starts the helper by the launcher itself, as the one start of a helper does, to read its own processor time by its pidfd (decision 0350)"
+)]
+fn the_first_answer_of_a_helper_started_for_it_measured() {
+    let rounds: usize = std::env::var("ATOMOS_ROUNDS")
+        .ok()
+        .and_then(|rounds| rounds.parse().ok())
+        .unwrap_or(200);
+    let environment = environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    // The shell's deadline (decision 0262 point 6), as the front reads it.
+    let deadline = Duration::from_millis(u64::from(
+        atomos_shell_model::provided::DEADLINE_MILLISECONDS,
+    ));
+    let (wait, shown) = (answers::WAIT, answers::shown(deadline));
+    let mut readiness = Vec::with_capacity(rounds);
+    let mut first = Vec::with_capacity(rounds);
+    let mut work = Vec::with_capacity(rounds);
+    let mut next = Vec::with_capacity(rounds);
+    let mut asked = Vec::with_capacity(rounds);
+    let mut failures: Vec<String> = Vec::new();
+    for _ in 0..rounds {
+        let (ours, theirs) = channel();
+        let began = Instant::now();
+        let mut helper = Helper::start(&Program {
+            path: Path::new(PROGRAM),
+            arguments: &[],
+            descriptors: &[(theirs.as_fd(), 1)],
+            environment: &environment,
+        })
+        .expect("the helper started");
+        drop(theirs);
+        readied(&ours).expect("its word that it is ready");
+        readiness.push(began.elapsed());
+        sendmsg(&ours, &question("2+3").bytes(), &[], SendFlags::NOSIGNAL).expect("asked");
+        let reply = received(&ours, WAIT);
+        first.push(began.elapsed());
+        assert_eq!(reply, Some(Answer::Value("5".to_owned()).bytes()));
+        work.push(processor_time(&helper));
+        let again = Instant::now();
+        sendmsg(
+            &ours,
+            &question("1 inch in cm").bytes(),
+            &[],
+            SendFlags::NOSIGNAL,
+        )
+        .expect("asked");
+        let reply = received(&ours, WAIT);
+        next.push(again.elapsed());
+        assert_eq!(reply, Some(Answer::Value("2.54".to_owned()).bytes()));
+        let _ = helper.end();
+        let mut answerer = Answerer::new(PROGRAM);
+        let came = Instant::now();
+        let answer = answerer.ask(
+            &question("2+3"),
+            &Bounds {
+                came,
+                answer_within: wait,
+                shown_within: shown,
+            },
+        );
+        asked.push(came.elapsed());
+        if answer.as_ref().ok() != Some(&Answer::Value("5".to_owned())) {
+            failures.push(format!("{answer:?}"));
+        }
+    }
+    let said = |name: &str, times: &[Duration]| {
+        let all = in_nanoseconds(times);
+        let at = |level: Level| time(all.quantile_rounded(level));
+        println!(
+            "{name}: least {:?}, p50 {:?}, p90 {:?}, p99 {:?}, the most {:?}",
+            time(all.least_rounded()),
+            at(Level::MEDIAN),
+            at(Level::percent::<90>()),
+            at(Level::percent::<99>()),
+            time(all.most_rounded())
+        );
+    };
+    println!("{rounds} rounds");
+    said("started to its word that it is ready", &readiness);
+    said("started to its first answer", &first);
+    said("its processor time at its first answer", &work);
+    said("its next question", &next);
+    said(
+        "a fresh answerer's first question, came to answered",
+        &asked,
+    );
+    let past =
+        |times: &[Duration], bound: Duration| times.iter().filter(|took| **took > bound).count();
+    println!(
+        "first answers past the front's wait counted from the question: {} started by hand, {} by a fresh answerer; past the shell's deadline: {} and {}",
+        past(&first, wait),
+        past(&asked, wait),
+        past(&first, deadline),
+        past(&asked, deadline)
+    );
+    println!(
+        "a fresh answerer's first questions not answered within the front's bounds: {} {failures:?}",
+        failures.len()
+    );
+}
+
+/// The processor time `helper` has used: its own work, read by its parent
+/// (§5d rule 45), the process named by its pidfd's entry in this
+/// process's `fdinfo`.
+fn processor_time(helper: &Helper) -> Duration {
+    use std::os::fd::AsRawFd as _;
+    let entry =
+        std::fs::read_to_string(format!("/proc/self/fdinfo/{}", helper.pidfd().as_raw_fd()))
+            .expect("the pidfd's entry");
+    let pid = entry
+        .lines()
+        .find_map(|line| line.strip_prefix("Pid:"))
+        .and_then(|pid| pid.trim().parse::<i32>().ok())
+        .and_then(Pid::from_raw)
+        .expect("the helper's process ID");
+    let spent =
+        atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::ProcessCpuTime(pid))
+            .expect("its processor time");
+    Duration::new(
+        u64::try_from(spent.tv_sec).expect("seconds no less than nought"),
+        u32::try_from(spent.tv_nsec).expect("nanoseconds within a second"),
+    )
 }
 
 /// `times` in nanoseconds, a sample whose quantiles are the one
