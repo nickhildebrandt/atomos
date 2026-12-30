@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::Recipe;
 
@@ -96,7 +97,7 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
         limit: PASSED,
     }];
     // A build that fetches nothing: its fetcher's waits are none.
-    let waits = atomos_oci::fetch::Fetcher::default().waits();
+    let waits = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)).waits();
     let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox, &waits), None, |progress| {
         begun_once_started(progress, || {
@@ -154,7 +155,7 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
         }]
     };
     // A build that fetches nothing: its fetcher's waits are none.
-    let waits = atomos_oci::fetch::Fetcher::default().waits();
+    let waits = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)).waits();
     let hangs = shell(&format!("echo {STARTED}; exec busybox sleep 600"));
     let started = std::time::Instant::now();
     let (built, overran) = watchdog::within(

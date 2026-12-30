@@ -15,9 +15,10 @@
 //! Checksums: none: the filter's own SHA-256 is the fetcher's, checked
 //! before the list is written.
 
+use atomos_cryptography::tls::revocation::Moment;
+use atomos_revocation::Leaf;
 use atomos_revocation::crlite::Filter;
 use atomos_revocation::list::{self, Contents, List};
-use atomos_revocation::{Leaf, Moment};
 
 /// One run.
 fn exercise(data: &[u8]) {
@@ -41,8 +42,11 @@ fn exercise(data: &[u8]) {
     for moment in [0, 1, u64::MAX / 2, u64::MAX] {
         let timestamps = [(log, moment), (issuer, moment)];
         let leaf = Leaf::new(issuer, hash, &data[..data.len().min(20)], &timestamps);
-        let alone = filter.status(&leaf);
-        assert_eq!(list.crlite(&leaf), Some(alone));
+        let alone = filter.status(&leaf).expect("bytes in memory read");
+        assert_eq!(
+            list.crlite(&leaf).expect("bytes in memory read"),
+            Some(alone)
+        );
     }
 }
 

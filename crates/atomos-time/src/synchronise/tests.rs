@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::{Algorithm, Key};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{NtsClient, Server as TlsServer, Uninterrupted, Validity, Window};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
@@ -97,12 +98,18 @@ pub(super) fn debian_suffixes() -> SuffixList {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// Nothing judged by revocation: each test's servers are of its own
+/// world, and the machine's lists are never asked in one.
+pub(super) fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
 /// A TLS client of key exchanges that trusts a certificate of the test's
 /// own alone, so that no exchange reaches a server: what the sibling
 /// modules' tests hand their synchroniser.
 pub(super) fn client() -> NtsClient {
     let server = TlsServer::self_certified("localhost").expect("a server");
-    NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client")
+    NtsClient::trusting_only(server.certificate().as_bytes(), unchecked()).expect("a client")
 }
 
 /// A synchroniser of the time servers `names`, with the hypervisor's clock
@@ -1527,7 +1534,12 @@ fn the_program_ends_where_no_route_can_be_waited_for() {
     assert_eq!(
         synchronise(
             &context,
-            (NtsClient::machine(), stopped(), Err(Errno::PERM)),
+            (
+                NtsClient::machine(unchecked()),
+                None,
+                stopped(),
+                Err(Errno::PERM)
+            ),
             &mut Prepared(VecDeque::new()),
             &mut journal,
         ),
@@ -1582,6 +1594,7 @@ fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
             &context,
             (
                 Err(atomos_cryptography::tls::Error::Rootless),
+                None,
                 stopped(),
                 unrouted()
             ),
@@ -1605,7 +1618,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     assert_eq!(
         synchronise(
             &context,
-            (NtsClient::machine(), stopped(), unrouted()),
+            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut hypervisor,
             &mut journal,
         ),
@@ -1621,7 +1634,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     assert_eq!(
         synchronise(
             &listless,
-            (NtsClient::machine(), stopped(), unrouted()),
+            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut hypervisor,
             &mut journal,
         ),
@@ -1639,7 +1652,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     assert_eq!(
         synchronise(
             &context,
-            (NtsClient::machine(), stopped(), unrouted()),
+            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut hypervisor,
             &mut journal,
         ),
@@ -1677,7 +1690,12 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     assert_eq!(
         synchronise(
             &context,
-            (NtsClient::machine(), Ok(stop.into()), unrouted()),
+            (
+                NtsClient::machine(unchecked()),
+                None,
+                Ok(stop.into()),
+                unrouted()
+            ),
             &mut hypervisor,
             &mut journal,
         ),
@@ -1708,7 +1726,7 @@ fn the_record_is_there_from_the_start_with_nothing_to_keep_the_clock_by() {
     assert_eq!(
         synchronise(
             &context,
-            (NtsClient::machine(), stopped(), unrouted()),
+            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut Prepared(VecDeque::new()),
             &mut journal,
         ),

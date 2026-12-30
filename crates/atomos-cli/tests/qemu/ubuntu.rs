@@ -64,7 +64,9 @@
 //! (`tests/fixtures/ubuntu`).
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_qemu::machine::{BLOCK, Bus, Credential, Disk, Format, Written};
 use atomos_testkit::qemu::{
     Firmware, Machine, NETWORK_CARD, card, described, plain, serial_number, user_network, workspace,
@@ -770,6 +772,18 @@ pub(crate) fn disk(file: PathBuf, format: Format, serial: Option<&str>, written:
     }
 }
 
+/// The machine's revocation source, made once in this test process as the
+/// program makes it: Ubuntu's own hosts' chains judged as every client of
+/// atomos judges them.
+fn judged_by_the_machine() -> Checked {
+    static SOURCE: OnceLock<Arc<atomos_revocation::machine::Machine>> = OnceLock::new();
+    let source = SOURCE.get_or_init(|| {
+        atomos_revocation::machine::Machine::open()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    });
+    Checked::By(Arc::<atomos_revocation::machine::Machine>::clone(source))
+}
+
 /// `file`, from the downloads the acceptance tests share, fetched there
 /// where it is not -- by the engine's own scheduler, held to its size and
 /// its SHA-256 on the way.
@@ -778,7 +792,7 @@ pub(crate) fn downloaded(file: &Pinned) -> PathBuf {
         .join("acceptance-downloads/pinned")
         .join(file.sha256);
     std::fs::create_dir_all(into.parent().expect("a directory")).expect("the downloads");
-    atomos_oci::fetch::Fetcher::default()
+    atomos_oci::fetch::Fetcher::alone(judged_by_the_machine())
         .have(&atomos_oci::fetch::Wanted {
             sources: file
                 .sources

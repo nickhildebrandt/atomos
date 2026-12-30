@@ -13,6 +13,7 @@ mod common;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::keys::Key;
 use atomos_engine::mirror::Mirrors;
 use atomos_engine::miss::{Miss, Outcome};
@@ -1050,6 +1051,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
             &Cache::none(),
             &atomos_engine::material::Given::new(),
             &atomos_engine::progress::Silent,
+            Checked::Not(Unchecked::TestAuthority),
         )
         .err()
     });

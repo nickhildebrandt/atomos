@@ -291,7 +291,7 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    - `X509VerifyResult::APPLICATION_VERIFICATION`: what the callback
      writes into the store context where no closure answers -- none kept,
      a panic, a refusal said as `X509_V_OK` (over
-     `X509_STORE_CTX_set_error`, crate-private), read by
+     `X509_STORE_CTX_set_error`), read by
      `atomos-cryptography`'s `tls::unmet` through the session's verify
      result, which would otherwise say "ok" of a refused handshake.
    - `X509StoreContext::ssl_index` and `X509StoreContextRef::ex_data`,
@@ -312,10 +312,20 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    rests on it: OpenSSL is handed a pointer into that slot as the
    callback's argument, and only `set_cert_verify_callback` replaces the
    slot's value, with the argument, through `&mut` of a builder from which
-   no session can be made. `X509_STORE_CTX_set_error` stays crate-private
-   too: a closure answers `Ok` or the verify result its refusal is, and
-   the binding writes it (*amended 2026-12-30*, below). The callback is
-   code OpenSSL calls into, as item 9's: a panic is
+   no session can be made. A closure answers `Ok` or the verify result its
+   refusal is, and the binding writes it (*amended 2026-12-30*, below):
+   the pinned machine's key the register holds withdrawn is refused so,
+   as `X509_V_ERR_CERT_REVOKED`. `X509StoreContextRef::set_error`
+   (`X509_STORE_CTX_set_error`) is public since the one revocation check
+   of every handshake (decision 0415 item 5, roadmap M4.296), whose
+   session's verification callback (`SslRef::set_verify_callback`, which
+   answers yes or no) refuses a chain OpenSSL found valid as revoked, so
+   that the peer hears `certificate_revoked`, which no yes or no says. It
+   stays public as that check was turned (2026-12-30): the callback and
+   its refusal stay in `atomos_cryptography::tls::revocation` whatever
+   source the check asks, and a refusal a callback cannot say apart from
+   any other failed verification would tell the peer nothing of why. The
+   callback is code OpenSSL calls into, as item 9's: a panic is
    caught, refuses the peer, and is resumed once the handshake returned
    (REQ-CRYPTO-82); the answer is 0 or 1, never the negative one OpenSSL
    takes as a verification to retry; a context with no closure kept

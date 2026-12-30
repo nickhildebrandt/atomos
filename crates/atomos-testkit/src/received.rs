@@ -41,6 +41,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Server;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_http::coding::{self, Accepted, Coding};
 
 use crate::http::{self, Answer, Asked, Greeting, Origin, Record, Settings};
@@ -257,14 +258,20 @@ impl Received {
 }
 
 /// The TLS of a receiver showing `certificate` with `key`, asking every
-/// client for a certificate one of `client_roots` issued.
+/// client for a certificate one of `client_roots` issued -- the test's own
+/// roots, which no revocation list names: nothing is judged by one.
 ///
 /// # Panics
 ///
 /// Where the certificate, the key or the roots are none OpenSSL takes.
 fn server(certificate: &[u8], key: &[u8], client_roots: &[u8]) -> Server {
-    Server::presenting_and_asking(certificate, key, client_roots)
-        .expect("a server of the certificate, its key and the clients' roots")
+    Server::presenting_and_asking(
+        certificate,
+        key,
+        client_roots,
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a server of the certificate, its key and the clients' roots")
 }
 
 /// Whether every answer `record` holds has been written, or failed to be.

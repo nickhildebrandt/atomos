@@ -59,6 +59,9 @@ use atomos_ntp::source::{
 use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
 use atomos_publicsuffix::SuffixList;
+#[cfg(doc)]
+use atomos_revocation::machine::Machine;
+use atomos_revocation::machine::Renewal;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{RecvFlags, recvmsg, sockopt};
 use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd};
@@ -325,6 +328,10 @@ pub struct Synchroniser {
     /// [`routes::announcements`] -- waited on with the servers' sockets
     /// ([`Synchroniser::routes_on`]).
     routes: Option<OwnedFd>,
+    /// The machine's revocation source's renewal, waited on with the
+    /// servers' sockets: this loop renews the lists its key exchanges are
+    /// judged by, and no thread of its own ([`Synchroniser::renewing_on`]).
+    renewal: Option<Renewal>,
     /// When a route was last made, as the kernel announced it: a key
     /// exchange begun before then that fails is asked again without its
     /// wait.
@@ -443,6 +450,7 @@ impl Synchroniser {
             finished,
             stop: None,
             routes: None,
+            renewal: None,
             routed: None,
         }
     }
@@ -556,6 +564,13 @@ impl Synchroniser {
     /// servers' sockets from now on ([`routes::announcements`]).
     pub fn routes_on(&mut self, routes: OwnedFd) {
         self.routes = Some(routes);
+    }
+
+    /// The machine's revocation source renewed by `renewal` at each event
+    /// of its lists' directories, waited on with the servers' sockets from
+    /// now on ([`Machine::open_in_loop`]).
+    pub fn renewing_on(&mut self, renewal: Renewal) {
+        self.renewal = Some(renewal);
     }
 
     /// What the announcements waiting on the socket
@@ -1045,6 +1060,9 @@ impl Synchroniser {
             until = until.min(next);
         }
         let (asking, ready): (Vec<usize>, _) = {
+            // The revocation source's descriptor, where it has one: it
+            // outlives the set that borrows it.
+            let events = self.renewal.as_ref().and_then(Renewal::events);
             let (asking, mut descriptors): (Vec<usize>, Vec<PollFd<'_>>) = self
                 .servers
                 .iter()
@@ -1064,6 +1082,9 @@ impl Synchroniser {
             }
             if let Some(routes) = &self.routes {
                 descriptors.push(PollFd::new(routes, PollFlags::IN));
+            }
+            if let Some(events) = &events {
+                descriptors.push(PollFd::new(events, PollFlags::IN));
             }
             if let Some(stop) = &self.stop {
                 descriptors.push(PollFd::new(stop, PollFlags::IN));
@@ -1086,8 +1107,9 @@ impl Synchroniser {
 
     /// What came on the sockets of the servers `asking` that `ready` says
     /// have something, read, the hypervisor's clock made due where what
-    /// tells of it -- `told`, after the sockets -- has something, and then
-    /// the routes announced where the next of `ready` says so -- nothing
+    /// tells of it -- `told`, after the sockets -- has something, then
+    /// the routes announced where the next of `ready` says so, and then the
+    /// revocation source renewed where the next after says so -- nothing
     /// where `poll(2)` failed, which it does only when a signal came or the
     /// kernel had no memory for it: the next round waits again.
     fn read(
@@ -1121,10 +1143,18 @@ impl Synchroniser {
                 self.received(*index, journal);
             }
         }
-        let came = match (&self.routes, ready.get(asking.len() + usize::from(told))) {
+        let announcements = asking.len() + usize::from(told);
+        let came = match (&self.routes, ready.get(announcements)) {
             (Some(routes), Some(true)) => Some(routes::came(routes)),
             _ => None,
         };
+        let source = announcements + usize::from(self.routes.is_some());
+        if let Some(renewal) = &mut self.renewal
+            && renewal.events().is_some()
+            && ready.get(source) == Some(&true)
+        {
+            renewal.renew();
+        }
         if let Some(came) = came {
             self.announced(came, journal);
         }
@@ -1317,21 +1347,30 @@ pub fn frequency() -> f64 {
     })
 }
 
+/// What [`synchronise`] is handed by its `main`: the key exchange's TLS
+/// client, the renewal of the revocation source that client judges by
+/// where it judges by one, the descriptor of the word to stop, and that of
+/// the routes' announcements.
+pub type Given = (
+    Result<NtsClient, atomos_cryptography::tls::Error>,
+    Option<Renewal>,
+    Result<OwnedFd, Errno>,
+    Result<OwnedFd, Errno>,
+);
+
 /// `atomos-time synchronise`: the clock kept, a round after another until
 /// `stop` is readable -- on the machine the signalfd of `SIGTERM`
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
 /// exchange's TLS client as the machine's store made it
-/// ([`NtsClient::machine`]), the servers asked again as `routes` announces
+/// ([`NtsClient::machine`]) -- the machine's revocation source renewed by
+/// `renewal` in its loop, where it judges by one --, the servers asked
+/// again as `routes` announces
 /// a route made -- on the machine the kernel's announcements
 /// ([`routes::announcements`]) --, the hypervisor's clock read through
 /// `hypervisor` where the configuration says there is one.
 pub fn synchronise(
     context: &Context,
-    (client, stop, routes): (
-        Result<NtsClient, atomos_cryptography::tls::Error>,
-        Result<OwnedFd, Errno>,
-        Result<OwnedFd, Errno>,
-    ),
+    (client, renewal, stop, routes): Given,
     hypervisor: &mut dyn Reads,
     journal: &mut dyn Journal,
 ) -> ExitCode {
@@ -1431,6 +1470,9 @@ pub fn synchronise(
     );
     synchroniser.stop_on(stop);
     synchroniser.routes_on(routes);
+    if let Some(renewal) = renewal {
+        synchroniser.renewing_on(renewal);
+    }
     synchroniser.kept(
         hypervisor,
         &mut saver,

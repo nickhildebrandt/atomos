@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
 use atomos_cache::usage::Usage;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::Keeper;
 use atomos_testkit::published::{Document, Published};
@@ -63,11 +64,21 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
     }
 }
 
+/// Nothing judged by revocation: every publisher of these tests is the
+/// test's own.
+pub(crate) fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
 /// The scan's client, trusting `published` alone and reaching its host.
 pub(crate) fn client(published: &Published) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
-        .expect("a client")
-        .reaching(&published.url("/"))
+    atomos_https::Client::trusting_only(
+        atomos_http_agent::policy::SCAN,
+        published.pem(),
+        unchecked(),
+    )
+    .expect("a client")
+    .reaching(&published.url("/"))
 }
 
 /// A keeper in `directory`, fetching from `published` and trusting it alone.

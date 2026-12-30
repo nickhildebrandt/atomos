@@ -12,6 +12,7 @@
 
 #![cfg(feature = "network")]
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::build::{self, Error};
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
@@ -50,6 +51,7 @@ fn every_name_the_archive_does_not_have_is_refused_before_anything_runs() {
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        Checked::Not(Unchecked::TestAuthority),
     );
     let Err(Error::Unknown(unknown)) = refused else {
         panic!("refused for its names, not {:?}", refused.map(|_| ()));
