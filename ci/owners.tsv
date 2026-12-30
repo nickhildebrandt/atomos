@@ -35,7 +35,9 @@
 # last day, no later than 2027-03-26, `row:` the roadmap row whose work
 # ends it, and `granted: Q-715` -- all three or none. The whole row is the
 # debt and ends as a whole: its remover takes the double out with the row,
-# and C-LISTS-1 holds its day and its row (§10).
+# and C-LISTS-1 holds its day and its row (§10). Such a row stands only
+# where ci/doubles.tsv, the set of the doubles that stood, holds its kind
+# and item, and grants no file beyond the set's `owners:` (C-LISTS-4).
 #
 # The lines of comment just above a row are written above its entry in the
 # file the row is generated into; a comment followed by a blank line, as
@@ -779,3 +781,39 @@ crate	libz-sys	flate2	-	zlib's binding to the shared libz.so.1, built from zlib-
 # alone.
 crate	pq-sys	-	-	libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)
 crate	pq-src	-	-	libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)
+# The doubles that stood on develop when the one-technology rule came, each
+# granted in ci/dependencies.tsv by the owner's grant of the doubles (Q-715,
+# D-20261226-2249) until its remover takes it out, and kept in ci/doubles.tsv
+# (C-LISTS-4): each fenced to the crates that depended on it directly at
+# 791a8dd49cb, so that no crate takes a double in that had it not then (the
+# coordinator's rulings of 2026-12-28 03:56 and of 2026-12-30 on
+# coretech-r72, L72-1 part 2). A user that leaves shortens its row in the
+# same commit.
+crate	ciborium	atomos-cbor	-	a second CBOR implementation beside atomos-cbor, the reference its differential test holds the reader to, until owntestparts (M0.554) takes it out (Q-715, D-20261226-2249)
+# hex, the double of decision 0053's one hexadecimal codec, is fenced to
+# the crates that depend on it directly today, 2026-12-30: six took it in
+# after 791a8dd49cb (atomos-intrusion-protocols, atomos-ci,
+# atomos-conformance, atomos-desktop-testkit, atomos-project-ledger and
+# atomos-statement), and the fence holds the set of its users from here
+# (the coordinator's rulings of 2026-12-30 15:58 and 17:40). It only
+# forbids, and grants nothing. smallcrates3 (M3.236) ends it, moving every
+# user onto atomos-hexadecimal, and takes this row out with hex.
+crate	hex	atomos-attestation,atomos-base-line,atomos-brake,atomos-bus,atomos-cache,atomos-cbor,atomos-ccitt,atomos-ci,atomos-cli,atomos-code-coverage,atomos-compliance,atomos-composition,atomos-compositor,atomos-config,atomos-conformance,atomos-console-host,atomos-cryptography,atomos-cyclonedx,atomos-dbus,atomos-desktop-testkit,atomos-device-signer,atomos-document-scanner-model,atomos-ecosystem,atomos-elf,atomos-engine,atomos-feeds,atomos-font,atomos-fuzz,atomos-grafana,atomos-hardware,atomos-hardware-harness,atomos-identity,atomos-image,atomos-ingress,atomos-ingress-definition,atomos-init,atomos-installer,atomos-intrusion-protocols,atomos-intrusion-rules,atomos-journal,atomos-json,atomos-jsonpath,atomos-kms,atomos-ledger,atomos-location,atomos-machine-ledger,atomos-manual-build,atomos-migrate-simulator,atomos-modules,atomos-network-manager,atomos-node,atomos-oci,atomos-openraster,atomos-openssl,atomos-password-policy,atomos-pdf-font,atomos-pdf-lab,atomos-pdf-syntax,atomos-permissions,atomos-printd,atomos-project-ledger,atomos-qemu,atomos-quic,atomos-recipe,atomos-reflect,atomos-register,atomos-release-index,atomos-report-oracles,atomos-rollout,atomos-s3,atomos-s3-generator,atomos-scan,atomos-scand,atomos-security-documents,atomos-settings,atomos-setup,atomos-statement,atomos-sysroot,atomos-systemd-client,atomos-terminal-text,atomos-testd,atomos-test-image,atomos-testkit,atomos-test-world,atomos-time,atomos-tpm,atomos-tpm-model,atomos-trusted-list,atomos-update,atomos-update-interface,atomos-vault,atomos-wayland,atomos-wayland-scanner,atomos-yaml,atomos-yaml-edit,mdbook-html	-	a double beside the hexadecimal atomos writes itself, held to the crates that use it today until smallcrates3 (M3.236) moves them onto atomos-hexadecimal and takes it out (Q-715, D-20261226-2249)
+# Decision 0343: one crate, atomos-statistics, holds every estimator a
+# measurement is judged by -- the quantile by Hyndman and Fan's eighth
+# definition, the spread, the comparison of two versions, the sequential
+# judgement of a quantile against its budget -- and none keeps one of its
+# own. A foreign crate of statistics beside it is a doubled technique no
+# grant admits (Q-715 grants the doubles that stood, ci/doubles.tsv holds
+# them, and none is one; the coordinator's ruling of 2026-12-30 on
+# coretech-r91 S-1): refused in every graph.
+crate	statrs	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	statistical	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	average	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	hdrhistogram	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	quantiles	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	tdigest	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	streaming-stats	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	ndarray-stats	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	medians	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
+crate	criterion	-	-	a bench with its own estimators beside atomos-statistics, whose comparison of two versions the bench says (decision 0343)

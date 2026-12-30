@@ -609,3 +609,20 @@ them (Q-643). Section 5's lists gain a fourth line of their header,
 every cell of a column whose kind the header declares names a thing the
 tree has, so that the commit that takes a thing away takes its rows with
 it (the owner's weekly sweep, D-20261225-0926-6, made a check).
+
+**Amended 2026-12-30** (block doublesset, roadmap M3.378; the
+coordinator's ruling on coretech-r71 batch 1 and his rulings on
+coretech-r72 and r73, under D-20261226-2249 and his ruling of 2026-12-28
+03:56): Q-715's standing grant lets a row added stand only where it is a
+double that stood -- "no new double is granted" (Q-715).
+`ci/doubles.tsv`, a list of exceptions taken once, never again and never
+added to by hand, from `ci/dependencies.tsv` and `ci/owners.tsv` at
+791a8dd49cb, holds them by kind and item, a double of the owner table
+with the files it granted then as the most it may grant; C-LISTS-4
+refuses a row citing Q-715 outside the set or beyond its files, and a
+row of the set whose double's row is gone, so the set shrinks with its
+doubles. C-LISTS-2 holds the set as every list of exceptions -- a row
+added or a day moved later only by a grant that names it, which no
+standing grant is -- and for it alone its files only narrow and its rows
+are never paired as renamed, so that a key renamed is a row added and no
+double stands in for another under a gone one's debt.

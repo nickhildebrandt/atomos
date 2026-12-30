@@ -1,0 +1,31 @@
+# kind: exceptions
+# The doubles that stood on develop when the one-technology rule came
+# (the owner's grant of the doubles, Q-715, D-20261226-2249; the
+# coordinator's rulings of 2026-12-28 03:56, "nothing newly doubled is
+# laid, not even dated", and of 2026-12-30 on coretech-r71 and r72):
+# every row of ci/dependencies.tsv and of ci/owners.tsv that cited Q-715
+# at 791a8dd49cb, taken from the two lists at that commit once, on
+# 2026-12-30: never taken again, and never added to by hand. A row is
+# keyed as the owner table keys its rows, by kind and item: a crate's
+# double is its row of ci/dependencies.tsv by the crate's name, a double
+# of Clippy's kinds its row of ci/owners.tsv, whose owners then stand in
+# `owners:` as the most its row may grant.
+#
+# atomos-conformance's rule C-LISTS-4 (CONTRIBUTING §10) holds the two
+# lists to this one: a row that cites Q-715 stands only where its key is
+# here and grants no owner beyond its ceiling, and a key here stands
+# only while its row cites Q-715 -- the row of the set goes with its
+# double's, so the set is never stale. Exceptions: each row admits a
+# double beside the one technology, a debt that ends no later than
+# Q-715's last day, 2027-03-26, with the roadmap row its double's row
+# names. C-LISTS-2 holds the set as every list of exceptions -- a row
+# added, a day moved later or a row tied to another roadmap row only by
+# the owner's grant, a question settled on the change's base that names
+# this list -- and in two ways for it alone: `owners:` only narrows, and
+# its rows are never paired as renamed, so that a key renamed is a row
+# added, the owner's to grant. The set only shrinks.
+# columns:	kind	item	[owners:]	why
+crate	bzip2	until: 2027-03-26	row: M3.308	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)
+crate	ciborium	until: 2027-03-26	row: M0.554	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)
+crate	glib-unix	until: 2027-03-26	row: M22.577	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)
+crate	hex	until: 2027-03-26	row: M3.236	a double that stood on develop when the one-technology rule came, granted Q-715 in ci/dependencies.tsv at 791a8dd49cb (D-20261226-2249)

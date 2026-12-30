@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The lists of `ci/` (CONTRIBUTING §10, rules C-LISTS-1 to C-LISTS-3;
+//! The lists of `ci/` (CONTRIBUTING §10, rules C-LISTS-1 to C-LISTS-4;
 //! decision 0279 §5; the owner, 2026-12-22: "exceptions expire and cannot
 //! be forgotten").
 //!
@@ -44,10 +44,16 @@
 //! - C-LISTS-3, the rule of [`subjects`], holds every row to the tree: each cell
 //!   of a column whose kind the list's header declares (`# subjects:`)
 //!   names a thing the tree has.
+//! - `doubles::HELD` (C-LISTS-4) holds the rows the owner's standing grant
+//!   of the doubles, Q-715, lets stand to the set of the doubles that stood
+//!   when the one-technology rule came, `ci/doubles.tsv`, both ways.
 //!
 //! Rows are matched by their subject, every named column but the reason --
 //! but in a list whose row judges one thing named in its first column
-//! (`BY_FIRST`), by that column alone.
+//! (`BY_FIRST`), by that column alone. A keyed column that holds a ceiling
+//! (`NARROWING`) only narrows: a name more in it widens its row. A row
+//! of a list that is never renamed (`UNRENAMED`) is a row added wherever
+//! its subject is new.
 //!
 //! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
@@ -56,6 +62,7 @@
 
 mod cases;
 pub mod debt;
+pub(crate) mod doubles;
 pub mod identity;
 pub(crate) mod questions;
 pub mod subjects;
@@ -162,6 +169,61 @@ const PAID: &[(&str, Paid)] = &[
 /// `ci/dependencies.tsv`, its recommendation turned to `replace` or its
 /// record named anew, is the same crate's.
 const BY_FIRST: &[&str] = &[dependencies::LIST];
+
+/// The lists whose keyed column holds a ceiling, each with the column's
+/// key: names, comma-separated, that only narrow -- in the set of the
+/// doubles that stood, the most owners a double of the owner table may
+/// grant ([`doubles::CEILING`]; the coordinator's ruling of 2026-12-30 on
+/// coretech-r73 batch 1, item 6). A row of the subject before whose ceiling
+/// names one more widens, as a later day does; one that names fewer
+/// narrows.
+const NARROWING: &[(&str, &str)] = &[(doubles::LIST, doubles::CEILING)];
+
+/// The lists whose row is never renamed: a row of a subject the list
+/// before has not is a row added, though a row gone had every other column
+/// the same -- the set of the doubles that stood, which only shrinks, so
+/// that no double stands in for another under a gone one's debt (the
+/// coordinator's ruling of 2026-12-30 on doublesset's question). A true
+/// rename is a row added, the owner's to grant.
+const UNRENAMED: &[&str] = &[doubles::LIST];
+
+/// The names the keyed column `key` of a row holds, `keyed` its keyed
+/// columns as written: comma-separated, each trimmed; none where the row
+/// has no such column.
+pub(crate) fn named_in(keyed: &[String], key: &str) -> BTreeSet<String> {
+    keyed
+        .iter()
+        .filter_map(|column| {
+            let (written, value) = column.split_once(':')?;
+            (written.trim_end() == key).then_some(value)
+        })
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// How `row` of the list at `path` widens the ceiling of `was`, its
+/// subject's row before, where the list holds one ([`NARROWING`]): by
+/// the names it holds that `was` did not.
+fn ceiling_widened(path: &str, row: &Row, was: &Row) -> Option<String> {
+    let (_, key) = NARROWING.iter().find(|(list, _)| *list == path)?;
+    let before = named_in(&was.keyed, key);
+    let wider: Vec<String> = named_in(&row.keyed, key)
+        .into_iter()
+        .filter(|name| !before.contains(name))
+        .collect();
+    (!wider.is_empty()).then(|| {
+        format!(
+            "widens the ceiling of {}, `{key}:`, by {} against the list before: a ceiling only \
+             narrows, and a wider one is the owner's to grant, granted: Q-<n>, a settled question \
+             that names the list and that it cites nowhere else",
+            said(row),
+            wider.join(", ")
+        )
+    })
+}
 
 /// One of the owner's standing grants: a settled question that gives a
 /// whole kind of rows of one list, citable by every row of that kind many
@@ -1249,6 +1311,7 @@ fn against_the_list_before(
                     );
                 if !settled
                     && let Some(message) = widened(row, was, (breach(row), was_breach(was)), whole)
+                        .or_else(|| ceiling_widened(path, row, was))
                     && !grants.given_widening(row, was)
                 {
                     found(row, message);
@@ -1281,7 +1344,11 @@ fn against_the_list_before(
                 &row.keyed,
             )
         };
-        if let Some(at) = gone.iter().position(debt) {
+        if let Some(at) = gone
+            .iter()
+            .position(debt)
+            .filter(|_| !UNRENAMED.contains(&path))
+        {
             gone.remove(at);
         } else if let Some(message) = grants.refused(row) {
             found(row, message);

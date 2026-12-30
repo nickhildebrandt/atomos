@@ -210,6 +210,7 @@ pub struct ChangeRule {
 pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::lists::ROWS,
     crate::lists::BASE,
+    crate::lists::doubles::HELD,
     crate::quarantine::PROOF,
     crate::quarantine::SECURITY,
     crate::documents::TECHNOLOGY_LOOKED,

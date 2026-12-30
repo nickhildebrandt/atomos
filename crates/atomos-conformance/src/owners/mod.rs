@@ -183,7 +183,7 @@ impl Kind {
     const ALL: [Self; 4] = [Self::Method, Self::Type, Self::Macro, Self::Crate];
 
     /// The kind a table's first column names.
-    fn read(word: &str) -> Option<Self> {
+    pub(crate) fn read(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
