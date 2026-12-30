@@ -267,8 +267,8 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
 
     use super::evaluate::{
         backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        io_pressure, memory_pressure, pod_tasks_at_bound, pool_health, pool_room, temperature_high,
+        unit_failed, unit_restarting,
     };
     let (numerator, denominator) = match observed {
         Observed::Exact(quantity) => quantity.parts(),
@@ -330,6 +330,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
             "kea.service",
             Some(u32::try_from(whole()).expect("a count")),
         ),
+        "pod_tasks_at_bound" => pod_tasks_at_bound("shop/database-0", Some(whole())),
         other => panic!("no evaluator {other}"),
     })
 }
