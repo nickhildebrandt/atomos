@@ -60,7 +60,7 @@ site has a cluster of its own; none is stretched over several sites.
 
 | Service | What it is | Needs, and why | Programs | Units |
 | --- | --- | --- | --- | --- |
-| `k3s` | The site's own cluster of containers | `zfs`: the cluster keeps its data on the site's pools | none | `k3s.service`, `atomos-k3s-authorities.service`, `var-lib-rancher-k3s.mount` |
+| `k3s` | The site's own cluster of containers, each pod held to a bound on its processes | `zfs`: the cluster keeps its data on the site's pools | none | `k3s.service`, `atomos-k3s-authorities.service`, `atomos-pod-tasks.service`, `var-lib-rancher-k3s.mount` |
 | `postgresql` | PostgreSQL, with a connection pooler of atomos's own | `k3s`: its instances run in the site's cluster | none | none |
 | `web-entry` | The way in from the web: atomos's own reverse proxy, which inspects web traffic for attacks and protects against them | `k3s`: it routes to what runs in the site's cluster | none | none |
 | `image-store` | A store of container images at the site, for its own machines and as a cache, never reachable by people. atomos's own images come with atomos as files | `k3s`: the cluster's pods take their images from it; `zfs`: the images are kept on the site's pools | none | none |
