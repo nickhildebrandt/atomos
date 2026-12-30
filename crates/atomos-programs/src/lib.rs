@@ -302,7 +302,7 @@ pub struct Program {
 /// be resolved with other features than the release's (CONTRIBUTING §5,
 /// "One build for every image"). The CI's driver holds that it is its own
 /// task's command line.
-pub const BUILT_BY: &str = "cargo xtask release programs";
+pub const BUILT_BY: &str = "cargo xtask build programs";
 
 /// A tool of the build host's that a machine's test runs: the binary target
 /// of a crate that declares `host = "tool"` and `tested_on_machines = true`.

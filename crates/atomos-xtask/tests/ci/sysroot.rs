@@ -18,7 +18,7 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     // Oracle: what it was asked, in its order, the exit status and what is
     // said.
     const CHECK: &str = "run --quiet --package atomos-sysroot-check\n";
-    const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
+    const LAY: &str = "run --quiet --package atomos-manual-build -- build sysroot\n";
     let fixture = Fixture::new(TOOLS);
     let cargo = fixture.directory.path().join("cargo");
     let asked = fixture.directory.path().join("asked");
@@ -49,51 +49,52 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
 
     // No component pinned: nothing checked or laid, and the stage runs.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], failing);
+    let (said, cargo_asked) = ran(&["test", "clippy"], failing);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(cargo_asked, panics);
 
     fixture.write("crates/atomos-sysroot/data/openzfs.pin", "");
     // Found laid by the check: nothing laid, and the stage runs after.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], ("0", "1"));
+    let (said, cargo_asked) = ran(&["test", "clippy"], ("0", "1"));
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(cargo_asked, format!("{CHECK}{panics}"));
     assert!(said.all().contains("== clippy"), "{said:?}");
     // Not laid: laid, then the stage runs.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], ("1", "0"));
+    let (said, cargo_asked) = ran(&["test", "clippy"], ("1", "0"));
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(cargo_asked, format!("{check_then_lay}{panics}"));
     assert!(said.all().contains("== clippy"), "{said:?}");
     // Not laid, and not to be laid: no job.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], failing);
+    let (said, cargo_asked) = ran(&["test", "clippy"], failing);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(cargo_asked, check_then_lay);
     assert!(
         said.errors.contains(
-            "the sysroot is not laid, so the run starts no job: `cargo xtask sysroot lay` said why"
+            "the sysroot is not laid, so the run starts no job: `cargo xtask build sysroot` \
+             said why"
         ),
         "{said:?}"
     );
     assert!(!said.all().contains("== "), "no stage ran: {said:?}");
     // A stage that compiles nothing needs none: its jobs run, whatever
     // they find in a fixture that is no workspace.
-    let (said, cargo_asked) = ran(&["ci", "deps"], failing);
+    let (said, cargo_asked) = ran(&["test", "deps"], failing);
     assert_eq!(cargo_asked, "");
     assert!(said.all().contains("== deps"), "{said:?}");
     assert!(!said.errors.contains("sysroot"), "{said:?}");
 
-    // The setup checks it and lays it where it is not; with --check it only
+    // The setup checks it and lays it where it is not; the doctor only
     // checks; for stages that compile nothing, neither.
     for (arguments, answers, code, expected) in [
         (&["setup"][..], ("0", "1"), 0, CHECK.to_owned()),
         (&["setup"], ("1", "0"), 0, check_then_lay.clone()),
         (&["setup"], failing, 1, check_then_lay.clone()),
-        (&["setup", "--check"], ("0", "1"), 0, CHECK.to_owned()),
-        (&["setup", "--check"], ("1", "0"), 1, CHECK.to_owned()),
+        (&["doctor"], ("0", "1"), 0, CHECK.to_owned()),
+        (&["doctor"], ("1", "0"), 1, CHECK.to_owned()),
         (&["setup", "--for", "deps"], failing, 0, String::new()),
-        // And `cargo xtask sysroot check` is the check alone, its status
+        // And `cargo xtask validate sysroot` is the check alone, its status
         // the task's.
-        (&["sysroot", "check"], ("3", "0"), 3, CHECK.to_owned()),
+        (&["validate", "sysroot"], ("3", "0"), 3, CHECK.to_owned()),
     ] {
         let (said, cargo_asked) = ran(arguments, answers);
         assert_eq!(said.code, Some(code), "{arguments:?}: {said:?}");

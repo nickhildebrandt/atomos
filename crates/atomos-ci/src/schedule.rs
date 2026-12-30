@@ -11,12 +11,19 @@
 //! A schedule is written as systemd's `OnCalendar=` and as cron writes it,
 //! the same times, so that a GitLab or GitHub schedule takes the same line
 //! tomorrow that a timer takes today.
+//!
+//! The command line, `cargo xtask schedule list | show | run | install`
+//! ([`SCHEDULE`]) and `cargo xtask validate schedule`
+//! ([`VALIDATE_SCHEDULE`]), exits 0 where what was asked was done and
+//! holds, 1 where it failed or does not hold, and 3 on a command line it
+//! does not take.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Arity, Command, Example, Flag, Invocation, Operand, Reach};
 use atomos_directories::{Base, Directories, Variable};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged, moved, replace};
@@ -26,6 +33,142 @@ use jiff::Timestamp;
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
 use crate::snapshot::{self, Kind, Places, toolchain};
+use crate::task::grammar::{DRY_RUN, RELEASE, TASK_EXITS};
+use crate::task::{Misread, operand, operands, optional, path_of};
+
+/// `--checkout`: a checkout of the repository, whose adopted code the
+/// advisory snapshot keeps the index entries of, or whose schedule code
+/// this program is held to.
+pub static CHECKOUT: Flag = Flag::long(
+    "checkout",
+    "the checkout whose adopted code the advisory snapshot keeps, or whose schedule code this program is held to",
+)
+.takes(Argument::new("DIRECTORY", atomos_arguments::Kind::Path));
+
+/// A scheduled job, by its name, one of [`JOBS`].
+const JOB: Argument = Argument::choice::<&'static Job>("JOB");
+
+/// `schedule list`: the table of `docs/ci.md`'s "Scheduled jobs".
+pub static LIST: Command = Command {
+    description: "The table docs/ci.md says under \"Scheduled jobs\": each job, the command it \
+                  runs, when, what it needs and where.",
+    examples: &[Example {
+        line: "cargo xtask schedule list",
+        says: "every scheduled job of the CI, and when it runs",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named("list", "List the CI's scheduled jobs and when each runs")
+};
+
+/// `schedule show`: the files of the schedule's own code.
+pub static SHOW: Command = Command {
+    description: "Each file a change to which makes another schedule: what decides what the \
+                  jobs do, what they read of a checkout, and the units they are installed as.",
+    exits: TASK_EXITS,
+    ..Command::named(
+        "show",
+        "Say the files of the schedule's own code, a path a line",
+    )
+};
+
+/// `schedule run`: a job run here and now.
+pub static RUN: Command = Command {
+    description: "Runs the job in the working directory, as its timer would: a snapshot \
+                  refreshed, a stage no tier runs started as cargo xtask test STAGE, the register of \
+                  technology choices counted. The release's steps run by their own units and \
+                  are refused here. With --checkout, the advisory snapshot's refresh also \
+                  records and keeps the index entries of the crates that checkout's adopted \
+                  code follows, fetched with the Rust release it pins; a checkout whose \
+                  manifests or pin cannot be read fails it. With -n what the job would do is \
+                  said, and nothing is run.",
+    flags: &[&DRY_RUN, &CHECKOUT],
+    operands: &[Operand::new(JOB, Arity::One, "the job, by its name")],
+    examples: &[
+        Example {
+            line: "cargo xtask schedule run toolchain-snapshot",
+            says: "the toolchain snapshot refreshed now",
+        },
+        Example {
+            line: "cargo xtask schedule run --checkout . advisory-snapshot",
+            says: "the advisory snapshot refreshed, keeping what this checkout's adopted code needs",
+        },
+    ],
+    exits: TASK_EXITS,
+    reach: Reach::Beyond,
+    ..Command::named("run", "Run a scheduled job here and now")
+};
+
+/// `validate schedule`: a job's snapshot and timer, a release's installed
+/// toolchain, or this program, held to what they must be.
+pub static VALIDATE_SCHEDULE: Command = Command {
+    description: "With a JOB: whether the snapshot it keeps is current and in the form this \
+                  program reads, and its timer runs a program built from this one's schedule \
+                  code, by the record the install laid beside it; with --checkout too, whether the advisory snapshot keeps the \
+                  index entry of every release that checkout's adopted code follows, each \
+                  named. With toolchain-snapshot and --release, as the installed copy, \
+                  ~/.local/libexec/atomos/atomos-xtask, runs it -- never in a checkout that \
+                  pins the release: whether the toolchain rustup installed here for the \
+                  release is, artefact by artefact, the one its signed manifest names, by the \
+                  record the snapshot keeps or the manifest believed now; it is not where it \
+                  is not installed, or holds a target or component the record does not speak \
+                  for (reinstall it with the pin's alone). With --checkout alone: whether \
+                  this program is built from the schedule's code the checkout holds, each \
+                  file that differs named. Exit 1 where any of it does not hold.",
+    flags: &[&CHECKOUT, &RELEASE],
+    operands: &[Operand::new(
+        JOB,
+        Arity::Optional,
+        "the job whose snapshot and timer are held",
+    )],
+    examples: &[
+        Example {
+            line: "cargo xtask validate schedule advisory-snapshot",
+            says: "whether the advisory snapshot is current and its timer runs this program",
+        },
+        Example {
+            line: "cargo xtask validate schedule --release 1.101.0 toolchain-snapshot",
+            says: "whether the toolchain rustup installed for Rust 1.101.0 is the one its \
+                   signed manifest names, asked of the installed copy in a checkout that pins \
+                   another release",
+        },
+        Example {
+            line: "cargo xtask validate schedule --checkout ~/atomos",
+            says: "whether this program is the schedule of that checkout",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "schedule",
+        "Hold a job's snapshot, a toolchain or this program to the schedule",
+    )
+};
+
+/// `schedule install`: this machine's jobs, installed.
+pub static INSTALL: Command = Command {
+    description: "Copies this task program and the toolchain snapshot's verifier, built here, \
+                  to ~/.local/libexec/atomos, so that no checkout need stay in place, writes \
+                  each gate machine's job of times as a systemd user service and timer, and \
+                  enables the timers; the schedule's code the program was built from is \
+                  recorded beside it. With -n each file it would write or remove and each \
+                  command it would run is said, and nothing is done.",
+    flags: &[&DRY_RUN],
+    exits: TASK_EXITS,
+    reach: Reach::Beyond,
+    ..Command::named(
+        "install",
+        "Install this machine's jobs as systemd user timers",
+    )
+};
+
+/// The noun `schedule`.
+pub static SCHEDULE: Command = Command {
+    description: "Every scheduled job of the CI is defined once (decision 0200): the systemd \
+                  user units a machine installs and the table of docs/ci.md are written from \
+                  the one definition; cargo xtask validate schedule holds a job's snapshot \
+                  and timer to what they must be.",
+    commands: &[&LIST, &SHOW, &RUN, &INSTALL],
+    ..Command::named("schedule", "The CI's scheduled jobs, each defined once")
+};
 
 /// When a job runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,10 +256,12 @@ impl Place {
 pub enum Work {
     /// A snapshot refreshed ([`crate::snapshot::refresh`]).
     Refresh(Kind),
-    /// A stage of the pipeline, by its name, outside every tier.
+    /// A stage of the pipeline that no tier runs, by its name, named after
+    /// `test` (`cargo xtask test <stage>`) as the router's VM runs it; its
+    /// times are kept under no tier ([`crate::model::kept_under`]).
     Stage(&'static str),
-    /// A step of the release lane, its command as a person types it: run
-    /// by its own units where it runs (`ci/jobs/atomos-release-*`, decision
+    /// A step of the release lane, its command as its unit runs it: run by
+    /// its own units where it runs (`ci/jobs/atomos-release-*`, decision
     /// 0115), never by `schedule run`.
     Lane(&'static str),
     /// The looks of the register of technology choices counted, in the
@@ -162,7 +307,7 @@ impl Job {
             Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged => {
                 format!("cargo xtask schedule run {}", self.name)
             }
-            Work::Stage(stage) => format!("cargo xtask ci {stage}"),
+            Work::Stage(stage) => format!("cargo xtask test {stage}"),
             Work::Lane(command) => command.to_owned(),
         }
     }
@@ -292,7 +437,7 @@ pub const RELEASE_BUILD: Job = Job {
     title: "Release build",
     does: "in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14)",
     work: Work::Lane(
-        "cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds",
+        "cargo xtask build release --environment reference --tested-by <run> --into ~/.local/state/atomos-release/builds <commit>",
     ),
     schedule: Schedule::Upon("after each green stage-3 run, as its last step"),
     needs: "stage 3's checkout and the programs it tested",
@@ -304,27 +449,46 @@ pub const RELEASE_BUILD: Job = Job {
 pub const RELEASE_SIGNATURE: Job = Job {
     name: "release-signature",
     title: "Release signature",
-    does: "the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
-    work: Work::Lane("cargo xtask release request <commit> <build> /var/lib/atomos-release-sign"),
+    does: "the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask __release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
+    work: Work::Lane("cargo xtask __release request <commit> <build> /var/lib/atomos-release-sign"),
     schedule: Schedule::Upon("once the release build of a candidate is there"),
     needs: "the release key, a file the owner keeps, opened as an encrypted credential",
     place: Place::TestLaptop,
 };
 
-/// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 11] = [
-    FUZZING,
-    MUTATION,
-    COVERAGE,
-    SANITIZERS,
-    BUDGETS_JUDGED,
-    ADVISORY_SNAPSHOT,
-    TOOLCHAIN_SNAPSHOT,
-    TECHNOLOGY_CHOICES,
-    UPSTREAM_WATCH,
-    RELEASE_BUILD,
-    RELEASE_SIGNATURE,
+/// Every scheduled job, in the order the table says them: the one list the
+/// table, the units and the command line's choice of a job are written
+/// from.
+pub const JOBS: [&Job; 11] = [
+    &FUZZING,
+    &MUTATION,
+    &COVERAGE,
+    &SANITIZERS,
+    &BUDGETS_JUDGED,
+    &ADVISORY_SNAPSHOT,
+    &TOOLCHAIN_SNAPSHOT,
+    &TECHNOLOGY_CHOICES,
+    &UPSTREAM_WATCH,
+    &RELEASE_BUILD,
+    &RELEASE_SIGNATURE,
 ];
+
+/// Each job's name, a value's one word, in [`JOBS`]'s order.
+const JOB_NAMES: [&[&str]; JOBS.len()] = {
+    let mut names: [&[&str]; JOBS.len()] = [&[]; JOBS.len()];
+    let mut index = 0;
+    while index < JOBS.len() {
+        names[index] = std::slice::from_ref(&JOBS[index].name);
+        index += 1;
+    }
+    names
+};
+
+/// A job named on the command line, by its name: `schedule run fuzzing`.
+impl atomos_arguments::Choice for &'static Job {
+    const NAMES: &'static [&'static [&'static str]] = &JOB_NAMES;
+    const VALUES: &'static [Self] = &JOBS;
+}
 
 /// The job that refreshes `kind`'s snapshot.
 #[must_use]
@@ -338,7 +502,7 @@ pub fn of(kind: Kind) -> &'static Job {
 /// The job named `name`.
 #[must_use]
 pub fn named(name: &str) -> Option<&'static Job> {
-    JOBS.iter().find(|job| job.name == name)
+    JOBS.iter().copied().find(|job| job.name == name)
 }
 
 /// The table of `docs/ci.md`'s "Scheduled jobs", every job a row.
@@ -347,7 +511,7 @@ pub fn table() -> String {
     let mut said = String::from(
         "| Job | Command | Schedule | Needs | Where |\n| --- | --- | --- | --- | --- |\n",
     );
-    for job in &JOBS {
+    for job in JOBS {
         let _ = writeln!(
             said,
             "| {} | `{}`: {} | {} | {} | {} |",
@@ -419,8 +583,9 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// and as this program was built from it: what decides what the jobs do,
 /// what they read of a checkout -- its declarations of adopted code above all --
 /// and the units they are installed as. A program built from other such
-/// files is another schedule: `cargo xtask schedule code <checkout>` says
-/// whether this one is the checkout's, so that a machine renews the program
+/// files is another schedule: `cargo xtask validate schedule --checkout
+/// <DIRECTORY>` says whether this one is the checkout's, so that a machine
+/// renews the program
 /// its timers run when the line it judges changed the schedule, and never
 /// keeps one that reads that line's lists as an older line wrote them.
 ///
@@ -438,10 +603,11 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// does keeps another snapshot than it. The driver's shared
 /// modules the schedule's code calls (starting a program, the task's exit
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
-/// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
-/// `atomos-directories`, where a person's directories are) are not the
-/// schedule's own: a change to them renews no machine's program.
+/// date) and the crates beneath every program of the driver
+/// (`atomos-arguments`, `atomos-error`, `atomos-json`, `atomos-output`,
+/// `atomos-syscall-process`, and `atomos-directories`, where a person's
+/// directories are) are not the schedule's own: a change to them renews no
+/// machine's program.
 pub const CODE: [(&str, &[u8]); 18] = [
     (
         "crates/atomos-ci/src/schedule.rs",
@@ -507,7 +673,7 @@ pub fn diverging(checkout: &Path) -> Vec<String> {
 
 /// What `cargo xtask schedule` is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
+pub enum Asked {
     /// The jobs, as the table says them.
     List,
     /// A job run now, here; the advisories' refresh given a checkout.
@@ -529,21 +695,31 @@ pub enum Command {
     Install,
 }
 
-/// A command line `cargo xtask schedule` does not take.
+/// A command line of `cargo xtask schedule` its tree takes and the command
+/// does not: what its job and `--checkout` say of each other.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
-    /// A job there is none of.
-    #[error("no scheduled job is named {0}")]
-    NoJob(String),
     /// A check of a job that keeps no snapshot.
     #[error("{0} keeps no snapshot to check")]
-    NoSnapshot(String),
-    /// Words of no command.
-    #[error("not a command of schedule: {0}")]
-    NoCommand(String),
+    NoSnapshot(&'static str),
+    /// `--checkout` given with a job that reads no checkout.
+    #[error(
+        "--checkout is taken by advisory-snapshot alone, whose index entries are of a checkout's adopted code, not by {0}"
+    )]
+    Checkout(&'static str),
+    /// `--release` given otherwise than with toolchain-snapshot alone.
+    #[error(
+        "--release is taken with toolchain-snapshot alone, whose record the release's installed toolchain is held to, and without --checkout"
+    )]
+    Release,
     /// A release handed over that is none.
     #[error("{0} is no Rust release")]
     NoRelease(String),
+    /// `validate schedule` with neither a job nor `--checkout`.
+    #[error(
+        "validate schedule holds a job's snapshot and timer (a JOB), or this program to a checkout's schedule code (--checkout DIRECTORY): name one"
+    )]
+    Unnamed,
 }
 
 /// Why a command of `cargo xtask schedule` failed.
@@ -562,7 +738,7 @@ pub enum Failed {
     #[error("the stage's run could not be started")]
     Unrun(#[from] crate::process::Error),
     /// A stage's run failed.
-    #[error("cargo xtask ci {stage} ended with status {status}")]
+    #[error("cargo xtask test {stage} ended with status {status}")]
     Ended {
         /// The stage.
         stage: &'static str,
@@ -734,108 +910,111 @@ pub enum Failed {
     },
 }
 
-/// The command line of `cargo xtask schedule`, read.
+/// What the command line `invocation` reads asks of `cargo xtask
+/// schedule` or `cargo xtask validate schedule`.
 ///
 /// # Errors
 ///
-/// It names no command, or a job there is none of, or a check of a job
-/// that keeps no snapshot: what is wrong.
-pub fn read(arguments: &[String]) -> Result<Command, Misused> {
-    let job = |name: &str| named(name).ok_or_else(|| Misused::NoJob(name.to_owned()));
-    let advisories = |name: &str| name == ADVISORY_SNAPSHOT.name;
-    let path = |word: &str| (!word.starts_with('-')).then(|| PathBuf::from(word));
-    match arguments
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        [] | ["list"] => Ok(Command::List),
-        ["run", name] => job(name).map(|job| Command::Run(job, Given::Recorded)),
-        ["run", name, checkout] if advisories(name) => path(checkout)
-            .map(|checkout| Command::Run(&ADVISORY_SNAPSHOT, Given::Checkout(checkout)))
-            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
-        ["check", name, release] if *name == TOOLCHAIN_SNAPSHOT.name => {
-            if atomos_toolchain_file::is_release(release) {
-                Ok(Command::Compared((*release).to_owned()))
-            } else {
-                Err(Misused::NoRelease((*release).to_owned()))
+/// [`Misused`], what its job, `--checkout` and `--release` say of each
+/// other, which the tree cannot say; [`Misread`], a fault of the tree.
+pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const LIST) {
+        return Ok(Ok(Asked::List));
+    }
+    if std::ptr::eq(command, &raw const SHOW) {
+        return Ok(Ok(Asked::Code));
+    }
+    if std::ptr::eq(command, &raw const INSTALL) {
+        return Ok(Ok(Asked::Install));
+    }
+    let checkout: Option<PathBuf> = optional(invocation, &CHECKOUT)?;
+    if std::ptr::eq(command, &raw const RUN) {
+        let job: &'static Job = operand(invocation, 0)?;
+        return Ok(match (job.work, checkout) {
+            (_, None) => Ok(Asked::Run(job, Given::Recorded)),
+            (Work::Refresh(Kind::Advisories), Some(checkout)) => {
+                Ok(Asked::Run(job, Given::Checkout(checkout)))
             }
-        }
-        ["check", name] => match job(name)?.work {
-            Work::Refresh(kind) => Ok(Command::Check(kind)),
-            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch | Work::Judged => {
-                Err(Misused::NoSnapshot((*name).to_owned()))
+            (_, Some(_)) => Err(Misused::Checkout(job.name)),
+        });
+    }
+    let job: Option<&'static Job> = operands(invocation, 0)?.into_iter().next();
+    let release: Option<String> = optional(invocation, &RELEASE)?;
+    Ok(match (job, checkout, release) {
+        (None, None, None) => Err(Misused::Unnamed),
+        (None, Some(checkout), None) => Ok(Asked::CodeOf(checkout)),
+        (_, Some(_), Some(_)) | (None, None, Some(_)) => Err(Misused::Release),
+        (Some(job), checkout, release) => match (job.work, checkout, release) {
+            (Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch | Work::Judged, _, _) => {
+                Err(Misused::NoSnapshot(job.name))
+            }
+            (Work::Refresh(kind), None, None) => Ok(Asked::Check(kind)),
+            (Work::Refresh(Kind::Advisories), Some(checkout), None) => {
+                Ok(Asked::CheckAdopted(checkout))
+            }
+            (Work::Refresh(Kind::Toolchain), Some(_), _) => Err(Misused::Checkout(job.name)),
+            (Work::Refresh(Kind::Advisories), _, Some(_)) => Err(Misused::Release),
+            // A release by its whole version, as the pin names one.
+            (Work::Refresh(Kind::Toolchain), None, Some(release)) => {
+                if atomos_toolchain_file::is_release(&release) {
+                    Ok(Asked::Compared(release))
+                } else {
+                    Err(Misused::NoRelease(release))
+                }
             }
         },
-        ["check", name, checkout] if advisories(name) => path(checkout)
-            .map(Command::CheckAdopted)
-            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
-        ["code"] => Ok(Command::Code),
-        ["code", checkout] => path(checkout)
-            .map(Command::CodeOf)
-            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
-        ["install"] => Ok(Command::Install),
-        _ => Err(Misused::NoCommand(arguments.join(" "))),
-    }
+    })
 }
 
-/// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install]\n\n\
-    \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
-    \x20 run <job>      the job, here and now\n\
-    \x20 run advisory-snapshot <checkout>\n\
-    \x20                the same, the index entries of the crates the checkout's adopted code\n\
-    \x20                follows recorded and kept, fetched with the Rust release it pins; a\n\
-    \x20                checkout whose manifests or pin cannot be read fails it\n\
-    \x20 check <job>    whether the snapshot the job keeps is current and in the form this\n\
-    \x20                program reads, and its timer runs a program built from this one's\n\
-    \x20                schedule code, by the record the install laid beside it; exit 1 where\n\
-    \x20                one is not\n\
-    \x20 check advisory-snapshot <checkout>\n\
-    \x20                the same, and whether it keeps the index entry of every release the\n\
-    \x20                checkout's adopted code follows, each named; exit 1 where one is not,\n\
-    \x20                or the checkout's manifests cannot be read\n\
-    \x20 check toolchain-snapshot <release>\n\
-    \x20                as the installed copy, ~/.local/libexec/atomos/atomos-xtask, runs it,\n\
-    \x20                never in a checkout that pins the release:\n\
-    \x20                whether the toolchain rustup installed here for the release is, artefact\n\
-    \x20                by artefact, the one its signed manifest names, by the record the\n\
-    \x20                snapshot keeps or the manifest believed now; exit 1 where it is not,\n\
-    \x20                or is not installed, or holds a target or component the record does\n\
-    \x20                not speak for (reinstall it with the pin's alone)\n\
-    \x20 code           the files of the schedule's own code, a path a line\n\
-    \x20 code <checkout>\n\
-    \x20                whether this program is built from the schedule's code the checkout\n\
-    \x20                holds; exit 1, naming each file that differs, where it is not\n\
-    \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
-    \x20                to ~/.local/libexec/atomos so that no checkout need stay in place,\n\
-    \x20                the schedule's code it was built from recorded beside it\n";
-
-/// `cargo xtask schedule`: what the process exits with.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let command = match read(arguments) {
-        Ok(command) => command,
+/// The command of `cargo xtask schedule`, or `cargo xtask validate
+/// schedule`, that `invocation` names, run, saying what it does on
+/// `output`: what the process exits with.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = match asked(invocation)? {
+        Ok(asked) => asked,
         Err(misused) => {
-            output.error(&atomos_error::said(&misused));
-            output.relayed(USAGE);
-            return ExitCode::from(crate::task::USAGE);
+            output.error(&format!(
+                "{}: {}",
+                path_of(invocation),
+                atomos_error::said(&misused)
+            ));
+            return Ok(ExitCode::from(crate::task::USAGE));
         }
     };
     let places = Places::from_environment();
-    let done = match command {
-        Command::List => {
+    let rehearsal = match (&asked, invocation.flag(&DRY_RUN)) {
+        (Asked::Install, true) => Some(rehearsed_install(&places)),
+        (Asked::Run(job, given), true) => Some(rehearsed_run(job, given, &places)),
+        _ => None,
+    };
+    if let Some(rehearsal) = rehearsal {
+        return Ok(match rehearsal {
+            Ok(said) => {
+                for line in said {
+                    output.answer(&format!("{line}\n"));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(failed) => {
+                output.error(&atomos_error::said(&failed));
+                ExitCode::FAILURE
+            }
+        });
+    }
+    let done = match asked {
+        Asked::List => {
             output.answer(&table());
             Ok(())
         }
-        Command::Run(job, given) => run(job, &given, &places, output),
-        Command::Check(kind) => checked(
+        Asked::Run(job, given) => run_job(job, &given, &places, output),
+        Asked::Check(kind) => checked(
             kind,
             snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now()),
             &places,
             output,
         ),
-        Command::CheckAdopted(checkout) => checked(
+        Asked::CheckAdopted(checkout) => checked(
             Kind::Advisories,
             snapshot::check_adopted(
                 places.of(Kind::Advisories).as_deref(),
@@ -845,26 +1024,26 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             &places,
             output,
         ),
-        Command::Code => {
+        Asked::Code => {
             let paths: Vec<&str> = CODE.iter().map(|(path, _)| *path).collect();
             output.answer(&format!("{}\n", paths.join("\n")));
             Ok(())
         }
-        Command::CodeOf(checkout) => built_from(&checkout, output),
-        Command::Compared(release) => compared(&release, &places, output),
-        Command::Install => install(&places, output),
+        Asked::CodeOf(checkout) => built_from(&checkout, output),
+        Asked::Compared(release) => compared(&release, &places, output),
+        Asked::Install => install(&places, output),
     };
-    match done {
+    Ok(match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {
             output.error(&atomos_error::said(&failed));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 /// `job` run now, the advisories' refresh `given` what it is given.
-fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(), Failed> {
+fn run_job(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(), Failed> {
     match job.work {
         Work::Refresh(kind) => {
             // The verifier is the toolchain's alone, the copy beside the
@@ -882,7 +1061,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
         }
         Work::Stage(stage) => {
             let ran = Program::new(std::env::current_exe().map_err(Failed::Program)?)
-                .args(["ci", stage])
+                .args(["test", stage])
                 .run_in_place()?;
             if ran.success() {
                 Ok(())
@@ -992,12 +1171,12 @@ const INSTALLED: &str = "atomos-xtask";
 /// The record of the schedule's code the program the timers run was built
 /// from, beside it in `~/.local/libexec/atomos`: a directory holding each
 /// file of [`CODE`] by its path, laid by `cargo xtask schedule install` and
-/// read by a tree's `schedule check`. The files themselves rather than a
-/// digest of them: a copy is compared by [`diverging`], the one comparison
-/// `schedule code <checkout>` makes, and names each file that differs,
-/// where a digest says only that one does -- and would be a program's to
-/// make, coreutils' `sha256sum`, the driver linking no maker of one
-/// (decision 0200).
+/// read by a tree's `validate schedule`. The files themselves rather than
+/// a digest of them: a copy is compared by [`diverging`], the one
+/// comparison `validate schedule --checkout <DIRECTORY>` makes, and names
+/// each file that differs, where a digest says only that one does -- and
+/// would be a program's to make, coreutils' `sha256sum`, the driver
+/// linking no maker of one (decision 0200).
 pub const RECORD: &str = "atomos-xtask.code";
 
 /// What an install before this one left there and nothing runs any more:
@@ -1048,7 +1227,7 @@ fn checked(
         .and_then(|place| toolchain::candidate(&place))
     {
         output.note(&format!(
-            "{} a candidate is recorded, Rust {} (its manifest {}): cargo xtask ci candidate runs the tree under it",
+            "{} a candidate is recorded, Rust {} (its manifest {}): cargo xtask test candidate runs the tree under it",
             toolchain::ATTENTION,
             candidate.said,
             candidate.digest
@@ -1239,17 +1418,16 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
     Ok(())
 }
 
-/// This machine's jobs installed for the person: the running task program
-/// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`,
-/// the schedule's code the program was built from recorded beside them
-/// ([`record`]), each job's units written to
-/// `$XDG_CONFIG_HOME/systemd/user`, and their timers started; what an
-/// install before it left that nothing runs any more, removed.
-fn install(places: &Places, output: &Output) -> Result<(), Failed> {
+/// Where [`install`] writes, of `places`: the directory the programs are
+/// copied to, `~/.local/libexec/atomos`, and the person's systemd user
+/// units' -- the configuration home by the one reading of a person's
+/// directories, beneath the home the places name.
+///
+/// # Errors
+///
+/// No home, or no configuration home.
+fn install_places(places: &Places) -> Result<(PathBuf, PathBuf), Failed> {
     let home = places.home.as_ref().ok_or(Failed::Homeless)?;
-    let libexec = home.join(LIBEXEC);
-    // The configuration home by the one reading of a person's directories,
-    // beneath the home the places name.
     let directories = Directories::of(|variable| match variable {
         Variable::Home => Some(home.as_os_str().to_owned()),
         other => std::env::var_os(other.word()),
@@ -1258,6 +1436,113 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         .base(Base::Config)
         .map_err(Failed::Unconfigured)?
         .join("systemd/user");
+    Ok((home.join(LIBEXEC), units))
+}
+
+/// The timers [`install`] enables: each gate machine's job of times.
+fn installed_timers() -> Vec<String> {
+    JOBS.iter()
+        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
+        .map(|job| format!("{}.timer", job.unit()))
+        .collect()
+}
+
+/// What [`install`] would do of `places`, said a line each and not done
+/// (`schedule install --dry-run`, CLI-060): each file it would write or
+/// remove, and each command it would run.
+///
+/// # Errors
+///
+/// What the install would fail of before it began: no home or
+/// configuration home, this program not found.
+fn rehearsed_install(places: &Places) -> Result<Vec<String>, Failed> {
+    let (libexec, units) = install_places(places)?;
+    let program = std::env::current_exe().map_err(Failed::Program)?;
+    let mut said = vec![
+        format!(
+            "would copy {} to {}",
+            program.display(),
+            libexec.join(INSTALLED).display()
+        ),
+        format!(
+            "would build the toolchain snapshot's verifier and copy it to {}",
+            libexec.join(toolchain::VERIFIER).display()
+        ),
+        format!(
+            "would record the schedule's code the program was built from in {}",
+            libexec.display()
+        ),
+    ];
+    said.extend(
+        installed(&libexec, &units)
+            .into_iter()
+            .map(|(path, _)| format!("would write {}", path.display())),
+    );
+    said.extend(
+        SUPERSEDED
+            .iter()
+            .map(|name| libexec.join(name))
+            .filter(|path| path.exists())
+            .map(|path| format!("would remove {}", path.display())),
+    );
+    said.push("would run systemctl --user daemon-reload".to_owned());
+    said.push(format!(
+        "would run systemctl --user enable --now {}",
+        installed_timers().join(" ")
+    ));
+    Ok(said)
+}
+
+/// What [`run_job`] would do of `job`, given `given`, in `places`, said and
+/// not done (`schedule run --dry-run`, CLI-060).
+///
+/// # Errors
+///
+/// What the run would fail of before it began: a toolchain snapshot with
+/// no home for its verifier, a snapshot with no place, a job of the
+/// release's lane.
+fn rehearsed_run(job: &Job, given: &Given, places: &Places) -> Result<Vec<String>, Failed> {
+    let place = |kind: Kind| {
+        places
+            .of(kind)
+            .ok_or(snapshot::Error::Placeless(kind.named()))
+    };
+    Ok(vec![match (job.work, given) {
+        (Work::Refresh(Kind::Toolchain), _) if places.home.is_none() => {
+            return Err(Failed::Unverifiable);
+        }
+        (Work::Refresh(kind), Given::Recorded) => format!(
+            "would refresh {} in {}",
+            kind.named(),
+            place(kind)?.display()
+        ),
+        (Work::Refresh(kind), Given::Checkout(checkout)) => format!(
+            "would refresh {} in {}, keeping what the adopted code of {} needs",
+            kind.named(),
+            place(kind)?.display(),
+            checkout.display()
+        ),
+        (Work::Stage(stage), _) => format!("would run cargo xtask test {stage}"),
+        (Work::Lane(_), _) => {
+            return Err(Failed::Elsewhere {
+                job: job.name,
+                place: job.place.said(),
+            });
+        }
+        (Work::Looks | Work::Watch | Work::Judged, _) => {
+            format!("would run {}: {}", job.name, job.title)
+        }
+    }])
+}
+
+/// This machine's jobs installed for the person: the running task program
+/// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`,
+/// the schedule's code the program was built from recorded beside them
+/// ([`record`]), each job's units written to
+/// `$XDG_CONFIG_HOME/systemd/user`, and their timers started; what an
+/// install before it left that nothing runs any more, removed.
+fn install(places: &Places, output: &Output) -> Result<(), Failed> {
+    let (libexec, units) = install_places(places)?;
     let written = |path: &Path| {
         let path = path.to_owned();
         move |source| Failed::Written { path, source }
@@ -1298,11 +1583,7 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
             _ => {}
         }
     }
-    let timers: Vec<String> = JOBS
-        .iter()
-        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
-        .map(|job| format!("{}.timer", job.unit()))
-        .collect();
+    let timers = installed_timers();
     for arguments in [
         vec!["--user".to_owned(), "daemon-reload".to_owned()],
         [
@@ -1336,16 +1617,173 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::Path;
 
+    use atomos_arguments::{Choice, Environment, Refusal, Why};
     use atomos_output::Output;
 
     use super::{
-        Command, JOBS, Job, Misused, Place, Schedule, Work, installed, named, of, read, service,
+        Asked, JOBS, Job, Misused, Place, Schedule, Work, asked, installed, named, of, service,
         table, timer,
     };
     use crate::snapshot::adopted::Given;
     use crate::snapshot::{Kind, Places};
+
+    /// `line`'s words, the program's name left out, read by the driver's
+    /// tree: what the reader refuses, or what `schedule` is asked.
+    fn read(line: &str) -> Result<Result<Asked, Misused>, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            atomos_arguments::Asked::Run(invocation) => {
+                Ok(asked(&invocation).expect("read as the tree declares it"))
+            }
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+    /// Technique: an install with and without what it supersedes, and with
+    /// no home. Oracle: specification (each act said, none done: no file
+    /// written or removed, no command run; what the act would fail of
+    /// before it began fails the rehearsal alike).
+    #[test]
+    fn a_rehearsed_install_says_each_act_and_does_none() {
+        let home = tempfile::tempdir().expect("a home of the test's own");
+        let places = Places {
+            home: Some(home.path().to_owned()),
+            ..Places::default()
+        };
+        let libexec = home.path().join(super::LIBEXEC);
+        let said = super::rehearsed_install(&places).expect("rehearsed");
+        assert!(
+            said[0].starts_with("would copy ")
+                && said[0].ends_with(&format!(" to {}", libexec.join(super::INSTALLED).display())),
+            "{said:?}"
+        );
+        assert_eq!(
+            said.iter()
+                .filter(|line| line.starts_with("would write "))
+                .count(),
+            installed(&libexec, Path::new("/units")).len()
+        );
+        assert_eq!(
+            said.last(),
+            Some(&format!(
+                "would run systemctl --user enable --now {}",
+                super::installed_timers().join(" ")
+            ))
+        );
+        assert!(!said.iter().any(|line| line.starts_with("would remove ")));
+        assert!(!libexec.exists(), "nothing is written");
+        // What an install supersedes is said removed where it is there.
+        std::fs::create_dir_all(&libexec).expect("made");
+        let superseded = libexec.join(super::SUPERSEDED[0]);
+        std::fs::write(&superseded, "").expect("written");
+        assert!(
+            super::rehearsed_install(&places)
+                .expect("rehearsed")
+                .contains(&format!("would remove {}", superseded.display()))
+        );
+        assert!(superseded.exists());
+        assert!(matches!(
+            super::rehearsed_install(&Places::default()),
+            Err(super::Failed::Homeless)
+        ));
+    }
+
+    /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+    /// Technique: decision table over the jobs' kinds of work and the
+    /// places known, and the command line with each spelling of the flag.
+    /// Oracle: specification (each act said, none done; a job of another
+    /// place refused as its run is).
+    #[test]
+    fn a_rehearsed_job_says_its_act_and_does_none() {
+        let home = tempfile::tempdir().expect("a home of the test's own");
+        let places = Places {
+            home: Some(home.path().to_owned()),
+            ..Places::default()
+        };
+        let run = |job: &Job, given: &Given, places: &Places| {
+            super::rehearsed_run(job, given, places).map_err(|failed| atomos_error::said(&failed))
+        };
+        let dbs = home.path().join(".cargo/advisory-dbs");
+        assert_eq!(
+            run(&super::ADVISORY_SNAPSHOT, &Given::Recorded, &places),
+            Ok(vec![format!(
+                "would refresh the advisory snapshot in {}",
+                dbs.display()
+            )])
+        );
+        assert_eq!(
+            run(
+                &super::ADVISORY_SNAPSHOT,
+                &Given::Checkout("/c".into()),
+                &places
+            ),
+            Ok(vec![format!(
+                "would refresh the advisory snapshot in {}, keeping what the adopted code of /c \
+                 needs",
+                dbs.display()
+            )])
+        );
+        assert!(
+            run(
+                &super::ADVISORY_SNAPSHOT,
+                &Given::Recorded,
+                &Places::default()
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                &super::TOOLCHAIN_SNAPSHOT,
+                &Given::Recorded,
+                &Places::default()
+            )
+            .is_err()
+        );
+        assert_eq!(
+            run(&super::FUZZING, &Given::Recorded, &places),
+            Ok(vec!["would run cargo xtask test fuzz".to_owned()])
+        );
+        assert_eq!(
+            run(&super::TECHNOLOGY_CHOICES, &Given::Recorded, &places),
+            Ok(vec![format!(
+                "would run technology-choices: {}",
+                super::TECHNOLOGY_CHOICES.title
+            )])
+        );
+        assert!(run(&super::RELEASE_BUILD, &Given::Recorded, &places).is_err());
+        // Through the command line: answered, or failed, and nothing run.
+        let (output, kept) = Output::kept(false);
+        let driven = |words: &[&str]| {
+            crate::task::dispatch(
+                ["xtask"].iter().chain(words).map(Into::into).collect(),
+                &output,
+            )
+        };
+        assert_eq!(
+            driven(&["schedule", "run", "-n", "fuzzing"]),
+            std::process::ExitCode::SUCCESS
+        );
+        assert_eq!(kept.answered(), "would run cargo xtask test fuzz\n");
+        assert_eq!(
+            driven(&["schedule", "run", "--dry-run", "release-build"]),
+            std::process::ExitCode::FAILURE
+        );
+    }
+
+    /// What the reader refuses `line` with, at the usage status.
+    fn refused(line: &str) -> Refusal {
+        let error = read(line).map(|_| ()).expect_err(line);
+        assert_eq!(error.status, crate::task::USAGE, "{line}");
+        error.refusal
+    }
 
     /// Git asked in the repository at `root`, its own variables left out,
     /// which must succeed.
@@ -1395,17 +1833,25 @@ mod tests {
         assert_eq!(Schedule::Continuous.cron(), None);
     }
 
+    /// Verifies: REQ-CI-16. Technique: exhaustive over the jobs. Oracle:
+    /// specification -- each job defined once, found by its name, and the
+    /// command line's choice of a job is the table's one list, its words
+    /// each job's name in the table's order.
     #[test]
     fn every_job_is_named_once_and_found_by_its_name() {
         for (index, job) in JOBS.iter().enumerate() {
-            assert_eq!(named(job.name), Some(job));
+            assert_eq!(named(job.name), Some(*job));
             assert!(JOBS[..index].iter().all(|other| other.name != job.name));
         }
         assert_eq!(named("nothing"), None);
         assert_eq!(
             named("fuzzing").map(super::Job::command).as_deref(),
-            Some("cargo xtask ci fuzz")
+            Some("cargo xtask test fuzz")
         );
+        let words: Vec<&[&str]> = <&Job as Choice>::NAMES.to_vec();
+        let names: Vec<[&str; 1]> = JOBS.iter().map(|job| [job.name]).collect();
+        assert_eq!(words, names);
+        assert_eq!(<&Job as Choice>::VALUES, JOBS);
     }
 
     #[test]
@@ -1429,7 +1875,7 @@ mod tests {
                 && !timer.contains('@'),
             "{timer}"
         );
-        assert_eq!(super::timer(&JOBS[0]), None);
+        assert_eq!(super::timer(JOBS[0]), None);
         let files = installed(Path::new("/l"), Path::new("/u"));
         let names: Vec<String> = files
             .iter()
@@ -1459,7 +1905,7 @@ mod tests {
     #[test]
     fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
         let lane: Vec<&Job> = JOBS
-            .iter()
+            .into_iter()
             .filter(|job| matches!(job.work, Work::Lane(_)))
             .collect();
         assert_eq!(
@@ -1473,10 +1919,10 @@ mod tests {
                 "{table}"
             );
             assert_eq!(
-                read(&["check".to_owned(), job.name.to_owned()]),
-                Err(Misused::NoSnapshot(job.name.to_owned()))
+                read(&format!("validate schedule {}", job.name)).expect("read"),
+                Err(Misused::NoSnapshot(job.name))
             );
-            let failed = super::run(
+            let failed = super::run_job(
                 job,
                 &Given::Recorded,
                 &Places::default(),
@@ -1506,95 +1952,205 @@ mod tests {
         assert!(table.contains("| once the release build of a candidate is there |"));
     }
 
-    /// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-649, REQ-CI-650. Technique:
-    /// syntax -- each command, the advisories' refresh and check given a
-    /// checkout, the schedule's code listed and compared, a word taken for
-    /// an option, a job of no snapshot checked, a job there is none of,
-    /// words of no command. Oracle: specification -- the usage.
+    /// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-637, REQ-CI-649, REQ-CI-650,
+    /// CLI-035. Technique: equivalence partitioning over each command of
+    /// the noun and `validate schedule`, over `--checkout` and `--release`
+    /// beside each kind of job -- a job that keeps the advisory snapshot,
+    /// one that keeps the toolchain's, one that keeps none -- and neither; a
+    /// release by its whole version and words that are none; a job by a
+    /// prefix that names one alone, and by one that names two. Oracle:
+    /// specification -- the grammar of
+    /// `docs/cli/standard.md` (decision 0285) as the commands' statics
+    /// declare it, and a refusal at the usage status, 3.
     #[test]
-    fn the_command_line_is_read_as_its_usage_says() {
-        let words = |line: &str| {
-            line.split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(read(&[]), Ok(Command::List));
-        assert_eq!(read(&words("list")), Ok(Command::List));
-        assert_eq!(read(&words("install")), Ok(Command::Install));
+    fn the_command_line_is_read_as_the_tree_declares_it() {
+        let asked = |line: &str| read(line).expect(line);
+        assert_eq!(asked("schedule list"), Ok(Asked::List));
+        assert_eq!(asked("schedule show"), Ok(Asked::Code));
+        assert_eq!(asked("schedule install"), Ok(Asked::Install));
         assert_eq!(
-            read(&words("run fuzzing")),
-            Ok(Command::Run(&super::FUZZING, Given::Recorded))
+            asked("schedule run fuzzing"),
+            Ok(Asked::Run(&super::FUZZING, Given::Recorded))
         );
+        // A prefix that names one job alone names it (gnulib's argmatch).
         assert_eq!(
-            read(&words("run advisory-snapshot .")),
-            Ok(Command::Run(
-                &super::ADVISORY_SNAPSHOT,
-                Given::Checkout(".".into())
-            ))
-        );
-        assert_eq!(
-            read(&words("check advisory-snapshot ../tree")),
-            Ok(Command::CheckAdopted("../tree".into()))
-        );
-        assert_eq!(read(&words("code")), Ok(Command::Code));
-        assert_eq!(
-            read(&words("code /srv/checkout")),
-            Ok(Command::CodeOf("/srv/checkout".into()))
+            asked("schedule run techno"),
+            Ok(Asked::Run(&super::TECHNOLOGY_CHOICES, Given::Recorded))
         );
         for line in [
-            "run toolchain-snapshot .",
-            "run advisory-snapshot --adopted",
-            "run advisory-snapshot --adopted a.lock 1.101.0",
-            "run fuzzing --adopted a.lock 1.1.1",
-            "check advisory-snapshot --checkout",
-            "code --all",
-            "code a b",
+            "schedule run --checkout . advisory-snapshot",
+            "schedule run advisory-snapshot --checkout .",
+            "schedule run --checkout=. advisory-snapshot",
         ] {
             assert_eq!(
-                read(&words(line)),
-                Err(Misused::NoCommand(line.to_owned())),
+                asked(line),
+                Ok(Asked::Run(
+                    &super::ADVISORY_SNAPSHOT,
+                    Given::Checkout(".".into())
+                )),
                 "{line}"
             );
         }
         assert_eq!(
-            read(&words("check toolchain-snapshot")),
-            Ok(Command::Check(Kind::Toolchain))
+            asked("validate schedule toolchain-snapshot"),
+            Ok(Asked::Check(Kind::Toolchain))
         );
         // A release's installed toolchain held to its record: the
         // toolchain snapshot's alone, and a release by its whole version.
         assert_eq!(
-            read(&words("check toolchain-snapshot 1.101.0")),
-            Ok(Command::Compared("1.101.0".to_owned()))
+            asked("validate schedule --release 1.101.0 toolchain-snapshot"),
+            Ok(Asked::Compared("1.101.0".to_owned()))
+        );
+        assert_eq!(
+            asked("validate schedule toolchain-snapshot --release=1.101.0"),
+            Ok(Asked::Compared("1.101.0".to_owned()))
         );
         for (line, word) in [
-            ("check toolchain-snapshot stable", "stable"),
-            ("check toolchain-snapshot .", "."),
+            (
+                "validate schedule --release stable toolchain-snapshot",
+                "stable",
+            ),
+            ("validate schedule --release . toolchain-snapshot", "."),
         ] {
             assert_eq!(
-                read(&words(line)),
+                asked(line),
                 Err(Misused::NoRelease(word.to_owned())),
                 "{line}"
             );
         }
         assert_eq!(
-            read(&words("check technology-choices 1.101.0")),
-            Err(Misused::NoCommand(
-                "check technology-choices 1.101.0".to_owned()
-            ))
+            asked("validate schedule advisory-snapshot"),
+            Ok(Asked::Check(Kind::Advisories))
         );
         assert_eq!(
-            read(&words("check mutation")),
-            Err(Misused::NoSnapshot("mutation".to_owned()))
+            asked("validate schedule --checkout ../tree advisory-snapshot"),
+            Ok(Asked::CheckAdopted("../tree".into()))
         );
         assert_eq!(
-            read(&words("run nothing")),
-            Err(Misused::NoJob("nothing".to_owned()))
+            asked("validate schedule --checkout /srv/checkout"),
+            Ok(Asked::CodeOf("/srv/checkout".into()))
+        );
+    }
+
+    /// Verifies: REQ-CI-6, CLI-020. Technique: equivalence partitioning of
+    /// what the tree takes and the command does not -- a checkout beside a
+    /// job that keeps none, a release beside a job that is not the
+    /// toolchain's, no job. Oracle: specification -- each said at the usage
+    /// status by the command.
+    #[test]
+    fn what_the_tree_takes_and_the_command_does_not_is_said_as_a_misuse() {
+        let asked = |line: &str| read(line).expect(line);
+        for (line, misused) in [
+            (
+                "schedule run --checkout . toolchain-snapshot",
+                Misused::Checkout("toolchain-snapshot"),
+            ),
+            (
+                "schedule run --checkout . fuzzing",
+                Misused::Checkout("fuzzing"),
+            ),
+            (
+                "validate schedule --checkout . toolchain-snapshot",
+                Misused::Checkout("toolchain-snapshot"),
+            ),
+            (
+                "validate schedule mutation",
+                Misused::NoSnapshot("mutation"),
+            ),
+            (
+                "validate schedule --checkout . release-build",
+                Misused::NoSnapshot("release-build"),
+            ),
+            (
+                "validate schedule --release 1.101.0 technology-choices",
+                Misused::NoSnapshot("technology-choices"),
+            ),
+            (
+                "validate schedule --release 1.101.0 advisory-snapshot",
+                Misused::Release,
+            ),
+            (
+                "validate schedule --release 1.101.0 --checkout . toolchain-snapshot",
+                Misused::Release,
+            ),
+            ("validate schedule --release 1.101.0", Misused::Release),
+            (
+                "validate schedule --release 1.101.0 --checkout .",
+                Misused::Release,
+            ),
+            ("validate schedule", Misused::Unnamed),
+        ] {
+            assert_eq!(asked(line), Err(misused), "{line}");
+        }
+    }
+
+    /// Verifies: REQ-CI-6, REQ-CI-16, CLI-035. Technique: equivalence
+    /// partitioning over the reader's refusals -- a word no job is, a
+    /// prefix of two jobs, an operand missing and one too many, a flag
+    /// without its argument and one the command does not take, no command
+    /// and a former one. Oracle: specification -- the grammar of
+    /// `docs/cli/standard.md` (decision 0285) as the commands' statics
+    /// declare it, and a refusal at the usage status, 3.
+    #[test]
+    fn a_command_line_the_tree_does_not_take_is_refused() {
+        assert!(matches!(
+            refused("schedule run nothing"),
+            Refusal::InvalidArgument { of, why: Why::Choices { ambiguous: false, .. }, .. }
+                if of == "JOB"
+        ));
+        assert!(matches!(
+            refused("schedule run release-"),
+            Refusal::InvalidArgument {
+                why: Why::Choices {
+                    ambiguous: true,
+                    ..
+                },
+                ..
+            }
+        ));
+        assert_eq!(refused("schedule run"), Refusal::MissingOperand("JOB"));
+        assert_eq!(
+            refused("schedule run fuzzing mutation"),
+            Refusal::ExtraOperand("mutation".into())
         );
         assert_eq!(
-            read(&words("again")),
-            Err(Misused::NoCommand("again".to_owned()))
+            refused("validate schedule fuzzing mutation"),
+            Refusal::ExtraOperand("mutation".into())
         );
-        assert!(super::USAGE.starts_with("usage: cargo xtask schedule"));
+        assert_eq!(
+            refused("schedule show crates"),
+            Refusal::ExtraOperand("crates".into())
+        );
+        assert!(matches!(
+            refused("validate schedule --checkout"),
+            Refusal::Scan(_)
+        ));
+        assert!(matches!(
+            refused("validate schedule toolchain-snapshot --release"),
+            Refusal::Scan(_)
+        ));
+        assert!(matches!(
+            refused("schedule run --release 1.101.0 toolchain-snapshot"),
+            Refusal::Scan(_)
+        ));
+        assert!(matches!(
+            refused("schedule list --checkout ."),
+            Refusal::Scan(_)
+        ));
+        assert!(matches!(
+            refused("schedule install --all"),
+            Refusal::Scan(_)
+        ));
+        assert_eq!(refused("schedule"), Refusal::MissingCommand);
+        for former in ["check", "code", "verify", "again"] {
+            assert!(
+                matches!(
+                    refused(&format!("schedule {former} fuzzing")),
+                    Refusal::UnknownCommand { word, .. } if word == former
+                ),
+                "{former}"
+            );
+        }
     }
 
     /// Verifies: C-TECHNOLOGY-2. Technique: state transition with a set
@@ -1683,12 +2239,12 @@ mod tests {
                 .contains(&format!("more than {LOOK_DAYS} days ago"))
         );
         assert_eq!(
-            read(&["run".to_owned(), job.name.to_owned()]),
-            Ok(Command::Run(job, Given::Recorded))
+            read("schedule run technology-choices").expect("read"),
+            Ok(Asked::Run(job, Given::Recorded))
         );
         assert_eq!(
-            read(&["check".to_owned(), job.name.to_owned()]),
-            Err(Misused::NoSnapshot(job.name.to_owned()))
+            read("validate schedule technology-choices").expect("read"),
+            Err(Misused::NoSnapshot(job.name))
         );
         assert!(table().contains(&format!(
             "| {} | `{}`: reads the register",
@@ -1742,12 +2298,12 @@ mod tests {
         let job = &super::BUDGETS_JUDGED;
         assert_eq!(job.command(), "cargo xtask schedule run budgets-judged");
         assert_eq!(
-            read(&["run".to_owned(), job.name.to_owned()]),
-            Ok(Command::Run(job, Given::Recorded))
+            read(&format!("schedule run {}", job.name)).expect("read"),
+            Ok(Asked::Run(job, Given::Recorded))
         );
         assert_eq!(
-            read(&["check".to_owned(), job.name.to_owned()]),
-            Err(Misused::NoSnapshot(job.name.to_owned()))
+            read(&format!("validate schedule {}", job.name)).expect("read"),
+            Err(Misused::NoSnapshot(job.name))
         );
         assert!(table().contains(&format!(
             "| {} | `{}`: finds every absolute budget",
@@ -1783,7 +2339,7 @@ mod tests {
              day (roadmap M0.503)"
         );
         // Run here, in the crate's directory, which holds no table.
-        let here = super::run(job, &Given::Recorded, &Places::default(), &output);
+        let here = super::run_job(job, &Given::Recorded, &Places::default(), &output);
         assert!(
             matches!(here, Err(super::Failed::Unjudged { count: 1 })),
             "{here:?}"
@@ -2132,6 +2688,7 @@ mod tests {
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",
             "crates/atomos-conformance/src/origin/cases",
+            "crates/atomos-arguments/",
             "crates/atomos-directories/",
             "crates/atomos-error/",
             "crates/atomos-json/",
@@ -2222,7 +2779,7 @@ mod tests {
         assert_eq!(job.command(), "cargo xtask schedule run upstream-watch");
         // Run as the job runs, with no home to keep its state beneath.
         assert!(matches!(
-            super::run(
+            super::run_job(
                 job,
                 &Given::Recorded,
                 &Places::default(),
@@ -2230,14 +2787,14 @@ mod tests {
             ),
             Err(super::Failed::Homeless)
         ));
-        assert_eq!(
-            read(&["run".to_owned(), job.name.to_owned()]),
-            Ok(Command::Run(job, Given::Recorded))
-        );
-        assert_eq!(
-            read(&["check".to_owned(), job.name.to_owned()]),
-            Err(Misused::NoSnapshot(job.name.to_owned()))
-        );
+        assert!(matches!(
+            read(&format!("schedule run {}", job.name)),
+            Ok(Ok(Asked::Run(run, Given::Recorded))) if run == job
+        ));
+        assert!(matches!(
+            read(&format!("validate schedule {}", job.name)),
+            Ok(Err(Misused::NoSnapshot(name))) if name == job.name
+        ));
         assert_eq!(job.place, Place::RouterVm);
         assert!(table().contains(
             "| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream"

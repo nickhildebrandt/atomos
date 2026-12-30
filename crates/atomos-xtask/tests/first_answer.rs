@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The first answer (`cargo xtask first-answer`, roadmap M0.557), end to
+//! The first answer (`cargo xtask test --first`, roadmap M0.557), end to
 //! end through the driver's own program over a fixture repository of four
 //! crates -- `leaf` alone, `hub`, `mid` that uses it, and `top` that uses
 //! both -- each with one test that writes its crate's name where the
@@ -378,7 +378,7 @@ impl FourCrates {
         command
             .envs(self.variables())
             .env("FIXTURE_WAITING", waiting)
-            .arg("first-answer")
+            .args(["test", "--first"])
             .current_dir(self.root())
             .process_group(0)
             .stdin(std::process::Stdio::null())
@@ -401,7 +401,7 @@ fn verdict(said: &Said) -> &str {
 #[test]
 fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage_2() {
     let fixture = FourCrates::new();
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         verdict(&said).starts_with(&format!(
@@ -416,7 +416,7 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
         "crates/leaf/src/lib.rs",
         &format!("{}// edited\n", library("1")),
     );
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.errors.contains("  0: leaf\n"), "{said:?}");
     assert!(!said.errors.contains("  1: "), "{said:?}");
@@ -426,7 +426,7 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
         "{said:?}"
     );
     assert!(
-        verdict(&said).ends_with("; next: stage 2, cargo xtask ci --tier feature"),
+        verdict(&said).ends_with("; next: stage 2, cargo xtask test"),
         "{said:?}"
     );
     // A hub: its tests first, then its dependents'.
@@ -435,7 +435,7 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
         "crates/hub/src/lib.rs",
         &format!("{}// edited\n", library("1")),
     );
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.errors.contains("  0: hub\n"), "{said:?}");
     assert!(said.errors.contains("  1: mid top\n"), "{said:?}");
@@ -463,20 +463,35 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
         "[workspace]\nmembers = [\"crates/hub\", \"crates/leaf\", \"crates/mid\", \
          \"crates/top\"]\nresolver = \"3\"\n# edited\n",
     );
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.errors.contains("  0: hub leaf\n"), "{said:?}");
     assert!(said.errors.contains("  1: mid top\n"), "{said:?}");
     assert_eq!(fixture.order().len(), 4);
-    // A word it does not take: a usage error.
-    let said = fixture.driver(&["first-answer", "--all"]);
+    // A word it does not take: a usage error, the reader's.
+    let said = fixture.driver(&["test", "--first", "--all"]);
     assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.errors
+            .contains("cargo xtask: unrecognized option '--all'"),
+        "{said:?}"
+    );
+    // A stage beside it: refused by the driver, which runs no stage with it.
+    let said = fixture.driver(&["test", "--first", "commit"]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.errors.contains(
+            "cargo xtask test: --first answers the change's tests first, never a stage: test \
+             --first"
+        ),
+        "{said:?}"
+    );
     // A base that names no commit: refused, as stage 2 refuses it.
     let fixture = FourCrates {
         base: "no-such-commit".to_owned(),
         ..fixture
     };
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains(
@@ -497,7 +512,7 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
 fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its_repetition() {
     let fixture = FourCrates::new();
     fixture.write("crates/hub/src/lib.rs", "pub fn value( -> u32 { 1 }\n");
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         verdict(&said).starts_with("first answer: red -- cargo check failed"),
@@ -510,7 +525,7 @@ fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its
     assert_eq!(fixture.order(), Vec::<String>::new(), "no test ran");
     // A crate that checks and fails where its tests are built: no test.
     fixture.write("crates/hub/src/lib.rs", BUILT_ONLY);
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         verdict(&said).starts_with("first answer: red -- the test programs' build failed"),
@@ -524,7 +539,7 @@ fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its
         &format!("{}// edited\n", library("1")),
     );
     fixture.write("crates/mid/src/lib.rs", &library("2"));
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("  0: hub mid\n"), "{said:?}");
     assert!(said.errors.contains("  1: top\n"), "{said:?}");
@@ -621,7 +636,7 @@ fn a_first_red_the_quarantine_holds_runs_every_program_before_it_answers() {
     let mut fixture = FourCrates::new();
     fixture.held();
     fixture.write("crates/mid/src/lib.rs", &format!("{FLAKY}// edited\n"));
-    let said = fixture.driver(&["first-answer"]);
+    let said = fixture.driver(&["test", "--first"]);
     assert_eq!(said.code, Some(2), "{said:?}");
     assert!(
         said.errors

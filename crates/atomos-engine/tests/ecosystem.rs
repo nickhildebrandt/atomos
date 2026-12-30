@@ -726,7 +726,7 @@ fn npm(project: &Path, cache: &Path, arguments: &[&str]) -> std::process::Output
         assert!(
             environment.join(pinned.trim_start_matches('/')).exists(),
             "{pinned} is not in the pinned environment {}: name its package in \
-             ci/oracles/packages, and run `cargo xtask oracles pin`",
+             ci/oracles/packages, and run `cargo xtask oracle update`",
             environment.display()
         );
     }

@@ -8,7 +8,7 @@
 //! object, one JSON object a line, in `atomos-compositor-interface`'s
 //! definition (`frame_record::Record`, which this writer is held to by
 //! the compositor's tests), so that the harness holds it to the kernel's trace
-//! of the same run (`cargo xtask frametrace compare`). It holds times and
+//! of the same run (`cargo xtask trace verify`). It holds times and
 //! counts alone: no window's title, no client, no content. What the
 //! compositor does not know is written out as `null`: the blank's sequence
 //! a frame aimed at, the GPU's time by a timer query, the planes a frame

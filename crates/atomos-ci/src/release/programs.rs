@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask release programs`: the one way every program a release
+//! `cargo xtask build programs` ([`BUILD_PROGRAMS`]): the one way every
+//! program a release
 //! carries is built ([decision 0318](../../../../docs/decisions/0318-one-build-for-every-image.md),
 //! roadmap M2.32) -- by the effect stage, the release step, the README and
 //! every hint that tells a working copy how to build a program
@@ -79,10 +80,12 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Command, Example, Flag, Invocation};
 use atomos_output::Output;
 
 use super::set::{self, Kind};
 use crate::process::{self, Program};
+use crate::task::Misread;
 
 /// The platform a release is built for.
 pub const PLATFORM: &str = "x86_64-unknown-linux-gnu";
@@ -605,7 +608,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
         let release = asked.target.join(RELEASE);
         let into = release.join("desktop");
         let tool = Program::new(release.join(GATHERER))
-            .args(["desktop", "build", "--into"])
+            .args(["build", "desktop", "--into"])
             .arg(&into)
             .env("CARGO_TARGET_DIR", asked.target)
             .current_dir(asked.root);
@@ -637,7 +640,7 @@ pub fn uninherited(mut program: Program, measured: bool, inherited: &[OsString])
 }
 
 /// What cargo reads of its environment and keeps of no release's own: the
-/// flags, wrappers and time `release build` takes none of
+/// flags, wrappers and time `build release` takes none of
 /// ([`super::build::UNINHERITED`]), and cargo's environment form of its
 /// configuration's codegen keys -- a profile's (`CARGO_PROFILE_*`), a
 /// platform's (`CARGO_TARGET_<triple>_*`) and the build's (`CARGO_BUILD_*`,
@@ -814,49 +817,77 @@ fn answered(program: &Program) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&said.output).into_owned())
 }
 
-/// What `release programs` takes.
-pub const USAGE: &str = "programs [--measured] [--unchanged] [--tested] [--target-dir <directory>] \
-                         [--messages <file>]";
+/// `--measured`: a build for measuring.
+pub static MEASURED: Flag = Flag::long(
+    "measured",
+    "keep the source paths, and take the caller's flags and wrapper, which instrument the build",
+);
 
-/// `release programs`' words after `programs` read: each option at most
-/// once, in any order.
+/// `--unchanged`: nothing compiled anew.
+pub static UNCHANGED: Flag = Flag::long(
+    "unchanged",
+    "fail where cargo compiles anything anew: the release step's build of what was tested",
+);
+
+/// `--tested`: the programs a machine's test alone runs.
+pub static TESTED: Flag = Flag::long(
+    "tested",
+    "build the programs a machine's test alone runs, in place of the release set",
+);
+
+/// `--target`: the target directory cargo builds in.
+pub static TARGET: Flag = Flag::long(
+    "target",
+    "build in the target directory DIRECTORY, where not cargo's own choice",
+)
+.takes(Argument::new("DIRECTORY", atomos_arguments::Kind::Path));
+
+/// `--messages`: where cargo's JSON messages are added.
+pub static MESSAGES: Flag = Flag::long("messages", "add cargo's JSON messages to FILE")
+    .takes(Argument::new("FILE", atomos_arguments::Kind::Path));
+
+/// `build programs`: every program a release carries, built the one way.
+pub static BUILD_PROGRAMS: Command = Command {
+    description: "Every program a release carries, the release set, built in the checkout \
+                  the one way the effect stage, the release step, the README and every hint \
+                  build them (decision 0318): one cargo build a profile, the revision stated, \
+                  the paths of the machine written as neutral ones, and the atomos Desktop's \
+                  tree gathered. No --list: the release's shell steps read the set's file.",
+    flags: &[&MEASURED, &UNCHANGED, &TESTED, &TARGET, &MESSAGES],
+    examples: &[
+        Example {
+            line: "cargo xtask build programs",
+            says: "the release set, built as a release ships it",
+        },
+        Example {
+            line: "cargo xtask build programs --unchanged",
+            says: "the release set again, failing where anything is compiled anew",
+        },
+    ],
+    exits: super::BUILD_EXITS,
+    ..Command::named(
+        "programs",
+        "Build every program a release carries, the one way",
+    )
+};
+
+/// What `build programs`, as `invocation` reads it, asks besides the set.
 ///
 /// # Errors
 ///
-/// The words are not those.
-pub fn read(words: &[String]) -> Result<Request, super::Misused> {
-    let mut request = Request::default();
-    let mut rest = words;
-    while let Some((word, more)) = rest.split_first() {
-        rest = match (word.as_str(), more) {
-            ("--measured", _) if !request.measured => {
-                request.measured = true;
-                more
-            }
-            ("--unchanged", _) if !request.unchanged => {
-                request.unchanged = true;
-                more
-            }
-            ("--tested", _) if !request.tested => {
-                request.tested = true;
-                more
-            }
-            ("--target-dir", [value, after @ ..]) if request.target.is_none() => {
-                request.target = Some(PathBuf::from(value));
-                after
-            }
-            ("--messages", [value, after @ ..]) if request.messages.is_none() => {
-                request.messages = Some(PathBuf::from(value));
-                after
-            }
-            _ => return Err(super::Misused::Words(USAGE)),
-        };
-    }
-    Ok(request)
+/// [`Misread`], a fault of the tree.
+pub fn requested(invocation: &Invocation) -> Result<Request, Misread> {
+    Ok(Request {
+        measured: invocation.flag(&MEASURED),
+        unchanged: invocation.flag(&UNCHANGED),
+        tested: invocation.flag(&TESTED),
+        target: crate::task::optional(invocation, &TARGET)?,
+        messages: crate::task::optional(invocation, &MESSAGES)?,
+    })
 }
 
 /// What a build is asked besides the set: `--measured`, `--unchanged`,
-/// `--tested`, `--target-dir` and `--messages`.
+/// `--tested`, `--target` and `--messages`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Request {
     /// The source paths kept, for measuring.
@@ -910,10 +941,10 @@ pub fn chosen(root: &Path, request: &Request) -> Result<Chosen, Error> {
     }
 }
 
-/// `release programs` run in the checkout at `root` for what is `chosen`,
+/// `build programs` run in the checkout at `root` for what is `chosen`,
 /// the revision stated by `stated`: its status. Where the caller noted the
 /// signals, one ends the build with its process group, and the status is
-/// `128 + n`, as `release build`'s.
+/// `128 + n`, as `build release`'s.
 pub fn main(
     output: &Output,
     root: &Path,
@@ -1031,7 +1062,7 @@ mod tests {
     use super::{
         Asked, Chosen, Error, GATHERER, Misplaced, PLACES, PLATFORM, Places, RELEASE, Remaps,
         Request, SCHEMA_SUFFIX, anew, build, chosen, compiler, configured, gathered, main,
-        profiles, read, read_places, remaps, target_directory, target_of, toolchain,
+        profiles, read_places, remaps, requested, target_directory, target_of, toolchain,
     };
     use crate::process::{self, Program};
     use crate::release::set::{self, Kind};
@@ -1078,8 +1109,25 @@ mod tests {
         }
     }
 
-    fn words(text: &[&str]) -> Vec<String> {
-        text.iter().map(|word| (*word).to_owned()).collect()
+    /// `words`, the program's name left out, read by the driver's tree:
+    /// what the reader refuses, or what `build programs` asks besides the
+    /// set.
+    fn read(words: &[&str]) -> Result<Request, atomos_arguments::Error> {
+        let words: Vec<std::ffi::OsString> = words.iter().map(std::ffi::OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        )? {
+            atomos_arguments::Asked::Run(invocation) => {
+                assert!(
+                    std::ptr::eq(invocation.command(), &raw const super::BUILD_PROGRAMS),
+                    "{words:?}"
+                );
+                Ok(requested(&invocation).expect("read as the tree declares it"))
+            }
+            other => panic!("{words:?}: {other:?}"),
+        }
     }
 
     /// Verifies: REQ-CI-493.
@@ -1271,35 +1319,42 @@ mod tests {
     /// reader. Oracle: a build with nothing asked besides.
     #[test]
     fn the_command_every_hint_names_is_this_task() {
-        let typed = words(&atomos_programs::BUILT_BY.split(' ').collect::<Vec<_>>());
-        let [cargo, xtask, task, rest @ ..] = typed.as_slice() else {
+        let typed: Vec<&str> = atomos_programs::BUILT_BY.split(' ').collect();
+        let [cargo, xtask, rest @ ..] = typed.as_slice() else {
             panic!("cargo xtask <task> ...: {typed:?}");
         };
-        assert_eq!((cargo.as_str(), xtask.as_str()), ("cargo", "xtask"));
-        assert_eq!(task, "release");
+        assert_eq!((*cargo, *xtask), ("cargo", "xtask"));
+        assert_eq!(rest, ["build", "programs"]);
         assert_eq!(
-            super::super::read_command(rest),
-            Ok(super::super::Command::Programs(Request::default()))
+            read(rest).map_err(|error| error.refusal),
+            Ok(Request::default())
         );
     }
 
-    /// Requirement: `release programs` takes each option of a build at
-    /// most once, in any order, and no `--list`: the shell's steps read the
+    /// Requirement: `build programs` takes each option of a build, in any
+    /// order, and no `--list`: the shell's steps read the
     /// set's file (the coordinator's ruling, 2026-12-25). Technique:
-    /// equivalence classes and boundaries. Oracle: the usage.
+    /// equivalence classes and boundaries. Oracle: the grammar of
+    /// `docs/cli/standard.md` (decision 0285) as the statics declare it,
+    /// and a refusal at the usage status, 3.
     #[test]
     fn its_words_are_each_option_of_a_build_once() {
-        assert_eq!(read(&[]), Ok(Request::default()));
         assert_eq!(
-            read(&words(&[
+            read(&["build", "programs"]).map_err(|error| error.refusal),
+            Ok(Request::default())
+        );
+        assert_eq!(
+            read(&[
+                "build",
+                "programs",
                 "--messages",
                 "/m",
                 "--tested",
                 "--unchanged",
-                "--target-dir",
-                "/t",
+                "--target=/t",
                 "--measured"
-            ])),
+            ])
+            .map_err(|error| error.refusal),
             Ok(Request {
                 measured: true,
                 unchanged: true,
@@ -1308,23 +1363,36 @@ mod tests {
                 messages: Some(PathBuf::from("/m")),
             })
         );
+        // A flag given again is taken once, its last argument the one
+        // (GNU's way, as every flag of the tree).
+        assert_eq!(
+            read(&[
+                "build",
+                "programs",
+                "--measured",
+                "--measured",
+                "--target",
+                "/a",
+                "--target",
+                "/b"
+            ])
+            .map_err(|error| error.refusal),
+            Ok(Request {
+                measured: true,
+                target: Some(PathBuf::from("/b")),
+                ..Request::default()
+            })
+        );
         for refused in [
             &["--list"][..],
-            &["--measured", "--measured"],
-            &["--tested", "--tested"],
-            &["--unchanged", "--unchanged"],
-            &["--target-dir"],
-            &["--target-dir", "/a", "--target-dir", "/b"],
+            &["--target"],
             &["--messages"],
-            &["--messages", "/a", "--messages", "/b"],
-            &["--release"],
+            &["--release", "/r"],
             &["programs"],
         ] {
-            assert_eq!(
-                read(&words(refused)),
-                Err(super::super::Misused::Words(super::USAGE)),
-                "{refused:?}"
-            );
+            let words = [&["build", "programs"][..], refused].concat();
+            let error = read(&words).expect_err("refused");
+            assert_eq!(error.status, crate::task::USAGE, "{refused:?}");
         }
     }
 
@@ -1818,7 +1886,7 @@ mod tests {
         assert!(matches!(full, Error::Unkept { .. }), "{full:?}");
     }
 
-    /// Requirement: `release programs` builds the set into the target
+    /// Requirement: `build programs` builds the set into the target
     /// directory asked, the Desktop's tree with it, and succeeds; where the
     /// revision cannot be stated it fails, and where a signal ended a step,
     /// its status is `128 + n`. Technique: scenario on a workspace of the
@@ -1954,7 +2022,7 @@ mod tests {
     /// and time a caller's environment holds, which would make other bytes
     /// (and `RUSTFLAGS` would put the neutral paths aside); a build for
     /// measuring takes each, as its instrumentation is in them. Technique:
-    /// both classes, every variable. Oracle: `release build`'s list.
+    /// both classes, every variable. Oracle: `build release`'s list.
     #[test]
     fn a_build_takes_none_of_the_caller_s_compiler_flags_but_for_measuring() {
         let codegen = [

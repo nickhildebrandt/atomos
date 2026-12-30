@@ -726,7 +726,7 @@ impl Program {
     /// with the fixed environment every program is started in. A program a
     /// control group is to hold from its first instruction is started so:
     /// the driver, started for it, moves itself into the group and becomes
-    /// the program (`cargo xtask control-groups exec`).
+    /// the program (`cargo xtask __control-groups enter`).
     ///
     /// # Errors
     ///

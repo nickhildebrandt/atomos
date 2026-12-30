@@ -9,7 +9,7 @@
 //! each read or refused ([`Binding`]).
 //!
 //! The catalogue, the codes, the enumerations and the bindings are generated from AWS's
-//! Smithy model of S3 by `atomos-s3-generator` (`cargo xtask generate
+//! Smithy model of S3 by `atomos-s3-generator` (`cargo xtask build generated
 //! s3`), adopted from s3s's generator; the choice among the catalogue's
 //! rules is written here, by hand, as s3s's generated router makes it:
 //!

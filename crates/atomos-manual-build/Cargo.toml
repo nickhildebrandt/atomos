@@ -44,6 +44,14 @@ atomos-archive = { workspace = true }
 atomos-archive-decoder = { workspace = true }
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive-read = { workspace = true }
+# The command line read as `cargo xtask` reads it: GNU's getopt_long beneath
+# the tree the driver declares (D-20261223-0659-4, decision 0285), its help
+# and its refusals written from it.
+atomos-arguments = { workspace = true }
+# The tree of `cargo xtask`, which declares this program's commands beside
+# the driver's own (`atomos_ci::task::manual`): one tree for both programs,
+# read by each, so that neither takes a word the other refuses.
+atomos-ci = { workspace = true }
 # The grammar of the command line, which the manual's command reference is
 # rendered from (decision 0071).
 atomos-cli = { workspace = true }
@@ -139,7 +147,9 @@ atomos-yaml = { workspace = true }
 # The website's Brotli copy of each text file, beside its gzip one
 # (decision 0237).
 brotli = { workspace = true }
-clap = { features = ["derive"], workspace = true }
+# atomos's own command line, still clap's, whose grammar the manual's command
+# reference is rendered from (decision 0071).
+clap = { workspace = true }
 # The site's files compressed by gzip beside them, a copy the same at
 # every build, which a browser that takes gzip loads.
 flate2 = { workspace = true }

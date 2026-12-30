@@ -22,7 +22,7 @@
 //! - **one** for everything else.
 //!
 //! Beside it, the emoji of text presentation -- `Emoji`, one column -- that
-//! VARIATION SELECTOR-16 widens. `cargo xtask fix` writes the table;
+//! VARIATION SELECTOR-16 widens. `cargo xtask format` writes the table;
 //! the rule fails a table that is not what the files make, and files that
 //! do not read.
 
@@ -186,7 +186,7 @@ pub fn read(text: &str) -> Result<Database<'_>, Error> {
 /// whose lines that holds data loses its comment and the white space before
 /// it -- a line of comment alone, and an empty one, kept. Deterministic, so
 /// that the file held is the published one's by its digest
-/// (`cargo xtask unicode`), and what the table is made of, the data, is
+/// (`cargo xtask build unicode`), and what the table is made of, the data, is
 /// Unicode's unchanged.
 #[must_use]
 pub fn held(file: &str, published: &str) -> String {
@@ -354,7 +354,7 @@ fn written(version: &str, columns: &[u8], text_emoji: &[bool]) -> String {
         "// SPDX-License-Identifier: Apache-2.0\n\n\
          //! The columns of every character that takes none or two, made from\n\
          //! the Unicode Character Database {version}'s files in\n\
-         //! `data/character-database/` by `cargo xtask fix`\n\
+         //! `data/character-database/` by `cargo xtask format`\n\
          //! (`atomos_conformance::character_database`), which the lint stage\n\
          //! holds it to byte for byte: never edited by hand.\n\n\
          /// The version of the Unicode Character Database the table is made\n\
@@ -429,7 +429,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         Ok(_) => vec![finding(
             TABLE,
             "the table is not what the Unicode Character Database's files beside it make: run \
-             cargo xtask fix, and change the files or the generator, never the table"
+             cargo xtask format, and change the files or the generator, never the table"
                 .to_owned(),
         )],
     }
@@ -465,7 +465,7 @@ const SMALL_TABLE: &str = "// SPDX-License-Identifier: Apache-2.0\n\
      \n\
      //! The columns of every character that takes none or two, made from\n\
      //! the Unicode Character Database 17.0.0's files in\n\
-     //! `data/character-database/` by `cargo xtask fix`\n\
+     //! `data/character-database/` by `cargo xtask format`\n\
      //! (`atomos_conformance::character_database`), which the lint stage\n\
      //! holds it to byte for byte: never edited by hand.\n\
      \n\

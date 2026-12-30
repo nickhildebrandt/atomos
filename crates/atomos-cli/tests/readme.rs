@@ -3,9 +3,10 @@
 //! Every `atomos` command the README shows is one the command line takes
 //! (CONTRIBUTING §8, the owner's of 2026-12-17: the front door kept
 //! current, always), each read by the one reader of a Markdown page's
-//! commands, `common::command_lines::shown_on_page` -- a block's typed
-//! whole, the prose's a name -- and held to the parser the program parses
-//! with, `atomos_cli::command_line::command`.
+//! commands, `atomos_conformance::command_line::shown::shown_on_page` -- a
+//! block's typed whole, the prose's a name -- and held to the parser the
+//! program parses with, `atomos_cli::command_line::command`
+//! (`common::command_lines::refused`).
 //! - **The steps a new Debian 13 runs** are the blocks this reader sees
 //!   under a `<!-- debian-13: <step> -->` line, each a `sh` block, and as
 //!   many as the README has such lines: ci/readme.py, which writes them for
@@ -25,7 +26,9 @@ mod common;
 
 use std::path::Path;
 
-use common::command_lines::{Shown, refused, shown_on_page};
+use atomos_conformance::command_line::shown::{Shown, shown_on_page};
+
+use common::command_lines::{ATOMOS, refused};
 use common::manual::{Block, blocks_of};
 
 /// The README, by the path ci/affected.py reads to run this test again
@@ -74,7 +77,7 @@ fn steps(text: &str) -> (Vec<Block>, Vec<String>) {
 #[test]
 fn every_atomos_command_the_readme_shows_is_one_the_command_line_takes() {
     let text = readme();
-    let commands = shown_on_page("README.md", &text);
+    let commands = shown_on_page("README.md", &text, ATOMOS);
     let wrong: Vec<String> = commands.iter().filter_map(refused).collect();
     println!(
         "{} commands of the README held to the grammar, {} of them typed whole",
@@ -103,10 +106,11 @@ fn the_readme_builds_the_programs_by_the_one_entry_point() {
         .iter()
         .find(|block| block.said_above.as_deref() == Some(format!("{STEP} build").as_str()))
         .expect("the README's build step");
-    let commands: Vec<Vec<String>> = common::command_lines::lines_run(&build.text, false)
-        .into_iter()
-        .flat_map(|(_, line)| common::command_lines::commands_of(&line))
-        .collect();
+    let commands: Vec<Vec<String>> =
+        atomos_conformance::command_line::shown::lines_run(&build.text, false)
+            .into_iter()
+            .flat_map(|(_, line)| atomos_conformance::command_line::shown::commands_of(&line))
+            .collect();
     let entry: Vec<String> = atomos_programs::BUILT_BY
         .split(' ')
         .map(str::to_owned)
@@ -128,44 +132,6 @@ fn every_step_a_new_machine_runs_is_a_block_this_reader_sees() {
     let (marked, wrong) = steps(&readme());
     assert!(!marked.is_empty(), "the README marks no step");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-#[test]
-fn a_command_is_read_from_blocks_and_prose_alike() {
-    let text = "# A\n\nRun `atomos publish` or `atomos --nonsense`, not `ls`.\n\n\
-                ```sh\nmkdir x && cd x\nsudo atomos init --administrator ada # a comment\n\
-                target/release/atomos \\\n    --version\n$ atomos build | tee log\n```\n";
-    let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
-    assert_eq!(
-        shown_on_page("README.md", text),
-        [
-            Shown {
-                at: "README.md:7".to_owned(),
-                words: words("atomos init --administrator ada"),
-                whole: true,
-            },
-            Shown {
-                at: "README.md:8".to_owned(),
-                words: words("atomos --version"),
-                whole: true,
-            },
-            Shown {
-                at: "README.md:10".to_owned(),
-                words: words("atomos build"),
-                whole: true,
-            },
-            Shown {
-                at: "README.md:3".to_owned(),
-                words: words("atomos publish"),
-                whole: false,
-            },
-            Shown {
-                at: "README.md:3".to_owned(),
-                words: words("atomos --nonsense"),
-                whole: false,
-            },
-        ]
-    );
 }
 
 #[test]

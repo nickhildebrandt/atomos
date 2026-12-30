@@ -2,7 +2,7 @@
 
 //! A build of decision 0115: a release's artefacts listed in its
 //! `SHA256SUMS`, and what was built said in its statement
-//! ([`crate::release::provenance`]) -- `cargo xtask release build`, one
+//! ([`crate::release::provenance`]) -- `cargo xtask build release`, one
 //! command for both kinds of build (roadmap M2.10):
 //!
 //! - **the release's** ([`Environment::Reference`], decision 0115 §1)
@@ -13,7 +13,7 @@
 //!   D-20261224-0010), and what is signed is then what stage 3 tested;
 //! - **a rebuild** ([`Environment::Changed`]) compiles the release anew
 //!   from the commit alone, in a checkout and a target directory of its
-//!   own (`--compile`), to show with `release compare` that builds are
+//!   own (`--compile`), to show with `release verify` that builds are
 //!   repeatable; no job runs it.
 //!
 //! **The surroundings changed on purpose** (Q-328, roadmap M2.8). Two
@@ -45,7 +45,7 @@
 //! - `<commit>.work/`: the build's log, and a rebuild's checkout, kept as
 //!   evidence while the build is kept, a rebuild's target directory removed
 //!   as the next build starts;
-//! - `<commit>.evidence/`: where `release compare --evidence` keeps a
+//! - `<commit>.evidence/`: where `release verify --evidence` keeps a
 //!   refusal of the build and `diffoscope`'s report on it
 //!   ([`crate::release::evidence`]);
 //!   a refused build whose report is not made yet is kept out of the
@@ -110,22 +110,12 @@ pub enum Environment {
     Changed,
 }
 
-/// A word that names no surroundings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown environment: {0} (expected reference or changed)")]
-pub struct Unknown(pub String);
-
-impl std::str::FromStr for Environment {
-    type Err = Unknown;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        match word {
-            "reference" => Ok(Self::Reference),
-            "changed" => Ok(Self::Changed),
-            other => Err(Unknown(other.to_owned())),
-        }
-    }
-}
+// The surroundings named on the command line, by their words
+// ([`Environment::word`]): `build release --environment changed`.
+atomos_arguments::choice!(Environment {
+    ["reference"] => Reference,
+    ["changed"] => Changed,
+});
 
 /// The target directory a rebuild compiles into, under its `work`.
 #[must_use]
@@ -369,9 +359,51 @@ pub struct Asked<'a> {
     pub within: Duration,
     /// The stop flag of the job that builds it -- stage 3's, whose last
     /// step the release VM's build is -- set once that job is asked to
-    /// end. `cargo xtask release build` is no job of the driver's: its end
+    /// end. `cargo xtask build release` is no job of the driver's: its end
     /// comes as a signal ([`Error::Interrupted`]), and it has none.
     pub stop: Option<&'a AtomicBool>,
+}
+
+/// What [`build`] would do of `asked`, said a line each and not done
+/// (`build release --dry-run`, CLI-060): the commit named in full, then
+/// either the build kept before, or the surroundings it would build in,
+/// its working directory and where the release would be kept. Nothing is
+/// cleared, made, built or kept.
+///
+/// # Errors
+///
+/// The revision names no commit of the repository.
+pub fn rehearsed(asked: &Asked<'_>) -> Result<Vec<String>, Error> {
+    let commit = commit_of(asked.root, asked.revision)?;
+    let done = asked.builds.join(&commit);
+    if done.join("SHA256SUMS").is_file() {
+        return Ok(vec![format!(
+            "built before: {}; nothing would be built",
+            done.display()
+        )]);
+    }
+    let work = asked.builds.join(format!("{commit}.work"));
+    let cores = machine::cores(
+        &Told::from_environment(),
+        std::thread::available_parallelism().map_or(1, usize::from),
+    )
+    .unwrap_or(1);
+    let surroundings = asked
+        .environment
+        .surroundings(cores, &Homes::from_environment(), &work);
+    Ok(vec![
+        format!(
+            "would build {commit} in the {} surroundings: {}",
+            asked.environment.word(),
+            surroundings.said().join(" ")
+        ),
+        format!(
+            "would clear the unfinished builds and all but the newest kept in {}",
+            asked.builds.display()
+        ),
+        format!("would work in {}", work.display()),
+        format!("would keep the release in {}", done.display()),
+    ])
 }
 
 /// The build `asked`.
@@ -743,7 +775,10 @@ fn packaged(
         if crate::sysroot::declared(checkout) {
             let laying = crate::sysroot::laying(checkout).env("CARGO_TARGET_DIR", target);
             ran(
-                (&surrounded(laying, surroundings), "cargo xtask sysroot lay"),
+                (
+                    &surrounded(laying, surroundings),
+                    "cargo xtask build sysroot",
+                ),
                 (&log, &log_path),
                 (within, stop),
             )?;
@@ -869,8 +904,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of,
-        workspace_version,
+        Asked, Environment, Error, Homes, KEPT, WITHIN, answered, cleared, host, is_commit,
+        rehearsed, source_of, workspace_version,
     };
     use crate::process::Program;
     use crate::release::evidence::{REFUSAL, REPORT};
@@ -968,6 +1003,67 @@ mod tests {
             )),
             "{said}"
         );
+    }
+
+    /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+    /// Technique: partition -- a commit not built, one built before, a
+    /// revision that names none. Oracle: specification (the commit named
+    /// in full and each step said; nothing made in the builds' directory).
+    #[test]
+    fn a_rehearsed_build_names_the_commit_and_says_each_step_without_one_taken() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir(&root).expect("made");
+        git(&root, &["init", "--quiet", "--initial-branch=main"]);
+        std::fs::write(root.join("a"), "a\n").expect("written");
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "--message", "the commit"]);
+        let commit = git(&root, &["rev-parse", "HEAD"]);
+        let builds = directory.path().join("builds");
+        let asked = |revision| Asked {
+            root: &root,
+            environment: Environment::Changed,
+            revision,
+            builds: &builds,
+            tested_by: None,
+            within: WITHIN,
+            stop: None,
+        };
+        let said = rehearsed(&asked("main")).expect("rehearsed");
+        assert!(
+            said[0].starts_with(&format!(
+                "would build {commit} in the changed surroundings: "
+            )),
+            "{said:?}"
+        );
+        assert_eq!(
+            said[1..],
+            [
+                format!(
+                    "would clear the unfinished builds and all but the newest kept in {}",
+                    builds.display()
+                ),
+                format!(
+                    "would work in {}",
+                    builds.join(format!("{commit}.work")).display()
+                ),
+                format!(
+                    "would keep the release in {}",
+                    builds.join(&commit).display()
+                ),
+            ]
+        );
+        assert!(!builds.exists(), "nothing is made");
+        std::fs::create_dir_all(builds.join(&commit)).expect("made");
+        std::fs::write(builds.join(&commit).join("SHA256SUMS"), "").expect("written");
+        assert_eq!(
+            rehearsed(&asked("main")).expect("rehearsed"),
+            [format!(
+                "built before: {}; nothing would be built",
+                builds.join(&commit).display()
+            )]
+        );
+        assert!(rehearsed(&asked("nonesuch")).is_err());
     }
 
     #[test]
@@ -1136,12 +1232,14 @@ mod tests {
                 .said()
                 .contains(&"CARGO_BUILD_JOBS=1".to_owned())
         );
-        assert_eq!("changed".parse(), Ok(Environment::Changed));
-        assert_eq!("reference".parse(), Ok(Environment::Reference));
-        assert_eq!(
-            atomos_error::said(&"other".parse::<Environment>().expect_err("refused")),
-            "unknown environment: other (expected reference or changed)"
-        );
+        // The command line's words are the words it is written with, in
+        // the order of its values.
+        let named: Vec<&[&str]> = <Environment as atomos_arguments::Choice>::NAMES.to_vec();
+        let written: Vec<[&str; 1]> = <Environment as atomos_arguments::Choice>::VALUES
+            .iter()
+            .map(|environment| [environment.word()])
+            .collect();
+        assert_eq!(named, written);
         assert_eq!(Environment::Changed.word(), "changed");
         // The paths a build takes in differ too.
         assert_eq!(

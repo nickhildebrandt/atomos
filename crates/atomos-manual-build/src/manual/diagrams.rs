@@ -932,7 +932,7 @@ pub(super) fn diagram(root: &Path, rendered: &Path, name: &str) -> Result<Drawin
     let Ok(svg) = std::fs::read_to_string(rendering(rendered, &recipe, &text)) else {
         return Err(vec![format!(
             "{source} is not rendered as it is now: `ci/manual-diagrams.sh` renders it, as \
-             `cargo xtask ci docbuild` does"
+             `cargo xtask test docbuild` does"
         )]);
     };
     drawn(name, &svg).map_err(|faults| {
@@ -1721,7 +1721,7 @@ pub(crate) mod tests {
             diagram(root.path(), &rendered, "vault").expect_err("not rendered"),
             [
                 "diagrams/vault.dot is not rendered as it is now: `ci/manual-diagrams.sh` \
-                 renders it, as `cargo xtask ci docbuild` does"
+                 renders it, as `cargo xtask test docbuild` does"
             ]
         );
         rendered_for(root.path(), &rendered);

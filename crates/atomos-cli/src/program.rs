@@ -80,8 +80,8 @@ fn begun(cli: &Cli, output: &Output) -> Result<(), Error> {
 
 /// The command's timeline, written into the file `ATOMOS_TIMINGS` names,
 /// where it names one (roadmap M15.49): every step of every route and the
-/// spans of atomos's own, in the Trace Event Format, for `cargo xtask bench`
-/// and for whoever opens it in a trace viewer. Read once, here, before
+/// spans of atomos's own, in the Trace Event Format, for `cargo xtask
+/// scenario verify` and for whoever opens it in a trace viewer. Read once, here, before
 /// anything is done; a file that cannot be made stops the command before
 /// it starts, since whoever asked for it is measuring.
 fn timed(output: &Output) -> Result<(), Error> {

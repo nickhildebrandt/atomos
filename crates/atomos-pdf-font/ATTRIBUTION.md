@@ -35,7 +35,7 @@ published nearest below the commit: **`hayro-font` 0.6.0** (crates.io's
 **`hayro-cmap` 0.1.2** (`hayro-cmap-0.1.2.crate`, SHA-256
 `06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3`), the
 newest of each in the registry's index as read on 2026-12-24.
-`cargo xtask adopted compare` holds the kept files to any later release or
+`cargo xtask component verify` holds the kept files to any later release or
 commit, a line each file it changed. The upstream watch (`upstream-watch`,
 decision 0125 §6) reads an upstream's commit subjects where a crate
 follows a commit (Q13), as this one does: hayro writes `<crate>:

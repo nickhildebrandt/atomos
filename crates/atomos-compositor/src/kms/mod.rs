@@ -1945,7 +1945,7 @@ fn on_the_card(card: &File) -> Result<Renderer, Error> {
 /// with: said once as the screen is opened, whichever node the renderer is
 /// on, as [`COMPOSITOR_DRAWS_ON_THE_GPU`] or [`COMPOSITOR_DRAWS_IN_SOFTWARE`]
 /// with the renderer and the node in fields of their own, [`RENDERER`] and
-/// [`NODE`]. The hardware harness's driver (`cargo xtask hardware`) reads
+/// [`NODE`]. The hardware harness's driver (`cargo xtask machine verify`) reads
 /// the last such entry of the session's unit into every trend row, so that
 /// a figure measured on a machine says what drew its frames.
 const DRAWS_WITH: &str = "draws with ";

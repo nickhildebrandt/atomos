@@ -27,8 +27,8 @@ wayland-scanner leaves out: **libwayland 1.26.0**
 `atomos-wayland-protocols`' `pins.yaml` pins and verifies -- its scanner,
 `src/scanner.c`, and the protocols' grammar, `protocol/wayland.dtd`. Both are
 kept by their SHA-256 in `ci/adopted/wayland.sha256`, so that a release that
-changes either is read before it is followed (`cargo xtask adopted
-compare`), and the reader holds what they allow. The checks of `scanner.c`
+changes either is read before it is followed (`cargo xtask component
+verify`), and the reader holds what they allow. The checks of `scanner.c`
 the reader does not hold yet are mapped onto the scanner's rule table by
 07-scannerstrict.
 

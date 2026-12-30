@@ -4,7 +4,7 @@
 # The IN_FORMATS blobs src/drm/formats.rs's tests read, and the fuzz target
 # read_format_modifiers's seeds of the same bytes, taken from a `kms`
 # capture of the test laptop (an HP EliteBook 650 G10, Raptor Lake's
-# i915, Linux 6.12): the archive `cargo xtask hardware capture kms` keeps
+# i915, Linux 6.12): the archive `cargo xtask machine show kms` keeps
 # in the private archive (decision 0263), which the privacy check passed
 # on the laptop. Each of the card's four pipes has the same three kinds of
 # plane, so one plane of each kind is taken, renamed for the kind; nothing

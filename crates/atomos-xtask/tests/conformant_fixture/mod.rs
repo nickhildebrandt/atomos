@@ -171,7 +171,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     (
         "clippy.toml",
         concat!(
-            "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never \
+            "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never \
              these lines\n",
             "disallowed-methods = []\n\ndisallowed-types = []\n\ndisallowed-macros = []\n",
             "# END ci/owners.tsv\n",

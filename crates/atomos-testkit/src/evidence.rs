@@ -24,7 +24,7 @@
 //!
 //! - `timeline.json`: the test's phases, in the one form a timeline of
 //!   atomos has -- the Trace Event Format, written by `atomos-output`'s
-//!   writer, read by `cargo xtask bench` and by the CI's time judge. Its
+//!   writer, read by `cargo xtask scenario verify` and by the CI's time judge. Its
 //!   track is named after the test; each span of the test's time is a
 //!   complete event of the [`Phase`] it was spent in, named for what was
 //!   done; the spans follow one another without a gap, so that they add up

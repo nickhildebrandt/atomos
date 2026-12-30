@@ -83,7 +83,7 @@ impl Verdict {
         }
     }
 
-    /// What `cargo xtask hardware` ends with for it: 0 held or recorded, 1
+    /// What `cargo xtask machine` ends with for it: 0 held or recorded, 1
     /// failed, 2 unmet -- a skip, as the CI's 2 is -- and 75
     /// (`EX_TEMPFAIL`) invalid or undecided, to be run again.
     #[must_use]

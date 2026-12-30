@@ -595,6 +595,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-conformance",
@@ -623,6 +624,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-toolchain-file",
  "atomos-tsv",
+ "atomos-version",
  "jiff",
  "jobserver",
  "proptest",
@@ -1056,6 +1058,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-error",
@@ -2687,6 +2690,8 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-arguments",
+ "atomos-ci",
  "atomos-cli",
  "atomos-compliance",
  "atomos-config",

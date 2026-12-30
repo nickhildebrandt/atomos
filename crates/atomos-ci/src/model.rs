@@ -22,14 +22,25 @@ impl Tier {
     /// Every tier, the cheapest first.
     pub const ALL: [Self; 3] = [Self::Commit, Self::Feature, Self::Release];
 
-    /// The word the tier is written with: on the command line and in the
-    /// history.
+    /// The word the tier is written with: in the history, and where a
+    /// command names the tier a history kept its runs under.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Self::Commit => "commit",
             Self::Feature => "feature",
             Self::Release => "release",
+        }
+    }
+
+    /// The verb of `cargo xtask` that runs the tier, its stage of the
+    /// pipeline (roadmap M3.221): `validate`, `test`, `publish`.
+    #[must_use]
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Commit => "validate",
+            Self::Feature => "test",
+            Self::Release => "publish",
         }
     }
 }
@@ -158,7 +169,7 @@ impl Stage {
 
     /// The word the stage is written with.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Commit => "commit",
             Self::Format => "format",
@@ -239,6 +250,26 @@ impl Stage {
     #[must_use]
     pub fn runs_in(self, tier: Tier) -> bool {
         self.tiers().contains(&tier)
+    }
+
+    /// Whether the verb of `tier` holds the stage by its meaning: the tier
+    /// runs it, or, for a stage no tier runs -- fuzzing and mutation, which
+    /// test -- the feature tier's `test`. `validate` holds no stage that
+    /// compiles or tests (docs/cli/standard.md: "check without building
+    /// anything").
+    #[must_use]
+    pub fn covered_by(self, tier: Tier) -> bool {
+        self.runs_in(tier) || (tier == Tier::Feature && self.tiers().is_empty())
+    }
+
+    /// The cheapest tier whose verb holds the stage: the verb a refusal
+    /// names.
+    #[must_use]
+    pub fn covering(self) -> Tier {
+        Tier::ALL
+            .into_iter()
+            .find(|tier| self.covered_by(*tier))
+            .unwrap_or(Tier::Feature)
     }
 
     /// Whether the stage compiles anything: what stage 1 never does.
@@ -325,15 +356,72 @@ impl FromStr for Stage {
     }
 }
 
+/// The words of the stages, in the order of [`Stage::ALL`]: the one list
+/// of them, which the command line's choice is written from.
+const STAGE_WORDS: [&str; Stage::ALL.len()] = {
+    let mut words = [""; Stage::ALL.len()];
+    let mut index = 0;
+    while index < words.len() {
+        words[index] = Stage::ALL[index].word();
+        index += 1;
+    }
+    words
+};
+
+// The command line names a stage by its word, as gnulib's argmatch reads a
+// choice (CLI-027): the words of `Stage::word`, in the order of
+// `Stage::ALL`, so that a new stage needs no line of the grammar's.
+impl atomos_arguments::Choice for Stage {
+    const NAMES: &'static [&'static [&'static str]] = &crate::task::grammar::choices(&STAGE_WORDS);
+    const VALUES: &'static [Self] = &Self::ALL;
+}
+
+/// The tier a history's runs were kept under, as the command line names it
+/// (`--tier`): a tier, or none for the stages no tier runs ([`kept_under`],
+/// [`kept_word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kept(pub Option<Tier>);
+
+impl Kept {
+    /// The word the history keeps it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        kept_word(self.0)
+    }
+}
+
+// A kept tier by its word, as the history writes it (CLI-027): the tiers'
+// words, then `none`, which a test holds to `kept_word`.
+atomos_arguments::choice!(Kept {
+    ["commit"] => COMMIT,
+    ["feature"] => FEATURE,
+    ["release"] => RELEASE,
+    ["none"] => NONE,
+});
+
+impl Kept {
+    /// The commit tier's runs.
+    pub const COMMIT: Self = Self(Some(Tier::Commit));
+    /// The feature tier's runs.
+    pub const FEATURE: Self = Self(Some(Tier::Feature));
+    /// The release tier's runs.
+    pub const RELEASE: Self = Self(Some(Tier::Release));
+    /// The runs of stages no tier runs.
+    pub const NONE: Self = Self(None);
+}
+
 /// The tier a run's times are kept and judged under (decision 0200,
-/// defect D10 of the CI research): the tier named, or the commit tier for a
-/// whole run named by none; for stages named alone, the cheapest tier that
-/// runs every one of them, and none for a stage no tier runs. A named
-/// stage-2 run is the feature tier's, and its times judge the feature
-/// tier's runs, not the commit tier's.
+/// defect D10 of the CI research): the tier of the verb that ran it --
+/// `validate`, `test`, `publish` -- where that tier runs every stage named,
+/// or the whole tier; otherwise, and where no tier is named, the stages'
+/// own: the commit tier for a whole run, and for stages named alone the
+/// cheapest tier that runs every one of them, none for a stage no tier
+/// runs. A named stage-2 run is the feature tier's, and its times judge the
+/// feature tier's runs, not the commit tier's; `test fuzz` is kept under
+/// none, as no tier runs the fuzz stage (roadmap M3.221).
 #[must_use]
 pub fn kept_under(tier: Option<Tier>, stages: &[Stage]) -> Option<Tier> {
-    if tier.is_some() {
+    if tier.is_some_and(|tier| stages.iter().all(|stage| stage.runs_in(tier))) {
         return tier;
     }
     if stages.is_empty() {
@@ -352,7 +440,70 @@ pub fn kept_word(tier: Option<Tier>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Stage, Tier, kept_under, kept_word};
+    use atomos_arguments::Choice;
+
+    use super::{Kept, Stage, Tier, kept_under, kept_word};
+
+    /// Verifies: M3.221, one meaning per verb: `validate` holds exactly
+    /// the stages that build nothing, `test` what the feature tier runs and
+    /// the stages no tier runs, `publish` what the release tier runs; the
+    /// verb named is the cheapest that holds a stage. Technique: the whole
+    /// domain. Oracle: specification (docs/cli/standard.md's verbs) and
+    /// [`Stage::tiers`].
+    #[test]
+    fn each_stage_is_held_by_the_verbs_whose_meaning_covers_it() {
+        for stage in Stage::ALL {
+            assert_eq!(stage.covered_by(Tier::Commit), !stage.compiles(), "{stage}");
+            assert_eq!(
+                stage.covered_by(Tier::Feature),
+                stage.runs_in(Tier::Feature) || stage.tiers().is_empty(),
+                "{stage}"
+            );
+            assert_eq!(
+                stage.covered_by(Tier::Release),
+                stage.runs_in(Tier::Release),
+                "{stage}"
+            );
+            let covering = stage.covering();
+            assert!(stage.covered_by(covering), "{stage}");
+            assert!(
+                Tier::ALL
+                    .into_iter()
+                    .take_while(|tier| *tier != covering)
+                    .all(|tier| !stage.covered_by(tier)),
+                "{stage}"
+            );
+        }
+        assert_eq!(Stage::Lint.covering(), Tier::Commit);
+        assert_eq!(Stage::Clippy.covering(), Tier::Feature);
+        assert_eq!(Stage::Fuzz.covering(), Tier::Feature);
+        assert_eq!(Stage::Effect.covering(), Tier::Release);
+    }
+
+    /// Verifies: M3.221, the command line names a stage and a kept tier by
+    /// the words the run and the history write. Technique: the whole
+    /// domain. Oracle: [`Stage::word`] and [`kept_word`].
+    #[test]
+    fn the_command_line_s_words_are_the_run_s_own() {
+        assert_eq!(Stage::VALUES, Stage::ALL);
+        for (names, stage) in Stage::NAMES.iter().zip(Stage::VALUES) {
+            assert_eq!(*names, [stage.word()]);
+        }
+        let kept: Vec<Option<Tier>> = Kept::VALUES.iter().map(|kept| kept.0).collect();
+        assert_eq!(
+            kept,
+            [
+                Some(Tier::Commit),
+                Some(Tier::Feature),
+                Some(Tier::Release),
+                None
+            ]
+        );
+        for (names, kept) in Kept::NAMES.iter().zip(Kept::VALUES) {
+            assert_eq!(*names, [kept_word(kept.0)]);
+            assert_eq!(kept.word(), kept_word(kept.0));
+        }
+    }
 
     #[test]
     fn every_stage_and_tier_reads_back_from_its_word() {
@@ -466,12 +617,26 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-390. Decision 0200's defect D10. Technique: partition
+    /// -- a verb's tier with its whole, with stages it runs, with a stage it
+    /// does not; no tier, with nothing, one tier's stages, stages of two,
+    /// a stage of none. Oracle: specification (`kept_under`'s rule).
     #[test]
     fn a_run_is_kept_under_the_tier_its_stages_belong_to() {
+        assert_eq!(kept_under(Some(Tier::Release), &[]), Some(Tier::Release));
+        assert_eq!(
+            kept_under(Some(Tier::Release), &[Stage::Effect]),
+            Some(Tier::Release)
+        );
         assert_eq!(
             kept_under(Some(Tier::Release), &[Stage::Lint]),
             Some(Tier::Release)
         );
+        assert_eq!(
+            kept_under(Some(Tier::Release), &[Stage::Affected]),
+            Some(Tier::Feature)
+        );
+        assert_eq!(kept_under(Some(Tier::Feature), &[Stage::Fuzz]), None);
         assert_eq!(kept_under(None, &[]), Some(Tier::Commit));
         assert_eq!(
             kept_under(None, &[Stage::Lint, Stage::Docs]),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The machine under test, as `cargo xtask hardware` reaches it: OpenSSH's
+//! The machine under test, as `cargo xtask machine` reaches it: OpenSSH's
 //! `ssh`, started by [`crate::process`] (§15.15), and what the
 //! machine says of itself (decision 0263).
 //!

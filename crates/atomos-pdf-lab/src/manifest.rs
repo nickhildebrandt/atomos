@@ -25,7 +25,7 @@
 //!   `gates`.
 //!
 //! The corpus table is written by the lab's survey from the sources it
-//! names (`cargo xtask pdf-lab survey`), never by hand.
+//! names (`cargo xtask build corpus`), never by hand.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

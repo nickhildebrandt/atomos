@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask first-answer`: a change's first answer, in a minute or a
+//! `cargo xtask test --first`: a change's first answer, in a minute or a
 //! few where stage 2 takes most of an hour -- the first red under 75 s on
 //! a dozen crates, in 1.5 to 4 minutes on some 260 (roadmap M0.557; the
 //! study qualityconcept's T1) -- a step inside decision 0059's "the
@@ -74,12 +74,12 @@ use crate::programs::schedule::{self, Order, Setting, StepLine};
 use crate::programs::targets;
 use crate::verdict::{self, Class, Judged, Judging, log::Came, rerun};
 
-/// The task's name: `cargo xtask first-answer`.
-pub const TASK: &str = "first-answer";
-
 /// Stage 2, as a person starts it (CONTRIBUTING §10): what a green first
 /// answer names next.
-pub const STAGE_TWO: &str = "cargo xtask ci --tier feature";
+pub const STAGE_TWO: &str = "cargo xtask test";
+
+/// The command a person gives it by, named again after a red.
+pub const COMMAND: &str = "cargo xtask test --first";
 
 /// The tier whose selection it runs, and whose histories order and bound
 /// its programs: stage 2's, read and never written.
@@ -364,14 +364,14 @@ fn toml_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The configuration that makes the driver's `programs record` cargo's
+/// The configuration that makes the driver's `__programs record` cargo's
 /// runner of the host `host`, writing to `recording`: cargo then starts
 /// none of the programs, and the runner learns how it would have.
 #[must_use]
 pub fn runner(host: &str, driver: &Path, recording: &Path) -> String {
     let words = [
         driver.display().to_string(),
-        "programs".to_owned(),
+        "__programs".to_owned(),
         "record".to_owned(),
         recording.display().to_string(),
     ]
@@ -505,17 +505,17 @@ impl Answer {
             ),
             Self::Uncompiled { what, .. } => format!(
                 "first answer: red -- {what} failed, its errors above; next: mend them, then \
-                 cargo xtask {TASK} again"
+                 {COMMAND} again"
             ),
             Self::Red { failed, log, .. } => format!(
                 "first answer: red -- {} failed, each above with the command that repeats it \
-                 (the run's log: {}); next: mend it, then cargo xtask {TASK} again",
+                 (the run's log: {}); next: mend it, then {COMMAND} again",
                 counted(failed.len(), "test", "tests"),
                 log.display()
             ),
             Self::Hung { test, log, .. } => format!(
                 "first answer: red -- {} ran past its deadline and was ended (the run's log: \
-                 {}); next: mend it, then cargo xtask {TASK} again",
+                 {}); next: mend it, then {COMMAND} again",
                 test.as_ref().map_or_else(
                     || "a test program".to_owned(),
                     |test| format!("{test}, in a test program,")
@@ -730,14 +730,8 @@ fn own_program() -> Result<PathBuf, Error> {
     std::env::current_exe().map_err(file(Path::new("/proc/self/exe"), "read"))
 }
 
-/// `cargo xtask first-answer`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    if let Some(word) = arguments.first() {
-        output.error(&format!(
-            "{TASK} takes no {word}: its base is ATOMOS_AFFECTED_BASE, or the driver's own"
-        ));
-        return ExitCode::from(crate::task::USAGE);
-    }
+/// `cargo xtask test --first`.
+pub fn main(output: &Output) -> ExitCode {
     // Noted, so that a signal ends cargo, the helper, the programs or a
     // repetition at once with their groups -- none outlives the driver --
     // and is the answer, at any step (`crate::process::Waited`).
@@ -1024,7 +1018,7 @@ fn tested(
             // stage's job.
             until: Instant::now() + crate::deadline::STEP.unmeasured / verdict::JUDGING_SHARE,
             entries: entries.clone(),
-            job: TASK,
+            job: NAME,
             base: None,
         });
         let files: BTreeSet<&str> = verdict
@@ -1319,7 +1313,7 @@ mod tests {
                 Path::new("/t/atomos-xtask"),
                 Path::new("/r/a\"b\\c.recorded")
             ),
-            "target.x86_64-unknown-linux-gnu.runner = [\"/t/atomos-xtask\", \"programs\", \
+            "target.x86_64-unknown-linux-gnu.runner = [\"/t/atomos-xtask\", \"__programs\", \
              \"record\", \"/r/a\\\"b\\\\c.recorded\"]"
         );
     }
@@ -1382,7 +1376,7 @@ mod tests {
                 },
                 0,
                 "first answer: nothing changed since abc that a crate's test reads; next: \
-                 cargo xtask ci --tier feature",
+                 cargo xtask test",
                 "",
                 0,
             ),
@@ -1393,7 +1387,7 @@ mod tests {
                 },
                 1,
                 "first answer: red -- cargo check failed, its errors above; next: mend them, \
-                 then cargo xtask first-answer again",
+                 then cargo xtask test --first again",
                 "error[E0425]",
                 0,
             ),
@@ -1405,8 +1399,8 @@ mod tests {
                 },
                 1,
                 "first answer: red -- 1 test failed, each above with the command that repeats \
-                 it (the run's log: /r/first-answer.log); next: mend it, then cargo xtask \
-                 first-answer again",
+                 it (the run's log: /r/first-answer.log); next: mend it, then cargo xtask test \
+                 --first again",
                 "test a ... FAILED",
                 1,
             ),
@@ -1414,7 +1408,7 @@ mod tests {
                 green(3, &[]),
                 0,
                 "first answer: green -- 1 crate checked, 3 tests passed in 2 programs, the \
-                 nearest first, in 1.5 s; next: stage 2, cargo xtask ci --tier feature",
+                 nearest first, in 1.5 s; next: stage 2, cargo xtask test",
                 "",
                 0,
             ),
@@ -1423,7 +1417,7 @@ mod tests {
                 2,
                 "first answer: green -- 1 crate checked, 0 tests passed in 2 programs, the \
                  nearest first, in 1.5 s, none of them has a test yet; next: stage 2, cargo \
-                 xtask ci --tier feature",
+                 xtask test",
                 "",
                 0,
             ),
@@ -1432,7 +1426,7 @@ mod tests {
                 2,
                 "first answer: green -- 1 crate checked, 1 test passed in 2 programs, the \
                  nearest first, in 1.5 s, but for a::b in quarantine; next: stage 2, cargo \
-                 xtask ci --tier feature",
+                 xtask test",
                 "",
                 0,
             ),
@@ -1474,8 +1468,8 @@ mod tests {
                 },
                 1,
                 "first answer: red -- b, in a test program, ran past its deadline and was ended \
-                 (the run's log: /r/first-answer.log); next: mend it, then cargo xtask \
-                 first-answer again",
+                 (the run's log: /r/first-answer.log); next: mend it, then cargo xtask test \
+                 --first again",
                 "test b ... ",
                 0,
             ),
@@ -1487,7 +1481,7 @@ mod tests {
                 },
                 1,
                 "first answer: red -- a test program ran past its deadline and was ended (the \
-                 run's log: /r/first-answer.log); next: mend it, then cargo xtask first-answer \
+                 run's log: /r/first-answer.log); next: mend it, then cargo xtask test --first \
                  again",
                 "",
                 0,
@@ -1711,7 +1705,7 @@ mod tests {
             super::said_failed(&tests, "r1", run.path(), run.path()),
             [
                 "a::broken of a (/t/a-1), broken: failed 3 of 6 runs\n  repeat it: cargo xtask \
-                 rerun r1 a::broken"
+                 test --record r1 --only a::broken"
                     .to_owned(),
                 format!(
                     "/t/a-1 of a failed naming no test, unnamed: failed 3 of 6 runs; its log: {}",

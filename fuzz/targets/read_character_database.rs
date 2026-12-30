@@ -9,7 +9,7 @@
 //! and the table is a pass over every code point.
 //!
 //! Checksums: the SHA-256 Unicode publishes of each file, which `cargo
-//! xtask unicode` checks before a line of it is used; the reader behind it
+//! xtask build unicode` checks before a line of it is used; the reader behind it
 //! called directly, `read`.
 
 /// The most lines an input is generated from: a bound on the work of one

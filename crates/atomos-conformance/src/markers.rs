@@ -48,7 +48,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     rule: ID,
                     message: format!(
                         "\"{}\" is a conflict's marker: resolve the conflict it stands in \
-                         (cargo xtask fold), and commit what is resolved",
+                         (cargo xtask fold merge), and commit what is resolved",
                         String::from_utf8_lossy(line).trim_end()
                     ),
                 });

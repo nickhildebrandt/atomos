@@ -165,7 +165,7 @@ the checkout installs the Rust release that `rust-toolchain.toml` pins:
 
 <!-- debian-13: build -->
 ```sh
-cargo xtask release programs
+cargo xtask build programs
     -p atomos-node -p atomos-node-health -p atomos-reflect -p atomos-time \
     -p atomos-trial-generator -p atomos-connection-table -p atomos-setup \
     -p atomos-power
@@ -237,7 +237,7 @@ The manual is built into HTML from `manual/`, from the repository's root:
 
 ```sh
 ci/manual-diagrams.sh
-cargo xtask manual build
+cargo xtask build manual
 ```
 
 The pages are written to `target/manual/html`; open `index.html` there.
@@ -266,10 +266,10 @@ enforces it.
 The pipeline is one program of the workspace's own, run locally ([the CI](docs/ci.md)):
 
 ```sh
-cargo xtask ci                 # stage 1: every commit, nothing of the product compiled
-cargo xtask ci --tier feature  # stage 2: a finished block
-cargo xtask ci --tier release  # stage 3: everything, the machines booted
-cargo xtask ci --list          # the stages, in execution order
+cargo xtask validate    # stage 1: every commit, nothing of the product compiled
+cargo xtask test        # stage 2: a finished block
+cargo xtask publish     # stage 3: everything, the machines booted
+cargo xtask stage list  # the stages, in execution order
 ```
 
 It exits 0 when everything ran and passed, 2 when everything ran and

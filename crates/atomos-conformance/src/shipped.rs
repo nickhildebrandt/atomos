@@ -145,7 +145,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             RELEASE_SET,
             0,
             "is not in the index, so nothing says which programs a release ships: `cargo xtask \
-             features regenerate` writes it"
+             build features` writes it"
                 .to_owned(),
         )];
     };

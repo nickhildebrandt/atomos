@@ -17,13 +17,14 @@
 //! as the machine has room, the cheapest first.
 //!
 //! The plan is a pure function of what it is handed -- the same command
-//! line and machine give the same plan, which `--plan` says in a form a
-//! test holds to its golden file.
+//! line and machine give the same plan, which `-n` (`--dry-run`) says in a
+//! form a test holds to its golden file.
 
 use std::fmt::Write as _;
 
 use atomos_conformance::Set;
 
+use crate::commits::Messages;
 use crate::deps;
 use crate::inputs::Inputs;
 use crate::machine::Machine;
@@ -96,8 +97,9 @@ pub struct Asked {
     pub tier: Option<Tier>,
     /// The stages named, in the order named; none for a whole run.
     pub stages: Vec<Stage>,
-    /// The arguments the one stage named was given: `commit <file>`.
-    pub arguments: Vec<String>,
+    /// What the commit stage, named first, is handed by its flag: a
+    /// message's file or a range ([`Messages`]); the block where none is.
+    pub messages: Messages,
     /// `--part <index>/<count>`: the effect stage, named alone, run as one
     /// part of it ([`crate::partition`]).
     pub part: Option<Part>,
@@ -190,7 +192,7 @@ pub enum Work {
 
 impl Work {
     /// Whether it is the driver's own work, which the driver's own program
-    /// runs as a job of its own, `cargo xtask job <id>` ([`own`]): all but
+    /// runs as a job of its own, `cargo xtask __job <id>` ([`own`]): all but
     /// a stage of the shell script, cargo and rustfmt.
     #[must_use]
     pub fn is_own(&self) -> bool {
@@ -227,6 +229,10 @@ pub fn own(id: &str, handed: &[String]) -> Option<Work> {
     };
     // A job of one tier alone -- the toolchain's currency, the release
     // tier's -- is found in the tier that plans it.
+    // The commit stage is handed its messages by their flag, or nothing.
+    if stage == Stage::Commit && Messages::of_words(handed).is_none() {
+        return None;
+    }
     Tier::ALL
         .into_iter()
         .flat_map(|tier| jobs_of(stage, tier, &machine, handed.to_vec(), ""))
@@ -283,7 +289,7 @@ pub struct Need {
 pub enum Tests {
     /// It runs no test program.
     None,
-    /// The driver's runner starts them (`cargo xtask programs run`), each
+    /// The driver's runner starts them (`cargo xtask __programs run`), each
     /// once the run's jobserver has handed it the cores the machine's
     /// history measured it to keep busy and the machine's runnable threads
     /// leave room for it ([`crate::programs::pool`]): beside any test job
@@ -426,13 +432,13 @@ impl Job {
                 return format!("cargo {}, started by the driver", arguments.join(" "));
             }
             Work::Rules(_) => "the repository's rules over the index".to_owned(),
-            Work::Commits { arguments } if arguments.is_empty() => {
-                "the block's commit messages, read with git".to_owned()
-            }
-            Work::Commits { arguments } => format!(
-                "the commit messages of {}, read with git",
-                arguments.join(" ")
-            ),
+            Work::Commits { arguments } => match Messages::of_words(arguments) {
+                Some(messages) => format!("{messages}, read with git"),
+                None => format!(
+                    "the commit messages of {}, read with git",
+                    arguments.join(" ")
+                ),
+            },
             Work::Secrets => {
                 "the scope's files and every version its commits wrote, read with git".to_owned()
             }
@@ -989,7 +995,7 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
             "named".to_owned()
         };
         let arguments = if index == 0 {
-            asked.arguments.clone()
+            asked.messages.words()
         } else {
             Vec::new()
         };
@@ -1009,7 +1015,7 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
     }
 }
 
-/// The plan of `cargo xtask ci coverage --write-gaps`, on `machine`: the
+/// The plan of `cargo xtask build coverage-gaps`, on `machine`: the
 /// coverage stage alone, in no tier, its one job handed the writer's mode
 /// of the list of gaps it judges by ([`GAPS_WRITTEN`]) -- a person's
 /// command. The only plan whose job the driver hands a writer: [`plan`],
@@ -1027,7 +1033,8 @@ pub fn gaps_written(strict: bool, machine: &Machine, inputs: Inputs) -> Plan {
     );
     for job in &mut written.jobs {
         job.handed = GAPS_WRITTEN;
-        "named, to write the list of gaps it judges by (--write-gaps)".clone_into(&mut job.why);
+        "named, to write the list of gaps it judges by (build coverage-gaps)"
+            .clone_into(&mut job.why);
     }
     written
 }
@@ -1045,7 +1052,7 @@ impl Plan {
         }
     }
 
-    /// The plan as `--plan` says it: the machine, each job with what it
+    /// The plan as `--dry-run` says it: the machine, each job with what it
     /// does, needs and why it runs, and what is left out -- the same text
     /// for the same plan, whatever the order anything was found in.
     #[must_use]
@@ -1168,6 +1175,7 @@ mod tests {
         rules_need,
     };
     use crate::allotment::Allotment;
+    use crate::commits::Messages;
     use crate::inputs::Inputs;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
@@ -1269,7 +1277,7 @@ mod tests {
             assert_eq!(
                 replay.does(),
                 "every fuzz target built, and run once over each committed input of its corpus, \
-                 the driver's own program: cargo xtask job replay/corpus"
+                 the driver's own program: cargo xtask __job replay/corpus"
             );
             assert_eq!(replay.need.build, Some("fuzz/target"));
             assert_eq!(
@@ -1309,7 +1317,7 @@ mod tests {
             tree.does(),
             "the candidate of Rust's next release installed in a toolchain home of its own and \
              held to its record, and the feature tier, or the one ATOMOS_CANDIDATE_TIER names, run \
-             under it, the driver's own program: cargo xtask job candidate/tree"
+             under it, the driver's own program: cargo xtask __job candidate/tree"
         );
         // Run as a job of its own by the driver's own program.
         assert!(tree.work.is_own());
@@ -1349,9 +1357,9 @@ mod tests {
                 "ATOMOS_COVERAGE_GAPS=write bash ci/legacy.sh coverage"
             );
             assert!(
-                writing
-                    .said()
-                    .contains("named, to write the list of gaps it judges by (--write-gaps)"),
+                writing.said().contains(
+                    "named, to write the list of gaps it judges by (build coverage-gaps)"
+                ),
                 "{}",
                 writing.said()
             );
@@ -1365,22 +1373,33 @@ mod tests {
             keep_going: false,
             tier: None,
             stages: vec![Stage::Commit, Stage::Deps],
-            arguments: vec!["message".to_owned()],
+            messages: Messages::File("message".into()),
             part: None,
         };
         let planned = plan(&asked, &machine(8, 16), Inputs::default());
         assert_eq!(
             planned.jobs[0].work,
             Work::Commits {
-                arguments: vec!["message".to_owned()]
+                arguments: Messages::File("message".into()).words()
             }
         );
         assert_eq!(
             planned.jobs[0].does(),
-            "the commit messages of message, read with git, the driver's own program: cargo \
-             xtask job commit/messages"
+            "the commit message in message, read with git, the driver's own program: cargo \
+             xtask __job commit/messages"
         );
         assert_eq!(planned.jobs[1].does(), "bash ci/legacy.sh deps");
+        // Words of neither form, which no plan hands, are said as they are.
+        let mut odd = planned.jobs[0].clone();
+        odd.work = Work::Commits {
+            arguments: vec!["HEAD~2..HEAD".to_owned()],
+        };
+        assert!(
+            odd.does()
+                .starts_with("the commit messages of HEAD~2..HEAD, read with git"),
+            "{}",
+            odd.does()
+        );
         assert!(planned.left_out.is_empty() && !planned.whole && planned.strict);
         assert_eq!(planned.tier, Tier::Commit);
     }
@@ -1415,7 +1434,7 @@ mod tests {
             assert_eq!(
                 suites.does(),
                 "cargo metadata of both workspaces, every test target in the stages of its \
-                 suite, the driver's own program: cargo xtask job contract/suites"
+                 suite, the driver's own program: cargo xtask __job contract/suites"
             );
             assert!(planned.jobs.iter().any(|job| job.id() == "contract/legacy"));
             let obsolete = planned
@@ -1428,7 +1447,7 @@ mod tests {
             assert_eq!(
                 obsolete.does(),
                 "the rows of ci/obsolete.tsv against the index, its base and the list's history, \
-                 the driver's own program: cargo xtask job contract/obsolete"
+                 the driver's own program: cargo xtask __job contract/obsolete"
             );
         }
     }
@@ -1499,7 +1518,7 @@ mod tests {
         .map(|job| job.does());
         // The driver's own work says the job of its own program that runs it.
         let own = |what: &str, stage: &str| {
-            format!("{what}, the driver's own program: cargo xtask job {stage}/job")
+            format!("{what}, the driver's own program: cargo xtask __job {stage}/job")
         };
         assert_eq!(
             said,
@@ -2072,11 +2091,13 @@ mod tests {
             Some(Work::Deps(deps::Job::Deny { fuzz: true }))
         );
         assert_eq!(
-            super::own("commit/messages", &["message".to_owned()]),
+            super::own("commit/messages", &Messages::File("message".into()).words()),
             Some(Work::Commits {
-                arguments: vec!["message".to_owned()]
+                arguments: Messages::File("message".into()).words()
             })
         );
+        // Words the commit stage cannot be handed find no job.
+        assert_eq!(super::own("commit/messages", &["message".to_owned()]), None);
         for id in [
             "deps/legacy",
             "format/rustfmt",

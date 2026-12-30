@@ -40,7 +40,7 @@ mod value;
 pub use completion::{Answer, COMPLETE, Candidate, Deferred, Shell, answer, script};
 pub use grammar::{
     Abbreviation, Argument, Arity, Command, Example, Exit, Flag, Heading, Kind, Operand, Program,
-    Relation, Repeat, Scope, Value, faults,
+    Reach, Relation, Repeat, Scope, Value, faults,
 };
 pub use help::help;
 pub use reader::{

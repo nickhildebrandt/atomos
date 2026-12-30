@@ -12,7 +12,7 @@ taken in, trimmed to what atomos calls, restructured and held to atomos's
 rules, as decision 0382 records. quinn-proto is named here as the origin
 only; the code is atomos's own, held to atomos's whole standard, and
 compatible with nothing upstream. Upstream is watched: the CI driver
-(`cargo xtask adopted`) fails the `deps` stage where an advisory names the
+(`cargo xtask __adopted`) fails the `deps` stage where an advisory names the
 version followed (the manifest's `follows`), and the upstream watch
 (`upstream-watch`) makes a newer quinn-proto release a dated work item
 (decision 0125 §6).
@@ -103,7 +103,7 @@ atomos's own and follow no upstream file.
 
 `ci/adopted/quinn-proto.sha256` holds the SHA-256 of each upstream file
 named in the left column, as the release carries it, so that
-`cargo xtask adopted compare` says which of them a newer release changes;
+`cargo xtask component verify` says which of them a newer release changes;
 `## Files` below lists them against the crate's files.
 
 ## What was left out, and why

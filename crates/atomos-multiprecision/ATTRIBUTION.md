@@ -15,7 +15,7 @@ trimmed to what the Calculator counts with and restructured, as decision
 0131 records. It is atomos code: held to every rule of atomos's own, not
 offered back, and not kept compatible with either crate. Their upstream is
 watched all the same, as decision 0125 watches adopted code (`cargo xtask
-adopted`): the code follows rug 1.30.0, read on 2026-12-20, and
+__adopted`): the code follows rug 1.30.0, read on 2026-12-20, and
 gmp-mpfr-sys 1.7.2, read on 2026-12-26 (see
 [Releases read](#releases-read)); an advisory against either fails the `deps` stage, and a later
 release is a dated work item, to be read for what changed in the files

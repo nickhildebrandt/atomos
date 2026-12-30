@@ -4,9 +4,9 @@
 //! coverage: generated code is in `crates/atomos-wayland-protocols/src/generated/`
 //! alone.
 //!
-//! The Wayland protocols' code is generated once, by `cargo xtask generate
-//! wayland`, into that directory, which stage 2's `cargo xtask generate
-//! --check` holds to the pinned XML byte for byte -- every file generated
+//! The Wayland protocols' code is generated once, by `cargo xtask build
+//! generated wayland`, into that directory, which stage 2's `cargo xtask
+//! validate generated wayland` holds to the pinned XML byte for byte -- every file generated
 //! there and no other, each XML held to its SHA-256 -- and which coverage
 //! does not measure for that reason. That registry, `ci/generated.tsv`,
 //! names the files generated; what it cannot say is where generated code
@@ -145,7 +145,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         findings.push(finding(
             HELD,
             "holds no file, and the protocols' code is generated into it: run cargo xtask \
-             generate wayland, or point the rule at where it went"
+             build generated wayland, or point the rule at where it went"
                 .to_owned(),
         ));
     }
@@ -219,7 +219,7 @@ mod tests {
                 vec![(
                     HELD.to_owned(),
                     "holds no file, and the protocols' code is generated into it: run cargo \
-                     xtask generate wayland, or point the rule at where it went"
+                     xtask build generated wayland, or point the rule at where it went"
                         .to_owned(),
                 )],
             ),

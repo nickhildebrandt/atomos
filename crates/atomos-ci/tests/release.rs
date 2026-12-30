@@ -7,7 +7,7 @@
 //! package of the programs a stage-3 run tested, is signed where its
 //! statement attests its list and the commit, by both halves of a key the
 //! test made -- never the project's -- and the signature is of exactly that
-//! build's list. Two builds compared (`release compare`) are a test of
+//! build's list. Two builds compared (`release verify`) are a test of
 //! repeatability, and theirs are the comparison's tests here. The key
 //! sealed to a TPM is sealed to swtpm, as systemd seals the release key to
 //! the laptop's.
@@ -140,7 +140,7 @@ const RELEASE_VM: &str = "atomos-build4";
 /// A build's directory: its list of `listed` and its statement, by `host`,
 /// of `commit`. The release VM packages in the reference surroundings what
 /// stage-3 run [`RUN`] tested; every other host rebuilds in the changed
-/// ones and names no run, as `release build` makes them.
+/// ones and names no run, as `build release` makes them.
 fn builder(directory: &Path, host: &str, commit: &str, listed: &[Entry]) -> PathBuf {
     let place = directory.join(host);
     fs::create_dir_all(&place).expect("made");
@@ -478,7 +478,7 @@ fn a_commit_whose_list_holds_a_row_for_a_shipped_language_is_held() {
 
 #[test]
 fn two_builds_of_the_same_list_agree_wherever_they_ran() {
-    // Equivalence classes of two builds compared (`release compare`, a
+    // Equivalence classes of two builds compared (`release verify`, a
     // test of repeatability, D-20261224-0010): the release VM's package
     // and a rebuild on another machine, in either order, and two builds on
     // the release VM itself -- each pair agrees on the list both wrote, of
@@ -1280,7 +1280,7 @@ fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_
     assert_eq!(
         values(&service, "ExecStart="),
         [format!(
-            "/usr/local/libexec/atomos/atomos-xtask release sign {exchange}"
+            "/usr/local/libexec/atomos/atomos-xtask __release sign {exchange}"
         )]
     );
     assert_eq!(values(&service, "ReadWritePaths="), [exchange]);

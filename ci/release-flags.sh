@@ -4,7 +4,7 @@
 # programs themselves -- the command line, every program beside it, the
 # tools a release is made with and the atomos Desktop's, with its tree in
 # <target>/release/desktop -- are built one way alone, by the CI's driver
-# (`cargo xtask release programs`, atomos_ci::release::programs, decision
+# (`cargo xtask build programs`, atomos_ci::release::programs, decision
 # 0318): the effect stage, the release step, the README and every hint
 # build them so, with the revision stated and the machine's paths written
 # as neutral ones. What is left here reads the set they are (release_set)
@@ -16,13 +16,13 @@
 # profile, its kind (command-line, beside, release-tool or desktop) and the
 # directory below / a system holds it in, `-` for a tool -- as the CI's
 # driver derives it from where each program is declared and writes it down
-# (crates/atomos-epoch/data/release-set.tsv, `cargo xtask features
-# regenerate`, atomos_ci::release::set): the command line, the package the
+# (crates/atomos-epoch/data/release-set.tsv, `cargo xtask build features`,
+# atomos_ci::release::set): the command line, the package the
 # Debian package is (decision 0069); the programs the one table of programs
 # puts beside it and the atomos Desktop's, each with its profile
 # (crates/atomos-programs/programs.tsv); and the tools the release is made
 # with (each package that declares host = "release-tool"). `cargo xtask
-# release programs` builds exactly this set, and the deps stage fails a
+# build programs` builds exactly this set, and the deps stage fails a
 # commit whose file is not what the driver derives: so the set read here
 # is the set built, and nothing here computes it. Exit 1, said, where the
 # file cannot be read or names no program.
@@ -35,7 +35,7 @@ release_set() {
         return 1
     fi
     if [ ! -r "$set" ]; then
-        echo "release_set: $set cannot be read; \`cargo xtask features regenerate\` writes it" >&2
+        echo "release_set: $set cannot be read; \`cargo xtask build features\` writes it" >&2
         return 1
     fi
     while IFS=$'\t' read -r program package kind profile _ directory; do
@@ -58,7 +58,7 @@ release_set() {
 # (crates/atomos-programs), a program's beside `carried = false` and a
 # tool's beside `host = "tool"`. The effect stage builds them after the
 # programs a release ships, in cargo runs of their own, one a profile
-# (`cargo xtask release programs --tested`), so that the features cargo
+# (`cargo xtask build programs --tested`), so that the features cargo
 # unifies for the release's programs, and so their bytes, are the release's
 # (stage_effect, ci/legacy.sh); the machines' coverage builds them so for
 # measuring (coverage_machines); the release step never asks for them, and
@@ -99,7 +99,7 @@ release_lists() {
 # <target>/release, in its order, each by its function with the checkout,
 # the target directory and the set a release builds (release_set). The one
 # way the effect stage, the machines' coverage, the release step and a
-# working copy lay them, after `cargo xtask release programs` built the
+# working copy lay them, after `cargo xtask build programs` built the
 # programs.
 #
 #   . ci/release-flags.sh; release_lay <checkout> <target directory>
@@ -128,7 +128,7 @@ release_lay() {
     while read -r _ program _ kind _; do
         [ "$kind" = release-tool ] || continue
         [ -x "$target/release/$program" ] || {
-            echo "release_lay: $target/release/$program is not built: cargo xtask release programs builds it with the programs" >&2
+            echo "release_lay: $target/release/$program is not built: cargo xtask build programs builds it with the programs" >&2
             return 1
         }
     done <<<"$members"
@@ -152,7 +152,7 @@ release_lay() {
 # to lay it into every image whose configuration has a desktop session, and
 # where the release step takes it into the Debian package from (M14.22). The
 # diagrams first, drawn by Graphviz (ci/manual-diagrams.sh, decision 0087);
-# then the pages, by the atomos-manual-build `cargo xtask release programs`
+# then the pages, by the atomos-manual-build `cargo xtask build programs`
 # built -- nothing is compiled here. The two hidden files a build leaves are
 # no part of the manual and go: mdBook's .nojekyll, a word to GitHub Pages,
 # and the mark that tells the next build it may empty the directory, which
@@ -172,7 +172,7 @@ release_manual() {
 # (atomos_engine::sbom::crates, roadmap M4.102), and where the release step
 # takes them into the Debian package from. cargo's answer, not a reading of
 # the lock or the manifests: `cargo tree` over the packages of each cargo
-# build `cargo xtask release programs` makes of the set, one a profile,
+# build `cargo xtask build programs` makes of the set, one a profile,
 # whose features cargo unifies within it -- the release profile's, the root
 # `release` of the epoch generator, and the compositor's of its own --
 # for the release's platform, along normal dependencies alone, as

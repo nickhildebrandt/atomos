@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask fix [<path>...]`: the mechanical form written into the
+//! `cargo xtask format [FILE]...`: the mechanical form written into the
 //! working tree rather than reported (decision 0279 rule 4) -- the order
 //! of `atomos_conformance::fix`, then rustfmt over what it wrote -- in the
 //! files the change touches against its base ([`crate::base`]) or, where
@@ -35,9 +35,6 @@ use atomos_syscall_process::file::{At, OpenHow};
 use crate::process::Program;
 use crate::task::{Error, unmade, unread};
 
-/// The task: `cargo xtask fix`.
-pub const TASK: &str = "fix";
-
 /// The edition rustfmt formats a file in: the workspace's, which every
 /// member inherits and the fuzz project names alike (`[workspace.package]`
 /// of the root manifest, `fuzz/Cargo.toml`), as `cargo fmt` hands it.
@@ -57,17 +54,10 @@ pub enum Chosen {
     Given(Vec<String>),
 }
 
-/// `cargo xtask fix [<path>...]`, in the repository the working directory
+/// `cargo xtask format [FILE]...`, in the repository the working directory
 /// is in (`run`): the paths named from the working directory, as a
 /// person names them (`given`).
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    if let Some(option) = arguments.iter().find(|word| word.starts_with('-')) {
-        crate::task::usage_error(
-            output,
-            &format!("fix takes paths, not {option}: cargo xtask fix [<path>...]"),
-        );
-        return ExitCode::from(crate::task::USAGE);
-    }
     let placed = std::env::current_dir()
         .map_err(Error::Unplaced)
         .and_then(|here| Ok((crate::repository::root(&here)?, here)));
@@ -81,7 +71,11 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         match given(&here, &root, arguments) {
             Ok(paths) => Chosen::Given(paths),
             Err(error) => {
-                crate::task::usage_error(output, &atomos_error::said(&error));
+                output.error(&format!(
+                    "{} format: {}",
+                    crate::task::grammar::NAME,
+                    atomos_error::said(&error)
+                ));
                 return ExitCode::from(crate::task::USAGE);
             }
         }
@@ -165,7 +159,7 @@ pub(crate) fn run(root: &Path, chosen: &Chosen, output: &Output) -> ExitCode {
         Err(Error::Unbased(baseless)) => crate::task::failed(
             output,
             &format!(
-                "{}; {}, or name the files: cargo xtask fix <path>...",
+                "{}; {}, or name the files: cargo xtask format FILE...",
                 atomos_error::said(&baseless),
                 baseless.remedy()
             ),

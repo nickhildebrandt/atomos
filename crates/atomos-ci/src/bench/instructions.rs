@@ -9,8 +9,8 @@
 //! the project read again for every machine, a table scanned again for
 //! every name -- which changes no answer and only the work.
 //!
-//! `cargo xtask bench --count-validate <checkout> --into <directory>`
-//! counts the `atomos` of a checkout's `target/release`, built as a release
+//! `cargo xtask budget verify validate-instructions-reference --candidate
+//! <checkout> --into <directory>` counts the `atomos` of a checkout's `target/release`, built as a release
 //! builds it, over a copy of that checkout's reference -- the command
 //! writes nothing into the checkout -- and judges the count by the
 //! checkout's own row; the `bench` stage of the release tier asks it of the
@@ -202,15 +202,19 @@ mod tests {
         )
     }
 
-    /// `cargo xtask bench --count-validate <checkout> --into <into>`, run
-    /// as a person runs it with the stand-in: its status.
+    /// `cargo xtask budget verify validate-instructions-reference
+    /// --candidate <checkout> --into <into>`, run as a person runs it with
+    /// the stand-in: its status.
     fn asked(valgrind: &Path, checkout: &Path, into: &Path) -> ExitCode {
         let words = |path: &Path| path.display().to_string();
         // What the bench says, kept: the test reads its status alone.
         let (output, _kept) = atomos_output::Output::kept(false);
-        crate::bench::main_with(
+        crate::bench::tests::ran_with(
             &[
-                "--count-validate".to_owned(),
+                "budget".to_owned(),
+                "verify".to_owned(),
+                ROW.to_owned(),
+                "--candidate".to_owned(),
                 words(checkout),
                 "--into".to_owned(),
                 words(into),

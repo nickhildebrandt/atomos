@@ -10,7 +10,7 @@
 //! -- the longest-processing-time rule, whose longest part is at most the
 //! mean of the parts and one test above it (Graham, 1969). The times are the
 //! tree's own, `ci/effect-times.tsv` ([`TIMES`]), written from the
-//! machines' histories by `cargo xtask parts times` ([`measured`]), never
+//! machines' histories by `cargo xtask build part-times` ([`measured`]), never
 //! read from the machine a part runs on: two machines given the same tree
 //! and the same `n` reach the same division without asking each other. A
 //! test the file does not hold weighs as the longest it holds of its
@@ -18,16 +18,16 @@
 //! exactly one part, by construction and again at run time, before a part
 //! runs any ([`checked`]).
 //!
-//! **The evidence.** A run of a part (`cargo xtask ci --part <i>/<n>
+//! **The evidence.** A run of a part (`cargo xtask publish --part <i>/<n>
 //! effect`) opens its events as every run does
 //! ([`crate::evidence::Opening`]), with its part and their count: the tree
 //! it gates by Git's name for it, the revision it builds, the tier, the
 //! machine and its jobs. The effect stage asks the driver for its part of
-//! each target (`cargo xtask parts select`), which writes the whole
+//! each target (`cargo xtask __parts select`), which writes the whole
 //! division beside the job, and the run writes it into its events when the
 //! job ends ([`Divided`]).
 //!
-//! **The verdict.** `cargo xtask parts verdict <run>...` reads the events
+//! **The verdict.** `cargo xtask run verify RUN...` reads the events
 //! of every part's run and gives one exit code ([`judged`]), as one run of
 //! the whole stage would: 0 where every part of one division of one tree
 //! ran and every job of each passed, 2 where each passed but for failures
@@ -38,16 +38,140 @@
 //! ([`crate::landing`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{
+    Argument, Arity, Command, FromArgument, Invocation, Kind, Operand, Relation, Unreadable,
+};
 use atomos_output::Output;
 use atomos_statistics::{Level, Sample};
+
+use crate::model::Kept;
+use crate::task::grammar::{DONE, FAILED, FOUND, HISTORY, PARTLY, TASK_EXITS, TIER, USAGE};
+use crate::task::{self, Misread};
 
 pub use self::verdict::{ENDS, judged, parts_judged};
 
 mod verdict;
+
+/// A target of the effect stage, `<crate>/<target>`.
+const TARGET: Argument = Argument::new("TARGET", Kind::Text).read_as::<String>();
+
+/// `build part-times`: the tree's times of the effect stage's tests
+/// written from a machine's history.
+pub static BUILD_PART_TIMES: Command = Command {
+    description: "Answers the file ci/effect-times.tsv on standard output, from the histories \
+                  of the targets named -- the effect stage's, as cargo xtask suite list lists \
+                  them -- in the directory --history, acceptance-<crate>-<target>.tsv as the \
+                  stage keeps them, each test's time the median of its last five passed runs \
+                  in --tier. A target with no history yet has no times.",
+    flags: &[&HISTORY, &TIER],
+    operands: &[Operand::new(
+        TARGET,
+        Arity::Some,
+        "a target of the effect stage, <crate>/<target>",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&HISTORY]),
+        Relation::AtLeastOne(&[&TIER]),
+    ],
+    examples: &[atomos_arguments::Example {
+        line: "cargo xtask build part-times --history target/times --tier release \
+               atomos-cli/qemu",
+        says: "the times of the QEMU tests of atomos-cli, from the release tier's runs",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "part-times",
+        "Write the times parts are divided by from a machine's history",
+    )
+};
+
+/// What the verdict over the parts' runs exits with, as one run of the
+/// whole stage would: [`crate::task::CLASSIFIED`] every failure classified,
+/// [`crate::task::INCOMPLETE`] something skipped.
+static VERDICT_EXITS: &[&atomos_arguments::Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &FOUND];
+
+/// `run verify`: the one verdict over the runs of a stage's parts.
+pub static RUN_VERIFY: Command = Command {
+    description: "Reads the events of every part's run, asked in the checkout whose index they \
+                  are held to, and exits as one run of the whole stage would: 0 where every \
+                  part of one division of one tree ran and passed, 2 where each passed but for \
+                  failures its run classified, 4 where something was skipped, and 1 for \
+                  anything else: a part missing or twice, runs of different trees, tiers or \
+                  divisions, a run cut short, a job that failed.",
+    operands: &[Operand::new(
+        Argument::new("RUN", Kind::Text).read_as::<String>(),
+        Arity::Some,
+        "a part's run, its directory under target/ci or a path to it",
+    )],
+    examples: &[atomos_arguments::Example {
+        line: "cargo xtask run verify target/ci/first target/ci/second",
+        says: "the one verdict over the two parts' runs",
+    }],
+    exits: VERDICT_EXITS,
+    ..Command::named(
+        "verify",
+        "Give the one verdict over the runs of a stage's parts",
+    )
+};
+
+/// The noun `run`: a run of the CI.
+pub static RUN: Command = Command {
+    commands: &[&RUN_VERIFY],
+    ..Command::named("run", "A run of the CI, its record under target/ci")
+};
+
+/// `__parts select`: a target's tests of one part, from standard input.
+pub static PARTS_SELECT: Command = Command {
+    description: "The tests on standard input, a line each, divided by the times in the file \
+                  TIMES; the tests of the part answered a line each, and the division appended \
+                  as a line of JSON to the file ATOMOS_CI_DIVISION names.",
+    operands: &[
+        Operand::new(
+            Argument::new("INDEX/COUNT", Kind::Text).read_as::<Part>(),
+            Arity::One,
+            "the part, of how many",
+        ),
+        Operand::new(TARGET, Arity::One, "the target, <crate>/<target>"),
+        Operand::new(
+            Argument::new("TIMES", Kind::Path),
+            Arity::One,
+            "the tree's times of the tests, ci/effect-times.tsv",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named("select", "Divide a target's tests, and say one part's")
+};
+
+/// `__parts ran`: the tests a part ran of a target, from standard input.
+pub static PARTS_RAN: Command = Command {
+    description: "The tests on standard input, a line each, those of TARGET a part ran to \
+                  their end, appended as a line of JSON to the file ATOMOS_CI_DIVISION names.",
+    operands: &[Operand::new(
+        TARGET,
+        Arity::One,
+        "the target, <crate>/<target>",
+    )],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "ran",
+        "Write the tests a part ran of a target for the verdict",
+    )
+};
+
+/// `__parts`: the division of a target's tests, as the effect stage asks.
+pub static PARTS: Command = Command {
+    shown: false,
+    commands: &[&PARTS_SELECT, &PARTS_RAN],
+    ..Command::named(
+        "__parts",
+        "Divide a target's tests into parts, and say a part's tests",
+    )
+};
 
 /// The tree's measured times of the effect stage's tests.
 pub const TIMES: &str = "ci/effect-times.tsv";
@@ -123,6 +247,21 @@ impl std::str::FromStr for Part {
             .and_then(|(index, count)| Some((number(index)?, number(count)?)))
             .and_then(|(index, count)| Self::new(index, count).ok())
             .ok_or_else(|| Unparted(text.to_owned()))
+    }
+}
+
+/// A part as a command line names it (`--part`, `__parts select`): read
+/// as [`FromStr`](std::str::FromStr) reads it.
+impl FromArgument for Part {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .and_then(|text| text.parse().ok())
+            .ok_or_else(|| {
+                Unreadable::because(format!(
+                    "a part is <index>/<count>, the index from 1 to the count and the count \
+                     from 1 to {MOST_PARTS}"
+                ))
+            })
     }
 }
 
@@ -249,7 +388,7 @@ const HEADER: &str = "\
 # stage into parts (docs/ci.md, \"The effect stage in parts\"; roadmap
 # M0.306): its target, the test, and the median of the seconds of its last
 # five passed runs in the tier the history was asked for. Written by `cargo
-# xtask parts times` alone, from a machine's history; a test it does not
+# xtask build part-times` alone, from a machine's history; a test it does not
 # hold weighs as the longest of its target. The times only divide: a stale
 # one makes the parts unequal, never a test left out.
 # kind: data
@@ -442,7 +581,7 @@ pub fn checked(division: &Division, listed: &[String], count: usize) -> Result<(
     }
 }
 
-/// What a part of a run divided, as `cargo xtask parts select` writes it
+/// What a part of a run divided, as `cargo xtask __parts select` writes it
 /// beside its job and the run writes it into its events:
 /// `{"event":"divided","job":..., ...}`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -469,7 +608,7 @@ impl Divided {
 }
 
 /// The tests a part of a run ran of a target, to their end, as `cargo
-/// xtask parts ran` writes them beside its job and the run writes them into
+/// xtask __parts ran` writes them beside its job and the run writes them into
 /// its events: `{"event":"ran","job":...,"target":...,"ran":[...]}`. The
 /// verdict holds them to the part's share of the division: a part that
 /// lost its share on the way to its tests ran none of them, and passed.
@@ -510,50 +649,73 @@ fn tagged<T: serde::Serialize>(
     atomos_json::to_string(&Tagged { event, body })
 }
 
-/// `cargo xtask parts select|verdict|times ...`: a target's tests of one
-/// part, the verdict over the parts' runs, or the times' file from a
-/// machine's history.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let done = match arguments {
-        [verb, part, target, times] if verb == "select" => {
-            select(part, target, Path::new(times), output)
-        }
-        [verb, target] if verb == "ran" => ran(target),
-        [verb, runs @ ..] if verb == "verdict" && !runs.is_empty() => {
-            return verdict::verdict(runs, output);
-        }
-        [verb, history, tier, targets @ ..] if verb == "times" && !targets.is_empty() => {
-            times(Path::new(history), tier, targets, output)
-        }
-        _ => Err(Error::Usage),
+/// A command of `part`, `run` and `__parts`, as the tree read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Task {
+    /// `__parts select`: the part, the target and the times' file.
+    Select(Part, String, PathBuf),
+    /// `__parts ran`: the target.
+    Ran(String),
+    /// `run verify`: the runs.
+    Verify(Vec<String>),
+    /// `build part-times`: the histories' directory, the tier and the
+    /// targets.
+    Update(PathBuf, Kept, Vec<String>),
+}
+
+/// The command `invocation` names, read.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+fn asked(invocation: &Invocation) -> Result<Task, Misread> {
+    let command = invocation.command();
+    Ok(if std::ptr::eq(command, &raw const PARTS_SELECT) {
+        Task::Select(
+            task::operand(invocation, 0)?,
+            task::operand(invocation, 1)?,
+            task::operand(invocation, 2)?,
+        )
+    } else if std::ptr::eq(command, &raw const PARTS_RAN) {
+        Task::Ran(task::operand(invocation, 0)?)
+    } else if std::ptr::eq(command, &raw const RUN_VERIFY) {
+        Task::Verify(task::operands(invocation, 0)?)
+    } else {
+        Task::Update(
+            task::required(invocation, &HISTORY)?,
+            task::required(invocation, &TIER)?,
+            task::operands(invocation, 0)?,
+        )
+    })
+}
+
+/// `cargo xtask build part-times`, `run verify` and `__parts select|ran`,
+/// the command `invocation` names, said through `output`: the times' file
+/// from a machine's history, the verdict over the parts' runs, or a
+/// target's tests of one part.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let done = match asked(invocation)? {
+        Task::Verify(runs) => return Ok(verdict::verdict(&runs, output)),
+        Task::Select(part, target, times) => select(part, &target, &times, output),
+        Task::Ran(target) => ran(&target),
+        Task::Update(history, tier, targets) => times(&history, tier.word(), &targets, output),
     };
-    match done {
+    Ok(match done {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Error::Usage) => {
-            output.error(USAGE_WORDS);
-            ExitCode::from(crate::task::USAGE)
-        }
         Err(error) => {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
-/// What `parts` takes.
-const USAGE_WORDS: &str = "parts takes: select <index>/<count> <crate>/<target> <times>, \
-                           ran <crate>/<target>, verdict <run>..., or times <history> <tier> \
-                           <crate>/<target>...";
-
-/// Why a task of `parts` could not do what it was asked.
+/// Why a command of a part could not do what it was asked.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// Arguments it does not take.
-    #[error("{USAGE_WORDS}")]
-    Usage,
-    /// A part that is none.
-    #[error(transparent)]
-    Part(#[from] Unparted),
     /// A target that is none.
     #[error("not a target, <crate>/<target>: {0:?}")]
     Target(String),
@@ -602,13 +764,13 @@ enum Error {
     Unwritable(#[source] atomos_tsv::Unwritable),
 }
 
-/// `parts select <part> <target> <times>`: the tests on standard input, a
-/// line each, divided by the times in the file `times`; the tests of
-/// `part` answered through `output` a line each, and the division appended as a line of
+/// `__parts select INDEX/COUNT TARGET TIMES`: the tests on standard
+/// input, a line each, divided by the times in the file `times`; the tests
+/// of `part` answered through `output` a line each, and the division
+/// appended as a line of
 /// JSON to the file `ATOMOS_CI_DIVISION` names, which the run writes into
 /// its events.
-fn select(part: &str, target: &str, times: &Path, output: &Output) -> Result<(), Error> {
-    let part: Part = part.parse()?;
+fn select(part: Part, target: &str, times: &Path, output: &Output) -> Result<(), Error> {
     if !is_target(target) {
         return Err(Error::Target(target.to_owned()));
     }
@@ -623,7 +785,7 @@ fn select(part: &str, target: &str, times: &Path, output: &Output) -> Result<(),
     Ok(())
 }
 
-/// `parts ran <target>`: the tests on standard input, a line each, those of
+/// `__parts ran TARGET`: the tests on standard input, a line each, those of
 /// `target` a part ran to their end, appended as a line of JSON ([`Ran`])
 /// to the file `ATOMOS_CI_DIVISION` names, beside the division.
 fn ran(target: &str) -> Result<(), Error> {
@@ -716,9 +878,10 @@ fn append(path: &Path, line: &str) -> Result<(), Error> {
         })
 }
 
-/// `parts times <history> <tier> <crate>/<target>...`: the file [`TIMES`]
-/// answered through `output`, from the histories of the targets named -- the effect stage's,
-/// as `cargo xtask suites effect` lists them -- in the directory `history`,
+/// `build part-times --history DIRECTORY --tier TIER TARGET...`: the file
+/// [`TIMES`] answered through `output`, from the histories of the targets
+/// named -- the effect stage's, as `cargo xtask suite list` lists them -- in
+/// the directory `history`,
 /// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`.
 /// A target with no history yet has no times, nor one whose history is of
 /// an older form, left behind ([`crate::history::Read::left_behind`]).
@@ -780,16 +943,175 @@ pub fn measured(histories: &[(String, Vec<crate::history::Row>)], tier: &str) ->
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::ffi::{OsStr, OsString};
     use std::fmt::Write as _;
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::path::PathBuf;
 
+    use atomos_arguments::{
+        Asked, Environment, Error, FromArgument as _, Refusal, Unreadable, Why,
+    };
     use atomos_tsv::{Misfit, Refused};
     use proptest::prelude::*;
 
     use super::{
-        Divided, Division, HEADER, MOST_PARTS, Part, Times, UNMEASURED, Unparted, Unpartitioned,
-        Untimed, checked, divided, measured, selected,
+        Divided, Division, HEADER, MOST_PARTS, Part, Task, Times, UNMEASURED, Unparted,
+        Unpartitioned, Untimed, asked, checked, divided, measured, selected,
     };
     use crate::history::Row;
+    use crate::model::Kept;
+    use crate::task::grammar::PROGRAM;
+
+    /// `words`, after the program's name, read by the tree of `cargo
+    /// xtask`: the command this module's handler reads of them, or the
+    /// refusal.
+    fn read(words: &[&str]) -> Result<Task, Error> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default())? {
+            Asked::Run(invocation) => {
+                Ok(asked(&invocation)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+            }
+            other => panic!("{words:?} asked {other:?}"),
+        }
+    }
+
+    /// The refusal of `words`, with the usage status.
+    fn refused(words: &[&str]) -> Refusal {
+        match read(words) {
+            Err(error) => {
+                assert_eq!(error.status, PROGRAM.usage, "{words:?}");
+                error.refusal
+            }
+            Ok(task) => panic!("{words:?} read as {task:?}"),
+        }
+    }
+
+    /// Verifies: M0.306, CLI-001, CLI-006. Technique: syntax, partition of
+    /// each command -- its operands at their least and past it, none, its
+    /// flags each missing and given a word that is no value -- and the
+    /// former spellings. Oracle: specification (the tree: `build part-times
+    /// --history FILE --tier TIER TARGET...`, `run verify RUN...`, `__parts
+    /// select INDEX/COUNT TARGET TIMES` and `__parts ran TARGET`; a part
+    /// read as `Part` reads it).
+    #[test]
+    fn every_command_of_the_parts_reads_its_words_by_the_tree() {
+        assert_eq!(
+            read(&[
+                "build",
+                "part-times",
+                "--history",
+                "h",
+                "--tier",
+                "release",
+                "a/b",
+                "c/d"
+            ])
+            .expect("read"),
+            Task::Update(PathBuf::from("h"), Kept::RELEASE, names(&["a/b", "c/d"]))
+        );
+        assert_eq!(
+            read(&["build", "part-times", "a/b", "--tier=none", "--history=h"]).expect("read"),
+            Task::Update(PathBuf::from("h"), Kept::NONE, names(&["a/b"]))
+        );
+        assert_eq!(
+            refused(&["build", "part-times", "--history", "h", "--tier", "release"]),
+            Refusal::MissingOperand("TARGET")
+        );
+        assert_eq!(
+            refused(&["build", "part-times", "--tier", "release", "a/b"]),
+            Refusal::Missing(vec!["--history".to_owned()])
+        );
+        assert_eq!(
+            refused(&["build", "part-times", "--history", "h", "a/b"]),
+            Refusal::Missing(vec!["--tier".to_owned()])
+        );
+        assert!(matches!(
+            refused(&[
+                "build",
+                "part-times",
+                "--history",
+                "h",
+                "--tier",
+                "nightly",
+                "a/b"
+            ]),
+            Refusal::InvalidArgument {
+                why: Why::Choices { .. },
+                ..
+            }
+        ));
+        assert_eq!(
+            read(&["run", "verify", "target/ci/first", "second"]).expect("read"),
+            Task::Verify(names(&["target/ci/first", "second"]))
+        );
+        assert_eq!(refused(&["run", "verify"]), Refusal::MissingOperand("RUN"));
+        assert_eq!(
+            read(&["__parts", "select", "2/3", "t/q", "ci/effect-times.tsv"]).expect("read"),
+            Task::Select(
+                Part::new(2, 3).expect("a part"),
+                "t/q".to_owned(),
+                PathBuf::from("ci/effect-times.tsv")
+            )
+        );
+        for word in ["3/2", "0/1", "1/17", "a/2"] {
+            assert!(
+                matches!(
+                    refused(&["__parts", "select", word, "t/q", "times"]),
+                    Refusal::InvalidArgument { ref of, why: Why::Unreadable(_), .. }
+                        if of == "INDEX/COUNT"
+                ),
+                "{word}"
+            );
+        }
+        assert_eq!(
+            refused(&["__parts", "select", "1/2", "t/q"]),
+            Refusal::MissingOperand("TIMES")
+        );
+        assert_eq!(
+            read(&["__parts", "ran", "t/q"]).expect("read"),
+            Task::Ran("t/q".to_owned())
+        );
+        assert_eq!(
+            refused(&["__parts", "ran", "t/q", "more"]),
+            Refusal::ExtraOperand(OsString::from("more"))
+        );
+        assert_eq!(
+            refused(&["__parts", "ran"]),
+            Refusal::MissingOperand("TARGET")
+        );
+        for former in [
+            &["parts", "times"][..],
+            &["parts", "verdict"],
+            &["part", "regenerate"],
+        ] {
+            assert!(
+                matches!(refused(former), Refusal::UnknownCommand { .. }),
+                "{former:?}"
+            );
+        }
+    }
+
+    /// Verifies: M0.306. Technique: partition -- a part, a word that is
+    /// none, a word that is no UTF-8. Oracle: specification (a part on the
+    /// command line reads as `Part::from_str`, its refusal says the form).
+    #[test]
+    fn a_part_on_the_command_line_reads_as_its_text_does() {
+        assert_eq!(
+            Part::from_argument(OsStr::new("1/2")),
+            Ok(Part::new(1, 2).expect("a part"))
+        );
+        let refusal = Unreadable::because(
+            "a part is <index>/<count>, the index from 1 to the count and the count from 1 to 16",
+        );
+        for word in [
+            OsStr::new("3/2"),
+            OsStr::new(""),
+            OsStr::from_bytes(b"1/\xff"),
+        ] {
+            assert_eq!(Part::from_argument(word), Err(refusal.clone()), "{word:?}");
+        }
+    }
 
     fn names(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()

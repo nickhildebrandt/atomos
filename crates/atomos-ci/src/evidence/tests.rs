@@ -505,7 +505,7 @@ fn a_run_s_events_are_found_in_its_directory_or_the_one_beneath() {
 fn an_opening_records_what_narrows_its_run_and_its_tier_s_plan() {
     let asked = crate::plan::Asked {
         stages: vec![crate::model::Stage::Commit],
-        arguments: vec!["HEAD~1..HEAD".to_owned()],
+        messages: crate::commits::Messages::Range("HEAD~1..HEAD".to_owned()),
         ..crate::plan::Asked::default()
     };
     let inputs = crate::inputs::Inputs::of([(
@@ -515,7 +515,7 @@ fn an_opening_records_what_narrows_its_run_and_its_tier_s_plan() {
     let plan = crate::plan::plan(&asked, &machine(), inputs);
     let opening = Opening::of(&plan, "t1", None);
     assert_eq!(opening.jobs, ["commit/messages"]);
-    assert_eq!(opening.arguments, ["HEAD~1..HEAD"]);
+    assert_eq!(opening.arguments, ["--commits", "HEAD~1..HEAD"]);
     assert_eq!(
         opening.inputs,
         BTreeMap::from([("ATOMOS_FLAKES_ROUNDS".to_owned(), "1".to_owned())])

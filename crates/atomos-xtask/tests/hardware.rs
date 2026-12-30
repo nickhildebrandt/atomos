@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask hardware` as a person runs it against a machine under test
+//! `cargo xtask machine` as a person runs it against a machine under test
 //! (decision 0263): every step it takes over SSH -- the machine's identity,
 //! the program's copy, its version, the claim as a transient unit, the
 //! reboot and the files written back after it -- against an `ssh` of the
@@ -172,7 +172,7 @@ impl Case {
             .collect()
     }
 
-    /// `cargo xtask hardware` with `arguments`: its status, what it said on
+    /// `cargo xtask machine` with `arguments`: its status, what it said on
     /// its output and on its errors.
     fn run(&self, arguments: &[&str]) -> (Option<i32>, String, String) {
         let path = format!(
@@ -182,7 +182,7 @@ impl Case {
         );
         // A minute: a look that hangs is given its own fifteen seconds.
         let output = Run::new(XTASK)
-            .args(["hardware"])
+            .args(["machine"])
             .args(arguments)
             .timeout(Timeout::Start)
             .current_dir(self.directory.path())
@@ -199,14 +199,14 @@ impl Case {
         )
     }
 
-    /// `run` of the camera claim with the case's program.
+    /// `machine verify` of the camera claim with the case's program.
     fn camera(&self) -> (Option<i32>, String, String) {
         let program = self.path("program");
         self.run(&[
-            "run",
-            "--machine",
+            "verify",
+            "--host",
             "root@192.0.2.7",
-            "--program",
+            "--harness",
             program.to_str().expect("text"),
             "camera",
         ])
@@ -216,19 +216,24 @@ impl Case {
 #[test]
 fn help_says_every_command_and_a_wrong_command_line_says_why() {
     let case = Case::new("old");
-    let (status, output, _) = case.run(&["help"]);
+    let (status, output, _) = case.run(&["--help"]);
+    assert_eq!(status, Some(0));
+    for command in ["verify", "restart", "show"] {
+        assert!(output.contains(&format!("\n  {command} ")), "{output}");
+    }
+    let (status, output, _) = case.run(&["restart", "--help"]);
     assert_eq!(status, Some(0));
     assert!(
-        output.contains("reboot --machine <user@host> --reason <text>"),
+        output.contains("--host=DESTINATION") && output.contains("--reason=TEXT"),
         "{output}"
     );
     let (status, _, errors) = case.run(&["rollback"]);
     assert_eq!(status, Some(3));
+    assert!(errors.contains("unknown command 'rollback'"), "{errors}");
     assert!(
-        errors.contains("unknown hardware command: rollback"),
+        errors.contains("Try 'cargo xtask machine --help' for more information."),
         "{errors}"
     );
-    assert!(errors.contains("usage: cargo xtask hardware"), "{errors}");
     assert_eq!(case.log(), "", "nothing is asked of a machine");
 }
 
@@ -239,12 +244,12 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
     let known = case.path("known_hosts");
     let program = case.path("program");
     let (status, _, errors) = case.run(&[
-        "run",
-        "--machine",
+        "verify",
+        "--host",
         "root@192.0.2.7",
         "--known-hosts",
         known.to_str().expect("text"),
-        "--program",
+        "--harness",
         program.to_str().expect("text"),
         "suspend",
         "--cycles",
@@ -448,15 +453,15 @@ fn a_run_names_the_program_built_elsewhere_and_a_number_the_harness_refuses_asks
     let program = program.to_str().expect("text");
     for (arguments, said) in [
         (
-            &["run", "--machine", "root@192.0.2.7", "camera"][..],
-            "hardware run needs --program, the harness's program built on a build machine",
+            &["verify", "--host", "root@192.0.2.7", "camera"][..],
+            "missing option '--harness'",
         ),
         (
             &[
-                "run",
-                "--machine",
+                "verify",
+                "--host",
                 "root@192.0.2.7",
-                "--program",
+                "--harness",
                 program,
                 "suspend",
                 "--cycles",
@@ -466,10 +471,10 @@ fn a_run_names_the_program_built_elsewhere_and_a_number_the_harness_refuses_asks
         ),
         (
             &[
-                "run",
-                "--machine",
+                "verify",
+                "--host",
                 "root@192.0.2.7",
-                "--program",
+                "--harness",
                 program,
                 "suspend",
                 "--seconds",
@@ -493,10 +498,10 @@ fn a_trend_that_has_no_place_or_cannot_be_written_fails_the_run() {
     let blocked = case.path("blocked");
     std::fs::create_dir_all(&blocked).expect("made");
     let (status, _, errors) = case.run(&[
-        "run",
-        "--machine",
+        "verify",
+        "--host",
         "root@192.0.2.7",
-        "--program",
+        "--harness",
         program.to_str().expect("text"),
         "--trend",
         blocked.to_str().expect("text"),
@@ -505,13 +510,7 @@ fn a_trend_that_has_no_place_or_cannot_be_written_fails_the_run() {
     assert_eq!(status, Some(1));
     assert!(errors.contains("could not be written"), "{errors}");
     let output = Run::new(XTASK)
-        .args([
-            "hardware",
-            "run",
-            "--machine",
-            "root@192.0.2.7",
-            "--program",
-        ])
+        .args(["machine", "verify", "--host", "root@192.0.2.7", "--harness"])
         .args([program.to_str().expect("text"), "camera"])
         .env(
             "PATH",
@@ -578,10 +577,10 @@ fn a_claim_whose_unit_does_not_end_as_it_should_fails_or_is_run_again() {
     case.set("states", "running");
     let program = case.path("program");
     let (status, _, errors) = case.run(&[
-        "run",
-        "--machine",
+        "verify",
+        "--host",
         "root@192.0.2.7",
-        "--program",
+        "--harness",
         program.to_str().expect("text"),
         "--within",
         "1",
@@ -729,10 +728,10 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
         }
         let program = case.path("program");
         let (status, _, errors) = case.run(&[
-            "run",
-            "--machine",
+            "verify",
+            "--host",
             "root@192.0.2.7",
-            "--program",
+            "--harness",
             program.to_str().expect("text"),
             claim,
         ]);
@@ -787,17 +786,77 @@ fn renderer_journals() -> (String, String, String) {
     (gpu, software, nameless)
 }
 
-/// `reboot` of the case's machine, given `more`.
+/// `machine restart` of the case's machine, given `more`.
 fn reboot(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
     let mut arguments = vec![
-        "reboot",
-        "--machine",
+        "restart",
+        "--host",
         "root@192.0.2.7",
         "--reason",
         "the trial's reboot: it's due",
     ];
     arguments.extend(more);
     case.run(&arguments)
+}
+
+/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Technique: scenario -- a rehearsal of a restart that writes a file back,
+/// of one that rolls back, and of one whose machine is not reached.
+/// Oracle: specification (every look made, each step said and none taken:
+/// nothing written to the journal, no restart, no file written, no record
+/// kept; a look that fails ends it with its own status).
+#[test]
+fn a_rehearsed_restart_looks_at_the_machine_and_says_each_step_without_one_taken() {
+    let case = Case::new("old");
+    let (status, output, errors) = reboot(&case, &["-n", "--restore", "/run/atomos-note"]);
+    assert_eq!(status, Some(0), "{errors}");
+    assert_eq!(
+        output,
+        "root@192.0.2.7 answers in boot 11111111-1111-4111-8111-111111111111, image aaaa\n\
+         would write to its journal: reboot: the trial's reboot: it's due\n\
+         would restart it and wait 600 seconds for it to answer in another boot\n\
+         would write /run/atomos-note back\n\
+         would keep the restart's record in its trend\n"
+    );
+    let log = case.log();
+    let asked: Vec<&str> = log
+        .lines()
+        .map(|line| line.split_once(" -- ").map_or(line, |(_, asked)| asked))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+            "root@192.0.2.7 cat /run/atomos-note",
+        ]
+    );
+    assert!(case.rows().is_empty(), "no record is kept");
+    let program = case.path("program");
+    let (status, output, errors) = reboot(
+        &case,
+        &[
+            "--dry-run",
+            "--rollback",
+            "--harness",
+            &program.display().to_string(),
+        ],
+    );
+    assert_eq!(status, Some(0), "{errors}");
+    assert!(
+        output.contains(&format!(
+            "would arm a trial of a version that cannot start, by {}\n",
+            program.display()
+        )) && output.contains("would write to its journal: rollback: ")
+            && output.contains("wait 900 seconds")
+            && output.contains("would judge the trial by the version it came back on\n"),
+        "{output}"
+    );
+    // A machine not reached: the look's own status, nothing said done.
+    let unreached = Case::new("down");
+    let (status, output, errors) = reboot(&unreached, &["-n"]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert_eq!(output, "");
+    assert!(errors.contains("No route to host"), "{errors}");
 }
 
 #[test]
@@ -962,10 +1021,10 @@ fn a_program_that_cannot_be_read_is_copied_nowhere() {
     let case = Case::new("old");
     let missing = case.path("missing");
     let (status, _, errors) = case.run(&[
-        "run",
-        "--machine",
+        "verify",
+        "--host",
         "root@192.0.2.7",
-        "--program",
+        "--harness",
         missing.to_str().expect("text"),
         "camera",
     ]);
@@ -1006,10 +1065,10 @@ fn rollback_record(claim: &str, verdict: &str, said: &str) -> String {
     )
 }
 
-/// `reboot --rollback` of the case's machine, given `more`.
+/// `machine restart --rollback` of the case's machine, given `more`.
 fn rollback(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
     let program = case.path("program");
-    let mut arguments = vec!["--rollback", "--program", program.to_str().expect("text")];
+    let mut arguments = vec!["--rollback", "--harness", program.to_str().expect("text")];
     arguments.extend(more);
     reboot(case, &arguments)
 }
@@ -1234,14 +1293,14 @@ fn capture_record(verdict: &str, bytes: usize) -> String {
     )
 }
 
-/// `capture power` of the case, with `more` words.
+/// `machine show power` of the case, with `more` words.
 fn capture(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
     let program = case.path("program");
     let mut words = vec![
-        "capture",
-        "--machine",
+        "show",
+        "--host",
         "root@192.0.2.7",
-        "--program",
+        "--harness",
         program.to_str().expect("text"),
         "power",
     ];
@@ -1269,10 +1328,10 @@ fn a_capture_of_the_gestures_shows_its_script_and_when_the_recording_starts_and_
     let program = case.path("program");
     let gestures = |case: &Case| {
         case.run(&[
-            "capture",
-            "--machine",
+            "show",
+            "--host",
             "root@192.0.2.7",
-            "--program",
+            "--harness",
             program.to_str().expect("text"),
             "--archive",
             archive.to_str().expect("text"),
@@ -1453,13 +1512,12 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     assert_eq!(status, Some(1), "{errors}");
     assert!(!case.log().contains(".tar"), "{}", case.log());
     let case = Case::new("old");
-    let (status, _, errors) =
-        case.run(&["capture", "--machine", "m", "--program", "/p", "weather"]);
+    let (status, _, errors) = case.run(&["show", "--host", "m", "--harness", "/p", "weather"]);
     assert_eq!(status, Some(3));
     assert!(
         errors.contains(
-            "no capture is called \"weather\" (firmware, display, frames, input, power, kms, \
-             suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+            "invalid argument 'weather' for 'TOPIC'\nValid arguments are:\n  - 'firmware'\n  - \
+             'display'\n  - 'frames'"
         ),
         "{errors}"
     );
@@ -1469,7 +1527,10 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     let (status, _, errors) = capture(&case, &["--samples", "3"]);
     assert_eq!(status, Some(3));
     assert!(
-        errors.contains("capture power takes no --samples (frames takes --samples and --cycles"),
+        errors.contains(
+            "cargo xtask machine show: the topic power takes no --samples (frames takes \
+             --samples and --cycles"
+        ),
         "{errors}"
     );
     assert_eq!(case.log(), "", "nothing is asked of a machine");

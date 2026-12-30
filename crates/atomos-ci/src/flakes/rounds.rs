@@ -48,11 +48,13 @@ use atomos_syscall_process::process::{WaitId, WaitIdOptions, noted_signal, waiti
 
 use super::bound::{Bound, Listed};
 use super::conditions::{self, Condition, Draw, OWN_PORTS, ROWS, STARVED_QUOTA, UNSTARVED};
-use super::enter::{Conditions, NOT_ENTERED, UNENTERED};
+use super::enter::{Conditions, UNENTERED};
 use super::groups::{self, Starving};
 use crate::process::{Exit, Program, RELAYED, Started};
+use crate::programs::bound::Network;
 use crate::programs::pool;
 use crate::programs::schedule::{Pending, settled};
+use crate::programs::stage::NOT_STARTED;
 
 /// How often the processors' pressure is sampled while programs run.
 pub const SAMPLED: Duration = Duration::from_secs(1);
@@ -105,7 +107,7 @@ pub struct Setting<'a> {
     /// The tests bound to the machine.
     pub bound: Listed,
     /// The driver's own program, which starts each program under its
-    /// conditions (`cargo xtask flakes enter`).
+    /// conditions (`cargo xtask __flakes enter`).
     pub enter: PathBuf,
     /// The groups of the starved row, where the job's scope was laid.
     pub starving: Option<&'a Starving>,
@@ -856,7 +858,12 @@ fn start(
     let conditions = Conditions {
         group: starved.as_ref().map(|starved| starved.group.clone()),
         umask: Some(condition.umask),
-        network: own_network.then_some(OWN_PORTS),
+        network: if own_network {
+            Network::Own
+        } else {
+            Network::Machine
+        },
+        ports: own_network.then_some(OWN_PORTS),
         zone: Some(condition.zone.to_owned()),
     };
     let entering = crate::admission::as_cargo_runs(
@@ -925,7 +932,7 @@ fn finished(
         })
         .collect();
     let named = !whys.is_empty();
-    // What `cargo xtask flakes enter` said where it could not set the
+    // What `cargo xtask __flakes enter` said where it could not set the
     // round's conditions: its one line, which a program that ends with the
     // same status itself never writes.
     let unentered = text.lines().find_map(|line| {
@@ -946,7 +953,7 @@ fn finished(
         ));
     } else if let Exit::Signal(signal) = exit {
         whys.push((None, Some(format!("ended by signal {signal}")), None));
-    } else if let Some(why) = unentered.filter(|_| exit == Exit::Code(i32::from(NOT_ENTERED))) {
+    } else if let Some(why) = unentered.filter(|_| exit == Exit::Code(i32::from(NOT_STARTED))) {
         whys.push((None, Some(format!("{UNENTERED}: {why}")), None));
     } else if !named {
         whys.push((

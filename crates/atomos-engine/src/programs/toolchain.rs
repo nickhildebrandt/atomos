@@ -333,7 +333,7 @@ fn artefact(header: &str) -> Option<String> {
 /// The release a manifest, `manifest`, signed by `signature`, is of,
 /// verified as of `now` against the key `project` carries: the one way a
 /// manifest of Rust's is believed, by the build of the image programs as by
-/// the CI's toolchain snapshot (`cargo xtask rust verify`).
+/// the CI's toolchain snapshot (`cargo xtask rust-release verify`).
 ///
 /// # Errors
 ///

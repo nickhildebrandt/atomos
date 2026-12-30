@@ -126,7 +126,7 @@ fn judged_against(
     let scope = touched
         .as_ref()
         .map_or(Scope::Whole, |(_, touched)| Scope::Touched(touched));
-    // The rules' job is a process of its own (`cargo xtask job
+    // The rules' job is a process of its own (`cargo xtask __job
     // <stage>/rules`, `crate::plan::Work::is_own`), which ends as they
     // do: what they read -- every file's tokens and syntax tree -- is left
     // to it to give back whole, never freed a piece at a time, which cost
@@ -946,7 +946,7 @@ mod tests {
             shown.first().copied(),
             Some(
                 format!(
-                    "  FIX   cargo xtask fix {path} writes what these rules ask; the patch it \
+                    "  FIX   cargo xtask format {path} writes what these rules ask; the patch it \
                      writes, for git apply in the repository's root:"
                 )
                 .as_str()

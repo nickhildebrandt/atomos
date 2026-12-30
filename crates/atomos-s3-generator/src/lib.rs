@@ -2,7 +2,7 @@
 
 //! Rust code generated from AWS's Smithy model of S3, for the code
 //! `atomos-s3` checks in (roadmap M23.1, decision 0348): generated once,
-//! by `cargo xtask generate s3`, into readable files that are never edited
+//! by `cargo xtask build generated s3`, into readable files that are never edited
 //! by hand -- never at build time, by a build script or a macro.
 //!
 //! s3s's generator adopted (CONTRIBUTING.md §5d rule 47): its reading of

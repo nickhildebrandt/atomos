@@ -18,7 +18,7 @@ tree builder, bounds and refusals read the events of quick-xml 0.41.0, a
 dependency; they stay atomos's own (`src/read/mod.rs`). quick-xml is named
 here as the origin only; the code is atomos's own, held to atomos's whole
 standard, and compatible with nothing upstream. Upstream is watched: the CI
-driver (`cargo xtask adopted`) fails the `deps` stage where an advisory
+driver (`cargo xtask __adopted`) fails the `deps` stage where an advisory
 names the version followed, and a newer quick-xml release that changes a
 file named below is a dated work item. The crate's origin is declared in
 its manifest's `[package.metadata.atomos.origin]`, the upstream files it

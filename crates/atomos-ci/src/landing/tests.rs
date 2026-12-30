@@ -875,41 +875,33 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
         ),
     );
     let (output, _kept) = atomos_output::Output::kept(false);
-    let asked = |here: &std::path::Path, words: &[&str]| {
+    let asked = |here: &std::path::Path, landed: (&str, &str), runs: &[&str]| {
         super::said_in(
             here,
-            &words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>(),
+            landed,
+            &runs.iter().map(|run| (*run).to_owned()).collect::<Vec<_>>(),
             &output,
         )
     };
-    assert_eq!(asked(&repository, &[TREE, &onto, &green]), 0);
-    assert_eq!(asked(&repository, &[TREE, &onto, &held]), CLASSIFIED);
+    assert_eq!(asked(&repository, (TREE, &onto), &[&green]), 0);
+    assert_eq!(asked(&repository, (TREE, &onto), &[&held]), CLASSIFIED);
     // A place that holds no run.
     let nowhere = directory.path().join("nowhere").display().to_string();
-    assert_eq!(asked(&repository, &[TREE, &onto, &green, &nowhere]), 1);
+    assert_eq!(asked(&repository, (TREE, &onto), &[&green, &nowhere]), 1);
     // A commit landed onto the repository does not hold: no base is held
     // to it.
     let other = "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b";
-    assert_eq!(asked(&repository, &[TREE, other, &green]), 1);
+    assert_eq!(asked(&repository, (TREE, other), &[&green]), 1);
     // Asked outside any repository.
-    assert_eq!(asked(&runs, &[TREE, &onto, &green]), 1);
-    // Asked wrongly.
-    for words in [
-        &[][..],
-        &[TREE],
-        &[TREE, &onto],
-        &["HEAD^{tree}", &onto, &green],
-        &[TREE, "develop", &green],
-    ] {
-        assert_eq!(asked(&repository, words), crate::task::USAGE, "{words:?}");
+    assert_eq!(asked(&runs, (TREE, &onto), &[&green]), 1);
+    // Asked wrongly: a tree or a commit no object's full name.
+    for landed in [("HEAD^{tree}", onto.as_str()), (TREE, "develop")] {
+        assert_eq!(
+            asked(&repository, landed, &[&green]),
+            crate::task::USAGE,
+            "{landed:?}"
+        );
     }
-    assert_eq!(
-        super::main(&[], &output),
-        std::process::ExitCode::from(crate::task::USAGE)
-    );
     assert_eq!(
         format!(
             "{:?}",
@@ -921,4 +913,49 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
         ),
         format!("Landing {{ tree: \"{TREE}\", onto: \"{ONTO}\", .. }}")
     );
+}
+
+// Requirement: `landing verify` read by the tree (decision 0285): a tree,
+// a commit and a run each required by the reader, and a tree or a commit
+// that is no object's full name refused as the verdict refuses it.
+// Technique: error guessing over the words. Oracle: the reader's refusals
+// and the usage status.
+#[test]
+fn the_command_line_of_a_verdict_names_its_tree_its_commit_and_its_runs() {
+    let (output, _kept) = atomos_output::Output::kept(false);
+    let onto = "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b";
+    let green = "/nowhere/green";
+    // From the command line, read by the tree: the same words refused, and
+    // a tree, a commit and a run each required by the reader.
+    let reading = |words: &[&str]| {
+        let words: Vec<std::ffi::OsString> = words.iter().map(std::ffi::OsString::from).collect();
+        atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        )
+    };
+    let Ok(atomos_arguments::Asked::Run(invocation)) = reading(&[
+        "landing",
+        "verify",
+        "--tree",
+        "HEAD^{tree}",
+        "--onto",
+        onto,
+        green,
+    ]) else {
+        panic!("read");
+    };
+    assert_eq!(
+        super::run(&invocation, &output),
+        Ok(std::process::ExitCode::from(crate::task::USAGE))
+    );
+    for words in [
+        &["landing", "verify"][..],
+        &["landing", "verify", "--tree", TREE, "--onto", onto],
+        &["landing", "verify", "--onto", onto, green],
+        &["landing", "verify", "--tree", TREE, green],
+    ] {
+        assert!(reading(words).is_err(), "{words:?}");
+    }
 }

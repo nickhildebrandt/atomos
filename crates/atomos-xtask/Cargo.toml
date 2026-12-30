@@ -27,13 +27,13 @@ atomos-ci = { workspace = true }
 
 [dev-dependencies]
 # A QEMU test's record's console, kept gzip-compressed as the test kit
-# keeps it, which `cargo xtask claims` reads back (roadmap M0.268), packed
+# keeps it, which `cargo xtask __claims counted` reads back (roadmap M0.268), packed
 # by the workspace's one encoder.
 atomos-archive-encoder = { workspace = true }
 # The recipe list the build hosts' development packages are held to
 # (roadmap M24.8): the base line's, the hosts' list the driver's.
 atomos-base-line = { workspace = true }
-# The compositor's frame records a test hands `cargo xtask frametrace`,
+# The compositor's frame records a test hands `cargo xtask trace`,
 # written by their one definition (decision 0225).
 atomos-compositor-interface = { workspace = true }
 # The width table a test's repository holds, made from its character
@@ -41,13 +41,13 @@ atomos-compositor-interface = { workspace = true }
 atomos-conformance = { workspace = true }
 # A test's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The fluidity harness's scenes, the traces `cargo xtask frametrace` is
+# The fluidity harness's scenes, the traces `cargo xtask trace` is
 # given, written as the kernel writes them (decision 0225).
 atomos-frametrace = { workspace = true }
 # The compositor's identities and fields as the catalogue declares them,
 # which the driver's copies are held to (§5d rule 27, decision 0256).
 atomos-journal = { workspace = true }
-# The trend's rows `cargo xtask hardware` keeps, read as JSON (decision
+# The trend's rows `cargo xtask machine verify` keeps, read as JSON (decision
 # 0263).
 atomos-json = { workspace = true }
 # The recipe list's names of a package, read by its one reader (roadmap

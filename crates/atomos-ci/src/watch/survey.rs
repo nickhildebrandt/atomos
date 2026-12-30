@@ -2101,14 +2101,14 @@ mod tests {
         );
         let named = Watched {
             generators: vec![
-                "cargo xtask wayland update".to_owned(),
-                "cargo xtask generate wayland".to_owned(),
+                "cargo xtask protocol update".to_owned(),
+                "cargo xtask build generated wayland".to_owned(),
             ],
             ..watched
         };
         assert!(survey(&named, &registry, TODAY).found[0].what.ends_with(
             "generate it anew from 1.52 by what ci/generated.tsv names for it (cargo xtask \
-                 wayland update, cargo xtask generate wayland)"
+                 protocol update, cargo xtask build generated wayland)"
         ));
         assert_eq!(
             survey(&git(Kind::Generated, "1.52", &[], &[]), &registry, TODAY).found,

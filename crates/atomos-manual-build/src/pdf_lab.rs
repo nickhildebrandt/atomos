@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask pdf-lab ...`: the PDF engine's corpus (decision 0254
-//! section 8, roadmap M22.193). `survey` writes the corpus table from the
-//! sources table, every source listed at its pinned version and every file
-//! fetched for its digest; `fill` fetches every file the table pins into a
-//! store on this machine, each kept only where it is that file; `seeds`
-//! writes the files the table makes seeds into the corpus of the fuzz
-//! target that reads a whole file.
+//! `cargo xtask corpus update`, `build corpus` and `build seeds`: the PDF
+//! engine's corpus (decision 0254 section 8, roadmap M22.193). `corpus
+//! update` writes the corpus table from the sources table, every source
+//! listed at its pinned version and every file fetched for its digest;
+//! `build corpus` fetches every file the table pins into a store on this
+//! machine, each kept only where it is that file; `build seeds` writes the
+//! files the table makes seeds into the corpus of the fuzz target that
+//! reads a whole file.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

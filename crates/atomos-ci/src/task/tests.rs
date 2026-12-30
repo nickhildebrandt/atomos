@@ -6,15 +6,18 @@
 
 #![cfg(test)]
 
+use std::ffi::OsString;
+use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 
+use atomos_arguments::{Asked as Read, Environment};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, drivers_unheld, failures_of, how, outcome_said, read_command,
-    read_setup, setup_failures, summarised, summary_of, unnamed_said, unread_by_either, whole,
-    withheld_into, withhold,
+    Error, Misread, Misused, NO_BUS, drivers_unheld, failures_of, grammar, how, outcome_said,
+    setup_failures, summarised, summary_of, unnamed_said, unread_by_either, whole, withheld_into,
 };
+use crate::commits::Messages;
 use crate::fix::{Chosen, fixed};
 use crate::machine::Machine;
 use crate::model::{Stage, Tier};
@@ -53,22 +56,26 @@ fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
     );
 }
 
+/// The words `line`, the program's name first, as the kernel hands them.
+fn words_of(line: &[&str]) -> Vec<OsString> {
+    let mut words = vec![OsString::from("cargo xtask")];
+    words.extend(line.iter().map(OsString::from));
+    words
+}
+
 /// Verifies: REQ-CI-778. Technique: error guessing -- the coverage's
-/// task named with nothing to judge. Oracle: the task's usage, and the
-/// status a usage error ends with.
+/// task named with nothing to judge. Oracle: the tree's refusal of a
+/// missing operand, and the status a usage error ends with.
 #[test]
 fn the_coverage_task_is_the_driver_s() {
     let (output, kept) = Output::kept(false);
     assert_eq!(
-        super::dispatch(
-            ["xtask", "coverage"].map(super::OsString::from).to_vec(),
-            &output
-        ),
-        std::process::ExitCode::from(super::USAGE)
+        super::dispatch(words_of(&["__coverage"]), &output),
+        ExitCode::from(super::USAGE)
     );
     assert!(
         kept.status()
-            .starts_with("error: coverage takes the exports"),
+            .starts_with("cargo xtask: missing exports operand\n"),
         "{}",
         kept.status()
     );
@@ -81,13 +88,13 @@ const ENTERING: &str = "ATOMOS_CI_TEST_ENTERING";
 /// Verifies: REQ-CI-6115. Technique: scenario, in a child of the test's
 /// own whose standard error is read. Oracle: CONTRIBUTING §6b -- the
 /// program's entry makes the process's one display, of its own streams,
-/// so a command line that names no task has its usage error there and
+/// so a command line that names no command has its refusal there and
 /// ends with the status a usage error ends with.
 #[test]
 fn the_entry_shows_its_task_on_the_process_s_own_streams() {
     if std::env::var_os(ENTERING).is_some() {
-        let exit = super::main(["xtask"].map(super::OsString::from).to_vec());
-        assert_eq!(exit, std::process::ExitCode::from(super::USAGE));
+        let exit = super::main(words_of(&[]));
+        assert_eq!(exit, ExitCode::from(super::USAGE));
         return;
     }
     let said = atomos_testkit::run::test_output(
@@ -99,55 +106,52 @@ fn the_entry_shows_its_task_on_the_process_s_own_streams() {
     .expect("the child ran");
     let shown = String::from_utf8_lossy(&said.stderr);
     assert!(said.status.success(), "{shown}");
-    assert!(shown.contains("error: no task named\n"), "{shown}");
-    let first = super::usage();
-    let first = first.lines().next().expect("the usage's first line");
-    assert!(shown.contains(first), "{shown}");
-}
-
-/// Verifies: REQ-CI-6115. Technique: partition -- the harness's task with
-/// words and without, another task, and no task. Oracle: CONTRIBUTING §6b
-/// -- the fluidity harness, which makes its own display, is handed its
-/// words before the process's one is made; every other command line is
-/// the display's.
-#[test]
-fn the_harness_alone_is_handed_its_words_before_a_display_is_made() {
-    let words = |line: &[&str]| {
-        super::harness_words(&line.iter().map(super::OsString::from).collect::<Vec<_>>())
-    };
-    assert_eq!(
-        words(&["xtask", "frametrace", "run", "--verbose"]),
-        Some(vec!["run".to_owned(), "--verbose".to_owned()])
+    assert!(
+        shown.contains(
+            "cargo xtask: missing command\nTry 'cargo xtask --help' for more information.\n"
+        ),
+        "{shown}"
     );
-    assert_eq!(words(&["xtask", "frametrace"]), Some(Vec::new()));
-    assert_eq!(words(&["xtask", "ci", "frametrace"]), None);
-    assert_eq!(words(&["xtask"]), None);
-    assert_eq!(words(&[]), None);
 }
 
-/// Verifies: REQ-CI-6115. Technique: error guessing -- the harness's task
-/// handed a display. Oracle: CONTRIBUTING §6b -- the task that makes its
-/// own display is the entry's alone, so a display handed it shows it as no
-/// task, and nothing runs that would make a second.
+/// Verifies: REQ-CI-6115. Technique: partition -- the fluidity harness's
+/// command, any other, the help and the version, through a display handed
+/// over. Oracle: CONTRIBUTING §6b -- every command, the harness's too,
+/// shows what it does through the one display it is handed, so that
+/// nothing reaches the test program's own streams; and decision 0068 --
+/// the version is the line every program says, `atomos_version::STATED`
+/// after the name.
 #[test]
-fn a_display_handed_the_harness_s_task_shows_it_as_no_task() {
+fn every_command_shows_itself_through_the_display_it_is_handed() {
     let (output, kept) = Output::kept(false);
     assert_eq!(
-        super::dispatch(
-            ["xtask", "frametrace", "help"]
-                .map(super::OsString::from)
-                .to_vec(),
-            &output
-        ),
-        std::process::ExitCode::from(super::USAGE)
+        super::dispatch(words_of(&["trace", "verify"]), &output),
+        ExitCode::from(super::USAGE)
     );
     assert!(
-        kept.status()
-            .starts_with("error: unknown task: frametrace\n"),
+        kept.status().starts_with("cargo xtask: missing "),
         "{}",
         kept.status()
     );
-    assert_eq!(kept.answered(), "");
+    assert_eq!(
+        super::dispatch(words_of(&["--help"]), &output),
+        ExitCode::SUCCESS
+    );
+    assert!(
+        kept.answered().starts_with("Usage: cargo xtask "),
+        "{}",
+        kept.answered()
+    );
+    assert_eq!(
+        super::dispatch(words_of(&["--version"]), &output),
+        ExitCode::SUCCESS
+    );
+    assert!(
+        kept.answered()
+            .contains(&format!("cargo xtask {}\n", atomos_version::STATED)),
+        "{}",
+        kept.answered()
+    );
 }
 
 #[test]
@@ -176,30 +180,37 @@ fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
         why.starts_with(&format!("{} could not be read: ", missing.display())),
         "{why}"
     );
-    // What the task says, kept: the test reads what it wrote.
+    // What the command says, kept: the test reads what it wrote.
     let (output, kept) = Output::kept(false);
-    let ended = withhold(
-        &[missing.display().to_string(), to.display().to_string()],
+    let to_said = to.display().to_string();
+    let ended = super::dispatch(
+        words_of(&[
+            "evidence",
+            "create",
+            "--output",
+            &to_said,
+            &missing.display().to_string(),
+        ]),
         &output,
     );
-    assert_eq!(
-        format!("{ended:?}"),
-        format!("{:?}", std::process::ExitCode::FAILURE)
-    );
+    assert_eq!(ended, ExitCode::FAILURE);
     assert!(
         kept.status()
             .starts_with(&format!("error: {} could not be read: ", missing.display())),
         "{}",
         kept.status()
     );
-    let ended = withhold(
-        &[from.display().to_string(), to.display().to_string()],
+    let ended = super::dispatch(
+        words_of(&[
+            "evidence",
+            "create",
+            "--output",
+            &to_said,
+            &from.display().to_string(),
+        ]),
         &output,
     );
-    assert_eq!(
-        format!("{ended:?}"),
-        format!("{:?}", std::process::ExitCode::SUCCESS)
-    );
+    assert_eq!(ended, ExitCode::SUCCESS);
 }
 
 #[test]
@@ -475,7 +486,7 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
         assert!(
             said.starts_with(&format!(
                 "the pipeline failed at {}: it ended with {why}; its log is above, and in \
-                 /run/ci; rerun it alone with: cargo xtask ci {}",
+                 /run/ci; rerun it alone with: cargo xtask test {}",
                 whole.jobs[job].id(),
                 whole.jobs[job].stage
             )),
@@ -815,153 +826,231 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
-fn read(words: &[&str]) -> Result<Command, Misused> {
-    read_command(
-        &words
-            .iter()
-            .map(|word| (*word).to_owned())
-            .collect::<Vec<_>>(),
-    )
+/// `words` read by `cargo xtask`'s tree, in an environment that sets
+/// nothing: the invocation, or the refusal.
+fn reading(words: &[&str]) -> Result<atomos_arguments::Invocation, atomos_arguments::Error> {
+    let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+    match atomos_arguments::read(&grammar::PROGRAM, &words, &Environment::default()) {
+        Ok(Read::Run(invocation)) => Ok(invocation),
+        Ok(other) => panic!("{words:?} asks no run: {other:?}"),
+        Err(error) => Err(error),
+    }
 }
 
+/// What the pipeline's verb `words` begin with asks of a run: `validate`
+/// the commit tier, `test` the feature tier or with stages named none,
+/// `publish` the release tier.
+fn read(words: &[&str]) -> Result<Asked, Misused> {
+    let invocation = reading(words).expect("read by the tree");
+    let tier = match invocation.command().name {
+        "validate" => Some(Tier::Commit),
+        "test" if invocation.operands.is_empty() => Some(Tier::Feature),
+        "test" => None,
+        "publish" => Some(Tier::Release),
+        other => panic!("{other} is no verb of the pipeline"),
+    };
+    super::asked_of(&invocation, tier).expect("read as declared")
+}
+
+/// What `cargo xtask` writes to standard error refusing `words`, and the
+/// status it exits with.
+fn refusal(words: &[&str]) -> (String, u8) {
+    let error = reading(words).expect_err("refused");
+    let said = String::from_utf8(error.report(std::ffi::OsStr::new(grammar::NAME))).expect("text");
+    (said, error.status)
+}
+
+/// Verifies: M3.221, a choice's words taken from the one place its kind is
+/// declared (the coordinator's design change of 2026-12-27). Technique:
+/// boundary -- no word, one, several. Oracle: specification (each word of
+/// the registry a choice of that one word, in the registry's order).
 #[test]
-fn the_command_line_reads_as_the_script_read_it() {
-    assert_eq!(read(&[]), Ok(Command::Run(Asked::default())));
-    assert_eq!(read(&["--list"]), Ok(Command::List));
-    assert_eq!(read(&["-h"]), Ok(Command::List));
-    // Stage 2, the feature tier, keeps going asked or not; another
-    // tier only where asked.
+fn a_registry_s_words_are_a_choice_word_for_word_in_its_order() {
+    static NONE: [&str; 0] = [];
+    static ONE: [&str; 1] = ["office-cold"];
+    static SEVERAL: [&str; 3] = ["V5", "V6", "V11"];
+    assert_eq!(grammar::choices(&NONE), [] as [&[&str]; 0]);
+    assert_eq!(grammar::choices(&ONE), [&["office-cold"][..]]);
     assert_eq!(
-        read(&["--strict", "--tier", "feature"]),
-        Ok(Command::Run(Asked {
-            strict: true,
-            keep_going: true,
-            tier: Some(Tier::Feature),
-            ..Asked::default()
-        }))
-    );
-    assert_eq!(
-        read(&["--tier", "commit"]),
-        Ok(Command::Run(Asked {
-            tier: Some(Tier::Commit),
-            ..Asked::default()
-        }))
-    );
-    assert_eq!(
-        read(&["--keep-going", "--tier", "feature"]),
-        Ok(Command::Run(Asked {
-            keep_going: true,
-            tier: Some(Tier::Feature),
-            ..Asked::default()
-        }))
-    );
-    assert_eq!(
-        read(&["--plan", "contract", "clippy"]),
-        Ok(Command::Plan(Asked {
-            stages: vec![Stage::Contract, Stage::Clippy],
-            ..Asked::default()
-        }))
-    );
-    assert_eq!(
-        read(&["--plan", "commit", "HEAD~2..HEAD"]),
-        Ok(Command::Plan(Asked {
-            stages: vec![Stage::Commit],
-            arguments: vec!["HEAD~2..HEAD".to_owned()],
-            ..Asked::default()
-        }))
-    );
-    assert_eq!(
-        read(&["commit", ".git/COMMIT_EDITMSG"]),
-        Ok(Command::Run(Asked {
-            stages: vec![Stage::Commit],
-            arguments: vec![".git/COMMIT_EDITMSG".to_owned()],
-            ..Asked::default()
-        }))
+        grammar::choices(&SEVERAL),
+        [&["V5"][..], &["V6"][..], &["V11"][..]]
     );
 }
 
-/// Verifies: REQ-CI-601. Technique: partition (the coverage stage
-/// named alone, run or planned; with a tier, another stage or none).
-/// Oracle: specification (a gate never writes what it judges).
+/// Verifies: M3.221 (the coordinator's ruling of 2026-12-28: `validate`
+/// is stage 1, `test` stage 2, `publish` stage 3, and the CI's stages are
+/// run as `test <stage>`, as `ci <stage>` ran them). Technique: partition
+/// -- each verb alone, with its flags, `test` with stages, `publish` with
+/// stages; `validate` with a stage refused by the tree. Oracle:
+/// specification (docs/cli/standard.md's part on `cargo xtask`; the
+/// feature tier keeps going asked or not, another run only where asked).
 #[test]
-fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier() {
-    for (asked, strict) in [
-        (&["coverage", "--write-gaps"][..], false),
-        (&["--write-gaps", "coverage"], false),
-        (&["--strict", "coverage", "--write-gaps"], true),
+fn each_verb_of_the_pipeline_asks_its_tier_and_test_its_stages_alone() {
+    for (verb, tier) in [
+        ("validate", Tier::Commit),
+        ("test", Tier::Feature),
+        ("publish", Tier::Release),
     ] {
         assert_eq!(
-            read(asked),
-            Ok(Command::WriteGaps {
-                strict,
-                planned: false
+            read(&[verb]),
+            Ok(Asked {
+                keep_going: tier == Tier::Feature,
+                tier: Some(tier),
+                ..Asked::default()
             }),
-            "{asked:?}"
+            "{verb}"
+        );
+        assert_eq!(
+            read(&[verb, "--strict", "--keep-going"]),
+            Ok(Asked {
+                strict: true,
+                keep_going: true,
+                tier: Some(tier),
+                ..Asked::default()
+            }),
+            "{verb}"
+        );
+    }
+    // Every stage runs alone under test, in no tier, as each runs alone.
+    for stage in Stage::ALL {
+        assert_eq!(
+            read(&["test", stage.word()]),
+            Ok(Asked {
+                stages: vec![stage],
+                ..Asked::default()
+            }),
+            "{stage}"
         );
     }
     assert_eq!(
-        read(&["--plan", "coverage", "--write-gaps"]),
-        Ok(Command::WriteGaps {
-            strict: false,
-            planned: true
+        read(&["test", "--strict", "docbuild", "affected"]),
+        Ok(Asked {
+            strict: true,
+            stages: vec![Stage::Docbuild, Stage::Affected],
+            ..Asked::default()
         })
     );
-    for refused in [
-        &["--write-gaps"][..],
-        &["--write-gaps", "--tier", "feature", "coverage"],
-        &["--tier", "feature", "coverage", "--write-gaps"],
-        &["--write-gaps", "coverage", "affected"],
-        &["--write-gaps", "affected"],
-        &["--write-gaps", "commit", "message"],
-        &["commit", "message", "--write-gaps"],
-        &["--list", "--write-gaps"],
+    assert_eq!(
+        read(&["publish", "lint", "effect"]),
+        Ok(Asked {
+            tier: Some(Tier::Release),
+            stages: vec![Stage::Lint, Stage::Effect],
+            ..Asked::default()
+        })
+    );
+    let said = reading(&["test", "-n", "docbuild"]).expect("read");
+    assert!(said.flag(&grammar::DRY_RUN));
+    let said = reading(&["validate", "--dry-run"]).expect("read");
+    assert!(said.flag(&grammar::DRY_RUN));
+    // Stage 1 is the commit tier whole: a word after it names what it
+    // judges, and a stage is none of those.
+    let (said, status) = refusal(&["validate", "lint"]);
+    assert!(
+        said.starts_with("cargo xtask: unknown command 'lint'"),
+        "{said}"
+    );
+    assert_eq!(status, super::USAGE);
+    // Its flags are its own run's: a command beneath it refuses them.
+    let (said, _) = refusal(&["validate", "--strict", "derived"]);
+    assert!(
+        said.starts_with("cargo xtask: unrecognized option '--strict'"),
+        "{said}"
+    );
+}
+
+/// Verifies: M3.221, the commit stage's input named, never told by its
+/// content. Technique: partition -- a message, a range, both, either
+/// without the commit stage first. Oracle: specification (the hook's
+/// line, CONTRIBUTING §9).
+#[test]
+fn the_commit_stage_is_handed_a_message_or_a_range_by_name() {
+    assert_eq!(
+        read(&["test", "--message", ".git/COMMIT_EDITMSG", "commit"]),
+        Ok(Asked {
+            stages: vec![Stage::Commit],
+            messages: Messages::File(".git/COMMIT_EDITMSG".into()),
+            ..Asked::default()
+        })
+    );
+    assert_eq!(
+        read(&["test", "commit", "--commits", "HEAD~2..HEAD"]),
+        Ok(Asked {
+            stages: vec![Stage::Commit],
+            messages: Messages::Range("HEAD~2..HEAD".to_owned()),
+            ..Asked::default()
+        })
+    );
+    assert_eq!(
+        read(&["test", "--message", "m", "--commits", "HEAD", "commit"]),
+        Err(Misused::Both)
+    );
+    for words in [
+        &["test", "--message", "m"][..],
+        &["test", "--commits", "HEAD", "lint"],
+        &["test", "--message", "m", "lint", "commit"],
     ] {
-        assert_eq!(read(refused), Err(Misused::WriteGaps), "{refused:?}");
+        assert_eq!(read(words), Err(Misused::Uncommitted), "{words:?}");
     }
+    assert_eq!(
+        atomos_error::said(&Misused::Uncommitted),
+        "--message and --commits are the commit stage's, named first: test --message <FILE> \
+         commit"
+    );
 }
 
 // Requirement: M0.306, a part is one part of the effect stage, named
-// alone. Technique: partition over where `--part` stands and what it
-// names, its boundaries. Oracle: the brief's grammar, `ci --part i/n
-// effect`.
+// alone. Technique: partition over what `--part` names and its
+// boundaries. Oracle: the brief's grammar, `publish --part i/n effect`.
 #[test]
 fn a_part_is_asked_of_the_effect_stage_alone() {
     let part = |index, count| crate::partition::Part::new(index, count).expect("a part");
     assert_eq!(
-        read(&["--part", "2/2", "effect"]),
-        Ok(Command::Run(Asked {
+        read(&["publish", "--part", "2/2", "effect"]),
+        Ok(Asked {
+            tier: Some(Tier::Release),
             stages: vec![Stage::Effect],
             part: Some(part(2, 2)),
             ..Asked::default()
-        }))
+        })
     );
     assert_eq!(
-        read(&["--plan", "--part", "1/16", "effect"]),
-        Ok(Command::Plan(Asked {
+        read(&["publish", "-n", "--part", "1/16", "effect"]),
+        Ok(Asked {
+            tier: Some(Tier::Release),
             stages: vec![Stage::Effect],
             part: Some(part(1, 16)),
             ..Asked::default()
-        }))
+        })
     );
-    assert_eq!(read(&["--part"]), Err(Misused::NoPart));
+    // Named alone under test, the part runs as the effect stage alone.
     assert_eq!(
-        read(&["--part", "3/2", "effect"]),
-        Err(Misused::Part(crate::partition::Unparted("3/2".to_owned())))
+        read(&["test", "--part", "1/16", "effect"]),
+        Ok(Asked {
+            stages: vec![Stage::Effect],
+            part: Some(part(1, 16)),
+            ..Asked::default()
+        })
     );
-    // The whole tier, another stage, the effect stage beside another,
-    // and the commit stage with its arguments are no part.
+    // The whole tier, another stage, the effect stage beside another are
+    // no part.
     for words in [
-        &["--part", "1/2"][..],
-        &["--part", "1/2", "coverage"],
-        &["--part", "1/2", "effect", "package"],
-        &["--part", "1/2", "commit", "HEAD~1..HEAD"],
+        &["publish", "--part", "1/2"][..],
+        &["publish", "--part", "1/2", "coverage"],
+        &["publish", "--part", "1/2", "effect", "package"],
     ] {
         assert_eq!(read(words), Err(Misused::Parted), "{words:?}");
     }
     assert_eq!(
         atomos_error::said(&Misused::Parted),
-        "--part runs a part of the effect stage, named alone: ci --part 1/2 effect"
+        "--part runs a part of the effect stage, named alone: --part 1/2 effect"
     );
+    // A part that is none is refused by the reader, in GNU's words.
+    let (said, status) = refusal(&["publish", "--part", "3/2", "effect"]);
+    assert!(
+        said.starts_with("cargo xtask: invalid argument '3/2' for '--part'"),
+        "{said}"
+    );
+    assert_eq!(status, super::USAGE);
 }
 
 /// Verifies: REQ-BUILD-602. Technique: decision table over what setup
@@ -984,7 +1073,7 @@ fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
     let unlaid = whole(none(), true, || Ok(false)).expect("said");
     assert_eq!(unlaid.len(), 1, "{unlaid:?}");
     assert!(
-        unlaid[0].contains("`cargo xtask sysroot lay`"),
+        unlaid[0].contains("`cargo xtask build sysroot`"),
         "{unlaid:?}"
     );
     assert!(whole(none(), true, unasked).is_err());
@@ -1002,46 +1091,403 @@ fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
     }
 }
 
+/// Verifies: M3.221, `--record` in place of `rerun`. Technique: partition
+/// -- the run and its test, either alone, `--program` and `--times`
+/// without them. Oracle: specification (the relations the tree declares).
 #[test]
-fn setup_s_command_line_names_what_to_set_up_for() {
-    let words =
-        |words: &[&str]| -> Vec<String> { words.iter().map(|word| (*word).to_owned()).collect() };
-    // No --for: every stage, and the checkout's own drivers.
-    assert_eq!(read_setup(&[]), Ok((false, None)));
+fn a_test_of_a_record_is_run_again_by_its_run_and_its_name() {
+    let said =
+        reading(&["test", "--record", "r1", "--only", "a::b", "--times", "3"]).expect("read");
+    assert!(said.flag(&grammar::RECORD));
     assert_eq!(
-        read_setup(&words(&["--check", "--for", "package"])),
-        Ok((true, Some(vec![Stage::Package])))
+        said.value::<String>(&grammar::ONLY),
+        Ok(Some("a::b".to_owned()))
     );
     assert_eq!(
-        read_setup(&words(&["--for", "docs,docbuild"])),
-        Ok((false, Some(vec![Stage::Docs, Stage::Docbuild])))
+        said.value::<std::num::NonZeroU32>(&grammar::TIMES),
+        Ok(std::num::NonZeroU32::new(3))
     );
-    // `all` names every stage, and still a machine set up for stages.
-    assert_eq!(
-        read_setup(&words(&["--for", "all"])),
-        Ok((false, Some(Stage::ALL.to_vec())))
-    );
-    let refused = |arguments: &[&str]| {
-        read_setup(&words(arguments)).map_err(|error| atomos_error::said(&error))
-    };
-    assert_eq!(
-        refused(&["--for"]),
-        Err("--for names no stage (a stage, or all, compile, workspace or tests)".to_owned())
-    );
-    assert_eq!(
-        refused(&["--for", "pakage"]),
-        Err("unknown stage: pakage".to_owned())
-    );
-    for (twice, word) in [
-        (&["--check", "--check"][..], "--check"),
-        (&["--for", "docs", "--for", "docs"], "--for"),
-        (&["now"], "now"),
+    for words in [
+        &["test", "--record", "r1"][..],
+        &["test", "--only", "a::b"],
+        &["test", "--times", "2"],
+        &["test", "--program", "atomos-ci"],
+        &["test", "--record", "r1", "--only", "a::b", "--times", "0"],
+        // A run's flags beside the record: a test run again is no run.
+        &["test", "-n", "--record", "r1", "--only", "a::b"],
+        &["test", "--record", "r1", "--only", "a::b", "--strict"],
+        &["test", "--record", "r1", "--only", "a::b", "--keep-going"],
+        &["test", "--record", "r1", "--only", "a::b", "--part", "1/2"],
+        &[
+            "test",
+            "--record",
+            "r1",
+            "--only",
+            "a::b",
+            "--commits",
+            "a..b",
+        ],
+        &["test", "--record", "r1", "--only", "a::b", "--message", "m"],
     ] {
-        assert_eq!(
-            refused(twice),
-            Err(format!(
-                "setup takes [--check] [--for <stage>[,...]], not {word}"
-            ))
+        let (said, status) = refusal(words);
+        assert!(said.starts_with("cargo xtask: "), "{words:?}: {said}");
+        assert!(
+            said.ends_with("Try 'cargo xtask test --help' for more information.\n"),
+            "{words:?}: {said}"
+        );
+        assert_eq!(status, super::USAGE, "{words:?}");
+    }
+    // A stage beside the record: refused by the verb, before anything runs.
+    let staged = reading(&["test", "--record", "r1", "--only", "a::b", "clippy"]).expect("read");
+    assert_eq!(super::rerun_of(&staged), Ok(Err(Misused::Recorded)));
+    let asked = super::rerun_of(&said)
+        .expect("read as declared")
+        .expect("a test again");
+    assert_eq!(
+        (asked.run.as_str(), asked.test.as_str(), asked.times),
+        ("r1", "a::b", 3)
+    );
+    // The record is test's: stage 1 and stage 3 take none.
+    let (said, _) = refusal(&["validate", "--record", "r1", "--only", "a::b"]);
+    assert!(
+        said.starts_with("cargo xtask: unrecognized option '--record'"),
+        "{said}"
+    );
+}
+
+/// Verifies: M3.221, `doctor` and `setup` name what to set up for.
+/// Technique: partition -- nothing, one stage, a group, a misspelling.
+/// Oracle: specification (`ci/tools.tsv`'s stages; Q-318: doctor is
+/// setup's look).
+#[test]
+fn setup_and_doctor_name_what_to_set_up_for() {
+    let scope = |words: &[&str]| {
+        reading(words)
+            .expect("read")
+            .value::<crate::tools::Scope>(&grammar::FOR)
+            .expect("readable")
+            .map(|scope| scope.0)
+    };
+    assert_eq!(scope(&["setup"]), None);
+    assert_eq!(
+        scope(&["doctor", "--for", "package"]),
+        Some(vec![Stage::Package])
+    );
+    assert_eq!(
+        scope(&["setup", "-n", "--for", "docs,docbuild"]),
+        Some(vec![Stage::Docs, Stage::Docbuild])
+    );
+    let (said, status) = refusal(&["setup", "--for", "pakage"]);
+    assert!(
+        said.starts_with("cargo xtask: invalid argument 'pakage' for '--for'"),
+        "{said}"
+    );
+    assert_eq!(status, super::USAGE);
+    let (said, _) = refusal(&["doctor", "now"]);
+    assert_eq!(
+        said,
+        "cargo xtask: extra operand 'now'\nTry 'cargo xtask doctor --help' for more \
+         information.\n"
+    );
+}
+
+/// `cargo xtask` run in this process with `words` after its name: what it
+/// exits with.
+fn exits(words: &[&str]) -> ExitCode {
+    let mut arguments = vec![OsString::from(grammar::NAME)];
+    arguments.extend(words.iter().map(OsString::from));
+    super::main(arguments)
+}
+
+/// Verifies: M3.221, CLI-041 (review of 2026-12-27, findings 1 and 9).
+/// Technique: partition -- the version, a command that answers a JSON
+/// document, one that answers none yet, a verb misused each way only the
+/// verb sees, a command its module runs, a task of the driver's own that
+/// cannot read its history. Oracle: specification (docs/cli/standard.md's
+/// statuses: 0 done, 1 failed, 3 the command line wrong; `--json` is every
+/// command's flag, so a command that answers no document yet fails, and
+/// does not call a line the tree took wrong).
+#[test]
+fn the_driver_exits_with_what_each_command_line_comes_to() {
+    assert_eq!(exits(&["--version"]), ExitCode::SUCCESS);
+    assert_eq!(exits(&["stage", "list", "--json"]), ExitCode::SUCCESS);
+    assert_ne!(grammar::FAILED.status, super::USAGE);
+    assert_eq!(
+        exits(&["validate", "fold", "--onto", "HEAD", "block", "--json"]),
+        ExitCode::from(grammar::FAILED.status)
+    );
+    // Misuses only the verb sees: usage errors, before anything runs.
+    assert_eq!(
+        exits(&["publish", "--part", "1/2", "lint"]),
+        ExitCode::from(super::USAGE)
+    );
+    assert_eq!(
+        exits(&["test", "--record", "r1", "--only", "a::b", "clippy"]),
+        ExitCode::from(super::USAGE)
+    );
+    // The move's comparison of two checkouts that are not there fails.
+    assert_eq!(
+        exits(&[
+            "validate",
+            "layout",
+            "--before",
+            "/nonexistent/before",
+            "--after",
+            "/nonexistent/after",
+        ]),
+        ExitCode::FAILURE
+    );
+    // A history that cannot be read -- a directory -- judges nothing: the
+    // judge fails before it reads the run's results.
+    assert_eq!(
+        exits(&[
+            "validate",
+            "times",
+            "--history",
+            env!("CARGO_MANIFEST_DIR"),
+            "--tier",
+            "commit"
+        ]),
+        ExitCode::FAILURE
+    );
+}
+
+/// Verifies: M3.221 (review of 2026-12-27, finding 1): a misreading is said
+/// in one place for every command. Technique: error guessing -- a word the
+/// reader refuses, handed past it; an operand the tree requires, taken
+/// away. Oracle: specification (`Misread`: the program's fault, never the
+/// command line's, which fails with status 1 naming what was misread).
+#[test]
+fn a_misreading_of_any_command_is_said_by_the_one_dispatch_and_fails() {
+    let words: Vec<OsString> = ["__shares", "shares", "run"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    let mut invocation = reading(&["__shares", "shares", "run"]).expect("read");
+    // A path is never empty: the reader refuses one.
+    *invocation.operands.first_mut().expect("an operand") = OsString::new();
+    let (output, kept) = Output::kept(false);
+    assert!(
+        matches!(
+            super::dispatched(&invocation, &words, &output),
+            Err(Misread::Unreadable { ref of, .. }) if of == "SHARES"
+        ),
+        "{:?}",
+        super::dispatched(&invocation, &words, &output)
+    );
+    assert_eq!(
+        super::run_command(&invocation, &words, &output),
+        ExitCode::FAILURE
+    );
+    assert!(
+        kept.status().contains("a fault of cargo xtask"),
+        "{}",
+        kept.status()
+    );
+    invocation.operands.clear();
+    invocation.assigned.clear();
+    assert_eq!(
+        super::dispatched(&invocation, &words, &output),
+        Err(Misread::Absent("SHARES".to_owned()))
+    );
+    assert_eq!(
+        super::run_command(&invocation, &words, &output),
+        ExitCode::FAILURE
+    );
+}
+
+/// Verifies: M3.221, CLI-041: `doctor --json` answers what is lacking, and
+/// what cannot be written is said. Technique: partition -- a host lacking
+/// everything, a result that serialises, one that does not. Oracle:
+/// specification (the envelope of docs/cli/standard.md; status 1 where
+/// something is lacking, as `doctor` exits).
+#[test]
+fn doctor_s_document_fails_where_something_is_lacking_or_cannot_be_written() {
+    let invocation = reading(&["doctor", "--json"]).expect("read");
+    let bare = crate::tools::Host::default;
+    let (output, _kept) = Output::kept(false);
+    assert_eq!(
+        super::set_up(&invocation, true, None, &output, &bare),
+        ExitCode::FAILURE
+    );
+    assert_eq!(
+        super::json_answered(&output, &["lint"], ExitCode::SUCCESS),
+        ExitCode::SUCCESS
+    );
+    // A map whose keys are no strings is no JSON object.
+    let unwritable = std::collections::BTreeMap::from([((1_u8, 2_u8), 3_u8)]);
+    assert_eq!(
+        super::json_answered(&output, &unwritable, ExitCode::SUCCESS),
+        ExitCode::FAILURE
+    );
+}
+
+/// Verifies: M3.221, refusals in GNU's words, each kind once. Technique:
+/// partition over the refusal's kinds. Oracle: glibc's `getopt_long` and
+/// coreutils' texts, as atomos-arguments words them.
+#[test]
+fn a_refused_command_line_is_said_in_gnu_s_words() {
+    for (words, first) in [
+        (&["--fast"][..], "unrecognized option '--fast'"),
+        (&["test", "-Q"], "invalid option -- 'Q'"),
+        (&["test", "--part"], "option '--part' requires an argument"),
+        (
+            &["test", "--strict=yes"],
+            "option '--strict' doesn't allow an argument",
+        ),
+        (
+            &["test", "lint", "dcos"],
+            "invalid argument 'dcos' for 'STAGE'",
+        ),
+        (&[], "missing command"),
+        (&["history", "verify"], "missing history operand"),
+        (&["history", "verify", "h.tsv"], "missing option '--tier'"),
+    ] {
+        let (said, status) = refusal(words);
+        assert!(
+            said.starts_with(&format!("cargo xtask: {first}")),
+            "{words:?}: {said}"
+        );
+        assert_eq!(status, super::USAGE, "{words:?}");
+    }
+}
+
+/// The spellings of `cargo xtask` before the command-line standard's
+/// grammar (decision 0285): none is read, translated or warned of.
+const FORMER: &[&str] = &[
+    "ci",
+    "ci --fix",
+    "ci --plan",
+    "ci coverage --write-gaps",
+    "rerun",
+    "job",
+    "judge",
+    "deadlines",
+    "suites",
+    "gating",
+    "conservation",
+    "shares",
+    "programs",
+    "parts",
+    "recipes",
+    "control-groups",
+    "adopted",
+    "continuous",
+    "release request",
+    "release sign",
+    "judge --replay",
+    "deadlines --replay",
+    "parts times",
+    "parts verdict",
+    "suites list",
+    "adopted register",
+    "adopted compare",
+    "fold rows",
+    "fold locks",
+    "fold numbers",
+    "fold check",
+    "bless",
+    "generate",
+    "binding",
+    "unicode",
+    "features regenerate",
+    "features check",
+    "setup --check",
+    "schedule check",
+    "schedule code",
+    "release compare",
+    "continuous watch",
+    "bench",
+    "frametrace",
+    "hardware",
+    "restructure",
+    "manual check",
+    "manual links",
+    "site pin",
+    "oracles",
+    "wayland update",
+    "pdf-lab survey",
+    "pdf-lab fill",
+    "pdf-lab seeds",
+    "verdict",
+    "--plan",
+    "--tier",
+    "--fix",
+    "--list",
+    "--check",
+    "--write-gaps",
+    "keep",
+    "withhold",
+    "stage-one",
+    "claims",
+    "derive",
+    "derive --check",
+    "acceptance",
+    "coverage",
+    "rust verify",
+    "compliance pin",
+    "compliance check",
+    "fold derived",
+    "control-groups lay",
+    "release programs",
+    "golden regenerate",
+    "golden verify",
+    "file regenerate",
+    "file verify",
+    "feature regenerate",
+    "feature verify",
+    "unicode regenerate",
+    "part regenerate",
+    "layout build",
+    "layout verify",
+    "layout regenerate",
+    "manual build",
+    "manual verify",
+    "desktop build",
+    "site build",
+    "oracle build",
+    "corpus regenerate",
+    "corpus build",
+    "seed build",
+    "release build",
+    "schedule verify",
+    "fold verify",
+    "measure",
+    "__judge",
+];
+
+/// Verifies: M3.221, decision 0082 (as the coordinator ruled on
+/// 2026-12-27: before 1.0 no former spelling is read or warned of) -- a
+/// former spelling is refused as any unknown word. Technique: the whole
+/// list of the spellings the standard's grammar replaced. Oracle:
+/// specification (the reader's refusal of what it does not know, in GNU's
+/// words, at the usage status, and nothing beside it).
+#[test]
+fn a_former_spelling_is_refused_as_any_unknown_word() {
+    for spelling in FORMER {
+        let words: Vec<&str> = spelling.split(' ').collect();
+        let (said, status) = refusal(&words);
+        assert_eq!(status, super::USAGE, "{spelling}");
+        assert!(said.starts_with("cargo xtask: "), "{spelling}: {said}");
+        assert!(
+            said.ends_with(" for more information.\n"),
+            "{spelling}: {said}"
+        );
+        for warned in ["former", "spelled", "decision 0082"] {
+            assert!(!said.contains(warned), "{spelling}: {said}");
+        }
+    }
+    // A former word is refused as a word never spelled is.
+    for word in ["rerun", "nonesuch"] {
+        let error = reading(&[word]).expect_err(word);
+        assert!(
+            matches!(
+                &error.refusal,
+                atomos_arguments::Refusal::UnknownCommand { word: refused, .. }
+                    if refused.as_os_str() == std::ffi::OsStr::new(word)
+            ),
+            "{word}: {:?}",
+            error.refusal
         );
     }
 }
@@ -1192,26 +1638,216 @@ fn a_failed_installer_fails_the_setup_whatever_a_second_look_finds() {
     );
 }
 
-#[test]
-fn a_misused_command_line_is_named() {
-    let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
-    assert_eq!(
-        said(&["--tier"]),
-        Err("--tier names no tier (expected commit, feature or release)".to_owned())
-    );
-    assert_eq!(
-        said(&["--tier", "nightly"]),
-        Err("unknown tier: nightly (expected commit, feature or release)".to_owned())
-    );
-    assert_eq!(said(&["--fast"]), Err("unknown option: --fast".to_owned()));
-    assert_eq!(
-        said(&["lint", "dcos"]),
-        Err("unknown stage: dcos".to_owned())
-    );
-    assert_eq!(said(&["lnt"]), Err("unknown stage: lnt".to_owned()));
+/// The golden `name` under `tests/golden/<topic>/`, held to `now` by the
+/// testkit's one compare-or-bless (`cargo xtask build golden` writes
+/// it anew): the diff is then read as the change it is.
+fn golden(topic: &str, name: &str, now: &str) {
+    let path: std::path::PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "golden", topic, name]
+        .iter()
+        .collect();
+    atomos_testkit::golden::held(&path, now);
 }
 
-/// Every file of a test's repository, as `cargo xtask fix .` names them.
+/// Every command of the tree with the commands above it, the root first,
+/// depth first in the tree's order.
+fn every_path() -> Vec<Vec<&'static atomos_arguments::Command>> {
+    fn walk(
+        path: &mut Vec<&'static atomos_arguments::Command>,
+        found: &mut Vec<Vec<&'static atomos_arguments::Command>>,
+    ) {
+        found.push(path.clone());
+        let below = path.last().map_or(&[][..], |command| command.commands);
+        for command in below {
+            path.push(command);
+            walk(path, found);
+            path.pop();
+        }
+    }
+    let mut found = Vec::new();
+    walk(&mut vec![grammar::PROGRAM.root], &mut found);
+    found
+}
+
+/// Verifies: M3.221 (brief: golden help), REQ-CI-28. Technique: syntax,
+/// every command of the tree, the hidden ones too. Oracle: approved (the
+/// GNU Coding Standards' layout atomos-arguments writes, read in review):
+/// a description, a flag or a command dropped from the tree changes its
+/// golden.
+#[test]
+fn the_help_of_every_command_is_its_golden() {
+    let mut all = String::new();
+    for path in every_path() {
+        let words: Vec<&str> = path.iter().skip(1).map(|command| command.name).collect();
+        std::fmt::Write::write_fmt(
+            &mut all,
+            format_args!("==> cargo xtask {} <==\n", words.join(" ")),
+        )
+        .expect("a String takes the line");
+        all.push_str(&atomos_arguments::help(&grammar::PROGRAM, &path));
+        all.push('\n');
+    }
+    golden("help", "xtask.txt", &all);
+}
+
+/// Verifies: M3.221, CLI-095. Technique: syntax, the whole tree. Oracle:
+/// approved (the surface, read in review as the change to the command
+/// line).
+#[test]
+fn the_surface_of_the_tree_is_its_golden() {
+    golden(
+        "surface",
+        "xtask.txt",
+        &atomos_arguments::surface(&grammar::PROGRAM),
+    );
+}
+
+/// Verifies: M3.221 (brief: every command of the tree has its row; a new
+/// command without one fails by name). Technique: the whole tree, every
+/// command that runs -- each without a command beneath, and each that runs
+/// alone. Oracle: specification (the runner table of `super::runner`, the
+/// one place a command is given its work).
+#[test]
+fn every_command_of_the_tree_has_its_runner() {
+    // A tree with a command no runner is written for.
+    static UNRUN: atomos_arguments::Command =
+        atomos_arguments::Command::named("nonesuch", "A command no runner is written for");
+    static ROOTED: atomos_arguments::Command = atomos_arguments::Command {
+        commands: &[&UNRUN],
+        ..atomos_arguments::Command::named("cargo xtask", "A tree with a command unrun")
+    };
+    static UNRUN_PROGRAM: atomos_arguments::Program = atomos_arguments::Program {
+        root: &ROOTED,
+        usage: 3,
+        exits: &[&grammar::USAGE],
+    };
+    let unrun: Vec<String> = every_path()
+        .into_iter()
+        .skip(1)
+        .filter(|path| {
+            path.last()
+                .is_some_and(|command| command.commands.is_empty() || command.alone)
+        })
+        .map(|path| {
+            path.iter()
+                .skip(1)
+                .map(|command| command.name)
+                .collect::<Vec<_>>()
+        })
+        .filter(|names| super::runner(names).is_none())
+        .map(|names| names.join(" "))
+        .collect();
+    assert_eq!(unrun, Vec::<String>::new());
+    // A path of no command has no runner, and a command the tree declares
+    // without one is said to be the driver's fault, not run as another.
+    assert!(super::runner(&["nonesuch"]).is_none());
+    let words = [OsString::from("nonesuch")];
+    let Ok(Read::Run(invocation)) =
+        atomos_arguments::read(&UNRUN_PROGRAM, &words, &Environment::default())
+    else {
+        panic!("the test's tree reads its one command");
+    };
+    let (output, kept) = Output::kept(false);
+    let status = super::dispatched(&invocation, &words, &output).expect("no misreading");
+    assert_eq!(status, ExitCode::FAILURE);
+    assert!(
+        kept.status()
+            .contains("nonesuch is declared, and nothing runs it"),
+        "{}",
+        kept.status()
+    );
+}
+
+/// Verifies: M3.221 (the review of 2026-12-29, finding 3: each row names
+/// its verbs, so that a verb added beneath a noun has no runner until its
+/// row names it, and the test above names it). Technique: the whole tree,
+/// a word no command of it holds put beneath each of its commands.
+/// Oracle: specification (the runner table runs the tree's commands and
+/// nothing else).
+#[test]
+fn the_runner_table_runs_no_verb_the_tree_does_not_hold() {
+    let ran: Vec<String> = every_path()
+        .into_iter()
+        .map(|path| {
+            let mut names: Vec<&str> = path.iter().skip(1).map(|command| command.name).collect();
+            names.push("nonesuch");
+            names
+        })
+        .filter(|names| super::runner(names).is_some())
+        .map(|names| names.join(" "))
+        .collect();
+    assert_eq!(ran, Vec::<String>::new());
+}
+
+/// Verifies: M3.221. Technique: each tier against the tree. Oracle: the
+/// ruling of 2026-12-28 -- stage 1 is `validate`, stage 2 `test`, stage 3
+/// `publish`, each a top-level verb of the tree that runs its tier.
+#[test]
+fn each_tier_s_verb_is_the_tree_s_command_that_runs_it() {
+    for (tier, command) in [
+        (Tier::Commit, &super::grammar::VALIDATE),
+        (Tier::Feature, &super::grammar::TEST),
+        (Tier::Release, &super::grammar::PUBLISH),
+    ] {
+        assert_eq!(tier.verb(), command.name, "{tier:?}");
+        assert!(
+            super::grammar::PROGRAM
+                .root
+                .commands
+                .iter()
+                .any(|top| std::ptr::eq(*top, command)),
+            "{tier:?}"
+        );
+    }
+}
+
+/// Verifies: M3.221 (coretech-r48: the generated pages' mark in the
+/// grammar as one constant). Technique: the one spelling against the tree.
+/// Oracle: the tree's own path of the command that writes golden files.
+#[test]
+fn the_golden_files_command_is_the_tree_s() {
+    assert_eq!(
+        atomos_testkit::golden::COMMAND,
+        format!(
+            "{} {} {}",
+            grammar::NAME,
+            grammar::BUILD.name,
+            crate::bless::BUILD_GOLDEN.name
+        )
+    );
+    assert!(atomos_testkit::golden::REMEDY.contains(atomos_testkit::golden::COMMAND));
+}
+
+/// Verifies: M3.221, the tree is whole. Technique: the reader's own
+/// checks of a tree. Oracle: atomos-arguments' `faults`.
+#[test]
+fn the_tree_has_no_fault() {
+    assert_eq!(
+        atomos_arguments::faults(&grammar::PROGRAM),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
+/// §5d: `format` mends the order rules' departures in the files it is
+/// named, or the change's; it takes no run's flag.
+#[test]
+fn format_takes_files_and_no_run_s_flag() {
+    let none = reading(&["format"]).expect("read");
+    assert_eq!(none.command().name, "format");
+    assert_eq!(super::operands::<String>(&none, 0), Ok(Vec::new()));
+    let named = reading(&["format", "crates/a", "README.md"]).expect("read");
+    assert_eq!(
+        super::operands::<String>(&named, 0),
+        Ok(vec!["crates/a".to_owned(), "README.md".to_owned()])
+    );
+    let (said, _) = refusal(&["format", "--strict"]);
+    assert!(
+        said.starts_with("cargo xtask: unrecognized option '--strict'"),
+        "{said}"
+    );
+}
+
+/// Every file of a test's repository, as `cargo xtask format .` names them.
 fn every() -> Chosen {
     Chosen::Given(vec![".".to_owned()])
 }
@@ -1577,6 +2213,233 @@ fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
     }
 }
 
+/// Every `cargo xtask` command line the documentation shows is one the tree
+/// takes (CLI-071 of docs/cli/standard.md, roadmap M3.221): each line of
+/// the pages of `docs/` -- but its records, whose commands are what was
+/// decided, measured, planned or asked at the time -- of `CONTRIBUTING.md`,
+/// `README.md` and `fuzz/README.md`, and every command's examples, read as
+/// a shell reads it by the one reader of documented command lines,
+/// `atomos_conformance::command_line::shown`, and read by the reader the
+/// driver reads its own command line with, `atomos_arguments::read`, over
+/// [`PROGRAM`].
+mod documented {
+    use std::ffi::{OsStr, OsString};
+    use std::path::{Path, PathBuf};
+
+    use atomos_arguments::{Command, Environment, Refusal};
+    use atomos_conformance::command_line::shown::{Shown, shown_in, shown_on_page};
+
+    use crate::task::grammar::{NAME, PROGRAM};
+
+    /// The pages of the brain, `docs/`, named from the crate as the tests'
+    /// affected run (ci/affected.py) reads what a test reads.
+    const DOCS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs");
+
+    /// The places of `docs/` that are records -- of a decision, a measurement,
+    /// a plan, a question -- and show a command as it was, or as it was to be,
+    /// when they were written, as paths from `docs/`.
+    const RECORDS: [&str; 4] = ["decisions", "measurements", "planning", "QUESTIONS.md"];
+
+    /// The pages outside `docs/` a contributor reads the tasks from, each
+    /// named from the crate, with the name a failure says it by.
+    const PAGES: [(&str, &str); 3] = [
+        (
+            "CONTRIBUTING.md",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../CONTRIBUTING.md"),
+        ),
+        (
+            "README.md",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"),
+        ),
+        (
+            "fuzz/README.md",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/README.md"),
+        ),
+    ];
+
+    /// The program's words, as a command line names it: `cargo xtask`.
+    fn program() -> Vec<&'static str> {
+        NAME.split(' ').collect()
+    }
+
+    /// Every Markdown page beneath `docs/` but its records, as a path from
+    /// `docs/`, in the order of their paths.
+    fn pages() -> Vec<PathBuf> {
+        let docs = Path::new(DOCS);
+        let mut found = Vec::new();
+        let mut waiting = vec![docs.to_owned()];
+        while let Some(place) = waiting.pop() {
+            for entry in std::fs::read_dir(&place).expect("a directory of docs/ is listed") {
+                let path = entry.expect("an entry is read").path();
+                if path.is_dir() {
+                    waiting.push(path);
+                } else if path.extension().is_some_and(|ending| ending == "md") {
+                    found.push(path.strip_prefix(docs).expect("beneath docs/").to_owned());
+                }
+            }
+        }
+        found.retain(|page| !RECORDS.iter().any(|record| page.starts_with(record)));
+        found.sort();
+        found
+    }
+
+    /// Every command `command`, reached by `path`, and the commands beneath it
+    /// show as their examples, each at `the examples of <path>:<n>`; and an
+    /// example that shows no command of the program, said as wrong.
+    fn examples(command: &Command, path: &str, found: &mut Vec<Shown>, wrong: &mut Vec<String>) {
+        let program = program();
+        for (place, example) in command.examples.iter().enumerate() {
+            let at = format!("the examples of `{path}`");
+            let shown = shown_in(example.line, &at, place + 1, false, &program);
+            if shown.is_empty() {
+                wrong.push(format!(
+                    "{at}:{}: `{}` is no command line of {NAME}",
+                    place + 1,
+                    example.line
+                ));
+            }
+            found.extend(shown);
+        }
+        for beneath in command.commands {
+            examples(beneath, &format!("{path} {}", beneath.name), found, wrong);
+        }
+    }
+
+    /// Why the tree refuses `shown`, or nothing where it takes it: a line
+    /// typed whole must be read (to run, to help or to say the version); a
+    /// sentence's name of a command may leave out an operand, a command or a
+    /// flag the command requires.
+    fn refused(shown: &Shown) -> Option<String> {
+        let words: Vec<OsString> = shown
+            .words
+            .iter()
+            .skip(program().len())
+            .map(OsString::from)
+            .collect();
+        let Err(error) = atomos_arguments::read(&PROGRAM, &words, &Environment::default()) else {
+            return None;
+        };
+        let named = !shown.whole
+            && matches!(
+                error.refusal,
+                Refusal::MissingOperand(_) | Refusal::MissingCommand | Refusal::Missing(_)
+            );
+        (!named).then(|| {
+            let report = error.report(OsStr::new(NAME));
+            format!(
+                "{}: `{}` is not a command {NAME} takes: {}",
+                shown.at,
+                shown.words.join(" "),
+                String::from_utf8_lossy(&report)
+                    .trim_end()
+                    .replace('\n', " ")
+            )
+        })
+    }
+
+    /// Verifies: CLI-071, M3.221. Technique: model check over every documented
+    /// command line -- each page's blocks and prose spans, and each command's
+    /// examples. Oracle: the tree the driver reads its own command line by --
+    /// a line it refuses names a command, a flag or a value `cargo xtask` does
+    /// not take (CLI-071); a sentence's name of a command may leave out only
+    /// what the command requires.
+    #[test]
+    fn every_cargo_xtask_line_the_documentation_and_the_examples_show_is_one_the_tree_takes() {
+        let program = program();
+        let mut shown = Vec::new();
+        for page in pages() {
+            let text =
+                std::fs::read_to_string(Path::new(DOCS).join(&page)).expect("a page is readable");
+            let named = format!("docs/{}", page.display());
+            shown.extend(shown_on_page(&named, &text, &program));
+        }
+        for (named, path) in PAGES {
+            let text = std::fs::read_to_string(path).expect("a page is readable");
+            shown.extend(shown_on_page(named, &text, &program));
+        }
+        let from_pages = shown.len();
+        let mut wrong = Vec::new();
+        examples(PROGRAM.root, NAME, &mut shown, &mut wrong);
+        wrong.extend(shown.iter().filter_map(refused));
+        assert!(from_pages > 0, "no page shows a {NAME} command line");
+        assert!(
+            wrong.is_empty(),
+            "{} of {} command lines are wrong ({from_pages} of the pages):\n{}",
+            wrong.len(),
+            shown.len(),
+            wrong.join("\n")
+        );
+    }
+
+    /// Verifies: CLI-071, M3.221. Technique: partition over where a page shows
+    /// a command of a program of two words -- a block's line behind a prompt,
+    /// a prose span -- and over lines of other programs beside them: `cargo
+    /// test` and `cargo xtask-other`. Oracle: the `cargo xtask` commands a
+    /// reader types or is named, with their words and their lines, and no
+    /// other.
+    #[test]
+    fn the_reader_finds_cargo_xtask_lines_in_blocks_and_prose_and_no_other() {
+        let text = "# Tasks\n\nRun `cargo xtask fold merge`, not `cargo test`.\n\n\
+                    ```console\n$ cargo test -p atomos-ci\n$ cargo xtask-other check\n\
+                    $ cargo xtask validate golden --list a.tsv\n```\n";
+        let shown = shown_on_page("CONTRIBUTING.md", text, &program());
+        let found: Vec<(&str, String, bool)> = shown
+            .iter()
+            .map(|one| (one.at.as_str(), one.words.join(" "), one.whole))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (
+                    "CONTRIBUTING.md:8",
+                    "cargo xtask validate golden --list a.tsv".to_owned(),
+                    true
+                ),
+                (
+                    "CONTRIBUTING.md:3",
+                    "cargo xtask fold merge".to_owned(),
+                    false
+                ),
+            ]
+        );
+    }
+
+    /// Verifies: CLI-071, M3.221. Technique: decision table over a line typed
+    /// whole or named in a sentence, and the tree's answer -- help, the
+    /// version, a missing command, a command it does not know. Oracle:
+    /// CLI-071 -- a typed line is one the tree reads; a sentence may leave out
+    /// what a command requires, and nothing else.
+    #[test]
+    fn a_typed_line_must_be_read_and_a_named_one_may_leave_out_what_is_required() {
+        let line = |words: &str, whole: bool| Shown {
+            at: "README.md:1".to_owned(),
+            words: words.split(' ').map(str::to_owned).collect(),
+            whole,
+        };
+        for taken in [
+            line("cargo xtask --help", true),
+            line("cargo xtask --version", true),
+            line("cargo xtask", false),
+        ] {
+            assert_eq!(refused(&taken), None, "{taken:?}");
+        }
+        for (wrong, why) in [
+            (line("cargo xtask", true), "missing command"),
+            (line("cargo xtask frobnicate", true), "frobnicate"),
+            (line("cargo xtask frobnicate", false), "frobnicate"),
+        ] {
+            let said = refused(&wrong).expect("refused");
+            assert!(
+                said.starts_with(&format!(
+                    "README.md:1: `{}` is not a command cargo xtask takes: cargo xtask: ",
+                    wrong.words.join(" ")
+                )) && said.contains(why),
+                "{said}"
+            );
+        }
+    }
+}
+
 /// Verifies: REQ-CI-6144. Technique: partition -- one entry that is no
 /// run's, and several. Oracle: specification -- each named, for its owner
 /// to remove.
@@ -1707,7 +2570,7 @@ fn the_patch_shown_is_the_fix_s_or_why_there_is_none() {
     let paths: std::collections::BTreeSet<&str> = [level, patched, refused].into_iter().collect();
     let shown = crate::fix::shown(root, &tree, &paths);
     let mut wanted = vec![
-        "  FIX   cargo xtask fix crates/a/src/patched.rs writes what these rules ask; the patch \
+        "  FIX   cargo xtask format crates/a/src/patched.rs writes what these rules ask; the patch \
          it writes, for git apply in the repository's root:"
             .to_owned(),
     ];
@@ -1806,7 +2669,7 @@ fn a_manifest_s_dependencies_out_of_order_show_the_patch_that_orders_them() {
         ["[dependencies] lists alpha after zeta, out of order"]
     );
     let mut expected = vec![format!(
-        "  FIX   cargo xtask fix {path} writes what these rules ask; the patch it writes, for git \
+        "  FIX   cargo xtask format {path} writes what these rules ask; the patch it writes, for git \
          apply in the repository's root:"
     )];
     expected.extend(

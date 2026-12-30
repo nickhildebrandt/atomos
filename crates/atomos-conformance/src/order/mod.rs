@@ -8,7 +8,7 @@
 //! written: it has no option that orders a derive, and the one that would
 //! group imports, `group_imports = "StdExternalCrate"`, is unstable, which
 //! §2 rules out. So the two rules hold both, and `fixed` mends what they
-//! find, for `cargo xtask fix` ([`crate::fix`]), which then has rustfmt
+//! find, for `cargo xtask format` ([`crate::fix`]), which then has rustfmt
 //! sort the imports within each group.
 //!
 //! Every Rust file of the index is read, the crates' and the fuzz
@@ -142,7 +142,7 @@ fn every_file(
 }
 
 /// The file at `path` with both rules mended, derives first and then
-/// imports, as `cargo xtask fix` writes it before rustfmt sorts it; and
+/// imports, as `cargo xtask format` writes it before rustfmt sorts it; and
 /// what the mending could not mend: a scope whose import shares its line
 /// with other code, to be moved by hand, and a file that is no Rust the
 /// rules read, once for each rule. Its text is one that both rules pass

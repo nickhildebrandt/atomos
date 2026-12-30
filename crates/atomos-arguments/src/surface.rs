@@ -7,6 +7,8 @@
 //! reference read.
 //!
 //! A command is its path, `hidden` after it where people do not see it,
+//! `alone` where it runs with no command beneath it named, `beyond` where
+//! it acts beyond its project,
 //! `posix-order` where its options end at its first operand,
 //! `permutes-always` where they mix with its operands whatever
 //! `POSIXLY_CORRECT` says, then the exit
@@ -21,7 +23,8 @@
 use std::fmt::Write as _;
 
 use crate::grammar::{
-    Abbreviation, Arity, Command, Flag, Heading, Kind, Program, Relation, Repeat, Scope, Value,
+    Abbreviation, Arity, Command, Flag, Heading, Kind, Program, Reach, Relation, Repeat, Scope,
+    Value,
 };
 use crate::scan::Order;
 
@@ -42,6 +45,12 @@ fn write_command(text: &mut String, command: &Command, path: &mut Vec<&'static s
     text.push_str(&path.join(" "));
     if !command.shown {
         text.push_str("  hidden");
+    }
+    if command.alone {
+        text.push_str("  alone");
+    }
+    if command.reach == Reach::Beyond {
+        text.push_str("  beyond");
     }
     match command.order {
         Order::RequireOrder => text.push_str("  posix-order"),
@@ -161,7 +170,7 @@ fn kind(kind: Kind) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::grammar::{Argument, Arity, Command, Exit, Flag, Kind, Operand, Program};
+    use crate::grammar::{Argument, Arity, Command, Exit, Flag, Kind, Operand, Program, Reach};
     use crate::scan::Order;
     use crate::surface::surface;
 
@@ -214,6 +223,8 @@ mod tests {
     static ADMIN: Command = Command {
         commands: &[&ADD],
         order: Order::RequireOrder,
+        alone: true,
+        reach: Reach::Beyond,
         ..Command::named("admin", "The project's administrators")
     };
     static ROOT: Command = Command {
@@ -240,7 +251,7 @@ atomos
 
 atomos __sandbox  hidden
 
-atomos admin  posix-order
+atomos admin  alone  beyond  posix-order
 
 atomos admin add  permutes-always  exits 0 2
     [CONFIG] (path)

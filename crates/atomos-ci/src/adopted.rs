@@ -14,20 +14,21 @@
 //! reader of the declaration ([`atomos_conformance::origin::adoptions`]);
 //! whether the declaration, the crate's `ATTRIBUTION.md` and the upstream
 //! files `ci/adopted/` keeps agree is stage 1's conformance rule C-ORIGIN-1.
-//! The stage asks three questions; the last two are answered a line `FAIL`,
-//! `NOTE` or `SKIP` each, a tab, what was found:
+//! The stage asks three questions of the tree at `ROOT`, through the
+//! internal command `__adopted` ([`ADOPTED`]); the last two are answered a
+//! line `FAIL`, `NOTE` or `SKIP` each, a tab, what was found:
 //!
-//! - `cargo xtask adopted lock <root>`: a `Cargo.lock` of the releases the
+//! - `cargo xtask __adopted lock ROOT`: a `Cargo.lock` of the releases the
 //!   code is judged by -- each crates.io release followed, and for an
 //!   upstream followed at a Git commit the crates.io release it names as
 //!   published nearest below it -- for cargo audit to read against the
 //!   run's advisory snapshot, and for a gate host's snapshot to keep the
 //!   index entries of;
-//! - `cargo xtask adopted unjudged <root> [<index>]`: what the run's
+//! - `cargo xtask __adopted unjudged ROOT [INDEX]`: what the run's
 //!   advisory snapshot cannot judge, a line `SKIP` naming the crates --
-//!   every crate of the lock where no snapshot is current (no `<index>`),
+//!   every crate of the lock where no snapshot is current (no `INDEX`),
 //!   and where one is, each release followed whose version no crates.io
-//!   index entry in `<index>`, the snapshot's registry, holds
+//!   index entry in `INDEX`, the snapshot's registry, holds
 //!   ([`crate::snapshot::index::unkept`]): whether upstream yanked it is
 //!   not known there. Unjudged is never a pass: the stage's skip, which a
 //!   strict run refuses and `ci/skips-allowed.tsv` judges. Each upstream
@@ -35,7 +36,7 @@
 //!   a commit, so it is judged by the release it names as published nearest
 //!   below the commit, or not at all where it names none, and the upstream
 //!   watch reads its repository for what came after ([`crate::watch`]);
-//! - `cargo xtask adopted advisories <root> <report.json>`: cargo audit's
+//! - `cargo xtask __adopted advisories ROOT REPORT`: cargo audit's JSON
 //!   report on that lock. A vulnerability or an unsound advisory against a
 //!   release the code is judged by fails, unless a row of
 //!   `ci/adopted-advisories.tsv` clears it and holds -- its fix taken over
@@ -51,8 +52,9 @@
 //! a person, and by no stage -- the upstream watch holds the same files to
 //! each release itself:
 //!
-//! - `cargo xtask adopted compare <root> <upstream> <release.sha256>`: the
-//!   files `ci/adopted/<upstream>.sha256` keeps, held to `<release.sha256>`
+//! - `cargo xtask component verify --upstream NAME --checksums FILE`
+//!   ([`VERIFY`]), in the repository found upward from the working
+//!   directory: the files `ci/adopted/<NAME>.sha256` keeps, held to `FILE`
 //!   -- the upstream's files at a release or commit, as `sha256sum` writes
 //!   them over its tree, read by the same reader -- a line `FAIL` each kept
 //!   file the release changed or lacks, and a line `NOTE` saying how many
@@ -70,11 +72,185 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{
+    Argument, Arity, Command, Example, Flag, Invocation, Kind, Operand, Relation,
+};
 use atomos_conformance::origin::Adoption;
 use atomos_conformance::origin::declaration::Source;
 use atomos_conformance::origin::sums::Unlike;
 use atomos_output::Output;
 use serde::Deserialize;
+
+use crate::task::grammar::PARTLY_EXITS;
+use crate::task::{Misread, operand, operands, required};
+
+/// `--upstream`: an upstream crate adopted code follows, by its name.
+pub static UPSTREAM: Flag = Flag::long(
+    "upstream",
+    "the upstream crate whose kept files are held, by its name, as ci/adopted/NAME.sha256 names it",
+)
+.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
+
+/// `--checksums`: an upstream release's files and their sums.
+pub static CHECKSUMS: Flag = Flag::long(
+    "checksums",
+    "the upstream release's files and their SHA-256 sums, as sha256sum writes them over its tree",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `component verify`: an upstream release's files held to those kept.
+pub static VERIFY: Command = Command {
+    description: "In the repository found upward from the working directory: each file \
+                  ci/adopted/NAME.sha256 keeps that the release changed or lacks, a line FAIL \
+                  each, and a line NOTE saying how many are as kept. Exit 1 where one is not, \
+                  2 where either record cannot be read or names a path outside the upstream's \
+                  root.",
+    flags: &[&UPSTREAM, &CHECKSUMS],
+    relations: &[
+        Relation::AtLeastOne(&[&UPSTREAM]),
+        Relation::AtLeastOne(&[&CHECKSUMS]),
+    ],
+    examples: &[Example {
+        line: "cargo xtask component verify --upstream rustix --checksums rustix-1.1.8.sha256",
+        says: "whether rustix 1.1.8 changed a file atomos follows",
+    }],
+    exits: PARTLY_EXITS,
+    ..Command::named(
+        "verify",
+        "Hold the files adopted code follows to an upstream release's",
+    )
+};
+
+/// The noun `component`.
+pub static COMPONENT: Command = Command {
+    description: "Adopted code is another project's code taken into a crate of atomos's own \
+                  and held to the whole standard there (decisions 0125 and 0149); what it \
+                  follows is a fact of its manifest alone.",
+    commands: &[&VERIFY],
+    ..Command::named(
+        "component",
+        "Foreign code atomos builds in, and the releases it follows",
+    )
+};
+
+/// The tree whose adopted code is judged.
+const ROOT: Operand = Operand::new(
+    Argument::new("ROOT", Kind::Path),
+    Arity::One,
+    "the tree whose adopted code is judged",
+);
+
+/// `__adopted lock`: the releases judged by, as a lock.
+pub static LOCK: Command = Command {
+    operands: &[ROOT],
+    exits: PARTLY_EXITS,
+    ..Command::named(
+        "lock",
+        "Write a lock of the releases adopted code is judged by",
+    )
+};
+
+/// `__adopted unjudged`: what the run's advisory snapshot cannot judge.
+pub static UNJUDGED: Command = Command {
+    operands: &[
+        ROOT,
+        Operand::new(
+            Argument::new("INDEX", Kind::Path),
+            Arity::Optional,
+            "the current advisory snapshot's registry, where one is",
+        ),
+    ],
+    exits: PARTLY_EXITS,
+    ..Command::named(
+        "unjudged",
+        "Name what the run's advisory snapshot cannot judge",
+    )
+};
+
+/// `__adopted advisories`: cargo audit's report judged.
+pub static ADVISORIES: Command = Command {
+    operands: &[
+        ROOT,
+        Operand::new(
+            Argument::new("REPORT", Kind::Path),
+            Arity::One,
+            "cargo audit's JSON report on the lock",
+        ),
+    ],
+    exits: PARTLY_EXITS,
+    ..Command::named("advisories", "Judge cargo audit's report on adopted code")
+};
+
+/// `__adopted`: the `deps` stage's questions.
+pub static ADOPTED: Command = Command {
+    shown: false,
+    commands: &[&LOCK, &UNJUDGED, &ADVISORIES],
+    ..Command::named(
+        "__adopted",
+        "Answer the deps stage's questions of adopted code",
+    )
+};
+
+/// What `component` or `__adopted` is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// An upstream's files that repository keeps, held to a release's.
+    Compare {
+        /// The upstream, by its name.
+        upstream: String,
+        /// The release's files and their sums.
+        release: PathBuf,
+    },
+    /// The lock of the releases the tree at the root is judged by.
+    Lock(PathBuf),
+    /// What the snapshot cannot judge of the tree at the root, given the
+    /// registry of the current one.
+    Unjudged(PathBuf, Option<PathBuf>),
+    /// cargo audit's report judged for the tree at the root.
+    Advisories(PathBuf, PathBuf),
+}
+
+/// What the command line `invocation` reads asks of `component` or
+/// `__adopted`.
+///
+/// # Errors
+///
+/// [`Misread`], a fault of the tree.
+pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
+    let command = invocation.command();
+    Ok(if std::ptr::eq(command, &raw const VERIFY) {
+        Asked::Compare {
+            upstream: required(invocation, &UPSTREAM)?,
+            release: required(invocation, &CHECKSUMS)?,
+        }
+    } else if std::ptr::eq(command, &raw const LOCK) {
+        Asked::Lock(operand(invocation, 0)?)
+    } else if std::ptr::eq(command, &raw const UNJUDGED) {
+        Asked::Unjudged(
+            operand(invocation, 0)?,
+            operands(invocation, 1)?.into_iter().next(),
+        )
+    } else {
+        Asked::Advisories(operand(invocation, 0)?, operand(invocation, 1)?)
+    })
+}
+
+/// The command of `component` or `__adopted` `invocation` names, run:
+/// what was found, a line each on `output`'s standard output, and the
+/// status.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    Ok(answered(&asked(invocation)?, repository_here, output))
+}
+
+/// The repository found upward from the working directory.
+///
+/// # Errors
+///
+/// The working directory could not be read, or is in no repository.
+fn repository_here() -> Result<PathBuf, Error> {
+    let here = std::env::current_dir().map_err(Error::Here)?;
+    crate::repository::root(&here).map_err(Error::Unrooted)
+}
 
 /// The status of a question whose record or report could not be read: no
 /// pass, and no finding either.
@@ -146,6 +322,12 @@ pub enum Error {
     /// Git could not say whether a row's commit holds.
     #[error("Git could not be asked of a row's commit")]
     Git(#[from] crate::repository::Error),
+    /// The working directory could not be read.
+    #[error("the working directory could not be read")]
+    Here(#[source] std::io::Error),
+    /// The working directory is in no repository.
+    #[error("the working directory is in no repository")]
+    Unrooted(#[source] crate::repository::Error),
     /// A member's manifest declares no origin that can be read.
     #[error("the register of adopted code could not be derived")]
     Undeclared(#[from] atomos_conformance::origin::Error),
@@ -338,33 +520,27 @@ struct Versions {
     patched: Option<Vec<String>>,
 }
 
-/// `cargo xtask adopted`, as the legacy `deps` stage asks it: what was found,
-/// a line each on standard output, and the status.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let judged = match arguments {
-        [mode, root] if mode == "lock" => locked(Path::new(root)).map(|text| {
+/// `asked` answered, as the watch, a person or the legacy `deps` stage asks
+/// it: what was found, a line each on standard output, and the status;
+/// `here` finds the repository a question of the working directory's is
+/// of.
+fn answered(
+    asked: &Asked,
+    here: impl FnOnce() -> Result<PathBuf, Error>,
+    output: &Output,
+) -> ExitCode {
+    let judged = match asked {
+        Asked::Compare { upstream, release } => {
+            here().and_then(|root| compared(&root, upstream, release))
+        }
+        Asked::Lock(root) => locked(root).map(|text| {
             output.answer(&text);
             Vec::new()
         }),
-        [mode, root] if mode == "unjudged" => {
-            adopted(Path::new(root)).map(|adoptions| unjudged(&adoptions, None))
+        Asked::Unjudged(root, index) => {
+            adopted(root).map(|adoptions| unjudged(&adoptions, index.as_deref()))
         }
-        [mode, root, index] if mode == "unjudged" => {
-            adopted(Path::new(root)).map(|adoptions| unjudged(&adoptions, Some(Path::new(index))))
-        }
-        [mode, root, report] if mode == "advisories" => {
-            judged_advisories(Path::new(root), Path::new(report))
-        }
-        [mode, root, upstream, release] if mode == "compare" => {
-            compared(Path::new(root), upstream, Path::new(release))
-        }
-        _ => {
-            output.error(
-                "adopted takes lock <root>, unjudged <root> [<index>], \
-                 advisories <root> <report.json> or compare <root> <upstream> <release.sha256>",
-            );
-            return ExitCode::from(crate::task::USAGE);
-        }
+        Asked::Advisories(root, report) => judged_advisories(root, report),
     };
     match judged {
         Ok(found) => {
@@ -884,8 +1060,8 @@ fn skipped(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
         vec![Finding::Skip(format!(
             "the yanked versions adopted code follows: not judged, the advisory snapshot keeps no \
              index entry of {}; the refresh of the snapshot's owner keeps them once given this \
-             checkout (cargo xtask schedule run advisory-snapshot ., as that user; a gate host \
-             does so before a gate)",
+             checkout (cargo xtask schedule run --checkout . advisory-snapshot, as that user; a \
+             gate host does so before a gate)",
             crate::snapshot::index::said(&missing)
         ))]
     }
@@ -1098,8 +1274,24 @@ mod tests {
 
     use super::{
         Error, Exemption, Finding, Kept, Row, Way, advisories, compare, exemptions, kept, lock,
-        main, register, report, skipped, unjudged,
+        register, report, repository_here, skipped, unjudged,
     };
+
+    /// Verifies: decision 0125 §6, the record and its comparison read in
+    /// the repository the command runs in. Technique: the one case a test
+    /// can stand in -- its own crate's directory, inside the repository.
+    /// Oracle: specification (the root is the directory whose `Cargo.toml`
+    /// declares the workspace, above the crate's own).
+    #[test]
+    fn the_repository_is_found_upward_from_where_the_command_runs() {
+        let root = repository_here().expect("the tests run in the repository");
+        assert!(
+            Path::new(env!("CARGO_MANIFEST_DIR")).starts_with(&root),
+            "{}",
+            root.display()
+        );
+        assert!(root.join("Cargo.toml").is_file(), "{}", root.display());
+    }
 
     /// A SHA-256 of `digit` repeated, as the tables write one.
     fn digest(digit: char) -> String {
@@ -1171,10 +1363,6 @@ mod tests {
 
     fn note(text: &str) -> Finding {
         Finding::Note(text.to_owned())
-    }
-
-    fn arguments(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
     }
 
     mod the_register {
@@ -2050,7 +2238,8 @@ mod tests {
                      keeps no index entry of calloop 1.0.0 ({} is no entry cargo wrote: it is \
                      written in layout 4, not 3), gone 1.0.0, rustix 1.0.0; the refresh of the \
                      snapshot's owner keeps them once given this checkout (cargo xtask schedule \
-                     run advisory-snapshot ., as that user; a gate host does so before a gate)",
+                     run --checkout . advisory-snapshot, as that user; a gate host does so \
+                     before a gate)",
                     calloop.display()
                 ))]
             );
@@ -2309,55 +2498,173 @@ mod tests {
     }
 
     mod the_command {
+        use std::ffi::OsString;
+        use std::path::PathBuf;
         use std::process::ExitCode;
 
-        use super::{arguments, main, whole, written};
+        use atomos_arguments::{Environment, Refusal};
+        use atomos_output::Output;
 
-        /// The command the legacy stage asks, each status: 0 nothing
-        /// failed, 1 a failure said, 2 what is judged unreadable, 3 a usage
-        /// error -- through the driver's own entry, as the stage starts it.
+        use super::super::{Asked, Error, answered, asked};
+        use super::{whole, written};
+
+        /// `line`'s words, the program's name left out, read by the
+        /// driver's tree: what the reader refuses, or what is asked.
+        fn read(line: &str) -> Result<Asked, atomos_arguments::Error> {
+            let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+            match atomos_arguments::read(
+                &crate::task::grammar::PROGRAM,
+                &words,
+                &Environment::default(),
+            )? {
+                atomos_arguments::Asked::Run(invocation) => {
+                    Ok(asked(&invocation).expect("read as the tree declares it"))
+                }
+                other => panic!("{line}: {other:?}"),
+            }
+        }
+
+        /// What the reader refuses `line` with, at the usage status.
+        fn refused(line: &str) -> Refusal {
+            let error = read(line).expect_err(line);
+            assert_eq!(error.status, crate::task::USAGE, "{line}");
+            error.refusal
+        }
+
+        /// Verifies: REQ-CI-636, REQ-CI-6, CLI-035. Technique: equivalence
+        /// partitioning over each command -- its operands and flags given,
+        /// each missing, one too many -- and the former spellings. Oracle:
+        /// specification -- the grammar of `docs/cli/standard.md` (decision
+        /// 0285) as the statics declare it: the person's commands read the
+        /// repository found upward and name the upstream by flags, the
+        /// stage's internal ones keep their operands; a refusal at the
+        /// usage status, 3.
+        #[test]
+        fn the_command_line_is_read_as_the_tree_declares_it() {
+            let asked = |line: &str| read(line).expect(line);
+            for line in [
+                "component verify --upstream rustix --checksums /r.sha256",
+                "component verify --checksums=/r.sha256 --upstream=rustix",
+                "component verify --up rustix --check /r.sha256",
+            ] {
+                assert_eq!(
+                    asked(line),
+                    Asked::Compare {
+                        upstream: "rustix".to_owned(),
+                        release: PathBuf::from("/r.sha256"),
+                    },
+                    "{line}"
+                );
+            }
+            assert_eq!(asked("__adopted lock /t"), Asked::Lock("/t".into()));
+            assert_eq!(
+                asked("__adopted unjudged /t"),
+                Asked::Unjudged("/t".into(), None)
+            );
+            assert_eq!(
+                asked("__adopted unjudged /t /i"),
+                Asked::Unjudged("/t".into(), Some("/i".into()))
+            );
+            assert_eq!(
+                asked("__adopted advisories /t /r.json"),
+                Asked::Advisories("/t".into(), "/r.json".into())
+            );
+            assert_eq!(
+                refused("component verify --upstream rustix"),
+                Refusal::Missing(vec!["--checksums".to_owned()])
+            );
+            assert_eq!(
+                refused("component verify --checksums /r.sha256"),
+                Refusal::Missing(vec!["--upstream".to_owned()])
+            );
+            assert_eq!(refused("__adopted lock"), Refusal::MissingOperand("ROOT"));
+            assert_eq!(
+                refused("__adopted unjudged /t /i /j"),
+                Refusal::ExtraOperand("/j".into())
+            );
+            assert_eq!(
+                refused("__adopted advisories /t"),
+                Refusal::MissingOperand("REPORT")
+            );
+            assert!(matches!(
+                refused("component verify --upstream rustix --checksums /r --all"),
+                Refusal::Scan(_)
+            ));
+            for (line, word) in [
+                ("adopted register /t", "adopted"),
+                ("component register", "register"),
+                ("component list", "list"),
+                ("component compare /t a /r", "compare"),
+                ("__adopted register /t", "register"),
+                ("__adopted watch /t", "watch"),
+            ] {
+                assert!(
+                    matches!(
+                        refused(line),
+                        Refusal::UnknownCommand { word: said, .. } if said == word
+                    ),
+                    "{line}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-CI-636. Technique: equivalence partitioning over
+        /// each question and its verdicts, the stage's through the driver's
+        /// own entry as the stage starts it. Oracle: specification -- each
+        /// status: 0 nothing failed, 1 a failure said, 2 what is judged
+        /// unreadable, the working directory's repository among it.
         #[test]
         fn the_command_answers_each_question_with_its_status() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
-            let at = root.display().to_string();
-            let at = at.as_str();
-            let (output, kept) = atomos_output::Output::kept(false);
-            let asked = |words: &[&str]| main(&arguments(words), &output);
-            assert_eq!(asked(&["register"]), ExitCode::from(crate::task::USAGE));
-            assert!(
-                kept.status()
-                    .starts_with("error: adopted takes lock <root>"),
-                "{}",
-                kept.status()
-            );
-            assert_eq!(asked(&["watch", at]), ExitCode::from(crate::task::USAGE));
-            assert_eq!(asked(&["check", at]), ExitCode::from(crate::task::USAGE));
+            let (output, kept) = Output::kept(false);
+            let answer = |asked: Asked| answered(&asked, || Ok(root.to_owned()), &output);
+            let unreadable = ExitCode::from(super::super::UNREADABLE);
+            assert_eq!(answer(Asked::Lock(root.to_owned())), unreadable);
+            // No repository found upward: unreadable, and said.
             assert_eq!(
-                asked(&["lock", at]),
-                ExitCode::from(super::super::UNREADABLE)
+                answered(
+                    &Asked::Compare {
+                        upstream: "rustix".to_owned(),
+                        release: root.join("r.sha256"),
+                    },
+                    || Err(Error::Here(std::io::Error::other("gone"))),
+                    &output
+                ),
+                unreadable
             );
             whole(root);
+            let at = root.display().to_string();
             assert_eq!(
                 crate::task::dispatch(
-                    ["xtask", "adopted", "lock", at].map(Into::into).to_vec(),
+                    ["xtask", "__adopted", "lock", at.as_str()]
+                        .map(OsString::from)
+                        .to_vec(),
                     &output
                 ),
                 ExitCode::SUCCESS
             );
-            assert_eq!(asked(&["lock", at]), ExitCode::SUCCESS);
+            assert_eq!(answer(Asked::Lock(root.to_owned())), ExitCode::SUCCESS);
             // What is not judged is said, and fails nothing: with no
             // snapshot, and with one that keeps no registry.
-            assert_eq!(asked(&["unjudged", at]), ExitCode::SUCCESS);
-            assert_eq!(asked(&["unjudged", at, at]), ExitCode::SUCCESS);
+            assert_eq!(
+                answer(Asked::Unjudged(root.to_owned(), None)),
+                ExitCode::SUCCESS
+            );
+            assert_eq!(
+                answer(Asked::Unjudged(root.to_owned(), Some(root.to_owned()))),
+                ExitCode::SUCCESS
+            );
             let report = root.join("report.json");
             std::fs::write(
                 &report,
                 "{\"database\":{\"advisory-count\":9},\"vulnerabilities\":{\"list\":[]},\"warnings\":{}}",
             )
             .expect("written");
-            let report = report.display().to_string();
-            assert_eq!(asked(&["advisories", at, &report]), ExitCode::SUCCESS);
+            assert_eq!(
+                answer(Asked::Advisories(root.to_owned(), report)),
+                ExitCode::SUCCESS
+            );
             // A snapshot that holds no advisory judges nothing: a failure.
             let empty = root.join("empty.json");
             std::fs::write(
@@ -2366,7 +2673,7 @@ mod tests {
             )
             .expect("written");
             assert_eq!(
-                asked(&["advisories", at, &empty.display().to_string()]),
+                answer(Asked::Advisories(root.to_owned(), empty)),
                 ExitCode::FAILURE
             );
             assert!(
@@ -2376,41 +2683,32 @@ mod tests {
                 kept.answered()
             );
             assert_eq!(
-                asked(&[
-                    "advisories",
-                    at,
-                    &root.join("none.json").display().to_string()
-                ]),
-                ExitCode::from(super::super::UNREADABLE)
+                answer(Asked::Advisories(root.to_owned(), root.join("none.json"))),
+                unreadable
             );
             // A release held to the kept files: as kept, changed, and an
             // upstream of no name.
             let release = root.join("release.sha256");
-            let release_at = release.display().to_string();
+            let compare = |upstream: &str| Asked::Compare {
+                upstream: upstream.to_owned(),
+                release: release.clone(),
+            };
             std::fs::write(&release, format!("{}  src/a.rs\n", super::digest('1')))
                 .expect("written");
-            assert_eq!(
-                asked(&["compare", at, "upstream", &release_at]),
-                ExitCode::SUCCESS
-            );
+            assert_eq!(answer(compare("upstream")), ExitCode::SUCCESS);
             std::fs::write(&release, format!("{}  src/a.rs\n", super::digest('2')))
                 .expect("written");
-            assert_eq!(
-                asked(&["compare", at, "upstream", &release_at]),
-                ExitCode::FAILURE
-            );
+            assert_eq!(answer(compare("upstream")), ExitCode::FAILURE);
             assert!(
                 kept.answered().contains(&format!(
-                    "FAIL\t{release_at} changes upstream's src/a.rs, which \
-                     ci/adopted/upstream.sha256 keeps on line 1"
+                    "FAIL\t{} changes upstream's src/a.rs, which \
+                     ci/adopted/upstream.sha256 keeps on line 1",
+                    release.display()
                 )),
                 "{}",
                 kept.answered()
             );
-            assert_eq!(
-                asked(&["compare", at, "../ci/adopted/upstream", &release_at]),
-                ExitCode::from(super::super::UNREADABLE)
-            );
+            assert_eq!(answer(compare("../ci/adopted/upstream")), unreadable);
         }
 
         /// The advisories over a tree whose row names a commit, asked of

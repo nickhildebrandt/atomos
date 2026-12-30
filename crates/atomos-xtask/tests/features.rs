@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask features` end to end: the driver's program run on a
+//! `cargo xtask build features` and `validate features` end to end: the driver's program run on a
 //! workspace of the test's own, where cargo resolves the features the cache
 //! epochs take in (decision 0159's amendment of 2026-12-22). What it writes
 //! is held to cargo's unification -- the features a root turns on in a
 //! crate are every feature any crate of that root asks of it -- and
-//! `cargo xtask derive --check`, the check of every derived file, holds
+//! `cargo xtask validate derived`, the check of every derived file, holds
 //! the file to it byte for byte.
 //!
 //! The workspace: `json`, a stand-in for `serde_json`, with `std` by
@@ -238,29 +238,29 @@ impl Workspace {
         cargo.display().to_string()
     }
 
-    /// `features regenerate --workspace <the fixture>`.
+    /// `build features --workspace <the fixture>`.
     fn regenerate(&self, environment: &[(&str, &str)]) -> Said {
         let root = self.root().display().to_string();
         xtask(
             self.root(),
-            &["features", "regenerate", "--workspace", &root],
+            &["build", "features", "--workspace", &root],
             environment,
         )
     }
 
-    /// `derive --check` in the workspace: the file held to what cargo
+    /// `validate derived` in the workspace: the file held to what cargo
     /// resolves.
     fn check(&self) -> Said {
-        xtask(self.root(), &["derive", "--check"], &[])
+        xtask(self.root(), &["validate", "derived"], &[])
     }
 
-    /// `features check --workspace <the fixture>`: the release set, which
-    /// is judged and never derived, held to what the driver derives.
+    /// `validate features --workspace <the fixture>`: the release set,
+    /// which is judged and never derived, held to what the driver derives.
     fn check_set(&self) -> Said {
         let root = self.root().display().to_string();
         xtask(
             self.root(),
-            &["features", "check", "--workspace", &root],
+            &["validate", "features", "--workspace", &root],
             &[],
         )
     }
@@ -289,7 +289,7 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("not as derived"), "{said:?}");
     // Asked where the repository is, from inside it.
-    let said = xtask(workspace.root(), &["features", "regenerate"], &[]);
+    let said = xtask(workspace.root(), &["build", "features"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains("written anew"), "{said:?}");
     let (inputs, rows) = workspace.written();
@@ -419,16 +419,18 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
     let workspace = Workspace::new();
     for arguments in [
         &["features"][..],
-        &["features", "write"],
-        &["features", "check", "--all"],
-        &["features", "regenerate", "--workspace"],
-        &["features", "regenerate", "--all"],
+        &["build", "features", "write"],
+        &["validate", "features", "--all"],
+        &["build", "features", "--workspace"],
+        &["build", "features", "--all"],
+        &["features", "check"],
+        &["feature", "regenerate"],
     ] {
         let said = xtask(workspace.root(), arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
     }
     let outside = tempfile::tempdir().expect("a directory of the test's own");
-    let said = xtask(outside.path(), &["features", "regenerate"], &[]);
+    let said = xtask(outside.path(), &["build", "features"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains("git rev-parse --show-toplevel failed"),
@@ -517,38 +519,38 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
 
 /// The registry's row of the file, derived where a tree is put together.
 const REGISTRY: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[derived:]\twhy\n\
-                        crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask features \
-                        regenerate\tCargo.lock\tderived: read by build scripts alone\tthe \
+                        crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask build \
+                        features\tCargo.lock\tderived: read by build scripts alone\tthe \
                         features\n";
 
-/// Verifies: `cargo xtask derive` writes every derived file anew from
-/// the tree in one step, and `--check` holds the tree to it; the table and
+/// Verifies: `cargo xtask build derived` writes every derived file anew
+/// from the tree in one step, and `validate derived` holds the tree to it; the table and
 /// `.gitattributes` disagreeing is refused (decision 0252, amended
 /// 2026-12-28; roadmap M0.538). Technique: scenario on the model
 /// workspace, a stale file, then the attribute taken away; and the usage
-/// error. Oracle: cargo's resolution, as `features regenerate` writes it.
+/// error. Oracle: cargo's resolution, as `build features` writes it.
 #[test]
-fn derive_writes_a_stale_derived_file_anew_and_its_check_holds_the_tree() {
+fn build_derived_writes_a_stale_derived_file_anew_and_its_check_holds_the_tree() {
     let workspace = Workspace::new();
     workspace.write(
         FILE,
         "inputs\t0000000000000000\nworkspace\tjson 1.0.0\tstd\n",
     );
-    let said = xtask(workspace.root(), &["derive", "--check"], &[]);
+    let said = xtask(workspace.root(), &["validate", "derived"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("not as derived"), "{said:?}");
     assert!(said.all().contains("- inputs"), "{said:?}");
-    let said = xtask(workspace.root(), &["derive"], &[]);
+    let said = xtask(workspace.root(), &["build", "derived"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains("derived anew"), "{said:?}");
     assert_eq!(workspace.written().1, ROWS);
-    let said = xtask(workspace.root(), &["derive", "--check"], &[]);
+    let said = xtask(workspace.root(), &["validate", "derived"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains("as derived, byte for byte"), "{said:?}");
     // A derived file merged as text would stop a pick: refused, nothing
     // derived.
     workspace.write(".gitattributes", "");
-    let said = xtask(workspace.root(), &["derive"], &[]);
+    let said = xtask(workspace.root(), &["build", "derived"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(&format!(
@@ -557,7 +559,7 @@ fn derive_writes_a_stale_derived_file_anew_and_its_check_holds_the_tree() {
         )),
         "{said:?}"
     );
-    let said = xtask(workspace.root(), &["derive", "--all"], &[]);
+    let said = xtask(workspace.root(), &["build", "derived", "--all"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     // The file's place a directory: it cannot be read; its directory gone:
     // it cannot be written. Each said, and a failure.
@@ -565,7 +567,7 @@ fn derive_writes_a_stale_derived_file_anew_and_its_check_holds_the_tree() {
     let path = workspace.root().join(FILE);
     std::fs::remove_file(&path).expect("removed");
     std::fs::create_dir(&path).expect("made");
-    let said = xtask(workspace.root(), &["derive"], &[]);
+    let said = xtask(workspace.root(), &["build", "derived"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -573,7 +575,7 @@ fn derive_writes_a_stale_derived_file_anew_and_its_check_holds_the_tree() {
         "{said:?}"
     );
     std::fs::remove_dir_all(path.parent().expect("in a directory")).expect("removed");
-    let said = xtask(workspace.root(), &["derive"], &[]);
+    let said = xtask(workspace.root(), &["build", "derived"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -582,7 +584,7 @@ fn derive_writes_a_stale_derived_file_anew_and_its_check_holds_the_tree() {
     );
     // No registry: nothing to derive from, said.
     std::fs::remove_file(workspace.root().join("ci/generated.tsv")).expect("removed");
-    let said = xtask(workspace.root(), &["derive"], &[]);
+    let said = xtask(workspace.root(), &["build", "derived"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("ci/generated.tsv could not be read"),
@@ -718,7 +720,7 @@ fn the_release_s_shell_steps_read_exactly_the_set_the_driver_writes() {
     let (read, set, errors) = workspace.flags("release_set");
     assert!(!read && set.is_empty(), "{errors}");
     assert!(
-        errors.contains("cannot be read; `cargo xtask features regenerate` writes it"),
+        errors.contains("cannot be read; `cargo xtask build features` writes it"),
         "{errors}"
     );
 }
@@ -730,19 +732,23 @@ fn the_release_s_shell_steps_read_exactly_the_set_the_driver_writes() {
 fn the_release_s_steps_build_its_programs_by_the_one_entry_point_alone() {
     // Requirement: one way of building what a release builds (decision
     // 0318; the coordinator's ruling, 2026-12-25): the release step and the
-    // effect stage build the programs by `cargo xtask release programs`,
+    // effect stage build the programs by `cargo xtask build programs`,
     // which builds the set the driver derives a cargo build a profile, and
     // no shell step builds any of them with a cargo of its own.
     let package = std::fs::read_to_string(PACKAGE).expect("the release step");
     assert!(
-        package.contains("cargo xtask release programs \"${unchanged[@]}\""),
+        package.contains("cargo xtask build programs \"${unchanged[@]}\""),
         "the release step builds by the entry point"
     );
     let legacy = std::fs::read_to_string(LEGACY).expect("the effect stage's script");
     let start = legacy.find("\nrelease_built() {\n").expect("release_built");
     let body = &legacy[start..];
     let body = &body[..body.find("\n}\n").expect("its end")];
-    assert!(body.contains(" release programs --target-dir "), "{body}");
+    assert!(
+        body.contains("driver=(\"$ATOMOS_CI_DRIVER\" build programs)")
+            && body.contains("\"${driver[@]}\" --target "),
+        "{body}"
+    );
     let flags = std::fs::read_to_string(FLAGS).expect("the release's flags");
     for (script, text) in [
         ("release-package.sh", &package),

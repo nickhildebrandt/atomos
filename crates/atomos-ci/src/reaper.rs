@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The reaper of a run: the process `cargo xtask ci` is, which starts the
+//! The reaper of a run: the process `cargo xtask` is, which starts the
 //! driver as its child and outlives it, so that no job outlives the run
 //! however the driver ends (decision 0200).
 //!
@@ -35,6 +35,7 @@
 //! so that the driver is still the reaper's child. A run started
 //! elsewhere -- a gate's, the release lane's -- starts its driver as it is.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -113,9 +114,10 @@ pub enum Error {
     Gone(u32),
 }
 
-/// `cargo xtask ci` with `arguments`, run as the driver's reaper, saying
-/// through `output` why it could not: its status, the driver's.
-pub fn reaped(arguments: &[String], output: &Output) -> ExitCode {
+/// `cargo xtask` with `arguments`, its whole command line -- a run of the
+/// pipeline -- run as the driver's reaper, saying through `output` why it
+/// could not: its status, the driver's.
+pub fn reaped(arguments: &[OsString], output: &Output) -> ExitCode {
     // A group that cannot be read is none of the apps': the flakes stage,
     // which needs one apart, reads it again and says why it cannot.
     let among = Hierarchy::system()
@@ -133,18 +135,15 @@ pub fn reaped(arguments: &[String], output: &Output) -> ExitCode {
     }
 }
 
-/// The driver: `program` as `cargo xtask ci` with `arguments`, started
+/// The driver: `program` as `cargo xtask` with `arguments`, started
 /// through [`APART`] where the reaper runs `among` a person's apps.
-fn driver(program: &Path, arguments: &[String], among: bool) -> Program {
+fn driver(program: &Path, arguments: &[OsString], among: bool) -> Program {
     let started = if among {
         Program::new(APART[0]).args(&APART[1..]).arg(program)
     } else {
         Program::new(program)
     };
-    started
-        .with_the_caller_s_variables()
-        .arg("ci")
-        .args(arguments)
+    started.with_the_caller_s_variables().args(arguments)
 }
 
 /// `driver` started beneath this process, made the reaper of its
@@ -293,6 +292,7 @@ pub fn bound(told: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::Path;
 
     use super::{SLICE, bound, driver};
@@ -302,16 +302,16 @@ mod tests {
     #[test]
     fn a_run_among_a_person_s_apps_starts_its_driver_in_a_slice_of_its_own() {
         let program = Path::new("/bin/atomos-xtask");
-        let arguments = ["flakes".to_owned()];
+        let arguments = ["test", "flakes"].map(OsString::from);
         assert_eq!(
             driver(program, &arguments, false).said(),
-            "/bin/atomos-xtask ci flakes"
+            "/bin/atomos-xtask test flakes"
         );
         assert_eq!(
             driver(program, &arguments, true).said(),
             format!(
                 "systemd-run --user --scope --quiet --collect --slice={SLICE} -- \
-                 /bin/atomos-xtask ci flakes"
+                 /bin/atomos-xtask test flakes"
             )
         );
     }

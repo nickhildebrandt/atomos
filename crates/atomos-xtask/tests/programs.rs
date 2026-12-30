@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The runner of a test step's programs (decision 0144), end to end through
-//! the driver's own program, `cargo xtask programs`: planted programs
+//! the driver's own program, `cargo xtask __programs`: planted programs
 //! recorded as cargo records them, run side by side, each in the network
 //! the rules give it. Each test is one of the rules 0144's "Status" section
 //! names, which the first runner's breakers held: the order of the output,
@@ -106,7 +106,7 @@ struct StepsRan {
     steps: Vec<(Vec<String>, String)>,
 }
 
-/// The words of `programs run`: `jobs` at once, the deadlines between
+/// The words of `__programs run`: `jobs` at once, the deadlines between
 /// `floor` and `ceiling`, the histories `history` and `times`, writing to
 /// `results`, with the list `bound`, each by its name, and no jobserver: a
 /// test's runner is started outside a run.
@@ -117,7 +117,7 @@ fn run_words(
     [history, times, results, bound]: [&str; 4],
 ) -> Vec<String> {
     [
-        "programs",
+        "__programs",
         "run",
         "--jobs",
         jobs,
@@ -127,7 +127,7 @@ fn run_words(
         ceiling,
         "--history",
         history,
-        "--times",
+        "--timings",
         times,
         "--tier",
         "feature",
@@ -145,7 +145,7 @@ fn run_words(
     .collect()
 }
 
-/// The words of `programs run` for `jobs` at once over the histories
+/// The words of `__programs run` for `jobs` at once over the histories
 /// `history` and `times`, writing to `results`, with the list `bound`.
 fn arguments(
     jobs: &str,
@@ -663,7 +663,7 @@ fn a_binary_built_again_since_it_was_recorded_is_refused_and_its_program_not_sta
     std::fs::write(&binary, "the first build\n").expect("a build");
     let linked = root.path().join("linked");
     let said: Said = Run::new(PROGRAM)
-        .args(["programs", "record"])
+        .args(["__programs", "record"])
         .args([&linked, Path::new("/bin/true")])
         .env("CARGO_BIN_EXE_binary", &binary)
         .current_dir(root.path())
@@ -673,7 +673,7 @@ fn a_binary_built_again_since_it_was_recorded_is_refused_and_its_program_not_sta
     assert_eq!(said.code, Some(0), "{}", said.all());
     let stale = |paths: &[&Path]| -> Said {
         Run::new(PROGRAM)
-            .args(["programs", "stale"])
+            .args(["__programs", "stale"])
             .args(paths)
             .output()
             .expect("asked")
@@ -692,7 +692,7 @@ fn a_binary_built_again_since_it_was_recorded_is_refused_and_its_program_not_sta
     std::fs::write(&nothing, "").expect("no arguments");
     let refused = root.path().join("refused");
     let said: Said = Run::new(PROGRAM)
-        .args(["programs", "again"])
+        .args(["__programs", "again"])
         .args([&linked, &nothing, &refused, &nothing])
         .output()
         .expect("asked")
@@ -738,7 +738,7 @@ fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_argumen
     let root = directory();
     let noted = root.path().join("noted");
     let said: Said = Run::new(PROGRAM)
-        .args(["programs", "record"])
+        .args(["__programs", "record"])
         .args([
             noted.as_os_str(),
             "/bin/true".as_ref(),
@@ -765,7 +765,7 @@ fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_argumen
     std::fs::write(&handing, b"b\0").expect("handing");
     let to = root.path().join("to");
     let said: Said = Run::new(PROGRAM)
-        .args(["programs", "again"])
+        .args(["__programs", "again"])
         .args([&noted, &handed, &to, &handing])
         .output()
         .expect("taken again")
@@ -781,7 +781,7 @@ fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_argumen
         (&handed, &handing, &beneath, &beneath),
     ] {
         let said: Said = Run::new(PROGRAM)
-            .args(["programs", "again"])
+            .args(["__programs", "again"])
             .args([&noted, handed, to, handing])
             .output()
             .expect("taken again")
@@ -795,7 +795,7 @@ fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_argumen
         );
     }
     let said: Said = Run::new(PROGRAM)
-        .args(["programs", "record", "/proc/no-such/noted", "/bin/true"])
+        .args(["__programs", "record", "/proc/no-such/noted", "/bin/true"])
         .output()
         .expect("asked")
         .into();
@@ -1303,13 +1303,13 @@ fn each_program_runs_in_a_network_of_its_own_but_what_needs_the_machine() {
     assert_eq!(one.steps[0].0[3], "2", "two runs of the one program");
 }
 
-/// The stage, `programs enter`, in `directory`, started by `prefix` and
+/// The stage, `__programs enter`, in `directory`, started by `prefix` and
 /// handed `rest`.
 fn entered_in(directory: &Path, prefix: &[&str], rest: &[&str]) -> Said {
     let words: Vec<&str> = prefix
         .iter()
         .copied()
-        .chain([PROGRAM, "programs", "enter"])
+        .chain([PROGRAM, "__programs", "enter"])
         .chain(rest.iter().copied())
         .collect();
     Run::new(words[0])
@@ -1321,8 +1321,9 @@ fn entered_in(directory: &Path, prefix: &[&str], rest: &[&str]) -> Said {
 }
 
 /// Verifies: REQ-CI-613. Technique: partition. Oracle: observation.
-/// The namespace's stage alone: the ports kept to their range, and each
-/// reason it starts nothing said with the shell's 126.
+/// The namespace's stage alone: the ports kept to their range, each reason
+/// it starts nothing said with the shell's 126, and an inverted range
+/// refused by the tree before the kernel is handed it.
 #[test]
 fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
     let root = directory();
@@ -1338,8 +1339,9 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
     let ports = entered(
         &unshare,
         &[
-            "-",
+            "--network",
             "own",
+            "--ports",
             "40000-41023",
             "--",
             "/bin/cat",
@@ -1351,10 +1353,22 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
         ports.output.split_whitespace().collect::<Vec<_>>(),
         ["40000", "41023"]
     );
-    // A range the kernel refuses, the stage bound to this test as its
-    // runner, its parent.
+    // A range the kernel refuses -- below its first unprivileged port --,
+    // the stage bound to this test as its runner, its parent.
     let runner = std::process::id().to_string();
-    let refused = entered(&unshare, &[&runner, "own", "41023-1", "--", "/bin/true"]);
+    let refused = entered(
+        &unshare,
+        &[
+            "--runner",
+            &runner,
+            "--network",
+            "own",
+            "--ports",
+            "1-2",
+            "--",
+            "/bin/true",
+        ],
+    );
     assert_eq!(refused.code, Some(126), "{}", refused.all());
     assert!(
         refused
@@ -1368,19 +1382,19 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
     // there.
     for (words, said) in [
         (
-            ["-", "own", "-", "--", "/bin/true"],
+            &["--network", "own", "--", "/bin/true"][..],
             "could not be started in a network of its own: /usr/sbin/ip link set lo up ended with status",
         ),
         (
-            ["1", "machine", "-", "--", "/bin/true"],
+            &["--runner", "1", "--network", "machine", "--", "/bin/true"],
             "its runner ended before it started",
         ),
         (
-            ["-", "machine", "-", "--", "/no-such-program"],
+            &["--network", "machine", "--", "/no-such-program"],
             "the program could not be started: No such file or directory",
         ),
     ] {
-        let unstarted = entered(&[], &words);
+        let unstarted = entered(&[], words);
         assert_eq!(unstarted.code, Some(126), "{words:?}: {}", unstarted.all());
         assert!(
             unstarted.output.contains(said),
@@ -1388,8 +1402,28 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
             unstarted.all()
         );
     }
-    let misused = entered(&[], &["-", "world", "-", "--", "/bin/true"]);
-    assert_eq!(misused.code, Some(3), "{}", misused.all());
+    for misused in [
+        &["--network", "world", "--", "/bin/true"][..],
+        &[
+            "--network",
+            "own",
+            "--ports",
+            "41023-40000",
+            "--",
+            "/bin/true",
+        ],
+        &[
+            "--network",
+            "machine",
+            "--ports",
+            "40000-41023",
+            "--",
+            "/bin/true",
+        ],
+    ] {
+        let misused = entered(&[], misused);
+        assert_eq!(misused.code, Some(3), "{}", misused.all());
+    }
 }
 
 /// Verifies: REQ-CI-613, REQ-CI-672. Technique: fault-injection. Oracle:
@@ -1433,7 +1467,7 @@ fn the_stage_says_which_of_its_needs_it_lacks() {
                 "-c",
                 &script,
             ],
-            &["-", network, "-", "--", "/bin/true"],
+            &["--network", network, "--", "/bin/true"],
         );
         assert_eq!(covered.code, Some(126), "{mount}: {}", covered.all());
         assert!(covered.output.contains(said), "{mount}: {}", covered.all());
@@ -1457,13 +1491,22 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
             input,
         )
     };
+    // A count the tree refuses, and one it reads that the runner does.
     let many = run("many", &list, "");
-    assert_eq!(many.code, Some(1));
+    assert_eq!(many.code, Some(3));
     assert!(
         many.errors
-            .contains("the programs at once is \"many\", not a count of at least 1"),
+            .contains("invalid argument 'many' for '--jobs': not a decimal number"),
         "{}",
         many.all()
+    );
+    let none = run("0", &list, "");
+    assert_eq!(none.code, Some(1));
+    assert!(
+        none.errors
+            .contains("the programs at once is 0, not a count of at least 1"),
+        "{}",
+        none.all()
     );
     let unread = run("1", "/no-such-list", "");
     assert_eq!(unread.code, Some(1));
@@ -1485,30 +1528,37 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
         recording.all()
     );
     assert_eq!(run("1", &list, "").code, Some(0));
-    let usage = driven(&owned(&["programs", "nothing"]), "");
+    let usage = driven(&owned(&["__programs", "nothing"]), "");
     // The run's values each named: one positional, as before, is refused.
-    let positional = driven(&owned(&["programs", "run", "1"]), "");
+    let positional = driven(&owned(&["__programs", "run", "1"]), "");
     assert_eq!(positional.code, Some(3), "{}", positional.all());
     assert_eq!(usage.code, Some(3));
     assert!(
-        usage
-            .errors
-            .contains("cargo xtask programs run --jobs <count>"),
+        usage.errors.contains("unknown command 'nothing'")
+            && usage
+                .errors
+                .contains("Try 'cargo xtask __programs --help' for more information."),
         "{}",
         usage.all()
     );
     let again = driven(
-        &owned(&["programs", "again", "/none", "/none", "/none", "/none"]),
+        &owned(&["__programs", "again", "/none", "/none", "/none", "/none"]),
         "",
     );
     assert_eq!(again.code, Some(1));
-    // The deadline of a history's floor and ceiling held: counts refused.
+    // The deadline of a history's floor and ceiling held: counts the
+    // tree refuses.
     for (floor, ceiling) in [("soon", "1800"), ("1", "-1")] {
         let refused = driven(
             &run_words("1", floor, ceiling, [&history, &history, &results, &list]),
             "",
         );
-        assert_eq!(refused.code, Some(1), "{}", refused.all());
+        assert_eq!(refused.code, Some(3), "{}", refused.all());
+        assert!(
+            refused.errors.contains("not a decimal number"),
+            "{}",
+            refused.all()
+        );
     }
 }
 
@@ -1521,7 +1571,7 @@ fn what_is_no_text_or_has_no_name_is_not_recorded() {
     let root = directory();
     let noted = root.path().join("noted");
     let record = |run: Run| -> Said {
-        run.args(["programs", "record"])
+        run.args(["__programs", "record"])
             .args([noted.as_os_str(), "/bin/true".as_ref()])
             .output()
             .expect("asked")
@@ -1752,21 +1802,26 @@ fn a_runner_told_to_draw_on_a_jobserver_it_cannot_is_refused_saying_why() {
     );
     let list = root.path().join("machine-bound.tsv");
     std::fs::write(&list, MACHINE_BOUND).expect("the list");
-    for (variables, word, expected) in [
+    // The first two fail the run; a word that is neither is no command
+    // line the tree reads, refused at the usage status.
+    for (variables, word, expected, code) in [
         (
             &[][..],
             "environment",
             "none of CARGO_MAKEFLAGS, MAKEFLAGS, MFLAGS names one",
+            1,
         ),
         (
             &[("CARGO_MAKEFLAGS", "-j --jobserver-auth=7,7")][..],
             "environment",
             "the run's jobserver's reading end, /proc/self/fd/7, is no pipe",
+            1,
         ),
         (
             &[][..],
             "inherited",
-            "--jobserver is \"inherited\", neither",
+            "invalid argument 'inherited' for '--jobserver'",
+            3,
         ),
     ] {
         let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
@@ -1794,7 +1849,7 @@ fn a_runner_told_to_draw_on_a_jobserver_it_cannot_is_refused_saying_why() {
             .output()
             .expect("the run")
             .into();
-        assert_eq!(said.code, Some(1), "{word}: {}", said.all());
+        assert_eq!(said.code, Some(code), "{word}: {}", said.all());
         assert!(said.all().contains(expected), "{}", said.all());
         assert!(!started.exists(), "no program started: {}", said.all());
     }
@@ -2152,7 +2207,18 @@ fn a_stage_that_cannot_be_bound_to_its_runner_starts_nothing() {
     let (entered, _) = refused(
         (["PR_SET_PDEATHSIG", "prctl", "EINVAL"], Which::First),
         b"",
-        |_| owned(&["programs", "enter", "1", "machine", "-", "--", "/bin/true"]),
+        |_| {
+            owned(&[
+                "__programs",
+                "enter",
+                "--runner",
+                "1",
+                "--network",
+                "machine",
+                "--",
+                "/bin/true",
+            ])
+        },
     );
     assert_eq!(entered.code, Some(126), "{}", entered.all());
     assert!(
@@ -2317,11 +2383,11 @@ fn what_a_left_process_started_is_found_as_it_is_handed_over_and_ended_too() {
     );
 }
 
-/// The stage, `programs enter`, handed `words` after its own, run by this
-/// test, which is no runner of it (`-`).
+/// The stage, `__programs enter`, handed `words` after its own, run by this
+/// test, which is no runner of it (no `--runner`).
 fn staged(words: &[&str]) -> Said {
     Run::new(PROGRAM)
-        .args(["programs", "enter", "-", "machine", "-", "--"])
+        .args(["__programs", "enter", "--network", "machine", "--"])
         .args(words)
         .timeout(Timeout::Start)
         .output()
@@ -2356,7 +2422,13 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
     );
     let stage = atomos_testkit::run::command(PROGRAM)
         .args([
-            "programs", "enter", "-", "machine", "-", "--", "/bin/sh", "-c",
+            "__programs",
+            "enter",
+            "--network",
+            "machine",
+            "--",
+            "/bin/sh",
+            "-c",
         ])
         .arg(&script)
         .process_group(0)
@@ -2428,7 +2500,14 @@ fn the_stage_ends_as_its_program_did_but_where_it_passed_and_left_a_process() {
 fn each_call_the_stage_is_refused_is_said_and_fails_it() {
     let stage = |_: &Path| {
         owned(&[
-            "programs", "enter", "-", "machine", "-", "--", "/bin/sh", "-c", "echo ran",
+            "__programs",
+            "enter",
+            "--network",
+            "machine",
+            "--",
+            "/bin/sh",
+            "-c",
+            "echo ran",
         ])
     };
     for (refusal, said) in [
@@ -2449,7 +2528,7 @@ fn each_call_the_stage_is_refused_is_said_and_fails_it() {
         ),
         (
             (["clone", "clone,clone3", "EAGAIN"], Which::First),
-            "programs bond",
+            "__programs bond",
         ),
     ] {
         let (entered, _) = refused(refusal, b"", stage);
@@ -2490,7 +2569,7 @@ fn each_call_the_stage_is_refused_is_said_and_fails_it() {
 }
 
 /// Verifies: REQ-CI-612. Technique: partition. Oracle: specification.
-/// The bond's stage, `programs bond`, alone: bound to this test as its
+/// The bond's stage, `__programs bond`, alone: bound to this test as its
 /// stage it turns into the program; bound to a stage that is not its
 /// parent, refused the bond by the kernel, or handed a program that is not
 /// there, it starts nothing, saying why with the shell's 126; and words it
@@ -2499,7 +2578,7 @@ fn each_call_the_stage_is_refused_is_said_and_fails_it() {
 fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
     let bond = |words: &[&str]| -> Said {
         Run::new(PROGRAM)
-            .args(["programs", "bond"])
+            .args(["__programs", "bond"])
             .args(words)
             .timeout(Timeout::Start)
             .output()
@@ -2528,17 +2607,27 @@ fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
             unstarted.all()
         );
     }
-    for words in [
-        &["seven", "--", "/bin/true"][..],
-        &[parent.as_str(), "-", "/bin/true"],
-        &[parent.as_str(), "--"],
+    // Words it does not take: refused by the tree, or by the bond where
+    // the tree takes them -- no `--`, or nothing after it.
+    for (words, said) in [
+        (
+            &["seven", "--", "/bin/true"][..],
+            "invalid argument 'seven' for 'STAGE': not a decimal number",
+        ),
+        (&[parent.as_str()][..], "missing command operand"),
+        (
+            &[parent.as_str(), "-", "/bin/true"][..],
+            "__programs bond: takes STAGE -- PROGRAM [ARGUMENT...]",
+        ),
+        (
+            &[parent.as_str(), "--"][..],
+            "__programs bond: takes STAGE -- PROGRAM [ARGUMENT...]",
+        ),
     ] {
         let misused = bond(words);
         assert_eq!(misused.code, Some(3), "{words:?}: {}", misused.all());
         assert!(
-            misused
-                .errors
-                .contains("programs bond takes <stage> -- <program> [<argument>...]"),
+            misused.errors.contains(said),
             "{words:?}: {}",
             misused.all()
         );
@@ -2546,7 +2635,7 @@ fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
     let (refused_bond, _) = refused(
         (["PR_SET_PDEATHSIG", "prctl", "EINVAL"], Which::First),
         b"",
-        |_| owned(&["programs", "bond", "1", "--", "/bin/true"]),
+        |_| owned(&["__programs", "bond", "1", "--", "/bin/true"]),
     );
     assert_eq!(refused_bond.code, Some(126), "{}", refused_bond.all());
     assert!(

@@ -35,6 +35,10 @@ use atomos_output::{Output, Summary};
 pub(crate) use diagrams::tests::{RECIPED, rendered_for};
 #[cfg(test)]
 pub(crate) use pictures::tests::{LISTED, workspace as pictured};
+// The command of `cargo xtask` that builds the manual, which the mark of a
+// built manual names to whoever finds it.
+#[cfg(test)]
+pub(crate) use book::BUILT_BY;
 
 /// The manual's sources: `book.toml`, `src/`, the theme, the listings.
 pub(crate) const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
@@ -111,7 +115,7 @@ fn write(path: &Path, contents: &[u8]) -> Result<(), Error> {
     })
 }
 
-/// `cargo xtask manual build`: the HTML of the manual in `source`, into
+/// `cargo xtask build manual`: the HTML of the manual in `source`, into
 /// `into`, emptied first where it is the build's own or within `target`,
 /// cargo's target directory.
 pub(crate) fn build(
@@ -135,13 +139,13 @@ pub(crate) fn build(
 }
 
 /// What Vale reads of the terminology of the manual in `source`, each file
-/// by its path in the manual, as `cargo xtask generate vocabulary` writes
+/// by its path in the manual, as `cargo xtask build generated vocabulary` writes
 /// it where the manual's `.vale.ini` looks for it.
 pub(crate) fn vocabulary(source: &Path) -> Result<Vec<(String, String)>, Error> {
     Ok(terminology::vale(&terms(source)?))
 }
 
-/// `cargo xtask manual pin`: the pixels of every picture of the manual in
+/// `cargo xtask manual update`: the pixels of every picture of the manual in
 /// `source` recorded in `pictures.lock` with its id, once its alt text and
 /// caption are read against it -- what the build then holds each picture's
 /// words to.
@@ -168,7 +172,7 @@ pub(crate) fn pin(source: &Path, output: &Output) -> Result<(), Error> {
     Ok(())
 }
 
-/// `cargo xtask manual check`: every rule of the manual in `source` that
+/// `cargo xtask validate manual`: every rule of the manual in `source` that
 /// a build can hold, as stage 2 runs it, its two builds made in `scratch`:
 /// the second from a copy of the sources at another path, so that nothing
 /// of where they are reaches what is built. `scratch` is within `target`,
@@ -265,7 +269,7 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// `cargo xtask manual links`: every link and anchor of a manual built
+/// `cargo xtask validate manual --pages`: every link and anchor of a manual built
 /// elsewhere, in `directory`, followed as [`check`] follows its own build's
 /// -- every file a page loads or links to there, every fragment to an id on
 /// its page, and nothing loaded from another site: what a copy of the manual

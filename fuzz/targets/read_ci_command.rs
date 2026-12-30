@@ -1,227 +1,104 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command lines of `cargo xtask ci`, `setup`, `frametrace`, `fold`,
-//! `bless`, `hardware`, `schedule`, `continuous` and `bench`, as the CI's
-//! driver reads them (decisions 0200, 0225, 0252 and 0263, roadmap
-//! M15.49): the words a person, a hook, a script or a QEMU suite hands it,
-//! a line each. Whatever they are, `ci`'s is a run, a plan or the list --
-//! its arguments the commit stage's alone -- a list of gaps written by the
-//! coverage stage named alone and in no tier, or a usage error; `setup`'s is whether to look and
-//! the stages `--for` names, never none where it is given, or a usage
-//! error; a scope of
-//! `--for` names stages or is refused; `frametrace`'s is a command of the
-//! harness whose judges are given a trace at least and whose trigger has a
-//! name a mark can carry, or a usage error; `fold`'s merges some path or
-//! checks a commit onto a stack; `bless`'s names a package and a test, no
-//! option among them, or a list; `hardware`'s asks a claim the harness
-//! knows, or captures a topic it knows -- the claims' numbers given to
-//! `frames` alone, which runs claims -- of a machine SSH cannot take for an
-//! option, or reboots one for a reason that is not blank and restores
-//! runtime files under `/run/` alone, or compares two trends it names, or
-//! is a usage error; `schedule`'s
-//! runs a job of the definition, the advisories' refresh and check alone
-//! given a checkout, and the schedule's code compared with one, a checkout
-//! never an option; `continuous`'s
-//! records a campaign only for a target's name and a revision; and
-//! `bench`'s is a comparison with an even count of rounds from six to
-//! fifty, none but known scenarios and a seed's room of whole gibibytes up
-//! to a tebibyte, or a usage error.
+//! The command lines of `cargo xtask`, as the CI's driver reads them: by
+//! its one tree, `atomos_ci::task::grammar::PROGRAM`, through the one
+//! reader of command lines, `atomos-arguments` (decisions 0200 and 0285,
+//! roadmap M3.221 and M15.49): the words a person, the commit hook, a
+//! script, a QEMU suite or a machine's timer hands it, a line each.
+//! Whatever they are, the reader answers a command to run, its help, the
+//! version, or a refusal in the usage status whose report names the
+//! program and points to the help of the command reached; a command run is
+//! a leaf of the tree or a command that runs alone, never a noun; and
+//! where it is a tier's verb -- `validate`, `test`, `publish` -- what it
+//! asks reads as the tree declared it, never a fault of the program: the
+//! verb's tier, none for `test` with stages named, `validate` naming no
+//! stage, a message's file or a range handed to the commit stage alone,
+//! named first, and a part of the effect stage named alone, or a misuse
+//! said; and the scope `--for` gives `setup` and `doctor`, where it is
+//! given, names some stage.
 //!
 //! Checksums: none.
 
-use atomos_ci::bench;
-use atomos_ci::bless;
-use atomos_ci::continuous::{self, is_name, is_revision};
-use atomos_ci::fold;
-use atomos_ci::frametrace::{self, Asked, Task};
-use atomos_ci::hardware::capture::{FRAMES, TOPICS};
-use atomos_ci::hardware::{self, CLAIMS};
-use atomos_ci::model::Stage;
-use atomos_ci::schedule;
-use atomos_ci::snapshot::adopted::Given;
-use atomos_ci::task::{Command, read_command, read_setup};
-use atomos_ci::tools::scope;
-use atomos_frametrace::marker::Marker;
+use std::ffi::{OsStr, OsString};
 
-/// One run: the input's lines read as each command line.
+use atomos_arguments::{Asked as Read, Environment};
+use atomos_ci::commits::Messages;
+use atomos_ci::model::{Stage, Tier};
+use atomos_ci::task::asked_of;
+use atomos_ci::task::grammar::{self, FOR, PROGRAM};
+use atomos_ci::tools::{Scope, scope};
+
+/// One run: the input's lines read as one command line.
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
-    let words: Vec<String> = text.split('\n').map(str::to_owned).collect();
-    match read_command(&words) {
-        Ok(Command::Run(asked) | Command::Plan(asked)) => {
+    let words: Vec<OsString> = text.split('\n').map(OsString::from).collect();
+    match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+        Ok(Read::Run(invocation)) => {
+            let command = invocation.command();
             assert!(
-                asked.arguments.is_empty() || asked.stages == [Stage::Commit],
-                "only the commit stage takes arguments: {asked:?}"
+                command.commands.is_empty() || command.alone,
+                "a command run is a leaf, or one that runs alone: {}",
+                command.name
+            );
+            // The tiers' verbs, as the driver runs them: `test` with stages
+            // named runs them in no tier.
+            let tier = match (command.name, invocation.path.len()) {
+                ("validate", 2) => Some(Some(Tier::Commit)),
+                ("test", 2) => Some(invocation.operands.is_empty().then_some(Tier::Feature)),
+                ("publish", 2) => Some(Some(Tier::Release)),
+                _ => None,
+            };
+            if let Some(tier) = tier {
+                let asked = asked_of(&invocation, tier)
+                    .expect("what the tree took reads as it declared it");
+                if let Ok(asked) = asked {
+                    assert_eq!(asked.tier, tier, "the verb's tier");
+                    assert!(
+                        tier != Some(Tier::Commit) || asked.stages.is_empty(),
+                        "validate names no stage: {asked:?}"
+                    );
+                    assert!(
+                        asked.messages == Messages::Block
+                            || asked.stages.first() == Some(&Stage::Commit),
+                        "only the commit stage, named first, is handed messages: {asked:?}"
+                    );
+                    assert!(
+                        asked.part.is_none() || asked.stages == [Stage::Effect],
+                        "a part is of the effect stage named alone: {asked:?}"
+                    );
+                }
+            }
+            if command.flags.iter().any(|flag| std::ptr::eq(*flag, &FOR))
+                && let Some(Scope(stages)) = invocation
+                    .value::<Scope>(&FOR)
+                    .expect("a scope the reader took reads")
+            {
+                assert!(!stages.is_empty(), "a scope names some stage");
+            }
+        }
+        Ok(Read::Help(path)) => {
+            let said = atomos_arguments::help(&PROGRAM, &path);
+            assert!(said.starts_with("Usage: "), "help begins with its usage");
+        }
+        Ok(Read::Version) => {}
+        Err(error) => {
+            assert_eq!(
+                error.status,
+                grammar::USAGE.status,
+                "a refusal is a usage error"
+            );
+            let said = error.report(OsStr::new(grammar::NAME));
+            assert!(
+                said.starts_with(b"cargo xtask: ")
+                    && said.ends_with(b"--help' for more information.\n"),
+                "GNU's report and pointer"
             );
         }
-        Ok(Command::WriteGaps { .. }) => {
-            assert!(
-                words.iter().any(|word| word == "--write-gaps")
-                    && words.iter().filter(|word| *word == "coverage").count() == 1
-                    && !words.iter().any(|word| word == "--tier"),
-                "the list of gaps is written by the coverage stage named alone, never a gate: \
-                 {words:?}"
-            );
-        }
-        Ok(Command::List) | Err(_) => {}
     }
-    if let Ok((_, Some(stages))) = read_setup(&words) {
-        assert!(!stages.is_empty(), "a --for names some stage");
-    }
-    if let Some(first) = words.first()
+    if let Some(first) = text.split('\n').next()
         && let Ok(stages) = scope(first)
     {
         assert!(!stages.is_empty(), "a scope names a stage: {first:?}");
-    }
-    if let Ok(bench::Command::Run(asked)) = bench::read(&words) {
-        // Six to fifty, even: five are the fewest that reach 99 %, and an
-        // even count lets each version go first as often (USAGE).
-        for rounds in [asked.rounds, asked.warm_rounds] {
-            assert!(
-                (6..=50).contains(&rounds) && rounds % 2 == 0,
-                "a comparison's rounds are an even count from 6 to 50: {asked:?}"
-            );
-        }
-        assert!(
-            asked
-                .scenarios
-                .iter()
-                .all(|name| bench::scenario::named(name).is_some()),
-            "every scenario named is one: {asked:?}"
-        );
-        // Whole gibibytes, up to a tebibyte: a room no sum of seeds wraps.
-        let gibibyte = 1_u64 << 30;
-        assert!(
-            asked.seed_room % gibibyte == 0 && asked.seed_room <= 1024 * gibibyte,
-            "a seed's room is whole gibibytes up to a tebibyte: {asked:?}"
-        );
-    }
-    match frametrace::read(&words) {
-        Ok(Asked {
-            task: Task::Judge { traces, .. } | Task::Latency { traces, .. },
-            ..
-        }) => {
-            assert!(!traces.is_empty(), "a judge is given a trace");
-        }
-        Ok(Asked {
-            task:
-                Task::Mark {
-                    marker: marker @ Marker::Trigger(_),
-                    ..
-                },
-            ..
-        }) => {
-            assert_eq!(
-                marker.line().parse::<Marker>().as_ref(),
-                Ok(&marker),
-                "a trigger read is one a mark carries"
-            );
-        }
-        Ok(_) | Err(_) => {}
-    }
-    if let Ok(fold::Command::Merge(_, paths)) = fold::read_command(&words) {
-        assert!(!paths.is_empty(), "a merge merges some path");
-    }
-    if let Ok(bless::Command::Bless(bless::Test {
-        package,
-        test,
-        filters,
-        ..
-    })) = bless::read_command(&words)
-    {
-        assert!(
-            [&package, &test]
-                .into_iter()
-                .chain(&filters)
-                .all(|word| !word.starts_with('-')),
-            "no option is a name"
-        );
-    }
-    match hardware::read(&words) {
-        Ok(hardware::Task::Run(run)) => {
-            assert!(CLAIMS.contains(&run.claim), "a claim the harness asks");
-            assert!(
-                !run.remote.destination.starts_with('-'),
-                "no machine SSH takes for an option"
-            );
-        }
-        Ok(hardware::Task::Reboot(reboot)) => {
-            assert!(!reboot.reason.trim().is_empty(), "a reboot has its reason");
-            assert!(
-                reboot
-                    .restore
-                    .iter()
-                    .all(|path| path.starts_with("/run/") && !path.contains("/../")),
-                "only runtime files are restored"
-            );
-        }
-        Ok(hardware::Task::Capture(capture)) => {
-            assert!(
-                TOPICS.contains(&capture.topic),
-                "a topic the harness captures"
-            );
-            assert!(
-                capture.topic == FRAMES
-                    || (capture.numbers.samples.is_none() && capture.numbers.cycles.is_none()),
-                "the claims' numbers for the topic that runs claims alone"
-            );
-            assert!(
-                !capture.remote.destination.starts_with('-'),
-                "no machine SSH takes for an option"
-            );
-        }
-        Ok(hardware::Task::Compare(comparison)) => {
-            assert!(
-                [
-                    Some(&comparison.reference),
-                    Some(&comparison.candidate),
-                    comparison.again.as_ref()
-                ]
-                .into_iter()
-                .flatten()
-                .all(|trend| !trend.as_os_str().is_empty()),
-                "a comparison names its trends"
-            );
-        }
-        Ok(hardware::Task::Help) | Err(_) => {}
-    }
-    if let Ok(schedule::Command::Run(job, given)) = schedule::read(&words) {
-        assert_eq!(
-            schedule::named(job.name),
-            Some(job),
-            "a job of the definition"
-        );
-        match given {
-            Given::Recorded => {}
-            Given::Checkout(checkout) => {
-                assert_eq!(
-                    job,
-                    &schedule::ADVISORY_SNAPSHOT,
-                    "only the advisories take one"
-                );
-                assert!(
-                    !checkout.to_string_lossy().starts_with('-'),
-                    "no option is a checkout"
-                );
-            }
-        }
-    }
-    if let Ok(schedule::Command::CheckAdopted(checkout) | schedule::Command::CodeOf(checkout)) =
-        schedule::read(&words)
-    {
-        assert!(
-            !checkout.to_string_lossy().starts_with('-'),
-            "no option is a checkout"
-        );
-    }
-    if let Ok(continuous::Command::Record {
-        target, revision, ..
-    }) = continuous::read_command(&words)
-    {
-        assert!(
-            is_name(&target) && is_revision(&revision),
-            "a campaign is recorded only for a target's name and a revision: {target:?} {revision:?}"
-        );
     }
 }
 

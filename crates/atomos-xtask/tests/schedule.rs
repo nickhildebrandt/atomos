@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask schedule` end to end (decision 0200, Q-625, roadmap M0.83):
+//! `cargo xtask schedule` and `cargo xtask validate schedule` end to end
+//! (decision 0200, Q-625, roadmap M0.83):
 //! the CI's scheduled jobs, defined once, listed, run, checked and
 //! installed by the driver's program in a home of the test's own, the
 //! programs it starts -- cargo-deny's fetch, curl, systemctl -- the test's,
@@ -64,10 +65,10 @@ printf 200
 /// whose signature says `signed` is believed and said as it is; once it
 /// believed one, the tests' curl taken away where the test asks.
 const VERIFIER: &str = r#"#!/bin/bash
-[ "$1 $2" = "rust verify" ] || exit 3
-[ "$(< "$4")" = signed ] || { echo "error: $3 is not a release of Rust's as its project signs one" >&2; exit 1; }
+[ "$1 $2 $3" = "rust-release verify --signature" ] || exit 3
+[ "$(< "$4")" = signed ] || { echo "error: $5 is not a release of Rust's as its project signs one" >&2; exit 1; }
 [ -n "$FIXTURE_CURL_TAKEN" ] && /usr/bin/rm "${FIXTURE_CALLS%/*}/bin/curl"
-printf '%s\n' "$(< "$3")"
+printf '%s\n' "$(< "$5")"
 "#;
 
 /// cargo as the tests' own, building the verifier: the call noted, and the
@@ -253,34 +254,65 @@ impl Home {
     }
 }
 
-/// Verifies: REQ-CI-16. Technique: syntax -- every command, and words of
-/// none. Oracle: specification -- the table, and §10's exit code of a usage
-/// error.
+/// Verifies: REQ-CI-16. Technique: syntax -- every command, words the tree
+/// refuses, a former spelling, and a job and `--checkout` the command does
+/// not take together. Oracle: specification -- the table, §10's exit code
+/// of a usage error, the help pointed to by GNU's words, a former spelling
+/// refused as any unknown word (decision 0082).
 #[test]
 fn the_list_is_the_definition_and_a_misused_command_ends_in_three() {
     let home = Home::new();
     let said = home.run(&["schedule", "list"], &[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     for job in [
-        "| Fuzzing | `cargo xtask ci fuzz`",
-        "| Mutation | `cargo xtask ci mutation`",
+        "| Fuzzing | `cargo xtask test fuzz`",
+        "| Mutation | `cargo xtask test mutation`",
         "| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`",
         "| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`",
+        "| Release build | `cargo xtask build release --environment reference --tested-by <run> --into ",
+        "| Release signature | `cargo xtask __release request <commit> ",
     ] {
         assert!(said.all.contains(job), "{job}: {}", said.all);
     }
-    for arguments in [
-        &["schedule", "run", "nothing"][..],
-        &["schedule", "check", "fuzzing"],
-        &["schedule", "again"],
+    for (arguments, help) in [
+        (&["schedule", "run", "nothing"][..], "schedule run"),
+        (&["schedule", "again"], "schedule"),
+        (&["validate", "schedule", "--checkout"], "validate schedule"),
     ] {
         let said = home.run(arguments, &[], &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {}", said.all);
         assert!(
-            said.all.contains("usage: cargo xtask schedule"),
+            said.all.contains(&format!(
+                "Try 'cargo xtask {help} --help' for more information."
+            )),
             "{}",
             said.all
         );
+    }
+    let said = home.run(&["schedule", "check", "fuzzing"], &[], &[]);
+    assert_eq!(said.code, Some(3), "{}", said.all);
+    assert!(
+        said.all.contains("unknown command 'check'") && !said.all.contains("decision 0082"),
+        "{}",
+        said.all
+    );
+    for (arguments, why) in [
+        (
+            &["validate", "schedule", "fuzzing"][..],
+            "cargo xtask validate schedule: fuzzing keeps no snapshot to check",
+        ),
+        (
+            &["schedule", "run", "--checkout", ".", "toolchain-snapshot"],
+            "cargo xtask schedule run: --checkout is taken by advisory-snapshot alone",
+        ),
+        (
+            &["validate", "schedule"],
+            "cargo xtask validate schedule: validate schedule holds a job's snapshot and timer",
+        ),
+    ] {
+        let said = home.run(arguments, &[], &[]);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {}", said.all);
+        assert!(said.all.contains(why), "{why}: {}", said.all);
     }
 }
 
@@ -292,7 +324,7 @@ fn the_list_is_the_definition_and_a_misused_command_ends_in_three() {
 fn the_advisories_are_refreshed_into_one_copy_stamped_and_then_current() {
     let home = Home::new();
     let place = home.path("home/.cargo/advisory-dbs");
-    let said = home.run(&["schedule", "check", "advisory-snapshot"], &[], &[]);
+    let said = home.run(&["validate", "schedule", "advisory-snapshot"], &[], &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all
@@ -339,7 +371,7 @@ fn the_advisories_are_refreshed_into_one_copy_stamped_and_then_current() {
         "{}",
         said.all
     );
-    let said = home.run(&["schedule", "check", "advisory-snapshot"], &[], &[]);
+    let said = home.run(&["validate", "schedule", "advisory-snapshot"], &[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(
         said.all.contains("the advisory snapshot was refreshed "),
@@ -460,7 +492,7 @@ fn the_toolchain_s_stable_releases_are_kept_with_their_days_and_the_candidate_be
         said.all
     );
     let said = home.run(
-        &["schedule", "check", "toolchain-snapshot"],
+        &["validate", "schedule", "toolchain-snapshot"],
         &environment,
         &[],
     );
@@ -527,7 +559,7 @@ fn a_snapshot_an_older_program_wrote_is_named_so_until_the_install_renews_it() {
     std::fs::write(libexec.join("atomos-xtask"), "an older program").expect("written");
     let check = || {
         home.run(
-            &["schedule", "check", "toolchain-snapshot"],
+            &["validate", "schedule", "toolchain-snapshot"],
             &environment,
             &[],
         )
@@ -557,7 +589,7 @@ fn a_snapshot_an_older_program_wrote_is_named_so_until_the_install_renews_it() {
     assert_eq!(said.code, Some(0), "{}", said.all);
     let cargo = home.path("bin/cargo");
     let said = home.run(
-        &["schedule", "check", "toolchain-snapshot"],
+        &["validate", "schedule", "toolchain-snapshot"],
         &[
             environment[0],
             ("CARGO", cargo.to_str().expect("a UTF-8 path")),
@@ -682,7 +714,13 @@ fn the_toolchain_installed_for_a_release_is_held_to_its_signed_record() {
     assert_eq!(said.code, Some(0), "{}", said.all);
     let check = |release: &str, unset: &[&str]| {
         home.run(
-            &["schedule", "check", "toolchain-snapshot", release],
+            &[
+                "validate",
+                "schedule",
+                "--release",
+                release,
+                "toolchain-snapshot",
+            ],
             &environment,
             unset,
         )
@@ -767,7 +805,13 @@ fn a_release_the_snapshot_keeps_no_record_of_is_believed_from_its_own_manifest()
     let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
     let check = |release: &str| {
         home.run(
-            &["schedule", "check", "toolchain-snapshot", release],
+            &[
+                "validate",
+                "schedule",
+                "--release",
+                release,
+                "toolchain-snapshot",
+            ],
             &environment,
             &[],
         )
@@ -816,6 +860,28 @@ fn a_release_the_snapshot_keeps_no_record_of_is_believed_from_its_own_manifest()
         "{}",
         said.all
     );
+}
+
+/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Technique: scenario -- an install rehearsed in a home that holds none.
+/// Oracle: specification -- each act said, nothing copied, written or
+/// asked of cargo or systemctl, and 0.
+#[test]
+fn a_rehearsed_install_says_its_acts_and_takes_none() {
+    let home = Home::new();
+    let said = home.run(&["schedule", "install", "--dry-run"], &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains("would copy ")
+            && said
+                .all
+                .contains("would run systemctl --user enable --now "),
+        "{}",
+        said.all
+    );
+    assert!(!home.path("home/.local").exists(), "{}", said.all);
+    assert!(!home.path("home/.config").exists(), "{}", said.all);
+    assert!(!home.path("calls").exists(), "nothing asked");
 }
 
 /// Verifies: REQ-CI-19. Technique: scenarios -- an install, one systemd
@@ -917,7 +983,7 @@ fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
     let libexec = home.path("home/.local/libexec/atomos");
     let check = |more: &[(&str, &str)]| {
         home.run(
-            &["schedule", "check", "toolchain-snapshot"],
+            &["validate", "schedule", "toolchain-snapshot"],
             &[&environment[..], more].concat(),
             &[],
         )
@@ -935,7 +1001,7 @@ fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
     // The installed copy, which has no checkout: laid beside its verifier.
     let said = home.run_as(
         &libexec.join("atomos-xtask"),
-        &["schedule", "check", "toolchain-snapshot"],
+        &["validate", "schedule", "toolchain-snapshot"],
         &environment,
         &[],
     );
@@ -1002,7 +1068,7 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
     assert_eq!(said.code, Some(0), "{}", said.all);
     let check = |unset: &[&str]| {
         home.run(
-            &["schedule", "check", "advisory-snapshot"],
+            &["validate", "schedule", "advisory-snapshot"],
             &environment,
             unset,
         )
@@ -1078,7 +1144,7 @@ fn the_check_holds_the_record_of_the_timers_program_to_this_one_s_code() {
     assert_eq!(said.code, Some(0), "{}", said.all);
     let check = || {
         home.run(
-            &["schedule", "check", "advisory-snapshot"],
+            &["validate", "schedule", "advisory-snapshot"],
             &environment,
             &[],
         )
@@ -1155,7 +1221,7 @@ fn the_check_holds_the_record_of_the_timers_program_to_this_one_s_code() {
 #[test]
 fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
     let home = Home::new();
-    let said = home.run(&["schedule", "code"], &[], &[]);
+    let said = home.run(&["schedule", "show"], &[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     let paths: Vec<&str> = said.all.lines().collect();
     assert!(
@@ -1182,7 +1248,7 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
         std::fs::copy(from, to).expect("copied");
     }
     let workspace = copy.to_str().expect("a UTF-8 path");
-    let said = home.run(&["schedule", "code", workspace], &[], &[]);
+    let said = home.run(&["validate", "schedule", "--checkout", workspace], &[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(
         said.all.contains(&format!(
@@ -1206,7 +1272,12 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
     )
     .expect("written");
     let said = home.run(
-        &["schedule", "code", older.to_str().expect("a UTF-8 path")],
+        &[
+            "validate",
+            "schedule",
+            "--checkout",
+            older.to_str().expect("a UTF-8 path"),
+        ],
         &[],
         &[],
     );
@@ -1221,7 +1292,12 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
     );
     let nowhere = home.path("nowhere");
     let said = home.run(
-        &["schedule", "code", nowhere.to_str().expect("a UTF-8 path")],
+        &[
+            "validate",
+            "schedule",
+            "--checkout",
+            nowhere.to_str().expect("a UTF-8 path"),
+        ],
         &[],
         &[],
     );
@@ -1232,8 +1308,14 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
         "{}",
         said.all
     );
-    let said = home.run(&["schedule", "code", "--all"], &[], &[]);
-    assert_eq!(said.code, Some(3), "{}", said.all);
+    for arguments in [
+        &["schedule", "show", "--all"][..],
+        &["schedule", "show", workspace],
+        &["schedule", "code", workspace],
+    ] {
+        let said = home.run(arguments, &[], &[]);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {}", said.all);
+    }
 }
 
 /// Verifies: REQ-CI-18. Technique: equivalence partitions -- a stage that
@@ -1267,7 +1349,7 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
     );
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
-        said.all.contains("cargo xtask ci fuzz ended with status"),
+        said.all.contains("cargo xtask test fuzz ended with status"),
         "{}",
         said.all
     );
@@ -1307,7 +1389,7 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
         ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_CORES", "4"),
     ];
-    let said = home.run(&["ci", "--tier", "release", "deps"], &environment, &[]);
+    let said = home.run(&["publish", "deps"], &environment, &[]);
     assert!(
         said.all.contains("the advisory snapshot refreshed at "),
         "{}",
@@ -1315,7 +1397,7 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
     );
     assert!(said.all.contains("== deps"), "{}", said.all);
     let said = home.run(
-        &["ci", "--tier", "release", "deps"],
+        &["publish", "deps"],
         &[
             environment[0],
             environment[1],

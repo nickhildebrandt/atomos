@@ -6,7 +6,7 @@
 # corpus/<target>/<name>; the day it was first imported; that revision;
 # and what the target said as it crashed -- or that it hung, or why the
 # input cannot join the corpus and which test is to hold it. Written by
-# `cargo xtask continuous import` alone. Each row is a task: once it is
+# `cargo xtask __continuous import` alone. Each row is a task: once it is
 # fixed, the next import adds the input to fuzz/corpus/<target>/, which
 # stage 2 replays, or finds the test ci/fuzz-regressions.tsv names for
 # it, and takes the row off.

@@ -6,7 +6,8 @@ coordinator's intake (the standardscli block; R12-3); amended 2026-12-24
 getopt_long, and the rules that named clap name `atomos-arguments`' model;
 amended 2026-12-26 (roadmap M3.43, M3.113): the verb `confirm` in place of
 `acknowledge`, and the recovery key's blank sheet a flag of the commands
-that show its words ·
+that show its words; amended 2026-12-29 (roadmap M3.221): a top-level verb
+may hold the project's things by their nouns ·
 **Amends:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s `install`
 clause: `--yes=<machine>` (CLI-056);
@@ -57,6 +58,26 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > [decision 0060](0060-the-administrators-keys.md)'s blank sheet is no
 > act of its own: `--blank-sheet-output <file>`, one definition (CLI-035),
 > of each command that shows a recovery key's words writes it before them.
+
+> **Amended 2026-12-29** (roadmap M3.221, the block toolsgrammar2; the
+> coordinator's ruling on its review, finding 6): a top-level verb of
+> CLI-002 may *hold* the things of the project it acts on, each a command
+> beneath it named by its noun -- `cargo xtask build manual`, `cargo xtask
+> validate generated` -- and may run alone over the whole project, as
+> `cargo xtask validate` runs stage 1 (`atomos-arguments`' `alone`,
+> REQ-ARG-3). Beneath such a verb a word is a noun of CLI-003's list, and
+> the verb is the top-level verb's: `build manual` builds the manual, as
+> `manual build` would, and no third word is asked for. The standard's
+> checks read a program's holding verbs from its `Standard`
+> (`atomos_conformance::command_line::Standard::holding`), an empty list
+> for `atomos` and `build` and `validate` for `cargo xtask`; a command
+> that judges the tree is `validate <what>`, one that writes what is
+> generated from it `build <what>`, and a thing that exists apart from
+> the tree keeps its noun and the book's `verify` (docs/cli/standard.md,
+> "cargo xtask"). The reason: the ruled names of 2026-12-28 for `cargo
+> xtask` are of this form, and the verb-noun table read literally refuses
+> them; a model of the form, one list and its tests, says it once where
+> some forty rows of gaps would have excepted it command by command.
 
 ## Context
 

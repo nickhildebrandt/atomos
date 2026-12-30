@@ -626,7 +626,7 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
         said.to_string(),
         "cannot read the atomos Manual at /nonexistent/manual, where this atomos takes its \
              programs from (--programs, or beside it): a working copy lays it into its \
-             target/release with `cargo xtask release programs` and `. \
+             target/release with `cargo xtask build programs` and `. \
              ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/manual \
              belongs into /nonexistent"
     );
@@ -695,7 +695,7 @@ fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_
         said.to_string(),
         "cannot read the atomos Desktop at /nonexistent/desktop, where this atomos takes its \
              programs from (--programs, or beside it): a working copy builds it with `cargo \
-             xtask release programs`, and target/release/desktop belongs into /nonexistent"
+             xtask build programs`, and target/release/desktop belongs into /nonexistent"
     );
     // Beside this program, the test binary, where no release is.
     let said = Directory::default()

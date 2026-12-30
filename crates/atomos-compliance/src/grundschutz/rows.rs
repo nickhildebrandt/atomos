@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The requirements of Grundschutz++ atomos carries, a row each, in the
-//! catalogue's order, which `cargo xtask compliance check` holds the rows
+//! catalogue's order, which `cargo xtask validate compliance` holds the rows
 //! to (`super::held`): the technical requirements of its practices of
 //! configuration (KONF), authorisation (BER), changes and tests (TEST),
 //! detection (DET), architecture (ARCH), development (DEV), emergency

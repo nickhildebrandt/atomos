@@ -54,6 +54,7 @@ mod change;
 pub mod character_database;
 mod checksums;
 mod closure;
+pub mod command_line;
 pub mod commits;
 pub mod coverage;
 pub mod cryptography;
@@ -875,7 +876,7 @@ pub const RUST_SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
 /// above it -- each a finding of the `unsafe` rule's (§3): the compiler,
 /// and rustfmt with it, follow such a link to whatever it points at, which
 /// no rule reads and no fix may write. The rule finds them in the index;
-/// `cargo xtask fix` in the working tree, before it writes a file or
+/// `cargo xtask format` in the working tree, before it writes a file or
 /// starts rustfmt.
 #[must_use]
 pub fn linked_sources(tree: &Tree) -> Vec<Finding> {

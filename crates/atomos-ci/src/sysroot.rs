@@ -9,14 +9,28 @@
 //! starts programs. First the check, `atomos-sysroot-check`, a program
 //! that links the sysroot's own crate alone, so that a sysroot already laid
 //! costs the compile of the two crates and a read of its files; only where
-//! it is not its pins, the laying, `cargo xtask sysroot lay`, the program
+//! it is not its pins, the laying, `cargo xtask build sysroot`, the program
 //! that links the build facility (`atomos-manual-build`), which lays it
 //! from the facility's results, kept or built. A workspace that pins no
 //! component has no sysroot, and nothing is started for it.
 
+use std::ffi::OsStr;
 use std::path::Path;
 
+use atomos_arguments::Command;
+
 use crate::process::Program;
+use crate::task::grammar::TASK_EXITS;
+
+/// `validate sysroot`: whether the sysroot is its pins, laying nothing;
+/// attached beneath `validate`.
+pub static VALIDATE_SYSROOT: Command = Command {
+    description: "Says whether the sysroot the workspace's programs link against is every \
+                  component's pin, by atomos-sysroot-check, a program that links the sysroot's \
+                  own crate alone, and lays nothing: cargo xtask build sysroot lays it.",
+    exits: TASK_EXITS,
+    ..Command::named("sysroot", "Say whether the sysroot is its pins")
+};
 
 /// Where the workspace pins its sysroot's components, a file each: the
 /// crate that checks a build against them carries them.
@@ -39,7 +53,7 @@ pub fn declared(root: &Path) -> bool {
 /// the program that holds it, built in the product's own debug profile
 /// beside the crates it links, in the workspace at `root`.
 #[must_use]
-pub fn handed(root: &Path, arguments: &[&str]) -> Program {
+pub fn handed<S: AsRef<OsStr>>(root: &Path, arguments: &[S]) -> Program {
     Program::cargo()
         .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
         .args(arguments)
@@ -48,7 +62,7 @@ pub fn handed(root: &Path, arguments: &[&str]) -> Program {
 
 /// The program that says whether the sysroot of the workspace at `root` is
 /// its pins, `atomos-sysroot-check`, built beside the crates it links: what
-/// `cargo xtask sysroot check` runs.
+/// `cargo xtask validate sysroot` runs.
 #[must_use]
 pub fn checking(root: &Path) -> Program {
     Program::cargo()
@@ -59,7 +73,7 @@ pub fn checking(root: &Path) -> Program {
 /// The program that lays the sysroot of the workspace at `root`.
 #[must_use]
 pub fn laying(root: &Path) -> Program {
-    handed(root, &["sysroot", "lay"])
+    handed(root, &["build", "sysroot"])
 }
 
 /// The word `atomos-sysroot-check` answers its components by
@@ -103,7 +117,7 @@ mod tests {
         let root = std::path::Path::new("/w");
         let said = laying(root).said();
         assert!(
-            said.ends_with("run --quiet --package atomos-manual-build -- sysroot lay"),
+            said.ends_with("run --quiet --package atomos-manual-build -- build sysroot"),
             "{said}"
         );
         let said = checking(root).said();

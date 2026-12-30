@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask bless`: golden files written again by a test's own run,
-//! and every file the run wrote said, so that a run on a build VM can bring
-//! back exactly those (decision 0252).
+//! `cargo xtask build golden` and `validate golden`: golden files written
+//! again by a test's own run, and every file the run wrote said, so that a
+//! run on a build VM can bring back exactly those (decision 0252).
 //!
-//! - `cargo xtask bless [--ignored] <package> <test> [<filter>...]` runs
-//!   `cargo test --package <package> --all-features` of the test target
-//!   `<test>` -- `lib` for the unit tests; its ignored tests alone with
-//!   `--ignored`, an oracle's -- with `ATOMOS_BLESS=1` (CONTRIBUTING §5d
-//!   rule 32), and lists every file of the work tree the run changed, made
-//!   or took away: a line each, its Git object and its path, or `deleted`
-//!   and its path, written to `target/bless/written.tsv` and said.
-//! - `cargo xtask bless --verify <list>` holds the files of a list where
-//!   they arrived: each holds the object the list names, or is not there
-//!   where the list says it was taken away.
+//! - `cargo xtask build golden [--ignored] --package <CRATE> --test <TEST>
+//!   [--only <TEST>]` runs `cargo test --package <CRATE> --all-features` of
+//!   the test target `<TEST>` -- `lib` for the unit tests; its ignored tests
+//!   alone with `--ignored`, an oracle's -- with `ATOMOS_BLESS=1`
+//!   (CONTRIBUTING §5d rule 32), and lists every file of the work tree the
+//!   run changed, made or took away: a line each, its Git object and its
+//!   path, or `deleted` and its path, written to `target/bless/written.tsv`
+//!   and said.
+//! - `cargo xtask validate golden --list <FILE>` holds the files of a list
+//!   where they arrived: each holds the object the list names, or is not
+//!   there where the list says it was taken away.
 //!
 //! What the run changed is told by the work tree before and after it, as
 //! Git sees each path: a file Git calls unchanged, and every other with its
@@ -25,10 +26,79 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Command, Example, Flag, Invocation, Kind, Relation};
 use atomos_output::{Outcome, Output};
 
 use crate::process::Program;
 use crate::repository;
+use crate::task::grammar::{IGNORED, ONLY, TASK_EXITS};
+use crate::task::{Misread, required};
+
+/// `--package`: the package whose test writes the golden files.
+pub static PACKAGE: Flag = Flag::long("package", "the package whose test writes the files")
+    .takes(Argument::new("CRATE", Kind::Text).read_as::<String>());
+
+/// `--test`: the package's test target that writes them.
+pub static TEST: Flag = Flag::long(
+    "test",
+    "the package's test target that writes them, lib for its unit tests",
+)
+.takes(Argument::new("TEST", Kind::Text).read_as::<String>());
+
+/// `--list`: a list of the files a run wrote.
+pub static LIST_FLAG: Flag = Flag::long(
+    "list",
+    "the list of the files a run wrote, as build golden writes it",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `build golden`: a test run with its golden files written, attached
+/// beneath `build`.
+pub static BUILD_GOLDEN: Command = Command {
+    description: "Runs the test target of the package named -- with --only, its one test \
+                  of that name, by libtest's filter -- with ATOMOS_BLESS=1, so that it \
+                  writes its golden files, then lists every file of the work tree the run \
+                  changed, made or took away -- its Git object, or deleted -- in \
+                  target/bless/written.tsv, and says the list.",
+    flags: &[&IGNORED, &PACKAGE, &TEST, &ONLY],
+    relations: &[
+        Relation::AtLeastOne(&[&PACKAGE]),
+        Relation::AtLeastOne(&[&TEST]),
+    ],
+    examples: &[
+        Example {
+            line: "cargo xtask build golden --package atomos-calculator --test translations",
+            says: "the calculator's translation template and list of languages written again",
+        },
+        Example {
+            line: "cargo xtask build golden --package atomos-ci --test lib",
+            says: "the golden files of the driver's unit tests written again",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "golden",
+        "Write a test's golden files by the test's own run, and list them",
+    )
+};
+
+/// `validate golden`: the files a list names held to where they arrived,
+/// attached beneath `validate`.
+pub static VALIDATE_GOLDEN: Command = Command {
+    description: "Holds each file of a list build golden wrote to the object the list names, \
+                  or to not being there where the list says the run took it away.",
+    flags: &[&LIST_FLAG],
+    relations: &[Relation::AtLeastOne(&[&LIST_FLAG])],
+    examples: &[Example {
+        line: "cargo xtask validate golden --list target/bless/written.tsv",
+        says: "the files a run wrote, held where they were brought back to",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "golden",
+        "Hold the golden files a list names to where they arrived",
+    )
+};
 
 /// How long a test's run may take.
 const RUNNING: Duration = Duration::from_secs(3600);
@@ -52,7 +122,8 @@ pub struct Test {
     pub package: String,
     /// Its test target; `lib` for its unit tests.
     pub test: String,
-    /// Which of its tests, by libtest's filters; every one where none.
+    /// Which of its tests, by libtest's filter (`--only`); every one where
+    /// none.
     pub filters: Vec<String>,
     /// Its ignored tests alone: an oracle's.
     pub ignored: bool,
@@ -89,13 +160,28 @@ impl Test {
         }
         program.args(&self.filters)
     }
+
+    /// The command that runs it with its golden files written, as a row
+    /// of `ci/generated.tsv` names it.
+    #[must_use]
+    pub fn command(&self) -> String {
+        let mut words = vec!["cargo xtask build golden"];
+        if self.ignored {
+            words.push("--ignored");
+        }
+        words.extend(["--package", &self.package, "--test", &self.test]);
+        for filter in &self.filters {
+            words.extend(["--only", filter]);
+        }
+        words.join(" ")
+    }
 }
 
-/// A command line of `bless`, read.
+/// What `build golden` or `validate golden` asks, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    /// Run a test with its goldens written.
-    Bless(Test),
+pub enum Asked {
+    /// Run a test with its golden files written.
+    Update(Test),
     /// Hold the files of a list where they arrived.
     Verify {
         /// The list.
@@ -103,52 +189,26 @@ pub enum Command {
     },
 }
 
-/// What is wrong with a command line of `bless`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// Too little named.
-    #[error(
-        "bless takes a package and its test target -- lib for its unit tests -- or --verify and a list"
-    )]
-    Unnamed,
-    /// A word that is an option where a name was asked.
-    #[error("bless takes no option {0}: a package and its test target, then libtest's filters")]
-    Option(String),
-}
-
-/// A command line of `bless`, read.
+/// What the command `invocation` names asks: `build golden` or
+/// `validate golden`.
 ///
 /// # Errors
 ///
-/// What is wrong with it.
-pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
-    match arguments {
-        [flag, list] if flag == "--verify" => Ok(Command::Verify {
-            list: PathBuf::from(list),
-        }),
-        _ => {
-            let (ignored, named) = match arguments.split_first() {
-                Some((flag, named)) if flag == "--ignored" => (true, named),
-                _ => (false, arguments),
-            };
-            let [package, test, filters @ ..] = named else {
-                return Err(Misused::Unnamed);
-            };
-            if let Some(option) = [package, test]
-                .into_iter()
-                .chain(filters)
-                .find(|word| word.starts_with('-'))
-            {
-                return Err(Misused::Option(option.clone()));
-            }
-            Ok(Command::Bless(Test {
-                package: package.clone(),
-                test: test.clone(),
-                filters: filters.to_vec(),
-                ignored,
-            }))
-        }
+/// [`Misread`]: the tree and this reading of it disagree.
+pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
+    if std::ptr::eq(invocation.command(), &raw const VALIDATE_GOLDEN) {
+        return Ok(Asked::Verify {
+            list: required(invocation, &LIST_FLAG)?,
+        });
     }
+    Ok(Asked::Update(Test {
+        package: required(invocation, &PACKAGE)?,
+        test: required(invocation, &TEST)?,
+        filters: crate::task::optional::<String>(invocation, &ONLY)?
+            .into_iter()
+            .collect(),
+        ignored: invocation.flag(&IGNORED),
+    }))
 }
 
 /// Why a bless could not be made or verified.
@@ -433,25 +493,21 @@ pub fn listed_since(
     Ok(written)
 }
 
-/// `cargo xtask bless ...`.
-pub fn task(arguments: &[String], output: &Output) -> ExitCode {
-    let command = match read_command(arguments) {
-        Ok(command) => command,
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
+/// `cargo xtask build golden` and `validate golden`, run in the repository
+/// the working directory is in: 0 where the test passed or every file
+/// holds, 1 otherwise.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = asked(invocation)?;
     let here = std::env::current_dir().unwrap_or_default();
     let root = match repository::root(&here) {
         Ok(root) => root,
         Err(error) => {
             output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
+            return Ok(ExitCode::FAILURE);
         }
     };
-    let held = match command {
-        Command::Bless(test) => bless(&root, &test, output).and_then(|(written, passed)| {
+    let held = match asked {
+        Asked::Update(test) => bless(&root, &test, output).and_then(|(written, passed)| {
             output.outcome(
                 if passed {
                     Outcome::Held
@@ -468,7 +524,7 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
             output.answer(&listed(&written).map_err(Error::Unlistable)?);
             Ok(passed)
         }),
-        Command::Verify { list } => verify(&root, &list).map(|wrong| {
+        Asked::Verify { list } => verify(&root, &list).map(|wrong| {
             for wrong in &wrong {
                 output.outcome(Outcome::Failed, wrong, "");
             }
@@ -482,56 +538,132 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
             wrong.is_empty()
         }),
     };
-    match held {
+    Ok(match held {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::ffi::OsString;
     use std::path::PathBuf;
 
+    use atomos_arguments::{Asked as Read, Environment, Refusal};
     use atomos_tsv::{Misfit, Refused};
     use proptest::prelude::*;
 
-    use super::{Command, Misused, Test, Unlisted, listed, read, read_command, written};
+    use super::{Asked, Test, Unlisted, asked, listed, read, written};
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
+    /// The words of `line`, read by the driver's tree: what `build golden`'s
+    /// or `validate golden`'s handler reads of them, or the reader's refusal.
+    fn command(line: &str) -> Result<Asked, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => {
+                Ok(asked(&invocation).expect("the tree and the reading agree"))
+            }
+            other => panic!("{line}: {other:?}"),
+        }
     }
 
+    /// The refusal of `line`, with the usage status.
+    fn refused(line: &str) -> Refusal {
+        let error = command(line).expect_err(line);
+        assert_eq!(error.status, crate::task::USAGE, "{line}");
+        error.refusal
+    }
+
+    /// Verifies: REQ-CI-516, CLI-020, CLI-021, CLI-024. Technique:
+    /// partition (each command; a filter or none; `--ignored` or
+    /// not; the flags in any order) and a refusal per kind (no package, no
+    /// test, no list, an option the command does not take, a former
+    /// spelling). Oracle: specification (the grammar of `build golden` and
+    /// `validate golden` as the module declares it, decision 0285).
     #[test]
-    fn the_command_line_names_a_test_or_a_list() {
+    fn a_command_line_of_golden_names_a_package_s_test_or_a_list() {
         assert_eq!(
-            read_command(&words("atomos-calculator translations catalogue")),
-            Ok(Command::Bless(Test {
+            command(
+                "build golden --package atomos-calculator --test translations --only catalogue"
+            )
+            .expect("read"),
+            Asked::Update(Test {
                 package: "atomos-calculator".to_owned(),
                 test: "translations".to_owned(),
                 filters: vec!["catalogue".to_owned()],
                 ignored: false,
-            }))
+            })
         );
         assert_eq!(
-            read_command(&words("--ignored atomos-places oracle the_table")),
-            Ok(Command::Bless(Test {
+            command(
+                "build golden --only the_table --test oracle --ignored --package atomos-places"
+            )
+            .expect("read"),
+            Asked::Update(Test {
                 package: "atomos-places".to_owned(),
                 test: "oracle".to_owned(),
                 filters: vec!["the_table".to_owned()],
                 ignored: true,
-            }))
+            })
         );
         assert_eq!(
-            read_command(&words("--ignored atomos-ci")),
-            Err(Misused::Unnamed)
+            command("validate golden --list target/bless/written.tsv").expect("read"),
+            Asked::Verify {
+                list: PathBuf::from("target/bless/written.tsv")
+            }
         );
-        // The test's run, as cargo is told it: blessed or not, its ignored
-        // tests alone or not, filtered or not.
+        assert_eq!(
+            refused("build golden --test lib"),
+            Refusal::Missing(vec!["--package".to_owned()])
+        );
+        assert_eq!(
+            refused("build golden --package atomos-ci"),
+            Refusal::Missing(vec!["--test".to_owned()])
+        );
+        assert_eq!(
+            refused("validate golden"),
+            Refusal::Missing(vec!["--list".to_owned()])
+        );
+        assert!(matches!(
+            refused("build golden --package atomos-ci --test lib --features qemu"),
+            Refusal::Scan(_)
+        ));
+        assert!(matches!(
+            refused("validate golden --list a b"),
+            Refusal::ExtraOperand(_)
+        ));
+        // A filter is the flag's, never an operand.
+        assert!(matches!(
+            refused("build golden --package atomos-ci --test lib the_table"),
+            Refusal::ExtraOperand(_)
+        ));
+        for former in [
+            "bless atomos-ci lib",
+            "golden regenerate --package atomos-ci --test lib",
+            "golden verify --list target/bless/written.tsv",
+        ] {
+            assert!(
+                matches!(refused(former), Refusal::UnknownCommand { .. }),
+                "{former}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-516. Technique: partition (blessed or not, its
+    /// ignored tests alone or not, filtered or not, the unit tests or a
+    /// target). Oracle: specification (cargo test's own options, and the
+    /// command a row of the registry names, read back as the same test).
+    #[test]
+    fn a_test_is_run_as_cargo_is_told_and_named_as_its_row_names_it() {
         let said = |test: &Test, blessed: bool| {
             let program = test.program(std::path::Path::new("/r"), blessed);
             let words = program.said();
@@ -559,17 +691,22 @@ mod tests {
             " test --locked --package atomos-ci --all-features --lib"
         );
         assert_eq!(
-            read_command(&words("--verify target/bless/written.tsv")),
-            Ok(Command::Verify {
-                list: PathBuf::from("target/bless/written.tsv")
-            })
+            oracle.command(),
+            "cargo xtask build golden --ignored --package atomos-places --test oracle --only \
+             the_table"
         );
-        assert_eq!(read_command(&words("atomos-ci")), Err(Misused::Unnamed));
-        assert_eq!(read_command(&[]), Err(Misused::Unnamed));
-        assert_eq!(
-            read_command(&words("atomos-ci --features qemu")),
-            Err(Misused::Option("--features".to_owned()))
-        );
+        for test in [oracle, units] {
+            let line = test.command();
+            assert_eq!(
+                command(
+                    line.strip_prefix("cargo xtask ")
+                        .expect("the program's name")
+                )
+                .expect("read"),
+                Asked::Update(test),
+                "{line}"
+            );
+        }
     }
 
     #[test]

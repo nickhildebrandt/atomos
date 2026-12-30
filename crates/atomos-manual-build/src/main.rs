@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
-//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab`, `compliance`, `intrusion-rules`, `generate` and `rust`, which
-//! `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `cargo xtask build manual`, `validate manual`, `manual update`, `build
+//! desktop`, `build site`, `site update`, `oracle update`, `build
+//! oracles`, `protocol update`, `corpus update`, `build corpus`, `build
+//! seeds`, `compliance update`, `validate compliance`, `intrusion-rules
+//! update`, `build sysroot`, `sysroot update`, `rust-release verify` and
+//! the hidden `__generate` and `__sandbox`, which `cargo xtask` hands to
+//! this program, built in the product's own debug profile beside the
+//! crates it links, so that the CI's driver links none of them. It reads
+//! its words by the one tree of `cargo xtask`
+//! (`atomos_ci::task::grammar::PROGRAM`, its commands declared in
+//! `atomos_ci::task::manual`), so that both programs take the same words
+//! and refuse the same (roadmap M3.221).
 //!
 //! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
@@ -51,98 +58,64 @@ mod site;
 mod sysroot;
 mod wayland;
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{Asked, Command, Environment, Invocation};
+use atomos_ci::task::grammar::{self, INTO, OUTPUT, PROGRAM};
+use atomos_ci::task::manual as declared;
+use atomos_ci::task::{Misread, every, operand, operands, optional, required};
 use atomos_compliance::grundschutz;
 use atomos_modulekit::registry::Registry;
 use atomos_output::Output;
-use clap::{Parser, Subcommand};
-
-/// The workspace's own tasks.
-#[derive(Debug, Parser)]
-#[command(name = "cargo xtask", version, about = "The workspace's own tasks")]
-struct Tasks {
-    /// The task to run.
-    #[command(subcommand)]
-    task: Task,
-
-    /// Show everything every step logs, between the steps.
-    #[arg(short, long, global = true)]
-    verbose: bool,
-}
-
-/// The tasks.
-#[derive(Debug, Subcommand)]
-enum Task {
-    /// A task of the workspace, run in it beside the target directory
-    /// cargo built this program into.
-    #[command(flatten)]
-    Workspace(WorkspaceTask),
-    /// Rust's releases, as the Rust project signs them: the one task of a
-    /// copy of this program outside any checkout, which reads no target
-    /// directory, no modules and no network.
-    Rust {
-        /// What to do with one.
-        #[command(subcommand)]
-        what: RustTask,
-    },
-}
 
 /// The tasks of the workspace.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum WorkspaceTask {
     /// The atomos Manual, in `manual/`.
     Manual {
         /// What to do with it.
-        #[command(subcommand)]
         what: ManualTask,
     },
     /// The atomos Desktop as a release lays it beside `atomos`.
     Desktop {
         /// What to do with it.
-        #[command(subcommand)]
         what: DesktopTask,
     },
     /// The atomos website, in `site/`, built with the manual.
     Site {
         /// What to do with it.
-        #[command(subcommand)]
         what: SiteTask,
     },
     /// The Debian programs the oracle tests ask, pinned in
     /// `ci/oracles/packages.lock`.
     Oracles {
         /// What to do with them.
-        #[command(subcommand)]
         what: OraclesTask,
     },
     /// The Wayland protocols' code, checked in under
     /// `crates/atomos-wayland-protocols/src/generated`.
     Wayland {
         /// What to do with it.
-        #[command(subcommand)]
         what: WaylandTask,
     },
     /// The PDF engine's corpus, `crates/atomos-pdf-lab/data/corpus.tsv`
     /// (decision 0254 section 8).
     PdfLab {
         /// What to do with it.
-        #[command(subcommand)]
         what: PdfLabTask,
     },
     /// The Grundschutz++ catalogue the compliance data set maps, pinned in
     /// `crates/atomos-compliance/src/grundschutz/pin.rs`.
     Compliance {
         /// What to do with it.
-        #[command(subcommand)]
         what: ComplianceTask,
     },
     /// The pinned ET Open rule set the intrusion detection's tests read,
     /// `crates/atomos-intrusion-rules/tests/fixtures/et-open`.
     IntrusionRules {
         /// What to do with it.
-        #[command(subcommand)]
         what: IntrusionRulesTask,
     },
     /// Every file of the repository generated from the tree, as
@@ -151,15 +124,13 @@ enum WorkspaceTask {
     Generate {
         /// Write nothing: name each file that differs, and fail where any
         /// does.
-        #[arg(long)]
         check: bool,
         /// The generators to run, by their names: `requirements`,
         /// `vocabulary`, `wayland`, `every-construct`, `s3`. Every one where
         /// none is named.
         names: Vec<String>,
-        /// A generator `cargo xtask generate` runs itself, whose rows of
+        /// A generator `cargo xtask build generated` runs itself, whose rows of
         /// the registry are its own: named by the driver as it hands over.
-        #[arg(long = "driver", value_name = "NAME")]
         driver: Vec<String>,
     },
     /// atomos's sysroot, which atomos's programs link against
@@ -167,55 +138,35 @@ enum WorkspaceTask {
     /// in `crates/atomos-sysroot/data` and `ci/sysroot.lock`.
     Sysroot {
         /// What to do with it.
-        #[command(subcommand)]
         what: SysrootTask,
     },
-    /// Be the inside of a build sandbox. Not for people: the sysroot's build
-    /// starts a copy of this program under this name, as `atomos build`
-    /// starts one of itself (§14, §15.5).
-    #[command(name = "__sandbox", hide = true)]
+    /// Be the inside of a build sandbox, `__sandbox`. Not for people: the
+    /// sysroot's build starts a copy of this program under this name, as
+    /// `atomos build` starts one of itself (§14, §15.5).
     Sandbox {
         /// The directory the build and the sandbox share.
         work: PathBuf,
-        /// The program to run inside, and its arguments.
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        /// The program to run inside, and its arguments, word for word.
         command: Vec<String>,
     },
 }
 
 /// What can be done with the sysroot.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum SysrootTask {
     /// Lay the sysroot `ATOMOS_SYSROOT` names, unless it is every
     /// component's pin already: a component laid as its pin carried over,
     /// each other taken from the facility's store or built, held to the lock
     /// list and to its pin. Whether it is, without laying, the program
-    /// `atomos-sysroot-check` says (`cargo xtask sysroot check`).
+    /// `atomos-sysroot-check` says (`cargo xtask validate sysroot`).
     Lay,
     /// Build every component anew against Debian's archive as it is now,
     /// lay it, and write the lock list and every pin from it.
     Pin,
 }
 
-/// What can be done with a release of Rust's.
-#[derive(Debug, Subcommand)]
-enum RustTask {
-    /// Verify a release's manifest, `channel-rust-<version>.toml`, by its
-    /// detached signature against the Rust project's release key atomos
-    /// pins, and say the release as one line of JSON: its version, the
-    /// SHA-256 of the manifest and of every artefact for the GNU target or
-    /// for every target.
-    Verify {
-        /// The manifest.
-        manifest: PathBuf,
-        /// Its signature, the `.asc` beside it.
-        signature: PathBuf,
-    },
-}
-
-/// What can be done with the Wayland protocols' code, besides generating
-/// it again (`cargo xtask generate`).
-#[derive(Debug, Subcommand)]
+/// What can be done with the Wayland protocols' code.
+#[derive(Debug, PartialEq, Eq)]
 enum WaylandTask {
     /// Pin each upstream release's newest version -- its tarball fetched
     /// from freedesktop.org and its signature held to the keys pinned --
@@ -224,21 +175,19 @@ enum WaylandTask {
 }
 
 /// What can be done with the PDF engine's corpus.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum PdfLabTask {
     /// Write the corpus table again from the sources table: every source
     /// listed at its pinned version, every file fetched for its SHA-256.
     Survey {
         /// The file the table is written to. Defaults to
         /// `crates/atomos-pdf-lab/data/corpus.tsv`.
-        #[arg(long)]
         into: Option<PathBuf>,
     },
     /// Fetch every file the corpus table pins into a store, each kept only
     /// where it is that file.
     Fill {
         /// The store's directory. Defaults to `target/pdf-corpus`.
-        #[arg(long)]
         into: Option<PathBuf>,
     },
     /// Write the files the corpus table makes seeds into the corpus of the
@@ -246,13 +195,12 @@ enum PdfLabTask {
     Seeds {
         /// The store they are fetched into first. Defaults to
         /// `target/pdf-corpus`.
-        #[arg(long)]
         store: Option<PathBuf>,
     },
 }
 
 /// What can be done with the Grundschutz++ catalogue's pin.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum ComplianceTask {
     /// Pin the catalogue at a commit of the BSI's repository: fetch it,
     /// read it as a release of the catalogue, hold the compliance data
@@ -269,7 +217,7 @@ enum ComplianceTask {
 }
 
 /// What can be done with the pinned ET Open rule set.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum IntrusionRulesTask {
     /// Fetch the set Emerging Threats publishes now, its version and its
     /// MD5, refuse an archive the MD5 does not hold, and write the
@@ -278,7 +226,7 @@ enum IntrusionRulesTask {
 }
 
 /// What can be done with the oracles' packages.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum OraclesTask {
     /// Pin the packages `ci/oracles/packages` names, and what they need,
     /// from Debian's archive as it is now: written to
@@ -288,17 +236,15 @@ enum OraclesTask {
     /// and say where on standard output.
     Lay {
         /// The lock list. Defaults to `ci/oracles/packages.lock`.
-        #[arg(long)]
         lock: Option<PathBuf>,
         /// The directory they are laid out beneath. Defaults to
         /// `target/oracles`.
-        #[arg(long)]
         into: Option<PathBuf>,
     },
 }
 
 /// What can be done with the desktop.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum DesktopTask {
     /// Gather the desktop's internal programs -- the compositor, the wake
     /// broker, the alarm service and the Secret Service -- and the kit's
@@ -310,49 +256,41 @@ enum DesktopTask {
         /// The directory the tree goes into. Defaults to
         /// `target/release/desktop`, beside the programs, where `atomos`
         /// looks for it.
-        #[arg(long)]
         into: Option<PathBuf>,
     },
 }
 
 /// What can be done with the website.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum SiteTask {
     /// Build the website into one directory ready to upload -- its
     /// `public/`, which a static web server publishes as it is, the manual
-    /// `cargo xtask manual build` built copied beneath it -- with each
+    /// `cargo xtask build manual` built copied beneath it -- with each
     /// common server's headers and `README-DEPLOY.txt` beside it.
     Build {
         /// The directory the site goes into. Defaults to `target/site`.
-        #[arg(long)]
         into: Option<PathBuf>,
-        /// The manual, as `cargo xtask manual build` built it. Defaults to
+        /// The manual, as `cargo xtask build manual` built it. Defaults to
         /// `target/manual/html`, where that builds it.
-        #[arg(long)]
         manual: Option<PathBuf>,
         /// A release's directory -- its files, `SHA256SUMS` and both
         /// signatures -- for the download page to offer: a build to
         /// publish, which refuses the placeholder address, a build dated by
         /// no day and one without an Impressum.
-        #[arg(long)]
         release: Option<PathBuf>,
         /// Where the site is published, `https://` and ending in `/`: every
         /// canonical address, the sitemap and the preview card are written
         /// beneath it. Defaults to a placeholder, `https://atomos.invalid/`.
-        #[arg(long)]
         url: Option<String>,
         /// The day the build is dated by, `YYYY-MM-DD`: the revision's, as
         /// `ci/revision.py` states it. `security.txt` expires 364 days
         /// after it; without it, none is written.
-        #[arg(long)]
         date: Option<String>,
         /// The Impressum: a text file of the publisher's details, kept
         /// outside the repository, its paragraphs apart by an empty line.
-        #[arg(long)]
         impressum: Option<PathBuf>,
         /// Show a figure not measured yet as its gap, rather than refuse
         /// it: a build to look at, never one to publish.
-        #[arg(long)]
         draft: bool,
     },
     /// Record the decisions the site's claims were written from, each with
@@ -410,14 +348,13 @@ impl From<sysroot::Error> for Error {
 }
 
 /// What can be done with the manual.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, PartialEq, Eq)]
 enum ManualTask {
     /// Build the manual's pages: HTML, with its search, which works from a
     /// copy on the disk as from the website.
     Build {
         /// The directory the pages go into. Defaults to
         /// `target/manual/html`.
-        #[arg(long)]
         into: Option<PathBuf>,
     },
     /// Check the manual as stage 2 does: every page's front matter and
@@ -440,22 +377,76 @@ enum ManualTask {
 }
 
 fn main() -> ExitCode {
-    let tasks = Tasks::parse();
-    let output = Output::new(tasks.verbose);
+    let words: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let read = atomos_arguments::read(&PROGRAM, &words, &Environment::of_process(&PROGRAM));
+    let verbose = matches!(&read, Ok(Asked::Run(invocation)) if invocation.flag(&grammar::VERBOSE));
+    let output = Output::new(verbose);
+    match read {
+        Ok(Asked::Run(invocation)) => ran(&invocation, &output),
+        Ok(Asked::Help(path)) => {
+            output.answer(&atomos_arguments::help(&PROGRAM, &path));
+            ExitCode::SUCCESS
+        }
+        Ok(Asked::Version) => atomos_ci::task::versioned(&output),
+        Err(error) => atomos_ci::task::refused(&error, &output),
+    }
+}
+
+/// What the command `invocation` names asks of this program: a task of the
+/// workspace, or a release of Rust's verified, which reads no checkout.
+#[derive(Debug, PartialEq, Eq)]
+enum Task {
+    /// A task of the workspace, run in it beside the target directory
+    /// cargo built this program into.
+    Workspace(WorkspaceTask),
+    /// `rust-release verify`: a release's manifest believed by its detached
+    /// signature: the one task of a copy of this program outside any
+    /// checkout, which reads no target directory, no modules and no
+    /// network.
+    Rust {
+        /// The manifest.
+        manifest: PathBuf,
+        /// Its signature, the `.asc` beside it.
+        signature: PathBuf,
+    },
+}
+
+/// The command `invocation` names run, where it is one of this program's,
+/// what it says said through `output`: 0 where it was done, 1 where it
+/// failed, is the driver's own, or was asked for a JSON document, which no
+/// task answers yet -- a failure, as cargo xtask's, not the usage status:
+/// `--json` is every command's flag.
+fn ran(invocation: &Invocation, output: &Output) -> ExitCode {
     output.listen();
-    let task = match &tasks.task {
+    if invocation.flag(&grammar::JSON) {
+        output.error(&format!(
+            "{} answers no JSON document yet: run it without --json (CLI-041)",
+            atomos_ci::task::path_of(invocation)
+        ));
+        return ExitCode::from(grammar::FAILED.status);
+    }
+    let task = match task_of(invocation) {
+        Ok(Some(task)) => task,
+        Ok(None) => {
+            output.error(&format!(
+                "{} is a command of the CI's driver, which atomos-manual-build does not run: run \
+                 it as cargo xtask",
+                atomos_ci::task::path_of(invocation)
+            ));
+            return ExitCode::FAILURE;
+        }
+        Err(error) => return atomos_ci::task::misread(output, &error),
+    };
+    let task = match task {
         Task::Workspace(task) => task,
         Task::Rust {
-            what:
-                RustTask::Verify {
-                    manifest,
-                    signature,
-                },
+            manifest,
+            signature,
         } => {
             return said(
-                rust::verify(manifest, signature, std::time::SystemTime::now())
-                    .map(|release| atomos_output::answer(&format!("{release}\n"))),
-                &output,
+                rust::verify(&manifest, &signature, std::time::SystemTime::now())
+                    .map(|release| output.answer(&format!("{release}\n"))),
+                output,
             );
         }
     };
@@ -469,14 +460,203 @@ fn main() -> ExitCode {
         located().map_err(Error::from).and_then(|target| {
             let registry = atomos_modules::registry().map_err(oracles::Error::Registry)?;
             run(
-                task,
+                &task,
                 (&plain(Path::new(manual::SOURCE)), &target),
-                &output,
+                output,
                 (&registry, &download, &fetcher, &pdf_lab::Lab::pinned()),
             )
         }),
-        &output,
+        output,
     )
+}
+
+/// The task the command `invocation` names, with what it was given, read
+/// as the tree declares it; none where the command is the driver's own.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for a flag or an operand
+/// than this program reads it as.
+fn task_of(invocation: &Invocation) -> Result<Option<Task>, Misread> {
+    match published_task(invocation)? {
+        Some(task) => Ok(Some(task)),
+        None => pinned_task(invocation),
+    }
+}
+
+/// The task of a command that builds or checks what is published -- the
+/// manual, the desktop, the website -- or none where the command is
+/// another.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for a flag or an operand
+/// than this program reads it as.
+fn published_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
+    let command = invocation.command();
+    let is = |declared: &Command| std::ptr::eq(command, declared);
+    let workspace = |task| Ok(Some(Task::Workspace(task)));
+    if is(&declared::BUILD_MANUAL) {
+        return workspace(WorkspaceTask::Manual {
+            what: ManualTask::Build {
+                into: optional(invocation, &INTO)?,
+            },
+        });
+    }
+    if is(&declared::VALIDATE_MANUAL) {
+        let what = match optional(invocation, &declared::PAGES)? {
+            Some(directory) => ManualTask::Links { directory },
+            None => ManualTask::Check,
+        };
+        return workspace(WorkspaceTask::Manual { what });
+    }
+    if is(&declared::MANUAL_UPDATE) {
+        return workspace(WorkspaceTask::Manual {
+            what: ManualTask::Pin,
+        });
+    }
+    if is(&declared::BUILD_DESKTOP) {
+        return workspace(WorkspaceTask::Desktop {
+            what: DesktopTask::Build {
+                into: optional(invocation, &INTO)?,
+            },
+        });
+    }
+    if is(&declared::BUILD_SITE) {
+        return workspace(WorkspaceTask::Site {
+            what: SiteTask::Build {
+                into: optional(invocation, &INTO)?,
+                manual: optional(invocation, &declared::MANUAL_FLAG)?,
+                release: optional::<String>(invocation, &grammar::RELEASE)?.map(PathBuf::from),
+                url: optional(invocation, &declared::URL)?,
+                date: optional(invocation, &declared::DATE)?,
+                impressum: optional(invocation, &declared::IMPRESSUM)?,
+                draft: invocation.flag(&declared::DRAFT),
+            },
+        });
+    }
+    if is(&declared::SITE_UPDATE) {
+        return workspace(WorkspaceTask::Site {
+            what: SiteTask::Pin,
+        });
+    }
+    Ok(None)
+}
+
+/// The task of a command that pins, lays out or verifies what the
+/// workspace takes from outside -- the oracles, the protocols, the corpus,
+/// the catalogue, Rust's releases -- or writes what is generated; none
+/// where the command is the driver's own.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for a flag or an operand
+/// than this program reads it as.
+fn pinned_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
+    let command = invocation.command();
+    let is = |declared: &Command| std::ptr::eq(command, declared);
+    let workspace = |task| Ok(Some(Task::Workspace(task)));
+    if is(&declared::ORACLE_UPDATE) {
+        return workspace(WorkspaceTask::Oracles {
+            what: OraclesTask::Pin,
+        });
+    }
+    if is(&declared::BUILD_ORACLES) {
+        return workspace(WorkspaceTask::Oracles {
+            what: OraclesTask::Lay {
+                lock: optional(invocation, &declared::LOCK)?,
+                into: optional(invocation, &INTO)?,
+            },
+        });
+    }
+    if is(&declared::PROTOCOL_UPDATE) {
+        return workspace(WorkspaceTask::Wayland {
+            what: WaylandTask::Update,
+        });
+    }
+    if is(&declared::CORPUS_UPDATE) {
+        return workspace(WorkspaceTask::PdfLab {
+            what: PdfLabTask::Survey {
+                into: optional(invocation, &OUTPUT)?,
+            },
+        });
+    }
+    if is(&declared::BUILD_CORPUS) {
+        return workspace(WorkspaceTask::PdfLab {
+            what: PdfLabTask::Fill {
+                into: optional(invocation, &INTO)?,
+            },
+        });
+    }
+    if is(&declared::BUILD_SEEDS) {
+        return workspace(WorkspaceTask::PdfLab {
+            what: PdfLabTask::Seeds {
+                store: optional(invocation, &declared::STORE)?,
+            },
+        });
+    }
+    if is(&declared::COMPLIANCE_UPDATE) {
+        return workspace(WorkspaceTask::Compliance {
+            what: ComplianceTask::Pin {
+                commit: required(invocation, &grammar::COMMIT)?,
+            },
+        });
+    }
+    if is(&declared::VALIDATE_COMPLIANCE) {
+        return workspace(WorkspaceTask::Compliance {
+            what: ComplianceTask::Check,
+        });
+    }
+    if is(&declared::GENERATE_BUILD) || is(&declared::GENERATE_VERIFY) {
+        return workspace(WorkspaceTask::Generate {
+            check: is(&declared::GENERATE_VERIFY),
+            names: operands(invocation, 0)?,
+            driver: every(invocation, &declared::DRIVER)?,
+        });
+    }
+    if is(&declared::RUST_RELEASE_VERIFY) {
+        return Ok(Some(Task::Rust {
+            manifest: operand(invocation, 0)?,
+            signature: required(invocation, &declared::SIGNATURE)?,
+        }));
+    }
+    built_task(invocation)
+}
+
+/// The task of a command that builds from the archive or fetches what the
+/// intrusion detection's tests read -- the sysroot, the inside of its build
+/// sandbox, the ET Open rule set -- or none where the command is another.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for a flag or an operand
+/// than this program reads it as.
+fn built_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
+    let command = invocation.command();
+    let is = |declared: &Command| std::ptr::eq(command, declared);
+    let workspace = |task| Ok(Some(Task::Workspace(task)));
+    if is(&declared::BUILD_SYSROOT) {
+        return workspace(WorkspaceTask::Sysroot {
+            what: SysrootTask::Lay,
+        });
+    }
+    if is(&declared::SYSROOT_UPDATE) {
+        return workspace(WorkspaceTask::Sysroot {
+            what: SysrootTask::Pin,
+        });
+    }
+    if is(&declared::SANDBOX) {
+        return workspace(WorkspaceTask::Sandbox {
+            work: operand(invocation, 0)?,
+            command: operands(invocation, 1)?,
+        });
+    }
+    if is(&declared::INTRUSION_RULES_UPDATE) {
+        return workspace(WorkspaceTask::IntrusionRules {
+            what: IntrusionRulesTask::Refresh,
+        });
+    }
+    Ok(None)
 }
 
 /// How a task ended, said: its failure in one line, as every program says
@@ -506,7 +686,7 @@ fn located() -> Result<PathBuf, manual::Error> {
 /// The lock cargo keeps in every directory it builds programs into.
 const LOCK: &str = ".cargo-lock";
 
-/// Where `cargo xtask manual build` builds the manual, beneath the target
+/// Where `cargo xtask build manual` builds the manual, beneath the target
 /// directory, and where the website takes it from unless told otherwise.
 const MANUAL: &str = "manual/html";
 
@@ -741,7 +921,7 @@ fn generate_task(
     Ok(())
 }
 
-/// `oracles pin` and `oracles lay`, in the checkout at `workspace`, laid
+/// `oracle update` and `build oracles`, in the checkout at `workspace`, laid
 /// under `target` where it is not told where: pinned from the archive the
 /// modules of `registry` describe, and fetched with `download` from the
 /// mirrors [`oracles::mirrors`] names.
@@ -886,6 +1066,266 @@ mod tests {
     };
     use crate::{desktop, intrusion_rules, manual, oracles, site, sysroot, wayland};
 
+    /// The task `words` name, read by the tree as `main` reads them: none
+    /// where the command is the driver's own.
+    fn task_named(words: &[&str]) -> Option<super::Task> {
+        let words: Vec<std::ffi::OsString> = words.iter().map(std::ffi::OsString::from).collect();
+        let read = atomos_arguments::read(
+            &super::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        );
+        let Ok(atomos_arguments::Asked::Run(invocation)) = read else {
+            panic!("{words:?} is not read as a run");
+        };
+        super::task_of(&invocation).expect("read as the tree declares it")
+    }
+
+    /// Verifies: M3.221, CLI-001. Technique: one case per command of the
+    /// manual's, the desktop's, the website's and the oracles' share of
+    /// `cargo xtask`'s tree, each flag it reads given. Oracle: the task each
+    /// command names, with what it was given.
+    #[test]
+    fn the_manual_s_desktop_s_site_s_and_oracles_commands_are_read_as_their_tasks() {
+        let workspace = |task| Some(super::Task::Workspace(task));
+        let path = |path: &str| Some(PathBuf::from(path));
+        assert_eq!(
+            task_named(&[
+                "build",
+                "site",
+                "--into",
+                "s",
+                "--manual",
+                "m",
+                "--release",
+                "r",
+                "--url",
+                "https://example.invalid/",
+                "--date",
+                "2026-12-29",
+                "--impressum",
+                "i",
+                "--draft",
+            ]),
+            workspace(WorkspaceTask::Site {
+                what: SiteTask::Build {
+                    into: path("s"),
+                    manual: path("m"),
+                    release: path("r"),
+                    url: Some("https://example.invalid/".to_owned()),
+                    date: Some("2026-12-29".to_owned()),
+                    impressum: path("i"),
+                    draft: true,
+                },
+            })
+        );
+        for (words, what) in [
+            (&["validate", "manual"][..], ManualTask::Check),
+            (
+                &["validate", "manual", "--pages", "p"],
+                ManualTask::Links {
+                    directory: PathBuf::from("p"),
+                },
+            ),
+            (&["manual", "update"], ManualTask::Pin),
+            // The command the mark of a built manual names (the review of
+            // 2026-12-29, finding 5).
+            (manual::BUILT_BY, ManualTask::Build { into: None }),
+        ] {
+            assert_eq!(
+                task_named(words),
+                workspace(WorkspaceTask::Manual { what }),
+                "{words:?}"
+            );
+        }
+        assert_eq!(
+            task_named(&["build", "desktop", "--into", "d"]),
+            workspace(WorkspaceTask::Desktop {
+                what: super::DesktopTask::Build { into: path("d") },
+            })
+        );
+        assert_eq!(
+            task_named(&["site", "update"]),
+            workspace(WorkspaceTask::Site {
+                what: SiteTask::Pin
+            })
+        );
+        assert_eq!(
+            task_named(&["oracle", "update"]),
+            workspace(WorkspaceTask::Oracles {
+                what: OraclesTask::Pin
+            })
+        );
+        assert_eq!(
+            task_named(&["build", "oracles", "--lock", "l", "--into", "o"]),
+            workspace(WorkspaceTask::Oracles {
+                what: OraclesTask::Lay {
+                    lock: path("l"),
+                    into: path("o"),
+                },
+            })
+        );
+    }
+
+    /// Verifies: M3.221, CLI-001. Technique: one case per command of the
+    /// protocols', the corpus's, the catalogue's and the generators' share of
+    /// `cargo xtask`'s tree, each flag it reads given. Oracle: the task each
+    /// command names, with what it was given.
+    #[test]
+    fn the_protocol_s_corpus_s_compliance_s_and_generators_commands_are_read_as_their_tasks() {
+        let workspace = |task| Some(super::Task::Workspace(task));
+        let path = |path: &str| Some(PathBuf::from(path));
+        assert_eq!(
+            task_named(&["protocol", "update"]),
+            workspace(WorkspaceTask::Wayland {
+                what: WaylandTask::Update
+            })
+        );
+        assert_eq!(
+            task_named(&["corpus", "update", "--output", "c.tsv"]),
+            workspace(WorkspaceTask::PdfLab {
+                what: super::PdfLabTask::Survey {
+                    into: path("c.tsv")
+                },
+            })
+        );
+        assert_eq!(
+            task_named(&["build", "corpus", "--into", "f"]),
+            workspace(WorkspaceTask::PdfLab {
+                what: super::PdfLabTask::Fill { into: path("f") },
+            })
+        );
+        assert_eq!(
+            task_named(&["build", "seeds", "--store", "t"]),
+            workspace(WorkspaceTask::PdfLab {
+                what: super::PdfLabTask::Seeds { store: path("t") },
+            })
+        );
+        assert_eq!(
+            task_named(&["compliance", "update", "--commit", "c0ffee"]),
+            workspace(WorkspaceTask::Compliance {
+                what: ComplianceTask::Pin {
+                    commit: "c0ffee".to_owned()
+                },
+            })
+        );
+        assert_eq!(
+            task_named(&["validate", "compliance"]),
+            workspace(WorkspaceTask::Compliance {
+                what: ComplianceTask::Check
+            })
+        );
+        for (verb, check) in [("build", false), ("verify", true)] {
+            assert_eq!(
+                task_named(&["__generate", verb, "--driver", "host-tools"]),
+                workspace(WorkspaceTask::Generate {
+                    check,
+                    names: Vec::new(),
+                    driver: vec!["host-tools".to_owned()],
+                }),
+                "{verb}"
+            );
+        }
+    }
+
+    /// Verifies: M3.221, CLI-001. Technique: one case per command of the
+    /// sysroot's, its sandbox's and the ET Open rule set's share of `cargo
+    /// xtask`'s tree, the sandbox's command given with words that look like
+    /// options. Oracle: the task each command names, with what it was given
+    /// (the sandbox's command word for word, as the sysroot's build hands it).
+    #[test]
+    fn the_sysroot_s_sandbox_s_and_intrusion_rules_commands_are_read_as_their_tasks() {
+        let workspace = |task| Some(super::Task::Workspace(task));
+        assert_eq!(
+            task_named(&["build", "sysroot"]),
+            workspace(WorkspaceTask::Sysroot {
+                what: super::SysrootTask::Lay
+            })
+        );
+        assert_eq!(
+            task_named(&["sysroot", "update"]),
+            workspace(WorkspaceTask::Sysroot {
+                what: super::SysrootTask::Pin
+            })
+        );
+        assert_eq!(
+            task_named(&["__sandbox", "/work", "make", "-j", "4", "--quiet"]),
+            workspace(WorkspaceTask::Sandbox {
+                work: PathBuf::from("/work"),
+                command: ["make", "-j", "4", "--quiet"].map(str::to_owned).to_vec(),
+            })
+        );
+        assert_eq!(
+            task_named(&["intrusion-rules", "update"]),
+            workspace(WorkspaceTask::IntrusionRules {
+                what: IntrusionRulesTask::Refresh
+            })
+        );
+    }
+
+    /// Verifies: M3.221. Technique: error guessing (a command of the
+    /// driver's own, a value handed past the reader). Oracle: the driver's
+    /// command names no task and the run says whose it is; a misreading is
+    /// said as the program's fault; neither runs anything.
+    #[test]
+    fn the_driver_s_own_command_and_a_misreading_run_nothing_and_are_said() {
+        // The driver's own command: no task here, and the run fails saying
+        // whose it is.
+        assert_eq!(task_named(&["stage", "list"]), None);
+        let words = [
+            std::ffi::OsString::from("stage"),
+            std::ffi::OsString::from("list"),
+        ];
+        let Ok(atomos_arguments::Asked::Run(invocation)) = atomos_arguments::read(
+            &super::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        ) else {
+            panic!("stage list is not read as a run");
+        };
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            super::ran(&invocation, &output),
+            std::process::ExitCode::FAILURE
+        );
+        assert!(
+            kept.status().contains(
+                "is a command of the CI's driver, which atomos-manual-build does not run"
+            ),
+            "{}",
+            kept.status()
+        );
+        // A value the reader refuses, handed past it: the misreading is
+        // said as the program's fault, and nothing runs.
+        let words = [
+            std::ffi::OsString::from("build"),
+            std::ffi::OsString::from("site"),
+        ];
+        let Ok(atomos_arguments::Asked::Run(mut invocation)) = atomos_arguments::read(
+            &super::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        ) else {
+            panic!("build site is not read as a run");
+        };
+        invocation.given.push(atomos_arguments::Given {
+            flag: &super::declared::DATE,
+            argument: Some(std::os::unix::ffi::OsStringExt::from_vec(vec![0xff])),
+            source: atomos_arguments::Source::Name,
+        });
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            super::ran(&invocation, &output),
+            std::process::ExitCode::FAILURE
+        );
+        assert!(
+            kept.status()
+                .contains("--date is declared as one type and read as another"),
+            "{}",
+            kept.status()
+        );
+    }
+
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         Err(oracles::tests::refused(url))
@@ -949,7 +1389,7 @@ mod tests {
     }
 
     /// Verifies: REQ-IDS-11. Technique: scenario. Oracle: specification.
-    /// `cargo xtask intrusion-rules refresh` writes the pinned set into the
+    /// `cargo xtask intrusion-rules update` writes the pinned set into the
     /// workspace the manual's source lies in.
     #[test]
     fn the_intrusion_rules_task_refreshes_the_pinned_set() {
@@ -1140,7 +1580,7 @@ mod tests {
         // The manual is built first, where the site takes it from.
         let unbuilt = atomos_error::said(&site(None, None).expect_err("no manual built"));
         assert!(
-            unbuilt.contains("it is no manual `cargo xtask manual build` built"),
+            unbuilt.contains("it is no manual `cargo xtask build manual` built"),
             "{unbuilt}"
         );
         fetching_nothing(
@@ -1499,7 +1939,7 @@ mod tests {
             matches!(
                 &alone,
                 Err(Error::Generated(crate::generated::Error::Registry(wrong)))
-                    if wrong == &["docs/host-tools.md names `cargo xtask generate host-tools`, \
+                    if wrong == &["docs/host-tools.md names `cargo xtask build generated host-tools`, \
                                    which is no generator"]
             ),
             "{alone:?}"
@@ -1636,7 +2076,7 @@ mod tests {
 
     #[test]
     fn a_pinning_reads_the_workspace_above_the_manual_and_says_its_refusal_whole() {
-        // Requirement: `sysroot pin` pins the workspace's own components
+        // Requirement: `sysroot update` pins the workspace's own components
         // (zfssysroot, item 1). Technique: a workspace of the test's own
         // whose lock list does not read, so that nothing is built. Oracle:
         // the sysroot's error, boxed into the program's, naming the list.

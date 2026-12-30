@@ -8,7 +8,7 @@ crate carries in `data/character-database/`: `DerivedCoreProperties.txt`,
 `emoji-data.txt` without the comments after its lines' data, which show each
 emoji itself -- its data and every comment line as published.
 `data/character-database/sources.tsv` records where Unicode publishes each,
-its SHA-256 as published, which `cargo xtask unicode` checks a fetched file
+its SHA-256 as published, which `cargo xtask build unicode` checks a fetched file
 against before it takes it in, and its SHA-256 as held, to which
 `tests/sources.rs` holds it.
 

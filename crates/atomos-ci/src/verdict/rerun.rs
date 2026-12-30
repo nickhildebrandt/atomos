@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`: a
-//! test of a run's record run again as its stage ran it -- its program
+//! `cargo xtask test --record RUN --only TEST [--program KIND/NAME] [--times
+//! COUNT]`: a test of a run's record run again as its stage ran it -- its program
 //! whole, as cargo started it in that run, its arguments, its directory,
 //! its whole environment and so its thread count, zone and seed
 //! ([`super::whole`]), its sibling tests beside it, under the mask
-//! every program of a run starts with -- `<n>` times, the named test's own
+//! every program of a run starts with -- `COUNT` times, the named test's own
 //! result line read each time, each outcome said, and how many passed in a
 //! row at the end. Run 300 times, it is the measurement that mends a test
 //! in quarantine (decision 0259 §9: 300 passes in a row under the condition
@@ -16,13 +16,13 @@
 //! it; the test by its name as libtest says it, as the run's jobs' logs
 //! name it -- a coverage stage's by the run it keeps whole -- and where
 //! they name it in more than one program, by `--program`, the program's
-//! target as the runner recorded it from cargo, `<kind>/<name>`
+//! target as the runner recorded it from cargo, `KIND/NAME`
 //! (`test/window`, `lib/atomos_files`; its file where the run kept no
 //! target of it). Its program's start is the one the run kept
 //! (`programs/`).
 //!
-//! The word `replay` is the fuzz corpora's stage's (`cargo xtask ci
-//! replay`, [`crate::replay`]): one word, one sense.
+//! The word `replay` is the fuzz corpora's stage's ([`crate::replay`]):
+//! one word, one sense.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -48,7 +48,7 @@ fn runs() -> PathBuf {
         .join("ci")
 }
 
-/// What `rerun` was asked.
+/// What `test --record` was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
     /// The run, by its directory's name or a path.
@@ -59,65 +59,6 @@ pub struct Asked {
     pub program: Option<String>,
     /// How many times it is run.
     pub times: u32,
-}
-
-/// A command line of `rerun` that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// No run, or no test, named.
-    #[error(
-        "name the run and the test: cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]"
-    )]
-    Unnamed,
-    /// An option without its value, or with one that does not read.
-    #[error("{0} wants a value: --program <kind>/<name>, --times <a whole number of at least 1>")]
-    Value(String),
-    /// A word the command does not take.
-    #[error("rerun does not take {0}")]
-    Unknown(String),
-}
-
-/// `arguments` read.
-///
-/// # Errors
-///
-/// Where they do not read as the usage says.
-pub fn read(arguments: &[String]) -> Result<Asked, Misused> {
-    let mut named = Vec::new();
-    let mut program = None;
-    let mut times = 1;
-    let mut words = arguments.iter();
-    while let Some(word) = words.next() {
-        match word.as_str() {
-            "--program" => {
-                program = Some(
-                    words
-                        .next()
-                        .ok_or_else(|| Misused::Value(word.clone()))?
-                        .clone(),
-                );
-            }
-            "--times" => {
-                times = words
-                    .next()
-                    .and_then(|count| count.parse::<u32>().ok())
-                    .filter(|count| *count >= 1)
-                    .ok_or_else(|| Misused::Value(word.clone()))?;
-            }
-            option if option.starts_with("--") => return Err(Misused::Unknown(option.to_owned())),
-            _ => named.push(word.clone()),
-        }
-    }
-    match named.as_slice() {
-        [run, test] => Ok(Asked {
-            run: run.clone(),
-            test: test.clone(),
-            program,
-            times,
-        }),
-        [] | [_] => Err(Misused::Unnamed),
-        [_, _, more, ..] => Err(Misused::Unknown(more.clone())),
-    }
 }
 
 /// The run's directory `run` names, below `runs` where it is no path.
@@ -139,8 +80,8 @@ pub fn directory(run: &str, runs: &Path) -> PathBuf {
 #[must_use]
 pub fn line(run: &str, test: &str, program: Option<&str>) -> String {
     program.map_or_else(
-        || format!("cargo xtask rerun {run} {test}"),
-        |program| format!("cargo xtask rerun {run} {test} --program {program}"),
+        || format!("cargo xtask test --record {run} --only {test}"),
+        |program| format!("cargo xtask test --record {run} --only {test} --program {program}"),
     )
 }
 
@@ -314,19 +255,14 @@ pub fn summary(test: &str, outcomes: &[bool]) -> String {
     )
 }
 
-/// `cargo xtask rerun`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+/// `cargo xtask test --record`: the test `asked` names run again as it
+/// asks, each outcome and the summary said on `output`; 0 where every run
+/// passed, 1 where one failed or the test's start is not found.
+pub fn run(asked: &Asked, output: &Output) -> ExitCode {
     // The mask and the limit of descriptors every program of a run starts
     // with.
     crate::process::fixed_mask();
     crate::process::fixed_descriptors();
-    let asked = match read(arguments) {
-        Ok(asked) => asked,
-        Err(error) => {
-            output.error(&error.to_string());
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
     let run = directory(&asked.run, &runs());
     // The repository the run is of, whose build directory a coverage
     // stage keeps its whole run in.
@@ -378,61 +314,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 mod tests {
     use std::path::Path;
 
-    use super::{Asked, Misused, clean_in_a_row, directory, read, start_of, summary};
-
-    fn words(said: &[&str]) -> Vec<String> {
-        said.iter().map(|word| (*word).to_owned()).collect()
-    }
-
-    /// Verifies: REQ-CI-605. Technique: equivalence partitioning of the
-    /// command line -- the run and test alone, both options, each option
-    /// without its value or with one that does not read, too few and too
-    /// many names, an unknown option. Oracle: the usage it states.
-    #[test]
-    fn the_command_line_reads_as_its_usage_says() {
-        assert_eq!(
-            read(&words(&["r1", "a::b"])),
-            Ok(Asked {
-                run: "r1".to_owned(),
-                test: "a::b".to_owned(),
-                program: None,
-                times: 1
-            })
-        );
-        assert_eq!(
-            read(&words(&[
-                "--times",
-                "300",
-                "r1",
-                "--program",
-                "test/window",
-                "a::b"
-            ])),
-            Ok(Asked {
-                run: "r1".to_owned(),
-                test: "a::b".to_owned(),
-                program: Some("test/window".to_owned()),
-                times: 300
-            })
-        );
-        assert_eq!(read(&words(&["r1"])), Err(Misused::Unnamed));
-        assert_eq!(
-            read(&words(&["r1", "a", "b"])),
-            Err(Misused::Unknown("b".to_owned()))
-        );
-        assert_eq!(
-            read(&words(&["r1", "a", "--times", "0"])),
-            Err(Misused::Value("--times".to_owned()))
-        );
-        assert_eq!(
-            read(&words(&["r1", "a", "--program"])),
-            Err(Misused::Value("--program".to_owned()))
-        );
-        assert_eq!(
-            read(&words(&["r1", "a", "--seed"])),
-            Err(Misused::Unknown("--seed".to_owned()))
-        );
-    }
+    use super::{Asked, clean_in_a_row, directory, start_of, summary};
 
     /// Verifies: REQ-CI-605. Technique: boundary values -- no run, a
     /// failure last, passes after a failure, all passes. Oracle: the
@@ -473,19 +355,47 @@ mod tests {
     #[test]
     fn a_repetition_is_said_in_the_usage_s_form() {
         let said = super::line("1-2", "a::b", None);
-        assert_eq!(said, "cargo xtask rerun 1-2 a::b");
+        assert_eq!(said, "cargo xtask test --record 1-2 --only a::b");
         let chosen = super::line("1-2", "a::b", Some("test/window"));
-        assert_eq!(chosen, "cargo xtask rerun 1-2 a::b --program test/window");
+        assert_eq!(
+            chosen,
+            "cargo xtask test --record 1-2 --only a::b --program test/window"
+        );
+        // Each line read back by the driver's tree, as a person types it.
+        let read = |line: &str| -> Asked {
+            use crate::task::grammar::{ONLY, PROGRAM, PROGRAM_FLAG, RECORD, TIMES};
+            let words: Vec<std::ffi::OsString> = line
+                .split(' ')
+                .skip(2)
+                .map(std::ffi::OsString::from)
+                .collect();
+            match atomos_arguments::read(
+                &PROGRAM,
+                &words,
+                &atomos_arguments::Environment::default(),
+            ) {
+                Ok(atomos_arguments::Asked::Run(invocation)) => {
+                    let times: std::num::NonZeroU32 =
+                        crate::task::required(&invocation, &TIMES).expect("its default");
+                    Asked {
+                        run: crate::task::required(&invocation, &RECORD).expect("the run"),
+                        test: crate::task::required(&invocation, &ONLY).expect("the test"),
+                        program: crate::task::optional(&invocation, &PROGRAM_FLAG).expect("read"),
+                        times: times.get(),
+                    }
+                }
+                other => panic!("{line}: {other:?}"),
+            }
+        };
         for (line, program) in [(said, None), (chosen, Some("test/window".to_owned()))] {
-            let words: Vec<String> = line.split(' ').skip(3).map(str::to_owned).collect();
             assert_eq!(
-                read(&words),
-                Ok(Asked {
+                read(&line),
+                Asked {
                     run: "1-2".to_owned(),
                     test: "a::b".to_owned(),
                     program,
                     times: 1
-                })
+                }
             );
         }
     }
@@ -578,9 +488,9 @@ mod tests {
     /// path -- a test passing twice in its program run whole while a
     /// sibling fails beside it, a program that fails and is said, a
     /// test the run's logs do not name, and a command line that does not
-    /// read.
-    /// Oracle: the usage's exit codes, 0 every run passed, 1 one failed or
-    /// the test cannot be found, 3 a usage error.
+    /// read: a run without its test.
+    /// Oracle: the command's exit codes, 0 every run passed, 1 one failed
+    /// or the test cannot be found, 3 a usage error.
     #[test]
     fn the_task_runs_a_recorded_test_again_and_says_how_it_came_out() {
         let run = tempfile::tempdir().expect("a directory");
@@ -621,7 +531,7 @@ mod tests {
             format!(
                 "{:?}",
                 crate::task::dispatch(
-                    ["xtask", "rerun"]
+                    ["xtask", "test", "--record", &path]
                         .iter()
                         .chain(words)
                         .map(Into::into)
@@ -633,12 +543,12 @@ mod tests {
         let exit = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
         // Its program run whole, a sibling failing beside it: the named
         // test's own line says it passed.
-        assert_eq!(code(&[&path, "opens", "--times", "2"]), exit(0));
-        assert_eq!(code(&[&path, "closes"]), exit(1));
+        assert_eq!(code(&["--only", "opens", "--times", "2"]), exit(0));
+        assert_eq!(code(&["--only", "closes"]), exit(1));
         // A program that cannot be started fails each run.
-        assert_eq!(code(&[&path, "lost"]), exit(1));
-        assert_eq!(code(&[&path, "nothing"]), exit(1));
-        assert_eq!(code(&[&path]), exit(3));
+        assert_eq!(code(&["--only", "lost"]), exit(1));
+        assert_eq!(code(&["--only", "nothing"]), exit(1));
+        assert_eq!(code(&[]), exit(3));
         // The runs of the repository the test is asked in, from its
         // crate's directory as from its root.
         let root =

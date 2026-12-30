@@ -6,9 +6,9 @@
 // from the headers this package installs:
 // libpam0g-dev 1.7.0-5, /usr/include/security
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-pam`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-pam` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \

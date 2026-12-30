@@ -305,7 +305,7 @@ reason, as the YAML's `because`).
 
 A person in a hurry reads how something came out in one vocabulary,
 wherever atomos says it: each claim of `atomos test` as its answer
-arrives, each hardware claim of `cargo xtask hardware`, a summary's rows
+arrives, each hardware claim of `cargo xtask machine`, a summary's rows
 and title, the end of a step's line on the route. Each word has one
 meaning, written once in `atomos_output` -- `Outcome` for a check,
 `Concluded` for a run of checks, `StepOutcome` for a step -- from which
@@ -351,7 +351,7 @@ name is "a word atomos does not know", never guessed.
 
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| CLI-045 | MUST | Every outcome a person reads -- of a check, a run of checks or a step -- is a word of the one vocabulary (`atomos_output::Outcome`, `Concluded`, `StepOutcome`) with the meaning the table at the end of this page states; a format's own words are mapped onto it where they are read, by one total `match` each, and a word the mark alone does not say is written beside it (`- vault:sealed: not built: ...`). | decision 0028; decision 0277 §6; the clarity review, round 1 (S-6) | construction (C): the types and their total matches, which hold the maps named above -- a word written by hand outside them is held by review and the tests alone; run (P): `atomos-output`'s and `atomos-cli`'s tests; the table by `cargo xtask generate outcomes --check` |
+| CLI-045 | MUST | Every outcome a person reads -- of a check, a run of checks or a step -- is a word of the one vocabulary (`atomos_output::Outcome`, `Concluded`, `StepOutcome`) with the meaning the table at the end of this page states; a format's own words are mapped onto it where they are read, by one total `match` each, and a word the mark alone does not say is written beside it (`- vault:sealed: not built: ...`). | decision 0028; decision 0277 §6; the clarity review, round 1 (S-6) | construction (C): the types and their total matches, which hold the maps named above -- a word written by hand outside them is held by review and the tests alone; run (P): `atomos-output`'s and `atomos-cli`'s tests; the table by `cargo xtask validate generated outcomes` |
 | CLI-046 | MUST | One word, one sense: a word said of a check, a run and a step means one thing (`failed`: what rests on it does not hold), and no word of the vocabulary is a word of the status's verdicts; the scan's rating nobody gave is `not rated`. | decision 0028; decision 0302; the clarity review, round 6 (T6) | run (P): `atomos-output`'s `every_word_a_person_reads_names_one_sense_and_no_verdict`, `atomos-scan`'s rating test |
 | CLI-047 | MUST | A step that asked another and got nothing it could use, while the command goes on without it and says so in its answer, ends `no answer after` its time, in the colour of a warning; `failed` and the colour of a failure stand only where the command fails with the step. | the clarity review, round 6 (O12); CONTRIBUTING §6b as amended 2026-12-28 | construction (C): `Route::ask`; run (P): `atomos-output`'s and `atomos dns why`'s tests |
 | CLI-048 | MUST | A state another program says is shown in what it means, as its documentation defines it, its own word beside it (`(systemd: failed)`, `(ZFS: DEGRADED)`); a word the list does not name is said as a word atomos does not know, never guessed. | the clarity review, rounds 1 (S-3) and 12 (X5) | construction (C): `atomos_catalogue::runtime::Meant`, made by `States::of` and `results::Meanings::of`, a state's `meaning` a field every state has; run (P): its tests against systemd's and OpenZFS's documentation |
@@ -362,7 +362,7 @@ name is "a word atomos does not know", never guessed.
 | --- | --- | --- | --- | --- |
 | CLI-055 | MUST | A command asks only where standard input and standard error are terminals and `--yes` is not given, and only before its first step; what it would ask is checked before the first step. | decision 0028; §6b | run (P): `tests/says.rs` |
 | CLI-056 | MUST | Confirmation by what is lost. **T0**, a change the project's history undoes, or the cache: no question. **T1**, a change that reaches beyond it -- a key vouched for, rotated or retired, an approval signed, a version pushed: the consequence said, then `yes`. **T2**, what cannot be undone -- a disk written, a machine's data replaced or destroyed: what is lost named, then that name typed (Q-422), and under `--yes` given as `--yes=<NAME>` -- the device's name for `installer write`, the machine's for `install` (decision 0133, amended 2026-12-22 with this standard's acceptance). With neither a terminal nor `--yes`, the command refuses before its first step. | clig; Q-422; decision 0133 | run (P): 26-clicontract declares each command's tier in the grammar and the tree test reads it; review |
-| CLI-060 | MUST | Every command whose verb changes state takes `-n/--dry-run`, and so does one whose verb is no row of the tables until it has its row: every check it would make made, what it would do said as its route and summary, nothing written, nothing asked, the exit the run's. `validate --plan` is `build --dry-run`. | clig; git; kubectl; API-143 | tree (P) |
+| CLI-060 | MUST | Every command whose verb changes state takes `-n/--dry-run`, and so does one whose verb is no row of the tables until it has its row: every check it would make made, what it would do said as its route and summary, nothing written, nothing asked, the exit the run's. `validate --plan` is `build --dry-run`. **Amended 2026-12-29** (M3.221; the coordinator's note on toolsgrammar2): in `cargo xtask` a command takes `--dry-run` where it acts outside the worktree -- a machine, a schedule, control groups, a release's place, a download that replaces a pinned record outside it; what it writes in the worktree is shown and undone by git, and needs none. Each command declares where it acts in the model (`atomos_arguments::Reach`, `beyond` in the surface), and the check asks the rehearsal of a command that reaches beyond (`atomos_conformance::command_line::Rehearsed::Beyond`). | clig; git; kubectl; API-143 | tree (P) |
 
 ## Help, manual and completion
 
@@ -402,6 +402,129 @@ The identifier CLI-095 is new: the review of 2026-12-16 gave the surface
 the number CLI-090, which the standard of 2026-12-13 had given to the
 language rule above, and an identifier names one rule.
 
+## `cargo xtask`, the workspace's own tasks
+
+`cargo xtask` -- the CI's driver and every task of the repository, decision
+0200 -- follows this standard too (roadmap M3.221): its tree is declared as
+data in `atomos_ci::task::grammar`, read by `atomos-arguments`, and held by
+the same checks, `atomos_conformance::command_line::CHECKS`, which every
+program hands its tree and its own closed lists (`atomos_ci::task::standard`).
+`atomos-manual-build`, which links the product's parts the driver does not,
+reads the same tree: its commands are declared there, beside the others,
+and the driver hands them on. The repository is its project: the object
+every top-level verb works on. It has no departure, and no list excepts
+one: the tree test fails any (the coordinator's note of 2026-12-29). The
+tree is held in stage 2 (`affected`, whenever atomos-ci changes); every
+`cargo xtask` line of `docs/` but its records, of `CONTRIBUTING.md`, the
+README, `fuzz/README.md` and of every command's examples is one the tree
+takes (the tests of `atomos_ci::task`, CLI-071), and every command of the
+tree has its runner, which a test walks the tree for.
+
+| Top-level verb | Changes state | Meaning |
+| --- | --- | --- |
+| `validate` | no | Alone, stage 1, the commit tier: the tree read and held to its rules, nothing compiled; `validate <what>` judges one thing of the tree |
+| `test` | no | Alone, stage 2, the feature tier: compiled, and the tests of what changed; `test <stage>...` runs a stage of the CI alone, in no tier, as its stage runs it; `--record RUN --only TEST` runs a test of a run's record again; `--first` gives the change's first answer, the tests it affects nearest first, ended at the first red |
+| `publish` | yes | Stage 3, the release tier: everything over the whole tree, the images booted |
+| `build` | yes | `build <what>` writes what is generated from the tree: the golden files, the generated files, the derived files, the bindings, the manual, the release, the programs |
+| `doctor` | no | Say every tool of `ci/tools.tsv` this host lacks (Q-318) |
+| `setup` | yes | Alone, install what this host lacks and configure the fold's merge drivers; `setup control-groups` lays what a run of acceptance tests needs on this host |
+| `format` | yes | Put the files the change touches, or those named, in the lint stage's form, then rustfmt them |
+
+`validate`, `build` and `setup` hold the things they act on as commands
+beneath, each named by its noun (`validate generated`, `build manual`,
+`setup control-groups`), as the coordinator ruled for M3.221 (2026-12-28):
+a command that judges is `validate <what>`, one that writes something
+generated from the tree is `build <what>`. CLI-001 holds -- nothing is
+deeper than two words -- and CLI-002's list is closed as before; what the
+book's grammar adds for them is that the word beneath such a verb is a
+noun of the list (CLI-003), and the verb's meaning is the top-level
+verb's, which says whether the command changes state (CLI-060). The book's
+`atomos build` and `atomos validate` act on the project whole, and so do
+`cargo xtask validate` and `setup` with nothing beneath named; `build` has
+no whole, as the repository has no one thing to build. A command that
+judges a thing that exists apart from the tree -- a release, a trend, a
+history, a run, a campaign, an adopted component, a manifest of Rust --
+keeps the book's `verify` below its noun: `validate` is a check of the
+project, `verify` of an existing thing (the part on verbs above).
+
+`test <stage>` keeps the CI's stages as the words a person and the
+coordination's scripts name them by -- `coverage`, `docbuild`, `effect`
+and every other -- as `ci <stage>` named them: a stage named runs alone,
+in no tier, kept under the tier the stage belongs to. The programs a stage
+runs in its jobs are hidden commands (`__claims counted`, `__coverage`,
+`__acceptance`, CLI-006), and the record of stage 1's runs is a noun,
+`history`, with `show` and `add`. The bench's two measurements are
+the nouns `scenario` and `budget`, each with `verify`, on the one table of
+budgets, `ci/budgets.tsv`; the bench stage itself is `test bench`.
+
+| Noun | What it names |
+| --- | --- |
+| `stage` | A stage of the pipeline, and the tiers that run it |
+| `suite` | The tests a set of stages runs alike |
+| `history` | A machine's history of the stages' times: `add` keeps a run's time, `show` says stage 1's bound, `verify` judges it as its runs were |
+| `deadline` | The deadline a job is held to |
+| `run` | The runs of the effect stage's parts |
+| `evidence` | What a run keeps for a person to read, every secret withheld |
+| `base` | The change's base, as the driver's one resolver says it |
+| `fold` | A fold of a line of blocks: the merge of its files |
+| `component` | Adopted code and the upstream releases it follows |
+| `schedule` | The jobs a build machine's timers run |
+| `release` | Two releases' builds compared |
+| `campaign` | The router's long-running fuzzing and mutation jobs |
+| `trace`, `animation`, `latency`, `frame` | The desktop's fluidity harness: a trace, and what it is judged by |
+| `machine` | A machine under test and its hardware's claims |
+| `trend` | A machine's records of its claims, held against another desktop's |
+| `scenario`, `budget` | A scenario of the bench, and a budget of `ci/budgets.tsv` measured alone |
+| `layout` | The repository's layout and its move |
+| `manual`, `site`, `oracle`, `protocol`, `corpus`, `compliance`, `rust-release`, `sysroot`, `intrusion-rules` | What `atomos-manual-build` pins and verifies: the manual's pictures, the website's claims, the oracles' packages, the Wayland protocols, the PDF engine's corpus, the BSI's compendium, a release of Rust by its signed manifest, the sysroot the programs link against, and the ET Open rule set the intrusion detection's tests read |
+| `landing` | A tree moved onto develop: `landing verify` says whether runs prove it for the landing's tier (decision 0424) |
+
+| Thing held | Beneath |
+| --- | --- |
+| `derived`, `generated`, `golden`, `features`, `fold`, `layout`, `schedule`, `times`, `manual`, `compliance`, `sysroot` | `validate` |
+| `binding`, `branch`, `corpus`, `coverage-gaps`, `derived`, `desktop`, `features`, `generated`, `golden`, `layout`, `manual`, `oracles`, `part-times`, `programs`, `release`, `seeds`, `site`, `synthetic`, `sysroot`, `unicode` | `build` |
+| `control-groups` | `setup` |
+
+Beside the book's verbs, `cargo xtask` has four of its own below a noun,
+each a row of its own list:
+
+| Verb | Changes state | Meaning |
+| --- | --- | --- |
+| `run` | yes | Start a job now, as its timer would |
+| `install` | yes | Put a definition in place on this host: the schedule's units |
+| `merge` | yes | Merge the two sides of a fold's file |
+| `restart` | yes | Restart a machine under test |
+
+The book's `update` keeps its one meaning, moving what is pinned to the
+newest upstream allows (`oracle update`, `protocol update`, `site update`,
+`manual update`, `corpus update`, `compliance update`); writing again from
+the tree what a program of the tree writes is `build`.
+
+An operand names one of the kinds `STAGE`, `HISTORY`, `TRACE`, `CRATE`,
+`GENERATOR`, `CLAIM`, `TOPIC`, `TARGET`, `RUN`, `JOB`, `COMMIT`, `CHECK`,
+`FILE`, `MANIFEST` and `ROW`, or the pair `FROM TO` (CLI-021); the commands no person types begin with `__` and are hidden
+(CLI-006): they keep the operands of the scripts that call them, but
+where a script handed words by their place that are no object of the
+command, each is now an option by its name: `__deadlines`'s five
+(`--history`, `--tier`, `--floor`, `--unmeasured`, `--counted`), and of
+`validate times` its history, its tier and its tree (`--history`,
+`--tier`, `--tree`), and its two files, the run's records and the
+phases' history (`--records`, `--phases`), which go together. The common
+flags it has are `-v/--verbose`, `--json` -- answered by `stage list` and
+`doctor`, refused by every other command until M3.19 -- `-n/--dry-run` and
+`-o/--output`; `--yes`, `--project` and `--machine` are `atomos`'s, for a
+project and its machines the repository is not. CLI-082 is held for it by
+construction: the model has no alias, and the reader takes a command word
+only whole. Its exit codes stay decision 0424's -- 3 for a usage error, 2
+for a run whose every failure was classified, 4 for one in which a check
+did not run -- until 26-clicontract's exit enum turns them to the table
+above (roadmap M3.221 names their readers). A former spelling is refused as any word the tree does not
+know: before 1.0 nothing is read or warned of as former (decision 0082).
+
+| Kind | Words of `cargo xtask`'s names beside the vocabulary above |
+| --- | --- |
+| word | `acceptance`, `accepted`, `adopted`, `advisories`, `after`, `again`, `ancestor`, `animation`, `archive`, `atomos`, `base`, `baseline`, `before`, `binding`, `bond`, `bound`, `branch`, `budget`, `buffer`, `by`, `campaign`, `candidate`, `ceiling`, `checkout`, `checksums`, `claims`, `commit`, `compliance`, `component`, `conservation`, `continuous`, `control`, `corpus`, `counted`, `cycles`, `date`, `deadline`, `deadlines`, `derived`, `desktop`, `draft`, `driver`, `duration`, `elapsed`, `end`, `enter`, `environment`, `evidence`, `feature`, `features`, `files`, `first`, `flakes`, `floor`, `fold`, `format`, `frame`, `gaps`, `gating`, `generated`, `going`, `golden`, `group`, `groups`, `harness`, `held`, `history`, `host`, `hosts`, `ignored`, `import`, `impressum`, `input`, `into`, `intrusion`, `job`, `jobs`, `jobserver`, `kind`, `known`, `landing`, `latency`, `lay`, `layout`, `measured`, `merge`, `message`, `messages`, `name`, `network`, `onto`, `oracle`, `oracles`, `ours`, `package`, `pages`, `part`, `parts`, `phases`, `ports`, `processors`, `program`, `programs`, `protocol`, `ran`, `reason`, `recorded`, `records`, `reference`, `refresh`, `release`, `repository`, `request`, `restart`, `result`, `results`, `revision`, `rollback`, `room`, `rounds`, `rules`, `runner`, `rust`, `samples`, `scale`, `scenario`, `schedule`, `seconds`, `seed`, `seeds`, `select`, `setup`, `shares`, `shell`, `signature`, `site`, `slack`, `stage`, `stale`, `store`, `strict`, `structure`, `suite`, `suites`, `synthetic`, `sysroot`, `target`, `targets`, `tested`, `tests`, `theirs`, `tier`, `times`, `timings`, `trace`, `tracefs`, `tree`, `trend`, `trigger`, `umask`, `unchanged`, `unicode`, `unjudged`, `unmeasured`, `upstream`, `url`, `verdict`, `warm`, `within`, `workspace`, `zone` |
+
 ## What the tree cannot see, and who holds it
 
 Four rules are properties of a run, not of the grammar, and are held by
@@ -437,7 +560,7 @@ What no check holds yet, asked of every change to the command line:
 6. Are the examples the ones a person types?
 7. Is the surface file's diff the change meant, and the roadmap row honest?
 
-<!-- @generated by `cargo xtask generate outcomes` from atomos_output's vocabulary of outcomes, from here to the end; never edited by hand. -->
+<!-- @generated by `cargo xtask build generated outcomes` from atomos_output's vocabulary of outcomes, from here to the end; never edited by hand. -->
 
 ## Outcomes: every word
 

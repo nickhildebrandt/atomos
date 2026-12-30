@@ -73,8 +73,8 @@ pub(crate) use self::needed::host;
 pub(crate) use building::expired;
 
 /// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
-/// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
-/// machine started, its claims asked from inside and from the networks, the
+/// M15.49), what `cargo xtask scenario verify` sums a test by: the prober started,
+/// the machine started, its claims asked from inside and from the networks, the
 /// operator's tests, the floods counted, the services measured, the claims
 /// broken, the disturbances.
 const PROBER_STARTED: Timed = Timed::phase("prober");

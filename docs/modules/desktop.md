@@ -71,8 +71,8 @@ opens, and **the browser** it opens in, offline.
   but the desktop's own places refuses it: it can put nothing over a program
   of the image's (`atomos_engine::desktop`). The effect stage builds it into
   `target/release/desktop` with every program of the release (`cargo xtask
-  release programs`, which gathers it with `atomos-manual-build desktop
-  build`).
+  build programs`, which gathers it with `atomos-manual-build build
+  desktop`).
 - **Their libraries and what those load**, Debian's packages: GTK 4,
   libadwaita, GLib's catalogue of its messages (`libglib2.0-data`, which
   GLib only recommends), GtkSourceView, GStreamer's core and base libraries, libinput,

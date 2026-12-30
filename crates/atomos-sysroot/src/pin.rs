@@ -36,7 +36,7 @@ use std::fmt::Write as _;
 /// What the file says first, for whoever opens it.
 const HEADER: &str = "\
 # A component of atomos's sysroot: every file it lays, by its mode and
-# SHA-256, and every link. Written by `cargo xtask sysroot pin` from the
+# SHA-256, and every link. Written by `cargo xtask sysroot update` from the
 # build facility's result; not edited by hand.
 ";
 

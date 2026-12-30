@@ -16,7 +16,7 @@ John M. Schanck of Mozilla, taken in, restructured and cut down to what
 atomos asks of a CRLite filter, as decision 0415 records. The two crates
 are named here as the origin only; the code is held to atomos's whole
 standard and compatible with nothing upstream. Upstream is watched: the CI
-driver (`cargo xtask adopted`) fails the `deps` stage where an advisory
+driver (`cargo xtask __adopted`) fails the `deps` stage where an advisory
 names a version followed, and a newer release that changes a file named
 below is a dated work item. The crate's origin is declared in its
 manifest's `[package.metadata.atomos.origin]`, the upstream files it

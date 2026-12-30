@@ -4,7 +4,7 @@
 # The kernel's logs of the test laptop's sleeps that src/capture/timeline.rs's
 # tests read, taken from two `suspend` captures of the test laptop (an HP
 # EliteBook 650 G10, Raptor Lake, s2idle, Linux 6.12): the archives `cargo
-# xtask hardware capture suspend` keeps in the private archive (decision
+# xtask machine show suspend` keeps in the private archive (decision
 # 0263), which the privacy check passed on the laptop. Each is a cycle's
 # `kmsg`, the records the capture keeps of a sleep and nothing else,
 # renamed for the sleep it was since the laptop's boot; nothing else of the

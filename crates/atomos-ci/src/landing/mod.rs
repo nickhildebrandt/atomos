@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The verdict a landing moves develop by (decision 0424 point 1): whether
-//! a set of runs proves a tree for the landing's tier, `cargo xtask ci
-//! land-verdict <tree> <onto> <run>...` ([`judged`]).
+//! a set of runs proves a tree for the landing's tier, `cargo xtask
+//! landing verify --tree TREE --onto COMMIT RUN...` ([`judged`]).
 //!
 //! What lands is what was proven. The tree is named as Git names it --
 //! `git rev-parse <candidate>^{tree}` -- and every run handed must have
@@ -31,15 +31,57 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_arguments::{Argument, Arity, Command, Example, Invocation, Kind, Operand, Relation};
 use atomos_output::Output;
 
 use crate::evidence::{self, Ends, Evidence, Opening, Read, Verdict};
 use crate::machine::Machine;
 use crate::model::Tier;
 use crate::plan;
+use crate::task::grammar::{DONE, FAILED, FOUND, ONTO, PARTLY, TREE, USAGE};
+use crate::task::{Misread, operands, required};
 
-/// The verb of `cargo xtask ci` that says the verdict.
-pub const VERB: &str = "land-verdict";
+/// What the verdict exits with: 0 proven, 2 proven with every failure
+/// classified, 4 a check did not run, 1 not proven.
+static VERDICT_EXITS: &[&atomos_arguments::Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &FOUND];
+
+/// `landing verify`: the verdict over the runs named, whether they prove
+/// the tree for the landing's tier.
+pub static LANDING_VERIFY: Command = Command {
+    description: "Says whether the runs whose evidence is named prove the tree for the feature \
+                  tier, landing onto the commit --onto names: each run of that tree, unnarrowed, \
+                  judged against that commit or one before it, the runs' jobs covering the \
+                  tier's plan, every failure classified and named. Asked in the repository \
+                  whose history holds the commit.",
+    flags: &[&TREE, &ONTO],
+    operands: &[Operand::new(
+        Argument::new("RUN", Kind::Path).read_as::<String>(),
+        Arity::Some,
+        "a run's evidence, its directory",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&TREE]),
+        Relation::AtLeastOne(&[&ONTO]),
+    ],
+    examples: &[Example {
+        line: "cargo xtask landing verify --tree TREE --onto COMMIT target/ci/1797700000-1",
+        says: "whether that run proves the tree landing onto the commit",
+    }],
+    exits: VERDICT_EXITS,
+    ..Command::named(
+        "verify",
+        "Say whether runs prove a tree for the landing's tier",
+    )
+};
+
+/// The noun `landing`.
+pub static LANDING: Command = Command {
+    commands: &[&LANDING_VERIFY],
+    ..Command::named(
+        "landing",
+        "A tree moved onto develop, by the runs that prove it",
+    )
+};
 
 /// The tier a landing is proven by: stage 2, the feature tier (decision
 /// 0424 point 2: the queue runs the very tier the lane runs).
@@ -361,33 +403,34 @@ fn is_object_name(word: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// What `land-verdict` takes.
-const USAGE_WORDS: &str = "land-verdict takes the tree Git names, as `git rev-parse \
-                           <commit>^{tree}` says it, the commit it lands onto, in full, and the \
-                           runs' evidence: land-verdict <tree> <onto> <run>...";
+/// What `landing verify` takes of the tree and the commit.
+const USAGE_WORDS: &str = "landing verify takes the tree Git names, as `git rev-parse \
+                           <commit>^{tree}` says it, and the commit it lands onto, each in full";
 
-/// `ci land-verdict <tree> <onto> <run>...`: the verdict over the runs
-/// named, said, and its status; asked in the repository whose history
-/// holds `<onto>`, said through `output`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    ExitCode::from(said_in(
+/// `landing verify --tree TREE --onto COMMIT RUN...`: the verdict over the
+/// runs named, said, and its status; asked in the repository whose history
+/// holds the commit, said through `output`.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let tree: String = required(invocation, &TREE)?;
+    let onto: String = required(invocation, &ONTO)?;
+    let runs: Vec<String> = operands(invocation, 0)?;
+    Ok(ExitCode::from(said_in(
         &std::env::current_dir().unwrap_or_default(),
-        arguments,
+        (&tree, &onto),
+        &runs,
         output,
-    ))
+    )))
 }
 
-/// The verdict over the runs `arguments` name, asked in the directory
-/// `here` -- the repository whose history says which commits are before
-/// the one the tree lands onto -- said through `output`, and its status:
-/// 0, 2 or 1, or 3 where it is asked wrongly.
-fn said_in(here: &Path, arguments: &[String], output: &Output) -> u8 {
-    let [tree, onto, runs @ ..] = arguments else {
-        crate::task::usage_error(output, USAGE_WORDS);
-        return crate::task::USAGE;
-    };
-    if !(is_object_name(tree) && is_object_name(onto)) || runs.is_empty() {
-        crate::task::usage_error(output, USAGE_WORDS);
+/// The verdict over the runs `runs` name, of the tree and the commit it
+/// lands onto, `landed`, asked in the directory `here` -- the repository
+/// whose history says which commits are before the one the tree lands onto
+/// -- said through `output`, and its status: 0, 2, 4 or 1, or 3 where the
+/// tree or the commit is no object's full name.
+fn said_in(here: &Path, landed: (&str, &str), runs: &[String], output: &Output) -> u8 {
+    let (tree, onto) = landed;
+    if !(is_object_name(tree) && is_object_name(onto)) {
+        output.error(&format!("{}: {USAGE_WORDS}", crate::task::grammar::NAME));
         return crate::task::USAGE;
     }
     let mut reds = Vec::new();

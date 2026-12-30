@@ -166,8 +166,8 @@ wayland-protocols:
 # record gives the source. Its libraries are what the recipe ships, as the
 # sysroot's pin records them (crates/atomos-sysroot/data/openzfs.pin), the
 # list's test holding the two equal: the pin is held to what the recipe
-# builds today by atomos_sysroot::laid::lay, which `cargo xtask sysroot
-# lay` -- run by `cargo xtask setup`, every run of the CI's driver and
+# builds today by atomos_sysroot::laid::lay, which `cargo xtask build
+# sysroot` -- run by `cargo xtask setup`, every run of the CI's driver and
 # every release build -- lays only where the userland's build made exactly
 # what the pin names. The effect stage judges by program, not by image:
 # the storage module lays atomos-pools (storage.rs) and the zfs module

@@ -6,7 +6,7 @@
 //! -- the steps it plans, the processor time it takes -- and the exponent
 //! of that growth is held as a row of the table of budgets
 //! (`ci/budgets.tsv`). A leaf, so that the CI's bench writes it
-//! (`cargo xtask bench --synthetic`) and atomos's own tests plan it.
+//! (`cargo xtask build synthetic`) and atomos's own tests plan it.
 //!
 //! [`project`] is a pure function of the scale: no random generator, no
 //! clock, no file read, so that the same scale is the same tree on every
@@ -127,7 +127,7 @@ pub fn project(scale: usize) -> BTreeMap<String, String> {
 /// The project's own file.
 fn project_file(machines: &[Machine]) -> String {
     let mut text = String::from(
-        "# The synthetic heavy user project, written by cargo xtask bench --synthetic:\n\
+        "# The synthetic heavy user project, written by cargo xtask build synthetic:\n\
          # see crates/atomos-synthetic.\n\
          name: synthetic\n\
          description: A synthetic project, its size measured\n\
@@ -357,7 +357,7 @@ mod tests {
     fn the_tree_at_scale_one_is_the_golden_one() {
         assert_eq!(
             format!("{:016x}", fingerprint(&project(1))),
-            "d6e1668892d2d736"
+            "8a7e42cf684ac1c2"
         );
     }
 
