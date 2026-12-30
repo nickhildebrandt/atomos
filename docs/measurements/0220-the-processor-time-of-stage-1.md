@@ -692,7 +692,7 @@ in the three runs; every run found nothing.
 | C-ACCURACY-1 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 53 | 0 | 0 |
 | C-NAMES-4 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-HELPERS-5 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 62 | 0 | 0 | 0 | 0 | 61 |
-| C-YAML-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 1 | 1 | 1 | 0 |
+| the YAML differential's places | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 1 | 1 | 1 | 0 |
 | C-FORMATS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 57 | 0 |
 | C-LENGTH-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 63 | 0 | 0 | 0 | 0 | 0 |
 | C-MODULES-2 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 0 | 82 | 0 |
@@ -713,7 +713,9 @@ budgets gave the rules of processor time and of accepted slowdowns; they
 were measured under the ids those rules had before. The row of the
 compositor's one delegation is a rule withdrawn since, with the delegation
 itself, when the compositor came to serve its windows by a Wayland server
-of its own (2026-12-28).
+of its own (2026-12-28). The row of the YAML differential's places is a
+rule withdrawn since, when the differential came to read the texts it
+froze (M0.674, 2026-12-30).
 
 **What each set's job holds.** The largest resident set of each set's
 job, the same build without the timer, on the same VM just before: over
