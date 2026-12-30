@@ -62,7 +62,9 @@ pub struct Format {
     /// The cluster, in bytes, or none for the one fatgen103's table gives.
     pub cluster: Option<u32>,
     /// The label its boot sector carries: eleven characters, padded with
-    /// spaces; `NO NAME    ` for none (fatgen103).
+    /// spaces; `NO NAME    ` for none (fatgen103). Any other label is
+    /// written as the root directory's first entry too, as `mkfs.fat` writes
+    /// it: where `blkid` and `fsck.fat` read a FAT volume's label.
     pub label: [u8; 11],
     /// Its serial number (`BS_VolID`), given rather than taken from a
     /// clock, so that one tree written twice is the same bytes.
@@ -70,6 +72,12 @@ pub struct Format {
 }
 
 impl Format {
+    /// The label the root directory names, its volume entry's: none where
+    /// the volume has none (`NO NAME    `).
+    fn volume_label(&self) -> Option<[u8; 11]> {
+        (self.label != *b"NO NAME    ").then_some(self.label)
+    }
+
     /// An EFI System Partition as atomos writes every one: FAT32 at
     /// clusters of four kibibytes, which is what every tool that makes an
     /// ESP chooses and what keeps the tables small, labelled `ATOMOS ESP`.
@@ -568,17 +576,19 @@ impl<'a> Directory<'a> {
     ///
     /// `root` because the root directory has no `.` and `..` -- and an empty
     /// entry before a real one means *end of directory* to every reader, so
-    /// the two slots cannot simply be left blank.
-    fn clusters(&self, root: bool, shape: Shape) -> u32 {
+    /// the two slots cannot simply be left blank -- but the volume's label
+    /// where it has one, which `labelled` says.
+    fn clusters(&self, (root, labelled): (bool, bool), shape: Shape) -> u32 {
         let own = if root && shape.kind != Kind::Fat32 {
             0
         } else {
-            own_clusters(usize::from(!root) * 2 + self.entries(), shape)
+            let first = if root { usize::from(labelled) } else { 2 };
+            own_clusters(first + self.entries(), shape)
         };
         let below: u32 = self
             .directories
             .values()
-            .map(|directory| directory.clusters(false, shape))
+            .map(|directory| directory.clusters((false, false), shape))
             .sum();
         let files: u32 = self
             .files
@@ -690,7 +700,8 @@ pub fn written<'a, 'p>(
         root.insert(path, &first, &rest, contents)?;
     }
     let shape = shaped(layout, format)?;
-    let needed = root.clusters(true, shape);
+    let label = format.volume_label();
+    let needed = root.clusters((true, label.is_some()), shape);
     if shape.clusters < needed {
         return Err(Error::Full {
             sectors: layout.sectors,
@@ -698,9 +709,10 @@ pub fn written<'a, 'p>(
             needed,
         });
     }
-    if shape.kind != Kind::Fat32 && root.entries() > usize::from(shape.root_entries) {
+    let root_entries = usize::from(label.is_some()) + root.entries();
+    if shape.kind != Kind::Fat32 && root_entries > usize::from(shape.root_entries) {
         return Err(Error::RootFull {
-            entries: root.entries(),
+            entries: root_entries,
             most: u32::from(shape.root_entries),
         });
     }
@@ -722,6 +734,7 @@ pub fn written<'a, 'p>(
         table: &mut table,
         pieces: &mut pieces,
         shape,
+        label,
     };
     if shape.kind == Kind::Fat32 {
         laying.lay_out(&root, None)?;
@@ -769,6 +782,8 @@ struct Laying<'v, 'a> {
     table: &'v mut [u32],
     pieces: &'v mut Vec<Piece<'a>>,
     shape: Shape,
+    /// The volume's label the root directory names first, if it has one.
+    label: Option<[u8; 11]>,
 }
 
 impl<'a> Laying<'_, 'a> {
@@ -779,10 +794,11 @@ impl<'a> Laying<'_, 'a> {
     /// has no `.` and `..`.
     fn lay_out(&mut self, directory: &Directory<'a>, up: Option<u32>) -> Result<u32, Error> {
         let first = *self.next;
-        let own = own_clusters(
-            usize::from(up.is_some()) * 2 + directory.entries(),
-            self.shape,
-        );
+        let first_entries = match up {
+            Some(_) => 2,
+            None => usize::from(self.label.is_some()),
+        };
+        let own = own_clusters(first_entries + directory.entries(), self.shape);
         *self.next += own;
         chain(self.table, first, own, self.shape.kind);
         let written = self.entries_of(directory, Some(first), up)?;
@@ -809,6 +825,14 @@ impl<'a> Laying<'_, 'a> {
             written.push(entry::made(b".          ", true, first, 0));
             written.push(entry::made(b"..         ", true, up, 0));
         }
+        // The root's first entry names the volume, where it has a label: the
+        // label as its name, the attribute of a volume's label alone, no
+        // cluster and no size.
+        if let (None, Some(label)) = (up, self.label) {
+            let mut labelled = entry::made(&label, false, 0, 0);
+            labelled[11] = entry::VOLUME_LABEL;
+            written.push(labelled);
+        }
         // A child of the root points at nought, any other at its parent.
         let below_up = match up {
             None => 0,
@@ -818,7 +842,7 @@ impl<'a> Laying<'_, 'a> {
         let dots = if first.is_some() && up.is_some() {
             2
         } else {
-            0
+            usize::from(up.is_none() && self.label.is_some())
         };
         let mut spelled = directory.spelled(dots)?.into_iter();
         for (below, (short, before)) in directory.directories.values().zip(spelled.by_ref()) {
