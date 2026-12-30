@@ -57,9 +57,10 @@ pub const KERNEL_BOOT_PCR: u8 = 11;
 /// image into -- an add-on's command line, a credential or a configuration
 /// extension from the ESP, a command line passed where Secure Boot is off --
 /// and systemd-boot an edited command line: systemd's
-/// `TPM2_PCR_KERNEL_CONFIG`. An atomos boot measures nothing into it, so a
-/// secret is sealed to its value of noughts: a db-signed add-on with
-/// `rdinit=` on its command line opens nothing.
+/// `TPM2_PCR_KERNEL_CONFIG`. An atomos boot measures nothing into it, so
+/// that its value is noughts; no code seals to it yet: the journal's sealer
+/// is to bind its key to those noughts, so that a db-signed add-on with
+/// `rdinit=` on its command line opens nothing (roadmap M4.123).
 pub const KERNEL_CONFIG_PCR: u8 = 12;
 
 /// The PCR the Secure Boot state is measured into: the firmware's keys and

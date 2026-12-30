@@ -2062,6 +2062,8 @@ ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (de
   set for a failure of a flakes run, run again as it ran
 ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
   set for a machine given to fuzzing, which no tier runs
+ATOMOS_LINT_TESTS_ALONE: the lint stage lists each item C-SURFACE-2 passes because only tests and fuzz targets name it, by its crate and whose tests name it, beside the count it says in every run (1; default: the count alone)
+  set for a person who reads which items only tests and fuzz targets name
 ATOMOS_MUTATION_AGAIN: the mutation stage tries only what its last run did not catch
   set for the tests written for the mutants that survived the last run
 ATOMOS_MUTATION_BASE: the commit the mutation stage takes the changed files from (default: main)

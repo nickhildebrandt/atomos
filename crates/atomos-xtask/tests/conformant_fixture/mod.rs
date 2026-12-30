@@ -304,8 +304,10 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          ## Hardening\n\n## Tests\n\n## Pitfalls\n\n## Example\n\n## See also\n",
     ),
     // The lists and the table the lint rules hold the tree to, and the
-    // module's golden cases; the crate a secret passes through is the deps
-    // fixture's member, its manifest the one the workspace's lock holds.
+    // module's golden cases, whose test names each item the fixture's
+    // crates make public, as C-SURFACE-2 asks an item's caller; the crate a
+    // secret passes through is the deps fixture's member, its manifest the
+    // one the workspace's lock holds.
     (
         "ci/core-paths.tsv",
         "# The core.\n# kind: data\n# columns:\tpath\twhy\ncrates/atomos-modules/src/ssh.rs\tthe module\n",
@@ -317,7 +319,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     (
         "crates/atomos-modules/tests/golden.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n#[test]\nfn each_module_writes_its_cases() {\n    \
-         let _ = \"ssh\";\n}\n",
+         let _ = \"ssh\";\n    let _ = (ssh::ID, BASELINE, DIRECTORY, MANUAL);\n    \
+         let _ = (VERSION, RANGES, TEXT_EMOJI);\n}\n",
     ),
     ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),
     (

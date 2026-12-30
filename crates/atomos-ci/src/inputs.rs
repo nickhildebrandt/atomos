@@ -110,6 +110,13 @@ pub const INPUTS: &[Input] = &[
         effect: "how many seconds the fuzz stage's campaign runs each target (default: 120)",
     },
     Input {
+        name: crate::rules::TESTS_ALONE,
+        reason: "a person who reads which items only tests and fuzz targets name",
+        effect: "the lint stage lists each item C-SURFACE-2 passes because only tests and fuzz \
+                 targets name it, by its crate and whose tests name it, beside the count it \
+                 says in every run (1; default: the count alone)",
+    },
+    Input {
         name: "ATOMOS_MUTATION_AGAIN",
         reason: "the tests written for the mutants that survived the last run",
         effect: "the mutation stage tries only what its last run did not catch",

@@ -2044,7 +2044,15 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
     };
     let base = within.base.as_deref();
     match work {
-        Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, within.strict, base),
+        Work::Rules(set) => crate::rules::run(
+            root,
+            log,
+            *set,
+            within.tier,
+            within.strict,
+            base,
+            std::env::var_os(crate::rules::TESTS_ALONE).is_some_and(|asked| asked == "1"),
+        ),
         Work::Style => crate::style::run(root, log, unset()),
         // rustfmt over the packages the change touched, in the commit tier.
         Work::Format => crate::format::run(root, log, within.tier == Tier::Commit),
