@@ -98,8 +98,10 @@
 //! `<results>/<test>.done`: its status, its seconds, the most
 //! it held or reserved in mebibytes (`-` where neither was measured, where
 //! the kernel killed any process for want of memory in its groups or in
-//! the runner's own group while it ran, or where that is not known) and
-//! the seconds it waited for room. A test is told the file it names the
+//! the runner's own group while it ran, or where that is not known), the
+//! seconds it waited for room, and the seconds of the processor it spent --
+//! its groups' where it has them, else as the driver reaped it -- `-` where
+//! neither says. A test is told the file it names the
 //! case it ran in, `<results>/<test>.case` ([`CASE`]), and is handed what the
 //! stage and the driver placed for every test ([`PLACED`]): the run's
 //! records, its directory, the pinned programs, the tier and the
@@ -251,12 +253,17 @@ pub struct Run {
     pub driver: PathBuf,
     /// The crate's directory, where each test runs.
     pub directory: PathBuf,
-    /// The test program.
-    pub binary: PathBuf,
+    /// What each test starts.
+    pub starts: Starts,
     /// Where what each test said and how it came out are written.
     pub results: PathBuf,
-    /// Whether the tests are ignored ones, a measurement's, run as such.
-    pub ignored: bool,
+    /// The memory, in mebibytes, that the host keeps free beside the tests
+    /// as each is admitted, where the run admits by the host's free memory
+    /// too ([`fits_free`]): the fuzz stage's runs. None where the room
+    /// alone admits a test -- the acceptance tests, whose machines are
+    /// admitted again by what the host has free as each reserves its
+    /// memory.
+    pub kept_free: Option<u64>,
     /// Where the broker's socket is made: `/tmp` where none is named.
     pub sockets: Option<PathBuf>,
     /// What the stage and the driver placed for every test ([`PLACED`]),
@@ -267,6 +274,70 @@ pub struct Run {
     /// What cargo tells a program of the crate's package ([`told`]),
     /// handed to each test after what was placed ([`as_cargo_runs`]).
     pub told: Told,
+}
+
+/// What the tests of a run start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Starts {
+    /// Each a test of the test program `binary`, by its name (`--exact`,
+    /// one thread), an ignored one as such where `ignored` -- a
+    /// measurement's; a failed one's record kept under the program's file
+    /// name.
+    Tests {
+        /// The test program.
+        binary: PathBuf,
+        /// Whether the tests are ignored ones, run as such.
+        ignored: bool,
+    },
+    /// Each a program of its own: `program` with the arguments `arguments`
+    /// names for the test by its name, none where it names none; a failed
+    /// one's record kept under `kept`.
+    Programs {
+        /// The program.
+        program: PathBuf,
+        /// Each test's arguments, by its name.
+        arguments: BTreeMap<String, Vec<OsString>>,
+        /// The name a failed test's record is kept under.
+        kept: OsString,
+    },
+}
+
+impl Starts {
+    /// The program `test` starts, and its arguments.
+    fn command(&self, test: &str) -> (&Path, Vec<OsString>) {
+        match self {
+            Self::Tests { binary, ignored } => {
+                let mut arguments: Vec<OsString> = vec!["--exact".into(), test.into()];
+                if *ignored {
+                    arguments.extend(["--ignored".into(), "--nocapture".into()]);
+                }
+                arguments.push("--test-threads=1".into());
+                (binary, arguments)
+            }
+            Self::Programs {
+                program, arguments, ..
+            } => (program, arguments.get(test).cloned().unwrap_or_default()),
+        }
+    }
+
+    /// The name a failed test's record is kept under, beside the run's
+    /// records.
+    fn kept(&self) -> &std::ffi::OsStr {
+        match self {
+            Self::Tests { binary, .. } => binary.file_name().unwrap_or_default(),
+            Self::Programs { kept, .. } => kept,
+        }
+    }
+}
+
+/// Whether a test of `estimate` mebibytes fits in what the host has
+/// `free` now, in mebibytes, beside `kept` and what the running tests
+/// were admitted at and have not yet touched, `untouched`: what the host's
+/// free memory does not yet show. One always runs: where none runs, it
+/// fits whatever the host has free, as the room admits one at least.
+#[must_use]
+pub fn fits_free(estimate: u64, free: u64, kept: u64, untouched: u64, running: usize) -> bool {
+    running == 0 || estimate.saturating_add(kept).saturating_add(untouched) <= free
 }
 
 impl Run {
@@ -394,6 +465,38 @@ impl Running {
         })
     }
 
+    /// What it was admitted at and has not yet touched, in mebibytes: its
+    /// estimate less what its groups hold now, never below nought; the
+    /// whole estimate where it runs in no groups of its own, which cannot
+    /// say what it touched.
+    fn untouched(&self) -> u64 {
+        self.need
+            .estimate()
+            .saturating_sub(self.holding().unwrap_or(0))
+    }
+
+    /// What it spent of the processor, in seconds: what its groups' processes
+    /// spent ([`Group::processor_time`]) where it runs in groups of its own
+    /// and they can be read, else what it and the descendants it waited for
+    /// spent, as the driver reaped it; none where neither says.
+    fn spent(&self) -> Option<f64> {
+        self.groups
+            .as_ref()
+            .and_then(|groups| {
+                groups
+                    .iter()
+                    .map(|group| {
+                        Group::at(group.as_path())
+                            .processor_time()
+                            .map(atomos_syscall_process::process::ProcessorTime::total)
+                    })
+                    .sum::<Result<Duration, _>>()
+                    .ok()
+            })
+            .or_else(|| self.started.processor())
+            .map(|spent| spent.as_secs_f64())
+    }
+
     /// Its processes ([`processes`]).
     fn processes(&self, host: &room::Host) -> Vec<u32> {
         // Once reaped, it has no ID, and none of its own descends from it.
@@ -495,11 +598,29 @@ pub fn run(
     let mut accounts: Account = 0;
     let mut look = Instant::now() + LOOK;
     loop {
+        // What the host has free, read once a pass where the run admits by
+        // it and a test may start.
+        let free = match run.kept_free {
+            Some(kept) if !runner.pending.is_empty() && runner.running.len() < run.jobs.max(1) => {
+                Some((run.host.read().map_err(Error::Room)?.least(), kept))
+            }
+            _ => None,
+        };
         while runner.running.len() < run.jobs.max(1) {
+            let untouched: u64 = runner
+                .running
+                .values()
+                .map(Running::untouched)
+                .fold(0, u64::saturating_add);
             let Some((test, need)) = runner
                 .pending
                 .iter()
-                .position(|(_, need)| runner.ledger.admits(need.estimate()))
+                .position(|(_, need)| {
+                    runner.ledger.admits(need.estimate())
+                        && free.is_none_or(|(free, kept)| {
+                            fits_free(need.estimate(), free, kept, untouched, runner.running.len())
+                        })
+                })
                 .and_then(|next| runner.pending.remove(next))
             else {
                 break;
@@ -545,11 +666,7 @@ impl Runner<'_> {
         let log = run.results.join(format!("{}.log", test.name));
         let unwritten = |source| Error::Unwritten(test.name.clone(), log.clone(), source);
         let file = log_opened(&log, (again, true)).map_err(unwritten)?;
-        let mut arguments: Vec<String> = vec!["--exact".to_owned(), test.name.clone()];
-        if run.ignored {
-            arguments.extend(["--ignored".to_owned(), "--nocapture".to_owned()]);
-        }
-        arguments.push("--test-threads=1".to_owned());
+        let (binary, arguments) = run.starts.command(&test.name);
         // Read before the test starts, so that whatever it is killed by is
         // counted after.
         let kills = run
@@ -569,9 +686,9 @@ impl Runner<'_> {
                 .args(["__control-groups", "enter"])
                 .arg(scope)
                 .arg(group.as_str())
-                .arg(&run.binary)
+                .arg(binary)
                 .args(arguments),
-            None => Program::new(&run.binary).args(arguments),
+            None => Program::new(binary).args(arguments),
         }
         .env(BROKER.0, self.broker.socket())
         .env(BROKER.1, account.to_string())
@@ -918,8 +1035,11 @@ impl Runner<'_> {
             (false, ..) | (true, None, 0) => "-".to_owned(),
             (true, peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
         };
+        let spent = running
+            .spent()
+            .map_or_else(|| "-".to_owned(), |spent| format!("{spent:.3}"));
         let done = format!(
-            "{status} {:.3} {peak} {:.3}\n",
+            "{status} {:.3} {peak} {:.3} {spent}\n",
             seconds.as_secs_f64(),
             waited.as_secs_f64()
         );
@@ -993,9 +1113,7 @@ impl Runner<'_> {
         let Some(records) = self.run.records() else {
             return;
         };
-        let kept = records
-            .join(self.run.binary.file_name().unwrap_or_default())
-            .join(name);
+        let kept = records.join(self.run.starts.kept()).join(name);
         if let Err(error) = kept_in(&kept, &self.run.results, test, done) {
             self.output.error(&format!(
                 "what {test} said could not be kept in {}: {}",
@@ -1353,20 +1471,8 @@ pub(crate) fn acceptance(asked: &Asked, output: &Output) -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
-    let history = match history::read(memory) {
-        Ok(read) => {
-            // Its level begins anew where it was of an older form, said once.
-            if read.left_behind
-                && let Some(said) = history::begun_anew(&[memory.as_path()])
-            {
-                output.note(&said);
-            }
-            read.kept
-        }
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
-        }
+    let Some(history) = memory_kept(memory, output) else {
+        return ExitCode::FAILURE;
     };
     let fields = history::fields(&history);
     let run = std::env::current_exe()
@@ -1384,9 +1490,12 @@ pub(crate) fn acceptance(asked: &Asked, output: &Output) -> ExitCode {
             scope: (scope != "-").then(|| PathBuf::from(scope)),
             driver,
             directory: directory.clone(),
-            binary: binary.clone(),
+            starts: Starts::Tests {
+                binary: binary.clone(),
+                ignored: *ignored,
+            },
             results: results.clone(),
-            ignored: *ignored,
+            kept_free: None,
             sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
             placed,
             told,
@@ -1402,6 +1511,26 @@ pub(crate) fn acceptance(asked: &Asked, output: &Output) -> ExitCode {
         Err(error) => {
             output.error(&atomos_error::said(&error));
             ExitCode::from(error.status())
+        }
+    }
+}
+
+/// The history of what a run's tests held, kept in `memory` as the stage
+/// keeps it, its level begun anew where it was of an older form, said
+/// once through `output`; none where it cannot be read, said.
+pub(crate) fn memory_kept(memory: &Path, output: &Output) -> Option<Vec<u8>> {
+    match history::read(memory) {
+        Ok(read) => {
+            if read.left_behind
+                && let Some(said) = history::begun_anew(&[memory])
+            {
+                output.note(&said);
+            }
+            Some(read.kept)
+        }
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            None
         }
     }
 }
