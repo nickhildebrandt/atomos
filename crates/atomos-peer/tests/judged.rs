@@ -305,6 +305,25 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
             .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
+    // Judged by the program it runs, the files saying that number runs the
+    // compositor in a system unit, it is refused the same: the link read
+    // under its number is no answer once the process is gone.
+    let processes = place.directory.path().join("processes");
+    std::fs::create_dir_all(processes.join(pid.to_string())).expect("the process's");
+    std::fs::write(
+        processes.join(pid.to_string()).join("cgroup"),
+        "0::/system.slice/atomos-compositor.service\n",
+    )
+    .expect("written");
+    std::os::unix::fs::symlink(
+        "/usr/bin/atomos-compositor",
+        processes.join(pid.to_string()).join("exe"),
+    )
+    .expect("linked");
+    assert!(matches!(
+        caller(&accepted).system_unit_running(&processes),
+        Err(Refusal::Gone)
+    ));
     assert!(child.wait().expect("waited for").success());
 }
 
@@ -346,6 +365,9 @@ fn a_peer_that_was_waited_for_is_named_by_nobody_but_its_user_remains() {
             .expect_err("refused"),
         caller(&accepted)
             .system_unit(Path::new("/proc"))
+            .expect_err("refused"),
+        caller(&accepted)
+            .system_unit_running(Path::new("/proc"))
             .expect_err("refused"),
         caller(&accepted)
             .placed(Path::new("/proc"))

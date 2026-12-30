@@ -164,6 +164,41 @@ fn a_caller_in_a_system_unit_is_placed_in_it_and_a_person_s_unit_of_that_name_is
     ));
 }
 
+// Requirement: a caller judged by the program it runs is judged by the
+// link of the process its pidfd names, read while that pidfd is held and
+// the process still there once read (the coordinator's ruling of
+// 2026-12-30 on testd's opening). Technique: equivalence classes -- a
+// program the link names, a link that does not read; oracle: proc(5),
+// `/proc/<pid>/exe`.
+#[test]
+fn a_caller_in_a_system_unit_is_told_with_the_program_it_runs() {
+    let pid = std::process::id();
+    let (ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+    let system_s = processes(pid, SYSTEM);
+    let link = system_s.path().join(pid.to_string()).join("exe");
+    std::os::unix::fs::symlink("/usr/bin/atomos-compositor", &link).expect("linked");
+    let judged = Caller::of(&ours)
+        .expect("named")
+        .system_unit_running(system_s.path())
+        .map_err(|refusal| said(&refusal))
+        .expect("judged");
+    let (placement, program) = judged.verdict();
+    assert_eq!(
+        placement.as_ref().map(|placement| placement.unit.as_str()),
+        Some("atomos-wireguard.service")
+    );
+    assert_eq!(program, Path::new("/usr/bin/atomos-compositor"));
+    assert_eq!(judged.pid(), pid);
+    // A link that does not read is said, never a program of no name.
+    std::fs::remove_file(&link).expect("removed");
+    assert!(matches!(
+        Caller::of(&ours)
+            .expect("named")
+            .system_unit_running(system_s.path()),
+        Err(Refusal::Unreadable { path, .. }) if path == link
+    ));
+}
+
 // Requirement: a person's own service tells which of the person's units
 // connected to its socket by the process the kernel names (decisions 0227,
 // 0242, 0216 amended 2026-12-22). Technique: equivalence classes -- an
