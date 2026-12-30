@@ -13,10 +13,10 @@ use proptest::prelude::*;
 use super::arguments::quoted;
 use super::{
     Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display, End,
-    Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, JOURNAL_PORT,
-    LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
-    SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, StaticAddress, TESTD_PORT, USB_PORTS,
-    Written, bench_table,
+    Error, Event, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, Iommu,
+    JOURNAL_PORT, LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
+    SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, StaticAddress, TESTD_PORT, Traced,
+    USB_PORTS, Written, bench_table,
 };
 use crate::tpm::Tpm;
 
@@ -86,7 +86,8 @@ pub(super) fn bare() -> Machine {
         ports: Vec::new(),
         display: Display::None,
         monitors: None,
-        vbe_writes: None,
+        traced: None,
+        iommu: Iommu::None,
         sound: Sound::None,
         measurement: None,
     }
@@ -1094,7 +1095,10 @@ fn the_writes_to_its_card_s_vbe_registers_are_traced_into_their_file_where_asked
     };
     assert!(!told(&machine).contains("-trace"));
     let traced = Machine {
-        vbe_writes: Some(PathBuf::from("/run/m/vbe, writes.log")),
+        traced: Some(Traced {
+            events: vec![Event::VbeWrite],
+            file: PathBuf::from("/run/m/vbe, writes.log"),
+        }),
         ..machine
     };
     assert!(told(&traced).ends_with(
@@ -1636,7 +1640,10 @@ fn with_a_device_on_the_path(odd: &Path) -> Vec<Machine> {
             ..bare()
         },
         Machine {
-            vbe_writes: Some(odd.clone()),
+            traced: Some(Traced {
+                events: vec![Event::VbeWrite],
+                file: odd.clone(),
+            }),
             ..bare()
         },
     ]
@@ -1896,7 +1903,8 @@ fn chosen(
                         0 => Bus::Virtio,
                         1 => Bus::Sata,
                         2 => Bus::Usb,
-                        _ => Bus::Nvme,
+                        3 => Bus::Nvme,
+                        _ => Bus::Bridged,
                     },
                 )
             })
@@ -1972,18 +1980,19 @@ proptest! {
                 (disk.bus, place),
                 (Bus::Virtio, Place::Virtio(_)) | (Bus::Nvme, Place::Nvme(_))
                     | (Bus::Sata, Place::Sata(_)) | (Bus::Usb, Place::Usb(_))
+                    | (Bus::Bridged, Place::Bridged(_))
             ));
         }
         let sticks: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
             Place::Usb(port) => Some(*port),
-            Place::Virtio(_) | Place::Nvme(_) | Place::Sata(_) | Place::Scsi(_) => None,
+            Place::Virtio(_) | Place::Nvme(_) | Place::Sata(_) | Place::Scsi(_) | Place::Bridged(_) => None,
         }).collect();
         let counted: Vec<u8> = (1..).take(sticks.len()).collect();
         prop_assert_eq!(&sticks, &counted);
         prop_assert_eq!(slots.usb.is_some(), !sticks.is_empty());
         let mut ports: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
             Place::Sata(port) => Some(*port),
-            Place::Virtio(_) | Place::Nvme(_) | Place::Usb(_) | Place::Scsi(_) => None,
+            Place::Virtio(_) | Place::Nvme(_) | Place::Usb(_) | Place::Scsi(_) | Place::Bridged(_) => None,
         }).collect();
         let sata = ports.len();
         ports.dedup();
@@ -2104,4 +2113,86 @@ fn a_scsi_disk_is_qemu_s_scsi_hd_on_a_virtio_scsi_controller_of_its_own() {
         assert!(told.contains(&expected), "{expected}\n{told}");
     }
     assert_eq!(Place::Scsi(FIRST_SLOT).slot(), Some(FIRST_SLOT));
+}
+
+#[test]
+fn a_bridged_disk_is_virtio_behind_a_root_port_of_its_own_in_its_slot() {
+    // Oracle: QEMU 10.0's `pcie-root-port` (its `chassis`, its `addr`) and
+    // a device on its bus by the port's `id`, as its PCI Express guide
+    // writes them.
+    let machine = Machine {
+        disks: vec![
+            disk("/run/m/started.raw", Bus::Bridged),
+            Disk {
+                slot: Some(0x10),
+                ..disk("/run/m/beside.raw", Bus::Bridged)
+            },
+        ],
+        ..bare()
+    };
+    assert_eq!(
+        machine.slots().expect("placed").disks,
+        [Place::Bridged(FIRST_SLOT), Place::Bridged(0x10)]
+    );
+    assert_eq!(Place::Bridged(0x10).slot(), Some(0x10));
+    let told = told(&machine);
+    for expected in [
+        format!(
+            "-drive if=none,id=disk0,format=raw,file.driver=file,file.filename=/run/m/started.raw \
+             -device pcie-root-port,id=port0,chassis={FIRST_SLOT},addr={FIRST_SLOT:#04x} -device \
+             virtio-blk-pci,drive=disk0,bus=port0"
+        ),
+        "-drive if=none,id=disk1,format=raw,file.driver=file,file.filename=/run/m/beside.raw \
+         -device pcie-root-port,id=port1,chassis=16,addr=0x10 -device \
+         virtio-blk-pci,drive=disk1,bus=port1"
+            .to_owned(),
+    ] {
+        assert!(told.contains(&expected), "{told}");
+    }
+}
+
+#[test]
+fn an_intel_iommu_comes_before_every_pci_device_with_its_interrupts_remapped() {
+    // Oracle: QEMU 10.0's `intel-iommu` and its `intremap`, which under
+    // KVM takes `kernel-irqchip=split` (its VT-d documentation); made
+    // before the devices, which QEMU gives their address space as it makes
+    // them. None where a machine has none.
+    let without = Machine {
+        disks: vec![disk("/run/m/started.raw", Bus::Bridged)],
+        ..bare()
+    };
+    let plain = told(&without);
+    assert!(plain.contains("-machine q35,smm=on -global"), "{plain}");
+    assert!(!plain.contains("iommu"), "{plain}");
+    let with = Machine {
+        iommu: Iommu::Intel,
+        ..without
+    };
+    let told = told(&with);
+    assert!(
+        told.contains("-machine q35,smm=on,kernel-irqchip=split -global"),
+        "{told}"
+    );
+    let iommu = told
+        .find("-device intel-iommu,intremap=on")
+        .expect("an IOMMU");
+    let first = told.find("-device pcie-root-port").expect("a port");
+    assert!(iommu < first, "{told}");
+    assert!(told.find("-sandbox").expect("a sandbox") < iommu, "{told}");
+}
+
+#[test]
+fn every_event_asked_for_is_traced_into_one_file() {
+    // Oracle: QEMU 10.0's `-trace` once an event, and one `-D` for its
+    // messages, as its manual names them.
+    let machine = Machine {
+        traced: Some(Traced {
+            events: vec![Event::ConfigWrite, Event::VbeWrite],
+            file: PathBuf::from("/run/m/events.log"),
+        }),
+        ..bare()
+    };
+    assert!(told(&machine).ends_with(
+        "-trace pci_cfg_write -trace vga_vbe_write -D /run/m/events.log -msg timestamp=on"
+    ));
 }

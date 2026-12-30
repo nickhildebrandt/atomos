@@ -39,7 +39,8 @@
 //!   where [`Slots`] once put it.
 //! - From [`FIRST_SLOT`] up, each in the first slot free: its disks, in
 //!   their order -- the one it starts from first -- each on virtio or
-//!   `NVMe` a device of its own; then its cards. A card added to a machine
+//!   `NVMe` a device of its own, or behind a `PCIe` root port of its own in
+//!   the slot ([`Bus::Bridged`]); then its cards. A card added to a machine
 //!   moves none of its disks, and a disk added after the others moves none
 //!   of them.
 //! - From [`LAST_SLOT`] down: the controller of its virtio-serial ports,
@@ -479,15 +480,12 @@ pub struct Machine {
     /// monitor up itself -- 1280 by 800 pixels at 100 an inch, QEMU's EDID
     /// where no display tells it a size -- and QEMU joins no bus.
     pub monitors: Option<Monitors>,
-    /// Where QEMU keeps, as its trace event `vga_vbe_write` says each, the
-    /// writes to its standard VGA card's VBE registers, each stamped by
-    /// the host's clock: `<pid>@<seconds>.<microseconds>:vga_vbe_write
-    /// index 0x4, val 0x41`. The card's mode sets -- an enable without
-    /// `VBE_DISPI_NOCLEARMEM`, which clears its first screen of video memory
-    /// -- and its scanout's moves -- a flip -- are among them, so the black
-    /// of a mode set is timed by QEMU's own events. None where nothing reads
-    /// them.
-    pub vbe_writes: Option<PathBuf>,
+    /// What QEMU keeps of the machine's events, and where ([`Traced`]):
+    /// none where nothing reads them.
+    pub traced: Option<Traced>,
+    /// Its IOMMU, which translates what its devices read and write where
+    /// its kernel uses it.
+    pub iommu: Iommu,
     /// Its sound card.
     pub sound: Sound,
     /// Where its programs keep their coverage counters, where it is
@@ -760,6 +758,12 @@ pub enum Bus {
     /// xHCI controller, whose disk the kernel counts only once its USB and
     /// SCSI drivers have found it, as a real stick's.
     Usb,
+    /// virtio behind a `PCIe` root port of its own, as a device on a port a
+    /// cable plugs in -- a Thunderbolt tunnel, a hot-plug slot -- is behind
+    /// a bridge: the device a kernel's EFI stub keeps from memory until the
+    /// kernel lets it again (`efi=disable_early_pci_dma`), by the port's
+    /// bus master bit.
+    Bridged,
     /// A SCSI disk -- QEMU's `scsi-hd` -- on a virtio-scsi controller of
     /// its own, which answers pages 0x80 and 0x83 of vital product data as
     /// a SAS disk does: its serial, its world-wide name `wwn` as an NAA
@@ -1086,6 +1090,60 @@ impl Port {
             End::File(_) => None,
         }
     }
+}
+
+/// What QEMU keeps of a machine's events: each of `events`, as its trace
+/// event says it, into `file`, the file of QEMU's own messages, each
+/// stamped by the host's clock: `<pid>@<seconds>.<microseconds>:<event>
+/// <what it says>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Traced {
+    /// The events.
+    pub events: Vec<Event>,
+    /// The file.
+    pub file: PathBuf,
+}
+
+/// An event of QEMU's a machine's [`Traced`] keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    /// A write to its standard VGA card's VBE registers (`vga_vbe_write`:
+    /// `index 0x4, val 0x41`). The card's mode sets -- an enable without
+    /// `VBE_DISPI_NOCLEARMEM`, which clears its first screen of video
+    /// memory -- and its scanout's moves -- a flip -- are among them, so the
+    /// black of a mode set is timed by QEMU's own events.
+    VbeWrite,
+    /// A write to a PCI device's configuration space (`pci_cfg_write`:
+    /// `pcie-root-port 00:10.0 @0x4 <- 0x7`), by whoever makes it -- the
+    /// firmware, the kernel's EFI stub, the kernel -- in the order they
+    /// make them: how a bridge's command register is left as the kernel
+    /// starts is read there.
+    ConfigWrite,
+}
+
+impl Event {
+    /// QEMU's name of the event.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::VbeWrite => "vga_vbe_write",
+            Self::ConfigWrite => "pci_cfg_write",
+        }
+    }
+}
+
+/// A machine's IOMMU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Iommu {
+    /// None: QEMU's default, where a device reaches all of the machine's
+    /// memory.
+    None,
+    /// Intel's VT-d as QEMU emulates it (`intel-iommu`), with interrupt
+    /// remapping, as the hardware's has -- which takes the interrupt
+    /// controller split between KVM and QEMU (`kernel-irqchip=split`).
+    /// Every device of the first bus is behind it, so that a kernel that
+    /// uses it groups them as a PC's.
+    Intel,
 }
 
 /// A machine's sound card.
