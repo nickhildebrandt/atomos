@@ -929,4 +929,79 @@ messages! {
                  thins. Where it never does, read the time service's entries of this boot.",
         finding: None,
     };
+
+    /// The steerer started for the first time this boot, and keeps what
+    /// it grants in its mark.
+    STEERER_GRANTS_KEPT = Message {
+        id: 0xd46f_2d45_58d2_4860_8eea_8bcf_8fdc_3c82,
+        name: "steerer-grants-kept",
+        subject: "The steerer keeps what it grants this boot",
+        explanation: "The time service's steerer grants a step of the clock, \
+                      a raise to the saved time and a synchronised clock once \
+                      a boot (decision 0207). It keeps what it granted in a \
+                      mark of its own runtime directory, written before a \
+                      grant takes effect, so that a steerer started again \
+                      after a crash grants nothing a second time. This start \
+                      found no mark: nothing was granted this boot yet. The \
+                      entry names the mark's place.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The steerer started again within the boot and holds what its mark
+    /// says was granted.
+    STEERER_STARTED_AGAIN = Message {
+        id: 0xd93f_fbfd_982c_4cc4_9738_3765_5db2_7721,
+        name: "steerer-started-again",
+        subject: "The steerer started again this boot and keeps what it granted",
+        explanation: "The time service's steerer was started again within \
+                      the boot -- after a crash, or once it was stopped -- \
+                      and read its mark: what it granted before stays \
+                      granted, and is not granted a second time (decision \
+                      0207, amended 2026-12-29). The entry says whether the \
+                      clock was set and by how much it was raised.",
+        remedy: "Nothing, where it is seldom. A steerer started again and \
+                 again crashes: the journal's entries of its unit before \
+                 this one say why.",
+        finding: None,
+    };
+
+    /// The steerer's mark could not be written, and nothing is granted
+    /// until it can be.
+    STEERER_MARK_UNWRITTEN = Message {
+        id: 0x729d_e765_435b_40de_937b_62c3_4068_9606,
+        name: "steerer-mark-unwritten",
+        subject: "The steerer's mark could not be written, and nothing is granted",
+        explanation: "The time service's steerer writes what it grants into \
+                      its mark before the grant takes effect, so that a \
+                      steerer started again grants nothing a second time \
+                      (decision 0207, amended 2026-12-29). The mark could not \
+                      be written; the entry names its place and why. No step, \
+                      raise or synchronised clock is granted until it can be, \
+                      and the clock keeps the time it has.",
+        remedy: "The mark lies in the steerer's runtime directory, which \
+                 systemd makes for its unit: a runtime file system that is \
+                 full or read-only keeps it from being written. Free the \
+                 room, or install the image as its build made it.",
+        finding: None,
+    };
+
+    /// The steerer's mark could not be read, and every grant of the boot is
+    /// taken as made.
+    STEERER_MARK_UNREAD = Message {
+        id: 0x6b03_598d_cda2_4af7_b56b_8fec_e7bb_f900,
+        name: "steerer-mark-unread",
+        subject: "The steerer's mark could not be read, and every grant is taken as made",
+        explanation: "The time service's steerer was started again within \
+                      the boot and found its mark torn or unreadable; the \
+                      entry names its place and why. A crash must be no way \
+                      to a second grant, so every grant of the boot is taken \
+                      as made: the clock is neither stepped nor raised again \
+                      until the next boot (decision 0207, amended \
+                      2026-12-29).",
+        remedy: "The clock is slewed as it runs; nothing need be done. A \
+                 mark torn again and again says the runtime file system \
+                 loses what is written to it.",
+        finding: None,
+    };
 }

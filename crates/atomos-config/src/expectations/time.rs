@@ -240,12 +240,11 @@ const SET_CLOCK_ALONE: &str = "0000000002000000";
 /// No capability at all.
 const NONE_AT_ALL: &str = "0000000000000000";
 
-/// The steerer started again over a drop-in of a breaker's, or without it:
-/// it starts once a boot (decision 0207), which `reset-failed` forgets --
+/// The steerer started again over a drop-in of a breaker's, or without it
+/// -- what it granted this boot it keeps past its run (decision 0207) --
 /// and the synchronising process with it, whose connection to the steerer
 /// that ends.
-const STEERER_AGAIN: &str = "systemctl reset-failed atomos-time-steer.service && systemctl \
-                             restart atomos-time-steer.service atomos-time.service";
+const STEERER_AGAIN: &str = "systemctl restart atomos-time-steer.service atomos-time.service";
 
 /// The synchronising process started again, over a drop-in or without.
 const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
