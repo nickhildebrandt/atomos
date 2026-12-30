@@ -13,10 +13,14 @@
 //! through.
 //!
 //! **Every key and button held is let go on every way out.** The machine
-//! keeps what its keyboard and placing pointer hold, and
-//! [`Drive::detach`] lets each go before it takes the devices away, so
-//! that a claim that fails half-way leaves nothing held in the person's
-//! session -- whatever its own script let go before.
+//! keeps what its keyboard and placing pointer hold, and lets each go --
+//! the touchpad's finger lifted -- before it takes the devices away: at
+//! [`Drive::detach`], as a claim that failed drops the machine unasked,
+//! and as a stopping signal ends the program ([`crate::teardown`]), so
+//! that a claim that fails half-way, or is stopped in a chord, leaves
+//! nothing held in the person's session -- whatever its own script let go
+//! before. The devices are held behind one lock, which the signal's thread
+//! takes too.
 //!
 //! A device is attached when a compositor of the session said it took it:
 //! the catalogue's `input-device-taken`, naming the device and its event
@@ -66,6 +70,7 @@
 
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use atomos_frametrace::marker::Marker;
@@ -86,6 +91,7 @@ use crate::journal_reader::{self, Journals, Waited};
 use crate::machine::Machine;
 use crate::pace::Pace;
 use crate::session::{self, COMPOSITOR};
+use crate::teardown::Undo;
 
 /// How long a device is given to be taken by the compositor.
 pub const ATTACHING: Duration = Duration::from_secs(10);
@@ -227,12 +233,12 @@ impl Error {
 
 /// What every claim that injects does to the machine.
 pub trait Drive {
-    /// The attached devices taken away; a finger on the touchpad lifted
-    /// first.
+    /// The attached devices taken away, each letting go first of every key
+    /// and button it holds -- a finger on the touchpad lifted.
     ///
     /// # Errors
     ///
-    /// [`Error::Injector`] where the finger was not lifted.
+    /// [`Error::Injector`] where something held was not let go.
     fn detach(&mut self) -> Result<(), Error>;
 
     /// A wait of `duration`.
@@ -643,9 +649,56 @@ pub fn says_taken(entry: &Entry, name: &str, node: &str) -> bool {
         && says_input_device_taken(|field| entry.field(field), name, node)
 }
 
+/// The devices a machine is driven by, and what they hold.
+#[derive(Debug)]
+struct Devices<E> {
+    attached: Option<(Device, E)>,
+    keyboard: Option<E>,
+    placing: Option<E>,
+    /// The keyboard's keys held, in the order they were pressed.
+    keys_held: Vec<u16>,
+    /// Whether the placing pointer's button is held.
+    button_held: bool,
+}
+
+impl<E: Emitter> Devices<E> {
+    /// Every device taken away, each letting go first of what it holds:
+    /// every key, the newest first, and the button, each whatever the one
+    /// before it answered, then the touchpad's finger lifted; the first
+    /// refusal is said.
+    fn let_go(&mut self) -> Result<(), Error> {
+        let mut let_go: Result<(), Error> = Ok(());
+        if let Some(keyboard) = self.keyboard.take() {
+            for code in std::mem::take(&mut self.keys_held).into_iter().rev() {
+                let_go = let_go.and(keyboard.emit(&input::key(code, false)).map_err(Error::from));
+            }
+        }
+        if let Some(placing) = self.placing.take()
+            && std::mem::take(&mut self.button_held)
+        {
+            let_go = let_go.and(
+                placing
+                    .emit(&input::key(BUTTON_LEFT, false))
+                    .map_err(Error::from),
+            );
+        }
+        let lifted = match self.attached.take() {
+            Some((Device::Touchpad, made)) => made.emit(&input::touch_ended()).map_err(Error::from),
+            _ => Ok(()),
+        };
+        let_go.and(lifted)
+    }
+}
+
+/// `devices`, locked; a holder that panicked left what they hold counted.
+fn locked<E>(devices: &Mutex<Devices<E>>) -> MutexGuard<'_, Devices<E>> {
+    devices.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The machine driven: its tracefs, its devices made by `maker`, its
 /// waits by `pace`, and what its compositor said of them by `told`; the
-/// keys and the button it holds, and the folder it watches.
+/// keys and the button it holds, which it lets go on every way out, and
+/// the folder it watches.
 #[derive(Debug)]
 pub struct Hardware<'a, M: Maker, P: Pace, T: Told = Session<'a, P>> {
     machine: &'a Machine,
@@ -653,13 +706,11 @@ pub struct Hardware<'a, M: Maker, P: Pace, T: Told = Session<'a, P>> {
     maker: M,
     pace: P,
     told: T,
-    attached: Option<(Device, M::Made)>,
-    keyboard: Option<M::Made>,
-    placing: Option<M::Made>,
-    /// The keyboard's keys held, in the order they were pressed.
-    keys_held: Vec<u16>,
-    /// Whether the placing pointer's button is held.
-    button_held: bool,
+    /// The devices, shared with the undo that lets them go.
+    devices: Arc<Mutex<Devices<M::Made>>>,
+    /// Lets go of what the devices hold as the machine is dropped, and as
+    /// a stopping signal ends the program.
+    _undo: Undo,
     /// The inotify descriptor of the watched folder, and the epoll
     /// instance it is waited on through.
     watched: Option<Watch>,
@@ -736,7 +787,10 @@ const fn moment(nanoseconds: i64) -> Timespec {
     }
 }
 
-impl<'a, M: Maker, P: Pace + Clone> Hardware<'a, M, P> {
+impl<'a, M: Maker, P: Pace + Clone> Hardware<'a, M, P>
+where
+    M::Made: Send + 'static,
+{
     /// `machine` driven by `maker` and `pace`, what its compositor said read
     /// from its session for at most [`ATTACHING`].
     pub fn new(machine: &'a Machine, maker: M, pace: P) -> Self {
@@ -745,26 +799,73 @@ impl<'a, M: Maker, P: Pace + Clone> Hardware<'a, M, P> {
     }
 }
 
-impl<'a, M: Maker, P: Pace, T: Told> Hardware<'a, M, P, T> {
+impl<'a, M: Maker, P: Pace, T: Told> Hardware<'a, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     /// `machine` driven by `maker` and `pace`, what its compositor said
     /// read by `told`.
     pub fn told_by(machine: &'a Machine, maker: M, pace: P, told: T) -> Self {
+        let devices = Arc::new(Mutex::new(Devices {
+            attached: None,
+            keyboard: None,
+            placing: None,
+            keys_held: Vec::new(),
+            button_held: false,
+        }));
+        let shared = Arc::clone(&devices);
         Self {
             machine,
             tracefs: Tracefs::new(machine.path(tracefs::ROOT)),
             maker,
             pace,
             told,
-            attached: None,
-            keyboard: None,
-            placing: None,
-            keys_held: Vec::new(),
-            button_held: false,
+            devices,
+            // Nothing is said of a release refused on the way out: the
+            // kernel lets go of the keys as it takes the device away.
+            _undo: Undo::registered(move || drop(locked(&shared).let_go())),
             watched: None,
             off_delay: None,
         }
     }
 
+    /// Where the machine's tracefs is.
+    #[must_use]
+    pub fn tracefs_root(&self) -> PathBuf {
+        self.machine.path(tracefs::ROOT)
+    }
+
+    /// The devices, locked.
+    fn devices(&self) -> MutexGuard<'_, Devices<M::Made>> {
+        locked(&self.devices)
+    }
+
+    /// The keys and the button the devices hold pressed: the keyboard's,
+    /// the newest last, then the placing pointer's.
+    #[must_use]
+    pub fn held(&self) -> Vec<u16> {
+        let devices = self.devices();
+        let mut held = devices.keys_held.clone();
+        if devices.button_held {
+            held.push(BUTTON_LEFT);
+        }
+        held
+    }
+
+    /// The device `description` describes, made and taken by the
+    /// compositor -- as it said once listened to from just before the
+    /// device was made -- and its event node.
+    fn made(&mut self, description: &Description) -> Result<(M::Made, String), Error> {
+        let listening = self.told.listen();
+        let made = self.maker.make(description)?;
+        let system_name = made.system_name()?;
+        let node = event_node(self.machine, &system_name).ok_or(Error::NoNode(system_name))?;
+        self.told.taken(listening, &description.name, &node)?;
+        Ok((made, node))
+    }
+}
+
+impl<M: Maker, P: Pace, T: Told> Hardware<'_, M, P, T> {
     /// The vblank interrupt kept on for a recording: its delay written 0
     /// where it is not, the value found kept to be written back.
     fn blanks_kept(&mut self) -> Result<(), Error> {
@@ -786,56 +887,15 @@ impl<'a, M: Maker, P: Pace, T: Told> Hardware<'a, M, P, T> {
             None => Ok(()),
         }
     }
-
-    /// Where the machine's tracefs is.
-    #[must_use]
-    pub fn tracefs_root(&self) -> PathBuf {
-        self.machine.path(tracefs::ROOT)
-    }
-
-    /// The attached device, or [`Error::Detached`].
-    fn device(&self) -> Result<&(Device, M::Made), Error> {
-        self.attached.as_ref().ok_or(Error::Detached)
-    }
-
-    /// The device `description` describes, made and taken by the
-    /// compositor -- as it said once listened to from just before the
-    /// device was made -- and its event node.
-    fn made(&mut self, description: &Description) -> Result<(M::Made, String), Error> {
-        let listening = self.told.listen();
-        let made = self.maker.make(description)?;
-        let system_name = made.system_name()?;
-        let node = event_node(self.machine, &system_name).ok_or(Error::NoNode(system_name))?;
-        self.told.taken(listening, &description.name, &node)?;
-        Ok((made, node))
-    }
 }
 
-impl<M: Maker, P: Pace, T: Told> Drive for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Drive for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn detach(&mut self) -> Result<(), Error> {
-        // Every key and the button let go first, each whatever the one
-        // before it answered; the first refusal is said.
-        let mut let_go: Result<(), Error> = Ok(());
-        if let Some(keyboard) = self.keyboard.take() {
-            for code in std::mem::take(&mut self.keys_held).into_iter().rev() {
-                let_go = let_go.and(keyboard.emit(&input::key(code, false)).map_err(Error::from));
-            }
-        }
-        if let Some(placing) = self.placing.take()
-            && std::mem::take(&mut self.button_held)
-        {
-            let_go = let_go.and(
-                placing
-                    .emit(&input::key(BUTTON_LEFT, false))
-                    .map_err(Error::from),
-            );
-        }
         self.watched = None;
-        let lifted = match self.attached.take() {
-            Some((Device::Touchpad, made)) => made.emit(&input::touch_ended()).map_err(Error::from),
-            _ => Ok(()),
-        };
-        let_go.and(lifted)
+        self.devices().let_go()
     }
 
     fn pause(&mut self, duration: Duration) {
@@ -843,7 +903,10 @@ impl<M: Maker, P: Pace, T: Told> Drive for Hardware<'_, M, P, T> {
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Pointing for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Pointing for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn attach(&mut self, device: Device) -> Result<String, Error> {
         let description = match device {
             Device::Pointer => input::pointer_description(),
@@ -857,12 +920,13 @@ impl<M: Maker, P: Pace, T: Told> Pointing for Hardware<'_, M, P, T> {
                 TOUCHPAD_HEIGHT / 2,
             ))?;
         }
-        self.attached = Some((device, made));
+        self.devices().attached = Some((device, made));
         Ok(node)
     }
 
     fn step(&mut self, index: u32) -> Result<(), Error> {
-        let (device, made) = self.device()?;
+        let devices = self.devices();
+        let (device, made) = devices.attached.as_ref().ok_or(Error::Detached)?;
         let events = match device {
             Device::Pointer => input::motion(motion(index, POINTER_STEP), 0),
             Device::Touchpad => input::touch_moved(
@@ -874,53 +938,66 @@ impl<M: Maker, P: Pace, T: Told> Pointing for Hardware<'_, M, P, T> {
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Touching for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Touching for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn attach_touchpad(&mut self) -> Result<String, Error> {
         let (made, node) = self.made(&input::touchpad_description())?;
-        self.attached = Some((Device::Touchpad, made));
+        self.devices().attached = Some((Device::Touchpad, made));
         Ok(node)
     }
 
     fn touch(&mut self, events: &[Event]) -> Result<(), Error> {
-        let (_, made) = self.device()?;
+        let devices = self.devices();
+        let (_, made) = devices.attached.as_ref().ok_or(Error::Detached)?;
         Ok(made.emit(events)?)
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Typing for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Typing for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn attach_keyboard(&mut self) -> Result<String, Error> {
         let (made, node) = self.made(&input::keyboard_description())?;
-        self.keyboard = Some(made);
+        self.devices().keyboard = Some(made);
         Ok(node)
     }
 
     fn press(&mut self, code: u16, pressed: bool) -> Result<(), Error> {
-        let keyboard = self.keyboard.as_ref().ok_or(Error::Detached)?;
+        let mut devices = self.devices();
+        let keyboard = devices.keyboard.as_ref().ok_or(Error::Detached)?;
         keyboard.emit(&input::key(code, pressed))?;
-        self.keys_held.retain(|held| *held != code);
+        devices.keys_held.retain(|held| *held != code);
         if pressed {
-            self.keys_held.push(code);
+            devices.keys_held.push(code);
         }
         Ok(())
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Placing for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Placing for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn attach_placing(&mut self, width: u32, height: u32) -> Result<String, Error> {
         let (made, node) = self.made(&input::placing_description(width, height))?;
-        self.placing = Some(made);
+        self.devices().placing = Some(made);
         Ok(node)
     }
 
     fn place(&mut self, x: i32, y: i32) -> Result<(), Error> {
-        let placing = self.placing.as_ref().ok_or(Error::Detached)?;
+        let devices = self.devices();
+        let placing = devices.placing.as_ref().ok_or(Error::Detached)?;
         Ok(placing.emit(&input::placed(x, y))?)
     }
 
     fn hold(&mut self, pressed: bool) -> Result<(), Error> {
-        let placing = self.placing.as_ref().ok_or(Error::Detached)?;
+        let mut devices = self.devices();
+        let placing = devices.placing.as_ref().ok_or(Error::Detached)?;
         placing.emit(&input::key(BUTTON_LEFT, pressed))?;
-        self.button_held = pressed;
+        devices.button_held = pressed;
         Ok(())
     }
 }
@@ -938,7 +1015,10 @@ fn watched(path: &Path) -> impl Fn(Errno) -> Error + '_ {
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Timing for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Timing for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn so_far(&mut self) -> Result<String, Error> {
         Ok(self.tracefs.so_far()?)
     }
@@ -977,7 +1057,10 @@ impl<M: Maker, P: Pace, T: Told> Timing for Hardware<'_, M, P, T> {
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Watching for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Watching for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn watch(&mut self, folder: &Path) -> Result<(), Error> {
         let path = self.machine.path(&folder.to_string_lossy());
         let failed = watched(&path);
@@ -1035,7 +1118,10 @@ impl<M: Maker, P: Pace, T: Told> Watching for Hardware<'_, M, P, T> {
     }
 }
 
-impl<M: Maker, P: Pace, T: Told> Recording for Hardware<'_, M, P, T> {
+impl<M: Maker, P: Pace, T: Told> Recording for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
     fn record(&mut self, blanks: Blanks) -> Result<(), Error> {
         let kept = match blanks {
             Blanks::Found => Ok(()),
@@ -1075,6 +1161,8 @@ impl<M: Maker, P: Pace, T: Told> Drop for Hardware<'_, M, P, T> {
 mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use atomos_frametrace::marker::{Input, Marker};
@@ -1098,7 +1186,12 @@ mod tests {
     use crate::session::{COMPOSITOR, GNOME_SHELL};
 
     /// What the kept devices sent, frame by frame.
-    type Sent = Rc<RefCell<Vec<Vec<Event>>>>;
+    type Sent = Arc<Mutex<Vec<Vec<Event>>>>;
+
+    /// What `sent` holds now.
+    fn sent_now(sent: &Sent) -> Vec<Vec<Event>> {
+        sent.lock().expect("unpoisoned").clone()
+    }
 
     /// A device that keeps what it sent, named `input9`.
     #[derive(Debug)]
@@ -1106,7 +1199,7 @@ mod tests {
 
     impl Emitter for Kept {
         fn emit(&self, events: &[Event]) -> Result<(), input::Error> {
-            self.0.borrow_mut().push(events.to_vec());
+            self.0.lock().expect("unpoisoned").push(events.to_vec());
             Ok(())
         }
 
@@ -1130,7 +1223,7 @@ mod tests {
             self.2
                 .borrow_mut()
                 .push(format!("make {}", description.name));
-            Ok(Kept(Rc::clone(&self.0), !self.1))
+            Ok(Kept(Arc::clone(&self.0), !self.1))
         }
     }
 
@@ -1173,7 +1266,7 @@ mod tests {
         fn taken(&mut self, (): (), name: &str, node: &str) -> Result<(), Error> {
             self.log.borrow_mut().push(format!(
                 "taken {name} {node} after {} frames",
-                self.sent.borrow().len()
+                self.sent.lock().expect("unpoisoned").len()
             ));
             if self.takes {
                 Ok(())
@@ -1196,11 +1289,11 @@ mod tests {
         let log = Log::default();
         let hardware = Hardware::told_by(
             machine,
-            Keeping(Rc::clone(sent), false, Rc::clone(&log)),
+            Keeping(Arc::clone(sent), false, Rc::clone(&log)),
             Counting::default(),
             Saying {
                 takes,
-                sent: Rc::clone(sent),
+                sent: Arc::clone(sent),
                 log: Rc::clone(&log),
             },
         );
@@ -1262,7 +1355,7 @@ mod tests {
         hardware.step(1).expect("stepped");
         hardware.pause(Duration::from_millis(1));
         hardware.detach().expect("detached");
-        let sent = sent.borrow();
+        let sent = sent_now(&sent);
         assert_eq!(
             sent.iter()
                 .map(|events| events[0].value)
@@ -1297,7 +1390,7 @@ mod tests {
         hardware.step(0).expect("stepped");
         hardware.step(1).expect("stepped");
         hardware.detach().expect("detached");
-        let sent = sent.borrow();
+        let sent = sent_now(&sent);
         assert_eq!(sent.len(), 4);
         assert_eq!(sent[0], input::touch_begun(1, 600, 400));
         assert_eq!(sent[1], input::touch_moved(624, 400));
@@ -1330,10 +1423,10 @@ mod tests {
             *asked.borrow(),
             asked_once("atomos hardware harness touchpad")
         );
-        assert!(sent.borrow().is_empty(), "a finger went down unasked");
+        assert!(sent_now(&sent).is_empty(), "a finger went down unasked");
         hardware.touch(&frame).expect("sent");
         hardware.detach().expect("detached");
-        let sent = sent.borrow();
+        let sent = sent_now(&sent);
         assert_eq!(sent.as_slice(), [frame, input::touch_ended()]);
     }
 
@@ -1362,7 +1455,7 @@ mod tests {
         assert!(matches!(hardware.step(0), Err(Error::Detached)));
         hardware.detach().expect("detached");
         assert_eq!(
-            *sent.borrow(),
+            sent_now(&sent),
             [input::key(KEY_TAB, true), input::key(KEY_TAB, false)]
         );
         assert!(matches!(
@@ -1382,7 +1475,7 @@ mod tests {
             "no compositor said it took /dev/input/event21 within 10s"
         );
         assert!(
-            sent.borrow().is_empty(),
+            sent_now(&sent).is_empty(),
             "not even a finger's first touch is sent"
         );
         // A device sysfs names no node for, and one whose name is not read.
@@ -1783,7 +1876,7 @@ mod tests {
         hardware.press(KEY_TAB, false).expect("let go");
         hardware.detach().expect("detached");
         assert_eq!(
-            *sent.borrow(),
+            sent_now(&sent),
             [
                 input::placed(764, 216),
                 input::key(BUTTON_LEFT, true),
@@ -1797,7 +1890,7 @@ mod tests {
             ]
         );
         // Let go by the claim, nothing is let go again.
-        sent.borrow_mut().clear();
+        sent.lock().expect("unpoisoned").clear();
         hardware.attach_placing(1_536, 864).expect("attached");
         hardware.attach_keyboard().expect("attached");
         hardware.hold(true).expect("held");
@@ -1805,7 +1898,100 @@ mod tests {
         hardware.press(KEY_LEFT_META, true).expect("pressed");
         hardware.press(KEY_LEFT_META, false).expect("let go");
         hardware.detach().expect("detached");
-        assert_eq!(sent.borrow().len(), 4);
+        assert_eq!(sent_now(&sent).len(), 4);
+    }
+
+    /// A claim that fails half-way drops the machine unasked, with a key and
+    /// the button held: each is let go as it goes, the key in its own
+    /// frame, after what was sent before; what the machine holds is said
+    /// until then. A machine that holds nothing sends nothing as it goes.
+    #[test]
+    fn a_machine_dropped_with_a_key_and_the_button_held_lets_them_go() {
+        let (_directory, machine) = machine();
+        let sent = Sent::default();
+        {
+            let mut hardware = kept(&machine, &sent);
+            hardware.attach_keyboard().expect("attached");
+            hardware.attach_placing(1_536, 864).expect("attached");
+            hardware.press(KEY_LEFT_META, true).expect("pressed");
+            hardware.hold(true).expect("held");
+            assert_eq!(hardware.held(), [KEY_LEFT_META, BUTTON_LEFT]);
+        }
+        assert_eq!(
+            sent_now(&sent),
+            [
+                input::key(KEY_LEFT_META, true),
+                input::key(BUTTON_LEFT, true),
+                input::key(KEY_LEFT_META, false),
+                input::key(BUTTON_LEFT, false),
+            ]
+        );
+        let idle = Sent::default();
+        {
+            let mut hardware = kept(&machine, &idle);
+            hardware.attach(Device::Pointer).expect("attached");
+            assert_eq!(hardware.held(), Vec::<u16>::new());
+        }
+        assert_eq!(sent_now(&idle), Vec::<Vec<Event>>::new());
+    }
+
+    /// A device that takes its events until it is told to refuse them:
+    /// what it holds then cannot be let go, and the way out says so.
+    #[test]
+    fn a_release_refused_on_the_way_out_is_said() {
+        let (_directory, machine) = machine();
+        let refusing = Arc::new(AtomicBool::new(false));
+        let mut hardware = Hardware::told_by(
+            &machine,
+            Refusing(Arc::clone(&refusing)),
+            Counting::default(),
+            Saying {
+                takes: true,
+                sent: Sent::default(),
+                log: Log::default(),
+            },
+        );
+        hardware.attach_keyboard().expect("attached");
+        hardware.press(KEY_LEFT_META, true).expect("pressed");
+        refusing.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            hardware.press(KEY_TAB, true),
+            Err(Error::Injector(input::Error::Sent(Errno::NODEV)))
+        ));
+        assert!(matches!(
+            hardware.detach(),
+            Err(Error::Injector(input::Error::Sent(Errno::NODEV)))
+        ));
+        assert_eq!(hardware.held(), Vec::<u16>::new());
+    }
+
+    /// A device that refuses every event once its switch is on.
+    #[derive(Debug)]
+    struct Refuses(Arc<AtomicBool>);
+
+    impl Emitter for Refuses {
+        fn emit(&self, _events: &[Event]) -> Result<(), input::Error> {
+            if self.0.load(Ordering::SeqCst) {
+                return Err(input::Error::Sent(Errno::NODEV));
+            }
+            Ok(())
+        }
+
+        fn system_name(&self) -> Result<String, input::Error> {
+            Ok("input9".to_owned())
+        }
+    }
+
+    /// A maker of devices that refuse once the switch is on.
+    #[derive(Debug)]
+    struct Refusing(Arc<AtomicBool>);
+
+    impl Maker for Refusing {
+        type Made = Refuses;
+
+        fn make(&self, _description: &Description) -> Result<Refuses, input::Error> {
+            Ok(Refuses(Arc::clone(&self.0)))
+        }
     }
 
     /// The monotonic clock is read, and a wait ends once it reads the

@@ -64,6 +64,7 @@ use std::str::FromStr;
 use self::archive::Archive;
 use self::privacy::{Check, Finding, Kind};
 use crate::command::Settings;
+use crate::guard;
 use crate::machine::{DIRECTORY, Machine};
 use crate::record::{Measure, Record, Unit, Verdict};
 
@@ -166,6 +167,15 @@ impl Topic {
         let [rest @ .., last] = Self::ALL;
         let rest: Vec<&str> = rest.iter().map(|topic| topic.word()).collect();
         format!("{} or {}", rest.join(", "), last.word())
+    }
+
+    /// Whether it acts in the person's session and starts their apps anew,
+    /// and so is held to the guards a claim that does is held to
+    /// ([`crate::guard::refusal`]): `frames`, which runs the claims that
+    /// press keys, move the pointer and start the apps.
+    #[must_use]
+    pub const fn acts_in_the_session(self) -> bool {
+        matches!(self, Self::Frames)
     }
 
     /// The claim's word in its record: `capture-<topic>`.
@@ -295,6 +305,14 @@ fn recorded(
             ));
             return record;
         }
+    }
+    // A topic that acts in the person's session is held to its guards
+    // once the check is known to pass the record, and before it acts:
+    // the refusal, which names the claim, is held to the check as any
+    // record is.
+    let acts = topic.acts_in_the_session();
+    if let Some(refused) = guard::refusal(&topic.claim(), machine, acts, acts) {
+        return refused;
     }
     let captured = match topic {
         Topic::Firmware => firmware::captured(machine),
@@ -903,6 +921,7 @@ mod tests {
         );
         for topic in Topic::ALL {
             assert_eq!(topic.word().parse::<Topic>(), Ok(topic));
+            assert_eq!(topic.acts_in_the_session(), topic == Topic::Frames);
         }
         assert_eq!(Topic::Power.claim(), "capture-power");
         assert_eq!(
@@ -1338,6 +1357,17 @@ mod tests {
         );
         let record = run(Topic::Input, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
+        // The frames start the person's apps anew: on a machine without
+        // the test machine's mark, refused before anything is done.
+        let record = run(Topic::Frames, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert!(
+            record.evidence[0].starts_with("the machine carries no test machine's mark"),
+            "{record:?}"
+        );
+        let mark = machine.path(crate::guard::MARK);
+        std::fs::create_dir_all(mark.parent().expect("a directory")).expect("laid out");
+        std::fs::write(&mark, b"").expect("marked");
         let record = run(Topic::Frames, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
         assert_eq!(
