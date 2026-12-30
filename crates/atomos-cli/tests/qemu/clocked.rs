@@ -66,7 +66,8 @@ use atomos_journal::message::time::{
 };
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    Machine, Said, asked, bench, booted_from, card, credential, described, enclosing, plain,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -1285,13 +1286,16 @@ fn the_image_s_date(at: &Path) -> SystemTime {
 /// its clock -- with a card on the prober's wire in `prober_at` and one on
 /// the host's network, which forwards a port to its SSH, its real-time clock
 /// starting at `clock`. Once it answered its claims and root logs in: the
-/// machine, that port, root's key and what it said.
+/// machine, that port, root's key and what it said, its console in its
+/// words beside its daemon's transcript.
 fn saved_started(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, Said) {
     let (machine, port) = saved_machine((at, prober_at, workspace), clock);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -2345,7 +2349,7 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
         Timeout::Boot.duration(),
-        assessed,
+        |said| assessed(said),
     ));
     marked_good_without_waiting_for_the_clock(
         &said,
@@ -2440,7 +2444,7 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
         Timeout::Boot.duration(),
-        assessed,
+        |said| assessed(said),
     ));
     assert!(
         said.contains("Reached target graphical.target"),
@@ -2556,9 +2560,10 @@ const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 /// [`SKEWED_CONFIGURATION`] with `servers` in its project's place, built in
 /// a directory of the test's workspace and started as a bench with its
 /// clock `off`, the prober -- built in a directory of its own -- the network and the world
-/// beyond it: what the machine said until its claims' summary, the moment
-/// its clock started at, and the test's readings around its start.
-fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTime, SystemTime)) {
+/// beyond it: what the machine said until its claims' summary -- its
+/// console in its words, beside its daemon's transcript -- the moment its
+/// clock started at, and the test's readings around its start.
+fn kept_by_the_world(servers: &str, off: Off) -> (Said, SystemTime, (SystemTime, SystemTime)) {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SKEWED_CONFIGURATION, |fixture| fixture);
@@ -2600,7 +2605,9 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         },
     );
     let latest = SystemTime::now();
-    let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    let said = skewed
+        .until(&["TESTD summary"], Timeout::Scenario.duration())
+        .plain();
     drop(skewed);
     // The world's time servers are atomos-time serve itself, its sockets
     // bound in the world's namespace -- at addresses only that namespace

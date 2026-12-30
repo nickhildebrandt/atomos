@@ -9,7 +9,7 @@ use std::path::Path;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    Started, Update, after_the_last, held_with_the_updater, plain, tail, until_said, updated,
+    Started, Update, held_with_the_updater, of_the_start, plain, tail, until_said, updated,
     writes_said,
 };
 
@@ -51,18 +51,25 @@ pub(crate) fn started_into_once_the_version_before_was_chosen(at: &Path) {
         tail(&again)
     );
     // The pass: nothing written, the machine started again into the new
-    // version, on trial, and marked good.
+    // version, on trial, and marked good. Taken before the pass that
+    // restarts it: what its daemon says from here on is the new version's
+    // start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {after:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &after).contains("TESTD summary"),
-    ));
+    let said = machine
+        .waiting_for(
+            &format!("{after:?}, and TESTD summary after it"),
+            Timeout::Scenario.duration(),
+            |said| {
+                plain(said).contains(&after) && said.transcript()[from..].contains("TESTD summary")
+            },
+        )
+        .plain();
     let pass = &said[..said.find(&after).unwrap_or(said.len())];
     assert_eq!(writes_said(pass), 1, "{}", tail(pass));
     assert!(pass.contains("reboot: Restarting system"), "{}", tail(pass));
-    let booted = after_the_last(&said, &after);
-    held_with_the_updater(booted, &["updates:slot", "updates:blessed"]);
+    let booted = of_the_start(&said, &after, from);
+    held_with_the_updater(&booted, &["updates:slot", "updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(

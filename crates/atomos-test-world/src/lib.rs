@@ -48,6 +48,13 @@
 //! prober, is a line `atomos test` reads its record of the run from; that
 //! line is held here too ([`answer`]).
 //!
+//! ## The daemon's transcript
+//!
+//! Every line the test daemon says for its judge travels on a port of its
+//! own as a numbered, framed record, which the daemon writes and every judge
+//! reads by one definition, never off the serial console the kernel shares
+//! ([`transcript`]).
+//!
 //! ## A service's coverage
 //!
 //! What the daemon answers of a service's code coverage in a coverage run
@@ -108,6 +115,7 @@ pub mod patience;
 pub mod refusal;
 pub mod selection;
 pub mod steps;
+pub mod transcript;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

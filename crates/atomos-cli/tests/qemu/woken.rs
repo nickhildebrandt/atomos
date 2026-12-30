@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, tail};
@@ -40,9 +40,13 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
         // router, and nothing it asks of the world is answered.
         &the_router(&at, &own, wire(&at, 2, true), &[]),
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = router
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     assert!(
-        said.contains("TESTD summary"),
+        said.transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary")),
         "the router did not answer for itself:\n{}",
         tail(&said)
     );

@@ -9,7 +9,7 @@
 //! person runs raises a privilege (decision 0325).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -60,7 +60,9 @@ fn a_person_s_programs_are_refused_the_machine_s_own_disk_by_its_rights() {
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     assert!(
         claim_held(&said, REFUSED),

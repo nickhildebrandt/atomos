@@ -102,7 +102,7 @@ impl Sealed {
     /// up to where it starts again, which ends it here: what it said, so
     /// that what the stand-in for Setup left is read before the first start
     /// of the system it installed.
-    pub(crate) fn sealing_start(&self, at: &Path, firmware: &qemu::Firmware) -> String {
+    pub(crate) fn sealing_start(&self, at: &Path, firmware: &qemu::Firmware) -> qemu::Said {
         let Started { mut machine, .. } = self.started_as(at, firmware, machine::Reboot::Ends);
         machine.finished(Timeout::Boot.duration() * 2)
     }

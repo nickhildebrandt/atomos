@@ -28,6 +28,12 @@ use atomos_test_world::unescape;
 /// kept with the machines' consoles as every `*.serial.log` of the run is.
 pub(crate) const RUN_CONSOLE: &str = "atomos-test.serial.log";
 
+/// The same lines as the run's transcript beside it
+/// (`atomos_test_world::transcript`, docs/boot/testd.md "Its transcript"),
+/// which a test's record reads its claims from as it reads every daemon's:
+/// a record a line, numbered from 1.
+pub(crate) const RUN_TRANSCRIPT: &str = "atomos-test.transcript";
+
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {

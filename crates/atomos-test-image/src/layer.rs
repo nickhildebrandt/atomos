@@ -463,8 +463,9 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
          # starts runs at any process's weight again (its `weighed`).\n\
          OOMScoreAdjust=-1000\n\
          # On the console as well as in the journal -- journald's console,\n\
-         # the harness's serial line: the harness reads a serial line and\n\
-         # cannot log in to ask.\n\
+         # the harness's serial line -- for whoever reads the machine; its\n\
+         # judge reads what it says from its transcript, a port of its own\n\
+         # (docs/boot/testd.md, \"Its transcript\").\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
          # By its stream (decision 0256): its program ends by itself.\n\

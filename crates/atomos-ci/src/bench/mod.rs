@@ -1602,30 +1602,41 @@ fn images_built(project: &Path) -> Result<Vec<(String, u64)>, Error> {
     Ok(images)
 }
 
-/// Why the machine under test's readings were not taken from its console.
+/// Why the machine under test's readings were not taken from its daemon's
+/// transcript.
 #[derive(Debug, thiserror::Error)]
 enum Unsaid {
-    /// Not one console of a machine under test, the one a run keeps.
-    #[error("{} holds {kept} console(s) of a machine under test, and one run keeps one", .consoles.display())]
+    /// Not one transcript of a machine under test, the one a run keeps.
+    #[error("{} holds {kept} transcript(s) of a machine under test, and one run keeps one", .consoles.display())]
     Kept {
         /// Where `atomos test` kept them.
         consoles: PathBuf,
         /// How many it held.
         kept: usize,
     },
-    /// Its console could not be read.
+    /// Its transcript could not be read.
     #[error("{} could not be read", .console.display())]
     Unreadable {
-        /// The console.
+        /// The transcript.
         console: PathBuf,
         /// Why.
         #[source]
         source: std::io::Error,
     },
-    /// Its console holds no readings that read.
+    /// Its transcript is torn: no reading is taken from what the daemon
+    /// did not say as it is there.
+    #[error("{}", .console.display())]
+    Torn {
+        /// The transcript.
+        console: PathBuf,
+        /// How.
+        #[source]
+        source: atomos_test_world::transcript::Torn,
+    },
+    /// Its transcript holds no readings that read.
     #[error("{}", .console.display())]
     Unread {
-        /// The console.
+        /// The transcript.
         console: PathBuf,
         /// Why.
         #[source]
@@ -1633,15 +1644,17 @@ enum Unsaid {
     },
 }
 
-/// What coming up took the machine under test, as its daemon said it on
-/// its console: `image.serial.log` of the one run `atomos test` kept in
-/// `consoles` -- the prober's and a neighbour's are other machines'.
+/// What coming up took the machine under test, as its daemon said it in
+/// its transcript (docs/boot/testd.md, "Its transcript"): `image.transcript`
+/// of the one run `atomos test` kept in `consoles` -- the prober's and a
+/// neighbour's are other machines', and the console the people's, which
+/// the kernel prints into.
 fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
     let kept: Vec<PathBuf> = std::fs::read_dir(consoles)
         .into_iter()
         .flatten()
         .flatten()
-        .map(|run| run.path().join("image.serial.log"))
+        .map(|run| run.path().join("image.transcript"))
         .filter(|console| console.is_file())
         .collect();
     let [console] = kept.as_slice() else {
@@ -1654,7 +1667,13 @@ fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
         console: console.clone(),
         source,
     })?;
-    readings::read(&String::from_utf8_lossy(&bytes)).map_err(|source| Unsaid::Unread {
+    let said = atomos_test_world::transcript::read(&bytes)
+        .and_then(atomos_test_world::transcript::Transcript::ended)
+        .map_err(|source| Unsaid::Torn {
+            console: console.clone(),
+            source,
+        })?;
+    readings::read(&said).map_err(|source| Unsaid::Unread {
         console: console.clone(),
         source,
     })

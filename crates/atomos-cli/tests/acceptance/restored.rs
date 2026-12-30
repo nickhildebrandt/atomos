@@ -50,7 +50,8 @@ use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
-    Machine, Workspace, asked, bench, booted_from, card, credential, described, enclosing, plain,
+    Machine, Said, Workspace, asked, bench, booted_from, card, credential, described, enclosing,
+    plain,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -284,10 +285,10 @@ fn rounded(keeper: &mut Machine) {
     let round = keeper.waiting_for(
         "its daemon's first round to end",
         Timeout::Boot.duration(),
-        |said| plain(said).contains("TESTD summary"),
+        |said| said.transcript().contains("TESTD summary"),
     );
     assert!(
-        plain(&round).contains("TESTD summary"),
+        round.transcript().contains("TESTD summary"),
         "{KEEPER} did not end its daemon's first round:\n{}",
         tail(&plain(&round))
     );
@@ -403,7 +404,7 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
             while !over.load(Ordering::Acquire) {
                 let answer = keeper.asked_once(&claim, Timeout::Scenario.duration());
                 if !answer.starts_with("TESTD ok ") {
-                    refused.push(answer);
+                    refused.push(answer.to_string());
                 }
             }
             refused
@@ -419,26 +420,40 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
     })
 }
 
-/// What `machine` said from `from` on -- a byte of what it said, before any
-/// of it is made plain -- once it had started `version` `starts` times and
-/// said its daemon's summary after the last: asserted, within a boot's
-/// time for each start and one more.
+/// What `machine`'s console said from `from` on -- a byte of what it said,
+/// before any of it is made plain -- once it had started `version` `starts`
+/// times and its daemon said its summary after the last: asserted, within
+/// a boot's time for each start and one more.
+///
+/// The summary is read in the daemon's transcript from where it ended as
+/// the console first said the last start's version: atomos-init says it
+/// early in the start, the daemon of the start before is gone with that
+/// start, and this start's daemon, ordered after multi-user.target, has
+/// said nothing yet.
 fn started_times(machine: &Machine, from: usize, version: &str, starts: usize) -> String {
     let started = starting(version);
-    let enough = |said: &str| {
-        said.matches(&started).count() >= starts
+    // The starts the console has said so far, and the transcript's length
+    // as it said the last of them.
+    let last = std::cell::Cell::new((0, 0));
+    let enough = |said: &Said| {
+        let count = plain(since(said, from)).matches(&started).count();
+        if count > last.get().0 {
+            last.set((count, said.transcript().len()));
+        }
+        count >= starts
             && said
-                .rfind(&started)
-                .is_some_and(|last| said[last..].contains("TESTD summary"))
+                .transcript()
+                .get(last.get().1..)
+                .is_some_and(|own| own.contains("TESTD summary"))
     };
     let raw = machine.waiting_for(
         &format!("{version} started {starts} times to its daemon's summary"),
         Timeout::Boot.duration() * u32::try_from(starts + 1).unwrap_or(u32::MAX),
-        |said| enough(&plain(since(said, from))),
+        enough,
     );
     let said = plain(since(&raw, from));
     assert!(
-        enough(&said),
+        enough(&raw),
         "{version} was not started {starts} times to its daemon's summary:\n{}",
         tail(&said)
     );

@@ -49,10 +49,75 @@ fn deep_run(temporary: &tempfile::TempDir) -> PathBuf {
     run
 }
 
-/// A machine running in `at`, saying what it says to `serial`: a
-/// process stands for QEMU, another for its TPM.
+/// The transcript of the stand-in machine whose console is `serial`:
+/// beside it, as the harness keeps a machine's.
+pub(in crate::testing) fn transcript_beside(serial: &Path) -> PathBuf {
+    serial.with_file_name(format!("gw.{}", super::TRANSCRIPT))
+}
+
+/// `text` said by the stand-in machine whose console is `serial`, in
+/// place of what it said before: on its console, and each line of its
+/// daemon's in it -- from its `TESTD ` on, where the line ended -- as a
+/// record of its transcript ([`transcript_beside`]), as the daemon says
+/// every line of its on both.
+///
+/// # Errors
+///
+/// Either file cannot be written.
+pub(in crate::testing) fn said_on(
+    serial: &Path,
+    text: impl AsRef<str>,
+) -> Result<(), std::io::Error> {
+    std::fs::write(serial, text.as_ref())?;
+    std::fs::write(transcript_beside(serial), "")?;
+    transcribed(serial, text.as_ref())
+}
+
+/// `text` said after what the stand-in machine whose console is
+/// `serial` said, as [`said_on`] says it.
+///
+/// # Errors
+///
+/// Either file cannot be written.
+pub(in crate::testing) fn said_after(serial: &Path, text: &str) -> Result<(), std::io::Error> {
+    use std::io::Write as _;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(serial)?
+        .write_all(text.as_bytes())?;
+    transcribed(serial, text)
+}
+
+/// Each whole line of the daemon's in `text` written as a record of the
+/// transcript beside `serial`, numbered on from those there.
+fn transcribed(serial: &Path, text: &str) -> Result<(), std::io::Error> {
+    use std::io::Write as _;
+    let file = transcript_beside(serial);
+    let there = std::fs::read(&file).unwrap_or_default();
+    let next = atomos_test_world::transcript::read(&there)
+        .map_or(0, |read| read.said().lines().count())
+        + 1;
+    let records: String = text
+        .split_inclusive('\n')
+        .filter_map(|line| line.get(line.find("TESTD ")?..)?.strip_suffix('\n'))
+        .zip(next..)
+        .map(|(line, number)| {
+            atomos_test_world::transcript::record(u64::try_from(number).unwrap_or(u64::MAX), line)
+        })
+        .collect();
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)?
+        .write_all(records.as_bytes())
+}
+
+/// A machine running in `at`, saying what it says to `serial`, and its
+/// daemon's lines to the transcript beside it ([`said_on`]): a process
+/// stands for QEMU, another for its TPM.
 pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
     Running {
+        transcript: (transcript_beside(&serial), 0),
         name: "gw".to_owned(),
         directory: Directory::open(at).expect("the run's directory"),
         guest: atomos_testkit::run::command("sleep")
@@ -84,10 +149,10 @@ pub(in crate::testing) fn answering_on_a_stand_in(
     at: &Path,
     mut answers: impl FnMut(&str) -> String + Send + 'static,
 ) -> (Running, std::thread::JoinHandle<Vec<String>>) {
-    use std::io::{BufRead as _, Write as _};
+    use std::io::BufRead as _;
     let socket = at.join("gw.asked.sock");
     let serial = at.join("serial.log");
-    std::fs::write(&serial, BOOTED).expect("written");
+    said_on(&serial, BOOTED).expect("written");
     let directory = Directory::open(at).expect("the run's directory");
     let listener =
         std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
@@ -99,11 +164,7 @@ pub(in crate::testing) fn answering_on_a_stand_in(
             let mut heard = Vec::new();
             for line in std::io::BufReader::new(stream).lines() {
                 let line = line.expect("a line");
-                let mut log = std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&serial)
-                    .expect("the log");
-                writeln!(log, "{}", answers(&line)).expect("written");
+                said_after(&serial, &format!("{}\n", answers(&line))).expect("written");
                 heard.push(line);
             }
             heard
@@ -386,17 +447,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
                 file: PathBuf::from("/run/claims")
             }],
             credentials: Vec::new(),
-            // A line to its daemon, and its journal beside its console.
-            ports: vec![
-                Port {
-                    name: "de.ts13.atomos.testd".to_owned(),
-                    end: End::Socket(PathBuf::from("/run/gw.asked.sock"))
-                },
-                Port {
-                    name: "de.ts13.atomos.journal".to_owned(),
-                    end: End::File(PathBuf::from("/run/gw.journal.export"))
-                }
-            ],
+            ports: the_gateway_s_ports(),
             display: Display::None,
             monitors: None,
             vbe_writes: None,
@@ -405,6 +456,26 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
         }
     );
     placed_and_captured(&described);
+}
+
+/// The ports of the gateway the test before describes in `/run`, its
+/// daemon asked on its line: that line, its journal beside its console,
+/// and its daemon's transcript, which its judge reads.
+fn the_gateway_s_ports() -> Vec<Port> {
+    vec![
+        Port {
+            name: "de.ts13.atomos.testd".to_owned(),
+            end: End::Socket(PathBuf::from("/run/gw.asked.sock")),
+        },
+        Port {
+            name: "de.ts13.atomos.journal".to_owned(),
+            end: End::File(PathBuf::from("/run/gw.journal.export")),
+        },
+        Port {
+            name: "de.ts13.atomos.transcript".to_owned(),
+            end: End::File(PathBuf::from("/run/gw.transcript")),
+        },
+    ]
 }
 
 /// The gateway `described` of the test before: its disk in the first
@@ -495,7 +566,7 @@ fn a_machine_whose_kernel_found_secure_boot_otherwise_than_its_store_is_refused_
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let at = temporary.path();
     let serial = at.join("serial.log");
-    std::fs::write(
+    said_on(
         &serial,
         "[    0.000000] Secure boot disabled\nTESTD summary 1 answered, 0 failed\n",
     )
@@ -534,7 +605,7 @@ fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let at = temporary.path();
     let serial = at.join("serial.log");
-    std::fs::write(
+    said_on(
         &serial,
         "BdsDxe: starting Boot0001\nTESTD summary 1 answered, 0 failed\n",
     )
@@ -544,7 +615,7 @@ fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every
     assert!(
         said.starts_with(
             "gw: the machine went as far as \"TESTD summary 1 answered, 0 failed\" without its \
-             kernel saying what it found of Secure Boot"
+                 kernel saying what it found of Secure Boot"
         ),
         "{said}"
     );
@@ -555,7 +626,7 @@ fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every
         .expect_err("refused, though what it waited for was said");
     assert_eq!(atomos_error::said(waited.as_ref()), said);
     // Said first, the same boot is read.
-    std::fs::write(
+    said_on(
         &serial,
         format!("{BOOTED}TESTD summary 1 answered, 0 failed\n"),
     )
@@ -634,7 +705,7 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
     running.sealing = true;
     running.qmp = run.join("gw.qmp.sock");
     let said = running
-        .until("its line", Timeout::Answer.duration(), |said| {
+        .until_console("its line", Timeout::Answer.duration(), |said| {
             said.contains(&installed)
         })
         .expect("said");
@@ -661,11 +732,11 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
         }
         heard
     });
-    std::fs::write(
+    said_on(
         &serial,
         format!(
             "{BOOTED}atomos-init: the machine ID is 0123\n{installed}\nBdsDxe: loading\n\
-             {BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
+                 {BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
         ),
     )
     .expect("written");
@@ -903,6 +974,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
             .expect("sleep runs"),
         tpm: stand_in_tpm(at),
         serial: at.join("serial.log"),
+        transcript: (at.join("gw.transcript"), 0),
         errors: at.join("qemu.log"),
         qmp: at.join("qmp.sock"),
         typing: Some(Typing {
@@ -956,17 +1028,17 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
-    use std::io::{BufRead as _, Write as _};
+    use std::io::BufRead as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-denied-")
         .tempdir()
         .expect("a directory of the test's own");
     let at = temporary.path();
     let serial = at.join("serial.log");
-    std::fs::write(
+    said_on(
         &serial,
         "[    0.000000] Secure boot enabled\n\
-         TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
+             TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
     )
     .expect("what it said first");
     let socket = at.join("asked.sock");
@@ -982,16 +1054,12 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         std::io::BufReader::new(line)
             .read_line(&mut asked)
             .expect("asked");
-        std::fs::OpenOptions::new()
-            .append(true)
-            .open(&said)
-            .and_then(|mut file| {
-                file.write_all(
-                    b"TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
-                      AppArmor refused, in this boot:\n",
-                )
-            })
-            .expect("answered");
+        said_after(
+            &said,
+            "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
+                 AppArmor refused, in this boot:\n",
+        )
+        .expect("answered");
         asked
     });
     let mut running = running_on_a_stand_in(at, serial);
@@ -1024,7 +1092,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     // An image that makes it, in a run that did not leave it out, whose
     // round did not answer it: a red of its own, never silence.
     let unanswered = at.join("unanswered.log");
-    std::fs::write(
+    said_on(
         &unanswered,
         "[    0.000000] Secure boot enabled\nTESTD ok system:hostname/live [hostname:4]\n",
     )
@@ -1035,7 +1103,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     assert!(
         atomos_error::said(why.as_ref()).contains(
             "the image makes the claim and the run did not leave it out, yet its round did \
-             not answer it"
+                 not answer it"
         ),
         "{why:#}"
     );
@@ -1049,40 +1117,63 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
     // halt an error at once, never a patience waited out.
     // Its kernel's Secure Boot verdict first, as every boot says it.
     const SAID: &str = "[    0.000000] Secure boot enabled\nbooting\nTESTD ok a:one [a:1]\n";
+    // What its daemon said of it, as its transcript holds it.
+    const ANSWERED: &str = "TESTD ok a:one [a:1]\n";
     let temporary = tempfile::Builder::new()
         .prefix("atomos-watched-")
         .tempdir()
         .expect("a directory of the test's own");
     let at = temporary.path();
     let serial = at.join("serial.log");
-    std::fs::write(&serial, SAID).expect("written");
+    said_on(&serial, SAID).expect("written");
     let mut running = running_on_a_stand_in(at, serial.clone());
     assert_eq!(
         running
-            .watched("its answer", Timeout::Answer.duration(), |said| said
-                .contains("TESTD ok a:one"))
+            .watched(
+                super::Of::Transcript,
+                "its answer",
+                Timeout::Answer.duration(),
+                |said| said.contains("TESTD ok a:one")
+            )
             .expect("watched"),
-        Watched::Enough(SAID.to_owned())
+        Watched::Enough(ANSWERED.to_owned())
     );
     assert_eq!(
         running
-            .watched("a summary", std::time::Duration::ZERO, |said| said
-                .contains("summary"))
+            .watched(
+                super::Of::Transcript,
+                "a summary",
+                std::time::Duration::ZERO,
+                |said| said.contains("summary")
+            )
             .expect("watched"),
-        Watched::Waited(SAID.to_owned())
+        Watched::Waited(ANSWERED.to_owned())
     );
-    // As a hub's line: what it said, however the watch ended.
+    // Its console, where a wait is of it: every line, the daemon's
+    // among them.
+    assert_eq!(
+        running
+            .watched(
+                super::Of::Console,
+                "booting",
+                std::time::Duration::ZERO,
+                |said| said.contains("booting")
+            )
+            .expect("watched"),
+        Watched::Enough(SAID.to_owned())
+    );
+    // As a hub's line: what its daemon said, however the watch ended.
     assert_eq!(
         running
             .watch("anything", std::time::Duration::ZERO, &mut |_| true)
             .expect("watched"),
-        SAID
+        ANSWERED
     );
     assert_eq!(
         running
             .watch("a summary", std::time::Duration::ZERO, &mut |_| false)
             .expect("watched"),
-        SAID
+        ANSWERED
     );
     std::fs::write(&serial, "[    8.7] reboot: System halted\n").expect("written");
     let halted = running
@@ -1094,6 +1185,70 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
         "{halted}"
     );
     drop(running);
+}
+
+#[test]
+fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words() {
+    // Verifies: REQ-TEST-893
+    use atomos_test_world::transcript::record;
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-torn-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    said_on(
+        &serial,
+        "[    0.000000] Secure boot enabled\nTESTD ok a:one [a:1]\n",
+    )
+    .expect("written");
+    let mut running = running_on_a_stand_in(at, serial.clone());
+    let transcript = transcript_beside(&serial);
+    let first = record(1, "TESTD ok a:one [a:1]");
+    // Record 2 lost: never a line read past it.
+    std::fs::write(
+        &transcript,
+        format!("{first}{}", record(3, "TESTD summary")),
+    )
+    .expect("written");
+    let torn = running.said().expect_err("a record lost").to_string();
+    assert_eq!(
+        torn,
+        format!(
+            "gw: {}, its test daemon's transcript from byte 0: {}",
+            transcript.display(),
+            atomos_error::said(&atomos_test_world::transcript::Torn::Lost {
+                after: 1,
+                number: 3,
+                at: first.len(),
+            })
+        )
+    );
+    // QEMU ended inside record 2: the wait is red, and says so.
+    std::fs::write(&transcript, format!("{first}2 13 TESTD summ")).expect("written");
+    running.guest.kill().expect("stopped");
+    running.guest.wait().expect("waited for");
+    let stopped = running
+        .watched(
+            super::Of::Transcript,
+            "its summary",
+            Timeout::Answer.duration(),
+            |_| false,
+        )
+        .expect_err("it stopped")
+        .to_string();
+    assert!(stopped.starts_with("gw stopped ("), "{stopped}");
+    let cut = atomos_test_world::transcript::Torn::Cut {
+        at: first.len(),
+        there: "2 13 TESTD summ".len(),
+    };
+    assert!(
+        stopped.contains(&format!(
+            "its test daemon's transcript from byte 0: {}",
+            atomos_error::said(&cut)
+        )),
+        "{stopped}"
+    );
 }
 
 /// The question `running` waits to answer dated [`READ_AFTER`] back,
@@ -1120,7 +1275,7 @@ fn a_machine_that_halted_is_given_up_at_once_saying_so() {
     std::fs::write(
         &serial,
         "[    6.9] atomos-keyring[525]: the device vault: Permission denied\n\
-         [    8.7] reboot: System halted\n",
+             [    8.7] reboot: System halted\n",
     )
     .expect("written");
     // QEMU goes on running a halted machine.
@@ -1160,8 +1315,8 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
     std::fs::write(
         &serial,
         "[  960.2] Out of memory: Killed process 184737 (atomos-testd) total-vm:31272kB\n\
-         [  975.4] Out of memory: Killed process 1060 (atomos-testd) total-vm:164112kB\n\
-         [  975.6] systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.\n",
+             [  975.4] Out of memory: Killed process 1060 (atomos-testd) total-vm:164112kB\n\
+             [  975.6] systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.\n",
     )
     .expect("written");
     let mut running = running_on_a_stand_in(at, serial);
@@ -1178,10 +1333,10 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
     assert!(
         refused.starts_with(
             "gw's test daemon ended before the summary of what it broke: the kernel killed \
-             its process for want of memory (systemd: oom-kill); the console: [  975.6] \
-             systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.; the kernel's \
-             last kill for memory before it: [  975.4] Out of memory: Killed process 1060 \
-             (atomos-testd) total-vm:164112kB\n"
+                 its process for want of memory (systemd: oom-kill); the console: [  975.6] \
+                 systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.; the kernel's \
+                 last kill for memory before it: [  975.4] Out of memory: Killed process 1060 \
+                 (atomos-testd) total-vm:164112kB\n"
         ),
         "{refused}"
     );
@@ -1197,8 +1352,8 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
         .as_deref(),
         Some(
             "its process exited with an error, an exit code other than nought (systemd: \
-             exit-code); the console: systemd[1]: atomos-testd.service: Failed with result \
-             'exit-code'."
+                 exit-code); the console: systemd[1]: atomos-testd.service: Failed with result \
+                 'exit-code'."
         )
     );
     assert_eq!(
@@ -1209,7 +1364,7 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
         .as_deref(),
         Some(
             "a word atomos does not know (systemd: lost); the console: systemd[1]: \
-             atomos-testd.service: Failed with result 'lost'."
+                 atomos-testd.service: Failed with result 'lost'."
         )
     );
     assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
@@ -1233,8 +1388,8 @@ fn a_reboot_that_never_comes_back_ends_the_wait_at_its_bound() {
     std::fs::write(
         &serial,
         "[    0.000000] Secure boot enabled\n\
-         [  211.8] atomos-testd[1034]: TESTD rebooting\n\
-         [  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n",
+             [  211.8] atomos-testd[1034]: TESTD rebooting\n\
+             [  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n",
     )
     .expect("written");
     let mut running = running_on_a_stand_in(at, serial);
@@ -1523,12 +1678,12 @@ fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     };
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("text");
     let all = "[ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, \
-               21, 22, 23 ]";
+                   21, 22, 23 ]";
     assert_eq!(
         text(asked("tpm2_getcap", &["pcrs"])),
         format!(
             "selected-pcrs:\n  - sha1: [ ]\n  - sha256: {all}\n  - sha384: {all}\n  \
-             - sha512: [ ]\n"
+                 - sha512: [ ]\n"
         )
     );
     assert_eq!(
@@ -1674,13 +1829,14 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     let socket = at.join(format!("{}.asked.sock", longest_name()));
     let serial = at.join("serial.log");
     // Said before the line was: not its answer.
-    std::fs::write(&serial, format!("{BOOTED}TESTD broke a:b\n")).expect("written");
+    said_on(&serial, format!("{BOOTED}TESTD broke a:b\n")).expect("written");
+    let transcript = transcript_beside(&serial);
     let directory = Directory::open(at).expect("the run's directory");
     let listener =
         std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
             .expect("the line");
     let daemon = {
-        let serial = serial.clone();
+        let transcript = transcript.clone();
         std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("connected");
             let mut heard = String::new();
@@ -1689,17 +1845,17 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
                 .expect("a line");
             let mut log = std::fs::OpenOptions::new()
                 .append(true)
-                .open(&serial)
-                .expect("the log");
-            // A line the console cut, and then the whole answer.
-            log.write_all(b"[ 41.2] TESTD broke a:b\tit could not be broken: ")
+                .open(&transcript)
+                .expect("the transcript");
+            // A record QEMU has written part of, and then the rest.
+            log.write_all(b"2 42 TESTD broke a:b\tit could not be broken: ")
                 .expect("written");
             log.flush().expect("flushed");
             #[expect(
                 clippy::disallowed_methods,
                 reason = "debt (ci/pauses.tsv): the reader's look at the log while its last \
-                          line is cut; the event would be that look, which `until` reports to \
-                          no one"
+                              line is cut; the event would be that look, which `until` reports to \
+                              no one"
             )]
             std::thread::sleep(std::time::Duration::from_millis(300));
             log.write_all(b"no\n").expect("written");
@@ -1715,6 +1871,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
             .expect("sleep runs"),
         tpm: stand_in_tpm(at),
         serial,
+        transcript: (transcript, 0),
         errors: at.join("qemu.log"),
         qmp: at.join("qmp.sock"),
         typing: None,
@@ -1729,10 +1886,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
             line.contains("TESTD broke a:b")
         })
         .expect("answered");
-    assert_eq!(
-        answer,
-        "[ 41.2] TESTD broke a:b\tit could not be broken: no"
-    );
+    assert_eq!(answer, "TESTD broke a:b\tit could not be broken: no");
     assert_eq!(daemon.join().expect("the daemon"), "break a:b\n");
     drop(running);
 }
@@ -1747,7 +1901,7 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
     // through [`Asked`] (M3.175), as they ask a stand-in. Technique:
     // interface test against a stand-in daemon on the machine's line;
     // oracle: what the daemon heard and what its console says.
-    use std::io::{BufRead as _, Write as _};
+    use std::io::BufRead as _;
 
     let temporary = tempfile::Builder::new()
         .prefix("atomos-asked-")
@@ -1756,7 +1910,7 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
     let at = temporary.path();
     let socket = at.join("gw.asked.sock");
     let serial = at.join("serial.log");
-    std::fs::write(&serial, BOOTED).expect("written");
+    said_on(&serial, BOOTED).expect("written");
     let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
     let daemon = {
         let serial = serial.clone();
@@ -1770,11 +1924,7 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
                 } else {
                     format!("[ 3.0] TESTD ok {}\n", line.trim_start_matches("ask "))
                 };
-                let mut log = std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&serial)
-                    .expect("the log");
-                log.write_all(answer.as_bytes()).expect("written");
+                said_after(&serial, &answer).expect("written");
                 heard.push(line);
             }
             heard
@@ -1789,16 +1939,17 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
             said.contains("TESTD summary")
         })
         .expect("its round");
-    assert!(round.ends_with("[ 2.0] TESTD summary 1\n"), "{round}");
+    assert!(round.ends_with("TESTD summary 1\n"), "{round}");
     let answer = asked
         .told("ask a:b", Timeout::Answer.duration(), &|line| {
             line.contains("TESTD ok a:b")
         })
         .expect("answered");
-    assert_eq!(answer, "[ 3.0] TESTD ok a:b");
+    assert_eq!(answer, "TESTD ok a:b");
     assert_eq!(
         asked.said().expect("under Secure Boot"),
-        format!("{BOOTED}[ 2.0] TESTD summary 1\n[ 3.0] TESTD ok a:b\n")
+        "TESTD summary 1\nTESTD ok a:b\n",
+        "what its daemon said, as its transcript holds it"
     );
     assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
     drop(running);

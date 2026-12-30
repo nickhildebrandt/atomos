@@ -418,7 +418,14 @@ fn told(
         return Ok(());
     }
     let console = run.join(report::RUN_CONSOLE);
-    std::fs::write(&console, lines).with_context(|| format!("writing {}", console.display()))
+    std::fs::write(&console, &lines).with_context(|| format!("writing {}", console.display()))?;
+    let records: String = atomos_test_world::transcript::lines(&lines)
+        .zip(1..)
+        .map(|(line, number)| atomos_test_world::transcript::record(number, line))
+        .collect();
+    let transcript = run.join(report::RUN_TRANSCRIPT);
+    std::fs::write(&transcript, records)
+        .with_context(|| format!("writing {}", transcript.display()))
 }
 
 /// The hardware address the machine itself sends from on `wire`: the
@@ -963,6 +970,14 @@ mod tests {
             .collect();
         assert_eq!(told.len(), 2, "{told:?}");
         assert!(told.iter().all(|line| line.speaker == Speaker::Run));
+        // The same lines in the run's transcript, which a record reads.
+        let transcript = std::fs::read(run.path().join(report::RUN_TRANSCRIPT)).expect("kept");
+        assert_eq!(
+            atomos_test_world::transcript::read(&transcript)
+                .and_then(atomos_test_world::transcript::Transcript::ended)
+                .expect("whole"),
+            std::fs::read_to_string(&console).expect("kept")
+        );
         assert_eq!(
             told[0].raw,
             Some(report::said_value(

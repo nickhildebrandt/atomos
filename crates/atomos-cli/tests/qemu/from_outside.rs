@@ -6,7 +6,7 @@
 //! none of them, and the one atomos reads, the keyring's, still reaches it.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -219,10 +219,12 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     // What the machine said of each, kept in the test's output.
     for line in reported(&said)

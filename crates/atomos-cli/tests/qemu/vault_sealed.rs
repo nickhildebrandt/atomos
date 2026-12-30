@@ -25,14 +25,14 @@ use std::time::Duration;
 use atomos_config::schema::vault::SEALED;
 use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
 use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::qemu::{DAEMON, Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
 use crate::acceptance::keyring_order;
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_from, the_firmware};
 use crate::acceptance::slots::{
-    Started, after_the_last, held_with_the_updater, laid, on_the_esp, starting, version_built,
+    Started, held_with_the_updater, laid, of_the_start, on_the_esp, starting, version_built,
     versions, writes_said,
 };
 use crate::acceptance::slotted::Fitted;
@@ -80,8 +80,9 @@ const HALTED: &str = "reboot: System halted";
 const ON_TRIAL: &str = atomos_init::boot::VERSION_CANNOT_START;
 
 /// What a start that opened the vault from its seal says, and what it
-/// does not: Setup's stand-in, a question, a place without the seal.
-fn opened_from_the_seal(said: &str, start: &str) {
+/// does not: Setup's stand-in, a question, a place without the seal -- on
+/// its console, and its claims in its daemon's transcript.
+fn opened_from_the_seal(said: &Said, start: &str) {
     for line in [
         opened_by_the_tpm(),
         // Ready once the vault is open (`Type=notify`).
@@ -128,11 +129,11 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     // updates, and nothing at run time defines one (decision 0094 as
     // amended 2026-12-26).
     let Started { mut machine, .. } = sealed.started(&at, &firmware);
-    let first = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
+    let first = machine
+        .waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            said.transcript().contains("TESTD summary")
+        })
+        .plain();
     assert!(first.contains(&starting(&sealed.first)), "{}", tail(&first));
     opened_from_the_seal(&first, "the first start");
     machine
@@ -151,38 +152,50 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     // A start after it: opened again from the same seal, and the second
     // version, pushed, started and opening it alike.
     let Started { mut machine, port } = sealed.started(&at, &firmware);
-    let again = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
+    let again = machine
+        .waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            said.transcript().contains("TESTD summary")
+        })
+        .plain();
     opened_from_the_seal(&again, "the start after");
+    // Taken before the second version that restarts it is pushed: what its
+    // daemon says from here on is the second version's start's.
+    let from = machine.transcript().len();
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {second:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &second).contains("TESTD summary"),
-    ));
-    opened_from_the_seal(after_the_last(&said, &second), "the second version");
+    let said = machine
+        .waiting_for(
+            &format!("{second:?}, and TESTD summary after it"),
+            Timeout::Scenario.duration(),
+            |said| {
+                plain(said).contains(&second) && said.transcript()[from..].contains("TESTD summary")
+            },
+        )
+        .plain();
+    opened_from_the_seal(&of_the_start(&said, &second, from), "the second version");
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 
     // The third, spoiled past its parity: each try fails, and after three
     // the second starts again and opens the vault as before.
+    // Taken before the third is pushed, the second version's start having
+    // reported: its tries never start the daemon, so what it says from here
+    // on is the start fallen back to's.
+    let from = machine.transcript().len();
     let publishing = Sealed::publishing(&sealed.third, port);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after a third {ON_TRIAL:?}"),
-        Timeout::Scenario.duration() * 4,
-        |said| {
-            let said = plain(said);
-            said.matches(ON_TRIAL).count() >= 3
-                && after_the_last(&said, ON_TRIAL).contains("TESTD summary")
-        },
-    ));
-    let back = after_the_last(&said, ON_TRIAL);
-    assert!(back.contains(&second), "{}", tail(back));
-    opened_from_the_seal(back, "the second version, fallen back to");
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after a third {ON_TRIAL:?}"),
+            Timeout::Scenario.duration() * 4,
+            |said| {
+                plain(said).matches(ON_TRIAL).count() >= 3
+                    && said.transcript()[from..].contains("TESTD summary")
+            },
+        )
+        .plain();
+    let back = of_the_start(&said, ON_TRIAL, from);
+    assert!(back.contains(&second), "{}", tail(&back));
+    opened_from_the_seal(&back, "the second version, fallen back to");
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -263,7 +276,12 @@ fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
         Timeout::Boot.duration() * 2,
     );
     for line in said {
-        assert!(degraded.contains(line), "{line}:\n{}", tail(&degraded));
+        assert!(
+            count_said(&degraded, line) > 0,
+            "{line}:\n{}\nits daemon said:\n{}",
+            tail(&degraded),
+            tail(degraded.transcript())
+        );
     }
     for line in [
         ON_TRIAL,
@@ -461,11 +479,11 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
         &firmware,
         atomos_qemu::machine::Reboot::Restarts,
     );
-    let said = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
+    let said = machine
+        .waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            said.transcript().contains("TESTD summary")
+        })
+        .plain();
     keyring_order::ordered(&machine, "the TPM's keyring, the bus held back");
     assert!(said.contains(&starting(&version)), "{}", tail(&said));
     opened_from_the_seal(&said, "the start with the bus held back");
@@ -497,22 +515,34 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
 }
 
 /// What `machine` said once it said each of `lines` at least as often as its
-/// count, or halted, within `patience` -- `awaited` saying what -- plain.
+/// count ([`count_said`]), or halted, within `patience` -- `awaited` saying
+/// what -- its console plain.
 /// The console writes the lines of several units in no order among each
 /// other, so a wait on one line can end before another line asserted is
 /// handed on to it (part 4 of QA's look at d13bb87ea43): every line asserted
 /// is waited for, and the assertions read what was said by then.
-fn said_all(
-    machine: &Machine,
-    awaited: &str,
-    lines: &[(&str, usize)],
-    patience: Duration,
-) -> String {
-    plain(&machine.waiting_for(awaited, patience, |said| {
-        let said = plain(said);
-        said.contains(HALTED)
-            || lines
-                .iter()
-                .all(|(line, count)| said.matches(line).count() >= *count)
-    }))
+fn said_all(machine: &Machine, awaited: &str, lines: &[(&str, usize)], patience: Duration) -> Said {
+    machine
+        .waiting_for(awaited, patience, |said| {
+            let said = said.plain();
+            said.contains(HALTED)
+                || lines
+                    .iter()
+                    .all(|(line, count)| count_said(&said, line) >= *count)
+        })
+        .plain()
+}
+
+/// How many times `said` says `line`: a line of the daemon's, which begins
+/// with [`DAEMON`], as the beginning of a line of its transcript; any other
+/// anywhere on its console.
+fn count_said(said: &Said, line: &str) -> usize {
+    if line.starts_with(DAEMON) {
+        said.transcript()
+            .lines()
+            .filter(|told| told.starts_with(line))
+            .count()
+    } else {
+        said.matches(line).count()
+    }
 }

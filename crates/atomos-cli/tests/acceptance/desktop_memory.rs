@@ -1159,15 +1159,17 @@ pub(crate) fn over_its_start(
                 .map(|read| sample(read))
                 .collect::<Vec<String>>()
         });
-        let summary = plain(
-            &powered_on
-                .watched()
-                .until(&["TESTD summary"], Timeout::Boot.duration()),
-        );
+        let summary = powered_on
+            .watched()
+            .until(&["TESTD summary"], Timeout::Boot.duration());
         assert!(
-            !attacked || summary.contains("TESTD ok exhaustion:"),
+            !attacked
+                || summary
+                    .transcript()
+                    .lines()
+                    .any(|line| line.starts_with("TESTD ok exhaustion:")),
             "{name}: the start asked the attack round and made none:\n{}",
-            tail(&summary)
+            tail(summary.transcript())
         );
         let desktop = powered_on.session();
         every_app_opened(&desktop.machine, desktop.port, &desktop.key);

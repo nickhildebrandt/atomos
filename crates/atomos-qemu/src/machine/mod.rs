@@ -183,6 +183,13 @@ pub const TESTD_PORT: &str = atomos_namespace::reverse_domain!("testd");
 /// it, written by QEMU however the test or the machine ends.
 pub const JOURNAL_PORT: &str = atomos_namespace::reverse_domain!("journal");
 
+/// The name of the port a machine under test's daemon writes its transcript
+/// on (docs/boot/testd.md, "Its transcript"): every line it says for its
+/// judge, a numbered record each, which no other writer shares -- a file
+/// outside it, as [`JOURNAL_PORT`]'s is, that the harness reads the
+/// daemon's lines from, never the serial console the kernel prints into.
+pub const TRANSCRIPT_PORT: &str = atomos_namespace::reverse_domain!("transcript");
+
 /// The name of the port of a prober beside a machine on the virtual clock
 /// that it reads the world's time on (docs/boot/testd.md, "The world's
 /// clock"): the time of the machine's own clock, which the harness reads

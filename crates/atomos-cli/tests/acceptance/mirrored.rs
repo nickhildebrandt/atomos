@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, card, failing, plain};
+use atomos_testkit::qemu::{Machine, Said, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -80,13 +80,13 @@ pub(crate) const ABSENT: &[(&str, &str)] = &[
 /// room as `zpool list` and as its root dataset say it.
 pub(crate) const MEASURED: &str = "MEASURED 0203";
 
-/// What a start said, and what it left to read: the console, and what root
-/// read on the machine.
+/// What a start said, and what it left to read: the console in its words
+/// beside its daemon's transcript, and what root read on the machine.
 pub(crate) struct Start {
     pub(crate) machine: Machine,
     pub(crate) port: u16,
     pub(crate) root: PathBuf,
-    pub(crate) said: String,
+    pub(crate) said: Said,
     workspace: PathBuf,
 }
 
@@ -238,7 +238,9 @@ pub(crate) fn started(
         tail(&said)
     );
     typed_once_read(&machine, own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     let start = Start {
@@ -332,7 +334,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
 
     let mut back = started(machine, &members, "back", &[]);
     healed(&back);
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
@@ -353,7 +355,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     }
     watched_full_and_again(&back, &filled, cursor.trim());
     filled_through_its_own(&mut back);
-    let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let again = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again after it was emptied", &again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
@@ -646,13 +648,19 @@ fn because_of_the_absent_member(start: &Start) {
     let failed = |id: &str| -> &str {
         start
             .said
+            .transcript()
             .lines()
             .find_map(|line| {
-                line.split_once("TESTD failed ")
-                    .and_then(|(_, after)| after.strip_prefix(id))
+                line.strip_prefix("TESTD failed ")
+                    .and_then(|after| after.strip_prefix(id))
                     .filter(|rest| rest.starts_with(' '))
             })
-            .unwrap_or_else(|| panic!("the daemon did not fail {id}:\n{}", tail(&start.said)))
+            .unwrap_or_else(|| {
+                panic!(
+                    "the daemon did not fail {id}:\n{}",
+                    tail(start.said.transcript())
+                )
+            })
     };
     let disks = failed(&format!("storage:disks/{POOL}"));
     assert!(
@@ -684,9 +692,11 @@ fn because_of_the_absent_member(start: &Start) {
     assert!(
         !start
             .said
-            .contains(&format!("TESTD failed storage:trims/{POOL} ")),
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with(&format!("TESTD failed storage:trims/{POOL} "))),
         "the trim failed for a member it cannot write:\n{}",
-        tail(&start.said)
+        tail(start.said.transcript())
     );
     let left = start.read(
         "the trim's lines at the warning level so far",
@@ -803,11 +813,11 @@ fn healed(start: &Start) {
             "OpenZFS names no clear of the errors it counted:\n{resilvered}"
         );
         assert!(
-            start
-                .said
-                .contains(&format!("TESTD failed storage:device_errors/{POOL} ")),
+            start.said.transcript().lines().any(
+                |line| line.starts_with(&format!("TESTD failed storage:device_errors/{POOL} "))
+            ),
             "the daemon did not find the health check red:\n{}",
-            tail(&start.said)
+            tail(start.said.transcript())
         );
         format!("zpool clear {POOL}; ")
     } else {

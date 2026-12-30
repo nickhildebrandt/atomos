@@ -36,7 +36,6 @@
 //! reads, the root hash of its UKI's signed command line ([`verified`]).
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Kind};
@@ -46,7 +45,7 @@ use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
-    self, Machine, booted_from, card, credential, described, plain, user_network,
+    self, Machine, Said, booted_from, card, credential, described, plain, user_network,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -65,6 +64,10 @@ use crate::common::copied;
 use crate::common::fixtures;
 use minimum::{minimum_counted_to, minimum_kept, minimum_taken_away};
 
+pub(crate) use super::said::{
+    after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start, until_said,
+    writes_said,
+};
 pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
 pub(crate) use unlike::spoiled_past_its_parity;
 
@@ -326,8 +329,9 @@ impl Updated {
     /// reported and the version pushed: yesterday's version refused for the
     /// TPM's minimum, nothing written, nothing restarted, the publication
     /// said refused; and the version that runs, built two days before the
-    /// minimum, said to be below it, a unit failed.
-    pub(crate) fn refused_below_the_minimum(&self, started: &Started) -> String {
+    /// minimum, said to be below it, a unit failed. Its console in its
+    /// words, and its daemon's transcript: of its one start.
+    pub(crate) fn refused_below_the_minimum(&self, started: &Started) -> Said {
         let machine = &started.machine;
         // A scenario's time, a bound said as such: the minimum's claims fail
         // for a count this machine's version never reaches, and its daemon,
@@ -337,7 +341,7 @@ impl Updated {
         let said = plain(&machine.waiting_for(
             "TESTD summary",
             Timeout::Scenario.duration(),
-            |said| plain(said).contains("TESTD summary"),
+            |said| said.transcript().contains("TESTD summary"),
         ));
         assert!(
             has_entry(&said, "version-below-minimum", &[&self.before]),
@@ -367,11 +371,13 @@ impl Updated {
         // the claims' writers had it skipped, and the machine stays up
         // (decisions 0067 and 0098, as amended 2026-12-23).
         let before = said.matches(REBOOT_SKIPPED).count();
-        let stayed = plain(&machine.waiting_for(
-            &format!("{REBOOT_SKIPPED:?} again"),
-            Timeout::Answer.duration(),
-            |now| plain(now).matches(REBOOT_SKIPPED).count() > before,
-        ));
+        let stayed = machine
+            .waiting_for(
+                &format!("{REBOOT_SKIPPED:?} again"),
+                Timeout::Answer.duration(),
+                |now| plain(now).matches(REBOOT_SKIPPED).count() > before,
+            )
+            .plain();
         assert!(
             stayed.matches(REBOOT_SKIPPED).count() > before,
             "{}",
@@ -574,45 +580,6 @@ impl Drop for Publishing {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
-}
-
-/// What `machine` said once it said `marker`, within `patience`: that it
-/// did is asserted.
-pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) -> String {
-    let said = plain(
-        &machine.waiting_for(&format!("{marker:?}"), patience, |said| {
-            plain(said).contains(marker)
-        }),
-    );
-    assert!(
-        said.contains(marker),
-        "never said {marker:?}:\n{}",
-        tail(&said)
-    );
-    said
-}
-
-/// How many times the console says a version tester pushed was written.
-pub(crate) fn writes_said(said: &str) -> usize {
-    entries(said, "update-written")
-        .filter(|entry| entry.contains("tester"))
-        .count()
-}
-
-/// The lines of `said` -- what a machine's console said -- that are entries
-/// of the catalogue's message named `message`: journald forwards an entry
-/// of a program that keeps its stream, as the updater does, as
-/// `atomos-update[<pid>]: [<message>] <text>`. The updater's entries are
-/// found by their message, never by their prose (decision 0256).
-pub(crate) fn entries<'a>(said: &'a str, message: &str) -> impl Iterator<Item = &'a str> {
-    let marker = format!("[{message}] ");
-    said.lines().filter(move |line| line.contains(&marker))
-}
-
-/// Whether `said` holds an entry of the message named `message` that
-/// names each of `data` -- a version, a signer -- as [`entries`] finds it.
-pub(crate) fn has_entry(said: &str, message: &str, data: &[&str]) -> bool {
-    entries(said, message).any(|entry| data.iter().all(|datum| entry.contains(datum)))
 }
 
 /// What an update is.
@@ -1247,23 +1214,25 @@ pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
             tail(&said)
         );
     }
-    let said = machine.waiting_for(
-        &format!("TESTD summary after the last {stopped:?}"),
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), stopped).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), stopped).to_owned();
+    // Taken once the third try restarted the machine: what its daemon said
+    // from here on is the start of the version before's. The tries before
+    // never started it.
+    let from = machine.transcript().len();
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after the third {stopped:?}"),
+            Timeout::Boot.duration(),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
+    let booted = of_the_start(&said, stopped, from);
     assert!(
         booted.contains(&update.verified_before()),
         "the version before did not start again:\n{}",
         tail(&booted)
     );
     held(&booted, &["updates:blessed"]);
-    assert_eq!(
-        writes_said(&plain(&said)),
-        1,
-        "written again after its tries"
-    );
+    assert_eq!(writes_said(&said), 1, "written again after its tries");
 }
 
 /// QA's gap, as decision 0078 closes it (M9.19): a machine of `at` whose
@@ -1556,19 +1525,22 @@ pub(crate) fn below_the_last_proven(at: &Path, (recorded, chosen): (Recorded, Ch
 /// counter taken away, the minimum said missing and the check failed
 /// closed, with no record held to -- never marked good, and started again
 /// at once, a try counted off ([`FELL_BACK`]).
-pub(crate) fn fell_back_below_the_last_proven(started: &Lowered, recorded: Recorded) -> String {
+pub(crate) fn fell_back_below_the_last_proven(started: &Lowered, recorded: Recorded) -> Said {
     let Lowered {
         machine,
         version,
         verified,
     } = started;
     let two_boots = Timeout::Boot.duration() * 2;
-    let said = plain(
-        &machine.waiting_for(&format!("{verified:?} twice"), two_boots, |said| {
+    let said = machine
+        .waiting_for(&format!("{verified:?} twice"), two_boots, |said| {
             plain(said).matches(verified.as_str()).count() >= 2
-        }),
-    );
+        })
+        .plain();
     let first = &said[..said.rfind(verified.as_str()).unwrap_or(said.len())];
+    // The daemon's lines as `atomos-init` began the second start: the
+    // first start's alone, as the second's daemon starts long after.
+    let reported_first = said.transcript();
     // The minimum's own entry says what a version on trial is held to; a
     // minimum missing says only how to lay it.
     let held = if recorded == Recorded::TakenAwayWithTheCounter {
@@ -1583,11 +1555,12 @@ pub(crate) fn fell_back_below_the_last_proven(started: &Lowered, recorded: Recor
     assert!(held && has_entry(first, FELL_BACK, &[]), "{}", tail(first));
     assert!(
         first.contains("reboot: Restarting system")
-            && !reported(first)
+            && !reported(reported_first)
                 .iter()
                 .any(|line| line.starts_with("TESTD ok updates:blessed ")),
-        "a version marked good below the last one recorded:\n{}",
-        tail(first)
+        "a version marked good below the last one recorded:\n{}\nits daemon said:\n{}",
+        tail(first),
+        tail(reported_first)
     );
     said
 }
@@ -1612,20 +1585,22 @@ fn held_below(recorded: Recorded) -> &'static str {
 /// the critical priority and not started again -- nothing falls back from a
 /// start chosen by hand (decision 0078) -- no minimum raised and nothing
 /// recorded, and the record still today's version's day.
-pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> String {
+pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> Said {
     let Lowered {
         mut machine,
         version,
         verified,
     } = started;
     let [_, _, today] = versions();
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {verified:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &verified).contains("TESTD summary"),
-    ));
+    // Its daemon's transcript is of its one start, which the count of
+    // `verified` below holds it to.
+    let said = machine
+        .waiting_for("TESTD summary", Timeout::Scenario.duration(), |said| {
+            said.transcript().contains("TESTD summary")
+        })
+        .plain();
     let booted = after_the_last(&said, &verified);
-    crate::acceptance::booted::failed_as_told(booted, &BELOW_THE_RECORD);
+    crate::acceptance::booted::failed_as_told(&said, &BELOW_THE_RECORD);
     assert!(
         has_entry(
             booted,
@@ -1691,17 +1666,19 @@ pub(crate) fn recent_with_the_record_taken_away(at: &Path) -> Lowered {
 /// record taken away -- and the record said written by nothing, as nothing
 /// at run time defines it again (decision 0094 as amended 2026-12-26): its
 /// claim failing, as told.
-pub(crate) fn passed_by_its_own_moment(started: &Lowered) -> String {
+pub(crate) fn passed_by_its_own_moment(started: &Lowered) -> Said {
     let Lowered {
         machine,
         version,
         verified,
     } = started;
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {verified:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), verified).contains("TESTD summary"),
-    ));
+    // Its daemon's transcript is of its one start, which the count of
+    // `verified` below holds it to.
+    let said = machine
+        .waiting_for("TESTD summary", Timeout::Scenario.duration(), |said| {
+            said.transcript().contains("TESTD summary")
+        })
+        .plain();
     let booted = after_the_last(&said, verified);
     for (message, data) in [
         ("minimum-ahead-of-clock", vec![]),
@@ -1718,8 +1695,8 @@ pub(crate) fn passed_by_its_own_moment(started: &Lowered) -> String {
     for told in unrecorded(version) {
         assert!(booted.contains(&told), "{told}:\n{}", tail(booted));
     }
-    held(booted, &["updates:blessed", "updates:slot"]);
-    crate::acceptance::booted::failed_as_told(booted, &["updates:recorded"]);
+    held(&said, &["updates:blessed", "updates:slot"]);
+    crate::acceptance::booted::failed_as_told(&said, &["updates:recorded"]);
     assert!(
         !booted.contains("reboot: Restarting system"),
         "{}",
@@ -1835,17 +1812,17 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
 /// the check of the boot's assessment failed for it, nothing raised, and
 /// the machine started once -- nothing falls back from a start that counts
 /// nothing (decision 0078).
-pub(crate) fn refused_under_an_irregular_name(started: &Lowered) -> String {
+pub(crate) fn refused_under_an_irregular_name(started: &Lowered) -> Said {
     let Lowered {
         machine,
         version,
         verified,
     } = started;
-    let said = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Scenario.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
+    let said = machine
+        .waiting_for("TESTD summary", Timeout::Scenario.duration(), |said| {
+            said.transcript().contains("TESTD summary")
+        })
+        .plain();
     crate::acceptance::booted::failed_as_told(&said, &UNPROVEN);
     assert!(
         has_entry(&said, "version-below-minimum", &[version.as_str()]),
@@ -1862,7 +1839,7 @@ pub(crate) fn refused_under_an_irregular_name(started: &Lowered) -> String {
             .iter()
             .any(|line| line.starts_with("TESTD ok updates:floor ")),
         "the minimum's check held:\n{}",
-        tail(&said)
+        tail(said.transcript())
     );
     assert!(
         !said.contains("reboot: Restarting system"),
@@ -2023,7 +2000,7 @@ const FELL_BACK: &str = "trial-fall-back";
 /// version never marked good, and the machine started again at once, a try
 /// counted off -- two boots within less than the trial window, which a boot
 /// that hangs alone waits out (decision 0078).
-pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
+pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> Said {
     let Lowered {
         machine,
         version,
@@ -2033,11 +2010,11 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
     assert_eq!(atomos_config::schema::update::TRIAL_WINDOW, "15min");
     let two_boots = Timeout::Boot.duration() * 2;
     assert!(two_boots < Timeout::Scenario.duration(), "{two_boots:?}");
-    let said = plain(
-        &machine.waiting_for(&format!("{verified:?} twice"), two_boots, |said| {
+    let said = machine
+        .waiting_for(&format!("{verified:?} twice"), two_boots, |said| {
             plain(said).matches(verified.as_str()).count() >= 2
-        }),
-    );
+        })
+        .plain();
     assert!(
         said.matches(verified.as_str()).count() >= 2,
         "not started again within {two_boots:?}, less than the trial window:\n{}",
@@ -2057,12 +2034,16 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
     // Decided by the fallback, confined, which left its reason for the
     // reboot (decision 0067, as amended 2026-12-23).
     assert!(has_entry(first, FELL_BACK, &[]), "{}", tail(first));
+    // The daemon's lines as `atomos-init` began the second start: the
+    // first start's alone, as the second's daemon starts long after.
+    let reported_first = said.transcript();
     assert!(
-        !reported(first)
+        !reported(reported_first)
             .iter()
             .any(|line| line.starts_with("TESTD ok updates:blessed ")),
-        "marked good below the minimum:\n{}",
-        tail(first)
+        "marked good below the minimum:\n{}\nits daemon said:\n{}",
+        tail(first),
+        tail(reported_first)
     );
     said
 }
@@ -2158,7 +2139,7 @@ pub(crate) fn with_the_tpm_s_owner_elsewhere(at: &Path) -> Updated {
 /// act and by the unit that reads the minimum; the vault shut, as Setup
 /// laid no device's key; the publication closed unanswered, the receiver
 /// never started; and nothing written.
-pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -> String {
+pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -> Said {
     let machine = &started.machine;
     let cause = "the TPM's owner hierarchy has an authorization nothing on this machine was \
                  given -- another system set it";
@@ -2180,11 +2161,15 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
             && publication.contains("`journalctl --boot"),
         "{publication}"
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{cause:?} twice"),
-        Timeout::Answer.duration(),
-        |said| plain(said).matches(cause).count() >= 2,
-    ));
+    // Its daemon's transcript is of its one start, which the count of
+    // `verified_before` below holds it to.
+    let said = machine
+        .waiting_for(
+            &format!("{cause:?} twice"),
+            Timeout::Answer.duration(),
+            |said| plain(said).matches(cause).count() >= 2,
+        )
+        .plain();
     // Setup's act -- its stand-in's own line, by its message's name --
     // refused for that cause, and nothing at run time lays what it could
     // not (decision 0094 as amended 2026-12-26).
@@ -2252,16 +2237,25 @@ fn counter_ran_ahead(at: &Path, version: &str) {
 /// clock and not enforced, the version written all the same, started and
 /// marked good -- of the same day as the version before it, so the record
 /// held, and nothing to record again -- and the publication done.
-pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) -> String {
+pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) -> Said {
     let machine = &started.machine;
     until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    // Taken once the version on the disk reported its boot, before the
+    // update that restarts it is pushed: what its daemon says from here on
+    // is the update's start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(started.port);
     let running = update.verified_after();
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {running:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &running).contains("TESTD summary"),
-    ));
+    let said = machine
+        .waiting_for(
+            &format!("{running:?}, and TESTD summary after it"),
+            Timeout::Scenario.duration(),
+            |said| {
+                plain(said).contains(&running)
+                    && said.transcript()[from..].contains("TESTD summary")
+            },
+        )
+        .plain();
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
@@ -2290,7 +2284,7 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
         "{}",
         tail(&said)
     );
-    let booted = after_the_last(&said, &running).to_owned();
+    let booted = of_the_start(&said, &running, from);
     held(
         &booted,
         &["updates:blessed", "updates:slot", "updates:recorded"],
@@ -2492,22 +2486,27 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
 /// nothing, its claim failing as told, and none read on the host, as
 /// nothing at run time defines it again (decision 0094 as amended
 /// 2026-12-26).
-pub(crate) fn taken_with_the_record_missing(
-    update: &Updated,
-    started: Started,
-    at: &Path,
-) -> String {
+pub(crate) fn taken_with_the_record_missing(update: &Updated, started: Started, at: &Path) -> Said {
     let Started { mut machine, port } = started;
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // The first start's round, to its summary.
+    let reported_first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Taken before the update that restarts it is pushed: what its daemon
+    // says from here on is the update's start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let started = update.verified_after();
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {started:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    ));
+    let said = machine
+        .waiting_for(
+            &format!("{started:?}, and TESTD summary after it"),
+            Timeout::Scenario.duration(),
+            |said| {
+                plain(said).contains(&started)
+                    && said.transcript()[from..].contains("TESTD summary")
+            },
+        )
+        .plain();
     let first = &said[..said.find(&started).unwrap_or(said.len())];
-    crate::acceptance::booted::failed_as_told(first, &BELOW_THE_RECORD);
+    crate::acceptance::booted::failed_as_told(&reported_first, &BELOW_THE_RECORD);
     assert!(
         has_entry(
             first,
@@ -2519,7 +2518,7 @@ pub(crate) fn taken_with_the_record_missing(
     );
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
-    let booted = after_the_last(&said, &started).to_owned();
+    let booted = of_the_start(&said, &started, from);
     assert!(
         has_entry(
             &booted,
@@ -2542,61 +2541,6 @@ pub(crate) fn taken_with_the_record_missing(
         .expect("the machine shut down");
     assert_eq!(record_in(at), None, "a record defined at run time");
     booted
-}
-
-/// The updater's claims held, as what the machine `said` reports -- its
-/// writer's confinement, that the writer reaches no manager and may ask the
-/// kernel whether the clock is set, the receiver's confinement, as its unit
-/// says it and as its sandbox finds it, and that the sockets it hands a
-/// connection on to are its alone -- and each of `claims` besides.
-pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
-    held(
-        said,
-        &[
-            "updates:writer",
-            "updates:writer_unreached",
-            "updates:writer_alone",
-            "updates:writer_dev_read_only",
-            "updates:writer_clock",
-            "updates:receiver",
-            "updates:receiver_powerless",
-            "updates:receiver_unnetworked",
-            "updates:receiver_unix_alone",
-            "updates:receiver_sees_its_sockets",
-            "updates:receive_reached",
-            "updates:units",
-            // The ledger's anchor read from the indices atomos Setup
-            // defined, each held to its Name (decision 0094).
-            "updates:anchor_indices",
-            // The hardware the machine has, recorded at every start for
-            // the writer, which holds each version to it (decision 0099).
-            "updates:hardware",
-            "updates:hardware_secure_boot",
-            "updates:hardware_disks",
-            "updates:hardware_memory",
-            "updates:hardware_confined",
-        ],
-    );
-    held(said, claims);
-}
-
-/// Each of `claims` held, as what the machine `said` reports.
-pub(crate) fn held(said: &str, claims: &[&str]) {
-    for claim in claims {
-        assert!(
-            reported(said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} did not hold:\n{}",
-            tail(said)
-        );
-    }
-}
-
-/// What a machine said after the last time it said `marker`: what one boot
-/// said, of a machine started more than once.
-pub(crate) fn after_the_last<'a>(said: &'a str, marker: &str) -> &'a str {
-    said.rfind(marker).map_or("", |at| &said[at..])
 }
 
 /// What a project of a test of the velocity brake (decision 0097) says
@@ -2904,6 +2848,9 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     // before's.
     let (before, started) = (update.verified_before(), update.verified_after());
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Taken before the update that restarts it is pushed: what its daemon
+    // says from here on is the update's start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?}, or {before:?} again"),
@@ -2925,12 +2872,14 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
         "{}",
         tail(&said)
     );
-    let said = machine.waiting_for(
-        &format!("TESTD summary after the last {started:?}"),
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after {started:?}"),
+            Timeout::Boot.duration(),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
+    let booted = of_the_start(&said, &started, from);
     held_with_the_updater(
         &booted,
         &[
@@ -2947,7 +2896,7 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
         "{}",
         tail(&booted)
     );
-    assert_eq!(writes_said(&plain(&said)), 1);
+    assert_eq!(writes_said(&said), 1);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     // The report the machine's reporter read in its own sandbox says the

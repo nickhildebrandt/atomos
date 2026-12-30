@@ -11,12 +11,16 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use atomos_testkit::qemu::Transcript;
+
 use super::booted::{reported, tail};
 
 /// The claims of the manual's desktop part and of the browser that opens
-/// it, read back as the machine's test daemon `said` them: every page
-/// answered with its search index, and text/html opening in Chromium.
-pub(crate) fn the_manual_and_its_browser_answered(said: &str) {
+/// it, read back as the machine's test daemon `said` them, its transcript:
+/// every page answered with its search index, and text/html opening in
+/// Chromium.
+pub(crate) fn the_manual_and_its_browser_answered(said: &impl AsRef<Transcript>) {
+    let said = said.as_ref();
     // Every page of the desktop part, and the browser, answered -- each line
     // read back as the daemon said it: what a page loads, its search index,
     // and what text/html opens in. The part is the manual's desktop

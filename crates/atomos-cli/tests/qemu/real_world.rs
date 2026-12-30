@@ -22,7 +22,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
+use atomos_testkit::qemu::{Machine, Transcript, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, reported, tail};
@@ -92,14 +92,18 @@ fn a_router_asks_the_real_quad9_over_tls() {
         &at,
         &the_router(&at, &own, user_network(), &in_the_real_world),
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = router
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     assert!(
-        said.contains("TESTD summary"),
+        said.transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary")),
         "the router did not answer for itself:\n{}",
         tail(&said)
     );
     it_handed_over(&said);
-    the_real_world_answered(&said);
+    the_real_world_answered(said.transcript());
 }
 
 #[test]
@@ -142,10 +146,11 @@ fn a_build_pins_this_month_of_db_ip_s_countries() {
     );
 }
 
-/// What the router said of the real world: every claim of [`OF_THE_WORLD`]
+/// What the router's daemon said of the real world, as its transcript
+/// `said` holds it: every claim of [`OF_THE_WORLD`]
 /// printed as it was answered -- the record -- those of [`OVER_TLS`] held,
 /// and those [`IN_THE_REAL_WORLD`] names failed.
-fn the_real_world_answered(said: &str) {
+fn the_real_world_answered(said: &Transcript) {
     let reported = reported(said);
     let mut answered: Vec<(&str, &str)> = Vec::new();
     for line in &reported {

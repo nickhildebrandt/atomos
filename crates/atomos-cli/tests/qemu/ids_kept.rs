@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, asked, booted_from, card, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, asked, booted_from, card, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -153,7 +153,9 @@ fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     assert!(
         reported(&said)

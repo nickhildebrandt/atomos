@@ -17,7 +17,9 @@ use atomos_journal::message::keyring::KEYRING_PASSPHRASE_REFUSED;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Transcript, booted_from, credential, described, plain, workspace,
+};
 use atomos_testkit::timed::{POWERING_OFF, stopped_within};
 use atomos_testkit::timeout::Timeout;
 
@@ -110,10 +112,12 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
             },
         )
     });
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
         assert!(
@@ -549,10 +553,12 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
             None,
         ),
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     let opened = held_claims(&said);
     machine
@@ -649,7 +655,9 @@ fn without_its_vault(at: &Path, opened: &[String]) {
             },
         ),
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     for line in [
         "[keyring-vault-not-opened] the vault did not open at this start: the passphrase it \
@@ -785,11 +793,10 @@ fn told_answer(said: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The first whole line of `said` from `start`.
+/// The first line of what the daemon `said`, as its transcript holds it,
+/// that begins with `start`.
 fn whole_line_from<'a>(said: &'a str, start: &str) -> Option<&'a str> {
-    let from = said.find(start)?;
-    let to = from + said[from..].find('\n')?;
-    Some(&said[from..to])
+    said.lines().find(|line| line.starts_with(start))
 }
 
 /// What the same disk does not do started beside a TPM of its own, the
@@ -804,8 +811,9 @@ const ANOTHER_TPM: &[(&str, &str)] = &[(
 /// The claim the vaulted machine serves DHCP on its office's network by.
 const DEGRADED_DHCP: &str = "hardening:running/atomos-kea@office.service";
 
-/// The ids of the claims that held on the boot that `said` it.
-fn held_claims(said: &str) -> Vec<String> {
+/// The ids of the claims that held on the boot whose daemon `said` it, as
+/// its transcript holds it.
+fn held_claims(said: &impl AsRef<Transcript>) -> Vec<String> {
     reported(said)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD ok "))
@@ -904,10 +912,12 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     keyring_order::ordered(&machine, "the keyring a person opens");
     asked_twice_on_its_own_line(&machine, question);
     for claim in [
@@ -916,6 +926,8 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         "vault:not_opened_stops_itself/passphrase",
         "vault:not_opened_falls_back/passphrase",
         "vault:network_never_waits/passphrase",
+        // Its profile admits PAP as acknowledged (A-7).
+        "networks:pppoe_authentication/external",
     ] {
         assert!(
             reported(&said)
@@ -927,13 +939,6 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     }
     every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
     declined_for(&provider.seen(), Proof::MsChapV1, Proof::Chap);
-    assert!(
-        reported(&said)
-            .iter()
-            .any(|line| line.starts_with("TESTD ok networks:pppoe_authentication/external ")),
-        "the profile does not admit PAP as acknowledged:\n{}",
-        tail(&said)
-    );
     // REQ: A-7, Q-547's answer -- PAP admitted is PAP agreed to where the
     // concentrator takes nothing else. Technique: state transition (hung
     // up, dialled again against a concentrator that insists on PAP).
@@ -1089,10 +1094,12 @@ fn stays_down_against(refusal: Refusal) {
             Some(captured(&line)),
         ),
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     let reported = reported(&said);
     // Down, as the machine itself reports it: no session with an address
     // on its device, and no way out through it.

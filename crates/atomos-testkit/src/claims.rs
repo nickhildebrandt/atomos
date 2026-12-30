@@ -53,7 +53,7 @@ use std::path::{Path, PathBuf};
 use atomos_syscall_process::locked::{Locked, opened};
 use atomos_test_world::answer::{Answer, PREFIX};
 
-use crate::evidence::{RECORDS, Unkept, at, redacted};
+use crate::evidence::{RECORDS, Transcribed, Unkept, at, transcribed, transcript_beside};
 
 /// The claims, in a test's record.
 pub const CLAIMS: &str = "claims";
@@ -90,10 +90,14 @@ pub(crate) struct Kept {
     pub(crate) bytes: u64,
     /// A line for `left-out`, where answers were left out.
     pub(crate) left_out: Option<String>,
-    /// The first console that holds a test daemon's summary ([`SUMMARY`]),
-    /// where no console said an answer: claims that keep nothing of a round
-    /// a daemon answered, which the record refuses once it is kept.
+    /// The first transcript that holds a test daemon's summary
+    /// ([`SUMMARY`]), where none said an answer: claims that keep nothing
+    /// of a round a daemon answered, which the record refuses once it is
+    /// kept.
     pub(crate) unanswered: Option<PathBuf>,
+    /// The first transcript that does not read, and how: claims that keep
+    /// none of what it said, which the record refuses once it is kept.
+    pub(crate) torn: Option<(PathBuf, atomos_test_world::transcript::Torn)>,
 }
 
 /// Every answer the consoles `consoles` say -- each numbered as the record
@@ -129,9 +133,9 @@ pub(crate) fn kept(
     let room = usize::try_from(room).unwrap_or(usize::MAX);
     let mut said = String::new();
     let (mut answers, mut cut) = (0_usize, false);
-    let mut summed = None;
+    let (mut summed, mut torn) = (None, None);
     for (number, console) in consoles {
-        let summary = answered(console, typed, |line| {
+        let summary = answered(console, typed, &mut torn, |line| {
             answers += 1;
             let entry = format!("{number}\t{line}\n");
             cut = cut || said.len() + entry.len() > room;
@@ -140,7 +144,7 @@ pub(crate) fn kept(
             }
         })?;
         if summary && summed.is_none() {
-            summed = Some(console.to_path_buf());
+            summed = Some(transcript_beside(console));
         }
     }
     let kept_answers = said.lines().count();
@@ -154,6 +158,7 @@ pub(crate) fn kept(
         bytes,
         left_out: left_out(&said, (kept_answers, answers), &cut_by),
         unanswered: summed.filter(|_| answers == 0),
+        torn,
     })
 }
 
@@ -203,14 +208,27 @@ pub(crate) fn given_back(record: &Path, run: Option<&Path>) -> Result<(), Unkept
     held.booked(0)
 }
 
-/// The answers the console at `path` says, redacted as the record keeps
-/// it -- `typed` withheld --, each as its writer writes it, handed to
-/// `each` in order: a line that holds [`PREFIX`] and reads as an answer.
-/// Whether it holds a test daemon's summary ([`SUMMARY`]). A console that
-/// is not there says none.
-fn answered(path: &Path, typed: &[String], mut each: impl FnMut(String)) -> Result<bool, Unkept> {
-    let Some(text) = redacted(path, typed)? else {
-        return Ok(false);
+/// The answers the transcript beside the console at `path` says
+/// ([`transcript_beside`]), redacted as the record keeps it -- `typed`
+/// withheld --, each as its writer writes it, handed to `each` in order: a
+/// line that holds [`PREFIX`] and reads as an answer. Whether it holds a
+/// test daemon's summary ([`SUMMARY`]). A transcript that is not there
+/// says none; one cut, what its whole records do -- the record says it in
+/// `left-out` as it keeps the transcript -- and one torn none, its path and
+/// how it is torn given to `torn` where none was before.
+fn answered(
+    path: &Path,
+    typed: &[String],
+    torn: &mut Option<(PathBuf, atomos_test_world::transcript::Torn)>,
+    mut each: impl FnMut(String),
+) -> Result<bool, Unkept> {
+    let text = match transcribed(path, typed, &mut Vec::new())? {
+        None => return Ok(false),
+        Some(Transcribed::Read(text)) => text,
+        Some(Transcribed::Torn(_, transcript, how)) => {
+            torn.get_or_insert((transcript, how));
+            return Ok(false);
+        }
     };
     let mut summary = false;
     for line in text.split('\n') {
@@ -273,11 +291,15 @@ pub(crate) fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
     use std::path::Path;
 
     use atomos_test_world::answer::{Answer, Said, Speaker, Verdict};
+    use atomos_test_world::transcript::record;
 
-    use super::{CLAIMS, given_back, kept, ledger, left_out, numbered, run_within};
+    use super::{
+        CLAIMS, given_back, kept, ledger, left_out, numbered, run_within, transcript_beside,
+    };
 
     /// An answer line as a daemon writes it, held, with its evidence.
     fn held(id: &str, raw: &str) -> String {
@@ -298,7 +320,10 @@ mod tests {
     }
 
     /// A directory of the test's own holding the consoles `said`, each
-    /// `<n>.serial.log`, and a record directory beside them.
+    /// `<n>.serial.log`, the transcript beside each as its daemon wrote it
+    /// -- a record of what each line says from its first `TESTD `, a line
+    /// the console's end cuts begun and cut --, and a record directory
+    /// beside them.
     fn consoles(said: &[&str]) -> (tempfile::TempDir, Vec<std::path::PathBuf>) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let paths = said
@@ -307,6 +332,21 @@ mod tests {
             .map(|(n, text)| {
                 let path = directory.path().join(format!("{n}.serial.log"));
                 std::fs::write(&path, text).expect("written");
+                let mut records = String::new();
+                let mut number = 0;
+                for line in text.split_inclusive('\n') {
+                    let Some(at) = line.find("TESTD ") else {
+                        continue;
+                    };
+                    number += 1;
+                    let daemon = line[at..].trim_end_matches(['\r', '\n']);
+                    if line.ends_with('\n') {
+                        records.push_str(&record(number, daemon));
+                    } else {
+                        let _ = write!(records, "{number} {} {daemon}", daemon.len() + 9);
+                    }
+                }
+                std::fs::write(transcript_beside(&path), records).expect("written");
                 path
             })
             .collect();
@@ -321,10 +361,11 @@ mod tests {
     #[test]
     fn every_answer_of_every_console_is_kept_as_its_writer_writes_it() {
         // Technique: example of a passing run's consoles -- an answer the
-        // kernel's time and the journal's prefix stand before, one a
-        // carriage return ends, a prober's, and lines that are no answer.
-        // Oracle: the answer line's one definition: each answer read and
-        // written back, numbered by its console, in the order said.
+        // kernel's time and the journal's prefix stand before on the
+        // console, one a carriage return ends there, a prober's, and lines
+        // that are no answer; each transcript what its daemon wrote. Oracle:
+        // the answer line's one definition: each answer of the transcripts
+        // read and written back, numbered by its console, in the order said.
         let first = held("hostname", "gw");
         let second = held("timezone", "Europe/Berlin");
         let probed = "TESTD probed ok ssh:reachable/lan [ssh:2]\t\tfrom=lan\tat=7".to_owned();
@@ -345,29 +386,29 @@ mod tests {
                 bytes: u64::try_from(expected.len()).expect("small"),
                 left_out: None,
                 unanswered: None,
+                torn: None,
             }
         );
     }
 
     #[test]
     fn consoles_that_said_a_daemon_s_summary_and_no_answer_are_named_unanswered() {
-        // Technique: decision table of the empty pass -- consoles of which
-        // the second and third hold a daemon's summary and none an answer
-        // it reads; a prober's summary alone, which is no daemon's; and no
-        // console with anything. Oracle: the module's rule: the first
-        // console that holds a summary is named where no console said an
+        // Technique: decision table of the empty pass -- transcripts of
+        // which the second and third hold a daemon's summary and none an
+        // answer it reads; a prober's summary alone, which is no daemon's;
+        // and no transcript with anything. Oracle: the module's rule: the
+        // first transcript that holds a summary is named where none said an
         // answer, and the empty claims are written all the same.
         let summary = "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 failed, 0 \
                        elsewhere, 0 unbuilt, 0 unjudged\r\n";
-        let (directory, paths) = consoles(&[
-            "Welcome to gw!\n",
-            summary,
-            &format!("TESTD ok system:timez{summary}"),
-        ]);
+        let (directory, paths) = consoles(&["Welcome to gw!\n", summary, summary]);
         let record = directory.path().join("record");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert_eq!(read(&record), "");
-        assert_eq!(came.unanswered.as_deref(), Some(paths[1].as_path()));
+        assert_eq!(
+            came.unanswered.as_deref(),
+            Some(directory.path().join("1.transcript").as_path())
+        );
 
         let (directory, paths) = consoles(&["TESTD probed summary 0 answered, 0 failed\n"]);
         let record = directory.path().join("record");
@@ -376,11 +417,68 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_the_kernel_broke_into_on_the_console_is_kept_whole_from_its_transcript() {
+        // Technique: breaker, the red of 2026-12-29 -- the kernel printed
+        // into the middle of an answer and of the summary on the shared
+        // console. Oracle: the transcript, which the daemon alone writes:
+        // the answer is kept as the daemon wrote it, and the summary is
+        // read, so the record is not called unanswered.
+        let first = held("hostname", "gw");
+        let (left, right) = first.split_at(20);
+        let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
+        let (directory, paths) = consoles(&[""]);
+        std::fs::write(
+            &paths[0],
+            format!(
+                "{left}[   32.244018] clocksource: Long readout interval\n{right}\n\
+                 TESTD summary 1 answ[   32.3] clocksource: skipping\nered, 0 failed\n"
+            ),
+        )
+        .expect("written");
+        std::fs::write(
+            transcript_beside(&paths[0]),
+            record(1, &first) + &record(2, summary),
+        )
+        .expect("written");
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        assert_eq!(read(&record), format!("1\t{first}\n"));
+        assert_eq!(came.unanswered, None);
+    }
+
+    #[test]
+    fn a_transcript_torn_keeps_no_answer_of_it() {
+        // Technique: fault injection, a transcript whose second record is
+        // lost. Oracle: the one reader: records past a tear cannot be told
+        // from bytes no daemon wrote, so none of the transcript is kept.
+        let (directory, paths) = consoles(&[""]);
+        std::fs::write(
+            transcript_beside(&paths[0]),
+            record(1, &held("a", "b")) + &record(3, &held("c", "d")),
+        )
+        .expect("written");
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        assert_eq!((read(&record).as_str(), came.unanswered), ("", None));
+        assert_eq!(
+            came.torn,
+            Some((
+                directory.path().join("0.transcript"),
+                atomos_test_world::transcript::Torn::Lost {
+                    after: 1,
+                    number: 3,
+                    at: atomos_test_world::transcript::record(1, &held("a", "b")).len(),
+                }
+            ))
+        );
+    }
+
+    #[test]
     fn a_console_cut_in_the_middle_of_an_answer_keeps_the_whole_ones_before_it() {
         // Technique: fault injection, a run cut short -- its machine
-        // stopped while its daemon wrote, the console's last line half an
-        // answer. Oracle: the answer line's grammar: a line cut before its
-        // origin's bracket closes is no answer, and is not kept.
+        // stopped while its daemon wrote, the transcript's last record
+        // begun and cut. Oracle: the one reader: a record cut is no line,
+        // and the whole ones before it are kept.
         let first = held("hostname", "gw");
         let (directory, paths) = consoles(&[&format!("{first}\nTESTD ok system:timez")]);
         let record = directory.path().join("record");

@@ -118,7 +118,7 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
   - `atomos-cli` takes `atomos-testkit` as a normal dependency
     (`crates/atomos-cli/Cargo.toml:30`) and calls
     `atomos_testkit::monitor::{cable, reset, reboots_in_place}` from product
-    code (`crates/atomos-cli/src/testing/qemu.rs:515,525,535`).
+    code (`crates/atomos-cli/src/testing/qemu/mod.rs:515,525,535`).
   - The whole of `atomos-testkit` is nonetheless exempted from the
     unwrap/expect check (§6 enforcement, `ci/run-all.sh:1290`). It is
     described as "a development dependency of one crate and is in no image"
@@ -126,12 +126,12 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
   - The direction table also allows normal edges `atomos-modulekit →
     atomos-testkit` and `atomos-modules → atomos-testkit`, which §5 does not
     argue (`ci/run-all.sh:545-546`).
-  - There are two QEMU launchers. `crates/atomos-cli/src/testing/qemu.rs` (994
+  - There are two QEMU launchers. `crates/atomos-cli/src/testing/qemu/mod.rs` (994
     lines) starts `/usr/bin/qemu-system-x86_64` by absolute path.
     `crates/atomos-testkit/src/qemu.rs` (1,360 lines) runs
     `Command::new("qemu-system-x86_64")` through `PATH` (line 622).
   - Debian's OVMF paths are written in three places
-    (`atomos-cli/src/testing/qemu.rs:33`, `atomos-testkit/src/qemu.rs:55`,
+    (`atomos-cli/src/testing/qemu/mod.rs:33`, `atomos-testkit/src/qemu.rs:55`,
     `atomos-testkit/tests/qemu.rs:96`).
 - **Established practice.** A test-support crate is a dev-dependency only, as
   `tokio-test` and rustc's `run-make-support` are. A crate's exemption from a

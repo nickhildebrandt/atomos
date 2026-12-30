@@ -91,8 +91,11 @@ pub(super) fn broken_by(
             )
         })?;
     }
-    let said = route.run(breaking, || {
+    let (said, console) = route.run(breaking, || {
         let from = running.said()?.len();
+        // Where its console stood: the journal's lines it carries while
+        // each claim is broken are said beside one that went wrong.
+        let console_from = running.console()?.len();
         running.tell("break")?;
         let mut telling = Telling::new(output, broken_told)
             .counted(&counting)
@@ -109,7 +112,11 @@ pub(super) fn broken_by(
                 report::summed_up(since, "TESTD broken ")
             },
         )?;
-        Ok::<_, anyhow::Error>(said.get(from..).unwrap_or_default().to_owned())
+        let console = running.console()?;
+        Ok::<_, anyhow::Error>((
+            said.get(from..).unwrap_or_default().to_owned(),
+            console.get(console_from..).unwrap_or_default().to_owned(),
+        ))
     })?;
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
@@ -117,7 +124,10 @@ pub(super) fn broken_by(
     // The lines of what did not hold come last, so that a claim of them
     // broken from the networks all the same is said by them -- each on a
     // line of its own, whatever the console's last line was.
-    Ok(told_while_broken(output, display, said) + "\n" + &asked_from_the_networks + &unheld)
+    Ok(told_while_broken(output, display, said, &console)
+        + "\n"
+        + &asked_from_the_networks
+        + &unheld)
 }
 
 /// Each claim the breaking boot's daemons -- the image's, `image_said`, and
@@ -209,12 +219,14 @@ pub(super) fn verdict(display: &str, broken: &[BrokenClaim], run: &Path) -> Resu
     )
 }
 
-/// `said`, the breaking run's console, once [`while_broken`]'s lines are
-/// said for each claim of it that held while broken or was not mended: what
-/// `display` did while it was broken -- who started or stopped what, and
-/// when -- relayed as the console said it.
-fn told_while_broken(output: &Output, display: &str, said: String) -> String {
-    for (id, lines) in while_broken(&said) {
+/// `said`, what the daemon said in the breaking run as its transcript holds
+/// it, once [`while_broken`]'s lines of the run's `console` are said for
+/// each claim that held while broken or was not mended: what `display` did
+/// while it was broken -- who started or stopped what, and when -- relayed
+/// as the console said it. The console is evidence for people alone: the
+/// run is judged by `said`.
+fn told_while_broken(output: &Output, display: &str, said: String, console: &str) -> String {
+    for (id, lines) in while_broken(console) {
         output.note(&format!(
             "what {display}'s console said while {id} was broken, its last {} lines:",
             lines.len()
@@ -938,10 +950,15 @@ mod tests {
             while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\n"),
             []
         );
-        // Said, and the console handed on whole.
+        // Said, and the daemon's transcript handed on whole.
         assert_eq!(
-            told_while_broken(&Output::new(false), "gw.efi", said.to_owned()),
-            said
+            told_while_broken(
+                &Output::new(false),
+                "gw.efi",
+                "TESTD broken summary 0 failed as they should, 1 did not\n".to_owned(),
+                said
+            ),
+            "TESTD broken summary 0 failed as they should, 1 did not\n"
         );
     }
 

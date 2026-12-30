@@ -16,13 +16,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use atomos_qemu::tpm_commands;
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{Said, workspace};
 
 use crate::{
     Machine, Timeout, acceptance, booted_from, build_from, card, changed_in_its_project,
     claim_held, described, enrolled_firmware, every_claim_it_makes_about_itself, host_keys_at,
-    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
-    with_ssh_forwarded,
+    it_handed_over, machine, on_the_esp, signing_keys, started_from, tail, with_ssh_forwarded,
 };
 
 #[test]
@@ -263,13 +262,14 @@ const WITHOUT_A_TPM: &[&str] = &["ssh:host_key_sealed", "ssh:sealed_moment_close
 /// `CONFIG_IMA_MEASURE_PCR_IDX`, 10, which nothing of systemd's extends.
 const IMA_PCR: u32 = 10;
 
-/// What the machine built in `at` said on its console while starting as
-/// `name`, on the TPM whose directory is `tpm` or on none, its daemon told
-/// that the claims `failing` names fail there, and the one Ed25519 host key
-/// it showed a client before it was powered off: each TPM in a directory of
-/// its own, the machines started on it below it, as QEMU reaches every
-/// socket of a machine's by its name in the machine's directory.
-fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -> (String, String) {
+/// What the machine built in `at` said while starting as `name` -- its
+/// console's words and its daemon's transcript -- on the TPM whose
+/// directory is `tpm` or on none, its daemon told that the claims
+/// `failing` names fail there, and the one Ed25519 host key it showed a
+/// client before it was powered off: each TPM in a directory of its own,
+/// the machines started on it below it, as QEMU reaches every socket of a
+/// machine's by its name in the machine's directory.
+fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -> (Said, String) {
     let directory = tpm.map_or_else(|| at.join(name), Path::to_path_buf);
     let workspace = directory.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -290,10 +290,12 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -
             },
         )
     });
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&said, failing);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
@@ -384,7 +386,7 @@ fn opened_once_every_failure_read_again(kept: &Path) {
 
 /// That the boot of `name` which `said` it holds its host key sealed to
 /// its TPM, in the agent, withheld from sshd -- and every other claim.
-fn sealed_and_held(said: &str, name: &str) {
+fn sealed_and_held(said: &Said, name: &str) {
     for claim in [
         "ssh:host_key_sealed",
         "ssh:sealed_moment_closed",

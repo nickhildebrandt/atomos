@@ -72,6 +72,7 @@ pub(crate) mod reproducible;
 pub(crate) mod restored;
 pub(crate) mod rights;
 pub(crate) mod router;
+pub(crate) mod said;
 pub(crate) mod scaled;
 pub(crate) mod scanners;
 pub(crate) mod sealed;

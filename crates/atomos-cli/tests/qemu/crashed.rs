@@ -17,7 +17,7 @@ use std::path::Path;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::pooled::{as_root, booted_on_its_pool};
 
 /// What the kernel says as `sysrq` makes it panic, on the console and in
@@ -41,7 +41,9 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         "health:crash_records_journalled",
     ] {
         assert!(
-            said.contains(&format!("TESTD ok {claim} ")),
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not held at the first start:\n{}",
             tail(&said)
         );
@@ -62,7 +64,7 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
 
     // Read back: the mark in the record, the panic's line beside it, and the
     // critical line of the boot before in the journal on the pool.
-    let mark = panicked(&machine, port, &root, 2);
+    let (mark, from) = panicked(&machine, port, &root, 2);
     let after = as_root(port, &root, &read_back(&mark));
     eprintln!("read back:\n{after}");
     assert!(
@@ -80,10 +82,12 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         after.contains("in the store 0\n"),
         "the record was left in the firmware's store:\n{after}"
     );
-    let round = second_round(&machine.said(), 2);
+    let round = machine.transcript().since(from);
     every_claim_it_makes_about_itself(&round, &[], 20);
     assert!(
-        round.contains("TESTD ok health:crash_records_read "),
+        reported(&round)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok health:crash_records_read ")),
         "a record was left unread in the store:\n{}",
         tail(&round)
     );
@@ -99,7 +103,7 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         unregistered.contains("backend (null)"),
         "efi_pstore did not let pstore go:\n{unregistered}"
     );
-    let broken = panicked(&machine, port, &root, 3);
+    let (broken, _) = panicked(&machine, port, &root, 3);
     let after = as_root(port, &root, &read_back(&broken));
     eprintln!("read back with pstore off:\n{after}");
     assert!(
@@ -111,11 +115,13 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
 
 /// The machine made to panic once it has said what it is about to, and
 /// waited for until its next start's round, the `boots`th: the mark its
-/// lines before carry. Written to the kernel's log, which the record holds;
-/// and said to the journal at the critical level, which journald writes
-/// to the pool at once, and at the informational one, which it writes when
-/// it next syncs -- what became of that one said, not held.
-fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
+/// lines before carry, and how long its daemon's transcript was just before
+/// the panic was set off -- where the next start's lines begin. Written to
+/// the kernel's log, which the record holds; and said to the journal at the
+/// critical level, which journald writes to the pool at once, and at the
+/// informational one, which it writes when it next syncs -- what became of
+/// that one said, not held.
+fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> (String, usize) {
     let mark = format!(
         "{:x}",
         std::time::SystemTime::now()
@@ -123,6 +129,7 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
             .expect("after the epoch")
             .as_nanos()
     );
+    let from = machine.transcript().len();
     as_root(
         port,
         root,
@@ -137,16 +144,17 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
     let said = machine.waiting_for(
         &format!("{ROUND:?} {boots} times"),
         Timeout::Boot.duration(),
-        |said| said.matches(ROUND).count() >= boots,
+        |said| said.transcript().matches(ROUND).count() >= boots,
     );
     // A panic for each start after the first: the machine started again
     // because it panicked, not for another reason.
     assert!(
-        said.matches(ROUND).count() >= boots && said.matches(PANICKED).count() >= boots - 1,
+        said.transcript().matches(ROUND).count() >= boots
+            && said.matches(PANICKED).count() >= boots - 1,
         "the machine did not panic and start again:\n{}",
         tail(&plain(&said))
     );
-    mark
+    (mark, from)
 }
 
 /// What a script asks of this start's journal and the one before: how many
@@ -172,17 +180,4 @@ fn read_back(mark: &str) -> String {
          rmmod efi_pstore && modprobe efi_pstore && \
          echo \"in the store $(ls -A /sys/fs/pstore | wc -l)\""
     )
-}
-
-/// What the machine said from its `boots`th start on.
-fn second_round(said: &str, boots: usize) -> String {
-    let plain = plain(said);
-    let starts: Vec<usize> = plain
-        .match_indices("Linux version ")
-        .map(|(at, _)| at)
-        .collect();
-    let from = *starts
-        .get(boots - 1)
-        .unwrap_or_else(|| panic!("the machine's start {boots} is not in what it said"));
-    plain[from..].to_owned()
 }

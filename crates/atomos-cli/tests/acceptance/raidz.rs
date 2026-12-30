@@ -34,7 +34,6 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
@@ -196,8 +195,9 @@ fn created_whole(start: &Start) {
     assert!(
         start
             .said
+            .transcript()
             .lines()
-            .any(|line| line.contains(&format!("TESTD ok storage:aligned/{POOL} "))),
+            .any(|line| line.starts_with(&format!("TESTD ok storage:aligned/{POOL} "))),
         "the claim of the pool's alignment did not hold:\n{}",
         tail(&start.said)
     );
@@ -313,7 +313,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         "the pool back whole is not healthy:\n{resilvered}"
     );
     assert_eq!(leaves(&resilvered), [(true, "ONLINE"); 4], "{resilvered}");
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     off(&mut back);

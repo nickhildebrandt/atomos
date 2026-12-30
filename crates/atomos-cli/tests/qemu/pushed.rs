@@ -32,15 +32,15 @@ use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_peer::peak::Peak;
 use atomos_testkit::line::Line;
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::qemu::{Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::shares::{every_part_within_its_share, held_as_its_units_stopped};
 use crate::acceptance::slots::{
-    Started, Update, Updated, a_generation_behind, after_the_last, entries, has_entry,
-    held_with_the_updater, starting, until_said, updated, updated_breaking, writes_said,
+    Started, Update, Updated, a_generation_behind, entries, has_entry, held_with_the_updater,
+    of_the_start, starting, until_said, updated, updated_breaking, writes_said,
 };
 
 /// Whether `unit` is one the pushed run requires to say what it held at
@@ -126,6 +126,41 @@ fn each_instance_said_what_it_held(machine: &Machine) -> (String, usize) {
     (said, receivers)
 }
 
+/// What `machine` said once its start that says `ended` -- `atomos-init`'s
+/// line of the version it starts, which no other start says -- had its
+/// daemon say `summary`, within `patience`: its console in its words and
+/// its daemon's transcript; and the length the transcript had as that
+/// start began, from which on its daemon's lines are that start's.
+///
+/// # Panics
+///
+/// Where the start never began, or its daemon never said `summary`, within
+/// `patience` ([`atomos_testkit::qemu::Unheard`]).
+fn reported_once_started(
+    machine: &Machine,
+    (ended, summary): (&str, &str),
+    patience: std::time::Duration,
+) -> (Said, usize) {
+    let waited = std::time::Instant::now();
+    // Read as `atomos-init` begins the start, long before its daemon does:
+    // every line of the starts before it is in the transcript by then, as
+    // the machine restarted after them.
+    let from = machine
+        .waiting_for(&format!("{ended:?}"), patience, |said| {
+            plain(said).contains(ended)
+        })
+        .transcript()
+        .len();
+    let said = machine
+        .waiting_for(
+            &format!("{summary} after {ended:?}"),
+            patience.saturating_sub(waited.elapsed()),
+            |said| said.transcript()[from..].contains(summary),
+        )
+        .plain();
+    (said, from)
+}
+
 /// What a machine pushed to the version asked for holds besides the
 /// updater's own claims: its slot and its mark of good, and that no process
 /// of its update units holds a capability while it waits for the clock --
@@ -150,11 +185,11 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD broken summary after the last {ended:?}"),
+    let (said, from) = reported_once_started(
+        &machine,
+        (&ended, "TESTD broken summary"),
         Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
-    ));
+    );
     let at_each = [&update.before, &barrier, &update.after].map(|version| {
         said.find(&starting(version))
             .unwrap_or_else(|| panic!("{version} never started:\n{}", tail(&said)))
@@ -184,9 +219,9 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
             .len(),
     );
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
-    let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &UPDATED);
-    broke_as_it_should(booted, &[]);
+    let booted = of_the_start(&said, &ended, from);
+    held_with_the_updater(&booted, &UPDATED);
+    broke_as_it_should(&booted, &[]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let (first, then) = (
@@ -213,11 +248,11 @@ fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publications = [update.publishing(port), update.publishing_beside(port)];
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD broken summary after the last {ended:?}"),
+    let (said, _) = reported_once_started(
+        &machine,
+        (&ended, "TESTD broken summary"),
         Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
-    ));
+    );
     let [first, second] = publications.map(|publishing| publishing.ended(Timeout::Scenario));
     let (taken, refused) = if first.0 {
         (first, second)
@@ -287,11 +322,11 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     assert!(!cut.contains("marked good\n"), "{cut}");
     let again = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD broken summary after the last {ended:?}"),
+    let (said, from) = reported_once_started(
+        &machine,
+        (&ended, "TESTD broken summary"),
         Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
-    ));
+    );
     // The barrier written once -- by the run cut off, where it had all of
     // it, or by the run again -- and the version after it once.
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
@@ -303,9 +338,9 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
         "{receivers} receivers for a push cut off and one again"
     );
     assert!(said.contains(&starting(&barrier)), "{}", tail(&said));
-    let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &UPDATED);
-    broke_as_it_should(booted, &[]);
+    let booted = of_the_start(&said, &ended, from);
+    held_with_the_updater(&booted, &UPDATED);
+    broke_as_it_should(&booted, &[]);
     let (published, publication) = again.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
@@ -396,11 +431,11 @@ fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried
     let line = Line::start(port, None);
     let publishing = update.publishing(line.port());
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {ended:?}"),
+    let (said, from) = reported_once_started(
+        &machine,
+        (&ended, "TESTD summary"),
         Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD summary"),
-    ));
+    );
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let (held, left) = taken_up_at(&publication, &update, system);
@@ -439,9 +474,9 @@ fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried
             .expect("the UKI pushed")
             .len(),
     );
-    let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &UPDATED);
-    every_claim_it_makes_about_itself(booted, &[], 20);
+    let booted = of_the_start(&said, &ended, from);
+    held_with_the_updater(&booted, &UPDATED);
+    every_claim_it_makes_about_itself(&booted, &[], 20);
     marked_good(&publication, &update);
 }
 
@@ -502,11 +537,11 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     flipped_at(&kept, system - 1);
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {ended:?}"),
+    let (said, from) = reported_once_started(
+        &machine,
+        (&ended, "TESTD summary"),
         Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD summary"),
-    ));
+    );
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
@@ -530,9 +565,9 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
             .expect("the UKI pushed")
             .len(),
     );
-    let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &UPDATED);
-    every_claim_it_makes_about_itself(booted, &[], 20);
+    let booted = of_the_start(&said, &ended, from);
+    held_with_the_updater(&booted, &UPDATED);
+    every_claim_it_makes_about_itself(&booted, &[], 20);
     marked_good(&publication, &update);
 }
 

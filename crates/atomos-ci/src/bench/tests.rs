@@ -784,9 +784,9 @@ fn the_bench_writes_into_a_directory_of_its_own_and_stops_where_it_cannot_prepar
 }
 
 /// A planted `atomos` whose test keeps the machine under test's
-/// console where `ATOMOS_TEST_CONSOLES` names, its daemon saying the
-/// machine had spent `processor` nanoseconds as it started, beside a
-/// prober's console that says nothing; [`Kept`] says what else.
+/// console and its daemon's transcript where `ATOMOS_TEST_CONSOLES` names,
+/// its daemon saying the machine had spent `processor` nanoseconds as it
+/// started, beside a prober's that says nothing; [`Kept`] says what else.
 fn machine(root: &Path, at: &str, processor: &str, kept: Kept) -> PathBuf {
     tested_machine(root, at, (processor, kept), 0)
 }
@@ -795,26 +795,52 @@ fn machine(root: &Path, at: &str, processor: &str, kept: Kept) -> PathBuf {
 /// all hold.
 fn tested_machine(root: &Path, at: &str, (processor, kept): (&str, Kept), status: u8) -> PathBuf {
     let route = r#"printf '[\n{"name":"Test kiosk01.efi","cat":"route","ph":"X","ts":0,"dur":5,"pid":1,"tid":1}' > "$ATOMOS_TIMINGS""#;
+    let said = [
+        format!("TESTD measured started 5000000000 {processor}"),
+        "TESTD measured ready 9000000000 9000000000".to_owned(),
+        "TESTD measured units 2".to_owned(),
+        "TESTD measured memory a.service 4096".to_owned(),
+        "TESTD measured memory init.scope 8192".to_owned(),
+    ]
+    .into_iter()
+    .chain(match kept {
+        Kept::Nothing => Some("TESTD measured nothing\t/proc/stat could not be read".to_owned()),
+        Kept::Broken => Some("TESTD measured readyy 9000000000 9000000000".to_owned()),
+        _ => None,
+    })
+    .collect::<Vec<_>>();
+    // As printf writes it: a line feed and a tab by their escapes.
+    let printed = |text: String| text.replace('\n', "\\n").replace('\t', "\\t");
+    let mut records: String = said
+        .iter()
+        .zip(1..)
+        .map(|(line, number)| atomos_test_world::transcript::record(number, line))
+        .collect();
+    if kept == Kept::Cut {
+        // QEMU ended in the middle of the last record.
+        records.truncate(records.len() - 5);
+    }
+    let transcript = printed(records);
     let console = match kept {
         Kept::Silent => String::new(),
-        Kept::Once | Kept::Twice | Kept::Nothing | Kept::Unreadable | Kept::Broken => format!(
-            r#"if [ "$verb" = test ]; then for run in 1 {}; do \
+        Kept::Once | Kept::Twice | Kept::Nothing | Kept::Unreadable | Kept::Broken | Kept::Cut => {
+            format!(
+                r#"if [ "$verb" = test ]; then for run in 1 {}; do \
                      at="$ATOMOS_TEST_CONSOLES/run-$run"; mkdir -p "$at"; \
                      printf 'TESTD measured nothing\tthe prober measures nothing\n' > "$at/prober.serial.log"; \
-                     printf '[    1.0] kernel\nTESTD measured started 5000000000 %s\nTESTD measured ready 9000000000 9000000000\nTESTD measured units 2\nTESTD measured memory a.service 4096\nTESTD measured memory init.scope 8192\n{}' "{processor}" > "$at/image.serial.log"; {}\
+                     printf '1 50 TESTD measured nothing\tthe prober measures nothing\n' > "$at/prober.transcript"; \
+                     printf '[    1.0] kernel\n%s' '{}' > "$at/image.serial.log"; \
+                     printf '{transcript}' > "$at/image.transcript"; {}\
                    done; fi; "#,
-            if kept == Kept::Twice { "2" } else { "" },
-            match kept {
-                Kept::Nothing => "TESTD measured nothing\\t/proc/stat could not be read\\n",
-                Kept::Broken => "TESTD measured [  116.5] loop0: detected\\n",
-                _ => "",
-            },
-            if kept == Kept::Unreadable {
-                r#"chmod 000 "$at/image.serial.log"; "#
-            } else {
-                ""
-            }
-        ),
+                if kept == Kept::Twice { "2" } else { "" },
+                said.join("\n"),
+                if kept == Kept::Unreadable {
+                    r#"chmod 000 "$at/image.transcript"; "#
+                } else {
+                    ""
+                }
+            )
+        }
     };
     Planted::new("0", 0)
         .timed(&format!(
@@ -887,17 +913,19 @@ enum Kept {
     Nothing,
     /// One run's, which cannot be read.
     Unreadable,
-    /// One run's, another writer's line breaking into a line of the
-    /// readings right after its mark, so that which reading it was is
-    /// lost.
+    /// One run's, a line of the readings that does not read after its
+    /// mark, so that which reading it was is not known.
     Broken,
+    /// One run's, its transcript ending inside its last record, as where
+    /// QEMU ended in the middle of it.
+    Cut,
 }
 
 /// Verifies: REQ-CI-802. Technique: fault-injection. Oracle: specification.
 #[test]
-fn a_line_another_writer_broke_into_costs_what_it_held_not_the_run() {
-    // Technique: fault injection, the kernel's line breaking into a line
-    // of the candidate's readings right after its mark, in every run.
+fn a_line_that_does_not_read_costs_what_it_held_not_the_run() {
+    // Technique: fault injection, a line of the candidate's readings that
+    // does not read right after its mark, in every run.
     // Oracle: the readings' rule (bench::readings) -- a line whose reading
     // cannot be told spoils readiness and the memory, said alone, not the
     // start -- and the bench's: a measure some run did not say is
@@ -943,16 +971,15 @@ fn a_line_another_writer_broke_into_costs_what_it_held_not_the_run() {
 #[test]
 fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_are_said() {
     // Technique: decision table over the two versions' machines -- one
-    // spending eight times the processor time coming up (the breaker of
-    // the image's gate), one the same, and on either side one whose
-    // console is missing, kept twice, unreadable or says why it measured
-    // nothing -- against the verdicts and files. Oracle: lobby-test's
-    // verdict -- the machine's processor time until its daemon started
-    // the gate, its whole interval above 1.10 measured twice; the run's
-    // own processor time, its wall time, the machine's moments and
-    // memory said -- the CI's statuses for a candidate's failure and a
-    // version before's, and docs/boot/testd.md's readings in
-    // readings.tsv.
+    // spending eight times the processor time coming up (the breaker of the
+    // image's gate), one the same, and on either side one whose console is
+    // missing, kept twice, unreadable or says why it measured nothing --
+    // against the verdicts and files. Oracle:
+    // lobby-test's verdict -- the machine's processor time until its daemon
+    // started the gate, its whole interval above 1.10 measured twice; the
+    // run's own processor time, its wall time, the machine's moments and
+    // memory said -- the CI's statuses for a candidate's failure and a version
+    // before's, and docs/boot/testd.md's readings in readings.tsv.
     let root = tempfile::tempdir().expect("a directory");
     let at = root.path();
     let before = machine(at, "before", "1000000000", Kept::Once);
@@ -1052,6 +1079,25 @@ fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_ar
             "{name}"
         );
     }
+}
+
+/// Verifies: REQ-CI-802, REQ-TEST-893. Technique: fault-injection. Oracle:
+/// specification.
+#[test]
+fn a_machine_whose_transcript_was_cut_gives_no_reading_and_fails_its_run() {
+    // Technique: fault injection, the candidate's transcript ending inside
+    // its last record, as where QEMU ended in the middle of it. Oracle: the
+    // transcript's one reader (docs/boot/testd.md, "Its transcript"): a
+    // record cut is no reading, never a reading read short, and the run
+    // fails as one whose machine said none.
+    let root = tempfile::tempdir().expect("a directory");
+    let at = root.path();
+    let before = machine(at, "before", "1000000000", Kept::Once);
+    let cut = machine(at, "cut", "1000000000", Kept::Cut);
+    let (status, file) = benched(&asked(&at.join("a"), (&before, &cut), &["lobby-test"]));
+    assert_eq!(status, 1, "{}", file("verdicts.tsv"));
+    assert!(!file("verdicts.tsv").contains("lobby-test\t"));
+    assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
 }
 
 /// Verifies: REQ-CI-802. Technique: partition. Oracle: specification.

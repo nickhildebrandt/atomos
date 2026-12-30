@@ -1187,6 +1187,12 @@ short of `<test program>/<test>/`. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
+- `transcripts/<n>-<name>.gz`: beside each console, its test daemon's
+  transcript, the lines the daemon said as its one reader reads them
+  ([testd's](boot/testd.md#its-transcript)), by the console's number --
+  `transcript` beside `serial.log`, `<machine>.transcript` beside
+  `<machine>.serial.log` -- held to the same bounds; one torn, or cut where
+  its machine ended, is said in `left-out`;
 - `journals/<n>-<name>.gz`, of a test that failed: every machine's journal
   as it wrote it, gzip, in journald's export format (`journalctl
   --output=export`, every field of every entry, every start of the machine
@@ -1204,15 +1210,16 @@ short of `<test program>/<test>/`. It holds
   status, seconds and the most memory it held in mebibytes, as the effect
   stage's runner ran it (`cargo xtask acceptance`, atomos-ci's `admission`);
 - `claims`: every answer its machines' test daemons and probers said of a
-  claim, on any of those consoles, a line each -- the console's number, a
+  claim, in any of those transcripts -- never read from a console, which
+  the kernel prints into -- a line each: the console's number, a
   tab, and the answer line in its one form ([testd's](boot/testd.md#what-it-says)):
   the verdict, the claim and its origin, the reason, the values, and its
   evidence, the claim's kind, what was asked, the raw answer of one that
   held -- whole where it is a short value, by its length and SHA-256 where
   it is content -- and when the verdict was given. A test that passed is
   read back by it claim by claim; an empty file says its machines answered
-  nothing. Where a console holds a test daemon's summary (`TESTD summary`)
-  and no console an answer, the daemon answered a round the file would keep
+  nothing. Where a transcript holds a test daemon's summary (`TESTD summary`)
+  and none an answer, the daemon answered a round the file would keep
   nothing of: the record is kept whole and refused, and the test fails for
   it;
 - `left-out`: what did not fit, and why, or that no console was found.
@@ -1243,10 +1250,10 @@ to it and books the bytes it kept, and gives them back as its record is
 taken away for a case run again or a retry. What a bound cut, `left-out`
 says, with how many answers of how many were kept. The
 driver takes a run's records away after a week, the harness
-scan finds is `<withheld>`. A console is redacted once, whole, and both
-what the record keeps of it and the answers its `claims` takes from it
-are read from that one text: a secret a console names on one line is
-withheld where an answer says it bare on another, and the two agree.
+scan finds is `<withheld>`. A transcript is withheld from as its console
+is, and every secret its console's scan finds is withheld from it besides:
+a secret a service names on the console is withheld where an answer says
+it bare in the transcript, as the console kept withholds it.
 
 The claims a run's tests judged are read back from their records
 (`atomos_ci::claims`):
@@ -1259,10 +1266,10 @@ It says last a table of every claim kind's answers, `ok`, `failed`,
 `elsewhere`, `unbuilt` and `unjudged` -- what the stage's tests asked of their
 machines -- and fails the stage for every test whose record does not keep
 what its machines answered: a record without `claims`, a line of it that is
-no answer, or a console whose answers are not those its `claims` keeps of
-it, in their order. A console the record cut to its head and tail holds its
-first answers and its last; claims `left-out` says were cut to their bound
-hold each console's first answers, as many as were kept. A failed case's
+no answer, or a transcript whose answers are not those its `claims` keeps
+of it, in their order. A transcript the record cut to its head and tail
+holds its first answers and its last; claims `left-out` says were cut to
+their bound hold each transcript's first answers, as many as were kept. A failed case's
 record set aside (`<test>.failed`) is held to the same rule, its answers
 not counted twice. A held answer -- an `ok` line -- without its kind, what
 was asked, its raw answer or its time fails its record too, naming what
@@ -1270,21 +1277,20 @@ it lacks: what every speaker's held answer carries by construction is
 checked on every run. Every such line of a record is named and its answer
 counted with the rest, the first five quoted whole and those beyond by
 their line numbers, so that the table says every answer judged and a
-console another writer tore -- the kernel's messages cutting into the
-daemon's lines on the serial line -- says each line it tore. A record
-whose consoles hold a test daemon's summary (`TESTD summary`) while its
+record none of whose answers carries its evidence says a few lines, not
+hundreds. A record
+whose transcripts hold a test daemon's summary (`TESTD summary`) while its
 `claims` keeps no answer fails as well, saying so: a daemon that reached
 its summary answered its round, and a check that read none of it would
 pass with nothing behind it -- unless `left-out` says the claims were cut
 to their bound. `<ran>` is the number of acceptance test targets the stage ran: a
 stage that ran any and whose tests kept no record at all fails. The
-consoles are read for it, not what the record says of them.
+transcripts are read for it, not what the record says of them.
 
-The effect stage does not call it yet. It reads the answers from the
-shared serial console, whose lines the kernel's messages tear, so a check
-of every record would fail runs whose claims all held. The stage calls it
-again once the readers take the test daemon's own log (roadmap M0.268,
-Left); a check does not land before what it needs.
+The effect stage does not call it yet. It reads the answers from the test
+daemons' transcripts (roadmap M0.648), which the kernel's messages cannot
+tear; the stage calls it once a whole effect run's records have been read
+by it (roadmap M0.268, Left): a check does not land before what it needs.
 
 The effect stage hands the judge each run's records and keeps each test's
 phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,
@@ -1644,7 +1650,7 @@ M22.165).
 
 | Quantity | How | Gated |
 | --- | --- | --- |
-| The start | `lobby-test`: the kiosk's image booted by its test, its consoles kept (`ATOMOS_TEST_CONSOLES`), and the daemon's readings read from the machine under test's console, `image.serial.log` ([what coming up took](boot/testd.md#what-coming-up-took)): `machine-start-cpu`, the processor time the machine spent until its test daemon started -- the boot to `multi-user.target`, before any claim, and whatever had started beside it by then; the kiosk's browser, wanted by its compositor and not by that target, may be starting still, so that its own start counts in part, and the A/A says how much that spreads the runs -- and `machine-start`, the kernel's monotonic clock then; `machine-ready-cpu` and `machine-ready`, the same once every claim was answered and the machine settled, what the claims made it do among it | `machine-start-cpu`, beside the programs' processor time, against a least change of its own, 10 %: on a shared build VM the same build twice was judged slower in no split of its runs. The gate is coarse: a guest's processor time is not proof against the host's load as a program's is -- its kernel counts as busy the time its processors were kept waiting, and the same image's start spread from 5.7 to 11.8 seconds -- so that a start half again as slow was judged slower in 12 % of the splits, twice as slow in 73 %, three times in all ([measurement 0403](measurements/0403-the-noise-of-an-image-s-start.md)); the others said |
+| The start | `lobby-test`: the kiosk's image booted by its test, its consoles kept (`ATOMOS_TEST_CONSOLES`), and the daemon's readings read from the machine under test's transcript, `image.transcript` ([what coming up took](boot/testd.md#what-coming-up-took)): `machine-start-cpu`, the processor time the machine spent until its test daemon started -- the boot to `multi-user.target`, before any claim, and whatever had started beside it by then; the kiosk's browser, wanted by its compositor and not by that target, may be starting still, so that its own start counts in part, and the A/A says how much that spreads the runs -- and `machine-start`, the kernel's monotonic clock then; `machine-ready-cpu` and `machine-ready`, the same once every claim was answered and the machine settled, what the claims made it do among it | `machine-start-cpu`, beside the programs' processor time, against a least change of its own, 10 %: on a shared build VM the same build twice was judged slower in no split of its runs. The gate is coarse: a guest's processor time is not proof against the host's load as a program's is -- its kernel counts as busy the time its processors were kept waiting, and the same image's start spread from 5.7 to 11.8 seconds -- so that a start half again as slow was judged slower in 12 % of the splits, twice as slow in 73 %, three times in all ([measurement 0403](measurements/0403-the-noise-of-an-image-s-start.md)); the others said |
 | The memory | the same runs: `machine-memory`, the proportional set size of every service and scope together once every claim was answered, each unit's in `readings.tsv` | said |
 | The size | every cold build: `bytes:<machine>`, the bytes of the UKI and of each part of the image beside it -- the boot loader, the system image and its verity partition -- that the run wrote, the images in the run's copy of the project removed before it so that what its seed built is not counted | said |
 | Databases | awaited, `databases`: a fixed workload of atomos's own against a project's PostgreSQL, the processor time a transaction gated, until roadmap M5.9 runs PostgreSQL | -- |

@@ -4,9 +4,10 @@
 //! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, over the
 //! run's directory of QEMU tests' records (`ATOMOS_CI_RECORDS`,
 //! [`crate::run::RECORDS`]), `<ran>` the number of acceptance test targets
-//! the stage ran. The effect stage calls it at its end once its readers
-//! take the test daemon's own log: on the shared serial console the
-//! kernel's messages tear the answers it reads.
+//! the stage ran. It reads what each test daemon said from its transcript
+//! (docs/boot/testd.md, "Its transcript"), which the daemon alone writes,
+//! never from the shared serial console, where the kernel's messages tear
+//! its lines.
 //!
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers said, a line each,
@@ -19,11 +20,13 @@
 //!   about unbuilt work or were not judged;
 //! - **fails a test whose record does not keep what its machines
 //!   answered**: a record without `claims`, a line of it that is no answer,
-//!   or a console whose answers are not those its `claims` keeps of it --
-//!   read from the consoles themselves (`consoles/*.gz`), not from what the
-//!   record says of them. A console the record cut to its head and tail
+//!   or a transcript whose answers are not those its `claims` keeps of it
+//!   -- read from the transcripts themselves (`transcripts/*.gz`, numbered
+//!   as the consoles beside which they were written), not from what the
+//!   record says of them. A transcript the record cut to its head and tail
 //!   holds its first answers and its last; claims `left-out` says were cut
-//!   to their bound hold a console's first answers, as many as were kept.
+//!   to their bound hold a transcript's first answers, as many as were
+//!   kept.
 //! - **fails a held answer that does not carry its evidence**: an `ok` line
 //!   without its kind, what was asked, its raw answer or its time, which
 //!   every speaker's held answer carries by construction (the daemon's
@@ -31,7 +34,7 @@
 //!   every run, not assumed. Every such line of a record is named and its
 //!   answer counted with the rest: the first five whole, those beyond by
 //!   their numbers alone.
-//! - **fails a record that keeps no answer where a console holds a test
+//! - **fails a record that keeps no answer where a transcript holds a test
 //!   daemon's summary** ([`SUMMARY`]): a daemon that reached its summary
 //!   answered its round, and a `claims` without any answer then says that
 //!   its answers were not read -- never a pass with nothing behind it. A
@@ -60,24 +63,26 @@ pub const CLAIMS: &str = "claims";
 /// (atomos-testkit's `evidence::LEFT_OUT`, held equal by a test).
 pub const LEFT_OUT: &str = "left-out";
 
-/// A record's consoles.
-const CONSOLES: &str = "consoles";
+/// A record's test daemons' transcripts (atomos-testkit's
+/// `evidence::KEPT_TRANSCRIPTS`, held equal by a test).
+pub const TRANSCRIPTS: &str = "transcripts";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
 
-/// How the line a record puts where it cut a console begins
-/// (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test): what
-/// stands before it is the console's head, what after its tail.
+/// How the line a record puts where it cut a console or a transcript
+/// begins (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test):
+/// what stands before it is the file's head, what after its tail.
 pub const CONSOLE_CUT: &str = "[the record leaves out ";
 
-/// What a test daemon's summary of a round begins with, wherever a console
-/// puts it (atomos-testkit's `claims::SUMMARY`, held equal by a test).
+/// What a test daemon's summary of a round begins with (atomos-testkit's
+/// `claims::SUMMARY`, held equal by a test).
 pub const SUMMARY: &str = "TESTD summary ";
 
 /// The most held lines without their evidence a record's findings quote
 /// whole; those beyond are named by their numbers alone, so that a record
-/// whose every answer a console tore says a few lines, not hundreds.
+/// none of whose answers carries its evidence says a few lines, not
+/// hundreds.
 const QUOTED: usize = 5;
 
 /// What could not be read or judged.
@@ -222,11 +227,11 @@ fn directories(directory: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(found)
 }
 
-/// The answers a kept console holds: its number, those before the line
+/// The answers a kept transcript holds: its number, those before the line
 /// where the record cut it, and those after, where it did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Console {
-    /// Its number in the record, as `claims` numbers it.
+struct Kept {
+    /// Its number in the record, as `claims` numbers it: its console's.
     number: usize,
     /// Its answers, or those of its head where it was cut.
     head: Vec<String>,
@@ -239,17 +244,17 @@ struct Console {
 /// The record at `test` counted into `counts`; why it does not keep its
 /// machines' answers, a finding each -- none where it does.
 fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<String>, Error> {
-    let consoles = in_consoles(test)?;
+    let transcripts = in_transcripts(test)?;
     let path = test.join(CLAIMS);
     let said = match std::fs::read_to_string(&path) {
         Ok(said) => said,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let answered: usize = consoles
+            let answered: usize = transcripts
                 .iter()
-                .map(|console| console.head.len() + console.tail.as_ref().map_or(0, Vec::len))
+                .map(|kept| kept.head.len() + kept.tail.as_ref().map_or(0, Vec::len))
                 .sum();
             return Ok(vec![format!(
-                "the record keeps no {CLAIMS}, and its consoles hold {}",
+                "the record keeps no {CLAIMS}, and its transcripts hold {}",
                 counted(
                     u64::try_from(answered).unwrap_or(u64::MAX),
                     "answer",
@@ -261,7 +266,7 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
     };
     let mut found = Vec::new();
     // The number of each held line without its evidence: named, and its
-    // answer counted and held to its console with the rest, rather than
+    // answer counted and held to its transcript with the rest, rather than
     // ending the reading at the first.
     let mut unproven_lines: Vec<String> = Vec::new();
     let mut kept: Vec<(usize, String)> = Vec::new();
@@ -313,16 +318,16 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
             .lines()
             .any(|line| line.starts_with(&format!("{CLAIMS}: ")))
     });
-    for console in &consoles {
+    for transcript in &transcripts {
         let of: Vec<&str> = kept
             .iter()
-            .filter(|(number, _)| *number == console.number)
+            .filter(|(number, _)| *number == transcript.number)
             .map(|(_, answer)| answer.as_str())
             .collect();
-        if let Some(apart) = apart(console, &of, cut) {
+        if let Some(apart) = apart(transcript, &of, cut) {
             found.push(format!(
-                "console {}'s answers are not those its {CLAIMS} keeps of it: {apart}",
-                console.number
+                "transcript {}'s answers are not those its {CLAIMS} keeps of it: {apart}",
+                transcript.number
             ));
             break;
         }
@@ -332,10 +337,10 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
     // cut to their bound -- were not read from.
     if kept.is_empty()
         && !cut
-        && let Some(summed) = consoles.iter().find(|console| console.summary)
+        && let Some(summed) = transcripts.iter().find(|transcript| transcript.summary)
     {
         found.push(format!(
-            "console {} holds a test daemon's summary, and its {CLAIMS} keeps no answer: its \
+            "transcript {} holds a test daemon's summary, and its {CLAIMS} keeps no answer: its \
              machines' answers were not read",
             summed.number
         ));
@@ -362,12 +367,13 @@ fn unproven(answer: &Answer) -> Option<String> {
     (!missing.is_empty()).then(|| missing.join(", "))
 }
 
-/// Where the answers `of` a record's `claims` keeps of `console` part from
-/// the console's own, where they do: each answer of an uncut console kept
-/// in its order, the head's first and the tail's last of a cut one; of
-/// claims `cut` to their bound, the console's first as many as were kept.
-fn apart(console: &Console, of: &[&str], cut: bool) -> Option<String> {
-    let head: Vec<&str> = console.head.iter().map(String::as_str).collect();
+/// Where the answers `of` a record's `claims` keeps of `transcript` part
+/// from the transcript's own, where they do: each answer of an uncut
+/// transcript kept in its order, the head's first and the tail's last of a
+/// cut one; of claims `cut` to their bound, the transcript's first as many
+/// as were kept.
+fn apart(transcript: &Kept, of: &[&str], cut: bool) -> Option<String> {
+    let head: Vec<&str> = transcript.head.iter().map(String::as_str).collect();
     let first_apart = |ours: &[&str], theirs: &[&str]| {
         ours.iter()
             .zip(theirs)
@@ -383,8 +389,13 @@ fn apart(console: &Console, of: &[&str], cut: bool) -> Option<String> {
             )
         });
     }
-    let tail: Vec<&str> = console.tail.iter().flatten().map(String::as_str).collect();
-    if (console.tail.is_none() && head.len() != of.len()) || head.len() + tail.len() > of.len() {
+    let tail: Vec<&str> = transcript
+        .tail
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    if (transcript.tail.is_none() && head.len() != of.len()) || head.len() + tail.len() > of.len() {
         return Some(format!(
             "it holds {}, the claims {}",
             counted(
@@ -418,14 +429,14 @@ fn apart(console: &Console, of: &[&str], cut: bool) -> Option<String> {
     })
 }
 
-/// The answers each console the record at `test` keeps holds, each as its
-/// writer writes it, by the console's number.
-fn in_consoles(test: &Path) -> Result<Vec<Console>, Error> {
-    let consoles = test.join(CONSOLES);
-    let files: Vec<PathBuf> = match std::fs::read_dir(&consoles) {
+/// The answers each transcript the record at `test` keeps holds, each as
+/// its writer writes it, by its console's number.
+fn in_transcripts(test: &Path) -> Result<Vec<Kept>, Error> {
+    let transcripts = test.join(TRANSCRIPTS);
+    let files: Vec<PathBuf> = match std::fs::read_dir(&transcripts) {
         Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(unread(&consoles)(source)),
+        Err(source) => return Err(unread(&transcripts)(source)),
     };
     // `<number>-<where>.gz`: by the number, as `claims` numbers them -- the
     // tenth after the ninth, not after the first.
@@ -441,10 +452,10 @@ fn in_consoles(test: &Path) -> Result<Vec<Console>, Error> {
     let mut found = Vec::new();
     for (number, file) in numbered {
         let packed = std::fs::read(&file).map_err(unread(&file))?;
-        let unpacked = decode(Gzip, &packed, CONSOLE)
+        let unpacked = decode(Gzip, &packed, KEPT)
             .map_err(std::io::Error::from)
             .map_err(unread(&file))?;
-        let mut console = Console {
+        let mut transcript = Kept {
             number,
             head: Vec::new(),
             tail: None,
@@ -452,20 +463,20 @@ fn in_consoles(test: &Path) -> Result<Vec<Console>, Error> {
         };
         for line in unpacked.split(|byte| *byte == b'\n') {
             let line = String::from_utf8_lossy(line);
-            console.summary |= line.contains(SUMMARY);
+            transcript.summary |= line.contains(SUMMARY);
             if line.starts_with(CONSOLE_CUT) {
-                console.tail = Some(Vec::new());
+                transcript.tail = Some(Vec::new());
             } else if line.contains(PREFIX)
                 && let Some(answer) = Answer::read(&line)
             {
-                console
+                transcript
                     .tail
                     .as_mut()
-                    .unwrap_or(&mut console.head)
+                    .unwrap_or(&mut transcript.head)
                     .push(answer.written());
             }
         }
-        found.push(console);
+        found.push(transcript);
     }
     Ok(found)
 }
@@ -507,12 +518,12 @@ pub fn table(judged: &Judged) -> String {
     out + "\n"
 }
 
-/// What a console a record keeps may unpack to, by the workspace's one
-/// bounded decoder (decision 0114): the test kit cuts a console to its
-/// head and its tail, 16 MiB in all, before it packs it
+/// What a transcript a record keeps may unpack to, by the workspace's one
+/// bounded decoder (decision 0114): the test kit cuts a transcript, as a
+/// console, to its head and its tail, 16 MiB in all, before it packs it
 /// (`atomos_testkit::evidence`); twice that leaves room for the cut's line,
-/// and a console past it is refused, not read.
-const CONSOLE: Bounds = Bounds {
+/// and a transcript past it is refused, not read.
+const KEPT: Bounds = Bounds {
     expanded_bytes: 32 << 20,
     memory_bytes: PRESET_MEMORY,
 };
@@ -535,7 +546,9 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
 
-    use super::{CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, judged, main, ran_any, table};
+    use super::{
+        CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged, main, ran_any, table,
+    };
 
     /// A held answer of `kind` about `id`.
     fn held(id: &str, kind: &str) -> String {
@@ -543,19 +556,19 @@ mod tests {
     }
 
     /// A record of `test` under `records`, keeping `claims` -- none where
-    /// it is `None` -- and consoles holding `consoles`, gzip, numbered from
-    /// one.
-    fn record(records: &Path, test: &str, claims: Option<&str>, consoles: &[&str]) {
+    /// it is `None` -- and transcripts holding `transcripts`, as the test
+    /// kit keeps them (the lines a daemon said), gzip, numbered from one.
+    fn record(records: &Path, test: &str, claims: Option<&str>, transcripts: &[&str]) {
         let at = records.join("qemu-test").join(test);
-        std::fs::create_dir_all(at.join("consoles")).expect("made");
+        std::fs::create_dir_all(at.join(TRANSCRIPTS)).expect("made");
         if let Some(claims) = claims {
             std::fs::write(at.join(CLAIMS), claims).expect("written");
         }
-        for (number, console) in consoles.iter().enumerate() {
+        for (number, transcript) in transcripts.iter().enumerate() {
             let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
-            gzip.write_all(console.as_bytes()).expect("compressed");
+            gzip.write_all(transcript.as_bytes()).expect("compressed");
             std::fs::write(
-                at.join(format!("consoles/{}-serial.log.gz", number + 1)),
+                at.join(format!("{TRANSCRIPTS}/{}-transcript.gz", number + 1)),
                 gzip.finish().expect("compressed"),
             )
             .expect("written");
@@ -571,12 +584,13 @@ mod tests {
     #[test]
     fn the_names_and_the_cut_line_are_the_test_kit_s() {
         // Oracle: the test kit's own names of the files it keeps and its
-        // own opening of the line it cuts a console at: a change to either
+        // own opening of the line it cuts a file at: a change to either
         // that is not made here too fails this test, rather than every
-        // long console reading its tail as its head.
+        // long transcript reading its tail as its head.
         assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
         assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
         assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
+        assert_eq!(TRANSCRIPTS, atomos_testkit::evidence::KEPT_TRANSCRIPTS);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
     }
 
@@ -633,9 +647,10 @@ mod tests {
 
     #[test]
     fn every_held_line_without_its_evidence_is_named_and_its_answer_counted() {
-        // Technique: example of a record whose console another writer tore
-        // -- three held lines a kernel's message cut, each losing another
-        // part of its evidence, between whole ones. Oracle: the module's
+        // Technique: example of a record whose held lines lost parts of
+        // their evidence, as a kernel's message cut them on the shared
+        // console before the transcript -- three, each losing another part,
+        // between whole ones. Oracle: the module's
         // rule: each such line named by its number and what it lacks, the
         // reading not ended at the first, every answer counted by its kind.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -657,10 +672,10 @@ mod tests {
         let claims = lines
             .into_iter()
             .fold(String::new(), |all, line| all + "1\t" + line + "\n");
-        let console = lines
+        let transcript = lines
             .into_iter()
             .fold(String::new(), |all, line| all + line + "\n");
-        record(records, "torn", Some(&claims), &[&console]);
+        record(records, "torn", Some(&claims), &[&transcript]);
         let came = judged(records).expect("read");
         assert_eq!(
             came.unkept,
@@ -703,10 +718,10 @@ mod tests {
             let claims = lines
                 .iter()
                 .fold(String::new(), |all, line| all + "1\t" + line + "\n");
-            let console = lines
+            let transcript = lines
                 .iter()
                 .fold(String::new(), |all, line| all + line + "\n");
-            record(records, test, Some(&claims), &[&console]);
+            record(records, test, Some(&claims), &[&transcript]);
         }
         let quoted = |test: &str| -> Vec<String> {
             (1..=5)
@@ -737,21 +752,20 @@ mod tests {
     }
 
     #[test]
-    fn a_record_whose_console_said_a_summary_and_whose_claims_keep_no_answer_fails() {
-        // Technique: decision table of the empty pass -- a console that
+    fn a_record_whose_transcript_said_a_summary_and_whose_claims_keep_no_answer_fails() {
+        // Technique: decision table of the empty pass -- a transcript that
         // holds a daemon's summary and no answer it reads, beside claims
         // that keep none; the same with claims keeping its answer; claims
         // left out by their bound; a prober's summary, which is no daemon's;
-        // and a console that said neither, which passes as it always has.
+        // and a transcript that said neither, which passes as it always has.
         // Oracle: the module's rule: a daemon that reached its summary
         // answered its round, so that claims keeping no answer of it were
         // not read, and say so.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let records = directory.path();
-        let summary = "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 failed, 0 \
-                       elsewhere, 0 unbuilt, 0 unjudged\n";
+        let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
         let a = held("a:1", "k");
-        record(records, "empty", Some(""), &["Welcome\n", summary]);
+        record(records, "empty", Some(""), &["TESTD round 1\n", summary]);
         record(
             records,
             "answered",
@@ -770,12 +784,12 @@ mod tests {
             Some(""),
             &["TESTD probed summary 0 answered, 0 failed\n"],
         );
-        record(records, "neither", Some(""), &["Welcome\n"]);
+        record(records, "neither", Some(""), &["TESTD round 1\n"]);
         let came = judged(records).expect("read");
         assert_eq!(
             came.unkept,
             [
-                "qemu-test/empty: console 2 holds a test daemon's summary, and its claims keeps \
+                "qemu-test/empty: transcript 2 holds a test daemon's summary, and its claims keeps \
                  no answer: its machines' answers were not read"
             ]
         );
@@ -843,8 +857,8 @@ mod tests {
     #[test]
     fn a_record_that_does_not_keep_its_machines_answers_is_named() {
         // Technique: the breakers of the rule -- a record with no claims
-        // whose console answered, one whose claims miss an answer its
-        // console holds, one whose claims hold one its console does not,
+        // whose transcript answered, one whose claims miss an answer its
+        // transcript holds, one whose claims hold one it does not,
         // one in another order, a line that is no answer, and a failed
         // case set aside that lost one. Oracle: the rule the module states.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -879,19 +893,19 @@ mod tests {
                 "qemu-test/garbled: line 1 of its claims is no answer: \
                  \"1\\tTESTD summary 1 answered\""
                     .to_owned(),
-                "qemu-test/long: console 1's answers are not those its claims keeps of it: it \
+                "qemu-test/long: transcript 1's answers are not those its claims keeps of it: it \
                  holds 1 answer, the claims 2 answers"
                     .to_owned(),
-                "qemu-test/lost.failed: console 1's answers are not those its claims keeps of \
+                "qemu-test/lost.failed: transcript 1's answers are not those its claims keeps of \
                  it: it holds 1 answer, the claims 0 answers"
                     .to_owned(),
-                "qemu-test/none: the record keeps no claims, and its consoles hold 1 answer"
+                "qemu-test/none: the record keeps no claims, and its transcripts hold 1 answer"
                     .to_owned(),
-                "qemu-test/short: console 1's answers are not those its claims keeps of it: it \
+                "qemu-test/short: transcript 1's answers are not those its claims keeps of it: it \
                  holds 2 answers, the claims 1 answer"
                     .to_owned(),
                 format!(
-                    "qemu-test/turned: console 1's answers are not those its claims keeps of it: \
+                    "qemu-test/turned: transcript 1's answers are not those its claims keeps of it: \
                      its answer 1 is {a:?}, the claims' {b:?}"
                 ),
             ]
@@ -902,8 +916,8 @@ mod tests {
     #[test]
     fn what_a_record_cut_is_held_to_what_it_kept() {
         // Technique: the exceptions of the rule and their breakers --
-        // claims cut to their bound keeping a console's first answers, and
-        // keeping others; a console cut to its head and tail whose first
+        // claims cut to their bound keeping a transcript's first answers,
+        // and keeping others; a transcript cut to its head and tail whose first
         // and last answers the claims keep, and one whose last they do
         // not. Oracle: the rule the module states.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -925,34 +939,34 @@ mod tests {
             &[&all],
         );
         left_out(records, "cut-wrong", cut_said);
-        let console_cut = format!(
-            "{}\n[the record leaves out 9 bytes of this console here: it keeps ...]\n{}\n",
+        let transcript_cut = format!(
+            "{}\n[the record leaves out 9 bytes of this file here: it keeps ...]\n{}\n",
             answers[0], answers[3]
         );
         let kept_all = answers
             .iter()
             .fold(String::new(), |all, a| all + "1\t" + a + "\n");
-        record(records, "console-cut", Some(&kept_all), &[&console_cut]);
+        record(records, "bounded-cut", Some(&kept_all), &[&transcript_cut]);
         let kept_three = answers[..3]
             .iter()
             .fold(String::new(), |all, a| all + "1\t" + a + "\n");
         record(
             records,
-            "console-cut-wrong",
+            "bounded-cut-wrong",
             Some(&kept_three),
-            &[&console_cut],
+            &[&transcript_cut],
         );
         let came = judged(records).expect("read");
         assert_eq!(
             came.unkept,
             [
                 format!(
-                    "qemu-test/console-cut-wrong: console 1's answers are not those its claims \
+                    "qemu-test/bounded-cut-wrong: transcript 1's answers are not those its claims \
                      keeps of it: its answer 1 from its end is {:?}, the claims' {:?}",
                     answers[3], answers[2]
                 ),
                 format!(
-                    "qemu-test/cut-wrong: console 1's answers are not those its claims keeps of \
+                    "qemu-test/cut-wrong: transcript 1's answers are not those its claims keeps of \
                      it: its answer 1 is {:?}, the claims' {:?}",
                     answers[0], answers[1]
                 ),
@@ -966,22 +980,23 @@ mod tests {
     }
 
     #[test]
-    fn consoles_are_held_to_the_claims_by_their_number_the_tenth_after_the_ninth() {
-        // Technique: boundary of the consoles' names -- ten consoles, whose
-        // names sort the tenth before the second. Oracle: the record's
-        // numbering of its consoles, which `claims` numbers them by.
+    fn transcripts_are_held_to_the_claims_by_their_number_the_tenth_after_the_ninth() {
+        // Technique: boundary of the transcripts' names -- ten, whose names
+        // sort the tenth before the second. Oracle: the record's numbering
+        // of its consoles and their transcripts, which `claims` numbers
+        // them by.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let records = directory.path();
         let answers: Vec<String> = (1..=10).map(|n| held(&format!("a:{n}"), "k")).collect();
-        let consoles: Vec<String> = answers.iter().map(|a| format!("{a}\n")).collect();
-        let consoles: Vec<&str> = consoles.iter().map(String::as_str).collect();
+        let transcripts: Vec<String> = answers.iter().map(|a| format!("{a}\n")).collect();
+        let transcripts: Vec<&str> = transcripts.iter().map(String::as_str).collect();
         let claims = answers
             .iter()
             .enumerate()
             .fold(String::new(), |all, (n, a)| {
                 all + &(n + 1).to_string() + "\t" + a + "\n"
             });
-        record(records, "ten", Some(&claims), &consoles);
+        record(records, "ten", Some(&claims), &transcripts);
         let came = judged(records).expect("read");
         assert!(came.unkept.is_empty(), "{:?}", came.unkept);
     }
@@ -1008,8 +1023,8 @@ mod tests {
     #[test]
     fn what_cannot_be_read_is_said_with_its_path_and_why_and_fails_the_job() {
         // Technique: fault injection -- a file where the records are read
-        // as a directory, a record whose consoles are a file, one whose
-        // claims are a directory, and a console that is no gzip. Oracle:
+        // as a directory, a record whose transcripts are a file, one whose
+        // claims are a directory, and a transcript that is no gzip. Oracle:
         // the module's errors: each names the path that could not be read
         // and the system's reason, and the job fails on it.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1034,15 +1049,15 @@ mod tests {
             ExitCode::FAILURE
         );
 
-        let consoles = directory.path().join("consoles-a-file");
-        let test = consoles.join("qemu-test/t");
+        let transcripts = directory.path().join("transcripts-a-file");
+        let test = transcripts.join("qemu-test/t");
         std::fs::create_dir_all(&test).expect("made");
-        std::fs::write(test.join("consoles"), "").expect("written");
+        std::fs::write(test.join(TRANSCRIPTS), "").expect("written");
         assert_eq!(
-            said(&consoles),
+            said(&transcripts),
             format!(
                 "{} could not be read: Not a directory (os error 20)",
-                test.join("consoles").display()
+                test.join(TRANSCRIPTS).display()
             )
         );
 
@@ -1059,13 +1074,13 @@ mod tests {
 
         let garbled = directory.path().join("no-gzip");
         record(&garbled, "t", Some(""), &[]);
-        let console = garbled.join("qemu-test/t/consoles/1-serial.log.gz");
-        std::fs::write(&console, "this console is no gzip\n").expect("written");
+        let transcript = garbled.join("qemu-test/t/transcripts/1-transcript.gz");
+        std::fs::write(&transcript, "this transcript is no gzip\n").expect("written");
         assert_eq!(
             said(&garbled),
             format!(
                 "{} could not be read: the gzip stream does not decode: invalid gzip header",
-                console.display()
+                transcript.display()
             )
         );
     }

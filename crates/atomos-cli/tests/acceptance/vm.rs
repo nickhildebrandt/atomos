@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
-use atomos_testkit::qemu::{Machine, booted_from, described, failing, plain};
+use atomos_testkit::qemu::{Machine, Transcript, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should_on;
@@ -331,7 +331,9 @@ pub(crate) fn broken_again(
     );
     // As its holding boot is held: every claim, every unit.
     broke_as_it_should_on(
-        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
+        &machine
+            .until(&["TESTD broken summary"], Timeout::Scenario.duration())
+            .plain(),
         untrue,
         unbreakable,
     );
@@ -378,12 +380,14 @@ pub(crate) fn common_name(path: &str) -> String {
 }
 
 /// Every claim about the pool `data` with its dataset at `/srv`, the journal
-/// on it, the machine's own and `zed`'s: each answered `ok` in `round`, and
-/// none failed. `data` is one disk's and survives none, so no claim of its
-/// layout is made of it (`storage:integrity`, as the storage expectations'
-/// `integrity` makes it from `pools.survives`): a pool that survives
-/// nothing has nothing of the kind to show.
-pub(crate) fn every_pool_claim_holds(round: &str) {
+/// on it, the machine's own and `zed`'s: each answered `ok` in `round`, the
+/// daemon's lines as its transcript holds them, and none failed. `data` is
+/// one disk's and survives none, so no claim of its layout is made of it
+/// (`storage:integrity`, as the storage expectations' `integrity` makes it
+/// from `pools.survives`): a pool that survives nothing has nothing of the
+/// kind to show.
+pub(crate) fn every_pool_claim_holds(round: &impl AsRef<Transcript>) {
+    let round = round.as_ref();
     let answers = super::booted::reported(round);
     for claim in [
         "storage:imported/data",
@@ -545,10 +549,12 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
             ..described(&place)
         },
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     created_on_its_member(&said, "data", &disk, "/dev/vda");
     every_claim_it_makes_about_itself(&said, &[], 30);

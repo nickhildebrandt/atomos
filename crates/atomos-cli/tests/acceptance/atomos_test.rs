@@ -14,6 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
+use atomos_testkit::qemu::Said;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
@@ -851,8 +852,9 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// breaker is asked of, and a unit that failed takes what hangs on it out
 /// of the run unseen. Then that it said so of each, and as it should: none
 /// held while broken, none was left unmended, and none was without a
-/// breaker -- a claim its module says is unbreakable says why.
-pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
+/// breaker -- a claim its module says is unbreakable says why. What the
+/// machine `said`: its console, and its daemon's transcript.
+pub(crate) fn broke_as_it_should(said: &Said, not_built: &[(&str, &str)]) {
     broke_as_it_should_on(said, not_built, &[]);
 }
 
@@ -861,19 +863,44 @@ pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
 /// broken, as it must there -- so that the list holds no claim that broke --
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
-    said: &str,
+    said: &Said,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
-    // What it said until its daemon's first summary: the boot, and every
-    // claim asked once before anything was broken.
-    let holding = said
+    // What the daemon said until its first summary: every claim asked once
+    // before anything was broken.
+    let transcript = said.transcript();
+    let holding = transcript
         .find("TESTD summary ")
-        .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
-        .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
-    every_claim_it_makes_about_itself(holding, not_built, 20);
-    nothing_failed_to_start(holding);
-    // Once each: the journal says on the console again what the daemon said.
+        .and_then(|at| {
+            transcript[at..]
+                .find('\n')
+                .map(|end| transcript.before(at + end + 1))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the daemon did not report before it broke:\n{}",
+                tail(transcript)
+            )
+        });
+    every_claim_it_makes_about_itself(&holding, not_built, 20);
+    // What the console said until the journal's copy of that summary: the
+    // boot, before anything was broken. The cut is the one place the
+    // console is read for a line of the daemon's, as its place alone: the
+    // console holds no line of its own where the breaking run begins.
+    let console = said.console();
+    let booted = console
+        .find("TESTD summary ")
+        .and_then(|at| console[at..].find('\n').map(|end| &console[..at + end]))
+        .unwrap_or_else(|| {
+            panic!(
+                "the console holds no copy of the daemon's summary, where the breaking run \
+                 begins:\n{}",
+                tail(console)
+            )
+        });
+    nothing_failed_to_start(booted);
+    // Each line once, by its words.
     let lines: Vec<&str> = reported(said)
         .into_iter()
         .filter(|line| line.starts_with("TESTD broken "))
@@ -885,7 +912,7 @@ pub(crate) fn broke_as_it_should_on(
             .iter()
             .any(|line| line.starts_with("TESTD broken summary ")),
         "the breaking run did not end:\n{}",
-        tail(said)
+        tail(transcript)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));

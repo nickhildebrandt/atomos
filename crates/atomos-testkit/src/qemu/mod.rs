@@ -34,6 +34,8 @@ mod claims;
 
 mod monitors;
 
+mod said;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -43,7 +45,7 @@ use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, End, Format, HardwareAddress,
     Identity, JOURNAL_PORT, Monitor, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber,
-    Sound, Start, TESTD_PORT, Written,
+    Sound, Start, TESTD_PORT, TRANSCRIPT_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
@@ -55,6 +57,7 @@ use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
 pub use refusals::{FITTING, Refused, refused_nothing};
+pub use said::{DAEMON, Said, TRANSCRIPT, Transcript};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
@@ -466,23 +469,42 @@ pub fn asked(workspace: &Path) -> Port {
 pub const JOURNAL: &str = "journal.export";
 
 /// `described` as the harness starts every machine: with the port its
-/// journal leaves it by ([`JOURNAL_PORT`]), into [`JOURNAL`] in its own
-/// workspace, `workspace`, where it is described without one -- a test that
-/// names its ports names the line to its daemon, and every machine's journal
-/// is kept for its failure all the same. In its workspace, not in the
-/// directory QEMU starts in: machines that stand on one another's wires
-/// share that directory, and two journals appended to one file would be
-/// one journal of neither.
+/// journal leaves it by ([`JOURNAL_PORT`]), into [`JOURNAL`], and the port
+/// its daemon's transcript is written on ([`TRANSCRIPT_PORT`]), into
+/// [`TRANSCRIPT`], each in its own workspace, `workspace`, where it is
+/// described without it -- a test that names its ports names the line to
+/// its daemon, and every machine's journal is kept for its failure and its
+/// daemon's lines judged from its transcript all the same. In its
+/// workspace, not in the directory QEMU starts in: machines that stand on
+/// one another's wires share that directory, and two journals appended to
+/// one file would be one journal of neither.
 #[must_use]
 pub fn journalled(described: &machine::Machine, workspace: &Path) -> machine::Machine {
     let mut journalled = described.clone();
-    if journalled.port(JOURNAL_PORT).is_none() {
-        journalled.ports.push(Port {
-            name: JOURNAL_PORT.to_owned(),
-            end: End::File(workspace.join(JOURNAL)),
-        });
+    for (name, file) in [(JOURNAL_PORT, JOURNAL), (TRANSCRIPT_PORT, TRANSCRIPT)] {
+        if journalled.port(name).is_none() {
+            journalled.ports.push(Port {
+                name: name.to_owned(),
+                end: End::File(workspace.join(file)),
+            });
+        }
     }
     journalled
+}
+
+/// The file the transcript of the machine `described` is written into:
+/// its port's ([`TRANSCRIPT_PORT`]) where its end is a file, as
+/// [`journalled`] gives it one; else where none is written, in its
+/// directory.
+fn transcript_of(described: &machine::Machine) -> PathBuf {
+    described
+        .ports
+        .iter()
+        .find_map(|port| match &port.end {
+            End::File(file) if port.name == TRANSCRIPT_PORT => Some(file.clone()),
+            End::File(_) | End::Socket(_) => None,
+        })
+        .unwrap_or_else(|| described.directory.join(TRANSCRIPT))
 }
 
 /// The claims a test knows fail where it boots the machine, each an id or
@@ -555,6 +577,8 @@ pub struct Machine {
     serial: PathBuf,
     /// The file its own serial line is kept in.
     own_line: PathBuf,
+    /// Its daemon's transcript: what the daemon's lines are read from.
+    transcript: said::Written,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
@@ -616,7 +640,11 @@ impl Machine {
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
         }
-        let prepared = prepared(&journalled(&crate::measured::shared(described), workspace));
+        let started = journalled(&crate::measured::shared(described), workspace);
+        // Read from where the file ends now: an earlier machine of the
+        // workspace's records are not this one's.
+        let transcript = said::Written::from_now(&transcript_of(&started));
+        let prepared = prepared(&started);
 
         // What a machine says goes to a file rather than to a pipe: it is read
         // while the machine still runs, and a pipe would have to be drained by
@@ -661,6 +689,7 @@ impl Machine {
             guest,
             serial: prepared.serial,
             own_line: prepared.own_line,
+            transcript,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
             line,
             qmp: prepared.qmp,
@@ -700,7 +729,7 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`]), or no
     /// round ended within `patience`.
-    pub fn ask_again(&mut self, patience: Duration) -> String {
+    pub fn ask_again(&mut self, patience: Duration) -> Transcript {
         self.told("ask", |said| round_in(said).map(str::to_owned), patience)
     }
 
@@ -716,7 +745,7 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon did not say it was done within `patience`.
-    pub fn filled(&mut self, patience: Duration) -> String {
+    pub fn filled(&mut self, patience: Duration) -> Transcript {
         self.told("full", |said| filled_in(said).map(str::to_owned), patience)
     }
 
@@ -728,7 +757,7 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon said nothing of it within `patience`.
-    pub fn broke(&mut self, id: &str, patience: Duration) -> String {
+    pub fn broke(&mut self, id: &str, patience: Duration) -> Transcript {
         self.told(
             &format!("break {id}"),
             |said| of_the_claim(said, Some("broke"), id).map(str::to_owned),
@@ -743,7 +772,7 @@ impl Machine {
     /// # Panics
     ///
     /// As [`Self::broke`].
-    pub fn mended(&mut self, id: &str, patience: Duration) -> String {
+    pub fn mended(&mut self, id: &str, patience: Duration) -> Transcript {
         self.told(
             &format!("mend {id}"),
             |said| of_the_claim(said, Some("mended"), id).map(str::to_owned),
@@ -758,7 +787,7 @@ impl Machine {
     /// # Panics
     ///
     /// As [`Self::broke`].
-    pub fn asked_once(&mut self, id: &str, patience: Duration) -> String {
+    pub fn asked_once(&mut self, id: &str, patience: Duration) -> Transcript {
         self.told(
             &format!("ask {id}"),
             |said| of_the_claim(said, None, id).map(str::to_owned),
@@ -776,7 +805,7 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon did not answer within `span` and `patience` after it.
-    pub fn woken(&mut self, unit: &str, span: Duration, patience: Duration) -> String {
+    pub fn woken(&mut self, unit: &str, span: Duration, patience: Duration) -> Transcript {
         self.told(
             &format!("woken {unit} {}", span.as_secs()),
             |said| woken_in(said).map(str::to_owned),
@@ -798,9 +827,9 @@ impl Machine {
         line: &str,
         answered: impl Fn(&str) -> Option<String>,
         patience: Duration,
-    ) -> String {
+    ) -> Transcript {
         let _told = crate::evidence::told(&self.serial, line);
-        let from = self.said().len();
+        let from = self.transcript().as_str().len();
         std::io::Write::write_all(
             self.asked
                 .as_mut()
@@ -810,9 +839,10 @@ impl Machine {
         .expect("the line to the daemon");
         let deadline = Instant::now() + patience;
         loop {
-            let said = self.said();
+            let transcript = self.transcript();
+            let said = transcript.as_str();
             if let Some(answer) = said.get(from..).and_then(&answered) {
-                return answer;
+                return Transcript::of(answer);
             }
             assert!(
                 Instant::now() < deadline,
@@ -913,7 +943,7 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
-    pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
+    pub fn power_off(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         let _shutting_down = crate::evidence::shutting_down(&self.serial);
         monitor::power_button(&self.qmp)?;
         let said = self.ended_within(patience);
@@ -937,7 +967,7 @@ impl Machine {
     ///
     /// When QEMU cannot be told, has not ended within `patience`, or ended
     /// otherwise than with its status 0.
-    pub fn quit(&mut self, patience: Duration) -> Result<String, Unstopped> {
+    pub fn quit(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         monitor::Qmp::connect(&self.qmp)?.quit()?;
         let said = self.finished(patience);
         match self.guest.try_wait() {
@@ -980,19 +1010,38 @@ impl Machine {
     /// one a test switched off ([`Firmware::changed`]) -- said in every boot
     /// before the boot shows it started ([`atomos_qemu::verdict::breach`]).
     ///
+    /// Beside it, what its test daemon said, as its transcript holds it
+    /// ([`Said::transcript`]): every whole record while QEMU runs, and
+    /// every record once it has ended.
+    ///
     /// # Panics
     ///
     /// Where its kernel said it found Secure Boot otherwise, or a boot went
     /// on without its kernel saying it: naming the line, the store, and the
-    /// decisions it breaks.
+    /// decisions it breaks. Where its daemon's transcript is torn, or cut
+    /// by QEMU's end ([`atomos_test_world::transcript::Torn`]).
     #[must_use]
-    pub fn said(&self) -> String {
-        let said = heard(&self.serial);
+    pub fn said(&self) -> Said {
+        // Asked before either is read: what QEMU wrote before it ended is
+        // all in the files.
+        let ended = crate::listening::ended(self.pid());
+        let console = heard(&self.serial);
         let (expected, variables) = &self.secure_boot;
-        if let Some(breach) = verdict::breach(*expected, &said) {
+        if let Some(breach) = verdict::breach(*expected, &console) {
             panic!("{}", verdict::refusal(*expected, breach, variables));
         }
-        said
+        Said::new(console, self.transcript.read(ended))
+    }
+
+    /// What its test daemon has said so far, as its transcript holds it
+    /// ([`Self::said`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::said`].
+    #[must_use]
+    pub fn transcript(&self) -> Transcript {
+        self.transcript.read(crate::listening::ended(self.pid()))
     }
 
     /// Everything the machine has said on its own serial line, `ttyS0`, so
@@ -1013,13 +1062,13 @@ impl Machine {
     /// Returns what was said either way, because a machine that did not stop
     /// is something the caller has to be able to show.
     #[must_use]
-    pub fn finished(&mut self, patience: Duration) -> String {
+    pub fn finished(&mut self, patience: Duration) -> Said {
         let _waiting = crate::evidence::waiting(&self.serial);
         self.ended_within(patience)
     }
 
     /// [`Self::finished`], heard by the test's record as it ends.
-    fn ended_within(&mut self, patience: Duration) -> String {
+    fn ended_within(&mut self, patience: Duration) -> Said {
         // QEMU's end waited for on its pidfd a slice at a time, until the
         // patience is spent; between the slices what it said is heard by
         // the test's record, so that a phase it says it reached -- a
@@ -1056,10 +1105,9 @@ impl Machine {
     /// Where it said none of them by the end of the wait ([`Unheard`]).
     #[must_use]
     #[track_caller]
-    pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until_any(&self, markers: &[&str], patience: Duration) -> Said {
         self.waiting_for(&format!("any of {markers:?}"), patience, |said| {
-            let words = plain(said);
-            markers.iter().any(|marker| words.contains(marker))
+            said.holds_any(markers)
         })
     }
 
@@ -1076,14 +1124,15 @@ impl Machine {
     /// halted.
     #[must_use]
     #[track_caller]
-    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
+    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> Said {
         let _waiting = crate::evidence::waiting(&self.serial);
         let deadline = Instant::now() + patience;
         loop {
             let ended = crate::listening::ended(self.pid());
             let said = self.said();
             crate::evidence::heard(&self.serial);
-            if asked_in(&said, prompt, or_any) {
+            let asked = plain(&said).trim_end().ends_with(prompt.trim_end());
+            if asked || whole(&said).holds_any(or_any) {
                 return said;
             }
             if let Some(cut) = cut_short(ended, whole_lines(&said), deadline, patience) {
@@ -1134,16 +1183,17 @@ impl Machine {
     /// its end, and could pass on it.
     #[must_use]
     #[track_caller]
-    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until(&self, markers: &[&str], patience: Duration) -> Said {
         // The panic in the body, not in a closure, which would say the
         // kit's line rather than the caller's.
-        match self.try_waiting_for(patience, |said| said_all(markers, said)) {
+        match self.try_waiting_for(patience, |said| said.holds_all(markers)) {
             Ok(said) => said,
             Err(unheard) => {
+                let heard = whole(&unheard.said);
                 let unsaid: Vec<&str> = markers
                     .iter()
                     .copied()
-                    .filter(|marker| !plain(whole_lines(&unheard.said)).contains(marker))
+                    .filter(|marker| !heard.holds_all(&[marker]))
                     .collect();
                 panic!("{}", unheard.told(&format!("{unsaid:?} (of {markers:?})")))
             }
@@ -1165,8 +1215,8 @@ impl Machine {
         &self,
         awaited: &str,
         patience: Duration,
-        enough: impl Fn(&str) -> bool,
-    ) -> String {
+        enough: impl Fn(&Said) -> bool,
+    ) -> Said {
         match self.try_waiting_for(patience, enough) {
             Ok(said) => said,
             Err(unheard) => panic!("{}", unheard.told(awaited)),
@@ -1190,8 +1240,8 @@ impl Machine {
     pub fn try_waiting_for(
         &self,
         patience: Duration,
-        enough: impl Fn(&str) -> bool,
-    ) -> Result<String, Unheard> {
+        enough: impl Fn(&Said) -> bool,
+    ) -> Result<Said, Unheard> {
         let _waiting = crate::evidence::waiting(&self.serial);
         let deadline = Instant::now() + patience;
         loop {
@@ -1200,11 +1250,11 @@ impl Machine {
             let ended = crate::listening::ended(self.pid());
             let said = self.said();
             crate::evidence::heard(&self.serial);
-            let whole = whole_lines(&said);
-            if enough(whole) {
-                return Ok(whole.to_owned());
+            let whole = whole(&said);
+            if enough(&whole) {
+                return Ok(whole);
             }
-            if let Some(cut) = cut_short(ended, whole, deadline, patience) {
+            if let Some(cut) = cut_short(ended, whole.console(), deadline, patience) {
                 return Err(Unheard { cut, said });
             }
             #[expect(
@@ -1244,11 +1294,11 @@ impl Machine {
     ) -> String {
         match self.try_waiting_for(patience, |_| enough(&self.said_on_its_own_line())) {
             Ok(_) => self.said_on_its_own_line(),
-            Err(Unheard { cut, .. }) => panic!(
+            Err(Unheard { cut, said }) => panic!(
                 "{}",
                 Unheard {
                     cut,
-                    said: self.said_on_its_own_line()
+                    said: Said::new(self.said_on_its_own_line(), said.transcript().clone()),
                 }
                 .told(awaited)
             ),
@@ -1278,6 +1328,15 @@ fn asked_in(said: &str, prompt: &str, or_any: &[&str]) -> bool {
 fn said_all(markers: &[&str], said: &str) -> bool {
     let words = plain(said);
     markers.iter().all(|marker| words.contains(marker))
+}
+
+/// `said` up to the end of its console's last whole line ([`whole_lines`]),
+/// and its transcript, which holds whole records alone.
+fn whole(said: &Said) -> Said {
+    Said::new(
+        whole_lines(said.console()).to_owned(),
+        said.transcript().clone(),
+    )
 }
 
 impl Drop for Machine {

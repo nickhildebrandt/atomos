@@ -577,11 +577,11 @@ mod tests {
     /// last words. Oracle: the protocol's two endings.
     #[test]
     fn a_daemon_is_waited_for_until_it_says_enough_or_that_it_can_ask_nothing() {
-        use super::super::qemu::tests::{BOOTED, running_on_a_stand_in};
+        use super::super::qemu::tests::{BOOTED, running_on_a_stand_in, said_on};
         let patience = atomos_testkit::timeout::Timeout::Answer.duration();
         let summed = tempfile::tempdir().expect("a directory of the test's own");
         let serial = summed.path().join("serial.log");
-        std::fs::write(&serial, format!("{BOOTED}TESTD summary 1 answered\n")).expect("written");
+        said_on(&serial, format!("{BOOTED}TESTD summary 1 answered\n")).expect("written");
         let mut running = running_on_a_stand_in(summed.path(), serial);
         let said = super::last_said(
             &mut running,
@@ -595,7 +595,7 @@ mod tests {
         assert!(said.ends_with("TESTD summary 1 answered\n"), "{said}");
         let unable = tempfile::tempdir().expect("a directory of the test's own");
         let serial = unable.path().join("serial.log");
-        std::fs::write(
+        said_on(
             &serial,
             format!("{BOOTED}TESTD probed nothing\tno wire answers\n"),
         )

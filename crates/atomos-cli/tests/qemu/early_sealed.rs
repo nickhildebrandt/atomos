@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 use atomos_journal::message::test_setup::TEST_SETUP_KEY_MADE;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, booted_from, card, credential, described, plain, user_network, workspace,
+    Machine, Said, booted_from, card, credential, described, plain, user_network, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -34,7 +34,7 @@ use crate::acceptance::building::{
     listed_on, output, signing_keys, staged_unlock_key, started_from,
 };
 use crate::acceptance::kept::{kept_in_its_project, vault_secret};
-use crate::acceptance::slots::{after_the_last, on_the_esp};
+use crate::acceptance::slots::{of_the_start, on_the_esp};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{SEALED_ACKNOWLEDGES, kept_encrypted, kept_unlocked_by};
@@ -67,6 +67,39 @@ const HELD_HANDED: [&str; 6] = [
 
 /// What the kernel says where the machine halts.
 const HALTED: &str = "reboot: System halted";
+
+/// What `machine` -- started where atomos Setup's stand-in seals or wraps
+/// the device's key -- said once the start that holds the key had its
+/// daemon sum up, within `patience`: all of it, its console in its words
+/// and its daemon's transcript; and what that start said after the
+/// stand-in's line ([`of_the_start`]).
+///
+/// The stand-in runs before `sysinit.target`, so before the daemon of its
+/// start; where the TPM opens the vault it starts the machine again as it
+/// succeeds, before that daemon ever starts, and where a passphrase opens
+/// it the start goes on. As its line is on the console, its start's daemon
+/// has said nothing: the transcript from then on is the start's that holds
+/// the key -- the one after, or the same going on -- alone.
+fn after_its_setup(machine: &Machine, patience: std::time::Duration) -> (Said, Said) {
+    let waited = std::time::Instant::now();
+    let from = machine
+        .waiting_for(
+            &format!("{:?}", *SEALED_BY_THE_STAND_IN),
+            patience,
+            |said| plain(said).contains(SEALED_BY_THE_STAND_IN.as_str()),
+        )
+        .transcript()
+        .len();
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after {:?}", *SEALED_BY_THE_STAND_IN),
+            patience.saturating_sub(waited.elapsed()),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
+    let after = of_the_start(&said, &SEALED_BY_THE_STAND_IN, from);
+    (said, after)
+}
 
 /// The claims of the early key and of the vault the TPM opens, each held at
 /// both starts.
@@ -112,7 +145,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             },
         )
     };
-    let held = |said: &str, which: &str| {
+    let held = |said: &Said, which: &str| {
         let answered = reported(said);
         for claim in HELD {
             assert!(
@@ -143,20 +176,19 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     };
 
     let mut machine = start();
-    let started = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    let (started, first) = after_its_setup(&machine, Timeout::Boot.duration() * 2);
     assert!(
         started.contains(SEALED_BY_THE_STAND_IN.as_str()),
         "the stand-in for atomos Setup sealed nothing:\n{}",
         tail(&started)
     );
-    let first = after_the_last(&started, &SEALED_BY_THE_STAND_IN);
-    it_handed_over(first);
+    it_handed_over(&first);
     assert!(
         started.contains("creating the pool data"),
         "the pool was not created:\n{}",
         tail(&started)
     );
-    held(first, "first");
+    held(&first, "first");
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -166,7 +198,9 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     // or made again -- the datasets the first start made open with the key
     // this one derives.
     let mut machine = start();
-    let again = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let again = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     for made in [SEALED_BY_THE_STAND_IN.as_str(), "creating the pool"] {
         assert!(!again.contains(made), "{made}:\n{}", tail(&again));
     }
@@ -218,15 +252,33 @@ impl Installation {
 
     /// Started in `firmware` on its own TPM, `handed` what the stand-in for
     /// atomos Setup takes and what opens its vault, until testd sums up:
-    /// what it said.
+    /// what it said, its console in its words and its daemon's transcript.
     fn started(
         &self,
         firmware: &atomos_testkit::qemu::Firmware,
         handed: &[machine::Credential],
         patience: std::time::Duration,
-    ) -> String {
+    ) -> Said {
         let mut machine = self.machine(firmware, handed);
-        let said = plain(&machine.until(&["TESTD summary"], patience));
+        let said = machine.until(&["TESTD summary"], patience).plain();
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+        said
+    }
+
+    /// Started as [`Self::started`] starts it, the first time: atomos
+    /// Setup's stand-in's start, and the start after it, until its testd
+    /// sums up ([`after_its_setup`]): what it said, and what the start after
+    /// said.
+    fn set_up(
+        &self,
+        firmware: &atomos_testkit::qemu::Firmware,
+        handed: &[machine::Credential],
+        patience: std::time::Duration,
+    ) -> (Said, Said) {
+        let mut machine = self.machine(firmware, handed);
+        let said = after_its_setup(&machine, patience);
         machine
             .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
@@ -234,14 +286,17 @@ impl Installation {
     }
 
     /// Started as [`Self::started`] starts it, until it halts: what it
-    /// said. The machine halted is ended as it is dropped.
+    /// said, its console in its words and its daemon's transcript. The
+    /// machine halted is ended as it is dropped.
     fn halted(
         &self,
         firmware: &atomos_testkit::qemu::Firmware,
         handed: &[machine::Credential],
         patience: std::time::Duration,
-    ) -> String {
-        plain(&self.machine(firmware, handed).until(&[HALTED], patience))
+    ) -> Said {
+        self.machine(firmware, handed)
+            .until(&[HALTED], patience)
+            .plain()
     }
 
     /// The machine of [`Self::started`], started.
@@ -273,14 +328,11 @@ impl Installation {
         handed: &[machine::Credential],
         held: &[&str],
     ) -> String {
-        let first = self.started(firmware, handed, Timeout::Boot.duration() * 2);
+        let (first, sealed) = self.set_up(firmware, handed, Timeout::Boot.duration() * 2);
         let made = fingerprints(&first, &KEY_MADE);
         assert_eq!(made.len(), 1, "one key made:\n{}", tail(&first));
         let again = self.started(firmware, handed, Timeout::Boot.duration());
-        for (said, which) in [
-            (after_the_last(&first, &SEALED_BY_THE_STAND_IN), "first"),
-            (again.as_str(), "second"),
-        ] {
+        for (said, which) in [(&sealed, "first"), (&again, "second")] {
             let opened = fingerprints(said, OPENED_ON_THE_DEVICE);
             assert!(
                 !opened.is_empty(),
@@ -421,7 +473,15 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     ] {
         assert!(said.contains(&line), "{line}:\n{}", tail(&said));
     }
-    assert!(!said.contains("TESTD summary"), "{}", tail(&said));
+    assert!(
+        !said
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary")),
+        "{}\nits daemon said:\n{}",
+        tail(&said),
+        tail(said.transcript())
+    );
 }
 
 #[test]
@@ -476,9 +536,21 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     ] {
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }
-    for made in [SEALED_BY_THE_STAND_IN.as_str(), "TESTD summary"] {
-        assert!(!said.contains(made), "{made}:\n{}", tail(&said));
-    }
+    assert!(
+        !said.contains(SEALED_BY_THE_STAND_IN.as_str()),
+        "{}:\n{}",
+        *SEALED_BY_THE_STAND_IN,
+        tail(&said)
+    );
+    assert!(
+        !said
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary")),
+        "{}\nits daemon said:\n{}",
+        tail(&said),
+        tail(said.transcript())
+    );
 }
 
 /// The kept machine's test image, its pool encrypted and its vault opened

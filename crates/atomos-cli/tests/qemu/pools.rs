@@ -20,7 +20,7 @@
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -106,7 +106,9 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                 },
             )
         });
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let said = machine
+            .until(&["TESTD summary"], Timeout::Boot.duration())
+            .plain();
         it_handed_over(&said);
         let answers = reported(&said);
         for claim in [

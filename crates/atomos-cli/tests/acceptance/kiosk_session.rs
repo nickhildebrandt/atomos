@@ -856,7 +856,7 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
-    let said = plain(kiosk.told.said());
+    let said = kiosk.told.said().plain();
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()
@@ -876,9 +876,11 @@ pub(crate) fn it_came_up(kiosk: &OneProgram) {
         "kiosk:devices",
     ] {
         assert!(
-            said.contains(&format!("TESTD ok {claim} ")),
+            said.transcript()
+                .lines()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not held:\n{}",
-            tail(&said)
+            tail(said.transcript())
         );
     }
 }

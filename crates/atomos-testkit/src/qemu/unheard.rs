@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::plain;
+use super::{Said, plain};
 
 /// What Linux says last when the machine halts rather than powers off --
 /// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
@@ -60,15 +60,16 @@ pub enum Cut {
 pub struct Unheard {
     /// How the wait ended.
     pub cut: Cut,
-    /// All the machine said by then, the line it is in the middle of
-    /// included.
-    pub said: String,
+    /// All the machine said by then: its console, the line it is in the
+    /// middle of included, and its daemon's transcript.
+    pub said: Said,
 }
 
 impl Unheard {
     /// What a test that waited for `awaited` fails saying: what it waited
     /// for, how the wait ended, and the machine's last lines, which is
-    /// where its boot stood.
+    /// where its boot stood -- and its daemon's last lines, as its
+    /// transcript holds them, where it said any.
     #[must_use]
     pub fn told(&self, awaited: &str) -> String {
         let ended = match self.cut {
@@ -76,11 +77,23 @@ impl Unheard {
             Cut::Ended => "before QEMU ended".to_owned(),
             Cut::Halted => "before it halted".to_owned(),
         };
-        let plain = plain(&self.said);
+        let plain = plain(self.said.console());
         let lines: Vec<&str> = plain.lines().collect();
         let last = &lines[lines.len().saturating_sub(LAST_LINES)..];
+        let daemon: Vec<&str> = self.said.transcript().lines().collect();
+        let transcribed = if daemon.is_empty() {
+            String::new()
+        } else {
+            let last = &daemon[daemon.len().saturating_sub(LAST_LINES)..];
+            format!(
+                "\nthe last {} of its daemon's {} lines, as its transcript holds them:\n{}",
+                last.len(),
+                daemon.len(),
+                last.join("\n")
+            )
+        };
         format!(
-            "the machine did not say {awaited} {ended}; the last {} of its {} lines:\n{}",
+            "the machine did not say {awaited} {ended}; the last {} of its {} lines:\n{}{transcribed}",
             last.len(),
             lines.len(),
             last.join("\n")

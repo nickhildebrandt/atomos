@@ -311,8 +311,9 @@ use atomos_config::requirements::{
 use atomos_hardware::level::BASELINE;
 use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
+use atomos_test_image::fitting::setup_installed;
 use atomos_testkit::qemu::{
-    self, Machine, booted_from, card, credential, described, described_with_a_harness_line,
+    self, Machine, Said, booted_from, card, credential, described, described_with_a_harness_line,
     enclosing, plain, user_network, workspace,
 };
 use atomos_testkit::served::Served;
@@ -347,6 +348,7 @@ use acceptance::login::{
     logged_in, logged_in_as, moved_by_sftp,
 };
 use acceptance::manual::every_page_followed;
+use acceptance::pooled::RESTARTING;
 use acceptance::prober::{
     GATEWAY_WIRES, gateway_with_wireguard, handed_to_the_prober, standing,
     the_prober_asked_every_one, the_prober_built, the_prober_goes_without_the_package_tooling,
@@ -359,7 +361,7 @@ use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
-use acceptance::slots::on_the_esp;
+use acceptance::slots::{after_the_last, on_the_esp};
 use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::changed_in_its_project;
@@ -506,6 +508,40 @@ const UNBOUND: &[(&str, &str)] = &[
     ("ingress:privilege_unheld", NO_CLOCK),
 ];
 
+/// What `machine`, the gateway, said through the start after the one the
+/// test's stand-in for atomos Setup seals in, to its summary and
+/// `multi-user.target`, and the length its transcript had as that start
+/// began. Patience for firmware and systemd twice, a hang a failed test. The
+/// start sealed in ends by starting again (`SuccessAction=reboot`): by the
+/// kernel's last line of it, its daemon's every line is in the transcript --
+/// a write to the port returns once QEMU took it -- and the next daemon says
+/// nothing before the firmware ran again. A summary of the first start's
+/// ends no wait (2026-12-24: a round ran past the patience, and the claims
+/// asked by then held all the same).
+fn the_start_after_the_sealing(machine: &Machine) -> (Said, usize) {
+    let patience = Timeout::Boot.duration() * 2;
+    let waited = std::time::Instant::now();
+    let _ = machine.waiting_for("the restart after the sealing", patience, |said| {
+        after_the_last(&plain(said), &setup_installed()).contains(RESTARTING)
+    });
+    let from = machine.transcript().len();
+    let started = machine
+        .waiting_for(
+            "the summary of the start after the sealing, and multi-user.target",
+            patience.saturating_sub(waited.elapsed()),
+            |said| {
+                said.holds_all(&["Reached target multi-user.target"])
+                    && said.transcript().get(from..).is_some_and(|sealed| {
+                        sealed
+                            .lines()
+                            .any(|line| line.starts_with("TESTD summary "))
+                    })
+            },
+        )
+        .plain();
+    (started, from)
+}
+
 /// The gateway's configuration, built in `at`, installed on its disks and
 /// started on a machine of `processor`: it hands over, creates its pool and
 /// holds every claim it makes but those it cannot built without its
@@ -550,30 +586,9 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         ..described_with_a_harness_line(at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
-    // Long enough for firmware to read a hundred and eighty megabytes off an
-    // emulated disk and for systemd to finish, twice -- the start the
-    // stand-in seals in, and the one after; short enough that a hang is a
-    // failed test rather than a stopped pipeline.
-    //
-    // Without the terminal's own half of it: a boot is coloured, and a test
-    // asserting on a sentence with escape sequences in the middle of it is a
-    // test about a terminal.
-    let started = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration() * 2,
-    ));
+    let (started, from) = the_start_after_the_sealing(&machine);
     let said = after_sealing(&started);
-    // The round of the start after the sealing ended: what the claims
-    // below are read from is the daemon's whole answer, never a part of it
-    // -- the wait above fails where no summary came at all, and the
-    // summary it found may be the first start's (2026-12-24: the round of
-    // a machine whose clock nothing sets ran past the patience, and the
-    // claims asked by then held all the same).
-    assert!(
-        said.contains("TESTD summary"),
-        "the start after the sealing said no summary of its round:\n{}",
-        tail(said)
-    );
+    let sealed = started.transcript().since(from);
 
     it_handed_over(said);
     the_system_came_up(said);
@@ -598,19 +613,19 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     );
     for claim in BUILT_WITHOUT_ITS_SETTINGS {
         assert!(
-            reported(said)
+            reported(&sealed)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(said)
+            tail(&sealed)
         );
     }
     // Every claim asked holds but the three told failing -- more than half
     // of them answered `ok`, the rest those only the prober or the
     // installer answers -- and none left out was asked: the credential
     // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = said
+    every_claim_it_makes_about_itself(&sealed, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = sealed
         .lines()
         .filter_map(atomos_test_world::answer::Answer::read)
         .filter(|answer| {
@@ -630,11 +645,11 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // fail as their report.
     for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
         assert!(
-            reported(said)
+            reported(&sealed)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
             "{claim} is not untrue, where {why}:\n{}",
-            tail(said)
+            tail(&sealed)
         );
     }
     nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
@@ -645,10 +660,10 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // for the clock (roadmap M9.95, asked by the coordinator on
     // 2026-12-26). That a writer refuses a push while the clock is not set
     // is `atomos-update/tests/pushed.rs`'s (`UNSET_CLOCK`).
-    let writer_clock = reported(said)
+    let writer_clock = reported(&sealed)
         .into_iter()
         .find(|line| line.starts_with("TESTD failed updates:writer_clock "))
-        .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(said)));
+        .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(&sealed)));
     assert!(
         writer_clock.contains(
             "the kernel does not say that the clock is set, so the writer, which starts after"
@@ -881,10 +896,8 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     // stops the kiosk's session and starts it anew.
     let told = machine.claims_told();
     it_handed_over(&plain(told.said()));
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let target = ["Reached target multi-user.target"];
+    let said = machine.until(&target, Timeout::Boot.duration()).plain();
 
     // The kernel's word of Secure Boot and systemd's of the machine's name,
     // which reach the harness's line through the kernel's log. systemd's
@@ -1030,12 +1043,11 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
     };
     let workspace = workspace();
     let mut page = a_kiosk_of_a_heavy_page(&workspace);
-    let said = plain(
-        &page
-            .kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
+    let said = page
+        .kiosk
+        .machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     for claim in [
         "memory:logins/bounded",
@@ -1057,7 +1069,7 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
     the_page_runs_in_its_account_s_slice(&page);
     the_page_holds_more_than_a_quarter_and_answers(&page);
     a_page_that_grows_without_end_meets_the_seat_session_s_bound(&page);
-    let again = plain(&page.kiosk.machine.ask_again(Timeout::Scenario.duration()));
+    let again = page.kiosk.machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 40);
     it_sent_to_its_page_and_the_host_alone(&page);
 }
@@ -1362,7 +1374,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
@@ -1671,7 +1683,7 @@ fn let_in_past_the_refusals(
     let said = machine.waiting_for(
         &format!("{opened:?} after the refusals"),
         Timeout::Start.duration(),
-        anew,
+        |said| anew(said),
     );
     assert!(
         anew(&said),
@@ -1913,7 +1925,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&tested_at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",

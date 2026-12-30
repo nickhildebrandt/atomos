@@ -263,7 +263,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of the client's card {card}: {why}"));
     }
-    let down = plain(&client.ask_again(Timeout::Scenario.duration()));
+    let down = client.ask_again(Timeout::Scenario.duration());
     assert!(
         reported(&down)
             .iter()
@@ -286,7 +286,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the client's card {card} in: {why}"));
     }
-    let back = plain(&client.ask_again(Timeout::Scenario.duration()));
+    let back = client.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&back, &[], 20);
 }
 
@@ -299,7 +299,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
 /// ([`atomos_testkit::qemu::deferred`]), as it is again after the reset,
 /// whose round is asked once its daemon waits.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let settled = router.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
@@ -307,7 +307,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let pulled = router.ask_again(Timeout::Scenario.duration());
     assert!(
         reported(&pulled)
             .iter()
@@ -320,13 +320,16 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let back = router.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
     // answers on the way up as at its first boot: once it waits, its round
     // asked, the client on the bond standing all along.
-    let from = router.said().len();
+    // What the console and the daemon's transcript held before the reset,
+    // left out: the daemon's earlier start said it waited already.
+    let before = router.said();
+    let (since, from) = (before.len(), before.transcript().len());
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
@@ -334,12 +337,13 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
         "its daemon waiting for its round again after the reset",
         Timeout::Scenario.duration(),
         |said| {
-            said.get(from..)
-                .is_some_and(|since| plain(since).contains(DEFERRING))
+            said.transcript()
+                .get(from..)
+                .is_some_and(|own| own.contains(DEFERRING))
         },
     );
-    it_handed_over(&plain(started_again.get(from..).unwrap_or_default()));
-    let again = plain(&router.ask_again(Timeout::Scenario.duration()));
+    it_handed_over(&plain(started_again.get(since..).unwrap_or_default()));
+    let again = router.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 

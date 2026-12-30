@@ -8,13 +8,13 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_testkit::qemu::plain;
+use atomos_testkit::qemu::{Said, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
 use super::slots::{
-    Started, Update, after_the_last, held, held_with_the_updater, starting, until_said, updated,
-    writes_said,
+    Started, Update, after_the_last, held, held_with_the_updater, of_the_start, starting,
+    until_said, updated, writes_said,
 };
 
 /// What holds the TPM's resource manager's device back from systemd on a
@@ -61,19 +61,24 @@ fn systemd_of(unit: &str, said: &str) -> String {
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
+pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> Said {
     let update = updated(at, Update::LaidOver(&[TPM_LATE]));
     let Started { machine, port } = update.started(at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Taken before the update that restarts it is pushed: what its daemon
+    // says from here on is the trial's start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let started = starting(&update.after);
     until_said(&machine, &started, Timeout::Scenario.duration());
-    let said = machine.waiting_for(
-        "the trial's boot to its summary",
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    let said = machine
+        .waiting_for(
+            "the trial's boot to its summary",
+            Timeout::Boot.duration(),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
+    let booted = of_the_start(&said, &started, from);
     eprintln!("the trial's boot:\n{booted}");
     // The device came late: udev held it for as long as the rule sleeps,
     // by the kernel's clock from udev's start to systemd's finding it.
@@ -130,30 +135,43 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
+pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> Said {
     let update = updated(at, Update::LaidOver(&[RULESET_UNLOADABLE]));
     let Started { machine, port } = update.started(at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Taken before the update that restarts it is pushed: what its daemon
+    // says from here on is the tries'.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let (before, started) = (starting(&update.before), starting(&update.after));
-    let said = plain(&machine.waiting_for(
-        "three tries, then the version before to its summary",
+    let back_in = machine.waiting_for(
+        "three tries, then the version before",
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
-            said.contains(&started)
-                && after_the_last(&said, &started).contains(&before)
-                && after_the_last(&said, &before).contains("TESTD summary")
+            said.contains(&started) && after_the_last(&said, &started).contains(&before)
         },
-    ));
+    );
+    // What the daemon said on the tries: its transcript as `atomos-init`
+    // began the version before, whose daemon starts long after; and from
+    // there on, the version before's start's.
+    let in_the_tries = back_in.transcript().since(from);
+    let returned = back_in.transcript().len();
+    let said = machine
+        .waiting_for(
+            "the version before to its summary",
+            Timeout::Boot.duration(),
+            |said| said.transcript()[returned..].contains("TESTD summary"),
+        )
+        .plain();
     let back = after_the_last(&said, &started);
     assert!(
-        back.contains(&before) && after_the_last(back, &before).contains("TESTD summary"),
+        back.contains(&before),
         "the version before did not start again:\n{}",
         tail(&said)
     );
     // Each try: one start of the check, failed, and the machine started
-    // again at once -- no restart in between, and nothing marked good.
+    // again at once -- no restart in between.
     let failed = systemd_of("nftables.service", "Failed with result");
     let starts = systemd_did("Starting", "nftables.service");
     let fallen = systemd_of("nftables.service", "Triggering OnFailure= dependencies.");
@@ -178,16 +196,21 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
             tail(boot)
         );
         assert!(
-            boot.contains("reboot: Restarting system")
-                && !reported(boot)
-                    .iter()
-                    .any(|line| line.starts_with("TESTD ok updates:blessed ")),
-            "try {}: not started again at once, or marked good:\n{}",
+            boot.contains("reboot: Restarting system"),
+            "try {}: not started again at once:\n{}",
             number + 1,
             tail(boot)
         );
     }
-    let booted = after_the_last(back, &before).to_owned();
+    // None of the tries marked good, as their daemon said it, if it began.
+    assert!(
+        !reported(&in_the_tries)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "a try marked good:\n{}",
+        tail(&in_the_tries)
+    );
+    let booted = of_the_start(&said, &before, returned);
     held(&booted, &["updates:blessed"]);
     assert_eq!(writes_said(&said), 1, "written again after its tries");
     let (published, publication) = publishing.ended(Timeout::Scenario);

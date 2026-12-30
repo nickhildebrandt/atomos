@@ -10,7 +10,9 @@ use atomos_journal::message::update::HARDWARE_RECORDED;
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
 use atomos_test_world::early::EarlyTasks;
-use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Said, Transcript, booted_from, credential, described, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
@@ -30,12 +32,13 @@ const HARDWARE: [&str; 4] = [
     "updates:hardware_memory",
 ];
 
-/// That the machine that `said` it bounded its early units' tasks at the
-/// default every later unit has: the test daemon's reading as it started,
-/// before any claim reloaded systemd (roadmap M4.231, decision 0152 §4),
-/// which proves the start -- the journal made before `systemd-sysctl`, and
-/// no reload since -- or the test fails saying why.
-fn the_early_units_share_one_figure(said: &str, machine: &str) {
+/// That the machine whose daemon `said` it, as its transcript holds it,
+/// bounded its early units' tasks at the default every later unit has: the
+/// test daemon's reading as it started, before any claim reloaded systemd
+/// (roadmap M4.231, decision 0152 §4), which proves the start -- the
+/// journal made before `systemd-sysctl`, and no reload since -- or the test
+/// fails saying why.
+fn the_early_units_share_one_figure(said: &Transcript, machine: &str) {
     let line = reported(said)
         .into_iter()
         .find(|line| line.starts_with(atomos_test_world::early::PREFIX))
@@ -58,13 +61,14 @@ fn the_early_units_share_one_figure(said: &str, machine: &str) {
 /// The vaulted machine built in `at`, its own vault's passphrase `own`,
 /// booted in `memory` mebibytes -- on its floor where `floored` -- behind its
 /// provider, from its overlay in `at`, its own files in `at`'s `name`: what
-/// it said until its daemon summed its claims up.
+/// it said until its daemon summed its claims up -- its console's words and
+/// its daemon's transcript.
 fn the_vaulted_machine_booted(
     at: &std::path::Path,
     name: &str,
     own: &str,
     (memory, floored): (u64, bool),
-) -> String {
+) -> Said {
     let here = at.join(name);
     std::fs::create_dir_all(&here).expect("a directory for the machine");
     let provider = its_provider(&here, Proof::Pap);
@@ -98,10 +102,12 @@ fn the_vaulted_machine_booted(
         &here,
         &described,
     );
-    let said = plain(&started.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = started
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     started
         .power_off(Timeout::Boot.duration())
@@ -198,7 +204,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     its_raw_disk(&at);
 
     let short = the_vaulted_machine_booted(&at, "short", &own, (8192, false));
-    the_early_units_share_one_figure(&short, "short");
+    the_early_units_share_one_figure(short.transcript(), "short");
     for claim in HARDWARE {
         assert!(
             !claim_held(&short, claim),
@@ -219,7 +225,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     );
 
     let floored = the_vaulted_machine_booted(&at, "floored", &own, (8192, true));
-    the_early_units_share_one_figure(&floored, "floored");
+    the_early_units_share_one_figure(floored.transcript(), "floored");
     the_disk_classes_are_recorded_as_the_kernel_shows_them(&floored);
     for claim in HARDWARE {
         assert!(

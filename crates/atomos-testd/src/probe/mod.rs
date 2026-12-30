@@ -350,10 +350,6 @@ pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_world::handed::Unha
 /// was handed nothing, which makes no prober; and false, said on its line
 /// as the prober's `probed nothing`, where a file it was handed does not
 /// unpack.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn probed(
     handed: Result<Option<Handed>, atomos_test_world::handed::Unhanded>,
     run: impl FnOnce(&Handed) -> bool,
@@ -361,7 +357,10 @@ pub(crate) fn probed(
     match handed {
         Ok(handed) => handed.is_none_or(|handed| run(&handed)),
         Err(why) => {
-            println!("TESTD probed nothing\t{}", atomos_error::said(&why));
+            crate::transcript::say(&format!(
+                "TESTD probed nothing\t{}",
+                atomos_error::said(&why)
+            ));
             false
         }
     }
@@ -1199,10 +1198,6 @@ fn flooded_on(claim: &Claim) -> Option<(&str, starvation::Flood)> {
 /// would be asked of a machine still coming up. Each claim asked `afresh`
 /// in a round after the first: the machine may have been broken since the
 /// prober took its lease, and what it hands out is asked of it again.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn asked_round(
     prober: &Prober,
     claims: &[Claim],
@@ -1253,20 +1248,16 @@ fn asked_round(
     );
 
     let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
-    println!(
+    crate::transcript::say(&format!(
         "TESTD probed summary {} answered, {failed} failed",
         answers.len() - failed
-    );
+    ));
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
 /// its line with the network it was asked from -- after the prober's own
 /// state in each namespace it stands in, where the claim failed asked from
 /// a network ([`beside`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
     for line in probed_lines(
         prober,
@@ -1274,7 +1265,7 @@ fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) 
         (answer, took, crate::answer::now()),
         beside::run,
     ) {
-        println!("{line}");
+        crate::transcript::say(&line);
     }
 }
 
@@ -1303,16 +1294,14 @@ fn probed_lines(
 
 /// What became of a disturbance's `gone` or `back`: the word and the
 /// service, and after a tab why nothing was done.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn said_served(word: &str, service: Service, done: Result<usize, String>) {
     let service = service.word();
     match done {
-        Ok(0) => println!("TESTD probed {word} {service}\tthe prober serves none"),
-        Ok(_) => println!("TESTD probed {word} {service}"),
-        Err(why) => println!("TESTD probed {word} {service}\t{why}"),
+        Ok(0) => crate::transcript::say(&format!(
+            "TESTD probed {word} {service}\tthe prober serves none"
+        )),
+        Ok(_) => crate::transcript::say(&format!("TESTD probed {word} {service}")),
+        Err(why) => crate::transcript::say(&format!("TESTD probed {word} {service}\t{why}")),
     }
 }
 
@@ -1334,10 +1323,6 @@ fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
 /// its line, where it has one. False where it could not stand on them.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn run_handed(handed: &Handed) -> bool {
     let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
     let prober = handed
@@ -1368,13 +1353,13 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
-            println!("TESTD probed nothing\t{why}");
+            crate::transcript::say(&format!("TESTD probed nothing\t{why}"));
             return false;
         }
     };
 
     if handed.unasked {
-        println!("TESTD probed summary 0 answered, 0 failed");
+        crate::transcript::say("TESTD probed summary 0 answered, 0 failed");
     } else {
         asked_round(&prober, &claims, &atomos_monotonic::Monotonic, false);
     }
@@ -1388,14 +1373,18 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
-                println!("TESTD probed round {rounds}");
+                crate::transcript::say(&format!("TESTD probed round {rounds}"));
                 asked_round(&prober, &claims, &atomos_monotonic::Monotonic, true);
                 return;
             }
             crate::asked::Command::At(network, address) => {
                 match prober.moved(&network, address) {
-                    Ok(()) => println!("TESTD probed at {network} {address}"),
-                    Err(why) => println!("TESTD probed at {network} {address}\t{why}"),
+                    Ok(()) => {
+                        crate::transcript::say(&format!("TESTD probed at {network} {address}"));
+                    }
+                    Err(why) => crate::transcript::say(&format!(
+                        "TESTD probed at {network} {address}\t{why}"
+                    )),
                 }
                 return;
             }
@@ -1411,7 +1400,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
             _ => return,
         };
-        println!("{}", said_again(&prober, &claims, &id, when));
+        crate::transcript::say(&said_again(&prober, &claims, &id, when));
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the

@@ -105,6 +105,7 @@ mod systemd;
 mod threads;
 mod tls;
 mod tracked;
+mod transcript;
 mod translated;
 mod unsynchronised;
 mod way;
@@ -185,10 +186,6 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 const READ_FROM: (&network_state::Network<'static>, &memory::Machine<'static>) =
     (&network_state::MACHINE, &memory::MACHINE);
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
@@ -201,6 +198,9 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
+    // Every line the daemon says from here on is a record of its
+    // transcript too, where whoever runs the machine gave it the port.
+    transcript::begin();
     // The machine's boot, read before the daemon does anything: its unit is
     // ordered after the target the machine starts into (`measured`).
     let measuring = measured::Measuring::started(measured::Places::machine());
@@ -222,17 +222,17 @@ fn main() -> ExitCode {
     let contents = match asked_of(&path, unasked, handed_deferred) {
         Ok(contents) => contents,
         Err(nothing) => {
-            println!("{}", atomos_error::said(&nothing));
+            transcript::say(&atomos_error::said(&nothing));
             return ExitCode::FAILURE;
         }
     };
 
     // The machine's early bound of tasks, read before any claim reloads
     // systemd and makes every bound anew (roadmap M4.231).
-    println!(
-        "{}",
-        early::said(&early::on_the_machine, std::path::Path::new(early::GROUPS))
-    );
+    transcript::say(&early::said(
+        &early::on_the_machine,
+        std::path::Path::new(early::GROUPS),
+    ));
     // What the start wrote beside the image, before anything is asked
     // (STD-STRUCT-27): what a claim does after is the test's.
     written::record_the_start();
@@ -260,7 +260,7 @@ fn main() -> ExitCode {
     // A start whose cluster's other members are all gone, as the start
     // before was told on its line: none of the cluster's claims asked, each
     // said so (decision 0148, amended 2026-12-27).
-    let say = |line: &str| println!("{line}");
+    let say = |line: &str| transcript::say(line);
     let alone = alone::this_start(&alone::MACHINE, &say);
     // The machine under test's round, where its test defers it, once the
     // line asks it -- a prober's never: it is asked on its own line. A start
@@ -359,15 +359,11 @@ struct Line<'a> {
 /// machine has one to the daemon: a round of its own each time -- the
 /// machine after something was done to it -- the breaking run, one claim
 /// broken and mended while a prober asks it, and a test's steps.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
     match command {
         asked::Command::Round => {
             line.rounds += 1;
-            println!("TESTD round {}", line.rounds);
+            transcript::say(&format!("TESTD round {}", line.rounds));
             // A round on the line is no start: its attacks are not made
             // again.
             let _ = round(
@@ -376,7 +372,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 &Monotonic,
                 asked,
                 None,
-                &|said: &str| println!("{said}"),
+                &|said: &str| transcript::say(said),
             );
         }
         asked::Command::Breaking if breaking::asked() => {
@@ -384,10 +380,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         }
         // An act among a test's steps, and the mark before each.
         asked::Command::Step(step) => {
-            println!(
-                "{}",
-                line.stepping.answered(step, line.journal, line.restart)
-            );
+            transcript::say(&line.stepping.answered(step, line.journal, line.restart));
         }
         asked::Command::Break(id) => reply("broke", &id, line.one_by_one.broke(line.claims, &id)),
         asked::Command::Mend(id) => reply("mended", &id, line.one_by_one.mended(&id)),
@@ -400,7 +393,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // started again.
         asked::Command::Alone => match alone::marked(line.alone) {
             Ok(()) => rebooted(line.reboot),
-            Err(why) => println!("TESTD alone failed\t{why}"),
+            Err(why) => transcript::say(&format!("TESTD alone failed\t{why}")),
         },
         // Whether the other voters keep the quorum without this one, once
         // another member that was stopped goes on, waited for whole
@@ -409,7 +402,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // A unit's state, and its start waited for: what is read of k3s
         // while its cluster's other members are gone, and once one is back
         // (decision 0148, amended 2026-12-27).
-        asked::Command::State(unit) => println!("{}", alone::state(line.alone, &unit)),
+        asked::Command::State(unit) => transcript::say(&alone::state(line.alone, &unit)),
         asked::Command::Ready(unit) => {
             reply(
                 atomos_test_world::answer::READY,
@@ -426,19 +419,16 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         asked::Command::Way(address) => way::tell(address),
         // What woke a unit over a span of the machine's own time
         // (measurement 0373), said once the span is out.
-        asked::Command::Woken(unit, seconds) => println!(
-            "{}",
-            woken::said(
+        asked::Command::Woken(unit, seconds) => transcript::say(&woken::said(
+            &unit,
+            woken::measured(
+                std::path::Path::new(woken::UNITS),
+                std::path::Path::new(woken::PROCESSES),
                 &unit,
-                woken::measured(
-                    std::path::Path::new(woken::UNITS),
-                    std::path::Path::new(woken::PROCESSES),
-                    &unit,
-                    seconds,
-                    woken::paused,
-                ),
-            )
-        ),
+                seconds,
+                woken::paused,
+            ),
+        )),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(line.claims, &id, line.stepping.marked()),
@@ -447,23 +437,19 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // and what each part held at most, once a test asked everything of it
         // (decision 0099) -- said; the prober's commands, and the breaking
         // run on a boot that asks for none, nothing.
-        asked => print!("{}", asked::answered(&asked, READ_FROM)),
+        asked => transcript::say(&asked::answered(&asked, READ_FROM)),
     }
 }
 
 /// The machine started again, cleanly, by `reboot` -- a program and its
 /// arguments, as `systemctl reboot` ([`REBOOT`]): said first, as nothing is
 /// after -- or, where it did not, why.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn rebooted(reboot: &[&str]) {
-    println!("TESTD rebooting");
+    transcript::say("TESTD rebooting");
     match answer::output_within(reboot, REBOOTING) {
         Ok(ran) if ran.worked => {}
-        Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-        Err(why) => println!("TESTD rebooting failed\t{why}"),
+        Ok(ran) => transcript::say(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
+        Err(why) => transcript::say(&format!("TESTD rebooting failed\t{why}")),
     }
 }
 
@@ -702,12 +688,8 @@ fn said_accepting(
 
 /// What came of breaking or mending the claim `id`, answered on the
 /// daemon's line ([`said`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn reply(word: &str, id: &str, came: Result<(), String>) {
-    println!("{}", said(word, id, came));
+    transcript::say(&said(word, id, came));
 }
 
 /// What came of breaking or mending the claim `id`, as the daemon says it:
@@ -945,20 +927,15 @@ fn read_out(
 /// The claim `id` asked once and said, or said to be none of the machine's
 /// -- a step's `journal` of the lines since the journal's end was `marked`,
 /// where it was, just before the act the step follows.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let started = std::time::Instant::now();
             let answer = fixtures::ask_since(claim, marked);
-            println!("{}", told(claim, &answer, started.elapsed()));
+            transcript::say(&told(claim, &answer, started.elapsed()));
         }
-        None => println!(
-            "{}",
-            atomos_test_world::answer::Answer {
+        None => transcript::say(
+            &atomos_test_world::answer::Answer {
                 reason: "not asked: no such claim".to_owned(),
                 at: Some(answer::now()),
                 ..atomos_test_world::answer::Answer::new(
@@ -968,7 +945,7 @@ fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
                     "-",
                 )
             }
-            .written()
+            .written(),
         ),
     }
 }

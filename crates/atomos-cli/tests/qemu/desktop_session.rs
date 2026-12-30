@@ -48,7 +48,7 @@ use std::time::Duration;
 
 use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, plain, user_network, workspace};
+use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Said, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -163,20 +163,19 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
 }
 
 /// That the machine claimed no virtual console on its screen
-/// (`desktop:screen/console`), read from what it `told` of its claims: anywhere in
-/// a line, as the serial line runs together what two writers said at once
-/// -- the claim's answer after another's and the terminal's queries.
+/// (`desktop:screen/console`), read from what it `told` of its claims: the
+/// claim's line, as the daemon's transcript holds it.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_screen_s_console_claimed(told: &ClaimsTold) {
-    let said = plain(told.said());
+    let said = told.said().transcript();
     let claim = "TESTD ok desktop:screen/console";
     let console = said
         .lines()
-        .find_map(|line| line.find(claim).map(|at| &line[at..]))
-        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+        .find(|line| line.starts_with(claim))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(said)));
     println!("{console}");
 }
 
@@ -720,7 +719,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         key,
         told,
     } = a_desktop_machine_attacked(&at).session();
-    let said = plain(told.said());
+    let said = told.said().plain();
     it_handed_over(&said);
     every_attack_made(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
@@ -738,7 +737,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         told,
         ..
     } = a_desktop_started(&at, &at, &key, acceptance::desktop::PROCESSORS).session();
-    let said = plain(told.said());
+    let said = told.said().plain();
     it_handed_over(&said);
     for claim in [
         "memory:logins/each",
@@ -763,7 +762,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
@@ -1048,7 +1047,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // target, the graphical session, the alarm service and the Secret
     // Service, and the shell's parts.
     acceptance::desktop_apps::the_session_s_own_units_run(port, &key);
-    its_first_boot_holds_what_it_claims(&plain(told.said()), port, &root);
+    its_first_boot_holds_what_it_claims(&told.said().plain(), port, &root);
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
         port,
         &at.join("keys/ssh-root"),
@@ -1231,12 +1230,13 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
 }
 
 /// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s
-/// machine `said` of its first boot, held: DMA-BUF served, frames timed by
+/// machine `said` of its first boot -- its console, and its daemon's
+/// transcript -- held: DMA-BUF served, frames timed by
 /// their fences -- the compositor's entries, read by root through `port`
 /// with `root`'s key --, the screen handed over, no kiosk's login, the
 /// manual and its browser, every claim it makes about itself, nothing
 /// failed to start.
-fn its_first_boot_holds_what_it_claims(said: &str, port: u16, root: &Path) {
+fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
@@ -1258,7 +1258,7 @@ fn its_first_boot_holds_what_it_claims(said: &str, port: u16, root: &Path) {
     for claim in HELD_BY_A_SESSION_S_MACHINE {
         assert!(claim_held(said, claim), "{claim} failed");
     }
-    the_manual_and_its_browser_answered(said);
+    the_manual_and_its_browser_answered(said.transcript());
     // This machine's test image asks the compositor for its frame records by
     // a drop-in, so the claim that its unit starts it as it ships is false
     // here by the test's own asking, and that one claim alone is excused; a
@@ -1359,7 +1359,7 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
         let DesktopMachine {
             mut machine, told, ..
         } = a_desktop_started(&each, &each, &key, acceptance::desktop::PROCESSORS).session();
-        let said = plain(told.said());
+        let said = told.said().plain();
         it_handed_over(&said);
         let mut claimed: Vec<&str> = reported(&said)
             .into_iter()
@@ -1367,13 +1367,13 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
             .filter_map(|rest| rest.split_whitespace().next())
             .collect();
         claimed.sort_unstable();
-        assert_eq!(claimed, apps, "{name}:\n{}", tail(&said));
+        assert_eq!(claimed, apps, "{name}:\n{}", tail(said.transcript()));
         assert!(
             reported(&said)
                 .iter()
                 .any(|line| line.starts_with("TESTD ok desktop:session ")),
             "{name}: desktop:session was not held:\n{}",
-            tail(&said)
+            tail(said.transcript())
         );
         every_claim_it_makes_about_itself(&said, &[], 30);
         nothing_failed_to_start(&said);
@@ -1408,7 +1408,7 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
     let DesktopMachine {
         mut machine, told, ..
     } = a_desktop_started(&at, &at, &key, acceptance::desktop::PROCESSORS).session();
-    let said = plain(told.said());
+    let said = told.said().plain();
     for domain in [
         "gtk40",
         "libadwaita",
@@ -1798,12 +1798,12 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
         key,
         told,
     } = a_desktop_machine(&at).session();
-    let said = plain(told.said());
+    let said = told.said().transcript();
     let claim = "TESTD ok desktop:fonts/scripts";
     let scripts = said
         .lines()
-        .find_map(|line| line.find(claim).map(|at| &line[at..]))
-        .unwrap_or_else(|| panic!("the machine's fonts were not claimed:\n{}", tail(&said)));
+        .find(|line| line.starts_with(claim))
+        .unwrap_or_else(|| panic!("the machine's fonts were not claimed:\n{}", tail(said)));
     println!("{scripts}");
     let measured = as_ada(port, &key, FACES_MEASURED, "the session's faces, measured");
     println!("{measured}");
@@ -1846,11 +1846,13 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
 
     let at = workspace();
     let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     no_app_ran_since_login(&machine, port, (&key, &root));
-    her_home_is_hers(&said, port, (&key, &root));
+    her_home_is_hers(said.transcript(), port, (&key, &root));
     earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
 }
 

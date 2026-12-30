@@ -503,6 +503,12 @@ Each line names the declaration the claim came from, and how many of how
 many it is. On a terminal a long line wraps where the terminal ends, its
 later lines under its first, and nothing of it is cut.
 
+Every answer is read from the daemon's transcript: a port of its own that
+the daemon alone writes, each line numbered and of a stated length, never
+from the machine's console, where the kernel prints in the middle of a
+line. A transcript a line is lost from, or cut where its machine ended,
+fails the run and says where.
+
 A summary ends the test. It names the image, says from where it was asked --
 from inside, by its daemon, and from each of its networks -- and counts the
 claims, those that held, failed, were not asked and are about what is not
@@ -938,7 +944,9 @@ makes, and `--unbroken` beside `--leave-out breaking` is refused.
 With the environment variable `ATOMOS_TEST_CONSOLES` set to a directory,
 `atomos test` keeps its machines' consoles there: every serial log of a
 run -- the machine under test's, the prober's, a neighbour's under
-`beside/` -- and beside each its journal as the machine wrote it,
+`beside/` -- and beside each its test daemon's transcript,
+`<machine>.transcript`, the lines the daemon said for whoever judges the
+machine, and its journal as the machine wrote it,
 `<machine>.journal.export`, is copied into `<directory>/<run>` at its path
 in the run, whether the run passed or failed, before a passed run's
 directory is taken away. Every machine `atomos test` starts is given a port

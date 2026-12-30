@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a booted machine said on its console: that the initramfs handed
-//! over, that the system came up, every claim it makes about itself, and
-//! nothing that failed to start.
+//! What a booted machine said: on its console, that the initramfs handed
+//! over, that the system came up and nothing failed to start -- the lines
+//! of the kernel, systemd and the programs, which only the console carries
+//! -- and in its test daemon's transcript, every claim it makes about
+//! itself. A judge of the daemon's lines takes the transcript
+//! ([`Transcript`]): never the console, on which the kernel printed into
+//! a summary once (`0 unjudged[   32.244018] clocksource: ...`, 2026-12-29).
+
+use atomos_testkit::qemu::{Said, Transcript};
 
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel; in a measured run it mounts the machine's share first and
@@ -184,10 +190,11 @@ pub(crate) fn the_system_came_up(said: &str) {
 /// or the beginning of ids ending in `/` or `:`, as the daemon is told them
 /// ([`atomos_test_world::selection::names`]).
 pub(crate) fn every_claim_it_makes_about_itself(
-    said: &str,
+    said: &impl AsRef<Transcript>,
     not_built: &[(&str, &str)],
     at_least: usize,
 ) {
+    let said = said.as_ref();
     let reported = reported(said);
     let summary = reported
         .iter()
@@ -258,7 +265,8 @@ pub(crate) fn every_claim_it_makes_about_itself(
 /// an attack of the catalogue answered, and no claim said to be the round's
 /// -- a start asked for it with [`atomos_testkit::qemu::attacked`]. Whether
 /// each held is [`every_claim_it_makes_about_itself`]'s.
-pub(crate) fn every_attack_made(said: &str) {
+pub(crate) fn every_attack_made(said: &impl AsRef<Transcript>) {
+    let said = said.as_ref();
     let reported = reported(said);
     let unmade: Vec<&&str> = reported
         .iter()
@@ -279,9 +287,9 @@ pub(crate) fn every_attack_made(said: &str) {
 /// attack of the catalogue said to be the round's, none made -- the start a
 /// machine's memory is read on (measurement 0240, amended 2026-12-26), which
 /// what a round leaves would be read in.
-pub(crate) fn every_attack_left_to_its_round(said: &str) {
-    let attacks: Vec<atomos_test_world::answer::Answer> = said
-        .lines()
+pub(crate) fn every_attack_left_to_its_round(said: &impl AsRef<Transcript>) {
+    let attacks: Vec<atomos_test_world::answer::Answer> = reported(said)
+        .into_iter()
         .filter_map(atomos_test_world::answer::Answer::read)
         .filter(|answer| answer.id.starts_with("exhaustion:"))
         .collect();
@@ -299,9 +307,10 @@ pub(crate) fn every_attack_left_to_its_round(said: &str) {
 /// daemon was told (`atomos.failing`): a claim named so is asked, said and
 /// never waited for, and one that held, or that the image no longer makes,
 /// would be excused unseen.
-pub(crate) fn failed_as_told(said: &str, failing: &[&str]) {
-    let answers: Vec<atomos_test_world::answer::Answer> = said
-        .lines()
+pub(crate) fn failed_as_told(said: &impl AsRef<Transcript>, failing: &[&str]) {
+    let said = said.as_ref();
+    let answers: Vec<atomos_test_world::answer::Answer> = reported(said)
+        .into_iter()
         .filter_map(atomos_test_world::answer::Answer::read)
         .collect();
     for name in failing {
@@ -331,14 +340,16 @@ pub(crate) fn not_passed(line: &str) -> Option<&str> {
 
 /// That every claim the daemon's first summary in `said` counts as failed
 /// or not judged was read: at least as many of its `TESTD failed` and
-/// `TESTD unjudged` lines before that summary as the summary says. A
-/// serial console can lose lines -- a serial getty's start reset the
-/// terminal and flushed what journald had queued for it, until no image
-/// had one (D-20261226-1715) -- and a failed
-/// line lost is a failure no test sees. The
-/// lines said ok are not counted: one of those lost fails no claim, and is
-/// the daemon's own line's to carry (roadmap M0.404).
-pub(crate) fn every_failure_read(said: &str) {
+/// `TESTD unjudged` lines before that summary as the summary says. The
+/// serial console lost lines -- a serial getty's start reset the terminal
+/// and flushed what journald had queued for it (D-20261226-1715) -- and
+/// tore them, which the transcript does not: a record lost from it is
+/// named by its reader. What is left to hold is the daemon's own count
+/// against its own lines, so that a failure it counted and did not say is
+/// a failure all the same. The lines said ok are not counted: one of
+/// those unsaid fails no claim (roadmap M0.404).
+pub(crate) fn every_failure_read(said: &impl AsRef<Transcript>) {
+    let said = said.as_ref();
     let mut read = 0_usize;
     let summary = reported(said)
         .into_iter()
@@ -358,51 +369,70 @@ pub(crate) fn every_failure_read(said: &str) {
     assert!(
         read >= failed,
         "the daemon's summary says {failed} claim(s) did not pass, and {read} such line(s) \
-         were read before it: the console lost lines, and a failure among them is unseen:\n{}",
+         were said before it: a failure among them is unseen:\n{}",
         tail(said)
     );
 }
 
 #[test]
 fn every_failure_the_summary_counts_is_read() {
-    every_failure_read(FAILED_ONCE);
+    every_failure_read(&Transcript::written(FAILED_ONCE));
+}
+
+/// The breaker of the red of 2026-12-29: the kernel printed into the
+/// middle of the daemon's summary on the console. Oracle: the transcript,
+/// which no other writer shares: the verdict is the one the daemon said --
+/// its one failure read, the rest held -- never a summary read short.
+/// Verifies: REQ-TEST-893. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_kernel_line_inside_the_console_s_summary_leaves_the_verdict_right() {
+    let console = FAILED_ONCE.replace(
+        "0 unbuilt, 0 unjudged\n",
+        "0 unbuilt, 0 unjudged[   32.244018] clocksource: Long readout interval, skipping \
+         watchdog check: cs_nsec: 1061993573 wd_nsec: 1061993539\n",
+    );
+    let said = Said::new(console, Transcript::written(FAILED_ONCE));
+    assert!(
+        said.contains("0 unjudged[   32.244018]"),
+        "the console as the red saw it"
+    );
+    every_failure_read(&said);
+    every_claim_it_makes_about_itself(&said, &[("nss:asked", "stood in")], 0);
+    assert!(claim_held(&said, "nss:installed") && !claim_held(&said, "nss:asked"));
 }
 
 #[test]
 #[should_panic(
-    expected = "the daemon's summary says 1 claim(s) did not pass, and 0 such line(s) were read \
-                before it: the console lost lines"
+    expected = "the daemon's summary says 1 claim(s) did not pass, and 0 such line(s) were said \
+                before it"
 )]
-fn a_failed_line_the_console_lost_is_a_failure() {
-    // The breaker: the one failed line taken out, as a flush of the
-    // console's queue takes it.
-    let lost = FAILED_ONCE
+fn a_failed_line_the_daemon_did_not_say_is_a_failure() {
+    // The breaker: the one failed line not said, its summary counting it.
+    let unsaid = FAILED_ONCE
         .lines()
         .filter(|line| !line.contains("TESTD failed "))
         .collect::<Vec<_>>()
         .join("\n");
-    every_failure_read(&lost);
+    every_failure_read(&Transcript::written(&unsaid));
 }
 
 /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification, the
 /// daemon's summary line.
 #[test]
 #[should_panic(
-    expected = "the daemon's summary says 2 claim(s) did not pass, and 1 such line(s) were read \
-                before it: the console lost lines"
+    expected = "the daemon's summary says 2 claim(s) did not pass, and 1 such line(s) were said \
+                before it"
 )]
-fn a_not_judged_line_the_console_lost_is_a_failure_as_a_failed_one_is() {
+fn a_not_judged_line_the_daemon_did_not_say_is_a_failure_as_a_failed_one_is() {
     // A claim not judged is no pass: the summary counts it with what
-    // failed, so that its line lost is a failure unseen too. Held whole,
+    // failed, so that its line unsaid is a failure unseen too. Held whole,
     // and then with the one unjudged line taken out.
-    let judged_once = FAILED_ONCE.replace(
-        "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 \
-             unbuilt, 0 unjudged",
-        "[    9.25] atomos-testd[664]: TESTD unjudged exhaustion:thread_bomb [exhaustion:-]\t\
-             not made: after exhaustion:fork_bomb\ttook=0\n\
-             [    9.3] atomos-testd[664]: TESTD summary 2 answered, 1 failed, 0 elsewhere, 0 \
-             unbuilt, 1 unjudged",
-    );
+    let judged_once = Transcript::written(&FAILED_ONCE.replace(
+        "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
+        "TESTD unjudged exhaustion:thread_bomb [exhaustion:-]\tnot made: after \
+         exhaustion:fork_bomb\ttook=0\n\
+         TESTD summary 2 answered, 1 failed, 0 elsewhere, 0 unbuilt, 1 unjudged",
+    ));
     every_failure_read(&judged_once);
     every_claim_it_makes_about_itself(
         &judged_once,
@@ -412,35 +442,35 @@ fn a_not_judged_line_the_console_lost_is_a_failure_as_a_failed_one_is() {
         ],
         0,
     );
-    let lost = judged_once
+    let unsaid = judged_once
         .lines()
         .filter(|line| !line.contains("TESTD unjudged "))
         .collect::<Vec<_>>()
         .join("\n");
-    every_failure_read(&lost);
+    every_failure_read(&Transcript::written(&unsaid));
 }
 
 #[test]
 fn an_attack_answered_was_made() {
-    every_attack_made(
-        "[   40.1] atomos-testd[664]: TESTD ok exhaustion:fork_bomb [exhaustion:-]\t\ttook=20\n",
-    );
+    every_attack_made(&Transcript::written(
+        "TESTD ok exhaustion:fork_bomb [exhaustion:-]\t\ttook=20\n",
+    ));
 }
 
 #[test]
 #[should_panic(expected = "the start was asked the attack round and did not make it")]
 fn an_attack_said_to_be_the_round_s_was_not_made() {
-    every_attack_made(
-        "[    9.1] atomos-testd[664]: TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\tthe \
-         attack round's, which this start does not ask (decision 0152)\ttook=0\n",
-    );
+    every_attack_made(&Transcript::written(
+        "TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\tthe attack round's, which this \
+         start does not ask (decision 0152)\ttook=0\n",
+    ));
 }
 
 /// A round the daemon said whole: one claim held, one failed, and its
 /// summary.
-const FAILED_ONCE: &str = "[    9.1] atomos-testd[664]: TESTD ok nss:installed [nss:-]\t\ttook=2\n\
-     [    9.2] atomos-testd[664]: TESTD failed nss:asked [nss:-]\tno answer\ttook=2\n\
-     [    9.3] atomos-testd[664]: TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
+const FAILED_ONCE: &str = "TESTD ok nss:installed [nss:-]\t\ttook=2\n\
+     TESTD failed nss:asked [nss:-]\tno answer\ttook=2\n\
+     TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
 
 /// Nothing the machine starts fails to: Unbound included, which serves a
 /// network whose socket nothing names here -- the gateway is built without
@@ -449,7 +479,7 @@ const FAILED_ONCE: &str = "[    9.1] atomos-testd[664]: TESTD ok nss:installed [
 /// start (Q-091); and each network's Kea that is there, which starts and
 /// serves it.
 pub(crate) fn nothing_failed_to_start(said: &str) {
-    nothing_failed_to_start_but(said, &[]);
+    nothing_failed(said, &Transcript::default(), &[]);
 }
 
 /// [`nothing_failed_to_start`], on a machine whose test declared the claims
@@ -460,8 +490,14 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
 /// where the claims are, as the daemon's own unit's is. An instance whose
 /// claim gave no verdict, or one the test did not declare, is a unit that
 /// failed.
-pub(crate) fn nothing_failed_to_start_but(said: &str, declared: &[(&str, &str)]) {
-    let failures = failed_to_start(said, declared);
+pub(crate) fn nothing_failed_to_start_but(said: &Said, declared: &[(&str, &str)]) {
+    nothing_failed(said, said.transcript(), declared);
+}
+
+/// [`nothing_failed_to_start_but`] of the console `said`, the instances of
+/// the claims `declared` as the daemon's `transcript` names them.
+fn nothing_failed(said: &str, transcript: &Transcript, declared: &[(&str, &str)]) {
+    let failures = failed_to_start(said, transcript, declared);
     assert!(
         failures.is_empty(),
         "something failed to start: {failures:?}"
@@ -474,11 +510,15 @@ pub(crate) fn nothing_failed_to_start_but(said: &str, declared: &[(&str, &str)])
 /// `.d` directory under `/run/systemd/system`.
 const ASKED_DROP_IN: &str = "atomos-asked.conf";
 
-/// The lines of `said` that say a unit failed to start, but the
-/// daemon's own and the instances of the claims `declared`
-/// ([`nothing_failed_to_start_but`]).
-fn failed_to_start<'a>(said: &'a str, declared: &[(&str, &str)]) -> Vec<&'a str> {
-    let instances = declared_instances(said, declared);
+/// The lines of the console `said` that say a unit failed to start, but
+/// the daemon's own and the instances of the claims `declared`, as the
+/// daemon's `transcript` names them ([`nothing_failed_to_start_but`]).
+fn failed_to_start<'a>(
+    said: &'a str,
+    transcript: &Transcript,
+    declared: &[(&str, &str)],
+) -> Vec<&'a str> {
+    let instances = declared_instances(transcript, declared);
     // Each instance as systemd's journal says it failed, whole -- its name
     // and its description -- which the console's own line shortens in the
     // middle.
@@ -534,9 +574,10 @@ fn failed_to_start<'a>(said: &'a str, declared: &[(&str, &str)]) -> Vec<&'a str>
 }
 
 /// A boot's lines of a claim asked in a transient instance of the writer
-/// that failed, as the journal and the console say them, and the claim's
-/// verdict naming its drop-in -- `verdict` false for a boot that gave none.
-fn an_instance_failed(verdict: bool) -> String {
+/// that failed, as the journal and the console say them, and its
+/// daemon's transcript: the claim's verdict naming its drop-in -- `verdict`
+/// false for a boot that gave none.
+fn an_instance_failed(verdict: bool) -> (String, Transcript) {
     let unit = "atomos-update-push-a@clock.service";
     let failed = format!(
         "[  435.30] systemd[1]: Failed to start {unit} - Write a version an administrator \
@@ -544,11 +585,14 @@ fn an_instance_failed(verdict: bool) -> String {
          pushes into slot a.\n"
     );
     let answered = format!(
-        "[  435.74] atomos-testd[1102]: TESTD failed updates:writer_clock [o:1]\ttimeout 270 \
-         bash -c mkdir -p '/run/systemd/system/{unit}.d' && printf %s x > \
+        "TESTD failed updates:writer_clock [o:1]\ttimeout 270 bash -c mkdir -p \
+         '/run/systemd/system/{unit}.d' && printf %s x > \
          '/run/systemd/system/{unit}.d/atomos-asked.conf' && systemctl start {unit}\n"
     );
-    if verdict { failed + &answered } else { failed }
+    (
+        failed,
+        Transcript::written(if verdict { answered.as_str() } else { "" }),
+    )
 }
 
 #[test]
@@ -559,31 +603,40 @@ fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() 
     // Technique: decision table over the verdict and the declaration.
     // Oracle: the lines systemd 257 and the daemon say.
     let declared = [("updates:writer_clock", "no network bound")];
+    let (console, transcript) = an_instance_failed(true);
     assert_eq!(
-        failed_to_start(&an_instance_failed(true), &declared),
+        failed_to_start(&console, &transcript, &declared),
         Vec::<&str>::new()
     );
     // An instance whose claim gave no verdict: a unit that failed, both
     // of its lines.
-    let unanswered = an_instance_failed(false);
-    assert_eq!(failed_to_start(&unanswered, &declared).len(), 2);
+    let (console, unanswered) = an_instance_failed(false);
+    assert_eq!(failed_to_start(&console, &unanswered, &declared).len(), 2);
     // A verdict the test did not declare: the same.
-    let undeclared = an_instance_failed(true);
-    assert_eq!(failed_to_start(&undeclared, &[]).len(), 2);
+    let (console, undeclared) = an_instance_failed(true);
+    assert_eq!(failed_to_start(&console, &undeclared, &[]).len(), 2);
+    // A verdict on the console alone, not in the transcript, names no
+    // instance: the daemon's lines are its transcript's.
+    let (console, answered) = an_instance_failed(true);
+    let on_the_console = format!("{console}{answered}");
+    assert_eq!(
+        failed_to_start(&on_the_console, &Transcript::default(), &declared).len(),
+        2
+    );
     // The daemon's own unit failing is its report; a unit beside it is not.
     let beside = "[  9.1] systemd[1]: Failed to start atomos-testd.service - The test daemon.\n\
                   [  9.2] systemd[1]: Failed to start unbound.service - Unbound.\n";
     assert_eq!(
-        failed_to_start(beside, &declared),
+        failed_to_start(beside, &Transcript::default(), &declared),
         ["[  9.2] systemd[1]: Failed to start unbound.service - Unbound."]
     );
 }
 
 /// The units whose transient instances the claims `declared` were asked
-/// in, as their verdicts in `said` name them: the drop-in's path
+/// in, as their verdicts in the transcript `said` name them: the drop-in's path
 /// `'/run/systemd/system/<unit>.d/`[`ASKED_DROP_IN`]`'`, as
 /// `atomos_config::expectations::DropIn` writes it.
-fn declared_instances(said: &str, declared: &[(&str, &str)]) -> Vec<String> {
+fn declared_instances(said: &Transcript, declared: &[(&str, &str)]) -> Vec<String> {
     reported(said)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD failed "))
@@ -725,16 +778,12 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
         .collect()
 }
 
-/// What the daemon said, whichever way its lines reached the console.
-///
-/// systemd gives a service's output to the journal and to the console, and the
-/// journal's copy comes back with the time and the program's name in front of
-/// it. Which of the two a line arrived as is not something this test has an
-/// opinion about.
-pub(crate) fn reported(said: &str) -> Vec<&str> {
-    said.lines()
-        .filter_map(|line| line.find("TESTD ").map(|at| &line[at..]))
-        .collect()
+/// What the daemon said, a line each, as its transcript holds it: never
+/// read from the console, where the journal's copy of a line comes back
+/// with the time and the program's name in front of it and the kernel's
+/// lines print into it.
+pub(crate) fn reported(said: &impl AsRef<Transcript>) -> Vec<&str> {
+    said.as_ref().lines().collect()
 }
 
 /// The claims a test judges alone of a machine started from `image`, said
@@ -823,9 +872,10 @@ fn leaving_out(
     asked.len()
 }
 
-/// Whether the claim `claim` held on the boot that `said` it, failing a
-/// boot that answered it not at all.
-pub(crate) fn claim_held(said: &str, claim: &str) -> bool {
+/// Whether the claim `claim` held on the boot whose daemon `said` it,
+/// failing a boot that answered it not at all.
+pub(crate) fn claim_held(said: &impl AsRef<Transcript>, claim: &str) -> bool {
+    let said = said.as_ref();
     reported(said)
         .iter()
         .find(|line| {

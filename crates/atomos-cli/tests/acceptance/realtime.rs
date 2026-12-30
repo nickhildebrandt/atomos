@@ -230,7 +230,7 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
         key,
         told,
     } = a_desktop_machine(at).session();
-    let said = plain(told.said());
+    let said = told.said().plain();
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     let seated = Seated {

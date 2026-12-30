@@ -24,15 +24,11 @@ const RESOLVER: u16 = 53;
 /// Say which way out `address` is reached by, on the daemon's line: `TESTD
 /// way <address> <device>`, and why after a tab where the world's resolver
 /// there did not answer by it.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn tell(address: Ipv4Addr) {
-    println!(
-        "{}",
-        line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
-    );
+    crate::transcript::say(&line(
+        address,
+        &out(ROUTE, SocketAddrV4::new(address, RESOLVER)),
+    ));
 }
 
 /// The line [`tell`] says of `address` and the way it was found to go.

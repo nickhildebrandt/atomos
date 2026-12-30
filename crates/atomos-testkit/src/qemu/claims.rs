@@ -19,32 +19,32 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Machine, Unheard, Unstopped, plain};
+use super::{Machine, Said, Unheard, Unstopped};
 use crate::timeout::Timeout;
 
-/// What a machine says once the claims it runs at boot are all answered:
-/// its daemon's summary.
+/// What a machine's daemon says once the claims it runs at boot are all
+/// answered: its summary, read from its transcript.
 const CLAIMS_TOLD: &str = "TESTD summary";
 
-/// That the claims a machine runs at boot were all told: what it said up
-/// to its daemon's summary, `TESTD summary`. Made by
+/// That the claims a machine runs at boot were all told: what it said by
+/// the time its daemon's transcript held its summary, `TESTD summary`. Made by
 /// [`Machine::claims_told`] alone, and never copied, so that a session that
 /// holds one was handed out after the claim that restarts it.
 ///
 /// ```compile_fail,E0451
 /// // No test makes one but by the wait: its field is the kit's.
-/// let _ = atomos_testkit::qemu::ClaimsTold { said: String::new() };
+/// let _ = atomos_testkit::qemu::ClaimsTold { said: atomos_testkit::qemu::Said::default() };
 /// ```
 #[derive(Debug)]
 pub struct ClaimsTold {
-    said: String,
+    said: Said,
 }
 
 impl ClaimsTold {
-    /// What the machine said up to its summary, as it was said: the
-    /// claims' answers among it.
+    /// What the machine said by its summary: its console as it was said,
+    /// and its daemon's transcript, the claims' answers in it.
     #[must_use]
-    pub fn said(&self) -> &str {
+    pub const fn said(&self) -> &Said {
         &self.said
     }
 }
@@ -64,7 +64,7 @@ impl Machine {
     #[track_caller]
     pub fn claims_told(&self) -> ClaimsTold {
         told_or_failed(self.try_waiting_for(Timeout::Boot.duration(), |said| {
-            plain(said).contains(CLAIMS_TOLD)
+            said.transcript().contains(CLAIMS_TOLD)
         }))
     }
 }
@@ -73,7 +73,7 @@ impl Machine {
 /// machine said, or a failure that names the claim that restarts the
 /// session.
 #[track_caller]
-fn told_or_failed(waited: Result<String, Unheard>) -> ClaimsTold {
+fn told_or_failed(waited: Result<Said, Unheard>) -> ClaimsTold {
     match waited {
         Ok(said) => ClaimsTold { said },
         Err(unheard) => panic!(
@@ -157,7 +157,7 @@ impl<S> PoweredOn<S> {
     ///
     /// As [`Machine::power_off`]'s: QEMU could not be asked, or the
     /// machine did not stop in time.
-    pub fn power_off(mut self, patience: Duration) -> Result<String, Unstopped> {
+    pub fn power_off(mut self, patience: Duration) -> Result<Said, Unstopped> {
         self.machine.power_off(patience)
     }
 
@@ -196,7 +196,7 @@ impl Machine {
 impl Watched<'_> {
     /// Everything the machine has said so far ([`Machine::said`]).
     #[must_use]
-    pub fn said(&self) -> String {
+    pub fn said(&self) -> Said {
         self.machine.said()
     }
 
@@ -208,7 +208,7 @@ impl Watched<'_> {
     /// As [`Machine::until`]: where the wait ends without all of them.
     #[must_use]
     #[track_caller]
-    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until(&self, markers: &[&str], patience: Duration) -> Said {
         self.machine.until(markers, patience)
     }
 

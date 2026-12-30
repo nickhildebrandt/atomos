@@ -21,7 +21,7 @@ use std::time::Instant;
 
 use atomos_qemu::machine;
 use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
-use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Firmware, Machine, Said, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
@@ -52,16 +52,15 @@ const NEXT: &str = "the machine starts again in a minute and, once this version'
 
 /// What marks the lines of the serial console the test judges by: each
 /// boot's start, Secure Boot's state, the kernel's command line, what
-/// atomos-init said of it, the restart, and the summary of the boot that
-/// came up.
-const JUDGED_BY: [&str; 7] = [
+/// atomos-init said of it, and the restart. The summary of the boot that
+/// came up is its daemon's, judged in its transcript.
+const JUDGED_BY: [&str; 6] = [
     "Linux version",
     "Secure boot",
     "Command line:",
     ON_TRIAL,
     "Restarting system",
     "atomos-init: the version is",
-    "TESTD summary",
 ];
 
 #[test]
@@ -87,32 +86,44 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // The first boot is the trial: the kernel started with the entry's
     // line, refused for the parameter it adds, and on trial -- counted,
     // `LoaderBootCountPath` set -- so started again, no shell.
-    let said = plain(&machine.waiting_for(
-        &format!("{ON_TRIAL:?}, then a restart"),
-        Timeout::Boot.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
-        },
-    ));
+    let said = machine
+        .waiting_for(
+            &format!("{ON_TRIAL:?}, then a restart"),
+            Timeout::Boot.duration(),
+            |said| {
+                let said = plain(said);
+                said.contains(ON_TRIAL)
+                    && after_the_last(&said, ON_TRIAL).contains("Restarting system")
+            },
+        )
+        .plain();
     refused_on_trial(&said);
     let refused = started.elapsed();
+    // Taken once the trial restarted the machine: what its daemon says from
+    // here on is the start after the trial's.
+    let from = machine.transcript().len();
 
     // Then the image's own UKI, the entry out of tries: it comes up, with
     // its own command line, and the machine is not on trial again.
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {ON_TRIAL:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), ON_TRIAL).contains("TESTD summary"),
-    ));
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after {ON_TRIAL:?}"),
+            Timeout::Scenario.duration(),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
     let came_up = started.elapsed();
     // What came after the trial's sentence, which names the parameter
     // itself.
     let after = after_the_last(&said, NEXT);
+    let summary = said.transcript()[from..]
+        .lines()
+        .find(|line| line.starts_with("TESTD summary "));
     assert!(
-        after.contains("TESTD summary") && said.matches(ON_TRIAL).count() == 1,
-        "the image's own UKI did not come up after the trial:\n{}",
-        tail(&said)
+        summary.is_some() && said.matches(ON_TRIAL).count() == 1,
+        "the image's own UKI did not come up after the trial:\n{}\nits daemon said:\n{}",
+        tail(&said),
+        tail(said.transcript())
     );
     assert!(
         after.matches("Linux version").count() == 1 && !after.contains(ADDED),
@@ -126,6 +137,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     {
         println!("serial: {}", line.trim_end());
     }
+    println!("transcript: {}", summary.unwrap_or_default());
     println!(
         "the trial refused after {refused:?}; the image's own UKI said TESTD summary after \
          {came_up:?} from the start"
@@ -216,11 +228,12 @@ fn with_secure_boot_off(at: &Path) -> Firmware {
     })
 }
 
-/// That `said` -- up to the machine starting again -- tells of the trial
-/// alone at the first boot: Secure Boot off, the kernel's command line
-/// refused for the parameter the entry adds, said in one sentence with the
-/// version before as what comes next, and nothing started past atomos-init.
-fn refused_on_trial(said: &str) {
+/// That `said` -- up to the machine starting again, its console and its
+/// daemon's transcript -- tells of the trial alone at the first boot: Secure
+/// Boot off, the kernel's command line refused for the parameter the entry
+/// adds, said in one sentence with the version before as what comes next,
+/// and nothing started past atomos-init: no summary of its daemon's.
+fn refused_on_trial(said: &Said) {
     let trial = said.split(ON_TRIAL).next().unwrap_or_default();
     assert!(
         said.contains(ON_TRIAL) && trial.matches("Linux version").count() == 1,
@@ -245,9 +258,13 @@ fn refused_on_trial(said: &str) {
         tail(said)
     );
     assert!(
-        !trial.contains("TESTD summary"),
-        "the trial went on past atomos-init:\n{}",
-        tail(said)
+        !said
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary")),
+        "the trial went on past atomos-init:\n{}\nits daemon said:\n{}",
+        tail(said),
+        tail(said.transcript())
     );
 }
 

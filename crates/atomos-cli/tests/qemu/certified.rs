@@ -14,15 +14,14 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{Said, workspace};
 
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
 use crate::{
     Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
     card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
-    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
-    with_ssh_forwarded,
+    it_handed_over, machine, on_the_esp, signing_keys, started_from, tail, with_ssh_forwarded,
 };
 
 /// What `ssh -v` says once it took a host by its certificate.
@@ -81,7 +80,11 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
         bare.contains("Host key verification failed") && !bare.contains(TAKEN),
         "a key nobody certified, refused by a client that trusts the authority alone:\n{bare}"
     );
-    assert!(!first.contains("ssh:host_certified"), "{}", tail(&first));
+    assert!(
+        !first.transcript().contains("ssh:host_certified"),
+        "{}",
+        tail(first.transcript())
+    );
     assert!(
         claim_held(&first, "ssh:host_uncertified_refused"),
         "the machine's own client refuses its uncertified key:\n{}",
@@ -236,16 +239,17 @@ const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed", "ssh:host_certified"];
 
 /// The machine built in `at` started as `name` on the TPM whose directory is
 /// `tpm`, its daemon told that the claims `failing` names fail there: what
-/// it said on its console, the Ed25519 host key it showed a client, and
-/// what `ssh -v` said connecting as `bounded` with `known` as its one
-/// `known_hosts`, `StrictHostKeyChecking yes`.
+/// it said -- its console's words and its daemon's transcript -- the
+/// Ed25519 host key it showed a client, and what `ssh -v` said connecting
+/// as `bounded` with `known` as its one `known_hosts`,
+/// `StrictHostKeyChecking yes`.
 fn started_and_asked(
     at: &Path,
     name: &str,
     tpm: &Path,
     known: &Path,
     failing: &[&str],
-) -> (String, String, String) {
+) -> (Said, String, String) {
     let workspace = tpm.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
     let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -263,10 +267,12 @@ fn started_and_asked(
             },
         )
     });
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&said, failing);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());

@@ -1049,10 +1049,6 @@ fn asked_until(
 /// operator's test asked with the files it places placed just before each
 /// ask and removed after it (roadmap M3.151). True when no claim held while
 /// broken and every breaker mended what it broke.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
@@ -1075,12 +1071,12 @@ pub(crate) fn run_over(
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
-        println!("{}", came.line(claim, (took, crate::answer::now())));
+        crate::transcript::say(&came.line(claim, (took, crate::answer::now())));
     }
-    println!(
+    crate::transcript::say(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
          breaker"
-    );
+    ));
     crate::evidence::said("the breaking run");
     crate::sockets::said("the breaking run", claims);
     wrong == 0

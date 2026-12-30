@@ -6055,10 +6055,10 @@ stage_effect() {
     fi
     # The claims the tests' machines answered, which each test's record
     # keeps passed or failed (roadmap M0.268), are not yet judged here:
-    # `cargo xtask claims counted` reads them from the shared serial
-    # console, whose lines the kernel's messages tear, and the stage calls
-    # it again once the readers take the test daemon's own log (roadmap
-    # M0.268, Left). A check does not land before what it needs.
+    # `cargo xtask claims counted` reads them from the test daemons'
+    # transcripts, which the kernel's messages cannot tear, and the stage
+    # calls it once a whole effect run's records have been read by it
+    # (roadmap M0.268, Left). A check does not land before what it needs.
 }
 
 # How many acceptance tests run at once at most (Q-188, round 15's 3.3):

@@ -514,13 +514,12 @@ fn stepped(
 /// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
 /// why after a tab -- a pool's steps before it, each as it ends -- and
 /// `TESTD full done` after the last.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn fill_each() {
-    let mut out = std::io::stdout().lock();
-    each_filled(MACHINE, &places(MACHINE), &mut out);
+    each_filled(
+        MACHINE,
+        &places(MACHINE),
+        &mut crate::transcript::Lines::default(),
+    );
 }
 
 /// [`fill_each`], of `places`, by `programs`, said to `out`.

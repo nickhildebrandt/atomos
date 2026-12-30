@@ -72,7 +72,7 @@ use std::path::Path;
 
 use atomos_qemu::machine::{Credential, Moment};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{self, Machine, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
@@ -330,13 +330,17 @@ fn started_at_its_clock(
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), told));
     // The writer's units' claim waits out its two minutes for atomos-time, and
     // the time's claims theirs.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
-    eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
+    let said = machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4);
+    eprintln!(
+        "the claims answered slowly, at {clock}:\n{}",
+        slow(said.transcript())
+    );
     every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
     let (failed, ended) = REFUSED;
     let refused = said
+        .transcript()
         .lines()
-        .filter(|line| line.contains(failed))
+        .filter(|line| line.starts_with(failed))
         .find_map(|line| line.split_once(ended).map(|(_, why)| why));
     assert!(
         refused.is_some_and(|why| why.contains(REFUSED_WORDS)),
@@ -383,23 +387,21 @@ fn powered_off(machine: &mut Machine) {
         });
 }
 
-/// The daemon's answers in `said` that came ten seconds or more after the
-/// one before, each with how long it took, by the kernel's clock of the
-/// console's lines: where a start's claims spent their time.
-fn slow(said: &str) -> String {
-    let mut before: Option<f64> = None;
+/// The daemon's answers in what it `said`, as its transcript holds it, that
+/// came ten seconds or more after the one before, each with how long it
+/// took, by the moment each says it was given (`at=`, in milliseconds by the
+/// machine's clock): where a start's claims spent their time.
+fn slow(said: &Transcript) -> String {
+    let mut before: Option<u64> = None;
     let mut slow = String::new();
-    for line in said.lines().filter(|line| line.contains("TESTD ")) {
-        let Some(at) = line
-            .trim_start_matches('[')
-            .split(']')
-            .next()
-            .and_then(|seconds| seconds.trim().parse::<f64>().ok())
+    for line in said.lines() {
+        let Some(at) = atomos_test_world::answer::Answer::read(line).and_then(|answer| answer.at)
         else {
             continue;
         };
-        if let Some(before) = before.filter(|before| at - before >= 10.0) {
-            writeln!(slow, "{:.0} s: {line}", at - before).expect("a string takes a line");
+        if let Some(before) = before.filter(|before| at.saturating_sub(*before) >= 10_000) {
+            writeln!(slow, "{} ms: {line}", at.saturating_sub(before))
+                .expect("a string takes a line");
         }
         before = Some(at);
     }

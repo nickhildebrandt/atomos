@@ -484,7 +484,9 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             ),
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     for claim in [
         "memory:logins/session",
@@ -501,7 +503,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(said.transcript())
         );
     }
     every_claim_it_makes_about_itself(&said, &[], 20);

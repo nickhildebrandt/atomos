@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::{derive, traffic, wire};
 use atomos_qemu::machine::{self, Capture};
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
+use atomos_testkit::qemu::{Machine, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{left_out_of, tail};
@@ -105,7 +105,10 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
     );
     let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
     assert!(
-        standing.contains("TESTD probing"),
+        standing
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD probing")),
         "the prober did not stand as the router's world:\n{}",
         tail(&standing)
     );
@@ -114,7 +117,7 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         &router_at,
         &router_described,
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    let said = router.until(&["TESTD summary"], Timeout::Scenario.duration());
     for line in [
         // The cut: neither resolver reached over TLS.
         "TESTD failed dns:reaches/9.9.9.9 ",
@@ -126,7 +129,13 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         // nothing to hold (roadmap M4.215).
         "TESTD ok firewall:resolver_walled ",
     ] {
-        assert!(said.contains(line), "{line}:\n{}", tail(&said));
+        assert!(
+            said.transcript()
+                .lines()
+                .any(|answer| answer.starts_with(line)),
+            "{line}:\n{}",
+            tail(&said.plain())
+        );
     }
     router
         .power_off(Timeout::Boot.duration())

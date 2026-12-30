@@ -16,7 +16,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::pooled::{as_root, started_on_its_pool_as};
 use super::slots::{
-    Started, Update, after_the_last, held_with_the_updater, until_said, updated_on_a_pool,
+    Started, Update, held_with_the_updater, of_the_start, until_said, updated_on_a_pool,
     writes_said,
 };
 use super::slotted::{KEEPING, KEPT};
@@ -228,7 +228,11 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
         // dataset, its account's.
         "storage:owned/var/lib/keeper",
     ];
-    held_with_the_updater(after_the_last(&first, &before), &kept);
+    // Its daemon's transcript is of its one start so far.
+    held_with_the_updater(&first, &kept);
+    // Taken before the update that restarts it is pushed: what its daemon
+    // says from here on is the update's start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?} or {before:?} again"),
@@ -245,17 +249,19 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
         update.after,
         tail(&said)
     );
-    let said = machine.waiting_for(
-        &format!("TESTD summary after {started:?}"),
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after {started:?}"),
+            Timeout::Boot.duration(),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
+    let booted = of_the_start(&said, &started, from);
     held_with_the_updater(
         &booted,
         &[kept.as_slice(), &["tests:kept-through-the-update"]].concat(),
     );
-    assert_eq!(writes_said(&plain(&said)), 1);
+    assert_eq!(writes_said(&said), 1);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     drop(machine);
@@ -320,10 +326,14 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
     let (before, started) = (line(&update.before), line(&update.after));
     let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     // The version before has its dataset, and its service runs on it.
+    // Its daemon's transcript is of its one start so far.
     held_with_the_updater(
-        after_the_last(&first, &before),
+        &first,
         &["services:running/keeper", "storage:owned/var/lib/keeper"],
     );
+    // Taken before the update that restarts it is pushed: what its daemon
+    // says from here on is the update's start's.
+    let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?} or {before:?} again"),
@@ -340,12 +350,14 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
         update.after,
         tail(&said)
     );
-    let said = machine.waiting_for(
-        &format!("TESTD summary after {started:?}"),
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after {started:?}"),
+            Timeout::Boot.duration(),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
+    let booted = of_the_start(&said, &started, from);
     eprintln!("the trial's boot:\n{booted}");
     // Said: the dataset recorded made and not there, by the pool's unit
     // that says what it lost.

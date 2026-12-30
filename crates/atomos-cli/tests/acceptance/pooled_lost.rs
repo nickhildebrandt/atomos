@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::every_claim_it_makes_about_itself;
@@ -194,7 +194,7 @@ pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
     std::fs::create_dir_all(&again).expect("a directory for the start after the loss");
     let own = vault_secret(at, "passphrase_pooled");
     let (machine, port) = pooled_started_as(at, &again, &own, (None, &[]));
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     every_claim_it_makes_about_itself(&said, &LOST_SRV, 20);
     root_logs_in(&machine, port, &root);
     if let Err(why) = lost_and_held(port, &root) {
@@ -279,7 +279,7 @@ fn a_second_image_makes_its_new_dataset_once(
         let workspace = at.join(start);
         std::fs::create_dir_all(&workspace).expect("a directory for the start");
         let (mut machine, port) = pooled_started_as(at, &workspace, own, (None, &[]));
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let said = machine.until(&["TESTD summary"], Timeout::Boot.duration());
         every_claim_it_makes_about_itself(&said, &LOST_SRV, 20);
         root_logs_in(&machine, port, root);
         let read = as_root(

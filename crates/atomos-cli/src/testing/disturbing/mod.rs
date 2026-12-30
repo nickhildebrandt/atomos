@@ -1444,8 +1444,8 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> 
 fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
     let word = if on { "on" } else { "off" };
     let told = format!("TESTD air {word}");
-    // Where the console has it, after the journal's stamp: the whole of it,
-    // or with why after a tab.
+    // As its daemon's transcript has it: the whole of it, or with why
+    // after a tab.
     let after = |line: &str| {
         line.split_once(&told)
             .map(|(_, after)| after.to_owned())

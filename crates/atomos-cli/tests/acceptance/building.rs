@@ -279,9 +279,11 @@ pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
     )
 }
 
-/// What a machine said from its start after the test's stand-in for atomos
-/// Setup sealed its vault once and started it again: the start that is held
-/// to its claims.
+/// What a machine's console said from its start after the test's stand-in
+/// for atomos Setup sealed its vault once and started it again: the start
+/// that is held to its claims. Its daemon's lines of that start are its
+/// transcript's from a length taken before it began
+/// ([`atomos_testkit::qemu::Transcript::since`]).
 pub(crate) fn after_sealing(said: &str) -> &str {
     let installed = atomos_test_image::fitting::setup_installed();
     assert!(

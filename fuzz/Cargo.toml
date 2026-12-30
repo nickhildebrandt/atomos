@@ -526,7 +526,8 @@ atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), a
 # test daemon's answer as `atomos test` reads it off a console
-# (`read_answer_line`), a coverage run's answer as it reads that
+# (`read_answer_line`), its transcript as its judges read it
+# (`read_transcript`), a coverage run's answer as it reads that
 # (`read_coverage_answer`), and a claims file's tests of steps as `atomos
 # test` reads them to ask and do them (`read_test_steps`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
@@ -1647,6 +1648,10 @@ path = "targets/read_world_clock.rs"
 [[bin]]
 name = "read_answer_line"
 path = "targets/read_answer_line.rs"
+
+[[bin]]
+name = "read_transcript"
+path = "targets/read_transcript.rs"
 
 [[bin]]
 name = "read_coverage_answer"

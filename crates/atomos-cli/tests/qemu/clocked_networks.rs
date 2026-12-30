@@ -68,7 +68,7 @@ fn a_version_on_trial_whose_network_never_answers_is_marked_good() {
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
         Timeout::Boot.duration(),
-        assessed,
+        |said| assessed(said),
     ));
     let failed: Vec<&str> = said
         .lines()
@@ -227,7 +227,7 @@ fn a_reflecting_router_on_trial_whose_uplink_never_answers_is_assessed_before_it
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
         Timeout::Boot.duration(),
-        assessed,
+        |said| assessed(said),
     ));
     let failed: Vec<&str> = said
         .lines()
@@ -383,7 +383,7 @@ fn a_version_on_trial_whose_update_network_s_cable_is_out_is_marked_good() {
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
         Timeout::Boot.duration(),
-        assessed,
+        |said| assessed(said),
     ));
     marked_good_without_waiting_for_the_clock(
         &said,

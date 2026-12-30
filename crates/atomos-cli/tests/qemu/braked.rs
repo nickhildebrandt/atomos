@@ -14,31 +14,45 @@
 //! unit started, closing the open tile and taking away what is past the
 //! period. Each boots a machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::qemu::{Machine, Said, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Braking, CO_SIGNER, Laying, Started, Updated, after_the_last, co_signer_key, has_entry,
-    held_with_the_updater, on_the_esp, until_said, updated_braked, updated_braked_with,
-    writes_said,
+    Braking, CO_SIGNER, Laying, Started, Updated, co_signer_key, has_entry, held_with_the_updater,
+    of_the_start, on_the_esp, until_said, updated_braked, updated_braked_with, writes_said,
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 use crate::common::fixtures::member_s_bucket;
 
 /// What `machine` said until the newest version started, where it is
-/// `update.after`, and once its boot after was reported.
-fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
+/// `update.after`, and once its boot after was reported: all of it, its
+/// console in its words and its daemon's transcript, and what that start
+/// said ([`of_the_start`]).
+fn started_into_the_update(machine: &Machine, update: &Updated) -> (Said, Said) {
     let started = format!("atomos-init: the version is {}", update.after);
-    let said = machine.waiting_for(
-        &format!("TESTD summary after the last {started:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let said = plain(&said);
+    let patience = Timeout::Scenario.duration();
+    let waited = std::time::Instant::now();
+    // Read as `atomos-init` begins the start, long before its daemon does:
+    // every line of the start before it is in the transcript by then, as
+    // the machine restarted after it.
+    let from = machine
+        .waiting_for(&format!("{started:?}"), patience, |said| {
+            plain(said).contains(&started)
+        })
+        .transcript()
+        .len();
+    let said = machine
+        .waiting_for(
+            &format!("TESTD summary after {started:?}"),
+            patience.saturating_sub(waited.elapsed()),
+            |said| said.transcript()[from..].contains("TESTD summary"),
+        )
+        .plain();
     assert!(said.contains(&started), "{}", tail(&said));
-    said
+    let booted = of_the_start(&said, &started, from);
+    (said, booted)
 }
 
 /// `update` pushed to `machine` behind `port` and blocked by its velocity
@@ -146,7 +160,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let second = update.approved(&at, &co_signer_key(&at));
     assert!(second.contains("Approved"), "{second}");
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _) = started_into_the_update(&machine, &update);
     assert!(
         has_entry(
             &said,
@@ -198,7 +212,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{said}"
     );
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, booted) = started_into_the_update(&machine, &update);
     assert!(
         has_entry(
             &said,
@@ -209,13 +223,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         tail(&said)
     );
     assert!(!blocked_said(&said, &[]), "{}", tail(&said));
-    held_with_the_updater(
-        after_the_last(
-            &said,
-            &format!("atomos-init: the version is {}", update.after),
-        ),
-        &["updates:slot", "updates:blessed"],
-    );
+    held_with_the_updater(&booted, &["updates:slot", "updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
@@ -240,7 +248,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _) = started_into_the_update(&machine, &update);
     assert!(
         has_entry(&said, "brake-half-limit", &[&update.after]),
         "{}",
@@ -305,11 +313,12 @@ fn a_member_taking_out(at: &std::path::Path, taken_out: usize) -> Updated {
     updated_braked(at, (&MEMBER, Laying::ByTheInstaller), &braking)
 }
 
-/// The claims of a member that hold besides the updater's, as what it
-/// `said` of a boot reports -- the version it runs in its slot, and its
+/// The claims of a member that hold besides the updater's, as its daemon
+/// reports them in what it `said` of a boot, as its transcript holds it --
+/// the version it runs in its slot, and its
 /// cluster's: k3s running and its node ready, etcd's voters its one
 /// member, k3s's data its own -- and each of `claims` besides.
-fn held_as_a_member(said: &str, claims: &[&str]) {
+fn held_as_a_member(said: &impl AsRef<Transcript>, claims: &[&str]) {
     let member = [
         "updates:slot",
         "k3s:running",
@@ -378,7 +387,7 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_as_a_member(&said, &[]);
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, booted) = started_into_the_update(&machine, &update);
     assert!(
         has_entry(
             &said,
@@ -396,13 +405,7 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     // eleven, every bucket named, which they never say.
     assert!(!said.contains(&deletions_said(11)), "{}", tail(&said));
     assert!(!blocked_said(&said, &[]), "{}", tail(&said));
-    held_as_a_member(
-        after_the_last(
-            &said,
-            &format!("atomos-init: the version is {}", update.after),
-        ),
-        &["updates:blessed"],
-    );
+    held_as_a_member(&booted, &["updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
@@ -513,10 +516,13 @@ fn the_keeper_s_unit_closes_the_open_tile_and_takes_away_what_is_past_the_period
     let Started { machine, .. } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     for test in ["brake-kept", "brake-pruned", "brake-clock-ten"] {
+        let held = format!("TESTD ok tests:{test} [");
         assert!(
-            said.contains(&format!("TESTD ok tests:{test} [")),
+            said.transcript()
+                .lines()
+                .any(|line| line.starts_with(&held)),
             "tests:{test} did not hold:\n{}",
-            tail(&said)
+            tail(said.transcript())
         );
     }
 }

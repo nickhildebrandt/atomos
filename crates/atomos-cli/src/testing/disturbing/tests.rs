@@ -1480,7 +1480,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     // Its kernel's verdict of Secure Boot first, as every boot says it
     // (`Running::said`), then its daemon's summary.
     let said = "[ 0.0] Secure boot enabled\n[ 1.0] TESTD summary 0 answered, 0 failed\n";
-    std::fs::write(&serial, said).expect("said");
+    crate::testing::qemu::tests::said_on(&serial, said).expect("said");
     let mut image = crate::testing::qemu::tests::running_on_a_stand_in(run.path(), serial);
     let links = Conditions::default();
     let mut machines = super::Machines {
@@ -1494,7 +1494,11 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
         claims: "",
     };
     let asked = machines.lines();
-    assert_eq!(asked.image.said().expect("said"), said);
+    assert_eq!(
+        asked.image.said().expect("said"),
+        "TESTD summary 0 answered, 0 failed\n",
+        "what its daemon said, as its transcript holds it"
+    );
     assert!(asked.prober.is_none());
     assert!(asked.dialled.is_empty());
     let refused = machines

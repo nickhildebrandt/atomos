@@ -5,7 +5,7 @@
 //! taking sshd with it and signing with the same key again.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -75,10 +75,12 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
                 },
             )
         });
-        let said = plain(&machine.until(
-            &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
-        ));
+        let said = machine
+            .until(
+                &["TESTD summary", "Reached target multi-user.target"],
+                Timeout::Boot.duration(),
+            )
+            .plain();
         it_handed_over(&said);
         for claim in KEPT_CLAIMS {
             assert!(
@@ -186,7 +188,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
         let signed = host_keys_at(port, "ed25519", Timeout::Boot.duration());
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }

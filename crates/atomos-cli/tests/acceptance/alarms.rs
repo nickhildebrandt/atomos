@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::ALARMS_BUS_NAME;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{ClaimsTold, Machine, asked, booted_from, plain};
+use atomos_testkit::qemu::{ClaimsTold, Machine, Said, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{claim_held, every_claim_it_makes_about_itself, it_handed_over, tail};
@@ -222,15 +222,15 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
 /// machine starts from, which goes first, its card
 /// plugged into the network the test reaches SSH through -- the claims
 /// `judged_apart` names left to the caller, who reads each in what the
-/// machine said as its claims were told ([`claim_held`]), which is
-/// returned beside it: each of those held or failed, and every other
-/// claim held.
+/// machine said as its claims were told -- its daemon's transcript
+/// ([`claim_held`]) -- which is returned beside it: each of those held or
+/// failed, and every other claim held.
 pub(crate) fn a_desktop_with(
     at: &Path,
     also: &str,
     hardware: impl Fn(machine::Network) -> machine::Machine,
     judged_apart: &[&str],
-) -> (Desktop, String) {
+) -> (Desktop, Said) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -262,7 +262,7 @@ pub(crate) fn a_desktop_with(
         )
     });
     let told = machine.claims_told();
-    let said = plain(told.said());
+    let said = told.said().plain();
     it_handed_over(&said);
     let failed: Vec<(&str, &str)> = judged_apart
         .iter()

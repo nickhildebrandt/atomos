@@ -44,7 +44,9 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     assert!(
         said.contains("verity-fec") && said.contains("corrected"),
@@ -72,7 +74,9 @@ fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has
         ..described(&at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &description);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     it_handed_over(&said);
     hashed_by(&said, &description);
     every_claim_it_makes_about_itself(&said, &[], 10);
@@ -121,14 +125,20 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.until_any(
-        &["reboot: System halted", "TESTD summary"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until_any(
+            &["reboot: System halted", "TESTD summary"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     assert!(
-        !said.contains("TESTD summary"),
-        "a spoiled system was started:\n{}",
-        tail(&said)
+        !said
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary")),
+        "a spoiled system was started:\n{}\nits daemon said:\n{}",
+        tail(&said),
+        tail(said.transcript())
     );
     assert!(
         said.contains("is corrupted"),

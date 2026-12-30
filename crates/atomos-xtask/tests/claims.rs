@@ -36,9 +36,9 @@ fn claims(arguments: &[&str]) -> Said {
 // kind, and fails a test whose record does not keep what its machines
 // answered.
 // Technique: four runs' records through the driver's program -- one that
-// passed, one whose record lost its claims (the breaker), one whose
-// console was cut in the middle of an answer, and one whose tests kept no
-// record at all. Oracle: the rule of `atomos_ci::claims`: the table last,
+// passed, one whose record lost its claims (the breaker), one whose kept
+// transcript was cut in the middle of an answer, and one whose tests kept
+// no record at all. Oracle: the rule of `atomos_ci::claims`: the table last,
 // exit 0; the test named, exit 1; a line cut short is no answer, and the
 // whole ones before it are kept; a stage that ran targets and kept no
 // record fails.
@@ -47,16 +47,16 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\tkind=file-equals\t\
                 asked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
-    let record = |run: &str, claims: Option<&str>, console: &str| {
+    let record = |run: &str, claims: Option<&str>, transcript: &str| {
         let at = directory.path().join(run).join("qemu-gw/boots");
-        std::fs::create_dir_all(at.join("consoles")).expect("made");
+        std::fs::create_dir_all(at.join("transcripts")).expect("made");
         if let Some(claims) = claims {
             std::fs::write(at.join("claims"), claims).expect("written");
         }
         let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
-        gzip.write_all(console.as_bytes()).expect("compressed");
+        gzip.write_all(transcript.as_bytes()).expect("compressed");
         std::fs::write(
-            at.join("consoles/1-serial.log.gz"),
+            at.join("transcripts/1-transcript.gz"),
             gzip.finish().expect("compressed"),
         )
         .expect("written");
@@ -65,7 +65,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     let passed = record(
         "passed",
         Some(&format!("1\t{held}\n")),
-        &format!("{held}\r\n"),
+        &format!("{held}\n"),
     );
     let said = claims(&["counted", &passed, "1"]);
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -81,8 +81,9 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     let said = claims(&["counted", &lost, "1"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
-        said.all()
-            .contains("qemu-gw/boots: the record keeps no claims, and its consoles hold 1 answer"),
+        said.all().contains(
+            "qemu-gw/boots: the record keeps no claims, and its transcripts hold 1 answer"
+        ),
         "{said:?}"
     );
     let cut = record(

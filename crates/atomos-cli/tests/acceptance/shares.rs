@@ -54,7 +54,7 @@ pub(crate) fn every_part_held_within_its_share(
     carried: &[Measured],
     uki: u64,
 ) -> MemoryHeld {
-    every_attack_left_to_its_round(&plain(&machine.said()));
+    every_attack_left_to_its_round(&machine.transcript());
     let held = held_by_its_parts(machine, name);
     every_part_within_its_share(&held, name, carried, uki);
     held
@@ -67,22 +67,20 @@ pub(crate) fn every_part_held_within_its_share(
 ///
 /// Where the machine said nothing in time, or could not read a part.
 fn held_by_its_parts(machine: &mut Machine, name: &str) -> MemoryHeld {
-    let said = plain(&machine.told(
+    let said = machine.told(
         "memory",
         |said| qemu::memory(said).map(str::to_owned),
         Timeout::Scenario.duration(),
-    ));
+    );
     for line in said.lines() {
         println!("{READ} {name}: {line}");
     }
     let mut numbers = BTreeMap::new();
     for line in said.lines() {
-        let Some(at) = line.find("TESTD memory ") else {
+        let Some(held) = line.strip_prefix("TESTD memory ") else {
             continue;
         };
-        let words: Vec<&str> = line[at + "TESTD memory ".len()..]
-            .split_whitespace()
-            .collect();
+        let words: Vec<&str> = held.split_whitespace().collect();
         match words[..] {
             ["done"] => {}
             [kind, name, value] => {

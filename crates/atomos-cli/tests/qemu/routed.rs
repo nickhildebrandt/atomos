@@ -7,7 +7,8 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, asked, attacked, booted_from, card, deferred, described, enclosing, plain, workspace,
+    Machine, Transcript, asked, attacked, booted_from, card, deferred, described, enclosing, plain,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -106,8 +107,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // started on the bond, so that what the client is handed is the
     // router's; what it asks before they answer it asks again while its own
     // claims settle.
+    // An order across systemd's lines and the daemon's, which the console
+    // alone holds both of; a copy torn there fails the wait, never passes.
     let target = "Reached target multi-user.target";
-    let waiting = plain(&router.until(&[target, DEFERRING], Timeout::Boot.duration()));
+    let on_its_console = format!("{target:?} and {DEFERRING:?} on its console");
+    let waiting = plain(
+        &router.waiting_for(&on_its_console, Timeout::Boot.duration(), |said| {
+            plain(said).contains(target) && plain(said).contains(DEFERRING)
+        }),
+    );
     assert!(
         waiting.find(target) < waiting.find(DEFERRING),
         "the router's daemon waited before its machine reached its target:\n{}",
@@ -118,14 +126,16 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &client_at,
         &client_described,
     );
-    let client_said = plain(&client.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let client_said = client
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
     // And the router's round once the client stands: every claim, the
     // bond's agreement with the client among them, and the attacks.
-    let router_round = plain(&router.ask_again(Timeout::Boot.duration()));
-    let router_said = plain(&router.said());
+    let router_round = router.ask_again(Timeout::Boot.duration());
+    let router_said = router.said().plain();
 
     for said in [&router_said, &client_said] {
         it_handed_over(said);
@@ -152,7 +162,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         tail(&router_said)
     );
     every_claim_it_makes_about_itself(&client_said, &[], 20);
-    the_keas_started_again_serve(&router_round, &client_said, &mut client);
+    the_keas_started_again_serve(&router_round, client_said.transcript(), &mut client);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it
@@ -165,7 +175,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         Timeout::Scenario.duration(),
     );
     assert!(
-        stood.contains("TESTD probed summary 0 answered, 0 failed"),
+        stood
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD probed summary 0 answered, 0 failed")),
         "the prober did not stand as the router's world:\n{}",
         tail(&stood)
     );
@@ -186,16 +199,25 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 /// a machine with IPv6 off, has its address): the address it holds then
 /// is an answer of the Kea of `guests` started again. That of `private`
 /// after the restart is not asked by a lease here: taking the bond down
-/// would take the VLAN on it down too (roadmap M0.541).
-fn the_keas_started_again_serve(router_round: &str, client_said: &str, client: &mut Machine) {
+/// would take the VLAN on it down too (roadmap M0.541). Each daemon's
+/// lines, `router_round` and `client_said`, as its transcript holds them.
+fn the_keas_started_again_serve(
+    router_round: &Transcript,
+    client_said: &Transcript,
+    client: &mut Machine,
+) {
     assert!(
-        router_round.contains("TESTD ok ingress:dhcp_restarted/guests ["),
+        router_round
+            .lines()
+            .any(|line| line.starts_with("TESTD ok ingress:dhcp_restarted/guests [")),
         "ingress:dhcp_restarted/guests did not hold:\n{}",
         tail(router_round)
     );
     for claim in ["networks:up/guests", "networks:up/private"] {
         assert!(
-            client_said.contains(&format!("TESTD ok {claim} [")),
+            client_said
+                .lines()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} ["))),
             "{claim} did not hold:\n{}",
             tail(client_said)
         );

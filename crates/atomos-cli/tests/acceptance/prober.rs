@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Handed, Network};
-use atomos_testkit::qemu::{Machine, booted_from, card, described};
+use atomos_testkit::qemu::{Machine, Transcript, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
@@ -334,7 +334,10 @@ pub(crate) fn standing(world_at: &Path, described: &machine::Machine) -> Machine
     );
     let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
     assert!(
-        standing.contains("TESTD probing"),
+        standing
+            .transcript()
+            .lines()
+            .any(|line| line.starts_with("TESTD probing")),
         "the prober did not stand on its wires:\n{}",
         tail(&standing)
     );
@@ -348,12 +351,13 @@ pub(crate) fn handed(at: &Path, name: &str, text: &str) -> PathBuf {
 }
 
 /// Every claim of the gateway's that is asked from a network was asked by the
-/// prober, and held.
+/// prober, and held: as the prober's daemon said it, in its transcript.
 pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
-    prober_said: &str,
+    prober_said: &impl AsRef<Transcript>,
 ) {
     use atomos_config::expectations::Check;
+    let prober_said = prober_said.as_ref();
     let probed: Vec<&str> = reported(prober_said)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD probed "))

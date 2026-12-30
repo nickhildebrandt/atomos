@@ -585,7 +585,8 @@ roadmap row M0.268 carries it (the brief passingproof). Since then:
   (`cargo xtask claims counted`). Since 2026-12-28 the stage calls it
   only once its readers take the test daemon's own log: on the shared
   serial console the kernel's messages tear the answers, and a check
-  does not land before what it needs (roadmap M0.268).
+  does not land before what it needs (roadmap M0.268). They take it
+  since 2026-12-29 (amended below).
 - **Every claim a machine test judges leaves one record**: `atomos test`
   says its own verdicts as answer lines of a speaker of its own (`TESTD
   run`), kept as `atomos-test.serial.log` with the consoles, and the
@@ -633,3 +634,21 @@ the commands and modules atomos gives them. So:
 - **§9 is unchanged:** Q-709 settles where a person's software comes from,
   and takes no built path away; the coverage of a person's programs stays
   as M3.155 has it.
+
+## Amended 2026-12-29: the daemon's lines read from its transcript
+
+QA's run of stack 2b read a summary the kernel had printed into on the
+shared serial console (`0 unjudged[   32.244018] clocksource: ...`) and
+called it false (the brief consolesummary, roadmap M0.648). Since then the
+evidence of what a machine's test daemon answered is its transcript, not
+its console: every line the daemon says is also written as a numbered
+record of its length onto a virtio-serial port it alone writes, which QEMU
+appends to a file of the machine's own (`docs/boot/testd.md`, "Its
+transcript"). Every judge of the daemon's lines reads it -- the test kit,
+`atomos test`, a test's record, whose `claims` are read from each
+transcript, which it keeps beside its console, and the claims job -- and
+fails, naming the file and the tear, where a record is lost, cut or no
+record at all, never reading past one. The console stays the people's and
+the evidence of everything else the machine said (§6 above, "The evidence
+is the serial console of whoever answered", reads so for all but the
+daemon's own lines; REQ-TEST-893).

@@ -6,7 +6,7 @@
 //! machine from it.
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -124,10 +124,12 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
 
     it_handed_over(&said);
     smartd_watches_both(&said);

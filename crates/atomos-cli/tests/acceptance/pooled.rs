@@ -15,7 +15,7 @@ use atomos_config::requirements::{
 use atomos_qemu::machine;
 use atomos_qemu::machine::{Bus, Disk};
 use atomos_testkit::qemu::{
-    Machine, asked, beside, booted_from, card, credential, described, enclosing, plain,
+    Machine, Said, asked, beside, booted_from, card, credential, described, enclosing, plain,
     serial_number,
 };
 use atomos_testkit::timeout::Timeout;
@@ -46,7 +46,7 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// The pooled machine built in `at` and booted under Secure Boot, once
 /// every claim it makes about itself held and root logs in: the machine,
 /// the port its SSH is reached at, root's key, and what it said.
-pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
+pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, Said) {
     let booted = started_on_its_pool(at, None);
     every_claim_it_makes_about_itself(&booted.3, &[], 20);
     booted
@@ -61,7 +61,7 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
 pub(crate) fn started_on_its_pool(
     at: &Path,
     clock: Option<&machine::Moment>,
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, Said) {
     started_on_its_pool_as(at, clock, None)
 }
 
@@ -72,7 +72,7 @@ pub(crate) fn started_on_its_pool_as(
     at: &Path,
     clock: Option<&machine::Moment>,
     form: Option<&crate::common::fixtures::Form>,
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, Said) {
     let own = pooled_built_in(at, &[], form);
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]), &[])
 }
@@ -82,7 +82,7 @@ fn started_on_its_pool_beside(
     at: &Path,
     clock: Option<&machine::Moment>,
     beside: &[Disk],
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, Said) {
     let own = pooled_built(at);
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]), beside)
 }
@@ -116,7 +116,8 @@ pub(crate) fn withstands_the_attack_round(at: &Path) {
 /// [`started_in`] starts it, its clock and what it is handed as `started`,
 /// `beside` the disks beside its own, once every claim it makes about
 /// itself held and root logs in: the machine, the port its SSH is reached
-/// at, root's key, and what it said.
+/// at, root's key, and what it said -- its console in its words, beside its
+/// daemon's transcript.
 fn pooled_booted(
     at: &Path,
     workspace: &Path,
@@ -124,9 +125,11 @@ fn pooled_booted(
     shape: Shape,
     started: (Option<&machine::Moment>, &[machine::Credential]),
     beside: &[Disk],
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, Said) {
     let (machine, port) = started_in(at, workspace, own, shape, started, beside);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -442,14 +445,16 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
     std::fs::create_dir_all(&again).expect("a directory for the start after the cut");
     let own = vault_secret(at, "passphrase_pooled");
     let (machine, port) = pooled_started(at, &again, &own, ORDINARY, None);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     assert_eq!(
         host_id(&said),
         ours,
         "the machine's host ID is its own again"
     );
     every_claim_it_makes_about_itself(&said, &[], 20);
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(said.transcript());
     nothing_failed_to_start(&said);
     root_logs_in(&machine, port, &root);
     assert_eq!(
@@ -492,7 +497,7 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
     let own = vault_secret(at, "passphrase_pooled");
     let (machine, port) = pooled_started(at, &another, &own, ORDINARY, None);
     let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
-    let said = plain(&console);
+    let said = console.plain();
     assert_ne!(host_id(&said), theirs, "the machine ID was made anew");
     let refusal = format!(
         "[pool-not-imported] the pool data, {guid}, is another host's: the host of the host ID \
@@ -983,7 +988,9 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
     let kept = at.join("kept");
     std::fs::create_dir_all(&kept).expect("a directory for the next start");
     let (machine, port) = pooled_started(at, &kept, &own, ORDINARY, None);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
     assert!(
         said.contains("[pool-guid-kept-late] the pool data, ")
             && said.contains(
@@ -996,7 +1003,7 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
     );
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(said.transcript());
     nothing_failed_to_start(&said);
     root_logs_in(&machine, port, &root);
     assert_eq!(
@@ -1125,6 +1132,11 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
         "the first start did not create its pool:\n{}",
         tail(&heard)
     );
+    // Where the start after the reboot begins in the daemon's transcript:
+    // the first start's daemon, ordered after multi-user.target, which the
+    // creation comes before, said nothing, and its start is cancelled by
+    // the reboot's.
+    let from = machine.transcript().len();
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
@@ -1141,7 +1153,17 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
         Timeout::Boot.duration(),
     );
     writes_limited(&machine, 0);
-    let said = machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2);
+    let said = machine.waiting_for(
+        "the daemon's summary after the reboot",
+        Timeout::Boot.duration() * 2,
+        |said| {
+            said.transcript()
+                .get(from..)
+                .is_some_and(|own| own.contains("TESTD summary"))
+        },
+    );
+    // What the daemon said after the reboot, as its transcript holds it.
+    let answered = said.transcript().since(from);
     let Some((first, _)) = said.split_once(RESTARTING) else {
         panic!("the reboot asked was not done:\n{}", tail(&plain(&said)));
     };
@@ -1170,8 +1192,8 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
         tail(again)
     );
     it_handed_over(again);
-    every_claim_it_makes_about_itself(again, &[], 20);
-    every_pool_claim_holds(again);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
+    every_pool_claim_holds(&answered);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     // What `zpool create` gives a pool that libzfs does not -- its features,
@@ -1286,7 +1308,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         mounted && answered.contains("data/srv zfs"),
         "not mounted:\n{answered}"
     );
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(said.transcript());
     holds_its_series_feature_set(port, &root);
     // What each part of it held at most, once every claim was answered,
     // within what the requirements count it by (measurement 0240).
@@ -1764,7 +1786,7 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
             std::thread::spawn(move || handed_as("root", port, &root, &script, &program))
         };
         let end = format!("{LOAD_ENDED}{label} ");
-        let ended_by = |said: &str| {
+        let ended_by = |said: &Said| {
             said.get(since..).is_some_and(|own| {
                 own.contains(&end) || ENDED_BY_A_DEFECT.iter().any(|marker| own.contains(marker))
             })
@@ -1887,8 +1909,10 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         .to_owned();
 
     // Rebooted as a person asks for it, and only this start's lines read:
-    // the first start's summary is said already.
-    let since = machine.said().len();
+    // the first start's summary is said already: what its console and its
+    // daemon's transcript held before the reboot was asked, left out.
+    let before = machine.said();
+    let (since, from) = (before.len(), before.transcript().len());
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
@@ -1897,12 +1921,17 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         Timeout::Boot.duration() * 2,
         |said| {
             said.get(since..)
-                .is_some_and(|own| own.contains(RESTARTING) && own.contains("TESTD summary"))
+                .is_some_and(|own| own.contains(RESTARTING))
+                && said
+                    .transcript()
+                    .get(from..)
+                    .is_some_and(|own| own.contains("TESTD summary"))
         },
     );
+    let answered = again.transcript().since(from);
     let again = plain(again.get(since..).unwrap_or_default());
     assert!(
-        again.contains(RESTARTING) && claim_held(&again, "storage:block_cloning_off"),
+        again.contains(RESTARTING) && claim_held(&answered, "storage:block_cloning_off"),
         "the reboot was not done, or cloning is on after it:\n{}",
         tail(&again)
     );

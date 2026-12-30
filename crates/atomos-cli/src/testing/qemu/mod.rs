@@ -44,7 +44,7 @@ use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, End, Format,
     Handed, Identity, JOURNAL_PORT, Port, Processor, QEMU, Reboot, Serial, Sound, Start,
-    TESTD_PORT, Written,
+    TESTD_PORT, TRANSCRIPT_PORT, Written,
 };
 use atomos_qemu::monitor;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
@@ -63,6 +63,12 @@ const NVME_SERIAL: &str = "atomos-test-nvme";
 /// name's, `<name>.journal.export`, every start's entries appended
 /// (docs/boot/testd.md, "Its journal, as it is written").
 const JOURNAL: &str = "journal.export";
+
+/// What a machine's test daemon's transcript is written into, beside its
+/// console: its name's, `<name>.transcript`, every start's records appended
+/// (docs/boot/testd.md, "Its transcript") -- what every line of the
+/// daemon's the harness judges by is read from, never the console.
+pub(crate) const TRANSCRIPT: &str = "transcript";
 
 /// How long a TPM's manufacture is given: about 50 ms, and 0.35 s for the
 /// first of a run, which makes the run's certificate authority -- the rest
@@ -375,6 +381,9 @@ pub(crate) struct Running {
     /// Its TPM, stopped after the machine when this is dropped.
     tpm: Emulator,
     serial: PathBuf,
+    /// Its test daemon's transcript, and how far into it this start of
+    /// QEMU began: what every line of the daemon's is read from.
+    transcript: (PathBuf, u64),
     errors: PathBuf,
     /// Its hypervisor's socket.
     qmp: PathBuf,
@@ -448,6 +457,10 @@ impl Machine<'_> {
         let errors = at.join(format!("{}.qemu.log", self.name));
         let log =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
+        // Read from where it ends now: a start before this one in the same
+        // place said its own.
+        let transcript = at.join(format!("{}.{TRANSCRIPT}", self.name));
+        let transcribed_from = std::fs::metadata(&transcript).map_or(0, |file| file.len());
         let guest = qemu(&described, log)
             .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?
             .spawn()
@@ -463,6 +476,7 @@ impl Machine<'_> {
             guest,
             tpm: readied.emulator,
             serial,
+            transcript: (transcript, transcribed_from),
             errors,
             qmp: described.monitor,
             typing: Typing::at(self.vault, socket),
@@ -519,6 +533,36 @@ impl Machine<'_> {
             variables,
             emulator,
         })
+    }
+
+    /// Its ports in `at`: its lines to the harness it asks for, its
+    /// journal, as it is written, beside its console -- kept with it where
+    /// the run fails (the Manual's "The machines' consoles") -- and its
+    /// daemon's transcript, which its judge reads (docs/boot/testd.md, "Its
+    /// transcript").
+    fn ports(&self, at: &Path) -> Vec<Port> {
+        let file = |kind: &str| self.file_in(at, kind);
+        [
+            (self.lines.asked, TESTD_PORT, "asked.sock"),
+            (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
+        ]
+        .into_iter()
+        .filter(|(wanted, _, _)| *wanted)
+        .map(|(_, name, socket)| Port {
+            name: name.to_owned(),
+            end: End::Socket(file(socket)),
+        })
+        .chain([
+            Port {
+                name: JOURNAL_PORT.to_owned(),
+                end: End::File(file(JOURNAL)),
+            },
+            Port {
+                name: TRANSCRIPT_PORT.to_owned(),
+                end: End::File(file(TRANSCRIPT)),
+            },
+        ])
+        .collect()
     }
 
     /// What it is, started in `directory`, its files in `at`, on the
@@ -620,23 +664,7 @@ impl Machine<'_> {
                 })
                 .collect(),
             credentials,
-            // Its journal, as it is written, beside its console: kept with it
-            // where the run fails (the Manual's "The machines' consoles").
-            ports: [
-                (self.lines.asked, TESTD_PORT, "asked.sock"),
-                (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
-            ]
-            .into_iter()
-            .filter(|(wanted, _, _)| *wanted)
-            .map(|(_, name, socket)| Port {
-                name: name.to_owned(),
-                end: End::Socket(file(socket)),
-            })
-            .chain([Port {
-                name: JOURNAL_PORT.to_owned(),
-                end: End::File(file(JOURNAL)),
-            }])
-            .collect(),
+            ports: self.ports(at),
             display: self.display,
             // Its GPU's one monitor as QEMU makes it up: a configuration
             // says nothing of a monitor's size.
@@ -834,16 +862,31 @@ impl Running {
         Ok(())
     }
 
-    /// Everything it has said on its serial line so far -- every reading
-    /// of it is this one -- where every boot of it runs under the Secure
-    /// Boot its firmware's store gives, as its kernel says
+    /// What its test daemon has said so far, as its transcript holds it
+    /// (docs/boot/testd.md, "Its transcript") -- every reading of the
+    /// daemon's lines is this one, never its console, where the kernel
+    /// prints into them -- where every boot of it runs under the Secure
+    /// Boot its firmware's store gives, as its kernel says on its console
     /// ([`verdict::breach`], decisions 0063 and 0102).
     ///
     /// # Errors
     ///
     /// A boot of it said another verdict, or went on without saying one:
-    /// naming the line, the store, and the decisions it breaks.
+    /// naming the line, the store, and the decisions it breaks. Its
+    /// transcript is torn ([`atomos_test_world::transcript::Torn`]).
     pub(crate) fn said(&self) -> Result<String, Error> {
+        self.console()?;
+        self.transcribed(false)
+    }
+
+    /// Everything it has said on its serial line so far, held to the
+    /// Secure Boot its firmware's store gives, as [`Self::said`] holds it:
+    /// the people's words, and the kernel's and systemd's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::said`]'s verdict.
+    pub(crate) fn console(&self) -> Result<String, Error> {
         let said =
             String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).into_owned();
         let (expected, variables) = &self.secure_boot;
@@ -857,7 +900,39 @@ impl Running {
         Ok(said)
     }
 
-    /// Wait until `enough` is true of what it said, and answer what it said.
+    /// Every line of its daemon's transcript since this start of QEMU: its
+    /// whole records, and where QEMU has `ended`, every record, none cut.
+    ///
+    /// # Errors
+    ///
+    /// The transcript is torn, or cut by QEMU's end: naming the file, the
+    /// record and how.
+    fn transcribed(&self, ended: bool) -> Result<String, Error> {
+        let (file, from) = &self.transcript;
+        let bytes = std::fs::read(file).unwrap_or_default();
+        let since = bytes
+            .get(usize::try_from(*from).unwrap_or(usize::MAX)..)
+            .unwrap_or_default();
+        atomos_test_world::transcript::read(since)
+            .and_then(|read| {
+                if ended {
+                    read.ended()
+                } else {
+                    Ok(read.said().to_owned())
+                }
+            })
+            .map_err(|torn| {
+                anyhow!(
+                    "{}: {}, its test daemon's transcript from byte {from}: {}",
+                    self.name,
+                    file.display(),
+                    said(&torn)
+                )
+            })
+    }
+
+    /// Wait until `enough` is true of what its daemon said, and answer what
+    /// it said ([`Self::said`]).
     ///
     /// # Errors
     ///
@@ -875,20 +950,49 @@ impl Running {
         patience: Duration,
         enough: impl FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        match self.watched(waiting_for, patience, enough)? {
+        self.until_in(Of::Transcript, waiting_for, patience, enough)
+    }
+
+    /// [`Self::until`], of what its console carried: where what is waited
+    /// for is no line of its daemon's -- `atomos-init` speaking after the
+    /// stand-in for atomos Setup sealed its vault.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::until`].
+    fn until_console(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        enough: impl FnMut(&str) -> bool,
+    ) -> Result<String, Error> {
+        self.until_in(Of::Console, waiting_for, patience, enough)
+    }
+
+    /// [`Self::until`], of what `of` holds.
+    fn until_in(
+        &mut self,
+        of: Of,
+        waiting_for: &str,
+        patience: Duration,
+        enough: impl FnMut(&str) -> bool,
+    ) -> Result<String, Error> {
+        match self.watched(of, waiting_for, patience, enough)? {
             Watched::Enough(said) => Ok(said),
             Watched::Waited(said) => bail!(
-                "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}",
+                "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}, and its \
+                 daemon's transcript in {}",
                 self.name,
                 atomos_output::duration(patience * self.clock.slower()),
                 said_last(&said, "it said last"),
-                self.serial.display()
+                self.serial.display(),
+                self.transcript.0.display()
             ),
         }
     }
 
     /// [`Self::watched`], as a line of the hub's ([`super::pulling::Watch`]):
-    /// everything it said, however the watch ended.
+    /// everything its daemon said, however the watch ended.
     ///
     /// # Errors
     ///
@@ -899,13 +1003,16 @@ impl Running {
         patience: Duration,
         enough: &mut dyn FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        self.watched(waiting_for, patience, enough)
+        self.watched(Of::Transcript, waiting_for, patience, enough)
             .map(Watched::said)
     }
 
-    /// Watch what it says until `enough` is true of it or `patience` is over,
-    /// answering what it said as [`Self::until`] does: everything it said,
-    /// and which of the two ended the watch.
+    /// Watch what `of` holds -- what its daemon says, or its console --
+    /// until `enough` is true of it or `patience` is over, answering it as
+    /// [`Self::until`] does: everything said, and which of the two ended the
+    /// watch. Its console is read all the same, for what the harness does
+    /// by it: the passphrase it asks for, the start after the sealing one,
+    /// its halt, and systemd's word of its daemon's end.
     ///
     /// # Errors
     ///
@@ -913,42 +1020,54 @@ impl Running {
     /// asked for could not be typed.
     pub(crate) fn watched(
         &mut self,
+        of: Of,
         waiting_for: &str,
         patience: Duration,
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
         loop {
-            let said = self.said()?;
-            self.answer(&said)
+            let console = self.console()?;
+            let said = match of {
+                Of::Transcript => self.transcribed(false)?,
+                Of::Console => console.clone(),
+            };
+            self.answer(&console)
                 .with_context(|| format!("typing at {}'s serial line", self.name))?;
-            self.past_the_sealing_start(&said)?;
+            self.past_the_sealing_start(&console)?;
             if enough(&said) {
                 return Ok(Watched::Enough(said));
             }
             if let Ok(Some(status)) = self.guest.try_wait() {
                 let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
+                // A record QEMU's end cut short is said in its own words.
+                let cut = self
+                    .transcribed(true)
+                    .err()
+                    .map_or_else(String::new, |cut| {
+                        format!("\n{}", atomos_error::said(cut.as_ref()))
+                    });
                 bail!(
-                    "{} stopped ({status}) before {waiting_for}{}{}\nall it said is in {}",
+                    "{} stopped ({status}) before {waiting_for}{}{}{cut}\nall it said is in {}",
                     self.name,
                     said_last(&qemu, "QEMU said"),
-                    said_last(&said, "it said last"),
+                    said_last(&console, "it said last"),
                     self.serial.display()
                 );
             }
-            if said.contains(HALTED) {
+            if console.contains(HALTED) {
                 bail!(
                     "{} halted before {waiting_for}{}\nall it said is in {}",
                     self.name,
-                    said_last(&said, "it said last"),
+                    said_last(&console, "it said last"),
                     self.serial.display()
                 );
             }
-            if let Some(ended) = daemon_ended(&said, &self.ordered.borrow()) {
+            if let Some(ended) = daemon_ended(&console, &self.ordered.borrow()) {
                 bail!(
                     "{}'s test daemon ended before {waiting_for}: {ended}{}\nall it said is in {}",
                     self.name,
-                    said_last(&said, "it said last"),
+                    said_last(&console, "it said last"),
                     self.serial.display()
                 );
             }
@@ -963,6 +1082,15 @@ impl Running {
             std::thread::sleep(Duration::from_millis(250));
         }
     }
+}
+
+/// Which of what a machine says a wait reads ([`Running::until`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Of {
+    /// Its test daemon's transcript: every line of the daemon's.
+    Transcript,
+    /// Its console: the kernel's, systemd's and every other program's.
+    Console,
 }
 
 /// A machine whose daemon is asked on its line, as one under QEMU is
@@ -1071,7 +1199,7 @@ const SEALING_START: Duration = Duration::from_mins(5);
 /// One stopped, halted or did not start again in [`SEALING_START`].
 pub(crate) fn past_their_sealing_starts(mut running: Vec<Running>) -> Result<Vec<Running>, Error> {
     for machine in running.iter_mut().filter(|machine| machine.sealing) {
-        machine.until(
+        machine.until_console(
             "its start after the stand-in for atomos Setup",
             SEALING_START,
             started_again_after_sealing,

@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, credential};
+use atomos_testkit::qemu::{Machine, Transcript, asked, booted_from, credential};
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
@@ -246,8 +246,9 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 /// ([`atomos_config::schema::mounts::HOMES_OWNED`]): the dataset's top,
 /// root's as ZFS made it at the machine's first start, given to her before
 /// her session. Held four ways. Its claim, `storage:home/home/ada`, held
-/// in the boot's round `said`: hers, `0700`. The units of her session
-/// that keep their own there ([`HOME_KEEPERS`]) have started -- each
+/// in the boot's round its daemon `said`, as its transcript holds it: hers,
+/// `0700`. The units of her session that keep their own there
+/// ([`HOME_KEEPERS`]) have started -- each
 /// `active`, or started and ended with success where it ends by itself
 /// once idle -- within an answer's bound, and the Secret Service's store
 /// is a directory of hers in her home. The alarm service, which writes
@@ -259,10 +260,10 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 /// root and opened, as a filesystem made by root leaves it, is read so by
 /// the claim's own question, and the image's rule, applied as the start
 /// applies it, gives it back to her, and she writes in it again.
-pub(crate) fn her_home_is_hers(said: &str, port: u16, (key, root): (&Path, &Path)) {
+pub(crate) fn her_home_is_hers(said: &Transcript, port: u16, (key, root): (&Path, &Path)) {
     assert!(
         said.lines()
-            .any(|line| line.contains("TESTD ok storage:home/home/ada ")),
+            .any(|line| line.starts_with("TESTD ok storage:home/home/ada ")),
         "her home's claim did not hold: {}",
         said.lines()
             .filter(|line| line.contains("storage:home"))

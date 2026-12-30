@@ -77,5 +77,9 @@ virtserialport,chardev=port0,name=de.ts13.atomos.testd
 file,id=port1,path=<run>/image.journal.export,append=on
 -device
 virtserialport,chardev=port1,name=de.ts13.atomos.journal
+-chardev
+file,id=port2,path=<run>/image.transcript,append=on
+-device
+virtserialport,chardev=port2,name=de.ts13.atomos.transcript
 -device
 VGA,addr=0x01

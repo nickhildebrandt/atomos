@@ -56,7 +56,7 @@ use std::path::Path;
 
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine::Monitor;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::{Machine, Said, plain};
 use atomos_testkit::screen::{Button, Picture, click, point};
 use atomos_testkit::timeout::Timeout;
 
@@ -312,7 +312,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         "the Calculator not opened again",
     );
     let again = format!("Started {unit}");
-    let opened = |said: &str| {
+    let opened = |said: &Said| {
         plain(said)
             .lines()
             .skip(since)

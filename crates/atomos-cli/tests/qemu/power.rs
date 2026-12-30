@@ -280,7 +280,7 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
     // by nobody, no low battery and no power-off under way.
     let at = workspace();
     let kiosk = a_kiosk_to_log_in_to(&at);
-    let said = plain(&kiosk.machine.said());
+    let said = kiosk.machine.transcript();
     let claimed: Vec<Verdict> = said
         .lines()
         .filter_map(Answer::read)

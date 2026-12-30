@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a machine of [`super`]'s tests said on its console, read: the
+//! What a machine of [`super`]'s tests said, read: on its console, the
 //! instances of the search feed systemd started and what each is, and the
-//! time service's lines and the claims held; and the boot entry the
-//! firmware says systemd-boot started.
+//! time service's lines; in its daemon's transcript, the claims held; and
+//! the boot entry the firmware says systemd-boot started.
 
 use std::path::Path;
+
+use atomos_testkit::qemu::Transcript;
 
 use super::{ON_THE_CONSOLE, as_root, reported, tail};
 
@@ -81,8 +83,10 @@ pub(super) fn the_time_service_s(said: &str) -> String {
         .join("\n")
 }
 
-/// That each claim of `claims` was answered held in what a machine `said`.
-pub(super) fn each_held(said: &str, claims: &[&str]) {
+/// That each claim of `claims` was answered held in what a machine's daemon
+/// `said`, as its transcript holds it.
+pub(super) fn each_held(said: &impl AsRef<Transcript>, claims: &[&str]) {
+    let said = said.as_ref();
     for claim in claims {
         assert!(
             reported(said)

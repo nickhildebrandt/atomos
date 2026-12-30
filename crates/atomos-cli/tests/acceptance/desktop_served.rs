@@ -146,12 +146,15 @@ pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
 /// machine (measurement 0208), never held to a bound on a machine the test
 /// shares; the wait ends only a boot that hangs, at `Timeout::Boot`.
 pub(crate) fn served_as_watched(machine: Watched<'_>) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
-            panic!(
-                "the compositor never served on the screen: {}",
-                atomos_error::said(&*unreached)
-            )
-        },
+    atomos_testkit::timed::reached(
+        || machine.said().console().to_owned(),
+        SERVING,
+        Timeout::Boot,
     )
+    .unwrap_or_else(|unreached| {
+        panic!(
+            "the compositor never served on the screen: {}",
+            atomos_error::said(&*unreached)
+        )
+    })
 }

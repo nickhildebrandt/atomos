@@ -910,11 +910,15 @@ was not answered, never that it held.
 kernel and systemd say where it comes, in the middle of a daemon's line as
 well: `[  116.571905] loop0: detected capacity change ...` right after an
 answer's origin, its values on a later line (the project's acceptance test,
-2026-12-22). Such a line begins with `[`. Where it follows the origin, or
-stands in a field that is no field of the answer's, the answer is what came
-before it -- its verdict, its claim and what values it had said -- and the
-rest is the other writer's. The daemon writes each answer as one line; the
-console is what splits it.
+2026-12-22), and `0 unjudged[   32.244018] clocksource: Long readout
+interval ...` in a summary (2026-12-29). No judge reads the daemon's lines
+there: every reader that judges by them reads [its
+transcript](#its-transcript), which no other writer shares. Where a person
+reads an answer on the console and another writer's line, which begins
+with `[`, follows its origin or stands in a field that is no field of the
+answer's, the answer is what came before it -- its verdict, its claim and
+what values it had said -- and the rest is the other writer's. The daemon
+writes each answer as one line; the console is what splits it.
 
 **No getty on the line.** No image starts a text login on any console, the
 serial line among them (the owner's D-20261226-1715): nothing hangs the
@@ -967,6 +971,85 @@ test `plane_floor` holds it, on a machine of 8 GiB, to the journal made
 before `systemd-sysctl`, no reload since, and its bound at the default --
 which only a command line that set `pid_max` first gives it.
 
+### Its transcript
+
+Every line the daemon says goes to two places: its standard output, which
+its unit gives to the journal and the console -- for people -- and, where
+whoever runs the machine gave it one, its transcript: a virtio-serial port
+named `de.ts13.atomos.transcript` (`atomos_qemu::machine::TRANSCRIPT_PORT`),
+which QEMU appends to a file of the machine's own -- `transcript` in a
+QEMU test's workspace, `<machine>.transcript` beside `<machine>.serial.log`
+in `atomos test`'s. The transcript is what its judges read: the test kit's
+waits for a line of the daemon's and every assertion on its answers, `atomos
+test`'s verdicts, a test's record and its `claims`, the bench's readings.
+The console is shared -- the kernel prints where it comes, in the middle of
+the daemon's lines as well -- and a judge of the console once called a
+summary false that the kernel had printed into; the port is the daemon's
+alone.
+
+Each line is a record:
+
+```text
+1 70 TESTD summary 3 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged
+```
+
+-- its number, a space, the length of its line in bytes, a space, the line,
+and a line feed (`atomos_test_world::transcript`, the one writer and the
+one reader). The daemon numbers its records from 1 at each of its starts,
+so a reboot's daemon begins at 1 again in the same file. A line is text,
+UTF-8, with no line feed; a carriage return is a character of it like any
+other.
+
+**Its one writer.** The daemon finds the port by the name the kernel lists
+it under (`/sys/class/virtio-ports/<port>/name`) and opens its node
+(`/dev/<port>`), which the kernel makes itself: no rule of udev's has to
+have run. It opens it once, as it begins, and holds it to its end -- the
+guest's driver lets one process hold a port open at a time, and the
+standard library opens every file close-on-exec, so that no program the
+daemon runs inherits it -- and writes each record whole under one lock, so
+that two threads' records never mix. A record that cannot be written ends
+the transcript, said on the console as `TESTD transcript ended` and after a
+tab the record's number and why: a record lost would leave a gap its judge
+could not tell from a line never said. A port that is there and does not
+open is said as `TESTD transcript unwritten` and after a tab its node and
+why; a machine given no port has no transcript, and its daemon says its
+lines on its standard output alone.
+
+**Read, never forgiven.** The port carries bytes in order and loses none
+while the machine runs, so the reader checks what can still go wrong, and
+names each where it meets it: bytes that are no record's head (a number, a
+space, a length, a space -- decimal digits, no leading zero, a number never
+0); a record whose length is not followed by its line feed; a number that
+is neither the next nor 1; a line that is no text. A record begun and not
+yet whole is what a reader of a running machine meets as QEMU writes it,
+and waits for; once the machine has ended it is a record cut, `the
+transcript ends inside the record that begins at byte <n>, <m> bytes of it
+there: the record is cut`. A judge that meets any of these fails with those
+words and the file's path, never reading past them: a line skipped could be
+a failure unseen. No digest is written: the port is a ring of memory the
+guest's driver and QEMU share, not a UART, and the length and the line feed
+already tell a record whole from one cut -- and from one a byte was
+doubled in or lost from, as a serial line doubled the `r` of
+`weather.html` in a held answer (2026-12-30): a line longer or shorter
+than its length is torn, and a fault in a record's number that still
+numbers it alters no line (the reader's property tests).
+
+**What stays on the console.** What is not the daemon's: the kernel's and
+`atomos-init`'s lines (that the initramfs handed over, the verity driver,
+the measured run's counters), systemd's (that the system came up, a unit
+that failed to start, a generator that failed, the daemon's own unit
+ending), the firmware's Secure Boot verdict, AppArmor's refusals, and what
+a breaker's evidence prints there. A test reads these on the console; it
+reads the daemon's lines only in the transcript, but where it needs a
+place on the console and no verdict of a line: the project's acceptance
+test cuts the console at the summary's copy there, where the breaking run
+begins, and the desktop's memory test dates two answers by the kernel's
+stamp of their copies (`MARKS`). Neither judges by the line: one another
+writer broke into leaves the cut unfound, which is red, or a mark of a
+measurement undated, never a verdict wrong. The sockets' lines
+(`SOCKET`, [below](#what-its-sockets-are)) and a radio's `air` lines are
+said on the console alone: no judge reads them.
+
 ### What coming up took
 
 The daemon of the machine under test, run as its unit
@@ -976,8 +1059,8 @@ nor one whose round is [deferred](#asked-on-its-line), whose readiness would
 count the wait for its line -- says just before its first round's summary
 what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
 only the guest can read (roadmap M0.44, [docs/ci.md](../ci.md) "The
-images"), which the bench takes from the image's console `atomos test`
-keeps (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
+images"), which the bench takes from the image's transcript `atomos test`
+keeps beside its console (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
 answer: `measured` is no verdict.
 
 ```
@@ -1000,16 +1083,15 @@ processor away -- less the daemon's own control group's `usage_usec`
 | --- | --- |
 | `started <clock> <processor>` | as the daemon started, before it read its claims: its unit is ordered after `multi-user.target`, so this is the boot to that target, before anything the test asks of the machine, and whatever else had started beside it by then -- a graphical session's programs, which `multi-user.target` does not wait for, may still be starting -- the processor time the bench's `lobby-test` gates |
 | `ready <clock> <processor>` | as every claim had been answered: the boot, and what the claims made the machine do while they were asked and it settled, up to a minute (`settling`) -- said, never a gate; the clock is a wall clock's, which a loaded host lengthens (CONTRIBUTING.md §5d rule 45) |
-| `units <count>` | how many `memory` lines follow, so that a line the console lost is told from a unit that holds nothing |
+| `units <count>` | how many `memory` lines follow, so that a line not said is told from a unit that holds nothing |
 | `memory <unit> <bytes>` | as every claim had been answered, each service's and scope's proportional set size: every process of the control group named `<unit>` and of the groups below it, each process's `Pss:` of `/proc/<pid>/smaps_rollup`, so that a page several share is counted a share to each; by the units' names, a unit the hierarchy holds twice summed; the test's own slice (`atomos-test.slice`: the daemon, and what a test stands up beside the image -- its radios, its access points -- which the shipped image never holds), a group whose processes have no mappings, and a group systemd removed while it was read left out |
 | `nothing<TAB><why>` | in place of every other line, where a reading failed: a measurement partly there is none |
 
 A reader holds each of these to its form: the start, the one a gate
 judges, read whole or the readings are none; readiness and the memory each
-refused on its own where a line of theirs does not read -- a serial console
-puts another writer's line where it comes, and forty `memory` lines are
-forty chances of one -- so that a broken line costs what it held, not the
-start.
+refused on its own where a line of theirs does not read, so that a broken
+line costs what it held, not the start. A transcript that does not read
+([above](#its-transcript)) is no reading at all.
 
 ### Breaking what it asked
 
