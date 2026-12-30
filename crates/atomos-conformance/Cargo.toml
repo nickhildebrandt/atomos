@@ -38,6 +38,10 @@ atomos-hexadecimal = { workspace = true }
 # A test target's path, made lexically normal as every crate makes a path
 # (§5d rule 28): a leaf.
 atomos-lexical-path = { workspace = true }
+# The manual's pictures and their pins, read by their one definition,
+# which the manual's build writes the lock by (C-PICTURES-1): a leaf on
+# atomos-yaml and atomos-cryptography.
+atomos-manual-pictures = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }
