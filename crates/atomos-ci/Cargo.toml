@@ -111,6 +111,12 @@ atomos-gettext = { workspace = true }
 # A SHA-256 written as the sums lists and crates.io's index write it, in
 # lowercase hexadecimal digits: the workspace's one codec (decision 0053).
 atomos-hexadecimal = { workspace = true }
+# The one engine of every graph atomos reads (decision 0159), on which
+# cargo's graph is read: what a crate's test build is built from, what its
+# library ships, and the crates a change reaches. A pure leaf on thiserror
+# alone, so that the driver still builds while the product does not
+# (decision 0200, amended 2026-12-29).
+atomos-graph = { workspace = true }
 # Which image a bench's machine runs, by the root hash its command line
 # names as PID 1 reads it: a leaf that depends on nothing, so that the
 # driver still builds while the product does not (§5d rule 28).
