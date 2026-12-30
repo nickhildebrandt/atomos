@@ -14051,6 +14051,27 @@ what is its own unit's alone; any other system unit of such a program is
 refused until it is ruled a case with its reason (REQ-PERM-280). Each unit
 says which reason applies to it, in a comment where the line would be.
 
+### What a program reads of /proc is named, and reached or refused
+
+The baseline's `ProcSubset=pid` hides every file of `/proc` that is no
+process's: `/proc/cmdline`, `/proc/sys`, `/proc/meminfo`. A program under it
+that reads one finds nothing there, and a reader that takes "not there" for
+"nothing" reports a machine it did not read (the brief procsubset: the
+hardware unit's `mitigations=off`). So a program's manifest names what it
+reads of `/proc` beside its own processes (`ProgramManifest::proc_reads`),
+and the unit writer refuses a unit whose walls hide one
+(`Walls::proc_unreached`): its manager hands it in, a credential read from
+that path as the unit starts (`LoadCredential=`, a copy of that moment, for
+what holds for the boot), or the file itself, opened read-only before the
+walls stand and handed in by name (`open_files`, `OpenFile=`), which the
+program reads again from its start for what changes -- the compositor's
+`/proc/stat`; or it is read where the walls show it --
+`uname(2)`, `sysinfo(2)`, CPUID, sysfs, the boot's identifier as systemd
+says it (`boot_in`); or the case is an exception of §15 that lifts
+`ProcSubset=`, which no unit asks for itself and a lane raises to the
+coordinator. A reader of such a file says a file that is not there as
+unread, never as a value.
+
 ### Module loading stays open — a guarantee given up, on purpose
 
 Images used to **lock module loading** once the machine was up
