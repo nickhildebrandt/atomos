@@ -146,6 +146,56 @@ what it no longer needs to keep. Where it cannot, it says so with the
 warning `not-pruned` and tries again at the next publication; the push has
 succeeded by then.
 
+A version is kept as the finished build it is, its files named as `atomos
+build` names them under the version: the UKI `<version>.efi`, the system
+and its verity partition, the boot loader and the build's record. Anything
+that takes a finished build takes a kept version as it is.
+
+Beside the versions, `published/report` keeps what the machine said the
+last time `atomos publish` found it settled: before anything is pushed,
+and after each hop. The report is taken away just before each push, so it
+is never older than the last version pushed from here. This is what the
+machine runs in the field, as far as this computer knows: a version pushed
+from another computer's keys, or a machine installed again by its stick,
+shows here only after the next publication from here. `atomos test` of the
+project says it for each machine before it builds anything:
+
+```text
+note: gw runs 20261209t0130z in the field, as a publication from here last read it: its finished build is kept whole at atomos.project.keys/gw/published/20261209t0130z/20261209t0130z.efi, held to its build's record and to the root hash 9f86... it said
+```
+
+That version is the one an update of the machine starts from. Its image
+is the bytes kept, never a build made again: only the atomos that built a
+version can build it again from its record, and at best it would give the
+same bytes. The kept UKI is held to its record -- its SHA-256 and its
+version -- and to the root hash the machine said, and the other files of
+its finished build are there. A machine of a project with a plane is read
+the same way while the plane's own reports are not built.
+
+Where no version can be asked, the test says why in a note: another
+command holds the store (a publication to the machine, or another test
+asking it at the same moment), a push was not followed by the machine
+settling, the keys named are another machine's, or the machine runs a
+version this computer never pushed it or no longer keeps. A machine's
+version becomes known here with the first publication from here, which
+keeps every version it pushes: a machine installed by its stick and not
+published to since, or one published to from another computer, has no
+version here to start. For a machine nothing was published to from here
+the test says nothing. Where the image kept under the version the machine
+runs names another root hash than the machine's -- another image of the
+same inputs' moment, never taken for the machine's version -- or the store
+cannot be taken or does not hold together, the test raises the warning
+`field-version-not-kept` and goes on.
+
+`atomos test --field-version` starts a machine at that version: it tests
+each machine of the configuration alone from the finished build its store
+keeps, under the machine's keys, and builds nothing. Where no version of a
+machine in the field is asked, it refuses, saying why:
+
+```text
+atomos test gw.atomos.yaml --field-version
+```
+
 One publication to a machine runs at a time. It holds the lock
 `published/lock` from the moment it first asks the machine until the
 pruning is done. Another publication to the same machine waits two minutes

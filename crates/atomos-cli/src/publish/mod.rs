@@ -27,7 +27,10 @@
 //!
 //! The versions pushed are kept beside the machine's keys ([`store`]):
 //! each generation's barrier for as long as there are machines behind it,
-//! and the newest.
+//! and the newest -- and the machine's report as it said it settled, before
+//! anything is pushed and after each hop, taken away before each push: what
+//! it runs in the field ([`field`]), the version a rehearsal of the next
+//! update starts it at.
 //!
 //! Each hop is a publication the machine counts against its velocity brake
 //! (decision 0097): counted here first as the machine will count it, said,
@@ -40,6 +43,7 @@
 //! statement unchanged, and hands the machine's writer the approval where
 //! it asks for it.
 
+pub(crate) mod field;
 pub(crate) mod kept;
 pub(crate) mod link;
 mod receiver;
@@ -353,6 +357,8 @@ pub(crate) fn published(
     if asked.on_quorum == OnQuorum::Kept {
         report = waiting.rejoined(report, false)?;
     }
+    // What it runs in the field, as it said it settled ([`field`]).
+    store.reported(&report)?;
     let uki = match &asked.image {
         Image::Finished(uki) => uki.to_path_buf(),
         Image::Built {
@@ -396,6 +402,7 @@ pub(crate) fn published(
         pushed(&store, &publishing, hop, link, output)?;
         let settled = waiting.settled(&hop.version)?;
         held_to(&settled, (&project_name, name))?;
+        store.reported(&settled)?;
         // Risked, the quorum is not waited for either.
         if asked.on_quorum == OnQuorum::Kept {
             waiting.rejoined(settled, true)?;
@@ -460,6 +467,10 @@ fn pushed(
 ) -> Result<(), Error> {
     let machine = publishing.whose.1;
     let signed = signed_for(store, publishing, hop, output)?;
+    // What the machine runs is not known again until it settled on the
+    // hop: a run cut off, or a hop that falls back, leaves no report older
+    // than the push.
+    store.unreported()?;
     let files = link::Kept {
         store,
         version: &hop.version,

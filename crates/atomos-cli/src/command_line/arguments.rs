@@ -1852,6 +1852,15 @@ pub struct TestArguments {
     #[arg(long)]
     pub keys: Option<PathBuf>,
 
+    /// For a configuration: each machine tested alone at the version it
+    /// runs in the field, as `atomos publish` from here last read it -- the
+    /// finished build its store of versions keeps, under the machine's
+    /// keys -- with nothing built (roadmap M16.3). Refused for an image,
+    /// which is its own version, and where no version of a machine in the
+    /// field is asked, saying why.
+    #[arg(long)]
+    pub field_version: bool,
+
     /// For a configuration: a machine's settings, as for `atomos build` --
     /// given again for each machine, each file to the machine its `hostname`
     /// names, the machines a test boots beside the one tested among them.

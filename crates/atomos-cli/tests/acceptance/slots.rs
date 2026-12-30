@@ -1037,27 +1037,21 @@ fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
 }
 
 /// The finished build at `image`, of `version`, kept under the machine's
-/// keys `keys` as `atomos publish` keeps a version it published: its three
-/// files under the names a machine asks for, and its record.
+/// keys `keys` as `atomos publish` keeps a version it published: the
+/// finished build it is, each file named as a build names it under the
+/// version.
 fn kept_as_published(keys: &Path, image: &Path, version: &str) {
     let kept = keys.join("published").join(version);
     std::fs::create_dir_all(&kept).expect("a directory for the version");
-    for (from, to) in [
-        (
-            image.with_extension("root.raw"),
-            format!("{version}.root.raw"),
-        ),
-        (
-            image.with_extension("root-verity.raw"),
-            format!("{version}.root-verity.raw"),
-        ),
-        (image.to_path_buf(), format!("{version}.efi")),
-        (
-            image.with_extension("manifest.json"),
-            "record.json".to_owned(),
-        ),
+    for ending in [
+        "root.raw",
+        "root-verity.raw",
+        "efi",
+        "loader.efi",
+        "manifest.json",
     ] {
-        std::fs::copy(&from, kept.join(to))
+        let from = image.with_extension(ending);
+        std::fs::copy(&from, kept.join(format!("{version}.{ending}")))
             .unwrap_or_else(|why| panic!("{}: {why}", from.display()));
     }
 }

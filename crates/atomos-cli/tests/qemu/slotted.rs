@@ -14,6 +14,7 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::atomos_test_told;
 use crate::acceptance::boot_checks::{
     with_its_ruleset_unloadable_fell_back, with_its_tpm_late_marked_good,
 };
@@ -24,8 +25,9 @@ use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
     pushed_started_and_marked_good, started_into_once_the_version_before_was_chosen, until_said,
-    updated, with_its_system_spoiled,
+    updated, updated_on, with_its_system_spoiled,
 };
+use crate::acceptance::vaulted::PASSPHRASE;
 
 #[test]
 fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
@@ -372,4 +374,78 @@ fn a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_firs
     // version whose ruleset does not load fails it once and starts the
     // machine again at once; the version before then starts, kept.
     with_its_ruleset_unloadable_fell_back(&workspace());
+}
+
+/// Verifies: REQ-UPDATE-264, REQ-UPDATE-265, REQ-UPDATE-267, REQ-UPDATE-279. Technique: scenario.
+/// Oracle: observation.
+#[test]
+fn a_machine_started_at_its_field_version_runs_the_version_and_root_hash_its_record_names() {
+    // Roadmap M16.3, item 1 (the field versions), stage 3: a version pushed
+    // with `atomos publish` and marked good leaves in the machine's store
+    // the report the machine said settled on it and the finished build of
+    // it, under the version's name. `atomos test --field-version` of the
+    // machine -- as a rehearsal starts a machine at the version it runs in
+    // the field, from the store's bytes and nothing built again -- asks the
+    // store what the machine runs, and starts that version, under the
+    // machine's keys, through dm-verity against the root hash the record
+    // and the report name.
+    let at = workspace();
+    let update = updated_on(
+        &at,
+        Update::AsBuilt,
+        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
+    );
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    drop(machine);
+    // What the publication kept: the report, and the finished build.
+    let keys = update.second.join("keys");
+    let store = keys.join("published");
+    let report = atomos_update::report::read(&std::fs::read(store.join("report")).expect("kept"))
+        .expect("the machine's report as it said it");
+    assert_eq!(
+        (report.version.as_str(), report.boot),
+        (update.after.as_str(), atomos_update::report::Boot::Good)
+    );
+    let kept = store
+        .join(&update.after)
+        .join(format!("{}.efi", update.after));
+    let record: atomos_json::Value = atomos_json::from_str(
+        &std::fs::read_to_string(kept.with_extension("manifest.json")).expect("its record"),
+    )
+    .expect("a record");
+    assert_eq!(record["version"], update.after.as_str());
+    assert_eq!(
+        record["image"]["root_hash"],
+        hex::encode(report.root_hash).as_str(),
+        "the root hash the machine said is its record's"
+    );
+    // The machine tested at the version it runs in the field: what the
+    // store says it runs, started from the kept build alone.
+    let configuration = update.second.join(update.slotted.file_name());
+    let keys_named = keys.display().to_string();
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &[
+            "--field-version",
+            "--keys",
+            &keys_named,
+            "--leave-out",
+            "breaking",
+        ],
+        &[PASSPHRASE],
+    );
+    let started = format!(
+        " runs {} in the field, as a publication from here last read it: its finished build is \
+         kept whole at {}, held to its build's record and to the root hash {} it said: started \
+         at that version, nothing built",
+        update.after,
+        kept.display(),
+        hex::encode(report.root_hash)
+    );
+    assert!(said.contains(&started), "{}", tail(&said));
+    assert!(passed, "{}", tail(&said));
 }
