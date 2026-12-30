@@ -460,6 +460,10 @@ pub struct Setting<'a> {
     /// What the run is, which its events open with
     /// ([`crate::evidence::Opening`]): every run's, a part's with its part.
     pub opening: &'a crate::evidence::Opening,
+    /// The sysroot as the run held it to its pins before its first job,
+    /// where it did ([`crate::sysroot::held`]): a line of its own after the
+    /// opening, never a job's.
+    pub sysroot: Option<&'a crate::sysroot::Held>,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -475,6 +479,7 @@ impl std::fmt::Debug for Setting<'_> {
             .field("interrupted", &self.interrupted)
             .field("keep_going", &self.keep_going)
             .field("opening", &self.opening)
+            .field("sysroot", &self.sysroot)
             .finish_non_exhaustive()
     }
 }
@@ -540,6 +545,9 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
     // The cases kept as the run starts, against which it names its own.
     let kept_before = kept_cases::found(setting.root);
     written_text(&mut events, setting.opening.line())?;
+    if let Some(held) = setting.sysroot {
+        written_text(&mut events, held.line())?;
+    }
     let route = setting.output.route(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -1523,6 +1531,7 @@ mod tests {
             keep_going: false,
             deadline: &|_| BUILT,
             opening: &opening,
+            sysroot: None,
         };
         let machine = Machine {
             cores: 64,
@@ -1616,6 +1625,7 @@ mod tests {
             keep_going: false,
             deadline: &|_| BUILT,
             opening: &opening,
+            sysroot: None,
         };
         let machine = Machine {
             cores: 64,
@@ -2164,6 +2174,7 @@ mod tests {
                     basis: Basis::Floor,
                 },
                 opening: &opening,
+                sysroot: None,
             }
         );
         assert!(
@@ -2171,7 +2182,9 @@ mod tests {
             "{said}"
         );
         assert!(
-            said.ends_with(&format!("keep_going: true, opening: {opening:?}, .. }}")),
+            said.ends_with(&format!(
+                "keep_going: true, opening: {opening:?}, sysroot: None, .. }}"
+            )),
             "{said}"
         );
     }
@@ -2362,6 +2375,7 @@ mod tests {
                 basis: Basis::Floor,
             },
             opening: &opening(),
+            sysroot: None,
         };
         let job = Job {
             stage: Stage::Flakes,
@@ -2402,6 +2416,7 @@ mod tests {
                 basis: Basis::Floor,
             },
             opening: &opening(),
+            sysroot: None,
         };
         let job = |stage, name, work| Job {
             stage,

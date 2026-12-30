@@ -961,14 +961,15 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
 }
 
 /// Verifies: REQ-BUILD-602. Technique: decision table over what setup
-/// did and whether a stage set up compiles. Oracle: specification -- a
-/// stage that compiles nothing is set up whole without a sysroot, which
-/// is then never asked for; one that compiles is set up only with the
-/// sysroot laid, and refused without it, saying what laying it met; the
-/// merge drivers, the host's tools and the list's declarations each fail
-/// the setup, and the sysroot is not laid after a failure of theirs.
+/// did and whether a stage set up compiles. Oracle: specification -- the
+/// setup of a stage that compiles nothing is whole without a sysroot,
+/// which it never asks for (a run lays one before the bindings' job where
+/// that job reads it, REQ-CI-6186); one that compiles is set up only with
+/// the sysroot laid, and refused without it, saying what laying it met;
+/// the merge drivers, the host's tools and the list's declarations each
+/// fail the setup, and the sysroot is not laid after a failure of theirs.
 #[test]
-fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
+fn the_setup_lays_the_sysroot_for_a_stage_that_compiles_alone() {
     let unasked = || -> Result<bool, Error> {
         Err(Error::Unplaced(std::io::Error::other(
             "the sysroot was asked",
