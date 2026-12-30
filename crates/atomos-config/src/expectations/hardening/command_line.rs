@@ -76,6 +76,7 @@ pub(super) fn command_line() -> Vec<Expectation> {
             Level::Two,
             said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
         ),
+        devices_translated(),
         // `dd` writes one byte through its shell's memory file into the first
         // page the shell mapped read-only -- its program's header -- which
         // only a forced write reaches. The kernel refuses it as an I/O error;
@@ -115,6 +116,33 @@ fn kernel_claim(facet: &str, level: Level, check: Check) -> Expectation {
         level,
         origin: Origin::defaulted("hardening"),
         check,
+    }
+}
+
+/// That the IOMMU translates every device of the machine, strictly
+/// ([`Check::DevicesTranslated`]): what `iommu.passthrough=0`,
+/// `iommu.strict=1` and `intel_iommu=on` are
+/// for, asked of the kernel's groups -- Intel's integrated GPU among them,
+/// which the first two leave untranslated. No breaker runs: the machines of
+/// `atomos test` have no IOMMU, and on hardware the one way to break it --
+/// writing `identity` to a group's `type` (`iommu_group_store_type`, Linux
+/// 6.12) -- takes a group no driver holds. So the claim is shown able to
+/// fail elsewhere: by the test daemon's tests, over the groups the
+/// kernel made on the test laptop without `intel_iommu=on` and on QEMU's
+/// machine with and without the image's line (measurement 0536), and by
+/// atomos-testkit's QEMU test, which boots the line and a line that lets
+/// every device through and reads the groups each made.
+fn devices_translated() -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Elsewhere,
+            "the machines of `atomos test` have no IOMMU, and on hardware a group's domain is \
+             written to `identity` only where no driver holds the group; the judgement is shown \
+             able to fail by the test daemon's tests over the groups the kernel made, and the \
+             kernel's groups by atomos-testkit's QEMU test of a line that lets every device \
+             through",
+        ),
+        ..kernel_claim("devices_translated", Level::Three, Check::DevicesTranslated)
     }
 }
 
@@ -206,7 +234,7 @@ fn ia32() -> Expectation {
 /// line (decision 0102): the words the kernel was given, as the later of two
 /// values is the one it keeps -- where the claims above ask what the kernel
 /// made of each word, this asks that nothing after it took it back, and holds
-/// the two words no running kernel reports. Quotes are taken off as the
+/// the three words no running kernel reports. Quotes are taken off as the
 /// kernel takes them off, and a name is read as the kernel reads it, `-` and
 /// `_` the same (`parameqn`, `kernel/params.c`): `init-on-free=0` takes
 /// `init_on_free=1` back. A parameter whose quoted value holds a word of the

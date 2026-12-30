@@ -322,6 +322,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::hardware::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::iommu::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::memory::about(kind, &fields) {
         return answer;
     }

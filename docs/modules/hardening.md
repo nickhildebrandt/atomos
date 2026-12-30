@@ -102,7 +102,9 @@ ask the running kernel about word by word. After the writable layer's share
 | `page_alloc.shuffle=1` | Free pages handed out in an order nobody can predict | yes |
 | `randomize_kstack_offset=on`, `hardened_usercopy=1` | A system call's stack at an offset of its own each time; a copy between a program and the kernel checked against the bounds of its object. Debian's defaults, which the kernel reports nowhere | on the line alone — nothing reports them |
 | `vsyscall=none` | No page of code at the same address in every process. Debian's default | yes |
-| `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch. The first is Debian's default. One device is excepted: Debian's kernel (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`) gives Intel's integrated GPU a one-to-one domain, which `iommu.passthrough=0` does not reach; `intel_iommu=on` would translate it too, and is to be measured per hardware | both |
+| `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch (REQ-PERIPHERAL-101): a device that reaches memory by DMA -- on a Thunderbolt or USB4 port of a machine taken asleep, every key in memory -- reaches only what a driver mapped for it, for as long. The first is Debian's default | both |
+| `intel_iommu=on` | Intel's integrated GPU translated too: Debian's kernel (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`) leaves it in a one-to-one domain, which `iommu.passthrough=0` does not reach -- the test laptop's GPU is in group 0, `identity`, without the word (2026-12-29) --; the word sets `dmar_map_intgpu` (`intel_iommu_setup`, Linux 6.12), so it gets the domain every device gets. Only Intel's driver reads the word. Its cost to the GPU is still to be measured on the test laptop (M4.99, QA's second half of measurement 0536). On AMD's machines a device behind a port facing outward (Thunderbolt, USB4) is translated without a word -- the driver gives an untrusted device `DMA` first (`amd_iommu_def_domain_type`) --, but one that can take a PASID, an integrated Radeon among them, is left in a one-to-one domain; `amd_iommu=force_isolation` is the candidate word, open until it is measured on an AMD machine (REQ-PERIPHERAL-101) | yes, by what it is for |
+| `efi=disable_early_pci_dma` | Before the IOMMU is on: the kernel's EFI stub clears the bus master bit of every PCI bridge as it leaves the firmware's boot services, which take down whatever DMA protection the firmware gave, so that no device behind a bridge reaches memory until the kernel set the IOMMU up and the bridge's driver lets it again. Debian's kernel leaves it to the word (`CONFIG_EFI_DISABLE_PCI_DMA` is not set). The stub says nothing of it and the kernel never reads it | on the line, and by the QEMU test (below) |
 | `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
 | `kfence.sample_interval=100`, `kfence.deferrable=1` | A sample of the kernel's allocations watched for a write past their end and a use after they were freed, cheaply enough for a machine in use; taken while the processor is awake anyway, where the kernel's own timer for it woke an idle one ten times a second, the most of anything on an idle router (the long run at ea0d39c0) | both |
 | `ia32_emulation=0` | No 32-bit program runs, and no 32-bit system call is taken: a second way into the kernel that nothing an image ships uses. A container's image of 32-bit programs does not run either (Q-267) | yes |
@@ -111,7 +113,10 @@ Five of them are Debian's defaults already, and written out as the writable
 layer's share is: a value somebody can read in the image they hold is worth
 more than one they have to look up, and a Debian kernel whose default moved
 does not move the image. What the rest cost is
-[measurement 0063](../measurements/0063-the-kernels-command-line.md).
+[measurement 0063](../measurements/0063-the-kernels-command-line.md); what
+`intel_iommu=on` and `efi=disable_early_pci_dma` do against DMA is
+[measurement 0536](../measurements/0536-dma-kept-from-memory-before-and-after-the-iommu.md),
+which the test laptop's figures of the GPU's cost, still outstanding, complete.
 
 **The line the kernel runs with is the image's own** ([decision
 0102](../decisions/0102-the-image-s-own-command-line.md)). The UKI's
@@ -124,7 +129,7 @@ kernel's line to it before it starts anything of the system: a kernel
 started without these words never runs it. And the claim
 `hardening:kernel/command_line` asks the running machine that each word is
 the last of its name on `/proc/cmdline` -- none taken back by a later one,
-the two the kernel reports nowhere among them.
+the three the kernel reports nowhere among them.
 
 ### The blocklist
 
@@ -813,10 +818,11 @@ Not taken, each with its reason:
 | `hardening:kernel/slab_nomerge` | L3 | `find /sys/kernel/slab -maxdepth 1 -type l` finds no link | No cache was merged into another: a merged one is a link to the one it went into |
 | `hardening:kernel/page_alloc_shuffle` | L2 | `/sys/module/page_alloc/parameters/shuffle` is `Y` | The kernel shuffles its free pages |
 | `hardening:kernel/vsyscall` | L3 | A process's map, `cat /proc/self/maps`, has no `[vsyscall]` | No page of code at a fixed address |
-| `hardening:kernel/iommu_translated`, `kernel/iommu_strict` | L2 | This boot's kernel log says `Default domain type: Translated` and `TLB invalidation policy: strict mode` | Devices go through the IOMMU by default -- Intel's integrated GPU excepted, as above -- and what is taken back from them is gone at once |
+| `hardening:kernel/iommu_translated`, `kernel/iommu_strict` | L2 | This boot's kernel log says `Default domain type: Translated` and `TLB invalidation policy: strict mode` | Devices go through the IOMMU by default, and what is taken back from them is gone at once -- said by the kernel whether or not it found an IOMMU, so asked of the devices too (next) |
+| `hardening:kernel/devices_translated` | L3 | The test daemon's `devices-translated`: an IOMMU in `/sys/class/iommu`, every PCI device in a group -- a host bridge and an IOMMU's own function apart --, each group's domain `DMA`, never `identity` or the lazy `DMA-FQ` | The IOMMU translates every device, Intel's integrated GPU and AMD's devices that take a PASID among them, strictly. A virtual machine with no IOMMU holds it, named so: what its devices reach is its host's. What the firmware did before the kernel is the posture's to say (REQ-PERIPHERAL-103), not this claim's. Its judgement is shown able to fail by the daemon's tests, over the groups the kernel made on the test laptop and on QEMU (measurement 0536), and the kernel's groups by the QEMU test below |
 | `hardening:kernel/proc_mem` | L3 | `dd` writes one byte through its shell's `/proc/$$/mem` into the first page the shell mapped read-only, and says `Input/output error` | A forced write is refused — which Debian's own kernel lets through |
 | `hardening:kernel/ia32` | L3 | A static 32-bit program of 93 bytes that only exits, written to a filesystem of the claim's own -- every one the machine writes to is `noexec` -- and started by `bash`, which says `Exec format error` | The kernel refuses a 32-bit program. `bash` rather than a shell that would run the refused file as a script, in the C locale, so that the words are the same on every machine |
-| `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on` and `hardened_usercopy=1`. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
+| `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on`, `hardened_usercopy=1` and `efi=disable_early_pci_dma` on a running machine. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:kernel/kfence_deferrable` | L2 | `/sys/module/kfence/parameters/deferrable` is `Y` | KFENCE takes its sample while the processor is awake anyway, and wakes no idle one for it. Set at boot alone, so not broken on a running machine |
 | `hardening:modules/blocked` | L2 | `/sys/module/kernel/parameters/module_blacklist` (root's alone to read) is the whole list, each name as Kbuild spells it | The kernel refuses every blocked module by its name. Set as it boots alone, so not broken on a running machine; the testkit's guest boots without the word and loads the module (below) |
@@ -910,6 +916,20 @@ image's line and has PID 1, as root, load Debian's own signed `minix` with
 kernel saying `Module minix is blacklisted`, while `fat`, as signed and as
 free of needs, loads beside it. Its breaker boots the same guest without the
 word: the kernel lists nothing, and `minix` loads.
+
+The **QEMU test of DMA** --
+`dma::every_device_is_translated_and_the_stub_keeps_a_bridged_device_from_memory`,
+`atomos-testkit`'s -- boots Debian's kernel under Secure Boot with the
+image's line on a PC with Intel's IOMMU as QEMU emulates it, its disk
+behind a PCIe root port of its own: every device the kernel finds is in a
+group of the domain `DMA`, and QEMU's own trace of the writes to the
+configuration space (`pci_cfg_write`) shows the kernel found the port with
+its bus master bit cleared -- the stub's one write, which nothing on the
+machine can read afterwards: the kernel's first write to a command register
+toggles its INTx disable bit over the value it found (`0x403` where the stub
+cleared the bit, `0x407` where the firmware's `0x7` stood). Its breaker boots
+the same guest with `iommu.passthrough=1` and without the stub's word: every
+group `identity`, and the port as the firmware left it.
 
 ## Pitfalls
 

@@ -79,6 +79,9 @@ pub enum Place {
     Usb(u8),
     /// On a virtio-scsi controller of its own in the slot.
     Scsi(u8),
+    /// A virtio disk behind a `PCIe` root port of its own in the slot, on
+    /// the port's bus.
+    Bridged(u8),
 }
 
 impl Place {
@@ -86,7 +89,9 @@ impl Place {
     #[must_use]
     pub fn slot(self) -> Option<u8> {
         match self {
-            Self::Virtio(slot) | Self::Nvme(slot) | Self::Scsi(slot) => Some(slot),
+            Self::Virtio(slot) | Self::Nvme(slot) | Self::Scsi(slot) | Self::Bridged(slot) => {
+                Some(slot)
+            }
             Self::Sata(_) | Self::Usb(_) => None,
         }
     }
@@ -126,7 +131,7 @@ impl Machine {
                 (Bus::Sata | Bus::Usb, Some(slot)) => {
                     return Err(Error::Unslotted { disk: index, slot });
                 }
-                (Bus::Virtio | Bus::Nvme | Bus::Scsi { .. }, Some(slot)) => {
+                (Bus::Virtio | Bus::Nvme | Bus::Scsi { .. } | Bus::Bridged, Some(slot)) => {
                     taken.bind(Device::Disk(index), slot)?;
                 }
             }
@@ -151,6 +156,7 @@ impl Machine {
                 Bus::Virtio => Place::Virtio(taken.placed(Device::Disk(index), disk.slot)?),
                 Bus::Nvme => Place::Nvme(taken.placed(Device::Disk(index), disk.slot)?),
                 Bus::Scsi { .. } => Place::Scsi(taken.placed(Device::Disk(index), disk.slot)?),
+                Bus::Bridged => Place::Bridged(taken.placed(Device::Disk(index), disk.slot)?),
             });
         }
         let cards = self
