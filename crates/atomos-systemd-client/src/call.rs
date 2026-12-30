@@ -17,7 +17,8 @@ use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::{self, Value};
 
-use crate::interface::{ACCESS_DENIED, INTERACTIVE_AUTHORIZATION_REQUIRED, NAME, NO_SUCH_UNIT};
+use crate::interface::{ACCESS_DENIED, INTERACTIVE_AUTHORIZATION_REQUIRED, NO_SUCH_UNIT};
+use crate::manager::Instance;
 use crate::unit::UnitPath;
 
 /// Why systemd's manager did not do what it was asked, or could not be
@@ -285,20 +286,21 @@ impl<T> Property<T> {
         self.name
     }
 
-    /// The call that asks the unit at `unit` for it
+    /// The call that asks the unit at `unit` of the manager `to` for it
     /// (`org.freedesktop.DBus.Properties.Get`).
     ///
     /// # Errors
     ///
     /// [`Error::Message`] where the message cannot be made.
-    pub fn of(&self, unit: &UnitPath) -> Result<Call<T>, Error> {
-        get(unit.as_ref(), self.interface, self.name, self.read)
+    pub fn of(&self, to: Instance<'_>, unit: &UnitPath) -> Result<Call<T>, Error> {
+        get(to, unit.as_ref(), self.interface, self.name, self.read)
     }
 }
 
-/// The call that asks the object at `path` for the property `name` of
-/// `interface`, its value read by `read`.
+/// The call that asks the object at `path` of the manager `to` for the
+/// property `name` of `interface`, its value read by `read`.
 pub(crate) fn get<T>(
+    to: Instance<'_>,
     path: &str,
     interface: &str,
     name: &str,
@@ -306,7 +308,7 @@ pub(crate) fn get<T>(
 ) -> Result<Call<T>, Error> {
     let message = Message::method_call(path, "Get")?
         .with_interface(PROPERTIES)?
-        .with_destination(NAME)?
+        .with_destination(to.name())?
         .with_body(vec![interface.into(), name.into()])?;
     Ok(Call {
         message,

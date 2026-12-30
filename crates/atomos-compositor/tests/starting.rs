@@ -3,8 +3,10 @@
 //! The session's start as its display server asks it (roadmap M0.203):
 //! the session's target started by the person's service manager of the
 //! test's own (`common::manager`) on a session's bus of the test's own,
-//! once the manager is there; a refusal and a bus that cannot be reached
-//! said; and a session nested in another's, which starts nothing of it.
+//! once the manager is there and the system's manager of the test's own
+//! names it hers; a refusal, a holder of systemd's name the system's
+//! manager does not name, and a bus that cannot be reached said; and a
+//! session nested in another's, which starts nothing of it.
 //! The session holds its seat through a logind of the test's own
 //! (`common::logind`), as the compositor on a DRM device holds it; a
 //! headless screen stands in for the device.
@@ -27,11 +29,12 @@ use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
-    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
+    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED, REFUSAL,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Bus, CLOSED};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 
 use common::keyboard::us;
 use common::logind::{Keeping, LogindStandIn, seat, system_bus};
@@ -51,11 +54,19 @@ fn of(heard: &Heard) -> (Priority, &'static str, bool) {
     (heard.0, heard.1, heard.2.contains(TARGET))
 }
 
-/// What the start said, once it ended.
-fn said_by_the_start(address: &str) -> Vec<Heard> {
+/// The system's manager of the test's own, naming the test's process the
+/// person's manager: whoever of the test's connections holds systemd's
+/// name on its session's bus is hers.
+fn system_s_manager() -> SystemManager {
+    SystemManager::played("compositor-system")
+}
+
+/// What the start said, once it ended, the person's manager anchored by
+/// `system`.
+fn said_by_the_start(address: &str, system: &SystemManager) -> Vec<Heard> {
     let mut said = Vec::new();
     starting::start(
-        address,
+        (address, system.address()),
         TARGET,
         &Interlock::new(),
         MANAGER_COMES,
@@ -119,7 +130,8 @@ fn waits() -> (Priority, &'static str, bool) {
 fn the_session_s_target_is_started_in_the_person_s_manager_and_said() {
     let bus = Bus::start("compositor-starting");
     let asked = starter(&bus, Answer::Job);
-    let said = said_by_the_start(bus.address());
+    let system = system_s_manager();
+    let said = said_by_the_start(bus.address(), &system);
     let call = the_start_asked(&asked);
     assert_eq!(
         call.member().map(ToString::to_string).as_deref(),
@@ -140,10 +152,12 @@ fn the_session_s_target_is_started_in_the_person_s_manager_and_said() {
 fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
     let bus = Bus::start("compositor-starting");
     let address = bus.address().to_owned();
+    let system = system_s_manager();
+    let system_address = system.address().to_owned();
     let (lines, said) = mpsc::channel();
     let start = std::thread::spawn(move || {
         starting::start(
-            &address,
+            (&address, &system_address),
             TARGET,
             &Interlock::new(),
             MANAGER_COMES,
@@ -215,10 +229,12 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
         .add_match(&names, REPLY_TIMEOUT)
         .expect("the bus's word of names heard");
     let address = bus.address().to_owned();
+    let system = system_s_manager();
+    let system_address = system.address().to_owned();
     let (lines, said) = mpsc::channel();
     let start = std::thread::spawn(move || {
         starting::start(
-            &address,
+            (&address, &system_address),
             TARGET,
             &Interlock::new(),
             BOUND,
@@ -290,7 +306,8 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
             "Unit atomos-desktop.target not found.",
         ),
     );
-    let said = said_by_the_start(bus.address());
+    let system = system_s_manager();
+    let said = said_by_the_start(bus.address(), &system);
     the_start_asked(&asked);
     assert_eq!(
         said.iter().map(of).collect::<Vec<_>>(),
@@ -308,7 +325,7 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
 
 #[test]
 fn a_bus_that_cannot_be_reached_is_said_at_error() {
-    let said = said_by_the_start(CLOSED);
+    let said = said_by_the_start(CLOSED, &system_s_manager());
     assert_eq!(
         said.iter().map(of).collect::<Vec<_>>(),
         [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)]
@@ -324,11 +341,16 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
     let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
     assert!(session.is_display_server());
     let bus = Bus::start("compositor-starting");
+    let manager = system_s_manager();
     let asked = starter(&bus, Answer::Job);
     let (lines, said) = mpsc::channel();
     starting::begin(
         &mut session,
-        (bus.address().to_owned(), TARGET.to_owned()),
+        (
+            bus.address().to_owned(),
+            manager.address().to_owned(),
+            TARGET.to_owned(),
+        ),
         Interlock::new(),
         move |entry: &Entry<'_>| {
             let _sent = lines.send(common::entry_named(entry));
@@ -363,11 +385,16 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
     session.keep_lock(Record::kept(None, None, Handed::read(record)).expect("kept"));
     assert!(session.desktop().is_locked());
     let bus = Bus::start("compositor-starting");
+    let manager = system_s_manager();
     let asked = starter(&bus, Answer::Job);
     let (lines, said) = mpsc::channel();
     starting::begin(
         &mut session,
-        (bus.address().to_owned(), TARGET.to_owned()),
+        (
+            bus.address().to_owned(),
+            manager.address().to_owned(),
+            TARGET.to_owned(),
+        ),
         Interlock::new(),
         move |entry: &Entry<'_>| {
             let _sent = lines.send(common::entry_named(entry));
@@ -404,11 +431,16 @@ fn a_session_away_from_the_front_asks_its_start_at_once() {
     let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
     assert!(!session.is_in_front());
     let bus = Bus::start("compositor-starting");
+    let manager = system_s_manager();
     let asked = starter(&bus, Answer::Job);
     let (lines, said) = mpsc::channel();
     starting::begin(
         &mut session,
-        (bus.address().to_owned(), TARGET.to_owned()),
+        (
+            bus.address().to_owned(),
+            manager.address().to_owned(),
+            TARGET.to_owned(),
+        ),
         Interlock::new(),
         move |entry: &Entry<'_>| {
             let _sent = lines.send(common::entry_named(entry));
@@ -434,7 +466,11 @@ fn a_session_nested_in_another_s_starts_nothing_of_it_and_says_so() {
     let (lines, said) = mpsc::channel();
     starting::begin(
         &mut session,
-        (String::from(CLOSED), TARGET.to_owned()),
+        (
+            String::from(CLOSED),
+            String::from(CLOSED),
+            TARGET.to_owned(),
+        ),
         Interlock::new(),
         move |entry: &Entry<'_>| {
             let _sent = lines.send(common::entry_named(entry));
@@ -457,7 +493,8 @@ fn a_manager_gone_with_the_call_in_flight_is_waited_for_again_and_asked_once_it_
     // again.
     let bus = Bus::start("compositor-starting");
     let asked = starter(&bus, Answer::GoneOnce);
-    let said = said_by_the_start(bus.address());
+    let system = system_s_manager();
+    let said = said_by_the_start(bus.address(), &system);
     for _ in 0..2 {
         assert_eq!(
             the_start_asked(&asked).body().expect("its body"),
@@ -471,11 +508,12 @@ fn a_manager_gone_with_the_call_in_flight_is_waited_for_again_and_asked_once_it_
 fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
     let bus = Bus::start("compositor-starting");
     let asked = starter(&bus, Answer::Job);
+    let system = system_s_manager();
     let interlock = Interlock::new();
     interlock.clone().close();
     let mut said = Vec::new();
     starting::start(
-        bus.address(),
+        (bus.address(), system.address()),
         TARGET,
         &interlock,
         MANAGER_COMES,
@@ -498,4 +536,110 @@ fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
         the_start_asked(&asked).body().expect("its body"),
         ["the-test.target".into(), "replace".into()]
     );
+}
+
+/// Requirement: the start is asked only of the holder of systemd's name
+/// that the system's manager names the person's manager; a program of hers
+/// that took the name swallows no start, and the refusal is said with its
+/// word (attack-r19-1). Technique: the decision table's rows at the start's
+/// seam -- the holder another program, no manager running, none loaded.
+/// Oracle: the brief: refused and said, the holder never asked.
+#[test]
+fn a_holder_of_systemd_s_name_the_system_s_manager_does_not_name_is_never_asked_and_it_is_said() {
+    let other = OtherProgram::started();
+    let rows = [
+        (other.pid(), true, "impostor"),
+        (0, true, "manager-stopped"),
+        (std::process::id(), false, "manager-unloaded"),
+    ];
+    for (main, loaded, word) in rows {
+        let bus = Bus::start("compositor-starting");
+        let asked = starter(&bus, Answer::Job);
+        let system = system_s_manager();
+        system.names(main);
+        system.loads(loaded);
+        let mut said = Vec::new();
+        starting::start(
+            (bus.address(), system.address()),
+            TARGET,
+            &Interlock::new(),
+            MANAGER_COMES,
+            |entry: &Entry<'_>| said.push(common::entry_named_with_fields(entry)),
+        );
+        let [((priority, message, text), fields)] = said.as_slice() else {
+            panic!("one entry: {said:?}");
+        };
+        assert_eq!(
+            (*priority, *message),
+            (Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name)
+        );
+        assert!(
+            text.ends_with(&format!(
+                "{TARGET} was not started: the person's service manager was not anchored: {}",
+                if !loaded {
+                    format!(
+                        "the system's manager has no user@{}.service loaded",
+                        own_uid()
+                    )
+                } else if main == 0 {
+                    format!("user@{}.service runs no main process", own_uid())
+                } else {
+                    format!(
+                        "{}, holding systemd's name, is not process {main}, which the system's \
+                         manager runs as user@{}.service",
+                        holder(&bus),
+                        own_uid()
+                    )
+                }
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            fields.as_slice(),
+            [(REFUSAL.word().to_owned(), word.to_owned())]
+        );
+        // The holder was never asked to start anything.
+        assert!(asked.try_recv().is_err(), "{word}");
+    }
+}
+
+/// Another program of the person's, running while a test lasts: killed and
+/// reaped when dropped.
+struct OtherProgram(std::process::Child);
+
+impl OtherProgram {
+    fn started() -> Self {
+        Self(
+            atomos_testkit::run::command("sleep")
+                .arg("60")
+                .spawn()
+                .expect("another program"),
+        )
+    }
+
+    /// Its number.
+    fn pid(&self) -> u32 {
+        self.0.id()
+    }
+}
+
+impl Drop for OtherProgram {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The test's own user.
+fn own_uid() -> u32 {
+    atomos_testkit::peers::own_uid()
+}
+
+/// Who holds systemd's name on `bus`, by its unique name.
+fn holder(bus: &Bus) -> String {
+    bus.connect()
+        .name_owner("org.freedesktop.systemd1", REPLY_TIMEOUT)
+        .expect("the bus answered")
+        .expect("held")
+        .to_string()
 }

@@ -12,8 +12,21 @@
 //! shell runs, to read what the manager may not have said of it. Idle
 //! time counts from the last call. A signal is believed from the
 //! manager's unique name alone: one sent to the service by name reaches it
-//! whatever its rules say. A call to a method the interface does not have,
-//! or to another object, is answered with an error; `Ping` of
+//! whatever its rules say.
+//!
+//! The manager followed is the person's as PID 1 names it, anchored as the
+//! service starts and anew for every call ([`caller::identify`],
+//! attack-r19-1, 2026-12-30): the service holds a connection to the system
+//! bus beside the session's, for the anchoring's two questions to the
+//! system's manager. Where a call -- or the bus's word that somebody holds
+//! systemd's name now -- anchors another connection than the one followed,
+//! the manager re-executed and come back under a new unique name, the
+//! service follows that one from then on: its subscription and its shells'
+//! rules move to it. A holder the anchoring refuses is not followed: the
+//! manager followed stays, and the next call is refused with the word.
+//!
+//! A call to a method the interface does not have, or to another object,
+//! is answered with an error; `Ping` of
 //! `org.freedesktop.DBus.Peer`, every peer's, is answered on any object,
 //! whoever calls.
 //!
@@ -38,11 +51,13 @@ use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::specified;
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
 use atomos_journal::message::console_host::{
     CONSOLE_HOST_CALL_REFUSED, CONSOLE_HOST_SHELL_ENDED, CONSOLE_HOST_SHELL_STARTED,
-    CONSOLE_HOST_SHELL_STATE_UNKNOWN,
+    CONSOLE_HOST_SHELL_STATE_UNKNOWN, REFUSAL,
 };
 use atomos_namespace::ReverseDomainName;
+use atomos_systemd_client::anchor::UserInstance;
 use atomos_systemd_client::service::{self, MainEnded};
 use atomos_systemd_client::unit::UnitPath;
 
@@ -67,6 +82,10 @@ pub enum Error {
     /// The bus failed.
     #[error("the session bus failed")]
     Bus(#[from] connection::Error),
+    /// The system bus, where PID 1 names the person's manager, could not
+    /// be reached.
+    #[error("the system bus could not be reached")]
+    System(#[source] connection::Error),
     /// Another process owns the service's name.
     #[error("{} is owned by another process", interface::NAME)]
     Taken,
@@ -94,20 +113,22 @@ pub struct Settings {
 /// name by its object, which the manager's signals name.
 type Shells = BTreeMap<UnitPath, String>;
 
-/// Serves on `connection` until no call came for `settings.idle` and no
-/// shell it started runs, or the bus closed the connection, as it does
-/// when the session ends; what it does is said to `journal`.
+/// Serves on `connection`, the session bus, until no call came for
+/// `settings.idle` and no shell it started runs, or the bus closed the
+/// connection, as it does when the session ends; the person's manager
+/// anchored by `system`, the system bus. What it does is said to
+/// `journal`.
 ///
 /// # Errors
 ///
 /// [`Error`] where the bus failed, the name is taken, or the service
-/// manager could not be followed.
+/// manager could not be anchored or followed.
 pub fn run(
-    connection: &mut Connection,
+    (connection, system): (&mut Connection, &mut Connection),
     settings: &Settings,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<(), Error> {
-    match serve(connection, settings, journal) {
+    match serve((connection, system), settings, journal) {
         // The session ended: the bus closed the connection, at whichever
         // step the service was.
         Err(Error::Bus(connection::Error::Closed)) => Ok(()),
@@ -118,21 +139,23 @@ pub fn run(
 
 /// [`run`]'s service, a closed bus one of its errors.
 fn serve(
-    connection: &mut Connection,
+    (connection, system): (&mut Connection, &mut Connection),
     settings: &Settings,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<(), Error> {
     if connection.request_name(interface::NAME, DO_NOT_QUEUE, manager::PATIENCE)? != PRIMARY_OWNER {
         return Err(Error::Taken);
     }
-    let systemd = manager::subscribe(connection)?;
+    manager::listen_for_the_name(connection)?;
+    let mut systemd = manager::anchored(connection, system).map_err(manager::Error::from)?;
+    manager::subscribe(connection, &systemd)?;
     let mut deferred = VecDeque::new();
     // The shells a service before this one started, which run on: their
     // ends are said by this one.
     let mut shells = Shells::new();
-    for unit in manager::shells(connection)? {
+    for unit in manager::shells(connection, &systemd)? {
         let object = UnitPath::of(&unit);
-        manager::watch(connection, &object)?;
+        manager::watch(connection, &systemd, &object)?;
         shells.insert(object, unit);
     }
     // Idle counts from the last call: no signal keeps the service on.
@@ -146,7 +169,7 @@ fn serve(
         };
         // None came within what was left of the idle time: it is up.
         let Some(message) = next else {
-            reconciled(connection, &mut shells, journal)?;
+            reconciled(connection, &systemd, &mut shells, journal)?;
             if shells.is_empty() {
                 return Ok(());
             }
@@ -157,9 +180,9 @@ fn serve(
             Kind::MethodCall => {
                 idle_from = Instant::now();
                 let answer = answer(
-                    connection,
+                    (connection, system),
                     settings,
-                    &systemd,
+                    &mut systemd,
                     &message,
                     &mut deferred,
                     &mut shells,
@@ -169,11 +192,20 @@ fn serve(
                     connection.send(&answer, manager::PATIENCE)?;
                 }
             }
+            // Somebody holds systemd's name now: followed where the
+            // anchoring names it the person's manager.
+            Kind::Signal if manager::name_taken(&message) => {
+                if let Ok(anchored) = manager::anchored(connection, system)
+                    && anchored != systemd
+                {
+                    followed(connection, &mut systemd, &anchored, &shells)?;
+                }
+            }
             Kind::Signal => {
-                if let Some(ended) = MainEnded::read(&message, &systemd)
+                if let Some(ended) = MainEnded::read(&message, systemd.name())
                     && let Some(unit) = shells.remove(&ended.unit)
                 {
-                    manager::unwatch(connection, &ended.unit)?;
+                    manager::unwatch(connection, &systemd, &ended.unit)?;
                     exited(connection, &unit, ended.code, ended.status, journal)?;
                 }
             }
@@ -194,11 +226,12 @@ fn serve(
 /// [`Error`] where the bus failed.
 fn reconciled(
     connection: &mut Connection,
+    systemd: &UserInstance,
     shells: &mut Shells,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<(), Error> {
     for (object, unit) in shells.clone() {
-        let end = match state_of(connection, &unit) {
+        let end = match state_of(connection, systemd, &unit) {
             Ok(Shell::Runs) => continue,
             Ok(end) => end,
             Err(error) => {
@@ -214,7 +247,7 @@ fn reconciled(
             }
         };
         shells.remove(&object);
-        manager::unwatch(connection, &object)?;
+        manager::unwatch(connection, systemd, &object)?;
         if let Shell::Ended(code, status) = end {
             exited(connection, &unit, code, status, journal)?;
         }
@@ -232,14 +265,19 @@ enum Shell {
     Gone,
 }
 
-/// What the unit of `unit`'s shell says of it.
-fn state_of(connection: &mut Connection, unit: &str) -> Result<Shell, Error> {
-    let Some(path) = manager::unit(connection, unit)? else {
+/// What the unit of `unit`'s shell says of it, as `systemd`, the manager
+/// followed, says it.
+fn state_of(
+    connection: &mut Connection,
+    systemd: &UserInstance,
+    unit: &str,
+) -> Result<Shell, Error> {
+    let Some(path) = manager::unit(connection, systemd, unit)? else {
         return Ok(Shell::Gone);
     };
-    let main = manager::property(connection, &path, &service::MAIN_PID)?;
-    let code = manager::property(connection, &path, &service::EXEC_MAIN_CODE)?;
-    let status = manager::property(connection, &path, &service::EXEC_MAIN_STATUS)?;
+    let main = manager::property(connection, systemd, &path, &service::MAIN_PID)?;
+    let code = manager::property(connection, systemd, &path, &service::EXEC_MAIN_CODE)?;
+    let status = manager::property(connection, systemd, &path, &service::EXEC_MAIN_STATUS)?;
     Ok(match (main, code) {
         (0, code @ 1..) => Shell::Ended(code, status),
         _ => Shell::Runs,
@@ -272,9 +310,9 @@ fn exited(
 
 /// The answer to the call `call`.
 fn answer(
-    connection: &mut Connection,
+    (connection, system): (&mut Connection, &mut Connection),
     settings: &Settings,
-    systemd: &str,
+    systemd: &mut UserInstance,
     call: &Message,
     deferred: &mut VecDeque<Message>,
     shells: &mut Shells,
@@ -291,21 +329,31 @@ fn answer(
     let answered = match member.as_str() {
         interface::PING if peer => Ok((Vec::new(), Vec::new())),
         interface::OPEN if ours => open(
-            connection, settings, systemd, call, deferred, shells, journal,
+            (connection, system),
+            settings,
+            systemd,
+            call,
+            deferred,
+            shells,
+            journal,
         ),
-        interface::INSPECT if ours => inspect(connection, settings, call),
-        _ => Err((
+        interface::INSPECT if ours => inspect((connection, system), settings, call),
+        _ => Err(refused(
             specified::UNKNOWN_METHOD,
             format!("there is no method {member:?} here"),
         )),
     };
     Ok(match answered {
         Ok((body, fds)) => Message::method_return(call)?.with_body(body)?.with_fds(fds),
-        Err((name, text)) => {
-            journal.say(
-                Priority::Notice,
-                &CONSOLE_HOST_CALL_REFUSED,
-                format_args!("refused {member}: {text}"),
+        Err(Refused { name, text, word }) => {
+            let word: Vec<_> = word.map(|word| (REFUSAL, word)).into_iter().collect();
+            journal.record(
+                &Entry::new(
+                    Priority::Notice,
+                    &CONSOLE_HOST_CALL_REFUSED,
+                    &format!("refused {member}: {text}"),
+                )
+                .with(&word),
             );
             Message::error(call, name, &text)?
         }
@@ -315,21 +363,42 @@ fn answer(
 /// A call's answer: its body, and the descriptors its `h` values index.
 type Answer = (Vec<Value>, Vec<OwnedFd>);
 
-/// A call's error: its name and its text.
-type Refused = (ReverseDomainName, String);
+/// A call's error: its name and its text, and the word of a manager that
+/// was not anchored, which the journal's entry says in its field
+/// [`REFUSAL`].
+struct Refused {
+    /// The error's name.
+    name: ReverseDomainName,
+    /// Its text.
+    text: String,
+    /// The anchoring's word, where it refused.
+    word: Option<&'static str>,
+}
+
+/// An error of `name` and `text` that is no anchoring's.
+const fn refused(name: ReverseDomainName, text: String) -> Refused {
+    Refused {
+        name,
+        text,
+        word: None,
+    }
+}
 
 /// The answer to `Open`.
 fn open(
-    connection: &mut Connection,
+    (connection, system): (&mut Connection, &mut Connection),
     settings: &Settings,
-    systemd: &str,
+    systemd: &mut UserInstance,
     call: &Message,
     deferred: &mut VecDeque<Message>,
     shells: &mut Shells,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Answer, Refused> {
-    let caller = caller::identify(connection, call, &settings.kernel.processes)
+    let caller = caller::identify((connection, system), call, &settings.kernel.processes)
         .map_err(|refusal| denied(&refusal))?;
+    if caller.manager != *systemd {
+        followed(connection, systemd, &caller.manager, shells).map_err(|error| failed(&error))?;
+    }
     let body = call.body().map_err(|error| invalid(&error))?;
     let request = Request::read(body.first()).map_err(|error| invalid(&error))?;
     let terminal = atomos_syscall::pseudo_terminal::open().map_err(|error| failed(&error))?;
@@ -343,12 +412,12 @@ fn open(
     // Watched before it starts, so that no end comes unseen; the signals
     // that came while the start was waited for are on `deferred`, read
     // once it is among the shells.
-    manager::watch(connection, &object).map_err(|error| failed(&error))?;
-    let started = shell::start_unit(&request, &unit, &terminal.path(), &settings.shell)
+    manager::watch(connection, systemd, &object).map_err(|error| failed(&error))?;
+    let started = shell::start_unit(systemd, &request, &unit, &terminal.path(), &settings.shell)
         .map_err(manager::Error::from)
         .and_then(|start| manager::start(connection, start, deferred, systemd));
     if let Err(error) = started {
-        let _ = manager::unwatch(connection, &object);
+        let _ = manager::unwatch(connection, systemd, &object);
         return Err(failed(&error));
     }
     shells.insert(object, unit.clone());
@@ -363,22 +432,49 @@ fn open(
     ))
 }
 
+/// Moves what the service follows from `systemd` to `anchored`, the
+/// manager anchored anew: the end of its jobs subscribed to, and each of
+/// `shells` watched, now told by `anchored`'s unique name -- asked for
+/// first, so that a failure leaves the manager followed before as it was
+/// --, and then the rules of the manager before let go.
+///
+/// # Errors
+///
+/// [`manager::Error`] where a bus or the manager could not be asked.
+fn followed(
+    connection: &mut Connection,
+    systemd: &mut UserInstance,
+    anchored: &UserInstance,
+    shells: &Shells,
+) -> Result<(), manager::Error> {
+    manager::subscribe(connection, anchored)?;
+    for object in shells.keys() {
+        manager::watch(connection, anchored, object)?;
+    }
+    let before = std::mem::replace(systemd, anchored.clone());
+    manager::unsubscribe(connection, &before)?;
+    for object in shells.keys() {
+        manager::unwatch(connection, &before, object)?;
+    }
+    Ok(())
+}
+
 /// The answer to `Inspect`.
 fn inspect(
-    connection: &mut Connection,
+    (connection, system): (&mut Connection, &mut Connection),
     settings: &Settings,
     call: &Message,
 ) -> Result<Answer, Refused> {
-    caller::identify(connection, call, &settings.kernel.processes)
+    let caller = caller::identify((connection, system), call, &settings.kernel.processes)
         .map_err(|refusal| denied(&refusal))?;
     let body = call.body().map_err(|error| invalid(&error))?;
     let unit = body
         .first()
         .and_then(Value::string)
         .filter(|unit| atomos_peer::unit::is_terminal(unit))
-        .ok_or_else(|| (specified::INVALID_ARGS, "the unit is no shell's".to_owned()))?;
-    let inspection =
-        inspect::inspect(connection, &settings.kernel, unit).map_err(|error| failed(&error))?;
+        .ok_or_else(|| refused(specified::INVALID_ARGS, "the unit is no shell's".to_owned()))?;
+    let inspection = inspect::inspect(connection, &caller.manager, &settings.kernel, unit)
+        .map_err(|error| failed(&error))?;
     Ok((
         inspection.reply().map_err(|error| failed(&error))?,
         Vec::new(),
@@ -395,17 +491,21 @@ fn without_flow_control(controller: &OwnedFd) -> Result<(), atomos_syscall_proce
     termios::tcsetattr(controller, OptionalActions::Flush, &without)
 }
 
-/// A refused caller's error.
+/// A refused caller's error, with the anchoring's word where the manager
+/// was not anchored.
 fn denied(refusal: &caller::Refusal) -> Refused {
-    (specified::ACCESS_DENIED, atomos_error::said(refusal))
+    Refused {
+        word: refusal.word(),
+        ..refused(specified::ACCESS_DENIED, atomos_error::said(refusal))
+    }
 }
 
 /// An invalid call's error.
 fn invalid(error: &dyn std::error::Error) -> Refused {
-    (specified::INVALID_ARGS, atomos_error::said(error))
+    refused(specified::INVALID_ARGS, atomos_error::said(error))
 }
 
 /// A failed call's error.
 fn failed(error: &dyn std::error::Error) -> Refused {
-    (specified::FAILED, atomos_error::said(error))
+    refused(specified::FAILED, atomos_error::said(error))
 }

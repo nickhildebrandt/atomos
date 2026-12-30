@@ -40,6 +40,7 @@ use atomos_journal::message::compositor::{
 use atomos_monotonic::Monotonic;
 use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 use atomos_wayland::socket::ListeningSocketSource;
 
 use common::keyboard::us;
@@ -50,7 +51,7 @@ use common::manager::{Asked, manager};
 const CHILD: &str = "ATOMOS_COMPOSITOR_ENDING_CHILD";
 
 fn main() -> ExitCode {
-    let cases: [(&'static str, fn()); 5] = [
+    let cases: [(&'static str, fn()); 8] = [
         (
             "its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients",
             its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients,
@@ -70,6 +71,18 @@ fn main() -> ExitCode {
         (
             "the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say",
             the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say,
+        ),
+        (
+            "an_impostor_is_not_asked_to_end_the_session",
+            an_impostor_is_not_asked_to_end_the_session,
+        ),
+        (
+            "a_holder_while_the_manager_runs_no_process_is_not_asked_to_end_the_session",
+            a_holder_while_the_manager_runs_no_process_is_not_asked_to_end_the_session,
+        ),
+        (
+            "a_holder_while_no_manager_is_loaded_is_not_asked_to_end_the_session",
+            a_holder_while_no_manager_is_loaded_is_not_asked_to_end_the_session,
         ),
     ];
     let trials: Vec<Trial> = cases
@@ -174,14 +187,31 @@ fn the_end_said(serving: Serving, bus: &Bus) -> SessionEnd {
 
 /// [`the_end_said`], the debug detail written to `journal` as the
 /// compositor's journal takes it.
-fn the_end_said_beside(mut serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -> SessionEnd {
+fn the_end_said_beside(serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -> SessionEnd {
+    // The system's manager of the test's own, which names the test's
+    // process -- and so its manager on `bus` -- the person's.
+    let system = SystemManager::played("compositor-system");
+    the_end_judged_by(serving, bus, &system, journal)
+}
+
+/// [`the_end_said_beside`], the person's manager anchored by `system`.
+fn the_end_judged_by(
+    mut serving: Serving,
+    bus: &Bus,
+    system: &SystemManager,
+    journal: &mut Vec<u8>,
+) -> SessionEnd {
     let mut said = Vec::new();
     let started = Instant::now();
     ending::end(
         &mut serving.session,
         &mut serving.event_loop,
         serving.listening,
-        (Some(bus.address()), &starting::Interlock::new()),
+        (
+            Some(bus.address()),
+            system.address(),
+            &starting::Interlock::new(),
+        ),
         |entry: &Entry<'_>| said.push(common::entry_named(entry)),
         journal,
     )
@@ -350,13 +380,81 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
         (Priority::Notice, COMPOSITOR_SESSION_END_NOT_ASKED.name),
         "{said:?}"
     );
-    // The bus's refusal, with its name.
+    // The bus's word that nobody holds systemd's name, with its name.
     assert!(
         said[0].2.contains(
-            "the person's service manager did not stop graphical-session.target: the call was \
-             refused as org.freedesktop.DBus.Error.ServiceUnknown"
+            "the person's service manager was not anchored: the session's bus named no holder \
+             of systemd's name: the call was refused as \
+             org.freedesktop.DBus.Error.NameHasNoOwner"
         ),
         "{said:?}"
+    );
+}
+
+/// Verifies: REQ-PERM-98 (decision 0216, amended 2026-12-30). Technique:
+/// decision table -- the holder of systemd's name on the session's bus is
+/// the test's manager; the system's manager names as the person's main
+/// process the test's own (the first test of this file), another process
+/// (the test's parent), none (`MainPID` 0), or loads no
+/// `user@<uid>.service`; a row a child process each, as every display
+/// server of these tests is. Oracle: specification -- a holder PID 1 does
+/// not name is asked nothing: the graphical session's stop is never sent
+/// to it, and the end says it was not asked, with the anchoring's refusal.
+fn a_holder_pid_1_does_not_name_is_not_asked_to_end_the_session(
+    name: &str,
+    (main, loaded): (u32, bool),
+    word: &str,
+) {
+    if !in_its_child(name) {
+        return;
+    }
+    let mut serving = a_display_server();
+    let socket = serving.socket.clone();
+    let client = a_paired_client(&mut serving);
+    let bus = Bus::start("compositor-ending");
+    let asked = manager(&bus, socket, client);
+    let system = SystemManager::played("compositor-system");
+    system.names(main);
+    system.loads(loaded);
+    let SessionEnd { said, .. } = the_end_judged_by(serving, &bus, &system, &mut Vec::new());
+    assert!(asked.try_recv().is_err(), "the holder was asked: {word}");
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Notice, COMPOSITOR_SESSION_END_NOT_ASKED.name),
+        "{word}: {said:?}"
+    );
+    assert!(
+        said[0]
+            .2
+            .contains("the person's service manager was not anchored: "),
+        "{word}: {said:?}"
+    );
+}
+
+/// The row of another process: the test's parent.
+fn an_impostor_is_not_asked_to_end_the_session() {
+    a_holder_pid_1_does_not_name_is_not_asked_to_end_the_session(
+        "an_impostor_is_not_asked_to_end_the_session",
+        (std::os::unix::process::parent_id(), true),
+        "impostor",
+    );
+}
+
+/// The row of no main process.
+fn a_holder_while_the_manager_runs_no_process_is_not_asked_to_end_the_session() {
+    a_holder_pid_1_does_not_name_is_not_asked_to_end_the_session(
+        "a_holder_while_the_manager_runs_no_process_is_not_asked_to_end_the_session",
+        (0, true),
+        "manager-stopped",
+    );
+}
+
+/// The row of no unit loaded.
+fn a_holder_while_no_manager_is_loaded_is_not_asked_to_end_the_session() {
+    a_holder_pid_1_does_not_name_is_not_asked_to_end_the_session(
+        "a_holder_while_no_manager_is_loaded_is_not_asked_to_end_the_session",
+        (std::process::id(), false),
+        "manager-unloaded",
     );
 }
 

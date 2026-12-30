@@ -8,6 +8,7 @@ use std::os::unix::net::UnixStream;
 
 use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{BUS, BUS_PATH, NAME_HAS_NO_OWNER};
 use atomos_testkit::bus::Scripted;
 use atomos_testkit::timeout::Timeout;
 
@@ -37,6 +38,39 @@ fn a_client_is_authenticated_welcomed_and_its_call_answered_by_the_script() {
         .call(&call, Timeout::Answer.duration())
         .expect("answered");
     assert_eq!(answer.body().expect("its body"), ["answered".into()]);
+    scripted.ended();
+}
+
+/// Verifies: a script's refusal of a call of the bus's own methods
+/// reaches the client as the bus's error -- its name and text, under the
+/// bus's name, which a client believes of those methods alone.
+/// Technique: partition, a refusal of the script's. Oracle: the D-Bus
+/// specification's ERROR message.
+#[test]
+fn a_refusal_of_the_script_is_the_bus_s_error_of_the_call() {
+    let scripted = Scripted::serve(|client| {
+        client.authenticate(true);
+        client.welcome();
+        let call = client.message();
+        client.refuse(&call, NAME_HAS_NO_OWNER, "nobody holds it");
+    });
+    let mut connection =
+        Connection::open(scripted.address(), Timeout::Answer.duration()).expect("connected");
+    let call = Message::method_call(BUS_PATH, "GetNameOwner")
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
+        .and_then(|call| call.with_body(vec!["org.example.Held".into()]))
+        .expect("a call");
+    let refused = connection
+        .call(&call, Timeout::Answer.duration())
+        .expect_err("refused");
+    let Error::Refused { name, text } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        (name.as_str(), text.as_str()),
+        (NAME_HAS_NO_OWNER.word(), "nobody holds it")
+    );
     scripted.ended();
 }
 

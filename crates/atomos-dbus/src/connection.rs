@@ -458,9 +458,11 @@ impl Connection {
     /// `call` sent, and its answer, within `within`. What else arrives
     /// meanwhile is kept for [`Connection::receive`]. A call to a
     /// connection by its unique name is answered by that connection, or by
-    /// the bus where it cannot be delivered, alone: an answer of the same
-    /// serial from anybody else -- where a bus lets one through -- is no
-    /// answer, and is passed over.
+    /// the bus where it cannot be delivered, alone, and a call of the bus's
+    /// own methods (`org.freedesktop.DBus`) by the bus alone: an answer of
+    /// the same serial from anybody else -- where a bus lets one through,
+    /// as a session's `dbus-daemon` does -- is no answer, and is passed
+    /// over.
     ///
     /// # Errors
     ///
@@ -471,7 +473,7 @@ impl Connection {
         let serial = self.wire.send(call, deadline)?;
         let callee = call
             .destination()
-            .filter(|destination| destination.is_unique())
+            .filter(|destination| destination.is_unique() || **destination == BUS.word())
             .map(ToString::to_string);
         self.wire.answer(serial, callee.as_deref(), deadline)
     }

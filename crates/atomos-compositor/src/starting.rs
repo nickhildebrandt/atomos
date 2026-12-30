@@ -36,6 +36,13 @@
 //!   before it presented is waited for no longer, one that joins later
 //!   delays nothing, and a compositor started again in a session asks in
 //!   the same order.
+//! - **The manager anchored, never named** (attack-r19-1): any program of
+//!   the person's may take systemd's name on her bus and swallow the start.
+//!   The manager asked is the holder of the name that the system's
+//!   manager, on the system bus, names as hers
+//!   ([`atomos_systemd_client::anchor`]), anchored before each start; a
+//!   holder that is no such process is refused, said with the anchoring's
+//!   word in the entry's field `REFUSAL`, and no app of the session starts.
 //! - **The manager waited for, never polled.** The bus's word that the
 //!   manager holds its name (`NameOwnerChanged`) is listened for before
 //!   the manager is first asked for, so that its coming is never missed
@@ -75,10 +82,11 @@ use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
-    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
+    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED, REFUSAL,
 };
 use atomos_systemd_client::Call;
-use atomos_systemd_client::manager::{self, Job, Mode};
+use atomos_systemd_client::anchor::{self, UserInstance};
+use atomos_systemd_client::manager::{self, Instance, Job, Mode};
 
 use crate::session::{Screen, Session};
 
@@ -99,9 +107,16 @@ pub enum Error {
     /// The bus failed.
     #[error("the session's bus failed")]
     Bus(#[from] connection::Error),
+    /// The system bus, where the person's manager is anchored, failed.
+    #[error("the system bus failed")]
+    System(#[source] connection::Error),
     /// The manager refused, or could not be asked.
     #[error("the person's service manager refused it")]
     Manager(#[from] atomos_systemd_client::Error),
+    /// The holder of systemd's name on the session's bus was not anchored
+    /// as the person's manager.
+    #[error("the person's service manager was not anchored")]
+    Unanchored(#[from] anchor::Refusal),
     /// The manager did not come onto the bus within `bound`, the wait's.
     #[error(
         "the person's service manager did not come onto the session's bus within {} s",
@@ -111,6 +126,18 @@ pub enum Error {
         /// The longest the start waited for the manager.
         bound: Duration,
     },
+}
+
+impl Error {
+    /// Why, as a word, where the anchoring refused: what the entry of the
+    /// start not asked names in its field `REFUSAL`.
+    #[must_use]
+    pub const fn word(&self) -> Option<&'static str> {
+        match self {
+            Self::Unanchored(refusal) => Some(refusal.word()),
+            Self::Bus(_) | Self::System(_) | Self::Manager(_) | Self::NoManager { .. } => None,
+        }
+    }
 }
 
 /// How a start ended that was not refused.
@@ -155,15 +182,19 @@ impl Interlock {
     }
 }
 
-/// `StartUnit` of `target`, the job replacing any other of the unit's: a
-/// session's start wins over the end of the session before it.
+/// `StartUnit` of `target` asked of the person's anchored `manager`, the
+/// job replacing any other of the unit's: a session's start wins over the
+/// end of the session before it.
 ///
 /// # Errors
 ///
 /// [`atomos_systemd_client::Error::Message`] where the call cannot be made,
 /// `target` breaking a string's rules.
-pub fn start_call(target: &str) -> Result<Call<Job>, atomos_systemd_client::Error> {
-    manager::start_unit(target, Mode::Replace)
+pub fn start_call(
+    manager: &UserInstance,
+    target: &str,
+) -> Result<Call<Job>, atomos_systemd_client::Error> {
+    manager::start_unit(Instance::User(manager), target, Mode::Replace)
 }
 
 /// Whether `error` is the bus's word that nobody holds the manager's name,
@@ -178,31 +209,35 @@ fn unheld(error: &atomos_systemd_client::Error) -> bool {
     )
 }
 
-/// Whether the manager's name is held, as the bus answered `asked`: its
-/// owner, held; [`unheld`]'s refusals, not; anything else the start's
-/// failure.
-fn held<T>(asked: Result<T, atomos_systemd_client::Error>) -> Result<bool, Error> {
+/// The person's manager, as the anchoring `asked` answered: anchored;
+/// none where nobody holds systemd's name or its holder left while it was
+/// anchored, [`unheld`]'s refusals; any other refusal the start's failure.
+fn anchored(asked: Result<UserInstance, anchor::Refusal>) -> Result<Option<UserInstance>, Error> {
     match asked {
-        Ok(_owner) => Ok(true),
-        Err(error) if unheld(&error) => Ok(false),
-        Err(error) => Err(error.into()),
+        Ok(manager) => Ok(Some(manager)),
+        Err(anchor::Refusal::Unheld(error)) if unheld(&error) => Ok(None),
+        Err(anchor::Refusal::Untold {
+            source: connection::Error::Refused { name, .. },
+            ..
+        }) if name == NAME_HAS_NO_OWNER.word() => Ok(None),
+        Err(refusal) => Err(refusal.into()),
     }
 }
 
-/// Asks the person's service manager on the bus at `address` to start
-/// `target`, waiting for the manager where nobody holds its name -- from
-/// the first time it was found missing, `bound` at the most -- unless
-/// `interlock` was closed first; every entry said through `record`. Returns
-/// once the manager answered, the end closed the start, or the start
-/// failed.
+/// Asks the person's service manager on the session's bus at `address`,
+/// anchored on the system bus at `system`, to start `target`, waiting for
+/// the manager where nobody holds its name -- from the first time it was
+/// found missing, `bound` at the most -- unless `interlock` was closed
+/// first; every entry said through `record`. Returns once the manager
+/// answered, the end closed the start, or the start failed.
 pub fn start(
-    address: &str,
+    (address, system): (&str, &str),
     target: &str,
     interlock: &Interlock,
     bound: Duration,
     mut record: impl FnMut(&Entry<'_>),
 ) {
-    match started(address, target, interlock, bound, &mut record) {
+    match started((address, system), target, interlock, bound, &mut record) {
         Ok(Started::Asked) => record(&Entry::new(
             Priority::Info,
             &COMPOSITOR_SESSION_STARTED,
@@ -215,35 +250,48 @@ pub fn start(
             &COMPOSITOR_SESSION_START_ABANDONED,
             &format!("the person's graphical session ends before {target} was started"),
         )),
-        Err(error) => record(&Entry::new(
-            Priority::Error,
-            &COMPOSITOR_SESSION_NOT_STARTED,
-            &format!(
-                "the person's graphical session could not be started, and \
-                 none of its services runs: \
-                 {target} was not started: {}",
-                atomos_error::said(&error)
-            ),
-        )),
+        Err(error) => {
+            let word: Vec<_> = error
+                .word()
+                .map(|word| (REFUSAL, word))
+                .into_iter()
+                .collect();
+            record(
+                &Entry::new(
+                    Priority::Error,
+                    &COMPOSITOR_SESSION_NOT_STARTED,
+                    &format!(
+                        "the person's graphical session could not be started, and \
+                         none of its services runs: \
+                         {target} was not started: {}",
+                        atomos_error::said(&error)
+                    ),
+                )
+                .with(&word),
+            );
+        }
     }
 }
 
 /// The start of `target` asked of the manager on the bus at `address`,
-/// once it holds its name, within `bound` of the first time it did not,
-/// unless `interlock` is closed; the wait said through `record`.
+/// anchored on the system bus at `system`, once it holds its name, within
+/// `bound` of the first time it did not, unless `interlock` is closed; the
+/// wait said through `record`.
 fn started(
-    address: &str,
+    (address, system): (&str, &str),
     target: &str,
     interlock: &Interlock,
     bound: Duration,
     record: &mut impl FnMut(&Entry<'_>),
 ) -> Result<Started, Error> {
     let mut connection = Connection::open(address, REPLY_TIMEOUT)?;
+    let mut system = Connection::open(system, REPLY_TIMEOUT).map_err(Error::System)?;
     connection.add_match(&manager::owner_changed()?, REPLY_TIMEOUT)?;
     let mut waiting: Option<Instant> = None;
     loop {
-        if held(manager::owner()?.on(&mut connection, REPLY_TIMEOUT))? {
-            let call = start_call(target)?;
+        let asked = anchor::anchored(&mut connection, &mut system, REPLY_TIMEOUT);
+        if let Some(manager) = anchored(asked)? {
+            let call = start_call(&manager, target)?;
             match interlock.unless_closed(|| call.on(&mut connection, REPLY_TIMEOUT)) {
                 None => return Ok(Started::Closed),
                 Some(Ok(_job)) => return Ok(Started::Asked),
@@ -281,8 +329,9 @@ fn started(
     }
 }
 
-/// Asks, as the session's start, the person's service manager on the bus at
-/// `address` to start `target`, once every monitor has shown the
+/// Asks, as the session's start, the person's service manager on the
+/// session's bus at `address`, anchored on the system bus at `system`, to
+/// start `target`, once every monitor has shown the
 /// compositor's first frame ([`Session::once_shown`]), on a thread of its
 /// own, unless `interlock` is closed first, waiting for the manager
 /// [`MANAGER_COMES`] at the most, where `session` is its session's display
@@ -290,7 +339,7 @@ fn started(
 /// `record`.
 pub fn begin<S: Screen>(
     session: &mut Session<S>,
-    (address, target): (String, String),
+    (address, system, target): (String, String, String),
     interlock: Interlock,
     mut record: impl FnMut(&Entry<'_>) + Clone + Send + 'static,
 ) {
@@ -303,7 +352,15 @@ pub fn begin<S: Screen>(
         spawned(
             std::thread::Builder::new()
                 .name(String::from("starting"))
-                .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, asking)),
+                .spawn(move || {
+                    start(
+                        (&address, &system),
+                        &target,
+                        &interlock,
+                        MANAGER_COMES,
+                        asking,
+                    );
+                }),
             record,
         );
     });
@@ -336,12 +393,14 @@ mod tests {
     use atomos_journal::entry::Entry;
     use atomos_journal::message::compositor::COMPOSITOR_SESSION_NOT_STARTED;
     use atomos_journal::{Journal as _, Priority, Recording};
+    use atomos_systemd_client::anchor::Refusal;
+    use atomos_testkit::user_manager::anchored as anchored_as;
 
-    use super::{Error, Interlock, held, spawned, start_call, unheld};
+    use super::{Error, Interlock, anchored, spawned, start_call, unheld};
 
     #[test]
     fn the_call_starts_the_session_s_target_in_the_person_s_manager() {
-        let call = start_call("atomos-desktop.target").expect("a call");
+        let call = start_call(&anchored_as(":1.7"), "atomos-desktop.target").expect("a call");
         let call = call.message();
         assert_eq!(
             call.path().map(ToString::to_string).as_deref(),
@@ -355,9 +414,11 @@ mod tests {
             call.member().map(ToString::to_string).as_deref(),
             Some("StartUnit")
         );
+        // The manager anchored, by its unique name: never systemd's
+        // well-known name, which any program of the person's may take.
         assert_eq!(
             call.destination().map(ToString::to_string).as_deref(),
-            Some("org.freedesktop.systemd1")
+            Some(":1.7")
         );
         assert_eq!(
             call.body().expect("its body"),
@@ -385,17 +446,66 @@ mod tests {
         assert!(!unheld(&atomos_systemd_client::Error::from(
             connection::Error::Closed
         )));
-        // Held where the bus names its owner, not where it says nobody
-        // holds it, and any other answer the start's failure.
-        assert!(matches!(held(Ok(":1.7")), Ok(true)));
+        // Anchored where the anchoring anchors; waited for where nobody
+        // holds the name, or its holder left while it was anchored; and any
+        // other refusal the start's failure, said with its word.
+        assert!(matches!(anchored(Ok(anchored_as(":1.7"))), Ok(Some(_))));
         assert!(matches!(
-            held::<&str>(Err(refused("org.freedesktop.DBus.Error.NameHasNoOwner"))),
-            Ok(false)
+            anchored(Err(Refusal::Unheld(refused(
+                "org.freedesktop.DBus.Error.NameHasNoOwner"
+            )))),
+            Ok(None)
         ));
+        let left = |name: &str| Refusal::Untold {
+            holder: String::from(":1.7"),
+            source: connection::Error::Refused {
+                name: name.to_owned(),
+                text: String::from("gone"),
+            },
+        };
         assert!(matches!(
-            held::<&str>(Err(refused("org.freedesktop.DBus.Error.AccessDenied"))),
-            Err(Error::Manager(_))
+            anchored(Err(left("org.freedesktop.DBus.Error.NameHasNoOwner"))),
+            Ok(None)
         ));
+        for (refusal, word) in [
+            (
+                Refusal::Unheld(refused("org.freedesktop.DBus.Error.AccessDenied")),
+                "manager-unheld",
+            ),
+            (
+                left("org.freedesktop.DBus.Error.AccessDenied"),
+                "manager-untold",
+            ),
+            (
+                Refusal::Untold {
+                    holder: String::from(":1.7"),
+                    source: connection::Error::NoProcessFd,
+                },
+                "manager-untold",
+            ),
+            (
+                Refusal::Impostor {
+                    holder: String::from(":1.32"),
+                    uid: 1000,
+                    main: 900,
+                },
+                "impostor",
+            ),
+        ] {
+            let error = anchored(Err(refusal)).expect_err("refused");
+            assert_eq!(error.word(), Some(word));
+        }
+        // The other failures are said by their words alone.
+        assert_eq!(
+            Error::NoManager {
+                bound: std::time::Duration::ZERO
+            }
+            .word(),
+            None
+        );
+        assert_eq!(Error::Bus(connection::Error::Closed).word(), None);
+        assert_eq!(Error::System(connection::Error::Closed).word(), None);
+        assert_eq!(Error::Manager(refused("x")).word(), None);
     }
 
     #[test]

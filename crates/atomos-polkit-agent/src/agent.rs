@@ -291,20 +291,9 @@ impl Inner {
             .connection
             .send_message_with_reply_future(&call, gio::DBusSendMessageFlags::NONE, -1)
             .await;
-        let answer = answered.map_err(|error| Error::Refused(fault::from_glib(&error)))?;
-        // An error reply, made GLib's error as GDBus makes it -- by hand:
-        // the binding's `to_gerror` asserts the opposite of what
-        // `g_dbus_message_to_gerror` returns.
-        if let Some(name) = answer.error_name() {
-            let message = answer
-                .body()
-                .and_then(|body| body.try_child_value(0))
-                .and_then(|text| text.get::<String>())
-                .unwrap_or_default();
-            return Err(Error::Refused(fault::from_glib(
-                &gio::DBusError::new_for_dbus_error(&name, &message),
-            )));
-        }
+        let refused = |error: glib::Error| Error::Refused(fault::from_glib(&error));
+        let answer = answered.map_err(refused)?;
+        atomos_desktop_kit::credentials::refused(&answer).map_err(refused)?;
         Ok(answer.sender().map_or_else(String::new, String::from))
     }
 

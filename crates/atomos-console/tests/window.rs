@@ -33,7 +33,7 @@ use atomos_desktop_testkit::wait::{drained, ran_for, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_journal::Priority;
 use atomos_journal::message::console::{
-    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_STARTED,
+    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_STARTED, REFUSAL,
 };
 use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 use atomos_shell_interface::file_actions;
@@ -77,6 +77,10 @@ fn tests() -> Vec<Test> {
         Test::new(
             "a_service_the_image_did_not_install_is_handed_no_keys",
             impostors,
+        ),
+        Test::new(
+            "a_manager_pid_1_does_not_name_places_no_service",
+            manager_impostors,
         ),
         Test::new("a_command_s_end_is_said_with_its_code", ends_with_codes),
         Test::new(
@@ -149,6 +153,9 @@ fn main() -> ExitCode {
         .language(|directory| atomos_console::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        // The system's manager names the person's manager there, as the
+        // app anchors it (`host::Host::system`).
+        .system_bus(atomos_testkit::user_manager::system_bus())
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -943,6 +950,69 @@ fn impostors() {
         );
         closed();
     }
+}
+
+/// Verifies: REQ-PERM-98, R22.35, decision 0216 as amended 2026-12-30.
+/// Technique: decision table. Oracle: specification -- the person's
+/// manager is the holder of systemd's name whose process PID 1 runs as
+/// `user@<uid>.service`'s main process (attack-r19-1): a holder it does not
+/// name -- another program of the person's --, a manager that runs no
+/// main process, none loaded, or nobody holding systemd's name, places no
+/// service; the tab says why, the journal's entry the anchoring's word, and
+/// no shell is asked for.
+fn manager_impostors() {
+    let application = registered();
+    let other = atomos_testkit::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another program");
+    let rows = [
+        (other.id(), true, true, "impostor"),
+        (0, true, true, "manager-stopped"),
+        (std::process::id(), false, true, "manager-unloaded"),
+        (std::process::id(), true, false, "manager-unheld"),
+    ];
+    for (main, loaded, held, word) in rows {
+        Host::get().system().names(main);
+        Host::get().system().loads(loaded);
+        if !held {
+            Host::get().unheld();
+        }
+        let window = Window::new(&application, &fresh_settings());
+        let tab = window.add_tab(None, None, None);
+        until("the refusal", || tab.ended());
+        let banner = part::<adw::Banner>(&tab, "banner").title();
+        assert!(
+            banner.starts_with("<b>Failed to start</b> \u{2014} ")
+                && banner.contains("the person&apos;s service manager was not anchored: "),
+            "{word}: {banner}"
+        );
+        assert!(
+            Host::get().state().opened.is_empty(),
+            "no shell is asked for: {word}"
+        );
+        closed();
+    }
+    let words: Vec<_> = journal::recorded()
+        .of(&CONSOLE_SHELL_NOT_STARTED)
+        .into_iter()
+        .filter_map(|entry| {
+            entry
+                .fields
+                .iter()
+                .find(|(name, _)| name == REFUSAL.word())
+                .map(|(_, value)| value.clone())
+        })
+        .collect();
+    assert_eq!(
+        words,
+        rows.map(|(_, _, _, word)| word.to_owned()),
+        "each refusal's word"
+    );
+    Host::get().reset();
+    let mut other = other;
+    other.kill().expect("killed");
+    other.wait().expect("reaped");
 }
 
 /// A command's end is said with its exit status where it ended other than
