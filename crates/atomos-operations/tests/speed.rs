@@ -30,6 +30,7 @@ use atomos_operations::journal::{Boot, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
 use atomos_operations::running::{Handed, Helpers, Ran, Request, Runner};
 use atomos_operations::work::{Conflict, Copy, Kind, Words, Work};
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -107,15 +108,12 @@ fn seconds(runs: &[Duration]) -> String {
 fn written_large(folder: &Path) -> PathBuf {
     let path = folder.join("large");
     let mut file = File::create(&path).expect("made");
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut draw = Seeded::new(0x9e37_79b9_7f4a_7c15);
     let mut block = vec![0; 1 << 20];
     for _ in 0..LARGE / block.len() {
-        for byte in &mut block {
-            // xorshift: cheap bytes no file system shrinks.
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            *byte = state.to_le_bytes()[0];
+        for bytes in block.as_chunks_mut::<8>().0 {
+            // Cheap bytes no file system shrinks.
+            *bytes = draw.draw().to_le_bytes();
         }
         file.write_all(&block).expect("written");
     }

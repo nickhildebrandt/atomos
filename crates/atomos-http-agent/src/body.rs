@@ -1361,16 +1361,10 @@ mod tests {
     /// Oracle: each refusal's documented meaning.
     #[test]
     fn a_coded_body_that_fails_as_it_arrives_is_said_as_a_plain_one_is() {
-        // Incompressible bytes coded: longer as they come than decoded.
-        let mut state = 0x9e37_79b9_u32;
-        let body: Vec<u8> = (0..4096)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 17;
-                state ^= state << 5;
-                state.to_le_bytes()[0]
-            })
-            .collect();
+        // Incompressible bytes coded, drawn from the workspace's one seeded
+        // stream: longer as they come than decoded.
+        let mut stream = atomos_syscall_process::random::Seeded::new(0x9e37_79b9);
+        let body: Vec<u8> = (0..4096).map(|_| stream.draw().to_le_bytes()[0]).collect();
         let coded = coding::encoded(GZIP, &body).expect("coded");
         assert!(coded.len() > body.len());
         let (url, _server) = answering(coded_answer("gzip", coded.clone()));
