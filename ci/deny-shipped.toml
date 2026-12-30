@@ -21,13 +21,13 @@ targets = ["x86_64-unknown-linux-gnu"]
 # features and the crates a shipped program may not link.
 multiple-versions = "allow"
 
-# regex in no shipped program but beneath tss-esapi, its one wrapper today
-# (decision 0437, D-20261227-1953-7): the development tools, the manual's
-# build and the tests use it. The wrapper ends with tss-esapi, which atomos's
-# own TPM commands replace (roadmap M3.309); a second crate, a member or
-# a foreign one, that brings regex into a shipped program is refused.
+# regex in no shipped program (decision 0437, D-20261227-1953-7): the
+# development tools, the manual's build and the tests use it. Its one
+# wrapper, tss-esapi, left with atomos's own binding of the TPM (roadmap
+# M3.309), and with it the wrapper: any crate, a member or a foreign one,
+# that brings regex into a shipped program is refused.
 deny = [
-    { crate = "regex", wrappers = ["tss-esapi"], reason = "the regex crate is the development tools', never a shipped program's: only tss-esapi brings it in, until M3.309 takes tss-esapi out (decision 0437)" },
+    { crate = "regex", reason = "the regex crate is the development tools', never a shipped program's: no crate a shipped program links brings it in (decision 0437)" },
 ]
 
 # clap without its colour (decision 0156): atomos-output's NO_COLOR and
