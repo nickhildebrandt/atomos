@@ -45,8 +45,8 @@ use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
     SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_CONFIGURATION_UNREADABLE,
     TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT,
-    TIME_SERVERS_ASKED_AGAIN, TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED,
-    TIME_SYNCHRONISATION_STARTED,
+    TIME_SERVERS_ASKED_AGAIN, TIME_SERVERS_DISTANT, TIME_SERVICE_NOT_STARTED,
+    TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::ClockAction;
@@ -307,6 +307,10 @@ pub struct Synchroniser {
     /// exchange begun before then that fails is asked again without its
     /// wait.
     routed: Option<Instant>,
+    /// The sources last said to be left out for their distance from the
+    /// time, so that the same are said once while they last
+    /// ([`Synchroniser::distant`]).
+    distant: Vec<SourceId>,
 }
 
 /// The resolvers a server's name is asked of, as they stand when it is
@@ -419,6 +423,7 @@ impl Synchroniser {
             stop: None,
             routes: None,
             routed: None,
+            distant: Vec::new(),
         }
     }
 
@@ -439,7 +444,45 @@ impl Synchroniser {
         self.unsettable_marked(journal);
         self.timers(journal);
         self.waited(longest, hypervisor.awaited(), journal);
+        self.distant(journal);
         self.recorded(journal);
+    }
+
+    /// The servers the last selection left out for their distance from the
+    /// time, where it set nothing before the clock's first step -- each
+    /// further from its reference, with half its round trip, than a source
+    /// may be off by (decision 0207, amended 2026-12-30) -- said with their
+    /// root distances, once while the same are left out.
+    fn distant(&mut self, journal: &mut dyn Journal) {
+        let distant = self.system.distant_sources();
+        let ids: Vec<SourceId> = distant.iter().map(|(id, _)| *id).collect();
+        if ids == self.distant {
+            return;
+        }
+        let named: Vec<String> = distant
+            .iter()
+            .map(|(id, root)| {
+                let name = usize::try_from(id.0)
+                    .ok()
+                    .and_then(|index| self.servers.get(index))
+                    .map_or("the hypervisor's clock", |server| server.name.as_str());
+                format!("{name}, root distance {:.3} ms", root.to_seconds() * 1000.0)
+            })
+            .collect();
+        self.distant = ids;
+        if named.is_empty() {
+            return;
+        }
+        journal.say(
+            Priority::Warning,
+            &TIME_SERVERS_DISTANT,
+            format_args!(
+                "the clock is not set: no operators agree without the servers left out as \
+                 further from the time than {} ms either way: {}",
+                AlgorithmConfiguration::default().maximum_source_uncertainty * 1000.0,
+                named.join("; ")
+            ),
+        );
     }
 
     /// Key exchanges started where due, and those done taken in.
@@ -1300,7 +1343,7 @@ mod tests {
         NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
         SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD,
         TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
-        TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
+        TIME_SERVERS_DISTANT, TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
     };
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
@@ -1679,6 +1722,16 @@ mod tests {
         (opening, sealing): (&Key, &Key),
         longer: NtpDuration,
     ) {
+        answered_from(responder, (opening, sealing), (longer, NtpDuration::ZERO));
+    }
+
+    /// [`answered_over`], the server saying it is `dispersion` from its
+    /// own reference, its root dispersion.
+    pub(super) fn answered_from(
+        responder: &UdpSocket,
+        (opening, sealing): (&Key, &Key),
+        (longer, dispersion): (NtpDuration, NtpDuration),
+    ) {
         let mut datagram = [0_u8; 2048];
         let (length, from) = heard(responder, &mut datagram);
         // The request is the client's, sealed with its key.
@@ -1691,7 +1744,7 @@ mod tests {
                     stratum: 1,
                     precision: -20,
                     root_delay: NtpDuration::ZERO,
-                    root_dispersion: NtpDuration::ZERO,
+                    root_dispersion: dispersion,
                     reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                     reference_timestamp: now,
                     receive: now + longer / 2,
@@ -2143,6 +2196,71 @@ mod tests {
             heard(&responder, &mut datagram);
             assert_eq!(silences(&journal), 2, "{journal:?}");
         }
+    }
+
+    /// Verifies: REQ-TIME-265, REQ-TIME-264. Technique: scenario. Oracle: specification.
+    ///
+    /// Two operators answering the time while the clock is not set, PTB's
+    /// server saying it is 3 s from its reference: it is left out, Netnod's
+    /// alone is no quorum, and nothing is set -- which is said once, naming
+    /// the server and its root distance, and not again while the same is
+    /// left out, nor once none is.
+    #[test]
+    fn a_server_left_out_for_its_distance_is_said_once_with_its_root_distance() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut journal = Recording::default();
+        let mut synchroniser = synchroniser(
+            &["ptbtime1.ptb.de", "nts.netnod.se"],
+            false,
+            directory.path(),
+        );
+        let (far, far_address) = responder();
+        let (near, near_address) = responder();
+        let (agreed_far, opening, sealing) = agreed(8);
+        synchroniser.asking(0, agreed_far, far_address, &mut journal);
+        let (agreed_near, _, _) = agreed(8);
+        synchroniser.asking(1, agreed_near, near_address, &mut journal);
+        synchroniser.timers(&mut journal);
+        answered_from(
+            &far,
+            (&opening, &sealing),
+            (NtpDuration::ZERO, NtpDuration::from_seconds(3.0)),
+        );
+        synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
+        answered(&near, &opening, &sealing);
+        synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
+        let distant = |journal: &Recording| -> Vec<(Priority, String)> {
+            journal
+                .of(&TIME_SERVERS_DISTANT)
+                .iter()
+                .map(|entry| (entry.priority, entry.text.clone()))
+                .collect()
+        };
+        assert!(distant(&journal).is_empty(), "{journal:?}");
+        synchroniser.distant(&mut journal);
+        synchroniser.distant(&mut journal);
+        assert_eq!(
+            distant(&journal),
+            [(
+                Priority::Warning,
+                "the clock is not set: no operators agree without the servers left out as further \
+                 from the time than 250 ms either way: ptbtime1.ptb.de, root distance 3000.000 ms"
+                    .to_owned()
+            )],
+            "{journal:?}"
+        );
+        assert!(!synchroniser.status().synchronised);
+        // Its reference back, its next answer near: the two agree -- no
+        // steerer here to set the clock -- none is left out, and nothing
+        // more is said.
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        answered(&far, &opening, &sealing);
+        synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
+        assert_eq!(synchroniser.system.distant_sources(), []);
+        synchroniser.distant(&mut journal);
+        assert_eq!(distant(&journal).len(), 1, "{journal:?}");
+        assert_eq!(synchroniser.distant, []);
     }
 
     /// Verifies: REQ-TIME-248. Technique: fault-injection. Oracle: specification.

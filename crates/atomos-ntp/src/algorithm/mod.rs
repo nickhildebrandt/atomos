@@ -74,6 +74,13 @@ pub struct StateUpdate {
     pub time_snapshot: Option<TimeSnapshot>,
     /// The sources the time follows, the most certain first.
     pub used_sources: Option<Vec<SourceId>>,
+    /// The sources left out of a selection that set nothing before the
+    /// clock's first step for their distance from the time -- a
+    /// correctness interval's half over the largest uncertainty a source
+    /// may have (decision 0207, amended 2026-12-30) -- each with its
+    /// server's root distance; none left out where the selection agreed
+    /// or the clock is set. Told with every selection.
+    pub distant_sources: Option<Vec<(SourceId, NtpDuration)>>,
     /// When to call it again without a measurement: a slew's end.
     pub next_update: Option<Duration>,
     /// What to do to the clock.

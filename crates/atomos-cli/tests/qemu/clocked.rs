@@ -112,11 +112,12 @@ const KEYS_AGREED: &str = "]: keys agreed with ";
 /// last keys in 3 runs with the burst on atomos-build17 (2026-12-29),
 /// within the bound by some 0.9 s, where before the burst it failed it (1
 /// of 69 captured runs; 16.47 and 50.15 s in 2 runs without it on the same
-/// VM). Two operators whose first answers lie further apart than the
-/// closer server's interval still fail it a poll late: the selection's
-/// centre rule refuses them (found 2026-12-29 on atomos-build17, in 1 of
-/// those 5 runs of each test; roadmap M5.250, a matter of 0207's, not of
-/// this bound).
+/// VM). Two operators whose first answers lay further apart than the
+/// closer server's interval failed it a poll late, the selection's count
+/// of centres refusing them (found 2026-12-29 on atomos-build17, in 1 of
+/// those 5 runs of each test): until the clock is set, operators now agree
+/// where their correctness intervals share a time (decision 0207, amended
+/// 2026-12-30; roadmap M5.279, which measured both tests on one VM).
 const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
 
 /// What the world's relay of time requests says of each it leaves

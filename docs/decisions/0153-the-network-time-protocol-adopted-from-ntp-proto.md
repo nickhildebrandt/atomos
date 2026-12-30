@@ -8,7 +8,9 @@ changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197) · amended 2026-12-29, an initial burst that
 covers a lost first answer (item 9, the builder's within the
-coordinator's reopening of M5.190 on 2026-12-27) ·
+coordinator's reopening of M5.190 on 2026-12-27) · amended 2026-12-30,
+agreement before the first step by correctness intervals that share a
+time (item 4; decision 0207 as amended that day, M5.279) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -87,13 +89,25 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    written), or is the hypervisor's clock.
    An operator is one interval: the intersection of its servers' -- an
    honest operator's servers all hold the true time, so their intersection
-   does; an operator whose servers do not meet counts as wrong. Over the
-   operators' intervals the selection is RFC 5905 section 11.2.1's, after
-   Marzullo: allowing for `f` wrong operators of `m` while `2f < m`, the
-   lowest and highest points where `m - f` intervals overlap, with no more
-   than `f` centres outside. The operators whose centre lies in that span
-   survive with all their servers, and the clock is set only where they
-   are a strict majority of the operators and at least
+   does; an operator whose servers do not meet counts as wrong. How the
+   operators agree over their intervals depends on whether the clock is
+   set (`select::Agreement`; amended 2026-12-30, decision 0207). Until it
+   is first set, each server's interval is its correctness interval --
+   half its round trip, two standard deviations of what its estimate has
+   grown less sure of beyond that, and its root distance -- a source
+   whose interval reaches more than 250 ms either way takes no part
+   (`select::left_out`, said by `atomos-time` where nothing is set
+   without it) -- and the operators agree by Marzullo's algorithm: the
+   most
+   whose intervals share one time, a tie taken at its lowest stretch; the
+   step is held within the time they share (`select::Agreed::held`). Once
+   it is set, the selection is RFC 5905 section 11.2.1's, after
+   Marzullo, over upstream's intervals: allowing for `f` wrong operators of
+   `m` while `2f < m`, the lowest and highest points where `m - f`
+   intervals overlap, with no more than `f` centres outside, and the
+   operators whose centre lies in that span survive. Either way the
+   operators that agree count with all their servers, and the clock is set
+   only where they are a strict majority of the operators and at least
    `Synchronisation::agreeing_operators` known ones -- two by default --
    and `Synchronisation::agreeing_unattributed` servers of none known (two
    where only such servers are written, one where only one is, else
@@ -103,7 +117,13 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    intervals overlap and takes the first stretch that reaches it: it counts
    two servers of one operator twice, and where two stretches tie it takes
    the leftmost, which may be a liar's that only touches an honest
-   interval. Property tests hold that an honest majority decides, that two
+   interval; once the clock is set the count of centres refuses that,
+   and before it the step held within the stretch keeps it inside the
+   honest interval. Property tests hold that an honest majority decides
+   (before the first step: always, the step inside an honest operator's
+   interval, and two honest operators always agree on a stretch holding
+   the time), that a liar beside one honest operator moves the first step
+   no further than that operator's interval, that two
    servers of one lying operator never outvote two honest operators, that
    one operator never meets a quorum of two, and that the hypervisor alone
    meets it. The leap second is voted the same way: each operator votes
