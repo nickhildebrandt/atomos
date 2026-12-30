@@ -351,6 +351,10 @@ struct Running {
     /// What of its waiting was spent while every running test waited only
     /// for what other runs hold: counted against its deadline.
     unspared: Duration,
+    /// Its requests waiting within its declaration for its other
+    /// reservations to end ([`Ledger::within_declarations`]), each with
+    /// since when: none waits there longer than its deadline.
+    within: BTreeMap<Ticket, Instant>,
 }
 
 impl Running {
@@ -611,6 +615,7 @@ impl Runner<'_> {
                 since: None,
                 waited: Duration::ZERO,
                 unspared: Duration::ZERO,
+                within: BTreeMap::new(),
             },
         );
         self.most = self.most.max(self.running.len());
@@ -701,6 +706,29 @@ impl Runner<'_> {
                 "{mebibytes} MiB would take its test's machines past the {declared} MiB it \
                  declared, {reserved} MiB of them held or asked for already"
             ),
+            Refusal::Within {
+                declared,
+                held,
+                ending: false,
+            } => format!(
+                "{mebibytes} MiB would wait within the {declared} MiB its test declared for \
+                 its machines, which hold {held} MiB of them, and what it waits for was asked \
+                 beside it, not apart: that stands until it is up, so it never fits -- \
+                 machines that stand at once are declared together"
+            ),
+            Refusal::Within {
+                declared,
+                held,
+                ending: true,
+            } => format!(
+                "{mebibytes} MiB waited within the {declared} MiB its test declared for its \
+                 machines, which hold {held} MiB of them, as long as the test's deadline of \
+                 {} s: what it waits for, asked apart, did not end -- machines that stand at \
+                 once are declared together",
+                self.running
+                    .get(&account)
+                    .map_or(0, |running| running.deadline.as_secs())
+            ),
         };
         said(answer, &broker::refused(&why));
         if let Some(running) = self.running.get(&account) {
@@ -744,7 +772,37 @@ impl Runner<'_> {
         {
             said(&answer, broker::GRANTED);
         }
+        self.bounded(now);
         Ok(())
+    }
+
+    /// Each request still waiting within its test's declaration
+    /// ([`Ledger::within_declarations`]) at `now` taken away and refused,
+    /// saying what the test declared, what its machines hold and what it
+    /// asks, where it never fits -- what it waits for stands until it is up
+    /// -- or has waited there as long as its test's deadline: the ledger
+    /// cannot know whether the worlds it waits for end before it is up, and
+    /// a wait for worlds that end only then would never end.
+    fn bounded(&mut self, now: Instant) {
+        let within = self.ledger.within_declarations();
+        for running in self.running.values_mut() {
+            running
+                .within
+                .retain(|ticket, _| within.iter().any(|(waiting, ..)| waiting == ticket));
+        }
+        for (ticket, account, mebibytes, refusal) in within {
+            let waited = self.running.get_mut(&account).is_some_and(|running| {
+                let since = *running.within.entry(ticket).or_insert(now);
+                now.saturating_duration_since(since) >= running.deadline
+            });
+            if matches!(refusal, Refusal::Within { ending: true, .. }) && !waited {
+                continue;
+            }
+            self.ledger.release(ticket);
+            if let Some(answer) = self.unanswered(ticket, now) {
+                self.refused(account, mebibytes, false, refusal, &answer);
+            }
+        }
     }
 
     /// The test whose requests the ledger takes away where this look and
