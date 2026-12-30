@@ -45,6 +45,8 @@
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
 //! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
 //! mutants of the commits' changes of the core ([`mutation`]), the
+//! formal models of the protocols proven by `ProVerif` with their breakers
+//! ([`protocol_models`]), the
 //! generated bindings to C libraries held to their generator ([`binding`]),
 //! the `contract` stage's audit of the one crate that chooses cryptography
 //! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
@@ -173,6 +175,7 @@ pub mod plan;
 pub mod process;
 pub mod processor_time;
 pub mod programs;
+pub mod protocol_models;
 pub mod reaper;
 pub mod recipes;
 pub mod release;

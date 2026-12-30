@@ -1,0 +1,294 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+
+(* A device's admission as a relying party of the link takes it (decision
+   0379, the admission register; the owner's D-20261224-1337 for the
+   activation): an administrator signs an act `admit` in the namespace of
+   its kind, atomos-register-admit, naming its project, the device's
+   identity id -- the SHA-256 over the project, the kind and the device's
+   endorsement key (EK) -- the EK itself and the SHA-256 of each key bound
+   to the device, its attestation key (LAK) among them; the act counts
+   only once the register has logged it, and the register logs only what
+   a majority of the project's sites holds, each site's acceptor having
+   judged the act's signatures and the rule of who signs over the
+   register. A relying party then takes the logged act, checks the id and
+   that the key the device presents is one the act names (0379 item 2),
+   that the EK is a TPM's (its maker certified it), that the presented
+   key is a restricted signing key the TPM made and keeps (its public
+   area says fixedTPM, restricted and sign), and activates it -- it
+   encrypts a secret to the EK bound to that key's name
+   (TPM2_MakeCredential), which the device's TPM releases only for a key
+   of that name it holds (TPM2_ActivateCredential) -- before it accepts a
+   quote of that key as the device's.
+
+   What atomos builds of it today (develop 4038788a4cf): the act, its
+   namespace and its strict reader (atomos-register's act), the rule of
+   who signs, the project and the id checked by every reader of the
+   register (its standing's judge), the log and its checkpoint signed by
+   one key where a project has no plane (its kept); the credential made
+   without a TPM (atomos-attestation's credential) and activated by one
+   (atomos-tpm's credential); the quote's reader, which holds the
+   signer's attributes -- fixedTPM, restricted, sign, not decrypt
+   (atomos-attestation's attest). The majority of
+   sites (roadmap M18.15) and the relying party of the link (the link
+   attestation's blocks) are not built: here they are modelled as 0379
+   and D-20261224-1337 decide them.
+
+   The attacker:
+   - has an administrator sign an act over whatever enrolment it brings
+     (a harvested or misled enrolment), in either of two projects the one
+     administrator's key serves -- so an act alone is no proof that the
+     key it names lives in the EK's TPM;
+   - has the same administrator's key sign anything it brings in another
+     namespace (a file's signature: decision 0060's other namespaces);
+   - holds a key no register lists (a removed administrator's, or any);
+   - holds the acceptor key of one of the project's three sites;
+   - on a device, uses the TPM as any program there may: it quotes with
+     a second restricted key the TPM made, which no act names; it holds
+     an unrestricted signing key in that TPM, which signs whatever it is
+     handed, a forged quote among them; and it holds the private part of
+     a restricted key it made outside the TPM and loaded into it, which
+     is not fixedTPM. The TPM activates a credential for every key it
+     holds. It holds no TPM's endorsement key and not the maker's.
+
+   Abstracted: a key's public area is its key and its attributes, its
+   name the hash of the area; the act carries one bound key; the TPM's
+   policy sessions and the certificate chains are one signature of the
+   maker; the register's administrator list, as its logged grants make it,
+   is a constructor only the register makes, and the rule of who signs is
+   judged against the list as a whole, not against the register as it
+   stood at the act's entry; the recovery key and the register's founder
+   sign no admission here; the identity id's kind is the device's alone;
+   a checkpoint and its inclusion proof are each acceptor's signature over
+   the entry. Only a project of three sites is modelled: not one of a
+   single site, where an administrator's command line cosigns a granting
+   entry as auditor (0379 item 6), and not one without a plane, where one
+   key signs the log's head (item 15) -- the form atomos-register's kept
+   builds today, which no majority stands behind. Not modelled: lock,
+   revoke, supersede and the other restricting acts, the brake, epochs,
+   the standing's move between sites and the register's theft (0379 items
+   4 to 13), and freshness. *)
+
+type skey.
+type pkey.
+
+free c: channel.
+
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), pk(k)) = m.
+reduc forall m: bitstring, k: skey; getmess(sign(m, k)) = m.
+fun certify(pkey, skey): bitstring.
+reduc forall p: pkey, k: skey; checkcert(certify(p, k), pk(k)) = p.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+(* SHA-256. *)
+fun h(bitstring): bitstring.
+(* A key's public area: the key and its attributes. *)
+fun area(pkey, bitstring): bitstring [data].
+(* The identity id: the project, the kind (a device) and its EK. *)
+fun subject(bitstring, pkey): bitstring.
+(* The register's administrator list as its logged grants make it: that
+   key holds the right to admit in that project. Only the register makes
+   one. *)
+fun listed(bitstring, pkey): bitstring [private].
+
+(* The namespaces: an admission's, and any other the key signs in. *)
+const ns_admit, ns_other: bitstring.
+(* An acceptor's acceptance of an entry. *)
+const l_accept: bitstring.
+(* The attributes of a restricted signing key the TPM made and keeps
+   (fixedTPM, restricted, sign), of a restricted one loaded from outside,
+   and of an unrestricted one. *)
+const kept, loaded, unrestricted: bitstring.
+
+const P, Q: bitstring.
+const A, B: bitstring.
+const S1, S2, S3: bitstring.
+fun eksk(bitstring): skey [private].
+fun laksk(bitstring): skey [private].
+fun othersk(bitstring): skey [private].
+fun uksk(bitstring): skey [private].
+fun outsidesk(bitstring): skey [private].
+fun acceptorsk(bitstring): skey [private].
+fun state(bitstring): bitstring [private].
+free makersk: skey [private].
+free adminsk: skey [private].
+free straysk: skey [private].
+
+letfun ek(d: bitstring) = pk(eksk(d)).
+(* The LAK, a second key the TPM made that no act names, an unrestricted
+   key, and a restricted key loaded from outside, each as its public
+   area. *)
+letfun lak(d: bitstring) = area(pk(laksk(d)), kept).
+letfun other(d: bitstring) = area(pk(othersk(d)), kept).
+letfun uk(d: bitstring) = area(pk(uksk(d)), unrestricted).
+letfun outside(d: bitstring) = area(pk(outsidesk(d)), loaded).
+
+event Admitted(bitstring, pkey, bitstring).
+event Logged(bitstring).
+event Taken(bitstring).
+event Quoted(pkey, bitstring, bitstring).
+event Accepted(bitstring, pkey, bitstring, bitstring).
+
+(* The act is signed in its kind's namespace. *)
+(* guard namespace *)
+letfun spaced(ns: bitstring) = (ns = ns_admit).
+(* breaker namespace
+letfun spaced(ns: bitstring) = true.
+*)
+
+(* Its signer holds the right in the act's project, as the register's
+   list says: the rule of who signs, which every acceptor and every
+   reader of the register judges. *)
+(* guard signer *)
+letfun ruled(g: bitstring, q: bitstring, k: pkey) = (g = listed(q, k)).
+(* breaker signer
+letfun ruled(g: bitstring, q: bitstring, k: pkey) = true.
+*)
+
+(* The act is of the relying party's project, and its id is the id of
+   that project's device of that EK: one check, as the id holds the
+   project, written as the register's judge writes it -- the act's
+   project, then its id. *)
+(* guard project *)
+letfun ours(p: bitstring, q: bitstring, id: bitstring, e: pkey) =
+  (q = p && id = subject(p, e)).
+(* breaker project
+letfun ours(p: bitstring, q: bitstring, id: bitstring, e: pkey) =
+  (id = subject(q, e)).
+*)
+
+(* An acceptance: a site's acceptor's signature over the act's entry. *)
+letfun accepted(s: bitstring, i: bitstring, q: bitstring, a: bitstring) =
+  let (=l_accept, =q, =h(a)) = checksign(s, pk(acceptorsk(i))) in
+  (i = S1 || i = S2 || i = S3)
+  else false.
+
+(* The act is logged: a majority of the three sites accepted it. *)
+(* guard majority *)
+letfun logged(a: bitstring, q: bitstring, i1: bitstring, s1: bitstring,
+              i2: bitstring, s2: bitstring) =
+  (i1 <> i2 && accepted(s1, i1, q, a) && accepted(s2, i2, q, a)).
+(* breaker majority
+letfun logged(a: bitstring, q: bitstring, i1: bitstring, s1: bitstring,
+              i2: bitstring, s2: bitstring) =
+  accepted(s1, i1, q, a).
+*)
+
+(* The EK is a TPM's: its maker certified it. *)
+(* guard endorsement *)
+letfun endorsed(cert: bitstring, e: pkey) = (checkcert(cert, pk(makersk)) = e).
+(* breaker endorsement
+letfun endorsed(cert: bitstring, e: pkey) = true.
+*)
+
+(* The key the device presents is the one the act names. *)
+(* guard named *)
+letfun presented(ar: bitstring, named: bitstring) = (h(ar) = named).
+(* breaker named
+letfun presented(ar: bitstring, named: bitstring) = true.
+*)
+
+(* The presented key is a restricted signing key the TPM made and keeps. *)
+(* guard restricted *)
+letfun signing(attributes: bitstring) = (attributes = kept).
+(* breaker restricted
+letfun signing(attributes: bitstring) = true.
+*)
+
+(* The relying party activates the key: the secret comes back. *)
+(* guard activation *)
+letfun activated(returned: bitstring, sent: bitstring) = (returned = sent).
+(* breaker activation
+letfun activated(returned: bitstring, sent: bitstring) = true.
+*)
+
+(* A relying party accepts a quote as an EK's only where the key in that
+   EK's TPM made it. *)
+(* query agreement: true; broken by endorsement, restricted, activation *)
+query p: bitstring, e: pkey, l: bitstring, n: bitstring;
+  event(Accepted(p, e, l, n)) ==> event(Quoted(e, l, n)).
+(* A relying party of a project accepts a device's key only where an
+   administrator holding the right there admitted that key of that EK in
+   that project. *)
+(* query authorised: true; broken by namespace, signer, project, named *)
+query p: bitstring, e: pkey, l: bitstring, n: bitstring;
+  event(Accepted(p, e, l, n)) ==> event(Admitted(p, e, l)).
+(* A relying party takes an act only once a site that keeps to the rule
+   holds it: what a majority logged, which every other majority meets. *)
+(* query held: true; broken by majority *)
+query a: bitstring; event(Taken(a)) ==> event(Logged(a)).
+(* Executability: a relying party accepts a device. *)
+(* query accepting: reached *)
+query p: bitstring, e: pkey, l: bitstring, n: bitstring; event(Accepted(p, e, l, n)).
+
+(* A device: its EK and its maker's certificate are public; its TPM
+   releases a credential for every key it holds, quotes any nonce with
+   either restricted key, and its unrestricted key is the attacker's. *)
+let device(d: bitstring) =
+  out(c, (ek(d), certify(ek(d), makersk), lak(d), other(d), uk(d), outside(d)));
+  out(c, uksk(d)); out(c, outsidesk(d));
+  ( (!in(c, credential: bitstring);
+      let (s: bitstring, held: bitstring) = adec(credential, eksk(d)) in
+      if held = h(lak(d)) || held = h(other(d)) || held = h(uk(d))
+         || held = h(outside(d)) then out(c, s))
+  | (!in(c, n: bitstring);
+      event Quoted(ek(d), h(lak(d)), n);
+      out(c, sign((state(d), n), laksk(d))))
+  | (!in(c, n: bitstring);
+      event Quoted(ek(d), h(other(d)), n);
+      out(c, sign((state(d), n), othersk(d)))) ).
+
+(* The administrator of both projects, who signs an admission over
+   whatever enrolment is put before it, and anything in another
+   namespace. *)
+let administrator =
+  ( (!in(c, (q: bitstring, e: pkey, named: bitstring));
+      if q = P || q = Q then
+      event Admitted(q, e, named);
+      out(c, sign((ns_admit, (q, subject(q, e), e, named)), adminsk)))
+  | (!in(c, m: bitstring); out(c, sign((ns_other, m), adminsk))) ).
+
+(* A site's acceptor that keeps to the rule: it judges the act's
+   namespace, signature and signer, holds it and accepts it. *)
+let acceptor(i: bitstring) =
+  !in(c, (a: bitstring, k: pkey, g: bitstring));
+  let (ns: bitstring, (q: bitstring, id: bitstring, e: pkey, named: bitstring)) =
+    checksign(a, k) in
+  if spaced(ns) then
+  if ruled(g, q, k) then
+  if id = subject(q, e) then
+  event Logged(h(a));
+  out(c, sign((l_accept, q, h(a)), acceptorsk(i))).
+
+(* A relying party of project p: the act and its acceptances, the EK's
+   certificate and the presented key, its activation, then a quote over
+   its nonce. *)
+let judge(p: bitstring) =
+  in(c, (a: bitstring, k: pkey, g: bitstring,
+         i1: bitstring, s1: bitstring, i2: bitstring, s2: bitstring));
+  let (ns: bitstring, (q: bitstring, id: bitstring, e: pkey, named: bitstring)) =
+    checksign(a, k) in
+  if spaced(ns) then
+  if ours(p, q, id, e) then
+  if ruled(g, q, k) then
+  if logged(a, q, i1, s1, i2, s2) then
+  event Taken(h(a));
+  in(c, (cert: bitstring, ar: bitstring));
+  if endorsed(cert, e) then
+  if presented(ar, named) then
+  let area(l: pkey, attributes: bitstring) = ar in
+  if signing(attributes) then
+  new s: bitstring; new n: bitstring;
+  out(c, (aenc((s, h(ar)), e), n));
+  in(c, (returned: bitstring, qs: bitstring));
+  if activated(returned, s) then
+  let (st: bitstring, =n) = checksign(qs, l) in
+  event Accepted(p, e, h(ar), n).
+
+process
+  out(c, pk(adminsk)); out(c, pk(makersk));
+  out(c, listed(P, pk(adminsk))); out(c, listed(Q, pk(adminsk)));
+  out(c, straysk); out(c, acceptorsk(S3));
+  ( device(A) | device(B) | administrator
+  | acceptor(S1) | acceptor(S2) | !judge(P) )
