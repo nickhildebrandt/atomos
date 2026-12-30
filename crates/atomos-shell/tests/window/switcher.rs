@@ -6,6 +6,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_shell::app_item::AppItem;
 use atomos_shell::role::Role;
 use atomos_shell::switcher::Switcher;
 use atomos_shell_model::desktop::Client;
@@ -54,6 +55,23 @@ fn three_apps_the_second_chosen() {
         vec![window(4, "xterm", "", 0), switcher_of(&[4], 0)],
     );
     assert_eq!(state.chosen_name(), "xterm");
+    // A program's -- a window of no app, as one started from a terminal --
+    // by its window's own title, never an installed app's name, whatever
+    // the title says (the rulebook's R22.88).
+    told(
+        &state,
+        &mut client,
+        vec![window(5, "", "Clocks", 0), switcher_of(&[5, 2], 0)],
+    );
+    assert_eq!(state.chosen_name(), "Clocks");
+    assert_eq!(
+        state
+            .switcher()
+            .item(0)
+            .and_downcast::<AppItem>()
+            .map(|item| item.id()),
+        Some("window:5".into())
+    );
     told(&state, &mut client, vec![switcher_of(&[], 0)]);
     assert!(!switcher.is_visible());
     assert_eq!(state.chosen(), gtk::INVALID_LIST_POSITION);

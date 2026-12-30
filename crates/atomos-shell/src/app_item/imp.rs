@@ -41,6 +41,10 @@ pub struct AppItem {
     /// Whether it asks for attention.
     #[property(get, set = Self::set_urgent, explicit_notify)]
     pub(super) urgent: Cell<bool>,
+    /// The window a program's row raises, by its number; 0 for an app,
+    /// which is raised by its name.
+    #[property(get, set)]
+    pub(super) window: Cell<u32>,
 }
 
 impl Default for AppItem {
@@ -56,6 +60,7 @@ impl Default for AppItem {
             count_label: RefCell::default(),
             count_visible: Cell::new(false),
             urgent: Cell::new(false),
+            window: Cell::new(0),
         }
     }
 }
