@@ -126,7 +126,15 @@ pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 /// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
 /// daemon that configures every network the machine is on. What it keeps is
 /// Debian's own set of capabilities but loading modules and changing root,
-/// which the kernel and nothing else does for it here.
+/// which the kernel and nothing else does for it here. The baseline's
+/// `ProcSubset=pid` stays: it hides `/proc/sys` -- each interface's IPv6
+/// settings, `net.mptcp.enabled`, the boot's identifier, all of which it
+/// reads -- and `ProtectKernelTunables=` would keep it from writing there
+/// all the same. Measured on a booted machine (the brief procsubset, item
+/// 2; `qemu::networks_read`), what it brings up is what it brings up with
+/// both lifted, but for the loopback's IPv6, which unconfined it turns on
+/// where every machine has IPv6 off; no profile here names the boot in its
+/// `stable-id`, and the connectivity check is off.
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
     layer: Layer::Network,

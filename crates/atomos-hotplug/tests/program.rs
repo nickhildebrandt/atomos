@@ -23,6 +23,7 @@ use atomos_journal::message::hotplug::{
     USB_RUNTIME_DIRECTORY_UNUSABLE, USB_SERVICE_WORDS_REFUSED, USB_STATE_SEEN,
 };
 use atomos_journal::{Priority, Recorded, Recording, Sending};
+use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 
 use common::{KEYBOARD, Machine, STICK, is, said};
@@ -751,15 +752,22 @@ fn signals_lost_are_said_and_none_lost_is_not() {
     ));
 }
 
+/// The running kernel's release the tests' machines answer.
+const RELEASE: &str = "6.12.0-test";
+
+/// What answers the running kernel's release as [`RELEASE`] says it, as
+/// `uname(2)` answers on a machine.
+fn released() -> impl FnOnce() -> Result<Vec<u8>, Errno> {
+    || Ok(RELEASE.as_bytes().to_vec())
+}
+
 /// `machine` laid out as a machine's root: its sysfs at `sys`, the runtime
-/// directory its unit makes, the running kernel's release and its modules
-/// where the program reads them.
+/// directory its unit makes, and the modules of the running kernel's
+/// release, [`RELEASE`], where the program reads them.
 fn rooted(machine: &Machine) -> std::path::PathBuf {
     let root = machine.directory.path().to_path_buf();
     std::fs::create_dir_all(root.join("run/atomos-hotplug")).expect("the runtime directory");
-    std::fs::create_dir_all(root.join("proc/sys/kernel")).expect("the kernel's settings");
-    std::fs::write(root.join("proc/sys/kernel/osrelease"), "6.12.0-test\n").expect("the release");
-    let modules = root.join("usr/lib/modules/6.12.0-test");
+    let modules = root.join("usr/lib/modules").join(RELEASE);
     std::fs::create_dir_all(&modules).expect("the modules");
     for entry in std::fs::read_dir(machine.modules()).expect("the tables") {
         let entry = entry.expect("a table");
@@ -779,7 +787,7 @@ fn started_to_open_opens_every_gate_below_the_root() {
     let never = || -> Result<Told, kernel::Error> { panic!("nothing is listened to") };
     let mut journal = Recording::default();
     assert_eq!(
-        program::started(&["open"], &root, never, None, &mut journal),
+        program::started(&["open"], &root, never, released(), None, &mut journal),
         0
     );
     assert_eq!(machine.switch("1-2", "1-2"), "1");
@@ -792,61 +800,77 @@ fn started_to_open_opens_every_gate_below_the_root() {
     std::fs::create_dir(&usbcore).expect("a directory");
     let mut journal = Recording::default();
     assert_eq!(
-        program::started(&["open"], &root, never, None, &mut journal),
+        program::started(&["open"], &root, never, released(), None, &mut journal),
         1
     );
     assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
 }
 
-/// Verifies: REQ-PERIPHERAL-19. Technique: partition (the release absent, unreadable, empty).
-/// Oracle: specification -- the running kernel's release names its modules' directory, and a
-/// release not known is said with its file and cause, the program ending with 1 and listening to
-/// nothing, never looking for the tables in the directory of all releases.
+/// Verifies: REQ-PERIPHERAL-19. Technique: partition (`uname(2)` failing; its answer empty, `.`,
+/// `..`, or a word with a `/`). Oracle: specification -- the running kernel's release names its
+/// modules' directory, and a release not known is said with its cause, the program ending with 1
+/// and listening to nothing, never looking for the tables in the directory of all releases or
+/// outside it.
 #[test]
 fn started_to_serve_without_the_kernel_s_release_says_why_and_ends() {
     let machine = Machine::new();
     let root = rooted(&machine);
-    let release = root.join("proc/sys/kernel/osrelease");
-    let unread = format!(
-        "the running kernel's release could not be read from {}: ",
-        release.display()
-    );
-    let empty = format!(
-        "the running kernel's release in {} is empty",
-        release.display()
-    );
-    std::fs::remove_file(&release).expect("no release");
-    for (lay, cause) in [
-        (None, unread.as_str()),
-        (Some(None), unread.as_str()),
-        (Some(Some("\n")), empty.as_str()),
+    let unnamed = |release: &str| {
+        format!(
+            "uname(2) answered {release:?} as the running kernel's release, which names no \
+             directory"
+        )
+    };
+    for (answer, cause) in [
+        (
+            Err(Errno::FAULT),
+            format!(
+                "uname(2) did not answer the running kernel's release: {}",
+                Errno::FAULT
+            ),
+        ),
+        (Ok(""), unnamed("")),
+        (Ok("."), unnamed(".")),
+        (Ok(".."), unnamed("..")),
+        (Ok("../6.12.0-test"), unnamed("../6.12.0-test")),
     ] {
-        match lay {
-            None => {}
-            Some(None) => std::fs::create_dir(&release).expect("a directory where it is"),
-            Some(Some(text)) => {
-                std::fs::remove_dir(&release).expect("the directory gone");
-                std::fs::write(&release, text).expect("an empty release");
-            }
-        }
         let (_wake, told) = UnixStream::pair().expect("a pair");
         let mut journal = Vec::new();
         assert_eq!(
-            program::started(&["serve"], &root, || Ok(Told(told)), None, &mut journal),
+            program::started(
+                &["serve"],
+                &root,
+                || Ok(Told(told)),
+                || answer.map(|release| release.as_bytes().to_vec()),
+                None,
+                &mut journal
+            ),
             1
         );
         let said = String::from_utf8_lossy(&journal);
-        assert!(
-            said.starts_with(&format!(
+        assert_eq!(
+            said,
+            format!(
                 "<3>[{}] the kernel's modules and their tables cannot be found, so no driver is \
                  loaded for a device plugged in -- the release is the running kernel's own word, \
-                 which nothing here can mend, a defect of the machine's to report: {cause}",
+                 which nothing here can mend, a defect of the machine's to report: {cause}\n",
                 KERNEL_RELEASE_UNKNOWN.name
-            )),
-            "{said}"
+            ),
         );
-        assert_eq!(said.lines().count(), 1, "{said}");
     }
+}
+
+/// Verifies: REQ-PERIPHERAL-19. Technique: partition (the release a machine hands the program).
+/// Oracle: the kernel's other word -- what `uname(2)` answers is the release
+/// `/proc/sys/kernel/osrelease` shows a test no walls confine, the one the program, confined by
+/// `ProcSubset=pid`, is not shown.
+#[test]
+fn the_running_kernel_s_release_is_the_one_its_proc_file_shows() {
+    let shown = std::fs::read("/proc/sys/kernel/osrelease").expect("the kernel's release file");
+    assert_eq!(
+        program::running_release(),
+        Ok(shown.trim_ascii_end().to_vec())
+    );
 }
 
 /// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
@@ -865,7 +889,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         Err(kernel::Error::Listen(atomos_syscall_process::Errno::ACCESS))
     };
     assert_eq!(
-        program::started(&["serve"], &root, refused, None, &mut journal),
+        program::started(&["serve"], &root, refused, released(), None, &mut journal),
         1
     );
     assert_eq!(
@@ -877,7 +901,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     let mut journal = Recording::default();
     let seated = ["serve", "--seat", "seat0"];
     assert_eq!(
-        program::started(&seated, &root, refused, None, &mut journal),
+        program::started(&seated, &root, refused, released(), None, &mut journal),
         1
     );
     assert_eq!(journal.said(), [USB_ANNOUNCEMENTS_UNHEARD.name]);
@@ -891,6 +915,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         &["serve"],
         &root,
         || Ok(Told(told)),
+        released(),
         Some(notify),
         &mut journal,
     );
@@ -915,7 +940,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     assert_eq!(machine.switch("1-1", "1-1"), "1", "{journal:?}");
     let mut journal = Recording::default();
     assert_eq!(
-        program::started(&["close"], &root, refused, None, &mut journal),
+        program::started(&["close"], &root, refused, released(), None, &mut journal),
         2
     );
     assert_eq!(journal.said(), [USB_SERVICE_WORDS_REFUSED.name]);
