@@ -437,6 +437,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `k3s.service` | the machine's | k3s | at every boot, `multi-user.target` | a server of the site's cluster, which its members and workloads reach at any time |
 | `keyboard-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | a password asked on the console early in the start is typed in the layout of the machine's keyboard |
 | `nftables.service` | the machine's | firewall | as its package's `[Install]` says, enabled by the image's preset | the ruleset stands in front of every network, loaded before the first comes up |
+| `pipewire-pulse@36398.service` | the machine's | media | with `pipewire@36398.service` | a client of the person's sound server starts with it, after a crash too |
+| `pipewire@36398.service` | the machine's | media | with `user-runtime-dir@36398.service` | the person's sound server runs from their first login to their last |
 | `releases.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
 | `remote-fs.target` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what waits for the network's file systems waits for it, at every start |
 | `smartmontools.service` | the machine's | health | as its package's `[Install]` says, enabled by the image's preset | every disk's health is watched from the start, and a disk about to fail is said |
@@ -445,6 +447,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `systemd-boot-check-no-failures.service` | the machine's | updates | as its package's `[Install]` says, enabled by the image's preset | a version on trial is marked good only after a start in which no unit failed (decision 0067) |
 | `systemd-pstore.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what a crash left in the firmware's store is kept, and the store emptied for the next |
 | `unbound.service` | the machine's | networks | at every boot, `multi-user.target` | names are answered for this machine and its networks from the start |
+| `wireplumber@36398.service` | the machine's | media | with `pipewire@36398.service` | a client of the person's sound server starts with it, after a crash too |
 | `wpa_supplicant.service` | the machine's | drivers | as its package's `[Install]` says, enabled by the image's preset | a wireless network is joined through it, which NetworkManager asks for as it starts |
 | `zfs-zed.service` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | it says in the journal what the pools go through, as ZFS finds it |
 | `zfs.target` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | the pools' units and zed are wanted by it, and it by every start |
@@ -944,7 +947,7 @@ layer, which puts back what this module placed -- and here it is held by a
 nothing outside it can make one. Every unit and drop-in this module
 renders -- services and their sockets, mounts, timers, deadlines,
 targets, a person's units, the drop-ins of `condition`, `change`,
-`harden`, `harden_user`, `bound`, `boot_check` and the rest
+`harden`, `bound`, `boot_check` and the rest
 -- reaches the image through its one private function `write_unit`, and
 every link it makes there -- a unit enabled by the preset, a check named,
 a generator placed (`generator`), a unit enabled for every person

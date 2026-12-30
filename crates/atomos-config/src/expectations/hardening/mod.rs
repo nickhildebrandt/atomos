@@ -678,6 +678,25 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/storage.md",
         checked: "2026-12-12",
         until: "2027-06-13",
+    }, // The sound stack's units, each person's instance of a program
+    // Debian's `pipewire` and `wireplumber` ship (decision 0220).
+    Researched {
+        unit: "pipewire@*.service",
+        page: "docs/modules/media.md",
+        checked: "2026-12-21",
+        until: "2027-06-22",
+    },
+    Researched {
+        unit: "wireplumber@*.service",
+        page: "docs/modules/media.md",
+        checked: "2026-12-21",
+        until: "2027-06-22",
+    },
+    Researched {
+        unit: "pipewire-pulse@*.service",
+        page: "docs/modules/media.md",
+        checked: "2026-12-21",
+        until: "2027-06-22",
     },
 ];
 
@@ -1571,12 +1590,13 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
 /// say (Q-091); or, for one its socket starts, its socket listening, which
 /// starts it at the first connection.
 fn confinement(config: &Config) -> Vec<Expectation> {
-    confinement_of(confined(config))
+    confinement_of(confined(config), &sound(config))
 }
 
 /// What is claimed of each of `units`, a unit and its ceiling, as
-/// [`confinement`] has it.
-fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
+/// [`confinement`] has it; of those `logged_in` runs, which run while a
+/// person is logged in, no running.
+fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> {
     let mut out = Vec::new();
     for unit in units {
         let unit = unit.as_str();
@@ -1598,7 +1618,9 @@ fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
-        // the boot to the login screen, which is the wiring's (M22.16).
+        // the boot to the login screen, which is the wiring's (M22.16); and
+        // the sound stack of a person runs while the person is logged in,
+        // which the media stack's QEMU test asks.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
@@ -1606,6 +1628,7 @@ fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
             || unit == crate::schema::time::STEERER_UNIT
             || unit == GREETER_SESSION_UNIT
             || unit == GREETER_UNIT
+            || logged_in.iter().any(|sound| sound == unit)
         {
             continue;
         }
@@ -1928,6 +1951,18 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     daemons.extend(sizing(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
+    // And the sound stack of each person it runs for (decision 0220), a
+    // unit of the system's manager each (D-20261223-0822).
+    daemons.extend(sound(config));
+    // And the unit that makes the sound stack's places of the home of each
+    // person it runs for, where the desktop's persons above have not named
+    // it already: the storage module lays one for each.
+    for (person, _) in crate::media::sound_persons(config) {
+        let places = crate::schema::desktop::places_unit(&person);
+        if !daemons.contains(&places) {
+            daemons.push(places);
+        }
+    }
     daemons
 }
 
@@ -1958,6 +1993,16 @@ fn overlap_observer(config: &Config) -> Option<String> {
 /// world's preview, with its ceiling.
 fn links_owner(config: &Config) -> Option<String> {
     (!config.networks.is_empty()).then(|| Subsystem::of(config).unit().to_owned())
+}
+
+/// The units of the sound stack of each person it runs for
+/// ([`crate::media::sound_persons`]), each held under the exposure its
+/// unit says ([`CEILING`]).
+fn sound(config: &Config) -> Vec<String> {
+    crate::media::sound_persons(config)
+        .into_iter()
+        .flat_map(|(_, uid)| crate::media::sound_units(uid))
+        .collect()
 }
 
 /// The scan service's unit and its ceiling, where the machine `runs` it

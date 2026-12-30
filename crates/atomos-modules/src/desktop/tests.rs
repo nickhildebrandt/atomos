@@ -10,8 +10,8 @@ use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
 use super::{
     BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, clipboard_history_unit,
-    entry_of, environment, greeter_session, persons_steps, scans_step, session_manager,
-    shell_units, unit, units,
+    entry_of, greeter_session, persons_steps, scans_step, session_manager, shell_units, unit,
+    units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -297,7 +297,12 @@ fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_le
         ["atomos-desktop.service", "user-runtime-dir@1000.service"]
     );
     assert_eq!(history.program.environment["WAYLAND_DISPLAY"], SOCKET);
-    assert_eq!(history.program.environment.len(), 1);
+    // Told the session's environment, and nothing else.
+    let told: std::collections::BTreeMap<_, _> = super::session_environment()
+        .variables()
+        .into_iter()
+        .collect();
+    assert_eq!(history.program.environment, told);
     // No swap, no compressed swap, no core: what it holds stays in
     // memory.
     assert!(history.program.limits.unswapped);
@@ -375,7 +380,6 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
             .map(|unit| Place::path(format!("{}/{}", person::DIRECTORY, unit.file())))
             .collect::<Vec<_>>()
     );
-    assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
 }
 
 /// Requirement: wherever the Console is carried, its host-spawn
@@ -436,8 +440,9 @@ const HOST_SPAWN_EXPOSURE: u32 = 57;
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_console_s_host_under_its_ceiling() {
     let unit = super::console_host_unit();
-    let score =
-        crate::systemd::tests::scored(&unit.file(), &unit.render("ada").expect("it says itself"));
+    let environment = super::session_environment();
+    let text = unit.render("ada", &environment).expect("it says itself");
+    let score = crate::systemd::tests::scored(&unit.file(), &text);
     eprintln!("{}: {score}", unit.file());
     assert!(
         score <= HOST_SPAWN_EXPOSURE,
@@ -640,7 +645,7 @@ fn the_session_manager_holds_its_name_before_the_session_starts_in_the_person_s_
     // Requirement (decision 0209, M22.94; GTK asks for the session
     // manager once, as an app starts up): ready once its name is held,
     // the session's unit ordered after it; the person's program in
-    // their account's slice (the owner, 2026-12-23 07:20), ending with
+    // their session slice (the owner, 2026-12-23 07:20), ending with
     // their runtime directory.
     let service = session_manager("ada", Some(1000));
     assert_eq!(service.program.kind, Kind::Notify);
@@ -655,7 +660,7 @@ fn the_session_manager_holds_its_name_before_the_session_starts_in_the_person_s_
         ["the session's apps ask for its name as they start up"]
     );
     assert_eq!(service.program.user, User::Fixed("ada".to_owned()));
-    assert_eq!(service.program.slice, Slice::Account(1000));
+    assert_eq!(service.program.slice, Slice::Session(1000));
     assert_eq!(service.bound_to, ["user-runtime-dir@1000.service"]);
     assert_eq!(
         service.after,

@@ -306,12 +306,17 @@ opens, and **the browser** it opens in, offline.
   manager on the
   machine reads that directory (root's at an SSH login, `nobody`'s for a
   probe), so each of these units carries `ConditionUser=` with the
-  person's name: no other manager starts the person's apps. The service
-  manager's environment (`/etc/environment.d/60-atomos-desktop.conf`)
-  names the socket
-  (`WAYLAND_DISPLAY`) and the kit's schemas (`GSETTINGS_SCHEMA_DIR`). An
-  app started without that environment -- from a login by ssh -- says in
-  one line that it is started from the person's session, and ends with 1.
+  person's name: no other manager starts the person's apps. Each unit
+  says the session's environment itself (`Environment=`), from the one
+  list every unit of the session takes
+  (`atomos_program_manifest::SessionEnvironment`, the desktop module's
+  `session_environment`): the socket (`WAYLAND_DISPLAY`), the session's
+  type, the kit's schemas (`GSETTINGS_SCHEMA_DIR`) and the decoders' ranks
+  (`GST_PLUGIN_FEATURE_RANK`, the [media module](media.md)'s); no file in
+  `/etc/environment.d` carries it.
+  An app started without that environment -- from a login by ssh -- says
+  in one line that it is started from the person's session, and ends
+  with 1.
 - **The manual**, built as HTML by mdBook with its own offline search, at
   `/usr/share/doc/atomos/html`: directories 0755, files 0644, owned by root.
   It reaches the image as the desktop's programs do: from beside `atomos` --

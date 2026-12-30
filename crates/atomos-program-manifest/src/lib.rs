@@ -69,9 +69,10 @@ pub use paths::{
 };
 pub use resources::Limits;
 pub use session::{
-    GLIBC_TUNABLES, MESA_ENVIRONMENT, PersonBus, PersonsOwn, RUNTIME_DIRECTORY, SCHEMA_DIRECTORY,
-    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session, UNKILLED, WAYLAND_DISPLAY, console_held,
+    DECODER_RANKS, GLIBC_TUNABLES, MESA_ENVIRONMENT, PersonBus, PersonsOwn, RUNTIME_DIRECTORY,
+    SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SESSION_UNSET,
+    SOFTWARE_RASTERISER, Screen, Session, SessionEnvironment, UNKILLED, WAYLAND_DISPLAY,
+    console_held,
 };
 pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
@@ -336,6 +337,17 @@ pub struct ProgramManifest {
     /// machine has plugged in. Never beside a grant or a session, whose
     /// devices it would hide.
     pub private_devices: bool,
+    /// An IPC namespace of its own (`PrivateIPC=yes`): no System V IPC
+    /// object or POSIX message queue shared with any other process, another
+    /// program of its user's among them. No user namespace comes with it:
+    /// under the baseline's `ProtectProc=invisible` a process of another
+    /// user namespace than the reader's is hidden whatever its user, as the
+    /// kernel's check for reading another process asks for the same user
+    /// namespace (security/commoncap.c, `cap_ptrace_access_check`), so a
+    /// server in one of its own could tell none of its clients by their
+    /// `/proc` (docs/modules/media.md). A root case says its user namespace
+    /// itself where it opens a local socket (decision 0327).
+    pub private_ipc: bool,
     /// What it may reach over the network.
     pub network: Network,
     /// Whether it asks the kernel over netlink (rtnetlink(7)): an
@@ -424,6 +436,7 @@ impl ProgramManifest {
             dev: DevSeen::AsItsDevicesAllow,
             devices: Vec::new(),
             private_devices: false,
+            private_ipc: false,
             network: Network::None,
             netlink: false,
             capabilities: Vec::new(),
