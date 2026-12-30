@@ -334,9 +334,10 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     // A table of three rows matched to the tree (decision 0279).
     class: Class::Positive,
     set: Set::Deps,
-    // A row no Rust names any longer is a finding of the tree as a whole.
+    // A row no Rust names any longer is a finding of the tree as a whole,
+    // said at the table (OWN), which is one of the rule's places.
     reach: Reach::Tree,
-    places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
+    places: &[ROOT, "crates/", FUZZ, "fuzz/targets/", OWN],
     reads: Reads::Tokens,
     check: matched,
     breakers: &[
@@ -638,5 +639,30 @@ mod tests {
         assert_eq!(named, super::NAMED);
         let judged = super::matched(&tree);
         assert!(judged.is_empty(), "{judged:?}");
+    }
+
+    /// A row of the table no Rust names any longer is said at the table,
+    /// and the table is one of the rule's places, so that a finding is
+    /// always of a place the rule reads -- as the dependency rules' fuzz
+    /// target holds every finding (its input of 2026-12-28-12 found one
+    /// said elsewhere).
+    ///
+    /// Verifies: C-ADOPTED-1 (decision 0279). Technique: the first passing
+    /// case with the module `client` no longer named. Oracle: the rule's
+    /// own word -- each finding in a file of its tree or at a place it
+    /// names ([`crate::Rule::places`]).
+    #[test]
+    fn a_row_no_rust_names_any_longer_is_said_at_the_table_among_the_places() {
+        let case = &super::WAYLAND_BACKEND.passers[0];
+        let mut tree = Tree::new();
+        for (path, text) in case.files {
+            let text = text.replace("client::{Backend, ObjectId}, ", "");
+            tree.insert(*path, text.into_bytes());
+        }
+        let judged = super::matched(&tree);
+        let paths: Vec<&str> = judged.iter().map(|finding| finding.path.as_str()).collect();
+        assert_eq!(paths, [super::OWN]);
+        assert!(judged[0].message.contains("`client`"), "{}", judged[0]);
+        assert!(super::WAYLAND_BACKEND.places.contains(&super::OWN));
     }
 }
