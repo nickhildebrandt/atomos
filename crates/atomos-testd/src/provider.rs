@@ -1193,23 +1193,18 @@ pub(crate) mod tests {
             .expect("bound");
             let to = server.listener.local_addr().expect("its address");
             std::thread::spawn(move || server.serve());
-            let mut client = atomos_testkit::run::command("openssl")
+            // The request is typed by the run's own thread: a client the
+            // server refused may end before it reads its input, and the
+            // write of a request nobody reads any more is no failure -- the
+            // client's output says what it did.
+            let ran = atomos_testkit::run::Run::new("openssl")
                 .args(["s_client", "-connect", &to.to_string()])
                 .args(["-servername", "dyndns.example.net", "-groups", group])
                 .args(["-tls1_3", "-verify_return_error", "-ign_eof", "-CAfile"])
-                .arg(&authority)
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .expect("openssl runs");
-            std::io::Write::write_all(
-                client.stdin.as_mut().expect("its input"),
-                b"GET / HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n",
-            )
-            .expect("asked");
-            drop(client.stdin.take());
-            let ran = client.wait_with_output().expect("it ends");
+                .args([&authority])
+                .stdin(b"GET / HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n".to_vec())
+                .output()
+                .expect("it ends");
             format!(
                 "{}{}",
                 String::from_utf8_lossy(&ran.stdout),

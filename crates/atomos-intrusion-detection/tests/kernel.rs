@@ -311,9 +311,9 @@ fn sender(card: &str) -> OwnedFd {
     .expect("a packet socket")
 }
 
-/// The payloads `socket` read up to the probe `probe`, within the bound of
-/// an answer.
-fn read_until(socket: &UdpSocket, probe: &[u8]) -> Vec<Vec<u8>> {
+/// The payloads `socket` read up to the probe `probe` of the case `case`,
+/// within the bound of an answer.
+fn read_until(socket: &UdpSocket, probe: &[u8], case: &str) -> Vec<Vec<u8>> {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut read = Vec::new();
     let mut buffer = [0_u8; 2048];
@@ -323,7 +323,7 @@ fn read_until(socket: &UdpSocket, probe: &[u8]) -> Vec<Vec<u8>> {
             Ok((length, _)) => read.push(buffer[..length].to_vec()),
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 let left = deadline.saturating_duration_since(Instant::now());
-                assert!(!left.is_zero(), "the probe did not come");
+                assert!(!left.is_zero(), "the probe did not come: {case}");
                 let file = socket.as_fd();
                 let mut ready = [PollFd::new(&file, PollFlags::IN)];
                 poll(&mut ready, Some(&Timespec::from(left))).expect("waited");
@@ -393,7 +393,7 @@ fn linux_and_the_engine_join_or_discard_the_same_fragments_alike() {
             let probe = format!("probe {identification}").into_bytes();
             let frame = whole(version, port, 0, &probe);
             assert_eq!(net::send(&out, &frame), Ok(frame.len()));
-            let delivered = read_until(&receiver, &probe);
+            let delivered = read_until(&receiver, &probe, &format!("{version:?}, {}", case.name));
             let wanted: Vec<Vec<u8>> = if case.delivered {
                 vec![payload]
             } else {
