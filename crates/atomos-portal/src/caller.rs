@@ -8,8 +8,10 @@
 //! the sender's user and a pidfd
 //! of its process (`ProcessFD`, which `dbus-daemon` 1.16 and atomos's own
 //! broker give): a descriptor that names that process whatever reuses its
-//! number. `atomos-peer` reads the unit the process runs in of the person's
-//! own manager, and checks the process is still there
+//! number. `atomos-peer` admits the caller first -- any process of the
+//! person the portal serves, by the user the bus names ([`CALLERS`], the
+//! person's-user bound) --, then reads the unit the process runs in of the
+//! person's own manager, and checks the process is still there
 //! ([`atomos_peer::unit::app_of`]). A process of an app runs in a unit of
 //! the app's in `app.slice`, named by systemd's convention -- its own
 //! service, `app-<id>.service` (decision 0239, roadmap M22.3), or an
@@ -40,8 +42,12 @@ use std::path::Path;
 
 use atomos_dbus::connection::{Connection, Credentials};
 use atomos_dbus::message::Message;
-use atomos_peer::Refusal;
 use atomos_peer::unit::{self, AppId};
+use atomos_peer::{PersonService, Refusal, Roots, Rule};
+
+/// Who may ask the portal, of the person it serves: any process of theirs
+/// ([`PersonService`]), told then as an app or the host.
+pub const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 
 /// Why a caller could not be told.
 #[derive(Debug, thiserror::Error)]
@@ -56,13 +62,15 @@ pub enum Error {
         #[source]
         source: atomos_dbus::connection::Error,
     },
-    /// The sender runs as another user than the portal's.
-    #[error("{sender} runs as user {uid}, not the portal's")]
-    Stranger {
+    /// The sender is not admitted: of another user than the portal's
+    /// person ([`CALLERS`]).
+    #[error("{sender} may not ask the portal")]
+    Unadmitted {
         /// The sender's unique name.
         sender: String,
-        /// Its user.
-        uid: u32,
+        /// Why.
+        #[source]
+        source: Refusal,
     },
     /// Where the process runs could not be read.
     #[error("where {sender} runs could not be read")]
@@ -146,9 +154,9 @@ pub fn of(
     )
 }
 
-/// The caller `sender` is, by the bus's word on it, `told`: a process of
-/// user `uid`'s, its files under `processes` ([`unit::app_of`], which
-/// refuses another user's process itself).
+/// The caller `sender` is, by the bus's word on it, `told`: a process
+/// admitted as the person `uid`'s ([`CALLERS`]), its files under
+/// `processes` ([`unit::app_of`]).
 fn identified(
     told: Result<Credentials, atomos_dbus::connection::Error>,
     sender: String,
@@ -159,12 +167,20 @@ fn identified(
         Ok(credentials) => credentials,
         Err(source) => return Err(Error::Unanswered { sender, source }),
     };
-    match unit::app_of(&credentials.process, credentials.uid, uid, processes) {
+    // A rule of the user alone reads no file: the machine's places are
+    // never opened.
+    if let Err(source) = PersonService::new(uid, &CALLERS).admitted_pidfd(
+        &credentials.process,
+        credentials.uid,
+        &Roots::machine(),
+    ) {
+        return Err(Error::Unadmitted { sender, source });
+    }
+    match unit::app_of(&credentials.process, uid, processes) {
         Ok(app) => Ok(Caller {
             name: sender,
             app: App::from(app),
         }),
-        Err(Refusal::Stranger { uid }) => Err(Error::Stranger { sender, uid }),
         Err(Refusal::NoApp(source)) => Err(Error::Unrecognised { sender, source }),
         Err(source) => Err(Error::Unplaced { sender, source }),
     }
@@ -177,7 +193,7 @@ mod tests {
     use atomos_dbus::connection::Credentials;
     use atomos_peer::unit::AppId;
 
-    use super::{App, Caller, Error, identified};
+    use super::{App, Caller, Error, Refusal, identified};
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
     /// decision 0227: an app's unit is the app, said `app <id>`; every other
@@ -217,7 +233,7 @@ mod tests {
         processes
     }
 
-    /// Verifies: R22.35. Technique: partition -- an app's own unit, the
+    /// Verifies: R22.35, REQ-PERM-290. Technique: partition -- an app's own unit, the
     /// host, where apps run as no app, another user, a sender the bus did
     /// not say, files that do not read. Oracle: specification -- decision
     /// 0227: a caller is the portal's person's process alone, an app's
@@ -261,10 +277,24 @@ mod tests {
             ),
             Err(Error::Unrecognised { sender, .. }) if sender == ":1.7"
         ));
-        // Another user's process in an app's unit is no caller, never the host.
+        // Another user's process in an app's unit is no caller, never the
+        // host: refused by the person's-user bound.
         assert!(matches!(
             identified(Ok(this_process(1000)), ":1.7".to_owned(), 1001, &maps),
-            Err(Error::Stranger { sender, uid: 1000 }) if sender == ":1.7"
+            Err(Error::Unadmitted {
+                sender,
+                source: Refusal::Unserved { rule: 0, user: atomos_peer::Stranger::Another },
+            }) if sender == ":1.7"
+        ));
+        assert!(matches!(
+            identified(Ok(this_process(0)), ":1.7".to_owned(), 1000, &maps),
+            Err(Error::Unadmitted {
+                source: Refusal::Unserved {
+                    rule: 0,
+                    user: atomos_peer::Stranger::Root
+                },
+                ..
+            })
         ));
         assert!(matches!(
             identified(
