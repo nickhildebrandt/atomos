@@ -65,3 +65,16 @@ Four crates in the lock (`brotli`, `brotli-decompressor`,
 MIT, licences `deny.toml` allows, used by `atomos-xtask` alone and never
 shipped on a machine. Dropping it costs one function, `brotli_copy`, the
 `.br` rules of the server forms, and the fifth of the bytes it saves.
+
+*Amended 2026-12-30 (open-reds row 88; the coordinator's ask of
+2026-12-30):* three crates in the lock, not four. `alloc-stdlib`, which
+the encoder's standard library support brought, ships no licence file,
+and the release's package states the terms of every crate its programs
+are built from (ci/debian-copyright.py): the package stage refused it.
+`brotli` and `brotli-decompressor` are taken with no feature at all, and
+`atomos-archive-encoder` hands the encoder an allocator of its own and
+writes through the crate's writer of its own output
+(`CompressorWriterCustomIo`), as `atomos-archive-decoder` already counted
+the decoder's memory by its own allocator. The bytes are `BrotliCompress`'s
+still, held byte for byte by the encoder's test against the crate's
+`BrotliCompressCustomIo`, which `BrotliCompress` itself runs.
