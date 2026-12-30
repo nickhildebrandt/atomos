@@ -4,13 +4,30 @@
 # ruling of 2026-12-24). Each row: <path> of the code, a tab, `until:
 # <YYYY-MM-DD>`, its last day, no more than 92 days ahead, a tab, `row:
 # M<milestone>.<item>`, the roadmap row whose work removes it, a tab, then
-# what it is and why it stands. The lists' rule C-LISTS-1 (CONTRIBUTING §10)
-# fails every gate once the day has passed or the row is built (90 % or
-# more) while the row stands, and for a column misspelt, empty or out of
-# place.
+# what it is and why it stands. A row added cites the owner's grant before
+# its why, `granted: Q-712` (D-20261227-1526-3): a stopgap that stood when
+# the owner granted it, listed where its right form waits for something
+# else; no new stopgap is granted. Its carrier's commit that removes the
+# code deletes the row. The lists' rule C-LISTS-1 (CONTRIBUTING §10) fails
+# every gate once the day has passed or the row is built (90 % or more)
+# while the row stands, and for a column misspelt, empty or out of place.
 # Exceptions: each row is code kept past the one way for a time: a debt, its
 # last day and row.
 # kind: exceptions
 # columns:	path	why
 # subjects:	path: path
+ci/legacy.sh	until: 2027-03-29	row: M0.89	granted: Q-712	the CI stages not yet ported to the Rust driver, run by the shell script beside it (M0.87, M0.88): 01-cirust8 ports the last of them and deletes the script with its shim
+crates/atomos-brake/src/clock.rs	until: 2027-03-29	row: M4.56	granted: Q-712	`sense_commands`: the shell line the brake's clock unit runs, the boot's identity and Debian's `tpm2_readclock` for the TPM's clock, read back from a file: 01-brakestateless deletes the brake's clock
+crates/atomos-ci/src/hardware	until: 2027-03-22	row: M3.330	granted: Q-712	`cargo xtask hardware`'s run and remote code, which copies the harness over SSH and polls it (decision 0263): the one existing form of the lab's reach, kept as a dated stopgap (D-20261227-1526-3) until 02-labagent deletes it (decision 0414 point 2; its item 6), the reach through atomos-testd's own door and `compare` in `atomos test`'s runner being 03-labdevices'
 crates/atomos-ci/src/restructure	until: 2027-01-16	row: M3.251	the move's program, `cargo xtask restructure` (roadmap M3.82, M3.83): kept after the move so that branches begun before it are carried by the same transform (movecarry), and removed fourteen days after the move's window closes on 2027-01-02, with its command in atomos-ci's task, its test in atomos-xtask, and its rows of docs/ci.md and docs/specification/ci.md
+crates/atomos-ci/src/times.rs	until: 2027-03-29	row: M0.213	granted: Q-712	a stage that compiles is said, not failed, until stage 1 is judged by what it compiled: 04-makeshiftends' part A judges it as a stage that compiles nothing is
+crates/atomos-compositor/src/session/mod.rs	until: 2027-03-29	row: M22.109	granted: Q-712	logind's lock and unlock of the session are read and dropped until the lock screen's session part engages the lock itself, a sleep's among them (M22.109): 06-lockclient1
+crates/atomos-hardware-harness	until: 2027-03-22	row: M3.330	granted: Q-712	the hardware test harness, copied over SSH into the test laptop's /run for one run and started as a transient root unit (decision 0263): the one existing form of the lab's reach, kept as a dated stopgap (D-20261227-1526-3) until 02-labagent moves its claims into atomos-testd and deletes the crate (decision 0414 point 2; its item 6)
+crates/atomos-init/src/esp	until: 2027-03-29	row: M7.63	granted: Q-712	PID 1 repairs the ESP before the volume is used (decision 0323), until one writer of every ESP of the boot set: 60-espcommit, then 63-espwriter, after which PID 1 writes no ESP
+crates/atomos-keyring/src/watch.rs	until: 2027-01-31	row: M0.186	granted: Q-712	the keyring looks at its certificates once a day by a sleep, so a clock set back serves a not-yet-valid certificate up to a day: the timer on the wall clock that a clock step cancels, built by programpolls (handed, train B), ends it; 03-eventwakes then takes a restart's outcome from systemd's `JobRemoved` signal
+crates/atomos-modulekit/src/module.rs	until: 2027-03-29	row: M3.218	granted: Q-712	the trait `Legacy` (`steps`, `run`), reached by `Module::legacy`, and `Module::after`: the legacy path of decision 0275's wave conversion, deleted by 09-legacyend once ci/legacy-modules.tsv is empty
+crates/atomos-modulekit/src/step.rs	until: 2027-03-29	row: M3.218	granted: Q-712	`Step` with its inputs as strings, the legacy action kind of decision 0275's wave conversion: each wave removes its modules' legacy steps, and 09-legacyend the kind
+crates/atomos-modules/src/desktop/mod.rs	until: 2027-03-29	row: M22.16	granted: Q-712	the desktop session's automatic login: the session opens at boot for the machine's one person, nothing asked (its PAM service asks no password), and a desktop for more than one person is refused, until the login daemon boots to the login screen (M22.16, 00-greeter2)
+crates/atomos-modules/src/updates	until: 2027-03-29	row: M4.56	granted: Q-712	the brake's clock unit (units/mod.rs's `brake_clock`) runs the shell line that reads the TPM's clock by Debian's tpm2-tools' `tpm2_readclock`, the package in `UPDATING` for it: 01-brakestateless deletes the brake's clock with its unit, and the package where nothing else of the image uses it
+crates/atomos-secret-service/src/unlock.rs	until: 2027-03-29	row: M6.27	granted: Q-712	`unlock::kept`: the Secret Service's key in a file of the person's own beside the store, until the login daemon hands the key over (M6.27): 38-storekey, then 39-personkeys
+crates/atomos-test-image/src/layer.rs	until: 2027-03-29	row: M3.259	granted: Q-712	the test image's units written as text, not through the modules' unit builder: 05-testunits, the rest of M3.259, lays them through the builder

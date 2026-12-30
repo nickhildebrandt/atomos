@@ -370,7 +370,8 @@ fn brake_clock() -> Service {
         ),
         directory,
     );
-    // The clock's reader is `tpm2_readclock` until `atomos-tpm` reads it.
+    // The clock's reader is `tpm2_readclock` until the brake's clock goes
+    // with this unit (roadmap M4.56; its row of ci/temporary-code.tsv).
     program
         .environment
         .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());

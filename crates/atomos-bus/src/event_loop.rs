@@ -99,10 +99,9 @@
 //! [`Local`], which judges each connection by the same function the
 //! launcher does ([`crate::identity::judged`]).
 //!
-//! The thread waits with `poll(2)`, the one wait `atomos-syscall` offers
-//! today; `epoll(7)`, whose cost does not grow with the connections, comes
-//! with the adopted event loop's system calls (decision 0149), and the
-//! loop moves to it then -- named in the roadmap's row.
+//! The thread waits with `poll(2)`. `epoll(7)`, whose cost does not grow
+//! with the connections, is in `atomos-syscall` already (decision 0149),
+//! and the loop moves to it with roadmap M22.108 (decision 0228).
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
