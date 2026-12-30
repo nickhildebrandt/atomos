@@ -139,3 +139,57 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         .expect("sh runs");
     status.success()
 }
+
+/// Whether `check` -- a claim's command -- holds where the processes are
+/// those of a process namespace of the test's own: `held`, a program that
+/// answers a line with a line once it runs, started there and answered
+/// before the check is asked, and the check's own. A claim about the
+/// machine's processes reads every process `/proc` lists, and a test asks
+/// it of its own alone (CONTRIBUTING.md §5d rule 43): a
+/// build machine's thousands of processes, of the account that runs the
+/// tests, made a kiosk's scan of each process's owner and command line
+/// take more than a minute at a load of 263 (the flakes job's third row,
+/// 2026-12-28), and another run's process may be taken for the test's.
+/// The namespace ends with its first process, and every process in it with
+/// it. Oracle: `pid_namespaces(7)`, `user_namespaces(7)` -- the person's own
+/// id mapped to itself, so that a process is the account's as outside.
+fn held_apart(held: &[&str], check: &Check) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a command: {check:?}");
+    };
+    let count = argv.len().to_string();
+    let output = atomos_testkit::run::Run::new("unshare")
+        .args([
+            "--user",
+            "--map-current-user",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--mount-proc",
+            "--kill-child",
+            "bash",
+            "-c",
+            "count=$1; shift; check=(\"${@:1:count}\"); shift \"$count\"; \
+             coproc held { exec \"$@\"; }; echo >&\"${held[1]}\" && read -r _ <&\"${held[0]}\" \
+             || exit 3; \"${check[@]}\" >&2; echo \"$?\"",
+            "apart",
+            &count,
+        ])
+        .args(argv)
+        .args(held)
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{}: {said}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    match said.trim_end() {
+        "0" => true,
+        status if status.parse::<u8>().is_ok() => false,
+        _ => panic!("no status: {said}"),
+    }
+}
