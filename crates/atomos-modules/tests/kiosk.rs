@@ -249,8 +249,9 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
 #[test]
 fn a_graphical_kiosk_s_compositor_runs_as_an_account_of_its_own_the_program_in_its_group() {
     // Least privilege per program (CONTRIBUTING §12b): the compositor's
-    // account is made beside the machine's own, a service account with no
-    // shell and no home, and its group is the program's way to the socket.
+    // account, which the module declares, is made beside the machine's own
+    // by the accounts' composer, a service account with no shell and no
+    // home, and its group is the program's way to the socket.
     let image = build(&kiosk(""), &Recording::default());
     let passwd = text(&image, "/etc/passwd");
     let line = passwd
@@ -270,6 +271,51 @@ fn a_graphical_kiosk_s_compositor_runs_as_an_account_of_its_own_the_program_in_i
         program.contains("User=kiosk\n")
             && program.contains("SupplementaryGroups=atomos-kiosk-screen\n"),
         "{program}"
+    );
+}
+
+/// The names of the accounts the kiosk's legacy part declares for the
+/// machine `source`, read alone.
+fn kiosk_accounts(source: &str) -> Vec<String> {
+    common::accounts::declared_accounts(&atomos_modules::kiosk::Kiosk, &common::alone(source))
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Requirement: the kiosk module declares the compositor's account
+/// exactly where the kiosk's step runs a compositor -- a page, or an
+/// application on a graphical display -- and none for an application on
+/// the console or a machine without a kiosk (roadmap M3.207). Technique:
+/// equivalence partitioning over what the kiosk shows and where. Oracle:
+/// the display the module's step says for the same configuration.
+#[test]
+fn the_compositor_s_account_is_declared_where_the_step_runs_a_compositor() {
+    use atomos_modulekit::module::Legacy as _;
+
+    let on_the_console = application("")
+        .replace("display: graphical", "display: text")
+        .replace("[/usr/bin/foot, --fullscreen]", "[/usr/bin/htop]");
+    for source in [kiosk(""), application(""), on_the_console, String::new()] {
+        let steps = atomos_modules::kiosk::Kiosk
+            .steps(
+                &common::alone(&source),
+                &atomos_modulekit::material::Generated::default(),
+            )
+            .expect("its steps");
+        let graphical = steps
+            .iter()
+            .any(|step| step.inputs.get("display").map(String::as_str) == Some("graphical"));
+        let expected: Vec<String> = if graphical {
+            vec![atomos_config::accounts::KIOSK_SCREEN.name.to_owned()]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(kiosk_accounts(&source), expected, "{source}");
+    }
+    assert_eq!(
+        kiosk_accounts(&kiosk("")),
+        [atomos_config::accounts::KIOSK_SCREEN.name]
     );
 }
 

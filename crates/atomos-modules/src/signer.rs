@@ -7,8 +7,9 @@
 //!
 //! **No admissions, no signer**: a module whose unit asks the signer names
 //! its admission, and the signer is written only into an image that has
-//! one ([`install`]) -- an image whose units ask for nothing carries no
-//! idle service with the TPM open.
+//! one ([`install`]), its account declared only there ([`declare`]) -- an
+//! image whose units ask for nothing carries no idle service with the TPM
+//! open.
 //!
 //! **The unit**: the signer's own account, in the TPM's group, given the
 //! TPM through its role ([`systemd::TpmRole::Signer`]) -- `/dev/tpmrm0` its
@@ -25,13 +26,14 @@
 //! every caller), and the boot it runs as systemd says it
 //! ([`atomos_signer::BOOT`]), since `ProcSubset=pid` hides the kernel's.
 
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Kind, Network, Pids, ProgramManifest, Restart, User, Variable};
 use atomos_signer::admission::{ADMISSIONS, Admissions};
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::systemd::{self, Framing, Listening, Service, TpmRole};
 
 /// The variable a unit is handed the boot's identifier in, as systemd says
@@ -121,8 +123,30 @@ pub fn service() -> Service {
     service
 }
 
+/// Whether `admissions` admit any unit: the one condition the signer is
+/// written on ([`install`]) and its account declared on ([`declare`]).
+fn admitted(admissions: &Admissions) -> bool {
+    !admissions.is_empty()
+}
+
+/// The signer's account, where `admissions` admit a unit: what a module
+/// that calls [`install`] declares from its legacy part
+/// ([`atomos_modulekit::module::Legacy::declare`]) under the condition it
+/// plans that step on, and the accounts' composer makes (roadmap M3.207).
+///
+/// # Errors
+///
+/// The account module's constructor's own.
+pub fn declare(out: &mut Accounts<'_, '_>, admissions: &Admissions) -> Result<(), Error> {
+    if admitted(admissions) {
+        account::service(out, &atomos_config::accounts::SIGNER)?;
+    }
+    Ok(())
+}
+
 /// The signer written into `image` by `step` -- which installs [`LINKS`] --
-/// for `admissions`: nothing where none is admitted.
+/// for `admissions`: nothing where none is admitted. Its unit runs as its
+/// account, by name, which the caller declares ([`declare`]).
 ///
 /// # Errors
 ///
@@ -130,20 +154,20 @@ pub fn service() -> Service {
 /// [`Error::Unsupported`] where `step` does not install the TPM Software
 /// Stack, without which decision 0065's barrier measures nothing.
 pub fn install(image: &mut Rootfs, step: &Step, admissions: &Admissions) -> Result<(), Error> {
-    if admissions.is_empty() {
+    if !admitted(admissions) {
         return Ok(());
     }
     image
         .write(ADMISSIONS, admissions.written().as_bytes(), 0o644)
         .map_err(|error| Error::tree(ID, "the signer's admissions", error))?;
-    account::install(image, &Account::service(&atomos_config::accounts::SIGNER))?;
     systemd::install(image, ID, &service())?;
     systemd::hold_the_pcr_barrier(image, step)
 }
 
 /// The signer in the registry: a base module, which contributes no steps of
 /// its own -- a module whose unit asks the signer calls [`install`] with
-/// that unit's admissions, and the configuration cannot name it.
+/// that unit's admissions and [`declare`] with the same, and the
+/// configuration cannot name it.
 #[derive(Debug)]
 pub struct SignerModule;
 

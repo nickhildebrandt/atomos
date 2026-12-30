@@ -31,7 +31,7 @@ use atomos_config::error::Location;
 use atomos_config::schema::Config;
 
 use crate::build::Build;
-use crate::declare::{Declarations, Input};
+use crate::declare::{Accounts, Declarations, Input};
 use crate::material::Generated;
 use crate::migration::Migrations;
 use crate::step::Step;
@@ -204,19 +204,16 @@ pub enum Error {
         source: Box<crate::sandbox::Refusal>,
     },
 
-    /// A file of the image's account databases holds a line that is no
-    /// entry (decision 0290): a module adds an account only to a file it
-    /// reads whole, so that no entry it looks for hides in a line it
-    /// cannot read.
-    #[error("{module}: the image's {file} cannot be added to; correct or remove the line")]
+    /// The image's account databases hold a line that is no entry
+    /// (decision 0290): they are read whole, so that no entry asked for
+    /// hides in a line the reader cannot read.
+    #[error("{module}: the image's account databases do not read; correct or remove the line")]
     Accounts {
         /// Which module.
         module: ModuleId,
-        /// The file, `/etc/passwd` or `/etc/group`.
-        file: &'static str,
-        /// Its line that is no entry, and why.
+        /// The file, its line that is no entry, and why.
         #[source]
-        source: Box<atomos_accounts::Malformed>,
+        source: Box<atomos_accounts::tables::Unread>,
     },
 
     /// The tree refused something the module asked of it.
@@ -299,6 +296,35 @@ pub enum Error {
         kind: &'static str,
         /// The base module that owns it.
         owner: ModuleId,
+    },
+
+    /// A module's legacy part declared in the frame of a base module that
+    /// owns no account: what a legacy part declares is an account or a
+    /// group alone ([`crate::declare::Accounts`]).
+    #[error(
+        "{module}: its legacy part declares in the frame of {framing}, which makes no account; \
+         a legacy part declares accounts and groups alone"
+    )]
+    Unaccounted {
+        /// The module declaring.
+        module: ModuleId,
+        /// The base module whose frame it opened.
+        framing: ModuleId,
+    },
+
+    /// A contribution to an aggregate no resource of the machine owns
+    /// (decision 0275 point 4): it would be realised into no file.
+    #[error(
+        "{module}: declares {resource}, a contribution to the {aggregate}, which no resource of \
+         the machine owns"
+    )]
+    Unowned {
+        /// The module whose action realises it.
+        module: ModuleId,
+        /// The resource, canonically.
+        resource: String,
+        /// The aggregate, by its word.
+        aggregate: String,
     },
 
     /// A machine's module the registry it is composed with does not hold.
@@ -714,6 +740,28 @@ pub trait Legacy: Sync {
     ///
     /// [`Error::Unsupported`] for a configuration this module cannot serve.
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error>;
+
+    /// The accounts and groups the legacy steps' work needs, declared from
+    /// the whole configuration, as the steps read it (roadmap M3.207): each
+    /// through the account module's constructors, under the condition the
+    /// step that needs it is planned on -- one function asked by both --,
+    /// realised by the accounts' composer like every other module's.
+    ///
+    /// The one way a legacy part declares, and it declares accounts and
+    /// groups alone: its door, [`Accounts`], has no other. A road, not a
+    /// second way: when the module declares its work whole
+    /// ([`Module::declare`], from its own block and the handles of the
+    /// modules it needs), this goes with the trait (roadmap M3.218).
+    ///
+    /// Nothing, for a legacy part whose steps need no account.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`] for a configuration this module cannot
+    /// serve; the account module's constructors' own.
+    fn declare(&self, _config: &Config, _out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        Ok(())
+    }
 
     /// Do one legacy step.
     ///

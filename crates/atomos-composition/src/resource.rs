@@ -361,6 +361,13 @@ pub struct Account {
     pub shell: NormalPath,
     /// Its home, its own.
     pub home: Option<NormalPath>,
+    /// Whether the machine's storage lays its home: a dataset of a pool
+    /// mounted at the home itself, whose mount point the storage module
+    /// writes and gives the account at every start
+    /// (`atomos_config::schema::Config::dataset_homes`). The account then
+    /// lays no home and claims none -- one writer of the path, decided in
+    /// the plan by who declares the home, never by which step runs first.
+    pub home_held: bool,
 }
 
 /// A group, contributed to the accounts' owner.

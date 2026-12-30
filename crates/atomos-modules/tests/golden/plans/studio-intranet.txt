@@ -16,17 +16,23 @@ keyboard	Set keyboard layout: us
 keyring	Install the libraries atomos-keyring links
 networks	Install NetworkManager to manage the interfaces
 services	Install nginx, which intranet runs
+account	Realise the 1 resource(s) account declares
+backup	Realise the 6 resource(s) backup declares
 hostname	Set hostname: intranet
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: on the pool backups, 90 days
+services	Realise the 1 resource(s) services declares
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 ssh	Close OpenSSH's own server, which nothing starts: an `ssh` block runs it
+time	Realise the 2 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
+files	Copy file: ./intranet to /srv/intranet
+files	Copy file: ./intranet.conf to /etc/intranet/nginx.conf
 identity	Write OS identification: intranet
 locale	Set system locale: C.UTF-8
 networks	Observe servers for a device that reaches this machine directly
 services	Run the service intranet
-files	Copy file: ./intranet to /srv/intranet
-files	Copy file: ./intranet.conf to /etc/intranet/nginx.conf
 storage	Create and import the pools backups and mount /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers, /var/lib/intranet
 timezone	Set timezone: Europe/Berlin
 layers	Place the base and the workload in slices, PID 1 beside the base

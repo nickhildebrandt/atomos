@@ -494,26 +494,29 @@ fn a_line_that_is_no_entry_is_refused_by_its_number() {
         &accounts_tree(&(passwd, group)),
     )
     .expect_err("a line that is no entry");
-    let Undeclared::Malformed {
-        database,
-        line: at,
-        why,
-    } = &refused
-    else {
+    let Undeclared::Malformed(unread) = &refused else {
         panic!("{}", atomos_error::said(&refused));
     };
-    assert_eq!((*database, *at), (atomos_accounts::Database::Passwd, line));
     assert_eq!(
-        *why,
-        atomos_accounts::Error::Passwd(atomos_accounts::passwd::Error::Fields(6))
+        *unread,
+        atomos_accounts::tables::Unread::Entry {
+            file: atomos_accounts::tables::PASSWD,
+            source: atomos_accounts::Malformed {
+                line,
+                source: atomos_accounts::Error::Passwd(atomos_accounts::passwd::Error::Fields(6)),
+            },
+        }
     );
     assert_eq!(
         refused.to_string(),
-        format!(
-            "the finished image's /etc/passwd: its line {line} is no entry; the C library reads \
-             past such a line, so whatever it names is in the image unseen (decision 0264's rule \
-             C-COMPOSITION-11)"
-        )
+        "the finished image's account databases hold a line that is no entry; the C library \
+         reads past such a line, so whatever it names is in the image unseen (decision 0264's \
+         rule C-COMPOSITION-11)"
+    );
+    assert!(
+        atomos_error::said(&refused).contains(&format!("/etc/passwd: its line {line} is no entry")),
+        "{}",
+        atomos_error::said(&refused)
     );
     assert_eq!((refused.rule(), refused.class()), (derived::RULE, "P"));
 }
