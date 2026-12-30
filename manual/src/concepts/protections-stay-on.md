@@ -89,13 +89,12 @@ manager, are to be out of reach of netlink.
 
 ## How a protection taken away is found
 
-A protection taken away is said when the machine's state is next read,
-not at once. The claims a machine makes about itself read whether each
-unit is still kept on and whether each protection still holds; they never
-switch one off to see whether it may. They are read by the machine's
-claims runner and, once its security and network items are built, by
-`atomos status`. Nothing on the machine watches between two readings yet,
-so a protection taken away and put back in between is not seen.
+A protection taken away is said when the machine's state is next read, not
+at once. The claims a machine makes about itself read whether each unit is
+still kept on and whether each protection still holds; they never switch
+one off to see whether it may. They are read by the machine's claims
+runner. Nothing on the machine watches between two readings, so a
+protection taken away and put back in between is not seen.
 
 ## Related
 

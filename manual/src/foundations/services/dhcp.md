@@ -175,7 +175,7 @@ that is not has to make up for it.
 
 - Every network an atomos router provides has a DHCP server, ISC's Kea, and
   the names its clients ask for are taken into the network's resolver under
-  rules nobody can abuse. [Add a network and a service](../../get-started/network-and-service.md)
+  rules nobody can abuse. [Add a network and SSH](../../get-started/network-and-service.md)
   sets one up.
 - A DHCP server answers clients before any firewall can see their frames,
   so atomos limits DHCP per port and per hardware address in XDP, before
