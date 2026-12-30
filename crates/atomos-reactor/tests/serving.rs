@@ -30,12 +30,15 @@ use atomos_testkit::timeout::Timeout;
 /// Each line sent back as it came, and a last one without its newline
 /// once the peer ended, with one; `quit` closes the connection. The
 /// endings of its connections are counted by kind; where there is one to
-/// tell, each time a connection is served is told on `heard`, each ending
-/// on `ends`, and each connection dropped -- its source's count given
-/// back before it -- on `gone`.
+/// tell, each connection taken in is told on `admitted` -- before the
+/// reactor reads it for the first time, in the same turn of its thread --
+/// each time a connection is served on `heard`, each ending on `ends`, and
+/// each connection dropped -- its source's count given back before it --
+/// on `gone`.
 #[derive(Debug, Default)]
 struct Lines {
     endings: Arc<Endings>,
+    admitted: Option<mpsc::Sender<()>>,
     heard: Option<mpsc::Sender<()>>,
     ends: Option<mpsc::Sender<Ending>>,
     gone: Option<mpsc::Sender<()>>,
@@ -69,6 +72,9 @@ impl Service for Lines {
     type Handler = Line;
 
     fn connected(&self, _thread: usize, _peer: &Peer) -> Line {
+        if let Some(admitted) = &self.admitted {
+            let _ = admitted.send(());
+        }
         Line {
             endings: Arc::clone(&self.endings),
             heard: self.heard.clone(),
@@ -583,8 +589,10 @@ fn a_peer_that_speaks_no_tls_to_a_tls_reactor_is_closed() {
 
 #[test]
 fn connections_that_find_the_pool_lent_out_are_served_once_blocks_are_given_back() {
+    let (admitted, admitting) = mpsc::channel();
     let (heard, hearing) = mpsc::channel();
     let service = Lines {
+        admitted: Some(admitted),
         heard: Some(heard),
         ..Lines::default()
     };
@@ -601,9 +609,17 @@ fn connections_that_find_the_pool_lent_out_are_served_once_blocks_are_given_back
     let mut second = connected(&reactor);
     second.write_all(b"x\nyy").expect("written");
     hearing.recv_timeout(wait).expect("the second served");
-    // The third finds none to read into.
+    // The third finds none to read into: the reactor reads a connection
+    // it takes in at once, in the turn that takes it -- the block before
+    // the socket -- so once it was taken in, it was refused, and nothing
+    // the first does afterwards comes before. Given back before the third
+    // was taken in, the first's block was the third's, and nothing was
+    // refused (train U's coverage run, 2026-12-27).
     let mut third = connected(&reactor);
     third.write_all(b"c\n").expect("written");
+    for which in ["the first", "the second", "the third"] {
+        assert_eq!(admitting.recv_timeout(wait), Ok(()), "{which} taken in");
+    }
     // The first goes, its answer unread -- reset, its block given back:
     // the second is answered in it.
     drop(first);
