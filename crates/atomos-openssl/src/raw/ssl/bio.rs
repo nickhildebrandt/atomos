@@ -74,19 +74,18 @@ impl BioMethod {
         // SAFETY: OS-4: the pointer is not null, and `BIO_meth_new` hands its
         // one reference over.
         let method = unsafe { BioMethod::from_ptr(method) };
-        // SAFETY: OS-3, OS-8: `method` is live and ours; each callback is an
-        // `extern "C"` function of the type bio.h declares for its slot, and
+        // SAFETY: OS-3, OS-8: `method` is live and ours; `write` is an
+        // `extern "C"` function of the type bio.h declares for the slot, and
         // the state it reads is the `State<S>` of this same `S`, which `new`
         // puts in the BIO.
-        unsafe {
-            cvt(ffi::BIO_meth_set_write(method.as_ptr(), Some(write::<S>)))?;
-            cvt(ffi::BIO_meth_set_read(method.as_ptr(), Some(read::<S>)))?;
-            cvt(ffi::BIO_meth_set_ctrl(method.as_ptr(), Some(control::<S>)))?;
-            cvt(ffi::BIO_meth_set_destroy(
-                method.as_ptr(),
-                Some(destroy::<S>),
-            ))?;
-        }
+        cvt(unsafe { ffi::BIO_meth_set_write(method.as_ptr(), Some(write::<S>)) })?;
+        // SAFETY: OS-3, OS-8: as the write slot's, for `read`.
+        cvt(unsafe { ffi::BIO_meth_set_read(method.as_ptr(), Some(read::<S>)) })?;
+        // SAFETY: OS-3, OS-8: as the write slot's, for `control`.
+        cvt(unsafe { ffi::BIO_meth_set_ctrl(method.as_ptr(), Some(control::<S>)) })?;
+        // SAFETY: OS-3, OS-8: as the write slot's, for `destroy`, which takes
+        // the state back when the BIO is freed.
+        cvt(unsafe { ffi::BIO_meth_set_destroy(method.as_ptr(), Some(destroy::<S>)) })?;
         Ok(method)
     }
 }
@@ -106,13 +105,12 @@ pub(super) fn new<S: Read + Write>(stream: S) -> Result<(*mut ffi::BIO, BioMetho
     // initialised, and calls no callback of ours.
     let bio = cvt_p(unsafe { ffi::BIO_new(method.as_ptr()) })?;
     // SAFETY: OS-3, OS-5: `bio` is the live BIO just made; the box's one
-    // owner becomes the BIO, whose `destroy` frees it, and the BIO is marked
-    // initialised only once its data is set, as `BIO_read` and `BIO_write`
-    // refuse a BIO that is not.
-    unsafe {
-        ffi::BIO_set_data(bio, Box::into_raw(state).cast::<c_void>());
-        ffi::BIO_set_init(bio, 1);
-    }
+    // owner becomes the BIO, whose `destroy` frees it.
+    unsafe { ffi::BIO_set_data(bio, Box::into_raw(state).cast::<c_void>()) };
+    // SAFETY: OS-3: `bio` is that live BIO, marked initialised only now
+    // that its data is set, as `BIO_read` and `BIO_write` refuse a BIO that
+    // is not.
+    unsafe { ffi::BIO_set_init(bio, 1) };
     Ok((bio, method))
 }
 
@@ -126,9 +124,11 @@ pub(super) fn new<S: Read + Write>(stream: S) -> Result<(*mut ffi::BIO, BioMetho
 // SAFETY: OS-3: as the contract above; the data `new` set is a `State<S>`
 // until `destroy` takes it.
 unsafe fn state<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a mut State<S> {
-    // SAFETY: OS-3: the caller's contract: the data is the live `State<S>` that
-    // `new` put there, borrowed exclusively.
-    unsafe { &mut *ffi::BIO_get_data(bio).cast::<State<S>>() }
+    // SAFETY: OS-3: the caller's contract: `bio` is live.
+    let data = unsafe { ffi::BIO_get_data(bio) }.cast::<State<S>>();
+    // SAFETY: OS-3: the caller's contract: the data is the live `State<S>`
+    // that `new` put there, borrowed exclusively.
+    unsafe { &mut *data }
 }
 
 /// Takes the error the stream's last failed call left, if any.
@@ -161,9 +161,11 @@ pub(super) unsafe fn take_panic<S>(bio: *mut ffi::BIO) -> Option<Box<dyn Any + S
 /// and its state is not changed for `'a` (the session is borrowed shared).
 // SAFETY: OS-3: as the contract above.
 pub(super) unsafe fn stream<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a S {
-    // SAFETY: OS-3: the caller's contract: the data is the live `State<S>` of
-    // `new`, read shared for `'a`.
-    unsafe { &(*ffi::BIO_get_data(bio).cast::<State<S>>()).stream }
+    // SAFETY: OS-3: the caller's contract: `bio` is live for `'a`.
+    let data = unsafe { ffi::BIO_get_data(bio) }.cast::<State<S>>();
+    // SAFETY: OS-3: the caller's contract: the data is the live `State<S>`
+    // of `new`, read shared for `'a`.
+    unsafe { &(*data).stream }
 }
 
 /// The stream, borrowed mutably for `'a`.
@@ -236,15 +238,14 @@ unsafe extern "C" fn write<S: Write>(
     // `BIO_write` refuses a negative length before it calls the method; an
     // empty buffer stands for one all the same.
     let length = usize::try_from(length).unwrap_or(0);
-    // SAFETY: OS-3, OS-6: `bio` is live and ours, its retry flags OpenSSL's
-    // to clear; `bytes` holds `length` bytes, read for this call only.
-    let (state, bytes) = unsafe {
-        ffi::BIO_clear_retry_flags(bio);
-        (
-            state::<S>(bio),
-            util::from_raw_parts(bytes.cast::<u8>(), length),
-        )
-    };
+    // SAFETY: OS-3: `bio` is live and ours, its retry flags OpenSSL's to
+    // clear.
+    unsafe { ffi::BIO_clear_retry_flags(bio) };
+    // SAFETY: OS-3: `bio` is a live BIO of `new` for this `S`, its state
+    // borrowed for this call only.
+    let state = unsafe { state::<S>(bio) };
+    // SAFETY: OS-6: `bytes` holds `length` bytes, read for this call only.
+    let bytes = unsafe { util::from_raw_parts(bytes.cast::<u8>(), length) };
     let outcome = catch_unwind(AssertUnwindSafe(|| state.stream.write(bytes)));
     // SAFETY: OS-3: `bio` is live for the call.
     answer(state, outcome, length, || unsafe {
@@ -263,16 +264,15 @@ unsafe extern "C" fn write<S: Write>(
 unsafe extern "C" fn read<S: Read>(bio: *mut ffi::BIO, bytes: *mut c_char, length: c_int) -> c_int {
     // As in `write`: `BIO_read` refuses a negative length.
     let length = usize::try_from(length).unwrap_or(0);
-    // SAFETY: OS-3, OS-6: `bio` is live and ours; `bytes` holds `length`
-    // bytes, zeroed before the stream sees them (they may be uninitialised)
-    // and written for this call only.
-    let (state, bytes) = unsafe {
-        ffi::BIO_clear_retry_flags(bio);
-        (
-            state::<S>(bio),
-            util::zeroed_slice_from_raw_parts_mut(bytes.cast::<u8>(), length),
-        )
-    };
+    // SAFETY: OS-3: `bio` is live and ours, its retry flags OpenSSL's to
+    // clear.
+    unsafe { ffi::BIO_clear_retry_flags(bio) };
+    // SAFETY: OS-3: `bio` is a live BIO of `new` for this `S`, its state
+    // borrowed for this call only.
+    let state = unsafe { state::<S>(bio) };
+    // SAFETY: OS-6: `bytes` holds `length` bytes, zeroed before the stream
+    // sees them (they may be uninitialised) and written for this call only.
+    let bytes = unsafe { util::zeroed_slice_from_raw_parts_mut(bytes.cast::<u8>(), length) };
     let outcome = catch_unwind(AssertUnwindSafe(|| state.stream.read(bytes)));
     state.ended = length > 0 && matches!(outcome, Ok(Ok(0)));
     // SAFETY: OS-3: `bio` is live for the call.
@@ -342,11 +342,10 @@ unsafe extern "C" fn destroy<S>(bio: *mut ffi::BIO) -> c_int {
     // calling the method) -- taken back once, here, and the BIO no longer
     // points at it after.
     drop(unsafe { Box::from_raw(data.cast::<State<S>>()) });
-    // SAFETY: OS-3: as above.
-    unsafe {
-        ffi::BIO_set_data(bio, ptr::null_mut());
-        ffi::BIO_set_init(bio, 0);
-    }
+    // SAFETY: OS-3: as above; the BIO points at no state from here.
+    unsafe { ffi::BIO_set_data(bio, ptr::null_mut()) };
+    // SAFETY: OS-3: as above; the BIO is no longer initialised.
+    unsafe { ffi::BIO_set_init(bio, 0) };
     1
 }
 

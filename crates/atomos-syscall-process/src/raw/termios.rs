@@ -57,11 +57,10 @@ pub(crate) fn pseudo_terminal() -> (std::os::fd::OwnedFd, std::os::fd::OwnedFd) 
         )
     };
     assert_eq!(opened, 0, "openpty: {}", Errno::last());
-    // SAFETY: SC-5 -- both were just made by the call for this process.
-    unsafe {
-        (
-            std::os::fd::OwnedFd::from_raw_fd(controller),
-            std::os::fd::OwnedFd::from_raw_fd(side),
-        )
-    }
+    // SAFETY: SC-5 -- the controller was just made by the call for this
+    // process, and nothing else owns it.
+    let controller = unsafe { std::os::fd::OwnedFd::from_raw_fd(controller) };
+    // SAFETY: SC-5 -- as the controller, its terminal's side.
+    let side = unsafe { std::os::fd::OwnedFd::from_raw_fd(side) };
+    (controller, side)
 }

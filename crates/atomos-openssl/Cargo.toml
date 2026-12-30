@@ -43,6 +43,9 @@ source = "crates.io"
 version = "0.1.1"
 
 [dependencies]
+# What every binding shares (decision 0422 section 5): the QUIC callbacks'
+# bodies contained, each panic kept and resumed once OpenSSL has returned.
+atomos-foreign = { workspace = true }
 # The box private key material leaves the binding in, wiped when it goes
 # (decision 0156): a raw private key, PKCS #8 and PEM.
 atomos-secret = { workspace = true }

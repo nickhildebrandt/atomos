@@ -931,10 +931,12 @@ impl SslContextRef {
     #[doc(alias = "SSL_CTX_get_cert_store")]
     #[must_use]
     pub fn cert_store(&self) -> &X509StoreRef {
-        // SAFETY: OS-3, OS-4: the context is live; `SSL_CTX_new` made it a
-        // store and `set_cert_store` only replaces it, so it is never null,
-        // and it is the context's, borrowed with it.
-        unsafe { X509StoreRef::from_ptr(ffi::SSL_CTX_get_cert_store(self.as_ptr())) }
+        // SAFETY: OS-3: the context is live; its store is only read.
+        let store = unsafe { ffi::SSL_CTX_get_cert_store(self.as_ptr()) };
+        // SAFETY: OS-4: `SSL_CTX_new` made the context a store and
+        // `set_cert_store` only replaces it, so it is never null, and it is
+        // the context's, borrowed with it.
+        unsafe { X509StoreRef::from_ptr(store) }
     }
 }
 
@@ -951,9 +953,10 @@ impl SslCipherRef {
     #[doc(alias = "SSL_CIPHER_get_name")]
     #[must_use]
     pub fn name(&self) -> &'static str {
-        // SAFETY: OS-3, OS-7: the cipher is an entry of libssl's static
-        // table, whose name is a C string of it.
-        unsafe { constant_text(ffi::SSL_CIPHER_get_name(self.as_ptr())) }
+        // SAFETY: OS-3: the cipher is an entry of libssl's static table.
+        let name = unsafe { ffi::SSL_CIPHER_get_name(self.as_ptr()) };
+        // SAFETY: OS-7: the name is a C string of that static table.
+        unsafe { constant_text(name) }
     }
 }
 
@@ -1052,22 +1055,13 @@ impl fmt::Debug for SslRef {
 }
 
 impl SslRef {
-    /// The panic the session's verification, its choice of a protocol, its
-    /// reading of a client's hello or QUIC's pre-shared key's callbacks
-    /// raised during the call into OpenSSL that has just returned, taken:
-    /// for a caller that drives the handshake itself (`quic::QuicTls`) to
-    /// resume, as a stream's handshake does.
+    /// The panic the session's verification, its choice of a protocol or
+    /// its reading of a client's hello raised during the call into OpenSSL
+    /// that has just returned, taken: for a caller that drives the
+    /// handshake itself (`quic::QuicTls`, whose own callbacks keep theirs
+    /// in its exchange's slot) to resume, as a stream's handshake does.
     pub(crate) fn take_callback_panic(&self) -> Option<Box<dyn std::any::Any + Send>> {
         callbacks::take_panic(self)
-    }
-
-    /// Keeps `panic`, which a callback of the session raised and caught
-    /// before it reached OpenSSL, for [`SslRef::take_callback_panic`] to
-    /// hand the caller of the call into OpenSSL once it has returned
-    /// (OS-8): for a callback of a layer that drives the session itself
-    /// (`quic`'s pre-shared key).
-    pub(crate) fn keep_callback_panic(&mut self, panic: Box<dyn std::any::Any + Send>) {
-        callbacks::keep_panic(self, panic);
     }
 
     /// The session's BIO, which `SslStream::new` set.
@@ -1156,17 +1150,20 @@ impl SslRef {
     #[doc(alias = "SSL_get_current_cipher")]
     #[must_use]
     pub fn current_cipher(&self) -> Option<&SslCipherRef> {
-        // SAFETY: OS-3, OS-4: the session is live; the cipher, null before a
-        // handshake, is an entry of libssl's static table.
-        unsafe { SslCipherRef::from_const_ptr_opt(ffi::SSL_get_current_cipher(self.as_ptr())) }
+        // SAFETY: OS-3: the session is live; its cipher is only read.
+        let cipher = unsafe { ffi::SSL_get_current_cipher(self.as_ptr()) };
+        // SAFETY: OS-4: the cipher, null before a handshake, is an entry of
+        // libssl's static table.
+        unsafe { SslCipherRef::from_const_ptr_opt(cipher) }
     }
 
     /// The state of the session's handshake, in words
     /// (`SSL_state_string_long`).
     pub(crate) fn state_string_long(&self) -> &'static str {
-        // SAFETY: OS-3, OS-7: the session is live; the text is a constant of
-        // libssl's.
-        unsafe { constant_text(ffi::SSL_state_string_long(self.as_ptr())) }
+        // SAFETY: OS-3: the session is live; its state is only read.
+        let text = unsafe { ffi::SSL_state_string_long(self.as_ptr()) };
+        // SAFETY: OS-7: the text is a C string constant of libssl's.
+        unsafe { constant_text(text) }
     }
 
     /// The name the session asks the server for (Server Name Indication,
@@ -1187,9 +1184,11 @@ impl SslRef {
     #[doc(alias = "SSL_get1_peer_certificate")]
     #[must_use]
     pub fn peer_certificate(&self) -> Option<X509> {
-        // SAFETY: OS-3, OS-4: the session is live; the certificate, null
-        // where there is none, comes with a reference of the caller's.
-        unsafe { X509::from_ptr_opt(ffi::SSL_get1_peer_certificate(self.as_ptr())) }
+        // SAFETY: OS-3: the session is live.
+        let certificate = unsafe { ffi::SSL_get1_peer_certificate(self.as_ptr()) };
+        // SAFETY: OS-4: the certificate, null where there is none, comes
+        // with a reference of the caller's, which the owner takes.
+        unsafe { X509::from_ptr_opt(certificate) }
     }
 
     /// `SSL_get_peer_cert_chain()` (`openssl/ssl.h`): the chain of certificates
@@ -1199,9 +1198,11 @@ impl SslRef {
     #[doc(alias = "SSL_get_peer_cert_chain")]
     #[must_use]
     pub fn peer_cert_chain(&self) -> Option<&StackRef<X509>> {
-        // SAFETY: OS-3, OS-4: the session is live; the chain, null where
-        // there is none, is the session's, borrowed with it.
-        unsafe { StackRef::from_const_ptr_opt(ffi::SSL_get_peer_cert_chain(self.as_ptr())) }
+        // SAFETY: OS-3: the session is live; its chain is only read.
+        let chain = unsafe { ffi::SSL_get_peer_cert_chain(self.as_ptr()) };
+        // SAFETY: OS-4: the chain, null where there is none, is the
+        // session's, borrowed with it.
+        unsafe { StackRef::from_const_ptr_opt(chain) }
     }
 
     /// `SSL_get_version()` (`openssl/ssl.h`): the version of TLS the session
@@ -1209,9 +1210,10 @@ impl SslRef {
     #[doc(alias = "SSL_get_version")]
     #[must_use]
     pub fn version_str(&self) -> &'static str {
-        // SAFETY: OS-3, OS-7: the session is live; the name is a constant of
-        // libssl's.
-        unsafe { constant_text(ffi::SSL_get_version(self.as_ptr())) }
+        // SAFETY: OS-3: the session is live; its version is only read.
+        let name = unsafe { ffi::SSL_get_version(self.as_ptr()) };
+        // SAFETY: OS-7: the name is a C string constant of libssl's.
+        unsafe { constant_text(name) }
     }
 
     /// `SSL_get_session()` and `SSL_get0_group_name()` (`openssl/ssl.h`): the
@@ -1283,9 +1285,11 @@ impl SslRef {
     /// its peer's certificates are verified at.
     #[doc(alias = "SSL_get0_param")]
     pub fn param_mut(&mut self) -> &mut X509VerifyParamRef {
-        // SAFETY: OS-3, OS-4: the session is live and borrowed mutably; its
-        // parameters, made with it, are never null and are borrowed with it.
-        unsafe { X509VerifyParamRef::from_ptr_mut(ffi::SSL_get0_param(self.as_ptr())) }
+        // SAFETY: OS-3: the session is live and borrowed mutably.
+        let param = unsafe { ffi::SSL_get0_param(self.as_ptr()) };
+        // SAFETY: OS-4: the parameters, made with the session, are never
+        // null and are borrowed with it, mutably as the session is.
+        unsafe { X509VerifyParamRef::from_ptr_mut(param) }
     }
 
     /// `SSL_get0_alpn_selected()` (`openssl/ssl.h`): the protocol the handshake
@@ -1367,14 +1371,11 @@ impl SslRef {
     #[doc(alias = "SSL_get_ex_data")]
     #[must_use]
     pub fn ex_data<T>(&self, index: Index<Ssl, T>) -> Option<&T> {
-        // SAFETY: OS-3: the session is live; the slot is null or the
-        // `Box<T>` `set_ex_data` put there for this index's `T`, borrowed
-        // with the session.
-        unsafe {
-            ffi::SSL_get_ex_data(self.as_ptr(), index.as_raw())
-                .cast::<T>()
-                .as_ref()
-        }
+        // SAFETY: OS-3: the session is live; the slot is only read.
+        let slot = unsafe { ffi::SSL_get_ex_data(self.as_ptr(), index.as_raw()) }.cast::<T>();
+        // SAFETY: OS-3: the slot is null or the `Box<T>` `set_ex_data` put
+        // there for this index's `T`, borrowed with the session.
+        unsafe { slot.as_ref() }
     }
 
     /// `SSL_set_ex_data()` (`openssl/ssl.h`): puts `data` in the slot `index`
@@ -1388,12 +1389,11 @@ impl SslRef {
     #[doc(alias = "SSL_set_ex_data")]
     pub fn set_ex_data<T>(&mut self, index: Index<Ssl, T>, data: T) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the session is live and borrowed mutably; the slot is
-        // null or the `Box<T>` of this index's `T`, which is replaced in place.
-        let existing = unsafe {
-            ffi::SSL_get_ex_data(self.as_ptr(), index.as_raw())
-                .cast::<T>()
-                .as_mut()
-        };
+        // only read.
+        let held = unsafe { ffi::SSL_get_ex_data(self.as_ptr(), index.as_raw()) }.cast::<T>();
+        // SAFETY: OS-3: the slot is null or the `Box<T>` of this index's `T`,
+        // borrowed mutably with the session and replaced in place.
+        let existing = unsafe { held.as_mut() };
         if let Some(existing) = existing {
             *existing = data;
             return Ok(());

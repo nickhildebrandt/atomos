@@ -16,6 +16,9 @@
 //     --rust-edition 2024 \
 //     --rust-target 1.85 \
 //     --allowlist-item "^(<the symbols of bindings.list, joined by |>)$" \
+//     --use-core \
+//     --generate-cstr \
+//     --default-enum-style consts \
 //     --merge-extern-blocks \
 //     --no-doc-comments \
 //     --sort-semantically \
@@ -48,51 +51,56 @@
 //    `atomos_sysroot::link` --, and, directly above each callback's
 //    `unsafe extern "C" fn` type, the line
 //    `// SAFETY: ZF-1: a function OpenZFS calls back, typed as its header
-//    declares it.`
+//    declares it.`;
+// 7. a `va_list`, which bindgen declares a pointer to `__va_list_tag`, is
+//    `::core::ffi::VaList<'_>`, and `__va_list_tag` goes with its layout
+//    assertion and its aliases (`va_list`, `__builtin_va_list`);
+// 8. a function bindings.list marks `safe` is declared `safe fn`, its
+//    `///` naming the precondition its line names.
 
 //! OpenZFS's C interface as the safe layer calls it: the declarations of
 //! exactly the symbols of `bindings.list`, generated (see the header).
 
 /// OpenZFS's `boolean_t`, declared in `<sys/stdtypes.h>`.
-pub type boolean_t = ::std::os::raw::c_uint;
+pub type boolean_t = ::core::ffi::c_uint;
 /// OpenZFS's `uint_t`, declared in `<sys/stdtypes.h>`.
-pub type uint_t = ::std::os::raw::c_uint;
+pub type uint_t = ::core::ffi::c_uint;
 /// OpenZFS's `nvlist_t`, declared in `<sys/nvpair.h>`.
 pub type nvlist_t = nvlist;
 /// OpenZFS's `zfs_type_t`, declared in `<sys/fs/zfs.h>`.
-pub type zfs_type_t = ::std::os::raw::c_uint;
+pub type zfs_type_t = ::core::ffi::c_uint;
 /// OpenZFS's `zfs_prop_t`, declared in `<sys/fs/zfs.h>`.
-pub type zfs_prop_t = ::std::os::raw::c_int;
+pub type zfs_prop_t = ::core::ffi::c_int;
 /// OpenZFS's `zpool_prop_t`, declared in `<sys/fs/zfs.h>`.
-pub type zpool_prop_t = ::std::os::raw::c_int;
+pub type zpool_prop_t = ::core::ffi::c_int;
 /// OpenZFS's `zprop_source_t`, declared in `<sys/fs/zfs.h>`.
-pub type zprop_source_t = ::std::os::raw::c_uint;
+pub type zprop_source_t = ::core::ffi::c_uint;
 /// OpenZFS's `zfs_keyformat`, declared in `<sys/fs/zfs.h>`.
-pub type zfs_keyformat = ::std::os::raw::c_uint;
+pub type zfs_keyformat = ::core::ffi::c_uint;
 /// OpenZFS's `vdev_state`, declared in `<sys/fs/zfs.h>`.
-pub type vdev_state = ::std::os::raw::c_uint;
+pub type vdev_state = ::core::ffi::c_uint;
 /// OpenZFS's `pool_state`, declared in `<sys/fs/zfs.h>`.
-pub type pool_state = ::std::os::raw::c_uint;
+pub type pool_state = ::core::ffi::c_uint;
 /// OpenZFS's `pool_scan_func`, declared in `<sys/fs/zfs.h>`.
-pub type pool_scan_func = ::std::os::raw::c_uint;
+pub type pool_scan_func = ::core::ffi::c_uint;
 /// OpenZFS's `pool_scrub_cmd`, declared in `<sys/fs/zfs.h>`.
-pub type pool_scrub_cmd = ::std::os::raw::c_uint;
+pub type pool_scrub_cmd = ::core::ffi::c_uint;
 /// OpenZFS's `zpool_errata`, declared in `<sys/fs/zfs.h>`.
-pub type zpool_errata = ::std::os::raw::c_uint;
+pub type zpool_errata = ::core::ffi::c_uint;
 /// OpenZFS's `pool_trim_func`, declared in `<sys/fs/zfs.h>`.
-pub type pool_trim_func = ::std::os::raw::c_uint;
+pub type pool_trim_func = ::core::ffi::c_uint;
 /// OpenZFS's `zfs_errno_t`, declared in `<sys/fs/zfs.h>`.
-pub type zfs_errno_t = ::std::os::raw::c_uint;
+pub type zfs_errno_t = ::core::ffi::c_uint;
 /// OpenZFS's `zpool_wait_activity_t`, declared in `<sys/fs/zfs.h>`.
-pub type zpool_wait_activity_t = ::std::os::raw::c_uint;
+pub type zpool_wait_activity_t = ::core::ffi::c_uint;
 /// OpenZFS's `zio_encrypt`, declared in `<sys/fs/zfs.h>`.
-pub type zio_encrypt = ::std::os::raw::c_uint;
+pub type zio_encrypt = ::core::ffi::c_uint;
 /// OpenZFS's `lzc_dataset_type`, declared in `<libzfs_core.h>`.
-pub type lzc_dataset_type = ::std::os::raw::c_uint;
+pub type lzc_dataset_type = ::core::ffi::c_uint;
 /// OpenZFS's `lzc_send_flags`, declared in `<libzfs_core.h>`.
-pub type lzc_send_flags = ::std::os::raw::c_uint;
+pub type lzc_send_flags = ::core::ffi::c_uint;
 /// OpenZFS's `zfs_error`, declared in `<libzfs.h>`.
-pub type zfs_error = ::std::os::raw::c_uint;
+pub type zfs_error = ::core::ffi::c_uint;
 /// OpenZFS's `zfs_handle_t`, declared in `<libzfs.h>`.
 pub type zfs_handle_t = zfs_handle;
 /// OpenZFS's `zpool_handle_t`, declared in `<libzfs.h>`.
@@ -102,46 +110,46 @@ pub type libzfs_handle_t = libzfs_handle;
 /// OpenZFS's `trimflags_t`, declared in `<libzfs.h>`.
 pub type trimflags_t = trimflags;
 /// OpenZFS's `zpool_status_t`, declared in `<libzfs.h>`.
-pub type zpool_status_t = ::std::os::raw::c_uint;
+pub type zpool_status_t = ::core::ffi::c_uint;
 /// OpenZFS's `zfs_iter_f`, declared in `<libzfs.h>`.
-pub type zfs_iter_f = ::std::option::Option<
+pub type zfs_iter_f = ::core::option::Option<
     // SAFETY: ZF-1: a function OpenZFS calls back, typed as its header declares it.
     unsafe extern "C" fn(
         arg1: *mut zfs_handle_t,
-        arg2: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        arg2: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenZFS's `zpool_compat_status_t`, declared in `<libzfs.h>`.
-pub type zpool_compat_status_t = ::std::os::raw::c_uint;
+pub type zpool_compat_status_t = ::core::ffi::c_uint;
 /// OpenZFS's `refresh_config_func_t`, declared in `<libzutil.h>`.
-pub type refresh_config_func_t = ::std::option::Option<
+pub type refresh_config_func_t = ::core::option::Option<
     // SAFETY: ZF-1: a function OpenZFS calls back, typed as its header declares it.
-    unsafe extern "C" fn(arg1: *mut ::std::os::raw::c_void, arg2: *mut nvlist_t) -> *mut nvlist_t,
+    unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void, arg2: *mut nvlist_t) -> *mut nvlist_t,
 >;
 /// OpenZFS's `pool_active_func_t`, declared in `<libzutil.h>`.
-pub type pool_active_func_t = ::std::option::Option<
+pub type pool_active_func_t = ::core::option::Option<
     // SAFETY: ZF-1: a function OpenZFS calls back, typed as its header declares it.
     unsafe extern "C" fn(
-        arg1: *mut ::std::os::raw::c_void,
-        arg2: *const ::std::os::raw::c_char,
+        arg1: *mut ::core::ffi::c_void,
+        arg2: *const ::core::ffi::c_char,
         arg3: u64,
         arg4: *mut boolean_t,
-    ) -> ::std::os::raw::c_int,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenZFS's `pool_config_ops_t`, declared in `<libzutil.h>`.
 pub type pool_config_ops_t = pool_config_ops;
 /// OpenZFS's `lpc_error`, declared in `<libzutil.h>`.
-pub type lpc_error = ::std::os::raw::c_uint;
+pub type lpc_error = ::core::ffi::c_uint;
 /// OpenZFS's `importargs_t`, declared in `<libzutil.h>`.
 pub type importargs_t = importargs;
 /// OpenZFS's `libpc_handle_t`, declared in `<libzutil.h>`.
 pub type libpc_handle_t = libpc_handle;
 /// OpenZFS's `spa_feature`, declared in `<zfeature_common.h>`.
-pub type spa_feature = ::std::os::raw::c_int;
+pub type spa_feature = ::core::ffi::c_int;
 /// OpenZFS's `zfeature_flags`, declared in `<zfeature_common.h>`.
-pub type zfeature_flags = ::std::os::raw::c_uint;
+pub type zfeature_flags = ::core::ffi::c_uint;
 /// OpenZFS's `zfeature_type`, declared in `<zfeature_common.h>`.
-pub type zfeature_type = ::std::os::raw::c_uint;
+pub type zfeature_type = ::core::ffi::c_uint;
 /// OpenZFS's `zfeature_info_t`, declared in `<zfeature_common.h>`.
 pub type zfeature_info_t = zfeature_info;
 /// OpenZFS's `nvlist`, defined in `<sys/nvpair.h>`.
@@ -192,11 +200,11 @@ pub struct pool_config_ops {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct importargs {
-    pub path: *mut *mut ::std::os::raw::c_char,
-    pub paths: ::std::os::raw::c_int,
-    pub poolname: *const ::std::os::raw::c_char,
+    pub path: *mut *mut ::core::ffi::c_char,
+    pub paths: ::core::ffi::c_int,
+    pub poolname: *const ::core::ffi::c_char,
     pub guid: u64,
-    pub cachefile: *const ::std::os::raw::c_char,
+    pub cachefile: *const ::core::ffi::c_char,
     pub can_be_active: boolean_t,
     pub scan: boolean_t,
     pub policy: *mut nvlist_t,
@@ -207,22 +215,22 @@ pub struct importargs {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct libpc_handle {
-    pub lpc_error: ::std::os::raw::c_int,
+    pub lpc_error: ::core::ffi::c_int,
     pub lpc_printerr: boolean_t,
     pub lpc_open_access_error: boolean_t,
     pub lpc_desc_active: boolean_t,
-    pub lpc_desc: [::std::os::raw::c_char; 1024usize],
+    pub lpc_desc: [::core::ffi::c_char; 1024usize],
     pub lpc_ops: *const pool_config_ops,
-    pub lpc_lib_handle: *mut ::std::os::raw::c_void,
+    pub lpc_lib_handle: *mut ::core::ffi::c_void,
 }
 /// OpenZFS's `zfeature_info`, defined in `<zfeature_common.h>`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct zfeature_info {
     pub fi_feature: spa_feature_t,
-    pub fi_uname: *const ::std::os::raw::c_char,
-    pub fi_guid: *const ::std::os::raw::c_char,
-    pub fi_desc: *const ::std::os::raw::c_char,
+    pub fi_uname: *const ::core::ffi::c_char,
+    pub fi_guid: *const ::core::ffi::c_char,
+    pub fi_desc: *const ::core::ffi::c_char,
     pub fi_flags: zfeature_flags_t,
     pub fi_zfs_mod_supported: boolean_t,
     pub fi_type: zfeature_type_t,
@@ -243,13 +251,13 @@ pub const B_TRUE: boolean_t = 1;
     reason = "bindgen's layout assertion of nvlist: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of nvlist"][::std::mem::size_of::<nvlist>() - 24usize];
-    ["Alignment of nvlist"][::std::mem::align_of::<nvlist>() - 8usize];
-    ["Offset of field: nvlist::nvl_version"][::std::mem::offset_of!(nvlist, nvl_version) - 0usize];
-    ["Offset of field: nvlist::nvl_nvflag"][::std::mem::offset_of!(nvlist, nvl_nvflag) - 4usize];
-    ["Offset of field: nvlist::nvl_priv"][::std::mem::offset_of!(nvlist, nvl_priv) - 8usize];
-    ["Offset of field: nvlist::nvl_flag"][::std::mem::offset_of!(nvlist, nvl_flag) - 16usize];
-    ["Offset of field: nvlist::nvl_pad"][::std::mem::offset_of!(nvlist, nvl_pad) - 20usize];
+    ["Size of nvlist"][::core::mem::size_of::<nvlist>() - 24usize];
+    ["Alignment of nvlist"][::core::mem::align_of::<nvlist>() - 8usize];
+    ["Offset of field: nvlist::nvl_version"][::core::mem::offset_of!(nvlist, nvl_version) - 0usize];
+    ["Offset of field: nvlist::nvl_nvflag"][::core::mem::offset_of!(nvlist, nvl_nvflag) - 4usize];
+    ["Offset of field: nvlist::nvl_priv"][::core::mem::offset_of!(nvlist, nvl_priv) - 8usize];
+    ["Offset of field: nvlist::nvl_flag"][::core::mem::offset_of!(nvlist, nvl_flag) - 16usize];
+    ["Offset of field: nvlist::nvl_pad"][::core::mem::offset_of!(nvlist, nvl_pad) - 20usize];
 };
 /// OpenZFS's `ZFS_TYPE_INVALID`, an enumerator of `zfs_type_t`, defined in `<sys/fs/zfs.h>`.
 pub const ZFS_TYPE_INVALID: zfs_type_t = 0;
@@ -980,12 +988,12 @@ pub const EZFS_UNKNOWN: zfs_error = 2100;
     reason = "bindgen's layout assertion of trimflags: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of trimflags"][::std::mem::size_of::<trimflags>() - 24usize];
-    ["Alignment of trimflags"][::std::mem::align_of::<trimflags>() - 8usize];
-    ["Offset of field: trimflags::fullpool"][::std::mem::offset_of!(trimflags, fullpool) - 0usize];
-    ["Offset of field: trimflags::secure"][::std::mem::offset_of!(trimflags, secure) - 4usize];
-    ["Offset of field: trimflags::wait"][::std::mem::offset_of!(trimflags, wait) - 8usize];
-    ["Offset of field: trimflags::rate"][::std::mem::offset_of!(trimflags, rate) - 16usize];
+    ["Size of trimflags"][::core::mem::size_of::<trimflags>() - 24usize];
+    ["Alignment of trimflags"][::core::mem::align_of::<trimflags>() - 8usize];
+    ["Offset of field: trimflags::fullpool"][::core::mem::offset_of!(trimflags, fullpool) - 0usize];
+    ["Offset of field: trimflags::secure"][::core::mem::offset_of!(trimflags, secure) - 4usize];
+    ["Offset of field: trimflags::wait"][::core::mem::offset_of!(trimflags, wait) - 8usize];
+    ["Offset of field: trimflags::rate"][::core::mem::offset_of!(trimflags, rate) - 16usize];
 };
 /// OpenZFS's `ZPOOL_STATUS_CORRUPT_CACHE`, an enumerator of `zpool_status_t`, defined in `<libzfs.h>`.
 pub const ZPOOL_STATUS_CORRUPT_CACHE: zpool_status_t = 0;
@@ -1068,12 +1076,12 @@ pub const ZPOOL_COMPATIBILITY_NOFILES: zpool_compat_status_t = 4;
     reason = "bindgen's layout assertion of pool_config_ops: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of pool_config_ops"][::std::mem::size_of::<pool_config_ops>() - 16usize];
-    ["Alignment of pool_config_ops"][::std::mem::align_of::<pool_config_ops>() - 8usize];
+    ["Size of pool_config_ops"][::core::mem::size_of::<pool_config_ops>() - 16usize];
+    ["Alignment of pool_config_ops"][::core::mem::align_of::<pool_config_ops>() - 8usize];
     ["Offset of field: pool_config_ops::pco_refresh_config"]
-        [::std::mem::offset_of!(pool_config_ops, pco_refresh_config) - 0usize];
+        [::core::mem::offset_of!(pool_config_ops, pco_refresh_config) - 0usize];
     ["Offset of field: pool_config_ops::pco_pool_active"]
-        [::std::mem::offset_of!(pool_config_ops, pco_pool_active) - 8usize];
+        [::core::mem::offset_of!(pool_config_ops, pco_pool_active) - 8usize];
 };
 /// OpenZFS's `LPC_SUCCESS`, an enumerator of `lpc_error`, defined in `<libzutil.h>`.
 pub const LPC_SUCCESS: lpc_error = 0;
@@ -1092,44 +1100,44 @@ pub const LPC_UNKNOWN: lpc_error = 2004;
     reason = "bindgen's layout assertion of importargs: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of importargs"][::std::mem::size_of::<importargs>() - 64usize];
-    ["Alignment of importargs"][::std::mem::align_of::<importargs>() - 8usize];
-    ["Offset of field: importargs::path"][::std::mem::offset_of!(importargs, path) - 0usize];
-    ["Offset of field: importargs::paths"][::std::mem::offset_of!(importargs, paths) - 8usize];
+    ["Size of importargs"][::core::mem::size_of::<importargs>() - 64usize];
+    ["Alignment of importargs"][::core::mem::align_of::<importargs>() - 8usize];
+    ["Offset of field: importargs::path"][::core::mem::offset_of!(importargs, path) - 0usize];
+    ["Offset of field: importargs::paths"][::core::mem::offset_of!(importargs, paths) - 8usize];
     ["Offset of field: importargs::poolname"]
-        [::std::mem::offset_of!(importargs, poolname) - 16usize];
-    ["Offset of field: importargs::guid"][::std::mem::offset_of!(importargs, guid) - 24usize];
+        [::core::mem::offset_of!(importargs, poolname) - 16usize];
+    ["Offset of field: importargs::guid"][::core::mem::offset_of!(importargs, guid) - 24usize];
     ["Offset of field: importargs::cachefile"]
-        [::std::mem::offset_of!(importargs, cachefile) - 32usize];
+        [::core::mem::offset_of!(importargs, cachefile) - 32usize];
     ["Offset of field: importargs::can_be_active"]
-        [::std::mem::offset_of!(importargs, can_be_active) - 40usize];
-    ["Offset of field: importargs::scan"][::std::mem::offset_of!(importargs, scan) - 44usize];
-    ["Offset of field: importargs::policy"][::std::mem::offset_of!(importargs, policy) - 48usize];
+        [::core::mem::offset_of!(importargs, can_be_active) - 40usize];
+    ["Offset of field: importargs::scan"][::core::mem::offset_of!(importargs, scan) - 44usize];
+    ["Offset of field: importargs::policy"][::core::mem::offset_of!(importargs, policy) - 48usize];
     ["Offset of field: importargs::do_destroyed"]
-        [::std::mem::offset_of!(importargs, do_destroyed) - 56usize];
-    ["Offset of field: importargs::do_all"][::std::mem::offset_of!(importargs, do_all) - 60usize];
+        [::core::mem::offset_of!(importargs, do_destroyed) - 56usize];
+    ["Offset of field: importargs::do_all"][::core::mem::offset_of!(importargs, do_all) - 60usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of libpc_handle: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of libpc_handle"][::std::mem::size_of::<libpc_handle>() - 1056usize];
-    ["Alignment of libpc_handle"][::std::mem::align_of::<libpc_handle>() - 8usize];
+    ["Size of libpc_handle"][::core::mem::size_of::<libpc_handle>() - 1056usize];
+    ["Alignment of libpc_handle"][::core::mem::align_of::<libpc_handle>() - 8usize];
     ["Offset of field: libpc_handle::lpc_error"]
-        [::std::mem::offset_of!(libpc_handle, lpc_error) - 0usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_error) - 0usize];
     ["Offset of field: libpc_handle::lpc_printerr"]
-        [::std::mem::offset_of!(libpc_handle, lpc_printerr) - 4usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_printerr) - 4usize];
     ["Offset of field: libpc_handle::lpc_open_access_error"]
-        [::std::mem::offset_of!(libpc_handle, lpc_open_access_error) - 8usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_open_access_error) - 8usize];
     ["Offset of field: libpc_handle::lpc_desc_active"]
-        [::std::mem::offset_of!(libpc_handle, lpc_desc_active) - 12usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_desc_active) - 12usize];
     ["Offset of field: libpc_handle::lpc_desc"]
-        [::std::mem::offset_of!(libpc_handle, lpc_desc) - 16usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_desc) - 16usize];
     ["Offset of field: libpc_handle::lpc_ops"]
-        [::std::mem::offset_of!(libpc_handle, lpc_ops) - 1040usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_ops) - 1040usize];
     ["Offset of field: libpc_handle::lpc_lib_handle"]
-        [::std::mem::offset_of!(libpc_handle, lpc_lib_handle) - 1048usize];
+        [::core::mem::offset_of!(libpc_handle, lpc_lib_handle) - 1048usize];
 };
 /// OpenZFS's `SPA_FEATURE_NONE`, an enumerator of `spa_feature`, defined in `<zfeature_common.h>`.
 pub const SPA_FEATURE_NONE: spa_feature = -1;
@@ -1250,24 +1258,24 @@ pub const ZFEATURE_NUM_TYPES: zfeature_type = 2;
     reason = "bindgen's layout assertion of zfeature_info: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of zfeature_info"][::std::mem::size_of::<zfeature_info>() - 56usize];
-    ["Alignment of zfeature_info"][::std::mem::align_of::<zfeature_info>() - 8usize];
+    ["Size of zfeature_info"][::core::mem::size_of::<zfeature_info>() - 56usize];
+    ["Alignment of zfeature_info"][::core::mem::align_of::<zfeature_info>() - 8usize];
     ["Offset of field: zfeature_info::fi_feature"]
-        [::std::mem::offset_of!(zfeature_info, fi_feature) - 0usize];
+        [::core::mem::offset_of!(zfeature_info, fi_feature) - 0usize];
     ["Offset of field: zfeature_info::fi_uname"]
-        [::std::mem::offset_of!(zfeature_info, fi_uname) - 8usize];
+        [::core::mem::offset_of!(zfeature_info, fi_uname) - 8usize];
     ["Offset of field: zfeature_info::fi_guid"]
-        [::std::mem::offset_of!(zfeature_info, fi_guid) - 16usize];
+        [::core::mem::offset_of!(zfeature_info, fi_guid) - 16usize];
     ["Offset of field: zfeature_info::fi_desc"]
-        [::std::mem::offset_of!(zfeature_info, fi_desc) - 24usize];
+        [::core::mem::offset_of!(zfeature_info, fi_desc) - 24usize];
     ["Offset of field: zfeature_info::fi_flags"]
-        [::std::mem::offset_of!(zfeature_info, fi_flags) - 32usize];
+        [::core::mem::offset_of!(zfeature_info, fi_flags) - 32usize];
     ["Offset of field: zfeature_info::fi_zfs_mod_supported"]
-        [::std::mem::offset_of!(zfeature_info, fi_zfs_mod_supported) - 36usize];
+        [::core::mem::offset_of!(zfeature_info, fi_zfs_mod_supported) - 36usize];
     ["Offset of field: zfeature_info::fi_type"]
-        [::std::mem::offset_of!(zfeature_info, fi_type) - 40usize];
+        [::core::mem::offset_of!(zfeature_info, fi_type) - 40usize];
     ["Offset of field: zfeature_info::fi_depends"]
-        [::std::mem::offset_of!(zfeature_info, fi_depends) - 48usize];
+        [::core::mem::offset_of!(zfeature_info, fi_depends) - 48usize];
 };
 pub use self::lpc_error as lpc_error_t;
 pub use self::pool_scan_func as pool_scan_func_t;
@@ -1286,129 +1294,127 @@ pub use self::zpool_errata as zpool_errata_t;
 // `atomos_zfs::Zfs::open` before anything else is called.
 unsafe extern "C" {
     /// The C library's `free`, declared in `<stdlib.h>`.
-    pub fn free(__ptr: *mut ::std::os::raw::c_void);
+    pub fn free(__ptr: *mut ::core::ffi::c_void);
     /// OpenZFS's `nvlist_free`, declared in `<sys/nvpair.h>`.
     pub fn nvlist_free(arg1: *mut nvlist_t);
     /// OpenZFS's `nvlist_pack`, declared in `<sys/nvpair.h>`.
     pub fn nvlist_pack(
         arg1: *mut nvlist_t,
-        arg2: *mut *mut ::std::os::raw::c_char,
+        arg2: *mut *mut ::core::ffi::c_char,
         arg3: *mut usize,
-        arg4: ::std::os::raw::c_int,
-        arg5: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `nvlist_unpack`, declared in `<sys/nvpair.h>`.
     pub fn nvlist_unpack(
-        arg1: *mut ::std::os::raw::c_char,
+        arg1: *mut ::core::ffi::c_char,
         arg2: usize,
         arg3: *mut *mut nvlist_t,
-        arg4: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        arg4: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_snapshot`, declared in `<libzfs_core.h>`.
     pub fn lzc_snapshot(
         arg1: *mut nvlist_t,
         arg2: *mut nvlist_t,
         arg3: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_create`, declared in `<libzfs_core.h>`.
     pub fn lzc_create(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: lzc_dataset_type,
         arg3: *mut nvlist_t,
         arg4: *mut u8,
         arg5: uint_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_destroy_snaps`, declared in `<libzfs_core.h>`.
     pub fn lzc_destroy_snaps(
         arg1: *mut nvlist_t,
         arg2: boolean_t,
         arg3: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_bookmark`, declared in `<libzfs_core.h>`.
-    pub fn lzc_bookmark(arg1: *mut nvlist_t, arg2: *mut *mut nvlist_t) -> ::std::os::raw::c_int;
+    pub fn lzc_bookmark(arg1: *mut nvlist_t, arg2: *mut *mut nvlist_t) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_get_bookmarks`, declared in `<libzfs_core.h>`.
     pub fn lzc_get_bookmarks(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: *mut nvlist_t,
         arg3: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_destroy_bookmarks`, declared in `<libzfs_core.h>`.
     pub fn lzc_destroy_bookmarks(
         arg1: *mut nvlist_t,
         arg2: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_load_key`, declared in `<libzfs_core.h>`.
     pub fn lzc_load_key(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: boolean_t,
         arg3: *mut u8,
         arg4: uint_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_hold`, declared in `<libzfs_core.h>`.
     pub fn lzc_hold(
         arg1: *mut nvlist_t,
-        arg2: ::std::os::raw::c_int,
+        arg2: ::core::ffi::c_int,
         arg3: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_release`, declared in `<libzfs_core.h>`.
-    pub fn lzc_release(arg1: *mut nvlist_t, arg2: *mut *mut nvlist_t) -> ::std::os::raw::c_int;
+    pub fn lzc_release(arg1: *mut nvlist_t, arg2: *mut *mut nvlist_t) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_get_holds`, declared in `<libzfs_core.h>`.
     pub fn lzc_get_holds(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_send`, declared in `<libzfs_core.h>`.
     pub fn lzc_send(
-        arg1: *const ::std::os::raw::c_char,
-        arg2: *const ::std::os::raw::c_char,
-        arg3: ::std::os::raw::c_int,
+        arg1: *const ::core::ffi::c_char,
+        arg2: *const ::core::ffi::c_char,
+        arg3: ::core::ffi::c_int,
         arg4: lzc_send_flags,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_send_resume`, declared in `<libzfs_core.h>`.
     pub fn lzc_send_resume(
-        arg1: *const ::std::os::raw::c_char,
-        arg2: *const ::std::os::raw::c_char,
-        arg3: ::std::os::raw::c_int,
+        arg1: *const ::core::ffi::c_char,
+        arg2: *const ::core::ffi::c_char,
+        arg3: ::core::ffi::c_int,
         arg4: lzc_send_flags,
         arg5: u64,
         arg6: u64,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_receive`, declared in `<libzfs_core.h>`.
     pub fn lzc_receive(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: *mut nvlist_t,
-        arg3: *const ::std::os::raw::c_char,
+        arg3: *const ::core::ffi::c_char,
         arg4: boolean_t,
         arg5: boolean_t,
-        arg6: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        arg6: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_receive_resumable`, declared in `<libzfs_core.h>`.
     pub fn lzc_receive_resumable(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: *mut nvlist_t,
-        arg3: *const ::std::os::raw::c_char,
+        arg3: *const ::core::ffi::c_char,
         arg4: boolean_t,
         arg5: boolean_t,
-        arg6: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        arg6: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_exists`, declared in `<libzfs_core.h>`.
-    pub fn lzc_exists(arg1: *const ::std::os::raw::c_char) -> boolean_t;
+    pub fn lzc_exists(arg1: *const ::core::ffi::c_char) -> boolean_t;
     /// OpenZFS's `lzc_rename`, declared in `<libzfs_core.h>`.
     pub fn lzc_rename(
-        arg1: *const ::std::os::raw::c_char,
-        arg2: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        arg1: *const ::core::ffi::c_char,
+        arg2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `lzc_sync`, declared in `<libzfs_core.h>`.
     pub fn lzc_sync(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: *mut nvlist_t,
         arg3: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_wait`, declared in `<libzfs.h>`.
-    pub fn zpool_wait(
-        arg1: *mut zpool_handle_t,
-        arg2: zpool_wait_activity_t,
-    ) -> ::std::os::raw::c_int;
+    pub fn zpool_wait(arg1: *mut zpool_handle_t, arg2: zpool_wait_activity_t)
+    -> ::core::ffi::c_int;
     /// OpenZFS's `libzfs_init`, declared in `<libzfs.h>`.
     pub fn libzfs_init() -> *mut libzfs_handle_t;
     /// OpenZFS's `libzfs_fini`, declared in `<libzfs.h>`.
@@ -1416,64 +1422,64 @@ unsafe extern "C" {
     /// OpenZFS's `libzfs_print_on_error`, declared in `<libzfs.h>`.
     pub fn libzfs_print_on_error(arg1: *mut libzfs_handle_t, arg2: boolean_t);
     /// OpenZFS's `libzfs_errno`, declared in `<libzfs.h>`.
-    pub fn libzfs_errno(arg1: *mut libzfs_handle_t) -> ::std::os::raw::c_int;
+    pub fn libzfs_errno(arg1: *mut libzfs_handle_t) -> ::core::ffi::c_int;
     /// OpenZFS's `libzfs_error_description`, declared in `<libzfs.h>`.
-    pub fn libzfs_error_description(arg1: *mut libzfs_handle_t) -> *const ::std::os::raw::c_char;
+    pub fn libzfs_error_description(arg1: *mut libzfs_handle_t) -> *const ::core::ffi::c_char;
     /// OpenZFS's `zpool_open_canfail`, declared in `<libzfs.h>`.
     pub fn zpool_open_canfail(
         arg1: *mut libzfs_handle_t,
-        arg2: *const ::std::os::raw::c_char,
+        arg2: *const ::core::ffi::c_char,
     ) -> *mut zpool_handle_t;
     /// OpenZFS's `zpool_close`, declared in `<libzfs.h>`.
     pub fn zpool_close(arg1: *mut zpool_handle_t);
     /// OpenZFS's `zpool_create`, declared in `<libzfs.h>`.
     pub fn zpool_create(
         arg1: *mut libzfs_handle_t,
-        arg2: *const ::std::os::raw::c_char,
+        arg2: *const ::core::ffi::c_char,
         arg3: *mut nvlist_t,
         arg4: *mut nvlist_t,
         arg5: *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_scan`, declared in `<libzfs.h>`.
     pub fn zpool_scan(
         arg1: *mut zpool_handle_t,
         arg2: pool_scan_func_t,
         arg3: pool_scrub_cmd_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_trim`, declared in `<libzfs.h>`.
     pub fn zpool_trim(
         arg1: *mut zpool_handle_t,
         arg2: pool_trim_func_t,
         arg3: *mut nvlist_t,
         arg4: *mut trimflags_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_vdev_online`, declared in `<libzfs.h>`.
     pub fn zpool_vdev_online(
         arg1: *mut zpool_handle_t,
-        arg2: *const ::std::os::raw::c_char,
-        arg3: ::std::os::raw::c_int,
+        arg2: *const ::core::ffi::c_char,
+        arg3: ::core::ffi::c_int,
         arg4: *mut vdev_state_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_vdev_offline`, declared in `<libzfs.h>`.
     pub fn zpool_vdev_offline(
         arg1: *mut zpool_handle_t,
-        arg2: *const ::std::os::raw::c_char,
+        arg2: *const ::core::ffi::c_char,
         arg3: boolean_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_vdev_attach`, declared in `<libzfs.h>`.
     pub fn zpool_vdev_attach(
         arg1: *mut zpool_handle_t,
-        arg2: *const ::std::os::raw::c_char,
-        arg3: *const ::std::os::raw::c_char,
+        arg2: *const ::core::ffi::c_char,
+        arg3: *const ::core::ffi::c_char,
         arg4: *mut nvlist_t,
-        arg5: ::std::os::raw::c_int,
+        arg5: ::core::ffi::c_int,
         arg6: boolean_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_vdev_detach`, declared in `<libzfs.h>`.
     pub fn zpool_vdev_detach(
         arg1: *mut zpool_handle_t,
-        arg2: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        arg2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_get_prop_int`, declared in `<libzfs.h>`.
     pub fn zpool_get_prop_int(
         arg1: *mut zpool_handle_t,
@@ -1483,7 +1489,7 @@ unsafe extern "C" {
     /// OpenZFS's `zpool_get_status`, declared in `<libzfs.h>`.
     pub fn zpool_get_status(
         arg1: *mut zpool_handle_t,
-        arg2: *mut *const ::std::os::raw::c_char,
+        arg2: *mut *const ::core::ffi::c_char,
         arg3: *mut zpool_errata_t,
     ) -> zpool_status_t;
     /// OpenZFS's `zpool_get_config`, declared in `<libzfs.h>`.
@@ -1492,55 +1498,55 @@ unsafe extern "C" {
     pub fn zpool_refresh_stats(
         arg1: *mut zpool_handle_t,
         arg2: *mut boolean_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_export`, declared in `<libzfs.h>`.
     pub fn zpool_export(
         arg1: *mut zpool_handle_t,
         arg2: boolean_t,
-        arg3: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        arg3: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_import_props`, declared in `<libzfs.h>`.
     pub fn zpool_import_props(
         arg1: *mut libzfs_handle_t,
         arg2: *mut nvlist_t,
-        arg3: *const ::std::os::raw::c_char,
+        arg3: *const ::core::ffi::c_char,
         arg4: *mut nvlist_t,
-        arg5: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        arg5: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_get_history`, declared in `<libzfs.h>`.
     pub fn zpool_get_history(
         arg1: *mut zpool_handle_t,
         arg2: *mut *mut nvlist_t,
         arg3: *mut u64,
         arg4: *mut boolean_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_open`, declared in `<libzfs.h>`.
     pub fn zfs_open(
         arg1: *mut libzfs_handle_t,
-        arg2: *const ::std::os::raw::c_char,
-        arg3: ::std::os::raw::c_int,
+        arg2: *const ::core::ffi::c_char,
+        arg3: ::core::ffi::c_int,
     ) -> *mut zfs_handle_t;
     /// OpenZFS's `zfs_close`, declared in `<libzfs.h>`.
     pub fn zfs_close(arg1: *mut zfs_handle_t);
     /// OpenZFS's `zfs_get_name`, declared in `<libzfs.h>`.
-    pub fn zfs_get_name(arg1: *const zfs_handle_t) -> *const ::std::os::raw::c_char;
+    pub fn zfs_get_name(arg1: *const zfs_handle_t) -> *const ::core::ffi::c_char;
     /// OpenZFS's `zfs_prop_set`, declared in `<libzfs.h>`.
     pub fn zfs_prop_set(
         arg1: *mut zfs_handle_t,
-        arg2: *const ::std::os::raw::c_char,
-        arg3: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        arg2: *const ::core::ffi::c_char,
+        arg3: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_prop_get`, declared in `<libzfs.h>`.
     pub fn zfs_prop_get(
         arg1: *mut zfs_handle_t,
         arg2: zfs_prop_t,
-        arg3: *mut ::std::os::raw::c_char,
+        arg3: *mut ::core::ffi::c_char,
         arg4: usize,
         arg5: *mut zprop_source_t,
-        arg6: *mut ::std::os::raw::c_char,
+        arg6: *mut ::core::ffi::c_char,
         arg7: usize,
         arg8: boolean_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_prop_get_int`, declared in `<libzfs.h>`.
     pub fn zfs_prop_get_int(arg1: *mut zfs_handle_t, arg2: zfs_prop_t) -> u64;
     /// OpenZFS's `zfs_get_user_props`, declared in `<libzfs.h>`.
@@ -1548,49 +1554,46 @@ unsafe extern "C" {
     /// OpenZFS's `zfs_iter_snapshots_v2`, declared in `<libzfs.h>`.
     pub fn zfs_iter_snapshots_v2(
         arg1: *mut zfs_handle_t,
-        arg2: ::std::os::raw::c_int,
+        arg2: ::core::ffi::c_int,
         arg3: zfs_iter_f,
-        arg4: *mut ::std::os::raw::c_void,
+        arg4: *mut ::core::ffi::c_void,
         arg5: u64,
         arg6: u64,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_send_resume_token_to_nvlist`, declared in `<libzfs.h>`.
     pub fn zfs_send_resume_token_to_nvlist(
         hdl: *mut libzfs_handle_t,
-        token: *const ::std::os::raw::c_char,
+        token: *const ::core::ffi::c_char,
     ) -> *mut nvlist_t;
     /// OpenZFS's `zfs_get_fsacl`, declared in `<libzfs.h>`.
-    pub fn zfs_get_fsacl(
-        arg1: *mut zfs_handle_t,
-        arg2: *mut *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    pub fn zfs_get_fsacl(arg1: *mut zfs_handle_t, arg2: *mut *mut nvlist_t) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_set_fsacl`, declared in `<libzfs.h>`.
     pub fn zfs_set_fsacl(
         arg1: *mut zfs_handle_t,
         arg2: boolean_t,
         arg3: *mut nvlist_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_version_userland`, declared in `<libzfs.h>`.
-    pub fn zfs_version_userland() -> *const ::std::os::raw::c_char;
+    pub fn zfs_version_userland() -> *const ::core::ffi::c_char;
     /// OpenZFS's `zpool_in_use`, declared in `<libzfs.h>`.
     pub fn zpool_in_use(
         arg1: *mut libzfs_handle_t,
-        arg2: ::std::os::raw::c_int,
+        arg2: ::core::ffi::c_int,
         arg3: *mut pool_state_t,
-        arg4: *mut *mut ::std::os::raw::c_char,
+        arg4: *mut *mut ::core::ffi::c_char,
         arg5: *mut boolean_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_load_compat`, declared in `<libzfs.h>`.
     pub fn zpool_load_compat(
-        arg1: *const ::std::os::raw::c_char,
+        arg1: *const ::core::ffi::c_char,
         arg2: *mut boolean_t,
-        arg3: *mut ::std::os::raw::c_char,
+        arg3: *mut ::core::ffi::c_char,
         arg4: usize,
     ) -> zpool_compat_status_t;
     /// OpenZFS's `libzfs_config_ops`, declared in `<libzutil.h>`.
     pub static mut libzfs_config_ops: pool_config_ops_t;
     /// OpenZFS's `libpc_error_description`, declared in `<libzutil.h>`.
-    pub fn libpc_error_description(arg1: *mut libpc_handle_t) -> *const ::std::os::raw::c_char;
+    pub fn libpc_error_description(arg1: *mut libpc_handle_t) -> *const ::core::ffi::c_char;
     /// OpenZFS's `zpool_search_import`, declared in `<libzutil.h>`.
     pub fn zpool_search_import(arg1: *mut libpc_handle_t, arg2: *mut importargs_t)
     -> *mut nvlist_t;

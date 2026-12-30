@@ -121,6 +121,9 @@
 //! reads its protocol message by message: [`postgres`].
 //! And the message udev sends of a device it has handled, as a test sends
 //! it: [`udev`].
+//! And a binding's header [`probe`]: the C side its generator wrote,
+//! compiled by clang over the library's headers and run, its lines held to
+//! the Rust side's (decision 0422 section 7.2).
 //! And whether two files hold the same bytes, a raw disk of twenty
 //! gigabytes compared a mebibyte at a time for what it holds: [`sparse`].
 //!
@@ -172,6 +175,7 @@ pub mod peers;
 mod polled;
 pub mod postgres;
 pub mod prefaced;
+pub mod probe;
 pub mod processes;
 pub mod programs;
 pub mod properties;

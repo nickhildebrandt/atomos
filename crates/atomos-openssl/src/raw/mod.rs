@@ -158,6 +158,9 @@ pub(crate) mod util;
 )]
 pub(crate) mod ffi;
 mod header_macros;
+/// The header probe of what `header_macros` writes by hand (decision 0422
+/// section 7.2), generated from `probe.list` by `cargo xtask binding`.
+mod probe;
 
 /// OpenSSL's C interface as the safe layer calls it: the generated
 /// declarations and the header macros written by hand.

@@ -97,9 +97,13 @@ impl MemBio {
     /// Where OpenSSL cannot make the BIO.
     pub(crate) fn new() -> Result<MemBio, ErrorStack> {
         ffi::init();
-        // SAFETY: OS-2: initialised above. `BIO_s_mem` answers a static
-        // method table, never null; OS-4: a null BIO is refused by `cvt_p`.
-        let bio = unsafe { cvt_p(ffi::BIO_new(ffi::BIO_s_mem()))? };
+        // SAFETY: OS-2: initialised above. `BIO_s_mem` takes nothing and
+        // answers a static method table, never null.
+        let method = unsafe { ffi::BIO_s_mem() };
+        // SAFETY: OS-2: initialised above; OS-3: `method` is that static
+        // table, which lives for the program. OS-4: a null BIO is refused by
+        // `cvt_p`.
+        let bio = cvt_p(unsafe { ffi::BIO_new(method) })?;
         Ok(MemBio(bio))
     }
 
@@ -112,9 +116,12 @@ impl MemBio {
     /// Where OpenSSL cannot make the BIO.
     pub(crate) fn new_secret() -> Result<MemBio, ErrorStack> {
         ffi::init();
-        // SAFETY: OS-2: initialised above. `BIO_s_secmem` answers a static
-        // method table, never null; OS-4: a null BIO is refused by `cvt_p`.
-        let bio = unsafe { cvt_p(ffi::BIO_new(ffi::BIO_s_secmem()))? };
+        // SAFETY: OS-2: initialised above; `BIO_s_secmem` takes nothing and
+        // answers a static method table, never null.
+        let method = unsafe { ffi::BIO_s_secmem() };
+        // SAFETY: OS-2: initialised above; the method is OpenSSL's static
+        // table. OS-4: a null BIO is refused by `cvt_p`.
+        let bio = cvt_p(unsafe { ffi::BIO_new(method) })?;
         Ok(MemBio(bio))
     }
 

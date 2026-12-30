@@ -614,9 +614,57 @@ mod tests {
         // the answers handed to PAM reads each block its allocator made
         // before releasing it (PAM-4, the review of 2026-12-24).
         let tested = ["the property's read of a released block"];
+        // And blocks split, no call added: each `unsafe` block holds one
+        // unsafe operation, as Clippy's `multiple_unsafe_ops_per_block`
+        // holds them at `deny` (decision 0422, section 9) -- the second
+        // operation of each such block now a site of its own.
+        let split = [
+            "socketpair's second descriptor",
+            "if_nameindex's entry read after its place",
+            "waitid's si_status",
+            "posix_spawn_file_actions_addclose",
+            "posix_spawn_file_actions_addclosefrom_np",
+            "sigfillset",
+            "posix_spawnattr_setsigdefault",
+            "posix_spawnattr_setflags",
+            "openpty's terminal side owned",
+            "a response written after its place",
+            "a copied answer's end found after the copy",
+            "the copied answer's NUL written after its end",
+            "the test's response read after its place",
+        ];
+        // And glibc's `vsnprintf`, the one function of the C library's the
+        // `libc` crate lacks that the bindings' log handlers need, generated
+        // into atomos-syscall's `raw/ffi.rs` and called from its
+        // `raw/format.rs` (decision 0422 sections 1.3 and 5.5, SC-22): the
+        // declarations' block, the two `unsafe fn` and their three calls,
+        // and its tests' variadic handler with its three blocks and the four
+        // calls of it.
+        let bound = [
+            "glibc's generated declarations",
+            "vsnprintf",
+            "vsnprintf's first call",
+            "vsnprintf's second call",
+            "written",
+            "written's call",
+            "the tests' variadic handler",
+            "the handler's format read",
+            "the handler's vsnprintf",
+            "the handler's answer written",
+            "the conversions' first call",
+            "the conversions' second call",
+            "the long line's call",
+            "the wide character's call",
+        ];
         assert_eq!(
             unsafe_sites(),
-            211 + added.len() + SINCE.len() + moved_added.len() + generated.len() + tested.len()
+            211 + added.len()
+                + SINCE.len()
+                + moved_added.len()
+                + generated.len()
+                + tested.len()
+                + split.len()
+                + bound.len()
                 - removed.len()
         );
     }

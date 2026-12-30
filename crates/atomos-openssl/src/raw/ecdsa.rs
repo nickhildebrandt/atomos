@@ -52,7 +52,10 @@ impl EcdsaSigRef {
         // SAFETY: OS-3: the signature is live for the call. OS-10: `r` is a
         // required INTEGER of the structure `d2i` read, so it is not null.
         // OS-4: `get0` lends it, borrowed here for the signature's lifetime.
-        unsafe { BigNumRef::from_const_ptr(ffi::ECDSA_SIG_get0_r(self.as_ptr())) }
+        let r = unsafe { ffi::ECDSA_SIG_get0_r(self.as_ptr()) };
+        // SAFETY: OS-4, OS-10: not null, as above; `get0` lends it, borrowed
+        // here for the signature's lifetime.
+        unsafe { BigNumRef::from_const_ptr(r) }
     }
 
     /// `ECDSA_SIG_get0_s()` (`openssl/ec.h`): its integer `s`, borrowed for
@@ -63,7 +66,10 @@ impl EcdsaSigRef {
         // SAFETY: OS-3: the signature is live for the call. OS-10: `s` is a
         // required INTEGER of the structure `d2i` read, so it is not null.
         // OS-4: `get0` lends it, borrowed here for the signature's lifetime.
-        unsafe { BigNumRef::from_const_ptr(ffi::ECDSA_SIG_get0_s(self.as_ptr())) }
+        let s = unsafe { ffi::ECDSA_SIG_get0_s(self.as_ptr()) };
+        // SAFETY: OS-4, OS-10: not null, as above; `get0` lends it, borrowed
+        // here for the signature's lifetime.
+        unsafe { BigNumRef::from_const_ptr(s) }
     }
 }
 

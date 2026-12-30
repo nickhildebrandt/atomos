@@ -96,10 +96,10 @@ impl CipherCtx {
         ffi::init();
         // SAFETY: OS-2: initialised above. OS-4: a null answer is refused by
         // `cvt_p` before the owner takes the new context.
-        unsafe {
-            let context = cvt_p(ffi::EVP_CIPHER_CTX_new())?;
-            Ok(CipherCtx::from_ptr(context))
-        }
+        let context = cvt_p(unsafe { ffi::EVP_CIPHER_CTX_new() })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { CipherCtx::from_ptr(context) })
     }
 }
 

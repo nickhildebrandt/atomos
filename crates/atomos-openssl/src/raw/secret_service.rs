@@ -64,11 +64,11 @@ const ALGORITHM: &CStr = c"DH";
 fn prime() -> Result<BigNum, ErrorStack> {
     crate::init();
     // SAFETY: OS-2: initialised above. OS-4: a null argument asks OpenSSL
-    // for a new number, which is checked for null and owned at once.
-    unsafe {
-        let made = cvt_p(ffi::BN_get_rfc2409_prime_1024(ptr::null_mut()))?;
-        Ok(BigNum::from_ptr(made))
-    }
+    // for a new number, which `cvt_p` checks for null.
+    let made = cvt_p(unsafe { ffi::BN_get_rfc2409_prime_1024(ptr::null_mut()) })?;
+    // SAFETY: OS-4, OS-5: `made` is the new number OpenSSL just handed
+    // over, owned at once by the one owner that frees it.
+    Ok(unsafe { BigNum::from_ptr(made) })
 }
 
 /// A key of the group, of the parts `selection` names, the public value

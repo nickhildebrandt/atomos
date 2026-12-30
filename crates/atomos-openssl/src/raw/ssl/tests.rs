@@ -2082,15 +2082,17 @@ mod end {
     #[test]
     fn a_machine_s_configuration_that_ignores_an_unexpected_end_is_overruled() {
         if std::env::var_os(AGAIN).is_some() {
-            // SAFETY: OS-2, OS-4: OpenSSL is initialised; the context is
-            // OpenSSL's own, its options read by setting none, and freed.
-            let configured = unsafe {
-                let context = ffi::SSL_CTX_new(ffi::TLS_client_method());
-                assert!(!context.is_null(), "a context");
-                let options = ffi::SSL_CTX_set_options(context, 0);
-                ffi::SSL_CTX_free(context);
-                options
-            };
+            // SAFETY: OS-2: OpenSSL is initialised; the method is a static
+            // table of libssl's.
+            let method = unsafe { ffi::TLS_client_method() };
+            // SAFETY: OS-2: OpenSSL is initialised; `method` is that table.
+            let context = unsafe { ffi::SSL_CTX_new(method) };
+            assert!(!context.is_null(), "a context");
+            // SAFETY: OS-3, OS-4: the context is OpenSSL's own, not null,
+            // its options read by setting none.
+            let configured = unsafe { ffi::SSL_CTX_set_options(context, 0) };
+            // SAFETY: OS-5: the context made above, freed once.
+            unsafe { ffi::SSL_CTX_free(context) };
             assert_eq!(
                 configured & ffi::SSL_OP_IGNORE_UNEXPECTED_EOF,
                 ffi::SSL_OP_IGNORE_UNEXPECTED_EOF,

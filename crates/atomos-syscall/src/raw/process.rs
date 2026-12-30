@@ -94,9 +94,11 @@ pub(crate) fn waitid_pidfd(process: BorrowedFd<'_>, options: i32) -> Result<Wait
     // all zero before, so that its ID is nought where no child was waited.
     checked(unsafe { libc::waitid(libc::P_PIDFD, id, &raw mut information, options) })?;
     // SAFETY: SC-4 -- the call succeeded, so the union holds the child's
-    // fields `SIGCHLD` carries, or noughts where none ended; integers,
-    // valid for any bits.
-    let (pid, status) = unsafe { (information.si_pid(), information.si_status()) };
+    // fields `SIGCHLD` carries, or noughts where none ended; its ID an
+    // integer, valid for any bits.
+    let pid = unsafe { information.si_pid() };
+    // SAFETY: SC-4 -- as its ID, the child's status.
+    let status = unsafe { information.si_status() };
     Ok(Waited {
         pid,
         code: information.si_code,

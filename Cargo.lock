@@ -1906,6 +1906,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-foreign"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
@@ -3230,6 +3239,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-elf",
  "atomos-error",
+ "atomos-foreign",
  "atomos-secret",
  "atomos-testkit",
  "bitflags",

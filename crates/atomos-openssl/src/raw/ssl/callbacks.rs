@@ -74,9 +74,8 @@ fn kept(ssl: &SslRef) -> Option<VerifyCallback> {
     ssl.ex_data(verify_callback_index().ok()?).cloned()
 }
 
-/// The panic the verification of `ssl`, its choice of a protocol, its
-/// reading of a client's hello or QUIC's pre-shared key's callbacks raised,
-/// taken, if one raised one.
+/// The panic the verification of `ssl`, its choice of a protocol or its
+/// reading of a client's hello raised, taken, if one raised one.
 pub(super) fn take_panic(ssl: &SslRef) -> Option<Box<dyn Any + Send>> {
     kept(ssl)
         .and_then(|verifier| verifier.take_panic())
@@ -144,8 +143,8 @@ impl Selector {
 }
 
 /// The panic a callback of a session raised -- its choice of a protocol,
-/// its reading of a client's hello, QUIC's pre-shared key's -- kept in the
-/// session until the call into OpenSSL returns and resumes it (OS-8).
+/// its reading of a client's hello -- kept in the session until the call
+/// into OpenSSL returns and resumes it (OS-8).
 pub(super) type CallbackPanic = Mutex<Option<Box<dyn Any + Send>>>;
 
 /// Keeps `panic`, which a callback of `ssl` raised and caught before it
@@ -211,13 +210,13 @@ pub(super) extern "C" fn select_alpn(
     let Some((length, entry)) = protocols(offered).find(|(_, protocol)| *protocol == chosen) else {
         return ffi::SSL_TLSEXT_ERR_ALERT_FATAL;
     };
-    // SAFETY: OS-6: OpenSSL's two places for the answer, valid for writes
+    // SAFETY: OS-6: OpenSSL's place for the answer, valid for writes
     // through the call; the entry lies within the client's list, which
     // OpenSSL copies before it frees the list.
-    unsafe {
-        *out = entry.as_ptr();
-        *out_length = length;
-    }
+    unsafe { *out = entry.as_ptr() };
+    // SAFETY: OS-6: OpenSSL's place for the answer's length, valid for
+    // writes through the call.
+    unsafe { *out_length = length };
     ffi::SSL_TLSEXT_ERR_OK
 }
 
