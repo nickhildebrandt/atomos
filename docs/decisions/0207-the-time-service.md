@@ -62,7 +62,13 @@ boot and failed a version's trial -- and acts when the network comes: it
 hears the kernel's announcements of its routes over netlink, and a route
 made has every server waiting after a failed key exchange asked again
 without its wait -- 4 s after its last exchange began at the latest --,
-its waits started over. Written in *A network that comes late*. ·
+its waits started over. Written in *A network that comes late*.
+**Amended 2026-12-29** (the coordinator's ruling on the long run's crash
+test, roadmap M0.78): a crash of one service must never leave a machine
+without a clock until the next boot. The steerer keeps what it granted
+outside its process, before the grant takes effect, and is started again
+after a failure; the waiter is started again too. Written in *The
+steerer's grants across a crash*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -181,11 +187,13 @@ one of the sources, slewed towards like any other. The slew by the tick
 (M5.176, built next by the coordinator's order of 2026-12-22) shortens
 the hour to some twelve hours and a second to twelve seconds; stepping
 after the first set stays closed (the owner, 2026-12-22).
-Whether the clock is set lives in `steer`, so its unit starts once a boot
-and is never restarted (no `Restart=`, M5.156): a `steer` that ended --
-after a failure no request is known to cause -- leaves the clock
-unsteered until the machine boots again, rather than a new one granting a
-free step. One started again by hand reads the kernel's mark before its
+What `steer` granted this boot -- whether the clock is set, how far it
+was raised -- it keeps in a mark of its own under `/run`, written before
+the grant takes effect, so that a `steer` started again after a crash
+grants nothing a second time (amended 2026-12-29, *The steerer's grants
+across a crash*; until then its unit started once a boot and was never
+restarted, which left a machine whose steerer crashed without a clock
+until the next boot). One started again reads the kernel's mark before its
 first request is made -- before `synchronise`, starting, marks the clock
 unsynchronised -- and finds the clock set where the kernel marks it
 synchronised; else it takes it as not set, as the kernel marks the clock
@@ -831,6 +839,56 @@ that reaches fewer than two operators and no hypervisor's clock stays
 there until one answers -- the price already stated for a clock that runs
 ahead.
 
+## The steerer's grants across a crash (amended 2026-12-29)
+
+The long run's crash test (roadmap M0.78) kills every service of the
+machine's own at once and asks that the machine come back. The steerer,
+started once a boot so that a second start could grant no second step,
+did not: `atomos-time` asked a socket nobody served, once a second, for
+the rest of the boot, `time-sync.target`'s waiter stayed failed, and the
+clock was never synchronised again. The protection was right and its
+place was wrong: what the steerer grants once a boot stays granted once a
+boot, but whether it granted it lived in a process a crash takes away. A
+crash of one service must never leave a machine without a clock until the
+next boot (the coordinator, 2026-12-29).
+
+- **The mark.** The steerer keeps what it granted -- the clock set, the
+  raise made and how far -- in `/run/atomos-time-steer/granted`
+  (`atomos_time::steering::GRANTED`), two lines of text, written to a file
+  beside it and renamed over it, so that it is read whole or not at all.
+  It is kept *before* the grant takes effect: a crash between keeping and
+  making leaves the grant counted as made, which closes the step to the
+  next steerer though the clock was not stepped -- a clock then slewed,
+  never a second step. A grant whose mark cannot be kept is refused
+  (`Refusal::Unkept`), and one the kernel refuses is taken back from the
+  mark. A clock the kernel marks synchronised as the steerer first looks
+  is kept as set in the mark before any request is made, so that a
+  `Leap(Unsynchronised)` that clears the kernel's mark and a crash after it
+  open no way to a step either.
+- **Its directory.** A runtime directory the steerer's own account alone
+  may enter (`RuntimeDirectoryMode=0700`), kept past its run
+  (`RuntimeDirectoryPreserve=yes`) and gone with the boot, as `/run` is
+  memory. Only that account and root can write or remove it; a crash of
+  the steerer cannot.
+- **Read as it starts.** No mark: the boot's first start, which writes a
+  mark of nothing granted before it takes a request. A mark read whole:
+  the steerer started again, which holds what it says as granted and says
+  so in the journal. A mark torn, or that cannot be read: every grant taken
+  as made -- the clock set, the raise made -- and said as a warning: a
+  crash must not be a way to a second grant.
+- **Started again.** The steerer's unit restarts after a failure, at once
+  and then after waits that grow to five seconds, and its socket starts it
+  for the next connection as well; it needs no limit of its starts, as no
+  start grants anything a second time. `atomos-time-wait.service` restarts
+  after a failure by the same reasoning: it grants nothing, and a wait
+  killed before its end otherwise stays failed and holds
+  `time-sync.target` from a machine whose clock is set.
+- **What it does not see.** A mark removed between two starts of the same
+  boot reads as the boot's first start: without a second witness outside
+  `/run` the two cannot be told apart. Only the steerer's own account and
+  root can remove it, and either could step the clock anyway; no crash
+  removes it.
+
 ## Alternatives
 
 - **Keep chrony.** One process with the network and `CAP_SYS_TIME`, GnuTLS
@@ -901,9 +959,11 @@ ahead.
   other ran the time service; that split ended with M5.155, which lands in
   the same line as M5.156, so no released image had two time services.
 - **The units** (M5.156): the steerer's socket and service -- its unit
-  started once a boot, by `Restart=no` and a start limit of one
-  (`StartLimitBurst=1`, `StartLimitIntervalSec=infinity`, which only
-  `systemctl reset-failed` lifts); the synchroniser, which may read the
+  started again after a failure (`Restart=on-failure`), its mark in a
+  runtime directory its own alone, `0700`, kept past its run
+  (`RuntimeDirectoryPreserve=yes`) and gone with the boot (amended
+  2026-12-29; until then started once a boot, by `Restart=no` and a start
+  limit of one); the synchroniser, which may read the
   clock's discipline but not set it (`SystemCallFilter=@clock` with
   `ProtectClock=` left out, and no capability, so the kernel refuses every
   change); and the waiter. On a KVM guest `modprobe@ptp_kvm` loads the

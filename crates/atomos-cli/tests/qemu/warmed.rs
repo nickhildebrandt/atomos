@@ -677,7 +677,7 @@ fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
 }
 
 /// Every entry of [`EXAMPLES`], by its name, sorted; each one a project.
-fn examples() -> Vec<String> {
+pub(crate) fn examples() -> Vec<String> {
     let mut found: Vec<String> =
         std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(EXAMPLES))
             .expect("the examples")
@@ -698,7 +698,7 @@ fn examples() -> Vec<String> {
 /// Every machine the project at `project` lists, in its order: its name,
 /// and its file (the command reference, `atomos init`: `<name>.atomos.yaml` unless
 /// the project names another).
-fn machines(project: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn machines(project: &Path) -> Vec<(String, PathBuf)> {
     let file = project.join(atomos_config::project::FILE);
     let text = std::fs::read_to_string(&file)
         .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
@@ -731,6 +731,21 @@ fn built_machines(example: Example, project: &Path) -> Vec<(String, PathBuf)> {
             one
         }
     }
+}
+
+/// The example named `name` checked out into `at` as its test founds it
+/// before its first build: operated where it builds only with an
+/// administrator ([`repository`]), and each machine given the keys its
+/// steps make ([`checked_out`]) -- what a test that builds it as a person
+/// does starts from: the long run of each of its images (`aged`) among
+/// them. The checkout's directory.
+pub(crate) fn founded(at: &Path, name: &str) -> PathBuf {
+    let (_, example) = BUILT
+        .iter()
+        .find(|(_, example)| example.name == name)
+        .unwrap_or_else(|| panic!("{name} is no example {EXAMPLES} holds"));
+    let repository = repository(at, *example);
+    checked_out(&at.join("checkout"), (*example, &repository), None)
 }
 
 /// The example's files as its repository holds them: those of
