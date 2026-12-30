@@ -16,6 +16,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, EntryKind, Key, Stop, Stored};
+use atomos_geometry::{BezPath, Vec2};
 use atomos_pdf_syntax::context::Context;
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic, Diagnostics};
 use atomos_pdf_syntax::object::keys::{
@@ -23,7 +24,6 @@ use atomos_pdf_syntax::object::keys::{
 };
 use atomos_pdf_syntax::object::{Dictionary, Name, ObjectIdentifier, Stream};
 use atomos_syscall_process::bounded;
-use kurbo::{BezPath, Vec2};
 
 use crate::cmap::{self, BfString, CMap, CMapName};
 use crate::composite::CompositeFont;

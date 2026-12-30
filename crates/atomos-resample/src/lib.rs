@@ -4,12 +4,13 @@
 //! Lanczos3, three lobes a side, by separable convolution, in
 //! premultiplied linear light.
 //!
-//! Two programs reduce pictures: the decode helper sizes a photo's first
-//! frame to the screen (`atomos-picture-loader`), and the display list
-//! draws an image smaller than it was decoded (`atomos-paint`). They take
-//! the one filter from this leaf, which depends on nothing of atomos's, so
-//! that the decode helper does not link the rasteriser for it and the
-//! rasteriser does not link the decode helper's decoders.
+//! The decode helper sizes a photo's first frame to the screen with it
+//! (`atomos-picture-loader`), and the display list (`atomos-paint`) holds
+//! an image's pixels in its raster, for whatever draws the list to reduce
+//! by the same filter. Both take it from this leaf, which depends on
+//! nothing of atomos's, so that the decode helper does not link the
+//! display list for it and the display list does not link the decode
+//! helper's decoders.
 //!
 //! The resize averages light, so it runs in linear light (the image
 //! editor's research, §7.4): the samples it is handed carry sRGB's

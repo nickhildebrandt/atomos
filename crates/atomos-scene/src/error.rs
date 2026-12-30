@@ -30,6 +30,10 @@ pub enum Fault {
     /// or an edge or a place beyond the 32 bits that hold it.
     #[error("a length or a place no 32-bit device coordinate holds")]
     Unrepresentable,
+    /// A transform with a coefficient that is no finite number, or that
+    /// lies beyond what its 32 bits of fixed point hold.
+    #[error("a transform's coefficient no 32-bit fixed-point number holds")]
+    TransformUnrepresentable,
     /// An area whose right edge lies left of its left, or whose bottom
     /// lies above its top.
     #[error("an area whose edges are reversed")]
@@ -115,6 +119,10 @@ mod tests {
             (
                 Fault::Unrepresentable,
                 "a length or a place no 32-bit device coordinate holds",
+            ),
+            (
+                Fault::TransformUnrepresentable,
+                "a transform's coefficient no 32-bit fixed-point number holds",
             ),
             (Fault::Unordered, "an area whose edges are reversed"),
             (Fault::RadiiUnfitted, "radii too large for their sides"),
