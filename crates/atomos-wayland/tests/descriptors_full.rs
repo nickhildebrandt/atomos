@@ -568,7 +568,8 @@ impl LimitedCompositor {
                 dropped.as_slice(),
                 [Dropped::Refused { interface, code: NO_MEMORY, message, .. }]
                     if interface == "wl_display"
-                        && message == atomos_wayland_server::bounds::EXHAUSTED
+                        && *message
+                            == format!("wl_display#1: {}", atomos_wayland_server::bounds::EXHAUSTED)
             ),
             "{dropped:?}"
         );

@@ -273,7 +273,9 @@ impl Client {
         I::from_id(display, id)
     }
 
-    /// Its object of `protocol_id`, of `I`.
+    /// Its object of `protocol_id`, of `I`. Called from outside by
+    /// `atomos-wayland`'s tests (`tests/common`, `tests/descriptors_cut.rs`,
+    /// `tests/stray_descriptors.rs`; rule 47).
     ///
     /// # Errors
     ///
@@ -289,7 +291,9 @@ impl Client {
         I::from_id(display, id)
     }
 
-    /// It ended, told nothing: `error` is what is said of it.
+    /// It ended, told `error` as `wl_display.error`: on the object `error`
+    /// names, where the client holds it, else on its `wl_display`
+    /// ([`crate::Handle::kill_client`]).
     pub fn kill(&self, display: &DisplayHandle, error: ProtocolError) {
         display
             .handle

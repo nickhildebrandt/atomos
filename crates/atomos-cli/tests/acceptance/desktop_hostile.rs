@@ -3,7 +3,9 @@
 //! A desktop machine's compositor under hostile clients (roadmap M12.1): a
 //! client the test speaks to the person's session's compositor, as hostile
 //! as the test makes it -- a flood of requests, more objects than a client
-//! may hold -- ended alone, the session and its apps drawing on.
+//! may hold, and every case of the desktop-quality research's
+//! hostile-client suite a client can send without descriptors (roadmap
+//! M22.158) -- ended alone, the session and its apps drawing on.
 
 #![expect(
     clippy::print_stdout,
@@ -49,6 +51,9 @@ pub(crate) struct Hostile {
     heard: std::sync::mpsc::Receiver<Vec<u8>>,
     /// Everything it sent so far.
     sent: Vec<u8>,
+    /// The globals the registry announced: each name, interface and
+    /// version.
+    globals: Vec<(u32, String, u32)>,
 }
 
 impl Hostile {
@@ -102,6 +107,7 @@ impl Hostile {
             requests,
             heard,
             sent: Vec::new(),
+            globals: Vec::new(),
         };
         client.write(&[wire::get_registry(2), wire::sync(3)].concat());
         let heard = client.until("the registry's globals", |events| {
@@ -109,15 +115,13 @@ impl Hostile {
                 .iter()
                 .any(|event| (event.object, event.opcode) == (wire::DISPLAY, 1))
         });
-        let (name, _, _) = wire::globals(&heard, 2)
-            .into_iter()
-            .find(|(_, interface, _)| interface == "wl_compositor")
-            .unwrap_or_else(|| {
-                panic!(
-                    "no compositor announced: heard {heard:?}; the login said: {}",
-                    std::fs::read_to_string(said).unwrap_or_default()
-                )
-            });
+        client.globals = wire::globals(&heard, 2);
+        let name = client.global("wl_compositor").unwrap_or_else(|| {
+            panic!(
+                "no compositor announced: heard {heard:?}; the login said: {}",
+                std::fs::read_to_string(said).unwrap_or_default()
+            )
+        });
         client.write(&wire::bind(2, name, "wl_compositor", 4, 3));
         // Said before `socat` started, which answered the registry since.
         let login = std::fs::read_to_string(said).unwrap_or_default();
@@ -127,6 +131,14 @@ impl Hostile {
             .and_then(|pid| pid.trim().parse().ok())
             .unwrap_or_else(|| panic!("the login said no process: {login}"));
         client
+    }
+
+    /// The name of the global of `interface` the registry announced.
+    fn global(&self, interface: &str) -> Option<u32> {
+        self.globals
+            .iter()
+            .find(|(_, announced, _)| announced == interface)
+            .map(|(name, _, _)| *name)
     }
 
     /// Writes `requests`; fails where the client is gone.
@@ -244,15 +256,23 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
         charged.field(&STEAL_FROM).is_empty() && stalls.len() == 1 && measured.is_some(),
         "the compositor charges {charged:?}"
     );
+    // The cases of a single message first, the bounds that take the
+    // compositor's time after them.
+    let refused = the_suite_s_wire_cases_end_each_offender_alone(machine, (port, &root), key, at);
     let flood = a_flood_is_ended(machine, (port, &root), key, at);
     let objects = a_client_past_its_objects_is_ended(machine, (port, &root), key, at);
     let disconnected = said(&[&COMPOSITOR_CLIENT_DISCONNECTED]);
+    let mut expected: Vec<_> = refused
+        .into_iter()
+        .map(|pid| (Some(pid), Bound::Protocol))
+        .collect();
+    expected.extend([
+        (Some(flood), Bound::Processor),
+        (Some(objects), Bound::Objects),
+    ]);
     assert_eq!(
         ended(&disconnected),
-        [
-            (Some(flood), Bound::Processor),
-            (Some(objects), Bound::Objects)
-        ],
+        expected,
         "the clients ended are not the hostile ones alone\n{}",
         compositor::Listing(&disconnected)
     );
@@ -296,6 +316,9 @@ enum Bound {
     Processor,
     /// The objects one client may hold.
     Objects,
+    /// The protocol: a request it forbids, or a client's bound past which
+    /// the compositor keeps nothing more.
+    Protocol,
     /// Another: a failure in serving it.
     Other,
 }
@@ -315,6 +338,7 @@ fn ended(entries: &[CompositorEntry]) -> Vec<(Option<u32>, Bound)> {
             let bound = match entry.field(&BOUND).as_slice() {
                 ["dispatch" | "window"] => Bound::Processor,
                 ["objects"] => Bound::Objects,
+                ["protocol-error"] => Bound::Protocol,
                 _ => Bound::Other,
             };
             (pid, bound)
@@ -436,6 +460,191 @@ fn a_client_past_its_objects_is_ended(
     client.hang_up();
     disconnected(machine, (port, root), pid);
     pid
+}
+
+/// What one case of the hostile-client suite comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Comes {
+    /// The client is told `wl_display.error` of this code and ended.
+    Error(u32),
+    /// The client is served on: its own round trip answered.
+    Served,
+    /// The client hangs up mid-message: ended alone, never said as
+    /// refused.
+    Alone,
+    /// The client stalls inside a message: held alone while it stays, the
+    /// witness answered meanwhile, and ended alone once it hangs up.
+    Stalled,
+}
+
+/// The cases of the desktop-quality research's hostile-client suite
+/// (stability §6.1, `wlabuse.py`) that need no descriptor -- a client
+/// spoken to through SSH sends none --, each the bytes a client sends after
+/// [`Hostile::connected`] (its registry 2, the compositor bound as 3), made
+/// from the globals it was told; the id its next callback takes where what
+/// it sent was served, so that a refusal that did not come is never
+/// mistaken for one its callback brought; and what it comes to. The cases that send
+/// descriptors are `atomos-wayland`'s in process: the pools' in
+/// `tests/shm.rs`, the stray descriptors' in `tests/stray_descriptors.rs`;
+/// the client that reads nothing and the many connections are
+/// `tests/connections.rs`', where a client's reading and its process are
+/// the test's own.
+fn wire_cases(globals: &Hostile) -> Vec<(&'static str, Vec<u8>, u32, Comes)> {
+    let named = |interface: &str| {
+        globals
+            .global(interface)
+            .unwrap_or_else(|| panic!("{interface} was not announced"))
+    };
+    let header = |object: u32, opcode: u16, length: u32| {
+        let mut bytes = object.to_ne_bytes().to_vec();
+        bytes.extend_from_slice(&((length << 16) | u32::from(opcode)).to_ne_bytes());
+        bytes
+    };
+    let compositor = named("wl_compositor");
+    let wm_base = named("xdg_wm_base");
+    let data = named("wl_data_device_manager");
+    // A request of no arguments, `wl_region.destroy`, in 9 bytes and 3 of
+    // padding: whole by its length, which is no whole number of words.
+    let mut unaligned = wire::bind(2, compositor, "wl_compositor", 4, 4);
+    unaligned.extend(wire::message(4, 1, &[5]));
+    unaligned.extend(header(5, 0, 9));
+    unaligned.extend_from_slice(&[0; 3]);
+    let mut stalled = header(1, 1, 4000);
+    stalled.extend_from_slice(&[0; 100]);
+    let mut unterminated = vec![compositor];
+    unterminated.extend([4, u32::from_ne_bytes(*b"wl_c")]);
+    unterminated.extend([4, 4]);
+    let mut positioner = wire::bind(2, wm_base, "xdg_wm_base", 1, 4);
+    positioner.extend(wire::message(4, 1, &[5]));
+    positioner.extend(wire::message(5, 1, &[0, 0]));
+    let mut mime = wire::bind(2, data, "wl_data_device_manager", 3, 4);
+    mime.extend(wire::message(4, 0, &[5]));
+    for offered in 0..=64 {
+        mime.extend(wire::message(
+            5,
+            0,
+            &wire::string(format!("text/x-hostile-{offered}").as_bytes()),
+        ));
+    }
+    let mut titled = wire::bind(2, wm_base, "xdg_wm_base", 1, 4);
+    titled.extend(wire::message(3, 0, &[5]));
+    titled.extend(wire::message(4, 2, &[6, 5]));
+    titled.extend(wire::message(6, 1, &[7]));
+    let title = wire::message(7, 2, &wire::string(&[b'x'; 4000]));
+    for _ in 0..200 {
+        titled.extend(&title);
+    }
+    vec![
+        ("bad-opcode", wire::message(1, 77, &[]), 4, Comes::Error(1)),
+        (
+            "unknown-object",
+            wire::message(4242, 0, &[]),
+            4,
+            Comes::Error(0),
+        ),
+        ("size-below-header", header(1, 0, 4), 4, Comes::Error(1)),
+        ("size-unaligned", unaligned, 6, Comes::Error(1)),
+        (
+            "truncated-then-close",
+            wire::get_registry(4)[..6].to_vec(),
+            4,
+            Comes::Alone,
+        ),
+        ("partial-then-stall", stalled, 4, Comes::Stalled),
+        ("new-id-reuse", wire::get_registry(2), 4, Comes::Error(1)),
+        (
+            "new-id-huge",
+            wire::get_registry(0xfeff_ffff),
+            4,
+            Comes::Error(1),
+        ),
+        (
+            "bind-bad-name",
+            wire::bind(2, 0xffff, "wl_compositor", 1, 4),
+            5,
+            Comes::Error(0),
+        ),
+        (
+            "bind-version-too-high",
+            wire::bind(2, compositor, "wl_compositor", 999, 4),
+            5,
+            Comes::Error(0),
+        ),
+        (
+            "bind-wrong-interface",
+            wire::bind(2, compositor, "wl_output", 1, 4),
+            5,
+            Comes::Error(0),
+        ),
+        (
+            "string-no-nul",
+            wire::message(2, 0, &unterminated),
+            5,
+            Comes::Error(1),
+        ),
+        // xdg_positioner.invalid_input.
+        ("positioner-zero-size", positioner, 6, Comes::Error(0)),
+        // wl_display.no_memory: a source past the types it may offer.
+        ("big-mime-list", mime, 6, Comes::Error(2)),
+        // Each title past its bound cut, the window's served on.
+        ("huge-title", titled, 8, Comes::Served),
+    ]
+}
+
+/// Every case of [`wire_cases`] on a client of its own, read by root
+/// through `port` with `root`'s key, while a witness client of the session
+/// stays connected: each offender comes to what its case says -- told its
+/// error and ended, said in the compositor's entry with its process and
+/// the protocol as its bound; or served, or ended alone, and said not --,
+/// and the witness's round trip is answered after every case. The
+/// processes of the clients said refused, in order.
+fn the_suite_s_wire_cases_end_each_offender_alone(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    key: &Path,
+    at: &Path,
+) -> Vec<u32> {
+    let mut witness = Hostile::connected(port, key, &at.join("witness.said"));
+    let mut refused = Vec::new();
+    // The witness's callbacks, each answered and its id the next free.
+    for (callback, (case, sent, next, comes)) in (4..).zip(wire_cases(&witness)) {
+        let mut client = Hostile::connected(port, key, &at.join(format!("{case}.said")));
+        client.write(&sent);
+        match comes {
+            Comes::Error(code) => {
+                let told = client.answered(next);
+                assert_eq!(
+                    told.as_ref().map(|(told, _)| *told),
+                    Some(code),
+                    "{case}: told {told:?}"
+                );
+                let pid = client.pid;
+                client.hang_up();
+                let entry = disconnected(machine, (port, root), pid);
+                assert_eq!(entry.field(&BOUND), ["protocol-error"], "{case}: {entry:?}");
+                refused.push(pid);
+            }
+            Comes::Served => {
+                assert_eq!(client.answered(next), None, "{case}");
+                client.hang_up();
+            }
+            Comes::Alone => client.hang_up(),
+            Comes::Stalled => {
+                // The witness answered while the offender stays inside its
+                // message: no partial frame holds the compositor's loop.
+                assert_eq!(
+                    witness.answered(callback),
+                    None,
+                    "the witness beside {case}"
+                );
+                client.hang_up();
+                continue;
+            }
+        }
+        assert_eq!(witness.answered(callback), None, "the witness after {case}");
+    }
+    witness.hang_up();
+    refused
 }
 
 /// Waits, within a boot's patience, until the compositor said the client

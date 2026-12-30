@@ -14,7 +14,8 @@
 //! backend panicked in turn, which ended the session (the porting record's
 //! F-15). Here nothing done under the lock panics: an id that names
 //! nothing is [`InvalidId`], an event the interface does not have is
-//! refused, and every number is checked. The lock is taken through
+//! refused ([`Unsent`]), and every number is checked; the one assertion, of
+//! an event newer than its object, is made after the lock is let go. The lock is taken through
 //! [`locked`] all the same, which takes a poisoned lock as any other: a
 //! handler's panic is never under it -- the lock is let go before a
 //! handler is called and taken again after.
@@ -33,7 +34,7 @@ use wayland_backend::protocol::{Interface, Message, ObjectInfo, same_interface};
 use crate::client::ClientState;
 use crate::ledger::{Descriptors, Kept};
 use crate::registry::{GlobalInfo, Registry};
-use crate::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId};
+use crate::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId, Unsent};
 
 /// `mutex`, locked, poisoned or not.
 pub(crate) fn locked<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -88,6 +89,16 @@ pub trait ClientData: Any + Send + Sync {
     /// The client `client` was ended, for `reason`. Called under the
     /// display's lock: it calls no method of the display's handle.
     fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+
+    /// Where the compositor shut the client's socket for reading -- from
+    /// another thread, to end a dispatch that would not -- the
+    /// `wl_display.error` the client is told as the display reads the end
+    /// that made: its code and words. None for a client the compositor did
+    /// not shut: one whose socket ends hung up, and is told nothing.
+    /// Called under the display's lock, as [`ClientData::disconnected`].
+    fn shut_with(&self) -> Option<(u32, &'static str)> {
+        None
+    }
 }
 
 impl ClientData for () {}
@@ -220,7 +231,6 @@ pub(crate) trait ErasedState: Any + Send {
         data: Arc<dyn ClientData>,
     ) -> Result<ClientId, io::Error>;
     fn client_data(&self, id: &ClientId) -> Result<Arc<dyn ClientData>, InvalidId>;
-    fn all_clients(&self) -> Vec<ClientId>;
     fn all_objects_of(&self, id: &ClientId) -> Result<Vec<ObjectId>, InvalidId>;
     fn object_for_protocol_id(
         &self,
@@ -229,7 +239,7 @@ pub(crate) trait ErasedState: Any + Send {
         protocol_id: u32,
     ) -> Result<ObjectId, InvalidId>;
     fn object_data_any(&self, id: &ObjectId) -> Result<Arc<dyn Any + Send + Sync>, InvalidId>;
-    fn send_event(&mut self, message: Message<ObjectId, BorrowedFd<'_>>) -> Result<(), InvalidId>;
+    fn send_event(&mut self, message: Message<ObjectId, BorrowedFd<'_>>) -> Result<(), Unsent>;
     fn post_error(&mut self, object: &ObjectId, code: u32, message: &str);
     fn kill_client(&mut self, id: &ClientId, reason: DisconnectReason);
     fn global_info(&self, id: &GlobalId) -> Result<GlobalInfo, InvalidId>;
@@ -295,15 +305,6 @@ impl<D> ErasedState for State<D> {
         Ok(Arc::clone(&self.client(id)?.data))
     }
 
-    fn all_clients(&self) -> Vec<ClientId> {
-        self.clients
-            .iter()
-            .flatten()
-            .filter(|client| !client.killed)
-            .map(|client| client.id.clone())
-            .collect()
-    }
-
     fn all_objects_of(&self, id: &ClientId) -> Result<Vec<ObjectId>, InvalidId> {
         Ok(self.client(id)?.all_objects().collect())
     }
@@ -329,11 +330,12 @@ impl<D> ErasedState for State<D> {
             .ok_or(InvalidId)
     }
 
-    fn send_event(&mut self, message: Message<ObjectId, BorrowedFd<'_>>) -> Result<(), InvalidId> {
+    fn send_event(&mut self, message: Message<ObjectId, BorrowedFd<'_>>) -> Result<(), Unsent> {
         let client = message.sender_id.client.clone();
         let mut destructors = std::mem::take(&mut self.destructors);
         let sent = self
             .client_mut(&client)
+            .map_err(Unsent::from)
             .and_then(|client| client.send_event(message, &mut destructors));
         self.destructors = destructors;
         sent
@@ -347,7 +349,20 @@ impl<D> ErasedState for State<D> {
 
     fn kill_client(&mut self, id: &ClientId, reason: DisconnectReason) {
         if let Ok(client) = self.client_mut(id) {
-            client.kill(reason);
+            match reason {
+                // Told, as any client the protocol ends: on the object it
+                // names, where the client still holds it, else on its
+                // display.
+                DisconnectReason::ProtocolError(error) => {
+                    let object = client
+                        .object_for_protocol_id(error.object_id)
+                        .unwrap_or_else(|InvalidId| client.display());
+                    client.post_error(&object, error.code, &error.message);
+                }
+                DisconnectReason::ConnectionClosed | DisconnectReason::Backlogged => {
+                    client.kill(reason);
+                }
+            }
         }
     }
 
@@ -487,7 +502,7 @@ impl Handle {
     /// # Errors
     ///
     /// [`InvalidId`] for an object the display does not hold.
-    pub fn get_client(&self, id: ObjectId) -> Result<ClientId, InvalidId> {
+    pub(crate) fn get_client(&self, id: ObjectId) -> Result<ClientId, InvalidId> {
         let state = locked(&self.state);
         state.object_info(&id)?;
         Ok(id.client)
@@ -500,12 +515,6 @@ impl Handle {
     /// [`InvalidId`] for a client gone.
     pub fn get_client_data(&self, id: &ClientId) -> Result<Arc<dyn ClientData>, InvalidId> {
         locked(&self.state).client_data(id)
-    }
-
-    /// `act` done with each client not ended.
-    pub fn with_all_clients(&self, mut act: impl FnMut(ClientId)) {
-        let clients = locked(&self.state).all_clients();
-        clients.into_iter().for_each(&mut act);
     }
 
     /// `act` done with each object of the client `id`.
@@ -573,7 +582,8 @@ impl Handle {
     }
 
     /// The object `id` destroyed by the server: its client told, its
-    /// destructor run at the display's next clean-up.
+    /// destructor run at the display's next clean-up. Called from outside
+    /// by `atomos-wayland`'s `tests/clients.rs` (rule 47).
     ///
     /// # Errors
     ///
@@ -589,13 +599,32 @@ impl Handle {
         })?
     }
 
-    /// `message` sent on its object.
+    /// `message` sent on its object. An event newer than its object is a
+    /// fault of the handler that sends it: a build with debug assertions
+    /// stops at it, once the display's lock is let go.
     ///
     /// # Errors
     ///
-    /// [`InvalidId`] for an object the display does not hold, or an event
-    /// its interface does not have.
-    pub fn send_event(&self, message: Message<ObjectId, BorrowedFd<'_>>) -> Result<(), InvalidId> {
+    /// [`Unsent::Invalid`] for an object the display does not hold, or an
+    /// event or arguments its interface does not have; [`Unsent::Newer`]
+    /// for an event newer than its object, which is not sent.
+    pub fn send_event(&self, message: Message<ObjectId, BorrowedFd<'_>>) -> Result<(), Unsent> {
+        let sent = self.offer_event(message);
+        let newer = match &sent {
+            Err(newer @ Unsent::Newer { .. }) => Some(newer.to_string()),
+            _ => None,
+        };
+        debug_assert!(newer.is_none(), "{}", newer.unwrap_or_default());
+        sent
+    }
+
+    /// `message` sent on its object, or why not, as [`Handle::send_event`]
+    /// sends it without its assertion: the handle's own call, and the
+    /// display's tests of the refusal itself.
+    pub(crate) fn offer_event(
+        &self,
+        message: Message<ObjectId, BorrowedFd<'_>>,
+    ) -> Result<(), Unsent> {
         locked(&self.state).send_event(message)
     }
 
@@ -605,7 +634,7 @@ impl Handle {
     ///
     /// [`InvalidId`] for an object the display does not hold, or of data of
     /// another type.
-    pub fn get_object_data_any(
+    pub(crate) fn get_object_data_any(
         &self,
         id: &ObjectId,
     ) -> Result<Arc<dyn Any + Send + Sync>, InvalidId> {
@@ -630,7 +659,11 @@ impl Handle {
 
     /// The client `id` ended for `reason`: read and sent no more, the
     /// display's wait woken for its clean-up, and its socket closed at that
-    /// clean-up, after its objects' destructors.
+    /// clean-up, after its objects' destructors. Ended for a protocol
+    /// error, it is told it first, as [`Handle::post_error`] tells it: on
+    /// the object the error names, where the client holds it, else on its
+    /// `wl_display` -- wayland-backend 0.3.17 told it nothing -- and the
+    /// reason its data is given names the object it was told on.
     pub fn kill_client(&self, id: &ClientId, reason: DisconnectReason) {
         locked(&self.state).kill_client(id, reason);
     }
@@ -652,14 +685,16 @@ impl Handle {
         locked(&self.state).disable_global(id);
     }
 
-    /// The global `id` removed: its name free again.
+    /// The global `id` removed: its name given to no other global.
     pub fn remove_global(&self, id: &GlobalId) {
         // The global's handler is dropped outside the lock.
         let removed = locked(&self.state).remove_global(id);
         drop(removed);
     }
 
-    /// What the global `id` is.
+    /// What the global `id` is. Called from outside by `atomos-wayland`'s
+    /// tests of the versions its globals are made at (`tests/viewporter.rs`
+    /// and the others; rule 47).
     ///
     /// # Errors
     ///
@@ -686,6 +721,8 @@ impl Handle {
     }
 
     /// The descriptors the client `id` sent that no request has taken yet.
+    /// Called from outside by the fuzz target `read_wire_message`, which
+    /// holds the ledger to them (rule 47).
     #[must_use]
     pub fn queued_descriptors(&self, id: &ClientId) -> usize {
         locked(&self.state).queued_descriptors(id)

@@ -24,7 +24,7 @@ use wayland_backend::protocol::{
 };
 
 use super::{DataInit, Dispatch, Make, New, Parsed, Permit, ResourceData, Served, Taken};
-use crate::core::IMPLEMENTATION;
+use crate::core::{IMPLEMENTATION, INVALID_METHOD};
 use crate::display::tests::{Ending, Peer, string};
 use crate::global::{GlobalData, GlobalDispatch};
 use crate::map::SERVER_IDS;
@@ -444,7 +444,8 @@ fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_u
     assert!(!part.is_alive());
     assert!(!weak.is_alive());
     assert!(weak.upgrade().is_err());
-    // Its client ended by the compositor, told nothing.
+    // Its client ended by the compositor, told the error: on its display,
+    // the object the error names being gone.
     client.kill(
         &handle,
         ProtocolError {
@@ -453,6 +454,10 @@ fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_u
             object_interface: TEST_PART.name.to_owned(),
             message: "ended".to_owned(),
         },
+    );
+    assert_eq!(
+        Peer::error(&peer.events()),
+        Some((1, INVALID_METHOD, "ended".to_owned()))
     );
     assert_eq!(peer.reasons(), ["error 1"]);
     // Of a display gone, nothing is reached.
@@ -585,6 +590,10 @@ fn a_handler_handed_what_it_cannot_serve_serves_nothing() {
             Arc::new(ResourceData::<Typed<Maker>, u8>::new(1)),
         )
         .expect("made");
+    let said = format!(
+        "test_part#{}.destroy: the compositor holds the object with data of another type",
+        odd.protocol_id()
+    );
     part_data.request(
         &backend,
         &mut state,
@@ -595,12 +604,47 @@ fn a_handler_handed_what_it_cannot_serve_serves_nothing() {
             args: [].into_iter().collect(),
         },
     );
+    assert_eq!(Peer::error(&peer.events()), Some((1, IMPLEMENTATION, said)));
+    assert_eq!(state.seen, ["bound"]);
+}
+
+/// Verifies: R22.32. Technique: partition -- a request whose arguments its
+/// interface's generated parse refuses (a string no UTF-8, a value its
+/// enumeration has not, an object of another interface). Oracle: the client
+/// module's one form, `interface#id.request: what was wrong`, with
+/// `invalid_method` (wayland-server 0.31.14 only logged it).
+#[test]
+fn a_request_its_parse_refuses_ends_its_client_told_which_request_it_was() {
+    let mut display = Display::<Compositor>::new().expect("a display");
+    let mut state = Compositor::default();
+    let handle = display.handle();
+    let backend = handle.backend_handle();
+    let _global = handle.create_global::<Compositor, Typed<Maker>, u32>(1, MADE);
+    let mut peer = Peer::new(&display);
+    peer.bind_named("test_maker", 1);
+    display.dispatch_clients(&mut state).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _bound = peer.events();
+    let maker = backend
+        .object_for_protocol_id(&peer.id, &TEST_MAKER, 3)
+        .expect("the maker");
+    // A number where its parse reads a new part.
+    Arc::new(ResourceData::<Typed<Maker>, u8>::new(7)).request(
+        &backend,
+        &mut state,
+        peer.id.clone(),
+        Message {
+            sender_id: maker,
+            opcode: 0,
+            args: [Argument::Uint(1)].into_iter().collect(),
+        },
+    );
     assert_eq!(
         Peer::error(&peer.events()),
         Some((
             1,
-            IMPLEMENTATION,
-            "the compositor holds the object with data of another type".to_owned()
+            INVALID_METHOD,
+            "test_maker#3.make: an argument is not one the request takes".to_owned()
         ))
     );
     assert_eq!(state.seen, ["bound"]);

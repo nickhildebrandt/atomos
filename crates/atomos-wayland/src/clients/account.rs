@@ -475,7 +475,7 @@ mod tests {
     use super::{
         Accountant, Accounting, Cost, Costs, Kind, Message, UNDER_WAY, bound, destroyed, request,
     };
-    use crate::clients::deadline::{self, Deadline, Dispatch};
+    use crate::clients::deadline::{self, Charged, Deadline, Dispatch};
     use crate::clients::machine::Machine;
 
     /// A deadline no call of the test comes near, on a machine that takes
@@ -610,7 +610,11 @@ mod tests {
     fn a_call_is_counted_only_once_its_account_is_kept_and_each_handler_by_its_kind() {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(deadline.arm(Arc::new(ours), false).expect("armed"));
+        let dispatch = Rc::new(
+            deadline
+                .arm(Charged::public(Arc::new(ours)), false)
+                .expect("armed"),
+        );
         let own = client();
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         // Not yet kept: nothing read, nothing counted.
@@ -653,7 +657,11 @@ mod tests {
     fn an_account_taken_inside_a_handler_leaves_that_handler_in_none() {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
+        let dispatch = Rc::new(
+            deadline
+                .arm(Charged::public(Arc::new(ours)), true)
+                .expect("armed"),
+        );
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         // Taken before the handler closed: what it would be counted in is
         // gone, and the handler is handed on all the same.
@@ -668,7 +676,11 @@ mod tests {
     fn a_handler_under_way_as_the_account_begins_is_counted_from_there() {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(deadline.arm(Arc::new(ours), false).expect("armed"));
+        let dispatch = Rc::new(
+            deadline
+                .arm(Charged::public(Arc::new(ours)), false)
+                .expect("armed"),
+        );
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         // The one handler of the call, the deadline's thread keeping its
         // account from midway: counted from there, not from its start.
@@ -700,7 +712,11 @@ mod tests {
     {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
+        let dispatch = Rc::new(
+            deadline
+                .arm(Charged::public(Arc::new(ours)), true)
+                .expect("armed"),
+        );
         let [own, other, gone] = clients();
         assert!(own != other && other != gone);
         let accounting = Accounting::begin(&dispatch, Part::Requests);
@@ -752,7 +768,11 @@ mod tests {
     fn its_own_objects_destroyed_in_the_clean_up_once_it_is_gone_release_the_dispatch() {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
+        let dispatch = Rc::new(
+            deadline
+                .arm(Charged::public(Arc::new(ours)), true)
+                .expect("armed"),
+        );
         let own = client();
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         request(WlRegion::interface(), 1, || busy(Duration::from_millis(1)));
@@ -780,7 +800,11 @@ mod tests {
     fn the_accountant_counts_each_handler_the_display_hands_it_by_its_kind_and_part() {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
+        let dispatch = Rc::new(
+            deadline
+                .arm(Charged::public(Arc::new(ours)), true)
+                .expect("armed"),
+        );
         let [own, other] = clients();
         let handled = |interface, handling, client, part| Handled {
             interface,
@@ -871,7 +895,11 @@ mod tests {
         let mut said = Vec::new();
         for kept in [false, true] {
             let (ours, _theirs) = UnixStream::pair().expect("a pair");
-            let dispatch = Rc::new(deadline.arm(Arc::new(ours), kept).expect("armed"));
+            let dispatch = Rc::new(
+                deadline
+                    .arm(Charged::public(Arc::new(ours)), kept)
+                    .expect("armed"),
+            );
             let accounting = Accounting::begin(&dispatch, Part::Requests);
             let began = deadline::used(dispatch.clock()).expect("read");
             for _ in 0..HANDLERS {
