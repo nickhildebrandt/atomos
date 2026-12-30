@@ -1322,6 +1322,68 @@ fn a_secret_short_of_its_field_s_floor_is_refused_as_the_build_reads_it() {
         .expect("twelve characters reach it");
 }
 
+/// Verifies: REQ-CRYPTO-166. Technique: boundary. Oracle: specification.
+///
+/// The build holds a TSIG secret to the MAC's floor as it reads the
+/// project's vault, by the bytes its base64 decodes to: 31 refused, the
+/// refusal saying the entry, the field, the length and the act and never
+/// the secret, and nothing kept; 24 -- 32 characters of base64, the text's
+/// length alone reaching the floor -- refused alike; 32 taken.
+#[test]
+fn a_tsig_secret_under_the_mac_s_floor_is_refused_as_the_build_reads_it() {
+    use atomos_config::schema::secret_floor::{DYNDNS_KEY, Floor};
+    let (_at, project, theirs, key) = a_project_s_vault();
+    let as_a_tsig_secret = BTreeMap::from([(
+        "tsig".to_owned(),
+        vec![Reason {
+            place: "dyndns.key, line 4".to_owned(),
+            floor: Floor::of(DYNDNS_KEY),
+        }],
+    )]);
+    let text = |length: u8| {
+        let bytes: Vec<u8> = (0..length).collect();
+        format!("{}\n", atomos_cryptography::base64::encode(&bytes))
+    };
+    assert_eq!(text(24).trim().len(), 32);
+    let put = |text: &str| {
+        let mut project_s = the_project_s(&project, &key);
+        project_s.put("tsig", &secret(text)).expect("put");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
+    };
+    for length in [31, 24] {
+        let short = text(length);
+        put(&short);
+        let said = of_the_machine(&as_read(&project), &theirs, "gw", &as_a_tsig_secret)
+            .map(|_| ())
+            .expect_err("refused");
+        let said = format!("{said:#}");
+        for part in [
+            format!(
+                "\"tsig\", which dyndns.key, line 4 refers to, is a key of {length} bytes, \
+                 decoded from its base64"
+            ),
+            "dyndns.key needs at least 32".to_owned(),
+            "`atomos vault set tsig` in the project's directory".to_owned(),
+        ] {
+            assert!(said.contains(&part), "{part:?} in {said}");
+        }
+        assert!(
+            !said.contains(short.trim()),
+            "the secret is never said: {said}"
+        );
+        assert!(
+            compartment_of(&project, &key, "gw").is_empty(),
+            "nothing kept"
+        );
+    }
+    put(&text(32));
+    of_the_machine(&as_read(&project), &theirs, "gw", &as_a_tsig_secret)
+        .expect("32 bytes reach it");
+}
+
 #[test]
 fn the_administrator_s_key_is_where_the_variable_or_home_says() {
     assert_eq!(

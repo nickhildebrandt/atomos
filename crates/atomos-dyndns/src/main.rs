@@ -1276,6 +1276,52 @@ mod tests {
         assert_eq!(rootless.to_string(), "the key's name is the root");
     }
 
+    /// Verifies: REQ-CRYPTO-166. Technique: boundary. Oracle: specification.
+    ///
+    /// The program holds the key it reads from its credential to the MAC's
+    /// floor by the bytes its base64 decodes to, before anything is keyed
+    /// or asked: 32 taken, 31 refused, and 24 -- whose base64 is 32
+    /// characters, the text's length alone reaching the floor -- refused.
+    #[test]
+    fn an_rfc2136_keeper_is_refused_a_key_under_32_bytes_decoded_whatever_its_text_s_length() {
+        let settings = atomos_dyndns::settings::Settings {
+            domain: "office.example.com".to_owned(),
+            keeping: atomos_dyndns::settings::Keeping::Rfc2136 {
+                server: "ns1.example.net".to_owned(),
+                key_name: "office-update.example.net".to_owned(),
+            },
+            source: source(),
+        };
+        let key = |length: u8| -> atomos_secret::SecretString {
+            format!(
+                "{}\n",
+                super::base64::encode(&(0..length).collect::<Vec<u8>>())
+            )
+            .into()
+        };
+        assert!(Keeper::new(&settings, &key(32)).is_ok());
+        assert_eq!(key(24).expose_secret().trim().len(), 32);
+        for length in [31, 24] {
+            let Err(short) = Keeper::new(&settings, &key(length)) else {
+                panic!("a key of {length} bytes taken");
+            };
+            assert!(
+                matches!(
+                    &short,
+                    Error::Unkeyed(atomos_dyndns::tsig::Unkeyed::Short { length: found })
+                        if *found == usize::from(length)
+                ),
+                "{}",
+                atomos_error::said(&short)
+            );
+            let said = atomos_error::said(&short);
+            assert!(
+                said.starts_with(&format!("the TSIG secret is {length} bytes; at least 32")),
+                "{said}"
+            );
+        }
+    }
+
     /// The keeper over TLS (state transitions of the zone it keeps, RFC
     /// 2136 section 4 and RFC 8945; the oracle is the RFCs' rule that only
     /// a signed answer is believed and the primary's answers in turn): the

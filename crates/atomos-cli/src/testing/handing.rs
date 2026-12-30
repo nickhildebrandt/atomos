@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow, bail};
-use atomos_config::schema::secret_floor::SAE_PASSPHRASE;
+use atomos_config::schema::secret_floor::{DYNDNS_KEY, SAE_PASSPHRASE, TSIG_SECRET};
 use atomos_config::schema::vault::Unlock;
 use atomos_secret::SecretBox;
 
@@ -45,7 +45,9 @@ pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>, Error> {
 }
 
 /// The provider `keeper` names, as the prober stands for it, with the
-/// secret the test's copy of the image's vault holds for the machine.
+/// secret the test's copy of the image's vault holds for the machine: a
+/// TSIG secret held to its floor ([`TSIG_SECRET`]) as it is read, as the
+/// build holds it, before the provider is stood for with it.
 fn provided(
     keeper: &atomos_config::expectations::wire::Keeper,
     shadow: Option<&Shadow>,
@@ -64,6 +66,12 @@ fn provided(
             keeper.domain, keeper.entry
         )
     })?;
+    if keeper.protocol == atomos_config::schema::dyndns::Protocol::Rfc2136 {
+        let place = format!("{DYNDNS_KEY} of {display}");
+        if let Some(why) = TSIG_SECRET.refused(&keeper.entry, &place, secret.expose_secret()) {
+            return Err(why.into());
+        }
+    }
     Ok(atomos_engine::world::provided(
         keeper,
         secret.expose_secret(),
@@ -742,7 +750,7 @@ mod tests {
             entry: None,
             collection: None,
         }];
-        let holding = shadow_holding(&[("dyndns-key", b"c2VzYW1l\n")]);
+        let holding = shadow_holding(&[("dyndns-key", THIRTY_TWO_BYTES)]);
         let stood = super::stood_for(&carried, Some(&holding), "gw").expect("stood for");
         let pages = stood.fed.clone().expect("the feed's page");
         let terms = stood.provided.as_ref().expect("a provider").terms.clone();
@@ -1548,6 +1556,11 @@ mod tests {
         assert!(!nothing.exists());
     }
 
+    /// A TSIG secret of 32 bytes, 0 to 31, as `tsig-keygen` prints one and
+    /// the vault holds it typed: the MAC's floor, which the build and the
+    /// test hold it to (REQ-CRYPTO-166).
+    const THIRTY_TWO_BYTES: &[u8] = b"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+
     /// A copy of a vault for a test, holding `entries`.
     fn shadow_holding(entries: &[(&str, &[u8])]) -> super::Shadow {
         use atomos_secret::{Buffer, SecretBox};
@@ -1596,17 +1609,77 @@ mod tests {
                 .starts_with("the secret gw.example.org is kept with, \"dyndns-key\" in the vault"),
             "{missing}"
         );
-        let holding = shadow_holding(&[("dyndns-key", b"c2VzYW1l\n")]);
+        let holding = shadow_holding(&[("dyndns-key", THIRTY_TWO_BYTES)]);
         let stood =
             super::stood_for(&carried, Some(&holding), "gw.atomos.yaml").expect("stood for");
         let provided = stood.provided.expect("a provider");
         assert_eq!(
             provided.terms,
             "domain\tgw.example.org\nserve\tupdate\tns1.example.org\t853\nrfc2136\t\
-             example.org\tgw-key\t736573616d65\tns1.example.org\n"
+             example.org\tgw-key\t000102030405060708090a0b0c0d0e0f\
+             101112131415161718191a1b1c1d1e1f\tns1.example.org\n"
         );
         assert_eq!(provided.hosts, ["ns1.example.org"]);
         assert!(stood.fed.is_none());
+    }
+
+    /// Verifies: REQ-CRYPTO-166. Technique: boundary. Oracle: specification.
+    ///
+    /// `atomos test` holds the TSIG secret it reads from the test's copy of
+    /// the vault to the MAC's floor, as the build does, before the
+    /// provider is stood for with it: by the bytes its base64 decodes to,
+    /// 32 taken, 31 refused, and 24 -- 32 characters of base64 -- refused,
+    /// each refusal saying the length, the entry and the act, never the
+    /// secret. A dyndns2 password is no key, and has no such floor.
+    #[test]
+    fn a_tsig_secret_under_the_mac_s_floor_is_refused_before_the_provider_is_stood_for() {
+        use atomos_config::expectations::wire::Keeper;
+        use atomos_config::schema::dyndns::Protocol;
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        let keeper = |protocol| Keeper {
+            protocol,
+            server: "ns1.example.org".to_owned(),
+            domain: "gw.example.org".to_owned(),
+            account: "gw-key.".to_owned(),
+            entry: "dyndns-key".to_owned(),
+            address_from: None,
+        };
+        carried.keeper = Some(keeper(Protocol::Rfc2136));
+        let holding = shadow_holding(&[("dyndns-key", THIRTY_TWO_BYTES)]);
+        assert!(super::stood_for(&carried, Some(&holding), "gw.atomos.yaml").is_ok());
+        let text = |length: u8| {
+            format!(
+                "{}\n",
+                atomos_cryptography::base64::encode(&(0..length).collect::<Vec<u8>>())
+            )
+        };
+        assert_eq!(text(24).trim().len(), 32);
+        for length in [31, 24] {
+            let short = text(length);
+            let holding = shadow_holding(&[("dyndns-key", short.as_bytes())]);
+            let refused = super::stood_for(&carried, Some(&holding), "gw.atomos.yaml")
+                .expect_err("under the floor");
+            let said = atomos_error::said(refused.as_ref());
+            for part in [
+                format!(
+                    "\"dyndns-key\", which dyndns.key of gw.atomos.yaml refers to, is a key of \
+                     {length} bytes"
+                ),
+                "needs at least 32".to_owned(),
+                "`atomos vault set dyndns-key`".to_owned(),
+            ] {
+                assert!(said.contains(&part), "{part:?} in {said}");
+            }
+            assert!(!said.contains(short.trim()), "{said}");
+        }
+        // A dyndns2 password of a few characters is the provider's account,
+        // no key.
+        carried.keeper = Some(Keeper {
+            server: "https://dyndns.example.org/nic/update".to_owned(),
+            ..keeper(Protocol::Dyndns2)
+        });
+        let holding = shadow_holding(&[("dyndns-key", b"sesame\n")]);
+        assert!(super::stood_for(&carried, Some(&holding), "gw.atomos.yaml").is_ok());
     }
 
     #[test]

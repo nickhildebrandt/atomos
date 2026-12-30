@@ -201,14 +201,14 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     assert_eq!(
         Profile::Mac(&policy::MAC).parameters().as_deref(),
         Some(
-            "a key of at least 256 bits, atomos's own of 32 bytes by its type; one whose length \
-             a protocol fixes taken at that length, one byte or more (EX-5): a TSIG secret a DNS \
-             provider gives (atomos-dyndns, and atomos-testd's provider), SigV4's chain from \
-             AWS4 and a secret access key (atomos-s3), TLS 1.3's finished key for a PSK binder \
-             (the link's fuzz harness), TPM 2.0's KDFa and credential integrity \
-             (tpm_credential); compared in constant time; 256-bit tags, or HMAC-SHA-384's or \
-             HMAC-SHA-512's where a protocol names that digest; truncated where the protocol \
-             truncates them"
+            "a key of at least 256 bits, atomos's own of 32 bytes by its type; one whose length a \
+             protocol fixes taken at that length (EX-5), a TSIG secret held to 32 bytes where it \
+             is read: a TSIG secret a DNS provider gives (atomos-dyndns, and atomos-testd's \
+             provider), SigV4's chain from AWS4 and a secret access key (atomos-s3), TLS 1.3's \
+             finished key for a PSK binder (the link's fuzz harness), TPM 2.0's KDFa and \
+             credential integrity (tpm_credential); compared in constant time; 256-bit tags, or \
+             HMAC-SHA-384's or HMAC-SHA-512's where a protocol names that digest; truncated where \
+             the protocol truncates them"
         )
     );
 }
