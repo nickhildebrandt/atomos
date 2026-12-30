@@ -61,7 +61,10 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_ENGINE_SERVES,
+};
+use atomos_journal::{Priority, Said};
 use atomos_netlink::route::Observed;
 use atomos_network_plan::InterfaceName;
 use atomos_syscall::event::PollFlags;
@@ -307,8 +310,9 @@ enum End {
 pub struct Heard {
     /// The facts its engines told, and those their ends took away.
     pub facts: Vec<Fact>,
-    /// What the journal is to hear.
-    pub said: Vec<(Priority, String)>,
+    /// What the journal is to hear, each with the link whose engine it is
+    /// about.
+    pub said: Vec<(Said, InterfaceName)>,
 }
 
 /// The engines of a machine's links.
@@ -438,8 +442,12 @@ impl Engines {
                         if serving.answered && hosted.said {
                             hosted.said = false;
                             heard.said.push((
-                                Priority::Notice,
-                                format!("the engine of {link} serves again"),
+                                (
+                                    Priority::Notice,
+                                    &NETWORK_MANAGER_ENGINE_SERVES,
+                                    format!("the engine of {link} serves again"),
+                                ),
+                                link.clone(),
                             ));
                         }
                     }
@@ -546,12 +554,16 @@ fn ended(link: &InterfaceName, hosted: &mut Hosted, now: Instant, end: &End, hea
     if !hosted.said {
         hosted.said = true;
         heard.said.push((
-            Priority::Warning,
-            format!(
-                "the engine of {link} ended -- {} -- and another is started after waits \
-                 from {FIRST_RESTART:?} to {LAST_RESTART:?}",
-                atomos_error::said(end)
+            (
+                Priority::Warning,
+                &NETWORK_MANAGER_ENGINE_ENDED,
+                format!(
+                    "the engine of {link} ended -- {} -- and another is started after waits \
+                     from {FIRST_RESTART:?} to {LAST_RESTART:?}",
+                    atomos_error::said(end)
+                ),
             ),
+            link.clone(),
         ));
     }
     hosted.restart = Some(now + hosted.wait);

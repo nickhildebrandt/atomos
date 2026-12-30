@@ -44,10 +44,11 @@ use std::time::Duration;
 use atomos_cryptography::derive::Underived;
 use atomos_cryptography::random::Unavailable;
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::NETWORK_MANAGER_WIFI;
 use atomos_secret::Bytes;
 use atomos_syscall::time::{self, ClockId};
 
-use crate::program::say;
+use crate::program::{LINK, say};
 use crate::supplicant::event::Event;
 use crate::supplicant::network::Passphrase;
 use crate::supplicant::properties::{Bss, Interface};
@@ -252,11 +253,12 @@ impl Driver {
             None => {}
             Some(Err(error)) => say(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &NETWORK_MANAGER_WIFI),
                 format_args!(
                     "a signal of wpa_supplicant's was passed over: {}",
                     atomos_error::said(&error)
                 ),
+                &[(LINK, self.card.clone())],
             ),
             Some(Ok(event)) => {
                 let gone = match &event {
@@ -413,8 +415,9 @@ impl Driver {
                     };
                     say(
                         journal,
-                        Priority::Error,
-                        format_args!("{}", atomos_error::said(&error)),
+                        (Priority::Error, &NETWORK_MANAGER_WIFI),
+                        atomos_error::said(&error),
+                        &[(LINK, self.card.clone())],
                     );
                     return Err(error);
                 }

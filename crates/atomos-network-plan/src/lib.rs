@@ -40,6 +40,7 @@
 #![forbid(unsafe_code)]
 
 mod authentication;
+mod bridge;
 mod entities;
 mod file;
 mod names;
@@ -49,6 +50,7 @@ mod stack;
 mod tunnels;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
+pub use bridge::{Port, PortFlag, Vlans};
 pub use entities::{
     Address, Addressing, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode, Network, Peer,
     Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan, held_metric,

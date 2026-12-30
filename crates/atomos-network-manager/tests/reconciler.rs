@@ -1212,7 +1212,9 @@ fn partway(kept: &[bool], up: &[bool]) -> Fake {
         addresses,
         routes,
         rules,
+        vlans,
     } = held;
+    vlans.retain(|port| !gone.contains(&port.index));
     addresses.retain(|address| !gone.contains(&address.link) && keep());
     routes.retain(|route| {
         let by_up = links

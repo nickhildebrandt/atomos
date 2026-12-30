@@ -14,10 +14,11 @@ use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
 };
 use netlink_packet_route::link::{
-    AfSpecBridge, AfSpecInet, AfSpecInet6, AfSpecUnspec, BondMode, BridgeFlag, BridgeVlanInfo,
-    BridgeVlanInfoFlags, InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind,
-    InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask,
-    LinkFlags, LinkInfo, LinkMessage, MacVlanMode, State,
+    AfSpecBridge, AfSpecInet, AfSpecInet6, AfSpecUnspec, BondMode, BridgeBooleanOptionFlags,
+    BridgeBooleanOptions, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags, InetDevConf, InfoBond,
+    InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData, InfoPortKind,
+    InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkMessage,
+    MacVlanMode, State,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -37,8 +38,9 @@ use proptest::prelude::{
 use super::{
     BridgePort, Congestion, InetSetting, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
     KernelRule, LONGEST_CONGESTION_NAME, Medium, ObservedRule, TUNNELS, UNICAST, VlanMembership,
-    WiderRule, add_vlan, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed,
-    port_vlans, remove_link, remove_vlan, route, route_message, rule, set_bridge_port, set_inet,
+    WiderRule, add_vlans, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed,
+    port_vlans, remove_link, remove_vlans, route, route_message, rule, set_bridge, set_bridge_port,
+    set_inet,
 };
 use crate::attributes::Malformed;
 use crate::{Heard, Requests};
@@ -149,6 +151,7 @@ fn a_link_is_a_tunnel_by_its_kind_or_its_two_ends() {
         KernelKind::Vlan { id: 1 },
         KernelKind::Bridge {
             vlan_filtering: Some(true),
+            link_local_learning: None,
         },
         KernelKind::Dummy,
         KernelKind::Macvlan { mode: None },
@@ -307,7 +310,8 @@ fn any_kind() -> impl Strategy<Value = KernelKind> {
         Just(KernelKind::Bond { mode: None }),
         any::<u16>().prop_map(|id| KernelKind::Vlan { id }),
         Just(KernelKind::Bridge {
-            vlan_filtering: None
+            vlan_filtering: None,
+            link_local_learning: None,
         }),
         Just(KernelKind::Dummy),
         Just(KernelKind::Macvlan { mode: None }),
@@ -511,7 +515,8 @@ fn kinds_without_their_data_read_as_unsaid() {
     assert_eq!(
         kind(vec![LinkInfo::Kind(InfoKind::Bridge)]),
         KernelKind::Bridge {
-            vlan_filtering: None
+            vlan_filtering: None,
+            link_local_learning: None,
         }
     );
     assert_eq!(
@@ -560,7 +565,8 @@ fn data_the_plan_has_no_word_for_reads_as_unsaid() {
             LinkInfo::Data(InfoData::Bridge(vec![InfoBridge::Priority(1)])),
         ]),
         KernelKind::Bridge {
-            vlan_filtering: None
+            vlan_filtering: None,
+            link_local_learning: None,
         }
     );
     assert_eq!(
@@ -607,7 +613,8 @@ fn data_the_plan_has_no_word_for_reads_as_unsaid() {
             LinkInfo::Data(InfoData::Bond(Vec::new())),
         ]),
         KernelKind::Bridge {
-            vlan_filtering: None
+            vlan_filtering: None,
+            link_local_learning: None,
         }
     );
     assert_eq!(
@@ -1573,7 +1580,8 @@ fn the_vlans_are_dumped_added_and_taken_away_in_the_bridge_family() {
         pvid: true,
         untagged: true,
     };
-    let RouteNetlinkMessage::SetLink(added) = add_vlan(5, 7, pvid, false) else {
+    let table = BTreeMap::from([(7, pvid), (8, VlanMembership::default())]);
+    let RouteNetlinkMessage::SetLink(added) = add_vlans(5, &table, false) else {
         panic!("RTM_SETLINK");
     };
     assert_eq!(
@@ -1582,9 +1590,11 @@ fn the_vlans_are_dumped_added_and_taken_away_in_the_bridge_family() {
     );
     assert_eq!(
         port_vlans(&added).map(|port| port.map(|port| port.vlans)),
-        Ok(Some(BTreeMap::from([(7, pvid)])))
+        Ok(Some(table))
     );
-    let RouteNetlinkMessage::SetLink(own) = add_vlan(3, 7, VlanMembership::default(), true) else {
+    let RouteNetlinkMessage::SetLink(own) =
+        add_vlans(3, &BTreeMap::from([(7, VlanMembership::default())]), true)
+    else {
         panic!("RTM_SETLINK");
     };
     assert_eq!(
@@ -1597,13 +1607,99 @@ fn the_vlans_are_dumped_added_and_taken_away_in_the_bridge_family() {
             }),
         ])]
     );
-    let RouteNetlinkMessage::DelLink(removed) = remove_vlan(5, 7, false) else {
+    let RouteNetlinkMessage::DelLink(removed) =
+        remove_vlans(5, &std::collections::BTreeSet::from([7, 9]), false)
+    else {
         panic!("RTM_DELLINK");
     };
     assert_eq!(
         port_vlans(&removed).map(|port| port.map(|port| port.vlans)),
-        Ok(Some(BTreeMap::from([(7, VlanMembership::default())])))
+        Ok(Some(BTreeMap::from([
+            (7, VlanMembership::default()),
+            (9, VlanMembership::default())
+        ])))
     );
+}
+
+/// Verifies: REQ-NETLINK-26. Technique: partition. Oracle: specification
+/// (`rtnetlink.h`, the bridge's `br_changelink`). A bridge's filtering by
+/// VLAN set by `RTM_NEWLINK` of the bridge with its kind and
+/// `IFLA_BR_VLAN_FILTERING`, read back as the bridge's kind says it; a
+/// message of the bridge family's dump is no link, and the VLANs it says
+/// are its port's, found by the port's index.
+#[test]
+fn a_bridge_s_filtering_is_set_by_its_data_and_its_ports_vlans_are_found_by_index() {
+    let no_learning = BridgeBooleanOptionFlags::NoLinkLocalLearn;
+    for (on, learning) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut message = LinkMessage::default();
+        message.header.index = 4;
+        message.attributes = vec![LinkAttribute::LinkInfo(vec![
+            LinkInfo::Kind(InfoKind::Bridge),
+            LinkInfo::Data(InfoData::Bridge(vec![
+                InfoBridge::VlanFiltering(on),
+                InfoBridge::MultiBoolOpt(BridgeBooleanOptions {
+                    value: if learning {
+                        BridgeBooleanOptionFlags::empty()
+                    } else {
+                        no_learning
+                    },
+                    mask: no_learning,
+                }),
+            ])),
+        ])];
+        assert_eq!(
+            set_bridge(4, on, learning),
+            RouteNetlinkMessage::NewLink(message.clone())
+        );
+        message
+            .attributes
+            .push(LinkAttribute::IfName("lab".to_owned()));
+        assert_eq!(
+            link(&message).expect("a link").kind,
+            KernelKind::Bridge {
+                vlan_filtering: Some(on),
+                link_local_learning: Some(learning),
+            }
+        );
+    }
+    // Another boolean option alone says nothing of link-local learning.
+    let mut other = LinkMessage::default();
+    other.attributes.extend([
+        LinkAttribute::IfName("lab".to_owned()),
+        LinkAttribute::LinkInfo(vec![
+            LinkInfo::Kind(InfoKind::Bridge),
+            LinkInfo::Data(InfoData::Bridge(vec![InfoBridge::MultiBoolOpt(
+                BridgeBooleanOptions {
+                    value: BridgeBooleanOptionFlags::MstEnable,
+                    mask: BridgeBooleanOptionFlags::MstEnable,
+                },
+            )])),
+        ]),
+    ]);
+    assert_eq!(
+        link(&other).expect("a link").kind,
+        KernelKind::Bridge {
+            vlan_filtering: None,
+            link_local_learning: None,
+        }
+    );
+    let mut port = bridged(&[(
+        BridgeVlanInfoFlags::Pvid | BridgeVlanInfoFlags::Untagged,
+        30,
+    )]);
+    port.attributes
+        .push(LinkAttribute::IfName("lab_port".to_owned()));
+    assert_eq!(link(&port), None);
+    let pvid = VlanMembership {
+        pvid: true,
+        untagged: true,
+    };
+    let observed = super::Observed {
+        vlans: vec![port_vlans(&port).expect("read").expect("a port's")],
+        ..super::Observed::default()
+    };
+    assert_eq!(observed.vlans_of(5), BTreeMap::from([(30, pvid)]));
+    assert_eq!(observed.vlans_of(6), BTreeMap::new());
 }
 
 /// Verifies: M3.170 (`sockets-attributed` broken on every image that

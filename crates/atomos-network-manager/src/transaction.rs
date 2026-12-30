@@ -208,11 +208,13 @@ struct Waiter {
 }
 
 /// A fact that waits, and the cause it is admitted for: who told it, or
-/// the expiry that made it.
+/// the expiry that made it -- as the model names it, and as the journal
+/// says what started the pass.
 #[derive(Debug, Clone)]
 struct Told {
     fact: Fact,
     cause: Cause,
+    started: (Started, By),
 }
 
 /// What waits to be admitted, one value per object: each fact with its
@@ -229,7 +231,7 @@ struct Pending {
     /// rollback's pass drives the kernel back.
     checkpointed: bool,
     waiters: Vec<Waiter>,
-    causes: BTreeSet<(CauseKind, String)>,
+    causes: BTreeSet<Caused>,
 }
 
 impl Pending {
@@ -238,6 +240,17 @@ impl Pending {
             && self.elements.is_empty()
             && self.changes.is_empty()
             && !self.checkpointed
+    }
+
+    /// `fact` made to wait for its transaction, in place of what waited
+    /// for its object: the latest value wins, with its cause.
+    fn tell(&mut self, fact: Fact, cause: Cause, started: (Started, By)) {
+        let told = Told {
+            fact,
+            cause,
+            started,
+        };
+        self.facts.insert(key(&told.fact), told);
     }
 }
 
@@ -284,6 +297,8 @@ pub struct Advanced {
     /// Whether what a restart keeps of the profiles changed: the links
     /// joined, the open checkpoint.
     pub retained: bool,
+    /// What started the pass made, and who, where one was asked for.
+    pub cause: Option<(Started, By)>,
 }
 
 /// An advance the kernel stopped: why, and what it had done before it was
@@ -336,6 +351,93 @@ pub struct Transactions {
     retained: layer::Retained,
 }
 
+/// What started a pass, as the journal says it (research section 4.12,
+/// amended 2026-12-30): one word of a closed set, in the order a
+/// transaction of several is said to be made for -- a verdict before a
+/// request, as the model's kinds go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Started {
+    /// The service started.
+    Start,
+    /// A change from outside: the kernel announced one.
+    Outside,
+    /// A pass that did not converge, made again.
+    Retry,
+    /// An engine's verdict, or an agent's: a fact told.
+    Verdict,
+    /// A request on the model's socket: an element of the enforcement.
+    Request,
+    /// A person's profile: a change of layer U, a checkpoint confirmed or
+    /// rolled back.
+    Profile,
+    /// A time ran out: an element, a checkpoint, a hold-down.
+    Expiry,
+}
+
+impl Started {
+    /// The word, the value of a journal entry's `ATOMOS_CAUSE`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Outside => "outside",
+            Self::Retry => "retry",
+            Self::Verdict => "verdict",
+            Self::Request => "request",
+            Self::Profile => "profile",
+            Self::Expiry => "expiry",
+        }
+    }
+
+    /// What a pass the loop asked for by `look` was started by.
+    #[must_use]
+    pub const fn looked(look: CauseKind) -> Self {
+        match look {
+            CauseKind::Start => Self::Start,
+            CauseKind::Kernel => Self::Outside,
+            CauseKind::Retry => Self::Retry,
+            CauseKind::Fact => Self::Verdict,
+            CauseKind::Request => Self::Request,
+            CauseKind::Expiry | CauseKind::HoldDown => Self::Expiry,
+        }
+    }
+
+    /// The model's kind of cause it is.
+    #[must_use]
+    pub const fn kind(self) -> CauseKind {
+        match self {
+            Self::Start => CauseKind::Start,
+            Self::Outside => CauseKind::Kernel,
+            Self::Retry => CauseKind::Retry,
+            Self::Verdict => CauseKind::Fact,
+            Self::Request | Self::Profile => CauseKind::Request,
+            Self::Expiry => CauseKind::Expiry,
+        }
+    }
+}
+
+/// Who started a pass, where it is known: each said in a field of its own
+/// beside `ATOMOS_CAUSE`, never a sentence.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum By {
+    /// Nobody: the start, the kernel, a time.
+    Nobody,
+    /// The uid of the caller that asked, for a request or a profile.
+    Uid(u32),
+    /// The engine whose verdict it was, by the name of the link it
+    /// serves.
+    Engine(InterfaceName),
+}
+
+/// A cause of a transaction: what started it and who, and who as the
+/// model says it ([`Cause::from`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Caused {
+    started: Started,
+    by: By,
+    from: String,
+}
+
 /// A transaction past T1: who waits for it, why it is made, the facts that
 /// may bring something up -- admitted once its barrier is held -- and the
 /// enforcement it loosens to at T7.
@@ -343,6 +445,7 @@ pub struct Transactions {
 struct Open {
     waiters: Vec<Waiter>,
     causes: Causes,
+    started: (Started, By),
     facts: Vec<Fact>,
     changes: Vec<Change>,
     enforcement: Enforcement,
@@ -411,13 +514,14 @@ fn applied(facts: &mut Facts, fact: &Fact) {
 }
 
 /// The causes `causes` -- each kind and who made it, none for a cause no
-/// account made -- are.
-fn causes_of(causes: &BTreeSet<(CauseKind, String)>) -> impl Iterator<Item = Cause> + '_ {
-    causes.iter().map(|(kind, from)| {
-        if from.is_empty() {
-            Cause::of(*kind)
+/// account made -- are, as the model names them.
+fn causes_of(causes: &BTreeSet<Caused>) -> impl Iterator<Item = Cause> + '_ {
+    causes.iter().map(|caused| {
+        let kind = caused.started.kind();
+        if caused.from.is_empty() {
+            Cause::of(kind)
         } else {
-            Cause::from(*kind, from)
+            Cause::from(kind, &caused.from)
         }
     })
 }
@@ -866,7 +970,8 @@ impl Transactions {
                 }
                 for fact in facts {
                     let cause = Cause::from(CauseKind::Fact, &asked.who);
-                    self.pending.facts.insert(key(&fact), Told { fact, cause });
+                    let started = (Started::Verdict, By::Uid(asked.uid));
+                    self.pending.tell(fact, cause, started);
                 }
             }
             Asking::Elements(elements) => {
@@ -890,28 +995,36 @@ impl Transactions {
                         (element, asked.who.clone()),
                     );
                 }
-                self.pending
-                    .causes
-                    .insert((CauseKind::Request, asked.who.clone()));
+                self.pending.causes.insert(Caused {
+                    started: Started::Request,
+                    by: By::Uid(asked.uid),
+                    from: asked.who.clone(),
+                });
             }
             Asking::Profiles { changes, rollback } => {
                 taken = self.admit_changes(&changes, rollback, asked.uid)?;
                 self.pending.changes.extend(changes);
-                self.pending
-                    .causes
-                    .insert((CauseKind::Request, asked.who.clone()));
+                self.pending.causes.insert(Caused {
+                    started: Started::Profile,
+                    by: By::Uid(asked.uid),
+                    from: asked.who.clone(),
+                });
             }
             Asking::Confirm(number) => {
                 self.confirm(number, asked.uid)?;
-                self.pending
-                    .causes
-                    .insert((CauseKind::Request, asked.who.clone()));
+                self.pending.causes.insert(Caused {
+                    started: Started::Profile,
+                    by: By::Uid(asked.uid),
+                    from: asked.who.clone(),
+                });
             }
             Asking::RollBack(number) => {
                 self.roll_back(number, Some(asked.uid), "asked")?;
-                self.pending
-                    .causes
-                    .insert((CauseKind::Request, asked.who.clone()));
+                self.pending.causes.insert(Caused {
+                    started: Started::Profile,
+                    by: By::Uid(asked.uid),
+                    from: asked.who.clone(),
+                });
             }
         }
         if !asked.oneway {
@@ -957,6 +1070,7 @@ impl Transactions {
                 waiting.insert(Told {
                     fact,
                     cause: Cause::of(CauseKind::Expiry),
+                    started: (Started::Expiry, By::Nobody),
                 });
             }
         }
@@ -971,9 +1085,11 @@ impl Transactions {
             expired = true;
         }
         if expired {
-            self.pending
-                .causes
-                .insert((CauseKind::Expiry, String::new()));
+            self.pending.causes.insert(Caused {
+                started: Started::Expiry,
+                by: By::Nobody,
+                from: String::new(),
+            });
         }
     }
 
@@ -996,6 +1112,7 @@ impl Transactions {
                 .partition(|(key, _)| held.contains(key));
         for told in waiting.values_mut() {
             told.cause.kind = CauseKind::HoldDown;
+            told.started = (Started::Expiry, By::Nobody);
         }
         self.pending.facts = waiting;
         ready.into_values().collect()
@@ -1116,30 +1233,37 @@ impl Transactions {
         let withdrawn = self.withdraw(now);
         let tightening =
             |barrier: Option<Barrier>| barrier.is_some_and(|barrier| barrier.tightening);
-        let looked = look.map(Cause::of);
+        let looked = look.map(|look| (Cause::of(look), (Started::looked(look), By::Nobody)));
         if !tightening(self.barrier) && self.open.is_none() {
             self.begin(model, (now, wall), &withdrawn, &mut advanced);
         }
         if tightening(self.barrier) {
             // Held to what is admitted, which lies within the old state; a
             // withdrawal is made at once all the same, and named.
-            let causes = Causes::of(looked.into_iter().chain(withdrawn));
-            return self.maintain(kernel, model, wall, causes, advanced);
+            let all = || looked.iter().chain(&withdrawn);
+            let causes = Causes::of(all().map(|(cause, _)| cause.clone()));
+            let started = all().map(|(_, started)| started.clone()).min();
+            return self.maintain(kernel, model, wall, causes.zip(started), advanced);
         }
         if let Some(mut open) = self.open.take() {
             // A withdrawal admitted beside a transaction begun before is
             // made by its pass, and named by it.
-            open.causes = open.causes.with(withdrawn);
+            for (cause, started) in withdrawn {
+                open.causes = open.causes.with([cause]);
+                open.started = open.started.min(started);
+            }
             return self.finish(kernel, model, (acknowledged, now, wall), open, advanced);
         }
-        self.maintain(kernel, model, wall, looked.map(Causes::from), advanced)
+        let looked = looked.map(|(cause, started)| (Causes::from(cause), started));
+        self.maintain(kernel, model, wall, looked, advanced)
     }
 
     /// The losses that wait, admitted at once, barrier or not -- failover
     /// is never delayed --, and what an open transaction would bring up of
     /// the same objects dropped: the latest value wins. The causes of those
-    /// admitted, none where none was.
-    fn withdraw(&mut self, now: Instant) -> Vec<Cause> {
+    /// admitted, as the model names them and as the journal says what
+    /// started their pass; none where none was.
+    fn withdraw(&mut self, now: Instant) -> Vec<(Cause, (Started, By))> {
         let (gone, rest): (BTreeMap<_, _>, BTreeMap<_, _>) =
             std::mem::take(&mut self.pending.facts)
                 .into_iter()
@@ -1157,22 +1281,24 @@ impl Transactions {
             if let Some(open) = &mut self.open {
                 open.facts.retain(|up| self::key(up) != key);
             }
-            causes.push(told.cause);
+            causes.push((told.cause, told.started));
         }
         causes
     }
 
     /// A pass towards the layers admitted where `causes` ask for one, and
-    /// what it found committed, made for them.
+    /// what it found committed, made for them; the journal told what of
+    /// them started it.
     fn maintain(
         &mut self,
         kernel: &mut dyn Kernel,
         model: &mut Model,
         wall: u64,
-        causes: Option<Causes>,
+        causes: Option<(Causes, (Started, By))>,
         mut advanced: Advanced,
     ) -> Result<Advanced, Stopped> {
-        if let Some(causes) = causes {
+        if let Some((causes, started)) = causes {
+            advanced.cause = Some(started);
             let pass = match self.pass(kernel) {
                 Ok(pass) => pass,
                 Err(error) => {
@@ -1204,7 +1330,7 @@ impl Transactions {
         &mut self,
         model: &mut Model,
         (now, wall): (Instant, u64),
-        withdrawn: &[Cause],
+        withdrawn: &[(Cause, (Started, By))],
         advanced: &mut Advanced,
     ) {
         let ready = self.ready_facts(now);
@@ -1214,8 +1340,18 @@ impl Transactions {
         // or the expiry -- so that it is named by every one it carries.
         let causes = causes_of(&self.pending.causes)
             .chain(ready.iter().map(|told| told.cause.clone()))
-            .chain(withdrawn.iter().cloned());
-        let Some(causes) = Causes::of(causes) else {
+            .chain(withdrawn.iter().map(|(cause, _)| cause.clone()));
+        // The journal says the first of them by what started it: a verdict
+        // before a request, as the model's kinds go.
+        let started = self
+            .pending
+            .causes
+            .iter()
+            .map(|caused| (caused.started, caused.by.clone()))
+            .chain(ready.iter().map(|told| told.started.clone()))
+            .chain(withdrawn.iter().map(|(_, started)| started.clone()))
+            .min();
+        let Some((causes, started)) = Causes::of(causes).zip(started) else {
             return;
         };
         let ready: Vec<Fact> = ready.into_iter().map(|told| told.fact).collect();
@@ -1288,6 +1424,7 @@ impl Transactions {
         self.open = Some(Open {
             waiters,
             causes,
+            started,
             facts: ready,
             changes: std::mem::take(&mut self.pending.changes),
             enforcement,
@@ -1314,6 +1451,7 @@ impl Transactions {
         // of them written at once where no checkpoint is open, and when it
         // is confirmed where one is.
         let mut open = open;
+        advanced.cause = Some(open.started.clone());
         if !open.changes.is_empty() {
             let before = self.admitted.profiles.clone();
             for change in std::mem::take(&mut open.changes) {
@@ -1466,7 +1604,8 @@ impl Transactions {
                 CauseKind::Fact,
                 &format!("the engine of {}", fact.subject()),
             );
-            self.pending.facts.insert(key(&fact), Told { fact, cause });
+            let started = (Started::Verdict, By::Engine(fact.subject().clone()));
+            self.pending.tell(fact, cause, started);
         }
     }
 

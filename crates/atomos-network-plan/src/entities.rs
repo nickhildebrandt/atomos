@@ -11,6 +11,7 @@ use atomos_ip_address::{Family, Prefix};
 use serde::{Deserialize, Serialize};
 
 use crate::authentication::Authentication;
+use crate::bridge::{Port, Vlans};
 use crate::names::{Country, InterfaceName, SecretReference, VlanId};
 use crate::renewal::{Renewal, Veto};
 
@@ -163,6 +164,19 @@ pub enum LinkKind {
     Bridge {
         /// Whether its ports filter by VLAN.
         vlan_filtering: bool,
+        /// Whether it learns the source of a link-local frame
+        /// (`01:80:c2:00:00:0X`, the kernel's `no_linklocal_learn` off):
+        /// off on a bridge whose ports authenticate by IEEE 802.1X, so that
+        /// an unauthorised supplicant's EAPOL frames make no entry of its
+        /// forwarding database (REQ-NET-623, roadmap M5.72).
+        link_local_learning: bool,
+        /// Its own VLANs, as the machine's port onto it: those the
+        /// machine's own links on it -- the bridge, its VLAN devices --
+        /// send and receive. None where it does not filter by VLAN.
+        vlans: Vlans,
+        /// Its ports as the plan sets them, each once; a member the plan
+        /// sets nothing of is a port as it joined ([`Port::joined`]).
+        ports: Vec<Port>,
     },
     /// A link that carries nothing out: an address of the machine's own
     /// that no card has to be up for.

@@ -13,7 +13,9 @@
 //! The order within a round is the research's: what is withdrawn first,
 //! then links made administratively down (T2), what protects them and
 //! their membership (T3) -- each link's IPv4 settings and offloads, the
-//! regulatory domain and the radios' soft blocks --, their addresses (T4),
+//! regulatory domain and the radios' soft blocks, a bridge's filtering by
+//! VLAN, and once a port is a bridge's member its flags and its VLANs and
+//! the bridge's own --, their addresses (T4),
 //! up (T5), and their routes and rules (T6). A write that fails blocks
 //! every later write about the same link for the rest of the pass -- above
 //! all its `IFF_UP`: a link whose settings, membership or address could not
@@ -22,8 +24,8 @@
 //!
 //! Beside the links, every kind of object is compared by one walk (the
 //! module `objects`): addresses, routes, rules, settings, offloads, the
-//! regulatory domain and the radios, each kind saying only how it is found
-//! and written.
+//! regulatory domain, the radios, and a bridge's filtering, ports and
+//! VLANs, each kind saying only how it is found and written.
 //!
 //! Five rules no pass breaks:
 //!
@@ -95,6 +97,9 @@ enum Phase {
     Configure,
     /// T3, then: the membership of bonds and bridges.
     Protect,
+    /// T3, last: what exists only on a member -- a bridge's port's flags
+    /// and VLANs, and the bridge's own VLANs -- before it is up.
+    Port,
     /// T4: addresses.
     Address,
     /// T5: `IFF_UP`.
@@ -350,20 +355,17 @@ fn same_kind(
         // A wired card is a driver's device -- or, in a container, the end
         // of the virtual wire pair its host made for one. Outside one a
         // `veth` is no card: a container's own wire under a card's name. A
-        // wireless card is a wireless driver's.
+        // wireless card is a wireless driver's. A bridge's filtering by
+        // VLAN is set on it, never a reason to make it again
+        // ([`objects::Filtering`]).
         (LinkKind::Ethernet, KernelKind::Device)
         | (LinkKind::Wireless, KernelKind::Wireless)
         | (LinkKind::Dummy, KernelKind::Dummy)
-        | (LinkKind::Wireguard { .. }, KernelKind::Wireguard) => true,
+        | (LinkKind::Wireguard { .. }, KernelKind::Wireguard)
+        | (LinkKind::Bridge { .. }, KernelKind::Bridge { .. }) => true,
         (LinkKind::Bond { mode }, KernelKind::Bond { mode: found }) => {
             found.is_none_or(|found| found == *mode)
         }
-        (
-            LinkKind::Bridge { vlan_filtering },
-            KernelKind::Bridge {
-                vlan_filtering: found,
-            },
-        ) => found.is_none_or(|found| found == *vlan_filtering),
         (LinkKind::Vlan { parent, id }, KernelKind::Vlan { id: found }) => {
             *found == id.number() && parent_is(parent)
         }
@@ -498,7 +500,7 @@ impl<'a> Round<'a> {
                 incarnation: Incarnation {
                     link: link.map(|link| link.index),
                     parent: None,
-                    master: None,
+                    master: link.and_then(K::master),
                 },
                 on: K::on(wanted).cloned(),
             };
@@ -772,8 +774,13 @@ impl<'a> Round<'a> {
                     id: id.number(),
                 }
             }
-            LinkKind::Bridge { vlan_filtering } => Made::Bridge {
+            LinkKind::Bridge {
+                vlan_filtering,
+                link_local_learning,
+                ..
+            } => Made::Bridge {
                 vlan_filtering: *vlan_filtering,
+                link_local_learning: *link_local_learning,
             },
             LinkKind::Dummy => Made::Dummy,
             LinkKind::Macvlan { parent, mode } => {
@@ -880,6 +887,9 @@ pub fn compare(
     round.prune::<objects::Rules>(intended, &rules);
     round.walk::<objects::Settings>(intended);
     round.walk::<objects::Offloads>(intended);
+    round.walk::<objects::Filtering>(intended);
+    round.walk::<objects::Ports>(intended);
+    round.walk::<objects::Tables>(intended);
     round.walk::<objects::Regulatory>(intended);
     round.walk::<objects::Radios>(intended);
     // The kernel's own regulatory domain, where the plan names no country:
@@ -931,7 +941,10 @@ fn taken(
             | Planned::Setting(_)
             | Planned::Offload(_)
             | Planned::Country(_)
-            | Planned::Radio(_) => None,
+            | Planned::Radio(_)
+            | Planned::Filtering(_)
+            | Planned::Port(_)
+            | Planned::Vlans(_) => None,
         })
         .collect();
     let mut taken = Vec::new();
@@ -1135,6 +1148,20 @@ impl Reconciler {
                     Err(error) => {
                         left = true;
                         blocked.extend(action.subject().map(str::to_owned));
+                        // A bridge that does not filter as planned carries
+                        // its ports' frames by no VLAN: none of its ports
+                        // holds its protection, and none is written on or
+                        // brought up in the pass (research section 4.9, T3
+                        // before T5).
+                        if let Action::Filter { bridge, .. } = &action {
+                            blocked.extend(
+                                intended
+                                    .ports
+                                    .iter()
+                                    .filter(|port| port.bridge.word() == bridge.name)
+                                    .map(|port| port.link.word().to_owned()),
+                            );
+                        }
                         pass.failed.push((action, error));
                     }
                 }
@@ -1208,7 +1235,10 @@ impl Reconciler {
                 | Planned::Setting(_)
                 | Planned::Offload(_)
                 | Planned::Country(_)
-                | Planned::Radio(_) => false,
+                | Planned::Radio(_)
+                | Planned::Filtering(_)
+                | Planned::Port(_)
+                | Planned::Vlans(_) => false,
             };
             !(flushed
                 && incarnation.link.is_some_and(|link| risen.contains(&link))
@@ -1333,9 +1363,13 @@ fn root_of(
         // An address's or a route's link is the one it was held on; a
         // link's master or parent goes by its name.
         let index = match departed.planned {
-            Planned::Address(_) | Planned::Route(_) | Planned::Setting(_) | Planned::Offload(_) => {
-                departed.incarnation.link
-            }
+            Planned::Address(_)
+            | Planned::Route(_)
+            | Planned::Setting(_)
+            | Planned::Offload(_)
+            | Planned::Filtering(_)
+            | Planned::Port(_)
+            | Planned::Vlans(_) => departed.incarnation.link,
             Planned::Link { .. } | Planned::Rule(_) | Planned::Country(_) | Planned::Radio(_) => {
                 None
             }
