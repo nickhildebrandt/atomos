@@ -749,7 +749,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              'release-signature', or 'release-signer'
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -1262,7 +1262,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              'release-signature', or 'release-signer'
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -2852,7 +2852,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              'release-signature', or 'release-signer'
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -4360,7 +4360,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              'release-signature', or 'release-signer'
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -4393,7 +4393,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              'release-signature', or 'release-signer'
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds

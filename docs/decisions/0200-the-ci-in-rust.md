@@ -101,7 +101,7 @@ command-line standard's.)
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; the words of the one build of every program, declared once and read by the one reader of command lines (amendment of 2026-12-29, the command spelled by the standard); each program's settings declared beside it (amendment of 2026-12-30), the desktop's among them (amendment of 2027-01-01); the owner's closed list of the acts a program does by itself, which C-STATE-1 holds the grants of every change of persistent state to | `atomos-arguments`, `atomos-gettext`, `atomos-namespace`, `atomos-preferences-model`; `thiserror` |
 | `atomos-preferences-model` | every setting of an atomos program declared once with its deciding level, a person's values, both settings files' forms and the one resolution of a value and its source, with no input or output (amendment of 2026-12-30; roadmap M22.617) | `atomos-cbor`, `atomos-gettext`, `atomos-hexadecimal`; `thiserror` |
 | `atomos-cbor` | CBOR read and written once ([decision 0322](0322-cbor-read-and-written-once.md)), which both settings files are written in (amendment of 2026-12-30) | `thiserror` |
-| `atomos-release-record` | what a release's one build attests and what its signature covers -- the list of sums, the in-toto statement, `CHECKS.txt`, the request and the answer the owner carries to his signing computer -- one definition the driver and the release signer share, its SHA-256 the one cryptography crate's, as every checksum of the driver's (decision 0115 as amended 2026-12-28; roadmap M2.14) | `atomos-cryptography`, `atomos-dns`, `atomos-hexadecimal`, `atomos-json`; `jiff`, `serde`, `thiserror` |
+| `atomos-release-record` | what a release's one build attests and what its signature covers -- the list of sums, the in-toto statement, the tested run's claims it records, `CHECKS.txt`, the request and the answer the owner carries between the publishing builder and his own computer, where he signs (amended 2026-12-30: until then a signing computer) -- one definition the driver and the release signer share, its SHA-256 the one cryptography crate's, as every checksum of the driver's (decision 0115 as amended 2026-12-28 and 2026-12-30; roadmap M2.14) | `atomos-cryptography`, `atomos-dns`, `atomos-hexadecimal`, `atomos-json`, `atomos-tsv`; `jiff`, `serde`, `thiserror` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; whether a text holds a private key, the one judgement of it (roadmap M0.604); and the words that name a secret in a field's name, by which `atomos-conformance`'s C-SECRET-1 reads a field (amendment of 2026-12-28; roadmap M22.701) | `memchr`, `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-suites` | the public test collections' one table (decision 0442), which the upstream watch reads for each collection's newer version: a leaf on the table's reader and the one reader of a URI reference | `atomos-hexadecimal`, `atomos-tsv`, `atomos-uri`; `thiserror` |
@@ -1266,8 +1266,9 @@ verifier the timers run beside the copy (`atomos-manual-build`), which
 holds its checkout's path too, so that `schedule check toolchain-snapshot`
 run by another tree than the one that installed it fails at the verifier
 even where the record of the code matches. Nothing records what the
-release signer (`atomos-release-signer`, on the owner's signing computer
-since decision 0115's amendment of 2026-12-28) was built from, so that
+release signer (`atomos-release-signer`, the owner's command at his own
+computer since decision 0115's amendment of 2026-12-30, on a signing
+computer of its own from 2026-12-28 until then) was built from, so that
 it may drift from the form of the lane's request unsaid; and the
 release lane's loop hands its own checkout, not the live head, to
 `host-snapshots.sh`, which renews that host's copy only where it is
