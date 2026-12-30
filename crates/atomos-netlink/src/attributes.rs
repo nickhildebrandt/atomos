@@ -199,18 +199,56 @@ pub fn string_of(value: &[u8]) -> Result<String, Malformed> {
 #[error("a netlink attribute longer than its length can say")]
 pub struct Overlong;
 
-/// Attributes written one after another, each padded to four bytes, into
-/// one [`Buffer`]: a nest is written in place, so a secret a request
-/// carries -- a WireGuard device's private key, a peer's preshared key --
-/// is copied nowhere else, and the buffer wipes what it leaves as it grows
-/// and when it goes. Its `Debug` says how much it holds, never what.
-#[derive(Clone, PartialEq, Eq, Default)]
-pub struct Writer {
-    bytes: Buffer,
-    overlong: bool,
+/// What a [`Writer`] may write: plain bytes alone, or a key too.
+pub trait Kind: sealed::Sealed + Copy + Default + std::fmt::Debug + PartialEq + Eq {}
+
+/// A writer of plain bytes alone, whose bytes are handed on as a vector
+/// ([`Buffer::into_vec`]): every request but one that sets a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Plain;
+
+/// A writer that may write a key ([`Writer::secret`]): its bytes go into
+/// the command it writes alone ([`crate::generic::Command::keyed`]), never
+/// to a caller as plain bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Keyed;
+
+impl Kind for Plain {}
+impl Kind for Keyed {}
+
+/// Whether a writer of this kind may hold what a writer of the kind `J`
+/// wrote ([`Writer::nested`]): a keyed writer holds a plain one's bytes, a
+/// plain writer never a keyed one's.
+pub trait Holds<J: Kind>: Kind {}
+
+impl Holds<Plain> for Plain {}
+impl Holds<Plain> for Keyed {}
+impl Holds<Keyed> for Keyed {}
+
+mod sealed {
+    /// No kind but this module's.
+    pub trait Sealed {}
+
+    impl Sealed for super::Plain {}
+    impl Sealed for super::Keyed {}
 }
 
-impl std::fmt::Debug for Writer {
+/// Attributes written one after another, each padded to four bytes, into
+/// one [`Buffer`]: a nest is written in place, so a key a request carries
+/// -- a WireGuard device's private key, a peer's preshared key -- is copied
+/// nowhere else. A key is written by a [`Keyed`] writer alone, through the
+/// secret type ([`Writer::secret`]), which marks the buffer: from then on
+/// it wipes what it leaves as it grows and when it goes (decision 0156). A
+/// [`Plain`] writer holds no key and wipes nothing. Its `Debug` says how
+/// much it holds, never what.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Writer<K: Kind = Plain> {
+    bytes: Buffer,
+    overlong: bool,
+    kind: std::marker::PhantomData<K>,
+}
+
+impl<K: Kind> std::fmt::Debug for Writer<K> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Writer")
@@ -220,11 +258,21 @@ impl std::fmt::Debug for Writer {
     }
 }
 
-impl Writer {
-    /// A writer that has written nothing.
+impl Default for Writer<Plain> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Writer<Plain> {
+    /// A writer of plain bytes that has written nothing.
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            bytes: Buffer::new(),
+            overlong: false,
+            kind: std::marker::PhantomData,
+        }
     }
 
     /// What was written, its buffer handed on whole.
@@ -234,7 +282,52 @@ impl Writer {
     /// [`Overlong`] where a value was longer than an attribute's length can
     /// say: what was written is no request, as a length cut short would
     /// frame the rest of the value as further attributes.
-    pub fn bytes(mut self) -> Result<Buffer, Overlong> {
+    pub fn bytes(self) -> Result<Buffer, Overlong> {
+        self.written()
+    }
+}
+
+impl Writer<Keyed> {
+    /// A writer that may write a key and has written nothing.
+    #[must_use]
+    pub fn keyed() -> Self {
+        Self {
+            bytes: Buffer::new(),
+            overlong: false,
+            kind: std::marker::PhantomData,
+        }
+    }
+
+    /// An attribute of `kind` holding a key, the one way a key is written:
+    /// it takes the secret type alone, and marks the buffer, which wipes
+    /// from then on what it leaves as it grows and when it goes (decision
+    /// 0156). A plain writer has no such way, and its `put` takes bytes, so
+    /// neither compiles:
+    ///
+    /// ```compile_fail
+    /// let key = atomos_secret::Key::default();
+    /// atomos_netlink::attributes::Writer::new().put(1, &key);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let key = atomos_secret::Key::default();
+    /// atomos_netlink::attributes::Writer::new().secret(1, &key);
+    /// ```
+    pub fn secret(&mut self, kind: u16, key: &atomos_secret::Key) -> &mut Self {
+        self.bytes.mark_secret();
+        self.put(kind, key.expose_secret())
+    }
+
+    /// What was written, into the command it is ([`crate::generic::Command::keyed`])
+    /// alone.
+    pub(crate) fn bytes(self) -> Result<Buffer, Overlong> {
+        self.written()
+    }
+}
+
+impl<K: Kind> Writer<K> {
+    /// What was written, or [`Overlong`].
+    fn written(mut self) -> Result<Buffer, Overlong> {
         if self.overlong {
             return Err(Overlong);
         }
@@ -326,11 +419,24 @@ impl Writer {
 
     /// An attribute of `kind` holding what `inner` wrote, flagged as
     /// holding attributes (`NLA_F_NESTED`), as [`Writer::nest`] writes one
-    /// for a writer already filled: its bytes copied from one buffer that
-    /// wipes them into another.
-    pub fn nested(&mut self, kind: u16, inner: &Self) -> &mut Self {
+    /// for a writer already filled: its bytes copied into this one, and
+    /// with them its mark where a key was written into it. A plain writer
+    /// holds no keyed writer's bytes:
+    ///
+    /// ```compile_fail
+    /// use atomos_netlink::attributes::Writer;
+    /// Writer::new().nested(1, &Writer::keyed());
+    /// ```
+    pub fn nested<J: Kind>(&mut self, kind: u16, inner: &Writer<J>) -> &mut Self
+    where
+        K: Holds<J>,
+    {
         self.overlong |= inner.overlong;
-        self.put(kind | NESTED, &inner.bytes)
+        if self.header(kind | NESTED, inner.bytes.len()) {
+            self.bytes.extend_from_buffer(&inner.bytes);
+            self.bytes.pad();
+        }
+        self
     }
 }
 
@@ -342,6 +448,36 @@ mod tests {
         Attribute, Malformed, Overlong, Writer, by_kind, read, string_of, u8_of, u16_of, u32_of,
     };
     use super::{u32_network, u64_network};
+
+    /// Verifies: REQ-NETLINK-32. Technique: equivalence classes. Oracle:
+    /// specification. A key written marks the keyed writer's buffer, a nest
+    /// of it and the keyed writer it is nested into, as wiping; a keyed
+    /// writer that wrote no key, and a plain one, do not.
+    #[test]
+    fn a_key_written_marks_the_buffer_as_wiping() {
+        let key = atomos_secret::Key::init_with_mut(|key| key.fill(7));
+        let mut plain = Writer::new();
+        plain.u32(1, 7).put(2, &[7; 32]).nest(3, |nest| {
+            nest.u8(1, 1);
+        });
+        let plain = plain.bytes().expect("written");
+        assert!(!plain.wipes());
+        assert_eq!(plain.into_vec().len(), 56);
+        let mut keyless = Writer::keyed();
+        keyless.u32(1, 7).nested(2, &Writer::new());
+        assert!(!keyless.bytes().expect("written").wipes());
+        let mut keyed = Writer::keyed();
+        keyed.u32(1, 7).nest(3, |nest| {
+            nest.secret(2, &key);
+        });
+        let mut outer = Writer::keyed();
+        outer.u32(1, 7);
+        outer.nested(4, &keyed);
+        assert!(keyed.bytes().expect("written").wipes());
+        let outer = outer.bytes().expect("written");
+        assert!(outer.wipes());
+        assert_eq!(outer.len(), 60);
+    }
 
     /// Verifies: REQ-NETLINK-20. Technique: partition. Oracle: specification.
     /// netlink(7)'s `nlattr`: a length counting the header, the type with
