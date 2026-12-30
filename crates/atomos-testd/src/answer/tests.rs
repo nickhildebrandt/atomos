@@ -171,6 +171,20 @@ fn a_pool_service_of_a_pool_not_imported_is_said_and_never_started() {
     );
 }
 
+/// Verifies: M4.9. Technique: example. Oracle: specification -- a
+/// `profile-enforced` claim is answered by the kernel's own list of its
+/// `AppArmor` profiles, whatever this machine's holds.
+#[test]
+fn a_profile_enforced_claim_is_asked_of_the_kernel_s_list() {
+    let answer = about(&claim("profile-enforced", &["atomos-no-such-profile"]));
+    assert!(
+        matches!(&answer, Answer::Failed(why)
+            if why.starts_with("/sys/kernel/security/apparmor/profiles was not read: ")
+                || why.starts_with("the kernel's policy holds no profile named atomos-no-such-profile")),
+        "{answer:?}"
+    );
+}
+
 #[test]
 fn a_path_without_an_access_control_list_holds_no_entry() {
     let temporary = tempfile::Builder::new()

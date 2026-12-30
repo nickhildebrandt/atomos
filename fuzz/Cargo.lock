@@ -3214,6 +3214,7 @@ dependencies = [
  "atomos-packet",
  "atomos-pdf-font",
  "atomos-peer",
+ "atomos-program-manifest",
  "atomos-secret",
  "atomos-serving",
  "atomos-signer",

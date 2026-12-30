@@ -408,6 +408,18 @@ rolled out.
   `cri-containerd.apparmor.d (enforce)`) waits for 47-apparmor1's
   userspace on the image, and part 2 asks for no AppArmor profile in a
   pod's spec until then: one asked for is a pod that does not run.
+  **Follow-up 2026-12-30** (block apparmorenforced; the coordinator's
+  ruling on its review, decision 1): the parser is in the image of every
+  member of a cluster (`atomos_config::expectations::parser_on`), as
+  Debian's `apparmor` with the files dpkg keeps of it, whether or not a
+  unit of the member's is enforced; containerd is named the parser's second
+  runner, beside the enforced profiles' loaders, by
+  `hardening:apparmor/parser_run_by_loaders_alone`; and the QEMU test
+  `enforced::a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one`
+  starts a pod that asks for `RuntimeDefault` on a member and reads its
+  process's label, `cri-containerd.apparmor.d (enforce)`, the kernel
+  holding no profile but the image's enforced ones and containerd's. The
+  per-pod claim stays M4.97's.
 
 **For the cluster (M5.1) beside this row:** the kubelet's eviction
 manager needs OpenZFS's `zfs` on k3s's `PATH` -- which systemd's default

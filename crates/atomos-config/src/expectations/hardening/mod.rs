@@ -234,6 +234,18 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     enforced_among(&confined_daemons(config))
 }
 
+/// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
+/// a unit's profile is enforced ([`enforced_on`]), for its loader, and on
+/// every member of a cluster, pooled or not, for k3s's containerd, which
+/// confines every container under its own profile only where the parser is
+/// on the node, and starts no pod that asks for `RuntimeDefault` where it
+/// is not (measurement 0400; the coordinator, 2026-12-30: no two members
+/// differ in it, and REQ-SEC-150 wants the pods confined).
+#[must_use]
+pub fn parser_on(config: &Config) -> bool {
+    config.cluster.is_some() || !enforced_on(config).is_empty()
+}
+
 /// The units of [`ENFORCED`] among `daemons`.
 fn enforced_among(daemons: &[String]) -> Vec<String> {
     daemons

@@ -500,7 +500,7 @@ pub(in crate::qemu) fn ended_at_once() -> std::process::Child {
 /// audit subsystem's first record. What every boot says before its own
 /// lines, which a machine is held to as it is read (decisions 0063 and
 /// 0102) and as it is dropped (roadmap M4.97).
-fn kernel_started(found: &str) -> String {
+pub(in crate::qemu) fn kernel_started(found: &str) -> String {
     format!(
         "[    0.000000] Linux version 6.12.48+deb13-amd64\n\
          [    0.000000] Secure boot {found}\n\

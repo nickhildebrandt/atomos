@@ -1122,3 +1122,37 @@ fn every_family_s_word_is_the_kernel_s_name_and_its_types_are_its_protocols() {
     .to_vec();
     assert_eq!(words, ["stream", "dgram", "seqpacket", "raw"]);
 }
+
+/// Verifies: M4.9. Technique: example. Oracle: specification
+/// (`apparmor_parser(8)`, `apparmor(7)`).
+///
+/// The parser's path is its name in Debian's `/usr/sbin`, and each file of
+/// the kernel's policy lies in the policy's directory: one fact each, which
+/// the loader's unit, the build's refusals, the claims and their breakers
+/// and the test daemon read.
+#[test]
+fn the_parser_and_the_kernel_s_policy_are_each_said_once() {
+    use std::path::Path;
+
+    use atomos_program_manifest::facts;
+    assert_eq!(
+        Path::new(facts::PARSER)
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str),
+        Some(facts::PARSER_NAME)
+    );
+    assert_eq!(facts::PARSER, "/usr/sbin/apparmor_parser");
+    assert_eq!(facts::POLICY, "/sys/kernel/security/apparmor");
+    for (file, name) in [
+        (facts::POLICY_PROFILES, "profiles"),
+        (facts::POLICY_REMOVE, ".remove"),
+    ] {
+        assert_eq!(Path::new(file).parent(), Some(Path::new(facts::POLICY)));
+        assert_eq!(
+            Path::new(file)
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str),
+            Some(name)
+        );
+    }
+}
