@@ -101,7 +101,11 @@ pub const SECRET_FIELDS: &[&str] = &[
     "networks.wifi.passphrase",
     "services.metrics.bearer_token",
     "threats.key",
+    "workloads.environment.secret",
+    "workloads.environment.secret_file",
+    "workloads.generated",
     "workloads.metrics.bearer_token",
+    "workloads.secret_files",
 ];
 
 /// How a value at `path` is shown in a refusal's line: one asterisk a
@@ -236,6 +240,11 @@ mod tests {
             // A field whose name begins as a secret's does is not one.
             ("networks.pppoe.password_hint", None, Mask::Each),
             ("networks.pppoe.user", None, Mask::Each),
+            // A list's entries are where the list is.
+            ("workloads.environment.secret", None, Mask::Whole),
+            ("workloads.environment.secret_file", None, Mask::Whole),
+            ("workloads.environment.name", None, Mask::Each),
+            ("workloads.secret_files", None, Mask::Whole),
             ("hostname", None, Mask::Each),
             // A key nobody knows, and what is under it.
             ("dns.feeds_key", Some("dns.feeds_key"), Mask::Whole),

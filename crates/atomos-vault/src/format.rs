@@ -258,6 +258,17 @@ pub enum Error {
         name: String,
     },
 
+    /// A step of an entry's generations the model refuses (roadmap
+    /// M5.37): a phase taken out of its order, or before the one before
+    /// it was delivered.
+    #[error("the entry {name:?}: {refusal}")]
+    Rotation {
+        /// The entry.
+        name: String,
+        /// Why.
+        refusal: crate::generation::Refusal,
+    },
+
     /// The machine could not do something this needs.
     #[error("{what}")]
     Unusable {

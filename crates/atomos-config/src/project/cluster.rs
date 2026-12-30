@@ -389,9 +389,27 @@ pub struct Cluster {
     /// `atomos-node cluster-join` to lay among the manifests k3s applies,
     /// the file with no object where the project declares no workload.
     pub objects: String,
+    /// Every entry of the project's vault the workloads it runs name, each
+    /// where it is named: what a member's vault carries for the one writer
+    /// of the workloads' Secrets, and what the build makes where a
+    /// workload's `generated` names it (roadmap M5.37).
+    pub secrets: Vec<crate::workload::projection::Named>,
+    /// The generations of each of [`Self::secrets`] the project's vault
+    /// holds, as `objects` was derived with them: what the record of a
+    /// member's build says its image was built with, which a rotation's
+    /// next phase waits for on every member (decision 0060 as amended
+    /// 2026-12-30).
+    pub generations: crate::workload::projection::Generations,
 }
 
 impl Cluster {
+    /// Each entry of [`Self::generations`] as the record of a member's
+    /// build keeps it.
+    #[must_use]
+    pub fn vault_entries(&self) -> Vec<crate::workload::projection::VaultEntry> {
+        crate::workload::projection::VaultEntry::each(&self.generations)
+    }
+
     /// The founder's name: the first member the block names.
     #[must_use]
     pub fn founder(&self) -> &str {
@@ -439,24 +457,50 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
         address: String::new(),
         entered: at(block),
         objects: String::new(),
+        secrets: Vec::new(),
+        generations: crate::workload::projection::Generations::new(),
     })
 }
 
+/// What the cluster that runs a project's workloads is given.
+#[derive(Debug, Default)]
+pub struct Given {
+    /// The one file of their objects ([`crate::workload::objects::file`]).
+    pub objects: String,
+    /// The entries that keep their data (roadmap M5.87).
+    pub kept: Kept,
+    /// The entries of the vault their lines name (roadmap M5.37).
+    pub secrets: Vec<crate::workload::projection::Named>,
+    /// The generations of each of them the vault holds.
+    pub generations: crate::workload::projection::Generations,
+}
+
 /// What the cluster that runs `project`'s workloads is given, as the
-/// project at `path` declares them: the one file of their objects, and the
-/// entries that keep their data (roadmap M5.87). The project's workloads
-/// run in one cluster -- its one site's that has one: which site runs them
-/// where several do is the primary site's (roadmap M5.30), not built.
+/// project at `path` declares them, each secret they project at its
+/// active generation in `generations`: the one file of their objects, the
+/// entries that keep their data (roadmap M5.87) and the entries of the
+/// vault they name (roadmap M5.37). The project's workloads run in one
+/// cluster -- its one site's that has one: which site runs them where
+/// several do is the primary site's (roadmap M5.30), not built. The one
+/// derivation of them: assembled with the generations the vault said as
+/// the project was read, and derived again by a build that changed one.
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] at a second site's cluster where the project declares
 /// a workload or an entry; as [`crate::workload::Platform::of`] and
 /// [`crate::workload::objects::of`].
-fn given(project: &Project, path: &str) -> Result<(String, Kept), Error> {
+pub fn given(
+    project: &Project,
+    path: &str,
+    generations: &crate::workload::projection::Generations,
+) -> Result<Given, Error> {
     let declared = [crate::workload::Declared::by_the_project(project, path)];
     if declared[0].is_empty() {
-        return Ok((crate::workload::objects::file(&[]), Kept::default()));
+        return Ok(Given {
+            objects: crate::workload::objects::file(&[]),
+            ..Given::default()
+        });
     }
     let mut blocks = project
         .sites
@@ -479,10 +523,24 @@ fn given(project: &Project, path: &str) -> Result<(String, Kept), Error> {
     }
     let platform =
         crate::workload::Platform::of(&crate::workload::Context::of(project, &[]), &declared)?;
-    Ok((
-        crate::workload::objects::file(&crate::workload::objects::all(&platform)?),
-        crate::workload::kept::of(&platform),
-    ))
+    let secrets: Vec<crate::workload::projection::Named> = platform
+        .workloads
+        .iter()
+        .flat_map(|running| crate::workload::projection::named(running.declaration.declared))
+        .collect();
+    Ok(Given {
+        objects: crate::workload::objects::file(&crate::workload::objects::all(
+            &platform,
+            generations,
+        )?),
+        kept: crate::workload::kept::of(&platform),
+        generations: generations
+            .iter()
+            .filter(|(entry, _)| secrets.iter().any(|named| named.entry == **entry))
+            .map(|(entry, kept)| (entry.clone(), *kept))
+            .collect(),
+        secrets,
+    })
 }
 
 /// Each site's cluster on its own terms, as the project file is read: its
@@ -630,7 +688,12 @@ pub(super) fn clustered(
     path: &str,
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), Error> {
-    let (objects, entries) = given(project, path)?;
+    let Given {
+        objects,
+        kept: entries,
+        secrets,
+        generations,
+    } = given(project, path, &project.generations)?;
     let mut missing = Vec::new();
     for (index, site) in project.sites.iter().enumerate() {
         let Some(block) = &site.cluster else {
@@ -688,7 +751,16 @@ pub(super) fn clustered(
                 address: own.address.clone(),
                 entered: at(block),
                 objects: objects.clone(),
+                secrets: secrets.clone(),
+                generations: generations.clone(),
             });
+            config.from_the_project.extend(secrets.iter().map(|named| {
+                crate::project::FromTheProject {
+                    at: named.at,
+                    field: named.field,
+                    written: named.field,
+                }
+            }));
             if let Some(published) = &mut config.published {
                 published.entries = entries.clone();
             }

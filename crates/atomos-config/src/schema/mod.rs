@@ -24,6 +24,7 @@ pub mod desktop;
 pub mod devices;
 pub mod dns;
 pub mod dyndns;
+pub mod environment;
 pub(crate) mod files;
 pub mod firewall;
 pub mod hardware;
@@ -1557,6 +1558,26 @@ pub(crate) fn once<T: PartialEq + std::fmt::Debug>(
     Ok(())
 }
 
+/// What a member of `cluster` refers to in the project's vault: its
+/// authorities and token, which the build makes where the vault lacks them
+/// and the keyring gives k3s (roadmap M5.1, decision 0148); and every
+/// secret the cluster's workloads name, which each member carries for the
+/// one writer of their Secrets, and the build makes where a workload's
+/// `generated` names it (roadmap M5.37).
+fn cluster_references(cluster: &crate::project::Cluster) -> Vec<Reference<'_>> {
+    let mut out = vec![Reference {
+        field: "sites.cluster",
+        at: cluster.entered,
+        entry: vault::cluster_entry(&cluster.name).into(),
+    }];
+    out.extend(cluster.secrets.iter().map(|named| Reference {
+        field: named.field,
+        at: named.at,
+        entry: named.entry.as_str().into(),
+    }));
+    out
+}
+
 /// One place a configuration names a secret.
 ///
 /// What the check step resolves against the vault, and what the build hands to
@@ -1724,15 +1745,8 @@ impl Config {
                 entry: vault::pair_authority_entry(&pair.name).into(),
             });
         }
-        // Its cluster's authorities and token, which the build makes in the
-        // project's vault where it lacks them, and the keyring gives k3s
-        // (roadmap M5.1, decision 0148).
         if let Some(cluster) = &self.cluster {
-            out.push(Reference {
-                field: "sites.cluster",
-                at: cluster.entered,
-                entry: vault::cluster_entry(&cluster.name).into(),
-            });
+            out.extend(cluster_references(cluster));
         }
         // The key its receiver answers with, which the build makes in the
         // project's vault where it lacks it, and the keyring gives the

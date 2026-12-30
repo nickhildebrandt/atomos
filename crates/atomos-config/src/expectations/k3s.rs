@@ -2643,6 +2643,8 @@ mod tests {
                 address: "192.168.10.11".to_owned(),
                 entered: crate::error::Location { line: 9, column: 5 },
                 objects: String::new(),
+                secrets: Vec::new(),
+                generations: crate::workload::projection::Generations::new(),
             },
             crate::expectations::Origin::defaulted("sites.cluster"),
         )

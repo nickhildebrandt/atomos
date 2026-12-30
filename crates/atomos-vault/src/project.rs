@@ -16,8 +16,23 @@
 //! recipient SHA256:08lq… <share> <key>   <- the key, for each administrator
 //! pppoe-isp\t3sT…                         <- an entry: name, tab, sealed value
 //! wlan-office\t9kd…\tgenerated            <- one atomos made, said so
+//! shop-key\t4Rt…\tgenerated active@1767…  <- its first generation, active since
+//! shop-key#2\tq8W…\tgenerated staged@17…  <- its second, staged since
 //! sealed 8kQw…                            <- every line above, sealed
 //! ```
+//!
+//! **Generations** ([`crate::generation`], roadmap M5.37): every value an
+//! entry holds is a generation of it. Its first is written under the
+//! entry's name alone, every later one under the name and its number,
+//! `<name>#<generation>`; each value is sealed bound to its line's name, so
+//! that a value moved to another generation's line opens no more. After
+//! the value, a line says `generated` where atomos made it, and the
+//! generation's state where it is not active or its age is known:
+//! `staged@<instant>`, `active@<instant>`, `superseded@<instant>`, the
+//! instant in seconds since the Unix epoch. An entry keeps one generation,
+//! or two while a rotation overlaps them, in one of the three shapes
+//! [`Generations`] has; a retired generation has no line, and its number
+//! is never given again while the entry is kept.
 //!
 //! An administrator added is one line more, and nothing else changes. An
 //! administrator removed takes the key with them: the vault is sealed again
@@ -42,6 +57,7 @@ use atomos_secret::{Buffer, SecretBox};
 use crate::administrator::recipient::{self, KEY, Stanza};
 use crate::administrator::{PrivateKey, PublicKey};
 use crate::format::{self, Error};
+use crate::generation::{Delivered, Generation, Generations, Instant, Kept, Refusal, State};
 
 /// The first line of a project's vault.
 pub const MAGIC: &str = "atomos project vault";
@@ -199,13 +215,45 @@ impl Anchor {
 /// What an entry atomos made says after its value.
 const GENERATED: &str = "generated";
 
-/// One entry, sealed: its value, and whether atomos made it.
+/// What parts an entry's name from a later generation's number on its
+/// line: a character no entry's name has.
+const NUMBERED: char = '#';
+
+/// What parts a generation's state from the instant it entered it.
+const SINCE: char = '@';
+
+/// One entry, sealed: its generations, each one's value, and whether atomos
+/// made it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
-    /// The value, sealed with the vault's key and bound to its name.
-    sealed: Vec<u8>,
+    /// Its generations.
+    generations: Generations,
+    /// Each generation's value, sealed with the vault's key and bound to
+    /// its line's name ([`line_name`]): one for each the generations keep.
+    sealed: BTreeMap<Generation, Vec<u8>>,
     /// Whether atomos made the value rather than a person: what can be made
     /// again by itself when it has to change.
+    generated: bool,
+}
+
+/// The name the line of `generation` of the entry `name` is written under,
+/// and its value sealed bound to: the entry's name for its first, and the
+/// name and the number after [`NUMBERED`] for every later one.
+fn line_name(name: &str, generation: Generation) -> String {
+    if generation == Generation::FIRST {
+        name.to_owned()
+    } else {
+        format!("{name}{NUMBERED}{generation}")
+    }
+}
+
+/// One line of an entry, as it is read: before its entry is whole.
+struct Line {
+    /// Its generation, its state and since when.
+    kept: Kept,
+    /// Its value, sealed.
+    sealed: Vec<u8>,
+    /// Whether it says atomos made it.
     generated: bool,
 }
 
@@ -239,6 +287,13 @@ impl Sealed {
     pub fn is_generated(&self, name: &str) -> bool {
         self.entries.get(name).is_some_and(|entry| entry.generated)
     }
+
+    /// The generations of the entry `name`, read in the clear as its
+    /// name is: none for an entry it does not hold.
+    #[must_use]
+    pub fn generations(&self, name: &str) -> Option<Generations> {
+        self.entries.get(name).map(|entry| entry.generations)
+    }
 }
 
 /// Read a project's vault, opening nothing: what `atomos validate` resolves
@@ -255,7 +310,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
     let mut first = true;
     let mut recipients = BTreeMap::new();
     let mut anchor = None;
-    let mut entries = BTreeMap::new();
+    let mut lines: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut seal = None;
     for raw in written.split_inclusive('\n') {
         let at = start;
@@ -283,7 +338,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             continue;
         }
         if let Some(sealed) = line.strip_prefix(ANCHOR) {
-            if !entries.is_empty() || anchor.is_some() {
+            if !lines.is_empty() || anchor.is_some() {
                 return Err(damaged(
                     "the anchor is not once, between the recipients and the entries".to_owned(),
                 ));
@@ -295,7 +350,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             continue;
         }
         if let Some(recipient) = line.strip_prefix(RECIPIENT) {
-            if !entries.is_empty() || anchor.is_some() {
+            if !lines.is_empty() || anchor.is_some() {
                 return Err(damaged(
                     "a recipient comes after an entry or the anchor, and every recipient comes \
                      first"
@@ -310,13 +365,16 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             }
             continue;
         }
-        let (name, entry) = entry_line(
-            line,
-            recipients.len() + entries.len() + usize::from(anchor.is_some()) + 2,
-        )?;
-        if entries.insert(name.clone(), entry).is_some() {
-            return Err(damaged(format!("the entry {name:?} is in it twice")));
-        }
+        let number = recipients.len()
+            + lines.values().map(Vec::len).sum::<usize>()
+            + usize::from(anchor.is_some())
+            + 2;
+        let (name, read) = entry_line(line, number)?;
+        beside_its_generations(&name, lines.entry(name.clone()).or_default(), read)?;
+    }
+    let mut entries = BTreeMap::new();
+    for (name, read) in lines {
+        entries.insert(name.clone(), entry_of(&name, read)?);
     }
     if first {
         return Err(damaged(format!("the first line is not {MAGIC:?}")));
@@ -339,6 +397,28 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
         entries,
         seal,
     })
+}
+
+/// `read` kept with the other lines of its entry `name`, `generations`:
+/// refused where one of them is its generation's already.
+fn beside_its_generations(
+    name: &str,
+    generations: &mut Vec<Line>,
+    read: Line,
+) -> Result<(), Error> {
+    if let Some(twice) = generations
+        .iter()
+        .find(|other| other.kept.generation == read.kept.generation)
+    {
+        return Err(Error::Damaged {
+            what: format!(
+                "generation {} of the entry {name:?} is in it twice",
+                twice.kept.generation
+            ),
+        });
+    }
+    generations.push(read);
+    Ok(())
 }
 
 /// A recipient's line, after `recipient `: its fingerprint and its stanza.
@@ -366,30 +446,124 @@ fn recipient_line(recipient: &str) -> Result<(String, Stanza), Error> {
     Ok((fingerprint.to_owned(), Stanza { share, body }))
 }
 
-/// An entry's line, the `number`th of the file: its name and its entry.
-fn entry_line(line: &str, number: usize) -> Result<(String, Entry), Error> {
+/// An entry's line, the `number`th of the file: its entry's name, and the
+/// generation it keeps.
+fn entry_line(line: &str, number: usize) -> Result<(String, Line), Error> {
     let damaged = |what: String| Error::Damaged { what };
     let mut parts = line.split(format::SEPARATOR);
-    let (Some(name), Some(sealed), marked, None) =
+    let (Some(named), Some(sealed), marked, None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
     else {
         return Err(damaged(format!(
             "line {number} is neither a recipient nor an entry"
         )));
     };
-    crate::usable_name(name)?;
-    let generated = match marked {
-        None => false,
-        Some(GENERATED) => true,
-        Some(_) => {
-            return Err(damaged(format!(
-                "the entry {name:?} says something after its value other than {GENERATED:?}"
-            )));
+    let (name, generation) = match named.split_once(NUMBERED) {
+        None => (named, Generation::FIRST),
+        Some((name, number)) => {
+            let generation = decimal(number)
+                .and_then(Generation::of)
+                .filter(|generation| *generation != Generation::FIRST)
+                .ok_or_else(|| {
+                    damaged(format!(
+                        "the line {named:?} names no later generation of its entry: a first is \
+                         written by the name alone, a later one by the name, {NUMBERED:?} and \
+                         its number"
+                    ))
+                })?;
+            (name, generation)
         }
     };
+    crate::usable_name(name)?;
+    let unsaid = |what: &str| {
+        damaged(format!(
+            "the line {named:?} says after its value {what}, where a line of a value atomos made \
+             says {GENERATED:?}, then the generation's state and since when where it is not \
+             active or its age is known -- `staged@<instant>`, `active@<instant>`, \
+             `superseded@<instant>` -- and a person's says nothing"
+        ))
+    };
+    let mut words = marked
+        .map(|marked| marked.split(' '))
+        .into_iter()
+        .flatten()
+        .peekable();
+    let generated = words.next_if_eq(&GENERATED).is_some();
+    let (state, since) = match words.next() {
+        None => (State::Active, None),
+        Some(said) if !generated => return Err(unsaid(&format!("{said:?}"))),
+        Some(said) => {
+            let (word, instant) = said
+                .split_once(SINCE)
+                .ok_or_else(|| unsaid(&format!("{said:?} with no instant")))?;
+            let state = State::read(word).ok_or_else(|| unsaid(&format!("{word:?}")))?;
+            let since =
+                decimal(instant).ok_or_else(|| unsaid(&format!("the instant {instant:?}")))?;
+            (state, Some(since))
+        }
+    };
+    if let Some(more) = words.next() {
+        return Err(unsaid(&format!("{more:?} more")));
+    }
     let sealed = format::base64::decode(sealed)
-        .ok_or_else(|| damaged(format!("the entry {name:?} is not base64")))?;
-    Ok((name.to_owned(), Entry { sealed, generated }))
+        .ok_or_else(|| damaged(format!("the line {named:?} is not base64")))?;
+    Ok((
+        name.to_owned(),
+        Line {
+            kept: Kept {
+                generation,
+                state,
+                since,
+            },
+            sealed,
+            generated,
+        },
+    ))
+}
+
+/// The number `text` writes in decimal, as a line writes it: digits alone,
+/// no `0` before another.
+fn decimal(text: &str) -> Option<u64> {
+    let canonical = !text.is_empty()
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'));
+    canonical.then(|| text.parse().ok()).flatten()
+}
+
+/// The entry `name`'s lines, whole: its generations one of the shapes they
+/// take, and every line atomos's or none.
+fn entry_of(name: &str, lines: Vec<Line>) -> Result<Entry, Error> {
+    let generated = lines.iter().any(|line| line.generated);
+    if lines.iter().any(|line| line.generated != generated) {
+        return Err(Error::Damaged {
+            what: format!(
+                "the entry {name:?} says on some of its lines, not all, that atomos made it"
+            ),
+        });
+    }
+    let kept: Vec<Kept> = lines.iter().map(|line| line.kept).collect();
+    let generations = Generations::read(&kept).map_err(|unshaped| Error::Damaged {
+        what: format!("the entry {name:?}: {}", atomos_error::said(&unshaped)),
+    })?;
+    Ok(Entry {
+        generations,
+        sealed: lines
+            .into_iter()
+            .map(|line| (line.kept.generation, line.sealed))
+            .collect(),
+        generated,
+    })
+}
+
+/// What a generation's line says after its value: nothing for a person's
+/// value; `generated` for one atomos made, and its state and since when
+/// where its age is known -- for a value made for a workload alone, whose
+/// generations overlap ([`Vault::put_made`]).
+fn marks(kept: Kept, generated: bool) -> Option<String> {
+    generated.then(|| match kept.since {
+        None => GENERATED.to_owned(),
+        Some(since) => format!("{GENERATED} {}{SINCE}{since}", kept.state.word()),
+    })
 }
 
 /// A project's vault, open.
@@ -516,14 +690,23 @@ impl Vault {
         self.entries.get(name).is_some_and(|entry| entry.generated)
     }
 
-    /// Put a secret a person gave in, or replace the one that is there.
+    /// The generations of the entry `name`: none for an entry it does not
+    /// hold.
+    #[must_use]
+    pub fn generations(&self, name: &str) -> Option<Generations> {
+        self.entries.get(name).map(|entry| entry.generations)
+    }
+
+    /// Put a secret a person gave in, or replace the one that is there: its
+    /// next generation, the one before it gone.
     ///
     /// # Errors
     ///
-    /// [`Error::Name`] for a name a vault cannot hold, [`Error::Unusable`] if
-    /// the machine cannot produce a nonce.
+    /// [`Error::Name`] for a name a vault cannot hold, [`Error::Rotation`]
+    /// for an entry whose rotation by overlap is under way,
+    /// [`Error::Unusable`] if the machine cannot produce a nonce.
     pub fn put(&mut self, name: &str, secret: &Buffer) -> Result<(), Error> {
-        self.kept(name, secret, false)
+        self.kept(name, secret, false, None).map(|_| ())
     }
 
     /// Put a secret atomos made in: what it can make again by itself when it
@@ -533,31 +716,182 @@ impl Vault {
     ///
     /// As [`Self::put`].
     pub fn put_generated(&mut self, name: &str, secret: &Buffer) -> Result<(), Error> {
-        self.kept(name, secret, true)
+        self.kept(name, secret, true, None).map(|_| ())
     }
 
-    fn kept(&mut self, name: &str, secret: &Buffer, generated: bool) -> Result<(), Error> {
+    /// Put a secret atomos made for a workload in, active since `since`:
+    /// its age bounds it, and it changes by overlapping generations
+    /// ([`Self::stage`]). Where the entry is there, its value is replaced
+    /// by the next generation, as [`Self::put`] replaces one.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::put`].
+    pub fn put_made(
+        &mut self,
+        name: &str,
+        secret: &Buffer,
+        since: Instant,
+    ) -> Result<Generation, Error> {
+        self.kept(name, secret, true, Some(since))
+    }
+
+    fn kept(
+        &mut self,
+        name: &str,
+        secret: &Buffer,
+        generated: bool,
+        since: Option<Instant>,
+    ) -> Result<Generation, Error> {
         crate::usable_name(name)?;
-        let sealed = seal::seal(&self.key, secret.expose_secret(), name.as_bytes())?;
-        self.entries
-            .insert(name.to_owned(), Entry { sealed, generated });
-        Ok(())
+        let generations = match self.entries.get(name) {
+            Some(entry) => entry
+                .generations
+                .replaced(since)
+                .map_err(|refusal| rotation(name, refusal))?,
+            None => Generations::first(since),
+        };
+        let generation = generations.active().generation;
+        let sealed = self.sealed(name, generation, secret)?;
+        self.entries.insert(
+            name.to_owned(),
+            Entry {
+                generations,
+                sealed: BTreeMap::from([(generation, sealed)]),
+                generated,
+            },
+        );
+        Ok(generation)
     }
 
-    /// One secret, by name.
+    /// `secret` sealed as the value of `generation` of the entry `name`.
+    fn sealed(
+        &self,
+        name: &str,
+        generation: Generation,
+        secret: &Buffer,
+    ) -> Result<Vec<u8>, Error> {
+        Ok(seal::seal(
+            &self.key,
+            secret.expose_secret(),
+            line_name(name, generation).as_bytes(),
+        )?)
+    }
+
+    /// Phase 1 of a rotation of the entry `name`, which atomos made: its
+    /// next generation, `secret`, staged at `since` beside the active one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`]; [`Error::Rotation`] for an entry a person put
+    /// in, or one whose generations refuse the step; [`Error::Unusable`] if
+    /// the machine cannot produce a nonce.
+    pub fn stage(
+        &mut self,
+        name: &str,
+        secret: &Buffer,
+        since: Instant,
+    ) -> Result<Generation, Error> {
+        let entry = self.entry(name)?;
+        if !entry.generated {
+            return Err(rotation(name, Refusal::Unmade));
+        }
+        let generations = entry
+            .generations
+            .staging(since)
+            .map_err(|refusal| rotation(name, refusal))?;
+        let generation = generations.last();
+        let sealed = self.sealed(name, generation, secret)?;
+        let entry = self.entry_mut(name)?;
+        entry.generations = generations;
+        entry.sealed.insert(generation, sealed);
+        Ok(generation)
+    }
+
+    /// Phase 2 of a rotation of the entry `name`: its staged generation
+    /// active at `since`, the active one superseded -- where `delivered`
+    /// says phase 1 reached every machine that holds it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`]; [`Error::Rotation`] where the generations refuse
+    /// the step.
+    pub fn activate(
+        &mut self,
+        name: &str,
+        delivered: &Delivered,
+        since: Instant,
+    ) -> Result<Generation, Error> {
+        let entry = self.entry_mut(name)?;
+        entry.generations = entry
+            .generations
+            .activated(delivered, since)
+            .map_err(|refusal| rotation(name, refusal))?;
+        Ok(entry.generations.active().generation)
+    }
+
+    /// Phase 3 of a rotation of the entry `name`: its superseded generation
+    /// retired, its value gone from the vault -- where `delivered` says
+    /// phase 2 reached every machine that holds it. Answers the generation
+    /// retired.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`]; [`Error::Rotation`] where the generations refuse
+    /// the step.
+    pub fn retire(&mut self, name: &str, delivered: &Delivered) -> Result<Generation, Error> {
+        let entry = self.entry_mut(name)?;
+        let (after, retired) = entry
+            .generations
+            .retired(delivered)
+            .map_err(|refusal| rotation(name, refusal))?;
+        entry.generations = after;
+        entry.sealed.remove(&retired);
+        Ok(retired)
+    }
+
+    /// The entry `name`.
+    fn entry(&self, name: &str) -> Result<&Entry, Error> {
+        self.entries.get(name).ok_or_else(|| Error::Missing {
+            name: name.to_owned(),
+        })
+    }
+
+    /// The entry `name`, to change.
+    fn entry_mut(&mut self, name: &str) -> Result<&mut Entry, Error> {
+        self.entries.get_mut(name).ok_or_else(|| Error::Missing {
+            name: name.to_owned(),
+        })
+    }
+
+    /// One secret, by name: the value of its active generation.
     ///
     /// # Errors
     ///
     /// [`Error::Missing`] when there is no such entry, [`Error::Damaged`]
     /// when it does not open.
     pub fn get(&self, name: &str) -> Result<Buffer, Error> {
-        let entry = self.entries.get(name).ok_or_else(|| Error::Missing {
-            name: name.to_owned(),
-        })?;
-        seal::unseal(&self.key, &entry.sealed, name.as_bytes()).map_err(|seal::Shut| {
-            Error::Damaged {
-                what: format!("the entry {name:?} does not open with this vault's key"),
-            }
+        let generation = self.entry(name)?.generations.active().generation;
+        self.get_generation(name, generation)
+    }
+
+    /// The value of `generation` of the entry `name`: one a counterpart
+    /// accepts beside the active one while a rotation overlaps them
+    /// ([`Generations::accepted`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] when there is no such entry or it keeps no such
+    /// generation, [`Error::Damaged`] when it does not open.
+    pub fn get_generation(&self, name: &str, generation: Generation) -> Result<Buffer, Error> {
+        let line = line_name(name, generation);
+        let sealed = self
+            .entry(name)?
+            .sealed
+            .get(&generation)
+            .ok_or_else(|| Error::Missing { name: line.clone() })?;
+        seal::unseal(&self.key, sealed, line.as_bytes()).map_err(|seal::Shut| Error::Damaged {
+            what: format!("the entry {line:?} does not open with this vault's key"),
         })
     }
 
@@ -595,7 +929,18 @@ impl Vault {
             entries: BTreeMap::new(),
         };
         for (name, entry) in &self.entries {
-            vault.kept(name, &self.get(name)?, entry.generated)?;
+            let mut sealed = BTreeMap::new();
+            for generation in entry.sealed.keys() {
+                let value = self.get_generation(name, *generation)?;
+                sealed.insert(*generation, vault.sealed(name, *generation, &value)?);
+            }
+            vault.entries.insert(
+                name.clone(),
+                Entry {
+                    sealed,
+                    ..entry.clone()
+                },
+            );
         }
         if let Some(anchor) = self.anchor()? {
             vault.anchored(&anchor)?;
@@ -633,14 +978,22 @@ impl Vault {
             out.push('\n');
         }
         for (name, entry) in &self.entries {
-            out.push_str(name);
-            out.push(format::SEPARATOR);
-            out.push_str(&format::base64::encode(&entry.sealed));
-            if entry.generated {
+            for kept in entry.generations.kept() {
+                let sealed = entry
+                    .sealed
+                    .get(&kept.generation)
+                    .ok_or_else(|| Error::Damaged {
+                        what: format!("generation {} of {name:?} holds no value", kept.generation),
+                    })?;
+                out.push_str(&line_name(name, kept.generation));
                 out.push(format::SEPARATOR);
-                out.push_str(GENERATED);
+                out.push_str(&format::base64::encode(sealed));
+                if let Some(marks) = marks(kept, entry.generated) {
+                    out.push(format::SEPARATOR);
+                    out.push_str(&marks);
+                }
+                out.push('\n');
             }
-            out.push('\n');
         }
         let sealed = seal::seal(&self.key, &[], &format::covered(&out))?;
         Ok(format::with_seal(out, &sealed))
@@ -659,6 +1012,14 @@ impl Vault {
             self.admit(administrator)?;
         }
         Ok(())
+    }
+}
+
+/// `refusal` of a step of the entry `name`'s generations.
+fn rotation(name: &str, refusal: Refusal) -> Error {
+    Error::Rotation {
+        name: name.to_owned(),
+        refusal,
     }
 }
 
@@ -836,20 +1197,110 @@ mod tests {
         ));
         // An entry sealed with another key.
         let mut opened = Vault::open(&written, &admins[0]).expect("opens");
-        opened.entries.get_mut("tsig").expect("held").sealed = vec![0; 40];
+        opened
+            .entries
+            .get_mut("tsig")
+            .expect("held")
+            .sealed
+            .insert(crate::generation::Generation::FIRST, vec![0; 40]);
         assert!(matches!(opened.get("tsig"), Err(Error::Damaged { .. })));
         assert!(matches!(opened.get("nothing"), Err(Error::Missing { .. })));
         assert!(opened.remove("isp"));
         assert!(!opened.remove("isp"));
     }
 
-    #[test]
-    fn what_is_no_project_vault_says_what_about_it_is_not() {
+    /// A recipient's line and a seal, of a vault written for one key: what
+    /// a damaged vault's text is made of.
+    fn recipient_and_seal() -> (String, String) {
         let admins = keys(1);
         let vault = Vault::create(&public(&admins)).expect("made");
         let good = vault.written().expect("written");
         let recipient = good.lines().nth(1).expect("a recipient").to_owned();
         let seal = good.lines().last().expect("the seal").to_owned();
+        (recipient, seal)
+    }
+
+    /// `text` refused as damaged, saying `said`.
+    fn damaged_saying(text: &str, said: &str) {
+        let refused = read(text).expect_err(said);
+        assert!(
+            matches!(&refused, Error::Damaged { what } if what.contains(said)),
+            "{said}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    // Technique: partition of an entry's line by its name and its marks;
+    // oracle: the format's grammar -- `name` or `name#g` (g from 2, no
+    // leading zero), `generated` before a state, a state's instant, one
+    // generation of each number, and the generations of one entry in one
+    // of the three shapes, all `generated` or none.
+    #[test]
+    fn what_is_no_generation_s_line_says_what_about_it_is_not() {
+        let (recipient, seal) = recipient_and_seal();
+        for (text, said) in [
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tmade\n{seal}\n"),
+                "says after its value \"made\", where",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated made@1\n{seal}\n"),
+                "says after its value \"made\"",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active@01\n{seal}\n"),
+                "the instant \"01\"",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active@1 x\n{seal}\n"),
+                "\"x\" more",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated active\n{seal}\n"),
+                "\"active\" with no instant",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated retired@1\n{seal}\n"),
+                "\"retired\"",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tactive@1\n{seal}\n"),
+                "says after its value \"active@1\"",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\t\n{seal}\n"),
+                "says after its value \"\"",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp#1\tAAAA\n{seal}\n"),
+                "names no later generation",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp#02\tAAAA\n{seal}\n"),
+                "names no later generation",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp#x\tAAAA\n{seal}\n"),
+                "names no later generation",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\nisp#2\tAAAA\n{seal}\n"),
+                "its generations 1 active, 2 active",
+            ),
+            (
+                format!(
+                    "{MAGIC}\n{recipient}\nisp\tAAAA\tgenerated superseded@1\nisp#2\tAAAA\n{seal}\n"
+                ),
+                "on some of its lines, not all",
+            ),
+        ] {
+            damaged_saying(&text, said);
+        }
+    }
+
+    #[test]
+    fn what_is_no_project_vault_says_what_about_it_is_not() {
+        let (recipient, seal) = recipient_and_seal();
         for (text, said) in [
             (String::new(), "first line"),
             ("atomos vault?\n".to_owned(), "first line"),
@@ -880,10 +1331,6 @@ mod tests {
                 "neither a recipient",
             ),
             (
-                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tmade\n{seal}\n"),
-                "other than",
-            ),
-            (
                 format!("{MAGIC}\n{recipient}\nisp\t!!\n{seal}\n"),
                 "is not base64",
             ),
@@ -894,18 +1341,218 @@ mod tests {
             (format!("{MAGIC}\n{recipient}\n"), "ends with its seal"),
             (format!("{MAGIC}\n{seal}\n"), "encrypted to nobody"),
         ] {
-            let refused = read(&text).expect_err(said);
-            assert!(
-                matches!(&refused, Error::Damaged { what } if what.contains(said)),
-                "{said}: {}",
-                atomos_error::said(&refused)
-            );
+            damaged_saying(&text, said);
         }
         assert!(matches!(
             read(&format!("{MAGIC}\n{recipient}\nNOT A NAME\tAAAA\n{seal}\n")),
             Err(Error::Name { .. })
         ));
         assert!(matches!(Vault::create(&[]), Err(Error::Unusable { .. })));
+    }
+
+    // Technique: state transition through the vault's own steps; oracle:
+    // cluster-secrets §4.5 -- a rotation is staged, made active and
+    // retired, the counterpart reading every generation it accepts and the
+    // workload the active one, and the file says each step as it reads
+    // it back.
+    #[test]
+    fn a_made_entry_rotates_by_overlapping_generations_through_the_file() {
+        use crate::generation::{Built, Delivered, Generation, State};
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        let first = vault
+            .put_made("shop-key", &secret("one"), 100)
+            .expect("made");
+        assert_eq!(first, Generation::FIRST);
+        let reopen = |vault: &Vault| {
+            let written = vault.written().expect("written");
+            (Vault::open(&written, &admins[0]).expect("opens"), written)
+        };
+        let (opened, written) = reopen(&vault);
+        assert!(written.contains("\nshop-key\t"), "{written}");
+        assert!(written.contains("\tgenerated active@100\n"), "{written}");
+        assert_eq!(
+            opened.get("shop-key").expect("active").expose_secret(),
+            b"one"
+        );
+        let second = vault
+            .stage("shop-key", &secret("two"), 200)
+            .expect("phase 1");
+        assert_eq!(second.number(), 2);
+        let (opened, written) = reopen(&vault);
+        assert!(written.contains("\nshop-key#2\t"), "{written}");
+        assert!(written.contains("\tgenerated staged@200\n"), "{written}");
+        assert_eq!(
+            opened.get("shop-key").expect("active").expose_secret(),
+            b"one"
+        );
+        assert_eq!(
+            opened
+                .get_generation("shop-key", second)
+                .expect("staged")
+                .expose_secret(),
+            b"two"
+        );
+        assert_eq!(
+            read(&written)
+                .expect("read")
+                .generations("shop-key")
+                .map(|kept| kept.accepted()),
+            Some(vec![Generation::FIRST, second])
+        );
+        // Every holder runs an image built before the staging: phase 1 is
+        // not delivered; once each runs one built since, it is.
+        let held = |vault: &Vault, name: &str| {
+            let sealed = read(&vault.written().expect("written")).expect("read");
+            Delivered::of([sealed.generations(name).as_ref().map(Built::of)])
+        };
+        let before = Delivered::of([Some(Built {
+            active: Generation::FIRST,
+            kept: vec![Generation::FIRST],
+        })]);
+        assert!(matches!(
+            vault.activate("shop-key", &before, 300),
+            Err(Error::Rotation { .. })
+        ));
+        let staged = held(&vault, "shop-key");
+        vault.activate("shop-key", &staged, 300).expect("phase 2");
+        let (opened, written) = reopen(&vault);
+        assert!(
+            written.contains("\tgenerated superseded@300\n"),
+            "{written}"
+        );
+        assert_eq!(
+            opened.get("shop-key").expect("active").expose_secret(),
+            b"two"
+        );
+        assert!(matches!(
+            vault.retire("shop-key", &staged),
+            Err(Error::Rotation { .. })
+        ));
+        let active = held(&vault, "shop-key");
+        assert_eq!(
+            vault.retire("shop-key", &active).expect("phase 3"),
+            Generation::FIRST
+        );
+        let (opened, written) = reopen(&vault);
+        assert!(!written.contains("\nshop-key\t"), "{written}");
+        assert_eq!(
+            opened.get("shop-key").expect("active").expose_secret(),
+            b"two"
+        );
+        assert!(matches!(
+            opened.get_generation("shop-key", Generation::FIRST),
+            Err(Error::Missing { .. })
+        ));
+        assert_eq!(
+            opened.generations("shop-key").map(|kept| kept.kept()),
+            Some(vec![crate::generation::Kept {
+                generation: second,
+                state: State::Active,
+                since: Some(300),
+            }])
+        );
+    }
+
+    // Technique: partition; oracle: "never by a person" -- only a value
+    // atomos made changes by overlapping generations, and a value is not
+    // replaced in place while a rotation overlaps two.
+    #[test]
+    fn a_person_s_value_never_rotates_and_a_rotation_is_never_replaced() {
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        vault.put("stripe", &secret("live")).expect("put");
+        assert!(matches!(
+            vault.stage("stripe", &secret("other"), 1),
+            Err(Error::Rotation {
+                refusal: crate::generation::Refusal::Unmade,
+                ..
+            })
+        ));
+        assert!(matches!(
+            vault.stage("absent", &secret("x"), 1),
+            Err(Error::Missing { .. })
+        ));
+        assert!(matches!(
+            vault.activate("absent", &crate::generation::Delivered::to_no_holder(), 1),
+            Err(Error::Missing { .. })
+        ));
+        assert!(matches!(
+            vault.retire("absent", &crate::generation::Delivered::to_no_holder()),
+            Err(Error::Missing { .. })
+        ));
+        vault.put_made("made", &secret("one"), 1).expect("made");
+        vault.stage("made", &secret("two"), 2).expect("phase 1");
+        let refused = vault.put("made", &secret("three")).expect_err("under way");
+        assert!(
+            matches!(&refused, Error::Rotation { name, .. } if name == "made"),
+            "{refused:?}"
+        );
+        assert!(atomos_error::said(&refused).contains("under way"));
+    }
+
+    // Technique: property-like partition over the line's name; oracle:
+    // each value is sealed bound to its generation's line, so a value moved
+    // to another generation's line opens no more.
+    #[test]
+    fn a_value_moved_to_another_generation_opens_no_more() {
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        vault.put_made("made", &secret("one"), 1).expect("made");
+        vault.stage("made", &secret("two"), 2).expect("phase 1");
+        let mut swapped = vault.entries.get("made").expect("held").clone();
+        let first = swapped
+            .sealed
+            .remove(&crate::generation::Generation::FIRST)
+            .expect("one");
+        let second = crate::generation::Generation::of(2).expect("two");
+        let other = swapped.sealed.insert(second, first).expect("two");
+        swapped
+            .sealed
+            .insert(crate::generation::Generation::FIRST, other);
+        vault.entries.insert("made".to_owned(), swapped);
+        assert!(
+            matches!(vault.get("made"), Err(Error::Damaged { what }) if what.contains("\"made\""))
+        );
+        assert!(matches!(
+            vault.get_generation("made", second),
+            Err(Error::Damaged { what }) if what.contains("made#2")
+        ));
+        // A generation kept with no value is written by nobody: refused
+        // rather than written as a line no reader takes.
+        vault
+            .entries
+            .get_mut("made")
+            .expect("held")
+            .sealed
+            .remove(&second);
+        assert!(matches!(
+            vault.written(),
+            Err(Error::Damaged { what }) if what == "generation 2 of \"made\" holds no value"
+        ));
+    }
+
+    // Technique: metamorphic; oracle: a vault sealed again for fewer
+    // administrators keeps every generation, its state and its value.
+    #[test]
+    fn a_rotation_under_way_survives_the_vault_sealed_again() {
+        let admins = keys(2);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        vault.put_made("made", &secret("one"), 1).expect("made");
+        vault.stage("made", &secret("two"), 2).expect("phase 1");
+        let rekeyed = vault.rekeyed(&public(&admins[..1])).expect("rekeyed");
+        let written = rekeyed.written().expect("written");
+        let opened = Vault::open(&written, &admins[0]).expect("opens");
+        assert_eq!(opened.generations("made"), vault.generations("made"));
+        let second = crate::generation::Generation::of(2).expect("two");
+        assert_eq!(
+            opened
+                .get_generation("made", second)
+                .expect("staged")
+                .expose_secret(),
+            b"two"
+        );
+        assert_eq!(read(&written).expect("read").generations("absent"), None);
     }
 
     #[test]
@@ -956,6 +1603,7 @@ mod tests {
                 "recipient SHA256:[A-Za-z0-9+/]{0,8} [A-Za-z0-9+/]{0,8} [A-Za-z0-9+/]{0,8}",
                 "sealed [A-Za-z0-9+/]{0,40}",
                 "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/]{0,40}(\tgenerated)?",
+                "[a-z0-9_-]{1,12}(#[0-9]{1,3})?\t[A-Za-z0-9+/]{0,40}\t(generated )?(staged|active|superseded|retired)@[0-9]{1,4}",
                 ".{0,40}",
             ]
         }

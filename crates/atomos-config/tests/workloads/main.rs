@@ -20,6 +20,7 @@ mod objects;
 mod placement;
 mod properties;
 mod references;
+mod secrets;
 mod shown;
 
 use std::fmt::Write as _;

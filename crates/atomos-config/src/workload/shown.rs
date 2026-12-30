@@ -254,25 +254,26 @@ fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
         } else {
             ""
         };
-        let objects = super::objects::of(running).map_or_else(
-            |_| "none until its copies and its memory are written".to_owned(),
-            |objects| {
-                if objects.is_empty() {
-                    return "none until the claims of the volumes it mounts are built (roadmap \
+        let objects = super::objects::of(running, &super::projection::Generations::new())
+            .map_or_else(
+                |_| "none until its copies and its memory are written".to_owned(),
+                |objects| {
+                    if objects.is_empty() {
+                        return "none until the claims of the volumes it mounts are built (roadmap \
                             M19.29)"
                         .to_owned();
-                }
-                let named: Vec<String> = objects
-                    .iter()
-                    .map(|object| format!("{} {}", object.kind(), object.named()))
-                    .collect();
-                format!(
-                    "{}; its image by its digest, never pulled; its memory its request and \
+                    }
+                    let named: Vec<String> = objects
+                        .iter()
+                        .map(|object| format!("{} {}", object.kind(), object.named()))
+                        .collect();
+                    format!(
+                        "{}; its image by its digest, never pulled; its memory its request and \
                      its limit{bound}",
-                    named.join(", ")
-                )
-            },
-        );
+                        named.join(", ")
+                    )
+                },
+            );
         said.push(line(&subject, "objects", objects, Some(at(&workload.name))));
         said.push(line(
             &subject,

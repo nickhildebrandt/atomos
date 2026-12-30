@@ -729,7 +729,10 @@ pub(crate) struct Machine {
 pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
     let display = project.display().to_string();
     let source = hand_written(project)?;
-    let (read, variables) = project_read(project, &display, &source)?;
+    let (mut read, variables) = project_read(project, &display, &source)?;
+    // The generation of each secret its workloads project, as the vault
+    // beside it says it in the clear (roadmap M5.37).
+    read.generations = crate::vault::generations(&crate::vault::beside(project))?;
     Ok(Arc::new(Resolution {
         file: project.to_owned(),
         display,
@@ -1369,7 +1372,14 @@ fn secrets(
         if held.iter().any(|name| *name == *reference.entry) {
             continue;
         }
-        if derived.iter().any(|key| key.entry == *reference.entry) {
+        // And so is what a workload's `generated` names (roadmap M5.37).
+        let generated = config.cluster.iter().any(|cluster| {
+            cluster
+                .secrets
+                .iter()
+                .any(|named| named.generated && named.entry == *reference.entry)
+        });
+        if generated || derived.iter().any(|key| key.entry == *reference.entry) {
             unmade.insert(format!("{} (for {})", reference.entry, reference.field));
             continue;
         }

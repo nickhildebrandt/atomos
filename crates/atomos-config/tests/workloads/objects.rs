@@ -19,6 +19,10 @@ use proptest::prelude::*;
 
 use super::{IMAGE, line_of, platform, project_of_machines, refusal_of_project, taken_as_valid};
 
+/// No entry's generation known: the projection of no workload here.
+static NONE: atomos_config::workload::projection::Generations =
+    atomos_config::workload::projection::Generations::new();
+
 /// A shop and its search, each with what its objects carry: copies, memory,
 /// a program; the shop with a database and a bucket, the search with
 /// neither.
@@ -52,7 +56,7 @@ fn shop_and_search(order: [&str; 2]) -> String {
 
 /// The one file `project`'s workloads' objects are given in.
 fn objects_file_of(project: &Project) -> String {
-    objects::file(&objects::all(&platform(project)).expect("derived"))
+    objects::file(&objects::all(&platform(project), &NONE).expect("derived"))
 }
 
 /// Technique: golden comparison. Oracle: the copy reviewed when it was
@@ -123,7 +127,7 @@ fn objects_of(project: &Project, name: &str) -> Vec<(String, atomos_json::Value)
     let running = platform
         .workload(name)
         .unwrap_or_else(|| panic!("no workload {name}"));
-    objects::of(running)
+    objects::of(running, &NONE)
         .expect("derived")
         .iter()
         .map(|object| {
@@ -508,7 +512,7 @@ fn the_plane_s_workload_and_its_database_cluster_stand_on_the_plane_s_machine() 
     on_beta(&platform.database_clusters[0].placement);
     on_beta(&platform.workloads[0].declaration.placement);
     assert_eq!(platform.workloads[0].declaration.trust, Trust::Plane);
-    let derived = objects::all(&platform).expect("derived");
+    let derived = objects::all(&platform, &NONE).expect("derived");
     let named: Vec<String> = derived.iter().map(Object::named).collect();
     // Its namespace, its Deployment and its autoscaler, named as it.
     assert_eq!(
@@ -622,7 +626,7 @@ fn a_module_s_workload_without_its_choices_has_no_objects() {
             &[Declared::by_the_plane(&constructed, "the mail module")],
         )
         .expect("checked");
-        let refused = objects::all(&platform).expect_err("a choice unwritten");
+        let refused = objects::all(&platform, &NONE).expect_err("a choice unwritten");
         assert_eq!(refused.field(), field);
     }
 }
@@ -696,7 +700,10 @@ fn a_workload_is_bound_where_it_stands_and_given_nothing_without_its_volume_s_cl
         derived.workloads[0].declaration.placement,
         Placement::With { .. }
     ));
-    assert_eq!(objects::of(&derived.workloads[0]).expect("derived"), []);
+    assert_eq!(
+        objects::of(&derived.workloads[0], &NONE).expect("derived"),
+        []
+    );
     assert_eq!(objects_file_of(&mounting), "");
     // On the plane's machine: bound to it.
     let project = plane_on_beta();
@@ -707,7 +714,7 @@ fn a_workload_is_bound_where_it_stands_and_given_nothing_without_its_volume_s_cl
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let bound =
-        atomos_json::to_value(&objects::of(&on_the_plane.workloads[0]).expect("derived")[1])
+        atomos_json::to_value(&objects::of(&on_the_plane.workloads[0], &NONE).expect("derived")[1])
             .expect("JSON");
     assert_eq!(
         bound.pointer(
@@ -722,7 +729,7 @@ fn a_workload_is_bound_where_it_stands_and_given_nothing_without_its_volume_s_cl
     for running in &derived.workloads {
         assert_eq!(running.declaration.placement, Placement::Spread);
         let deployment =
-            atomos_json::to_value(&objects::of(running).expect("derived")[1]).expect("JSON");
+            atomos_json::to_value(&objects::of(running, &NONE).expect("derived")[1]).expect("JSON");
         assert_eq!(
             deployment.pointer("/spec/template/spec/affinity"),
             None,
@@ -850,7 +857,7 @@ proptest! {
         let mut namespaces: std::collections::BTreeMap<String, Trust> =
             std::collections::BTreeMap::new();
         for running in &platform.workloads {
-            for object in objects::of(running).expect("derived") {
+            for object in objects::of(running, &NONE).expect("derived") {
                 let namespace = object.named().split('/').next().unwrap_or_default().to_owned();
                 let trust = *namespaces
                     .entry(namespace.clone())
