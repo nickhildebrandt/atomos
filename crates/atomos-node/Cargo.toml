@@ -156,6 +156,9 @@ atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = tru
 # journalctl's export the shipper's reader is held to, read by the one
 # reader of the Journal Export Format (roadmap M7.114).
 atomos-journal-export = { workspace = true }
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+atomos-json = { workspace = true }
 # The test servers standing for the pools' founding act, their connections
 # taken by the one accept (decision 0381).
 atomos-serving = { workspace = true }
