@@ -600,7 +600,19 @@ impl Clients {
     ///
     /// When the thread cannot be started, or no epoll instance made.
     pub fn new() -> Result<Self, io::Error> {
-        Self::on(Machine::of_this_process(), Monotonic, ThreadClocks)
+        Self::on_machine(Machine::of_this_process())
+    }
+
+    /// No clients yet, what the machine took of the dispatching thread's
+    /// clock read from `machine` -- this process's, its processors' times
+    /// as its manager handed them ([`Machine::of_this_process_handed`]) --;
+    /// the deadline's thread started.
+    ///
+    /// # Errors
+    ///
+    /// When the thread cannot be started, or no epoll instance made.
+    pub fn on_machine(machine: Machine) -> Result<Self, io::Error> {
+        Self::on(machine, Monotonic, ThreadClocks)
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
