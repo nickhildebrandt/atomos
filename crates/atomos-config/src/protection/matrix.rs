@@ -1167,7 +1167,7 @@ fn lists(config: &Config, claims: &Held<'_, '_>, flow: &Flow, at: &At) -> Found 
         if !matches!(opening.of(), Of::Resolver | Of::ResolverOverTcp) {
             return Found::Cell(Cell::AbsentByDesign(NOT_A_LIST_S));
         }
-        if config.forwards_to().is_none() {
+        if !crate::threats::protected(config) {
             return Found::Cell(Cell::AbsentByDesign(RESOLVES_ALONE));
         }
         if resolver_feeds_left_out(config) {
@@ -1195,8 +1195,7 @@ fn lists(config: &Config, claims: &Held<'_, '_>, flow: &Flow, at: &At) -> Found 
 /// Whether the resolver is left without any feed the catalogue would give
 /// it: `threats` names none of the kind it takes.
 fn resolver_feeds_left_out(config: &Config) -> bool {
-    crate::threats::of(config).is_none_or(|protection| protection.feeds.is_empty())
-        && !crate::threats::left_out(config).is_empty()
+    crate::threats::resolved(config).is_empty() && !crate::threats::left_out(config).is_empty()
 }
 
 /// The rate limits' cell of `flow`, on the network `name`.
