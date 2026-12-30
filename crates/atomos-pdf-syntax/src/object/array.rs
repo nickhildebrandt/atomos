@@ -20,7 +20,7 @@ use core::fmt::{Debug, Display, Formatter};
 
 use crate::diagnostic::Code;
 use crate::object::{FromObject, MaybeReference, Object, Origin, enter, is_stray};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 
 /// An array of objects, read lazily.
 #[derive(Clone)]
@@ -34,7 +34,7 @@ impl<'a> Array<'a> {
     #[must_use]
     pub fn items(&self) -> Items<'a> {
         Items {
-            reader: Reader::new(self.data),
+            reader: SyntaxReader::new(self.data),
             origin: self.origin,
         }
     }
@@ -67,7 +67,7 @@ impl<'a> Array<'a> {
     /// The array at the reader, `[` first (section 7.3.6), its objects
     /// resolved through `origin`; the walk over its bytes spends the
     /// document's work, as a dictionary's does.
-    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         let bytes = reader.span(|reader| Self::skip(reader, origin, 0))?;
         origin.spend_walk(bytes.len())?;
         Some(Self {
@@ -77,7 +77,11 @@ impl<'a> Array<'a> {
     }
 
     /// Moves over an array inside `depth` containers.
-    pub(super) fn skip(reader: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
+    pub(super) fn skip(
+        reader: &mut SyntaxReader<'_>,
+        origin: Origin<'_>,
+        depth: usize,
+    ) -> Option<()> {
         let level = enter(reader, origin, depth)?;
         reader.forward_tag(b"[")?;
         loop {
@@ -133,7 +137,7 @@ impl Default for Array<'_> {
 /// An iterator over the items of an array, references unresolved.
 #[derive(Debug)]
 pub struct Items<'a> {
-    reader: Reader<'a>,
+    reader: SyntaxReader<'a>,
     origin: Origin<'a>,
 }
 
