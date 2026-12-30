@@ -346,9 +346,11 @@ fn kbd_s_config_log_holds_every_switch_its_recipe_asks() {
 /// each held by the definition or the output variable it names, with the
 /// text config.log records of it -- and a switch the build ignored fails
 /// (the review of gnupart, finding 5). Technique: integration over the
-/// whole `config.log` of pass 7's configure with the plan's arguments, at
-/// 21db70be on a build VM (atomos-build12, 2026-12-25), and one breaker
-/// per kind of symbol. Oracle: the upstream record itself.
+/// whole `config.log` of the glibc pass's configure with the plan's
+/// arguments, at 21db70be by Debian 13's GCC in a root laid from the
+/// toolchain's environment packages alone, no `g++` among them (atomos-build12,
+/// 2026-12-29; measurement 0508), and one breaker per kind of symbol.
+/// Oracle: the upstream record itself.
 #[test]
 fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
     let glibc = atomos_base_line::toolchain_recipes()
@@ -376,7 +378,7 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
             "{entry}"
         );
     }
-    // The toolchain pass's own switches are its placement's (pass 7 of
+    // The toolchain pass's own switches are its placement's (pass 2 of
     // data/toolchain.yaml), asked after the recipe's by that pass's hold
     // step: the record holds them, and keeps what they are held to.
     let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
@@ -389,7 +391,7 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
                 && pass
                     .switches
                     .iter()
-                    .any(|switch| switch.spelled() == "BUILD_CC=clang")
+                    .any(|switch| switch.spelled() == "BUILD_CC=gcc")
         })
         .expect("the pass that builds the C library for the line");
     let mut asked = Requested::all(&glibc.build, &BASE.layout);
@@ -400,8 +402,8 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
     );
     let kept = held(&glibc.build, &asked, &record("glibc-config.log")).expect("taken as asked");
     for (entry, value) in [
-        ("output sysheaders", "/sysroot/usr/include"),
-        ("output BUILD_CC", "clang"),
+        ("output sysheaders", "/destination/usr/include"),
+        ("output BUILD_CC", "gcc"),
     ] {
         assert_eq!(
             kept.entries.get(entry).map(String::as_str),

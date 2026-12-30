@@ -9,7 +9,9 @@ points 7 and 12); amended 2026-12-27 by the owner (D-20261227-1045-3;
 point 4: util-linux's programs come from util-linux); amended 2026-12-28
 by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime); amended
 2026-12-28 by the owner (D-20261227-2310; point 4: util-linux as its maker
-builds it, fdisk included); accepted
+builds it, fdisk included); amended 2026-12-30 by the owner (2026-12-27
+09:45, D-20261227-0946; points 2 and 12: GCC and binutils are Debian
+stable's, GCC itself is not compiled); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -63,7 +65,9 @@ carries; the owner's words of 2026-12-27 (D-20261227-1045-3), written
 into point 4 by the block utillinuxkept; the owner's words of 2026-12-27
 23:10 (D-20261227-2310), written into point 4 by the block utillinuxwhole
 on 2026-12-28; [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27,
-D-20261227-1051: Q11's NVK not kept, no NVIDIA driver in Mesa's recipe)
+D-20261227-1051: Q11's NVK not kept, no NVIDIA driver in Mesa's recipe);
+the owner's words of 2026-12-27 09:45 (D-20261227-0946), written into
+points 2 and 12 by the block toolchaindebian on 2026-12-30
 
 
 **Decided (the coordinator, 2026-12-25, for foldtrain4; built 2026-12-29,
@@ -192,6 +196,46 @@ commands (0299) are estimated in their own record.
    now reads **today glibc**. The rest of the study's amendment -- GCC and
    binutils taken as Debian stable's packages -- is the block
    01-toolchaindebian's.
+   **Amended 2026-12-30 (the owner, 2026-12-27 09:45, D-20261227-0946;
+   the study debianbuild; block toolchaindebian, roadmap M24.5):** **GCC
+   itself is not compiled.** The base is built under Debian stable in the
+   one hermetic sandbox (D-20261224-0027). Debian stable's GCC and
+   binutils are packages of the build environment like its make and
+   Python, at the version its lock pins, and they are the line's GCC
+   wherever a recipe is built by GCC (D-20261224-0016: the project
+   prefers it, the reason a field of its recipe): glibc, natively, in one
+   pass, against the line's own kernel headers, and the recipes whose
+   recipe says `compiler: gcc`, today GMP, MPFR and libxcrypt
+   ([measurement 0508](../measurements/0508-glibc-by-debian-stable-s-gcc.md);
+   [the toolchain](../build/toolchain.md)). Every other recipe is built by
+   the official Clang, fetched finished, the kernel too. His words, in
+   short: why must we compile GCC? glibc can be compiled with Debian's
+   GCC; GCC itself need not be. Building everything under Debian makes
+   the most sense. What Debian's GCC compiles carries its code as every
+   GCC build does -- its start objects and `libgcc.a`'s helpers in glibc
+   and in the GCC-built recipes' files -- and nothing else of a Debian
+   package is linked into a shipped file (the leak check holds it). What
+   this replaces: "GCC is built from its release, once per version,
+   started with Clang" (00:14) and the eight passes of the toolchain
+   (measurement 0355) with their cross GCC, first glibc and binutils.
+   What it changes in this point: "GCC and binutils are needed on the
+   build hosts too (glibc requires them) and are built in the facility"
+   now reads **GCC and binutils are Debian stable's, packages of the
+   build environment**; "GCC is built from its release for glibc" (as
+   amended 2026-12-28) now reads **glibc is built by Debian stable's
+   GCC**; "today glibc" now reads **today glibc, GMP, MPFR and
+   libxcrypt**; "It gives tools only ... never a header or a library of a
+   product" now reads **it gives tools, and the compiler and assembler of
+   the recipes built by GCC; nothing of it is linked into a shipped file
+   but that GCC's own start objects and helpers in what it compiles**;
+   "GCC and glibc are built in it (M24.5)" now reads **glibc is built in
+   it by its GCC (M24.5)**. What stays: one hermetic sandbox everywhere
+   (D-20261224-0027), its content Debian stable's packages at a pinned,
+   signed state laid by atomos's bootstrapper (D-20261224-0205, -0207);
+   the official Clang/LLVM and Rust, newest stable, their compilers never
+   rebuilt (D-20261224-0010); Clang every other recipe's compiler
+   (D-20261224-0016); glibc to Clang once glibc supports it officially;
+   no compiler in a shipped image.
    **Amended 2026-12-25** (the coordinator's brief k3srecipe, on the
    owner's D-20261224-0014: Clang and Rust are fetched finished, every
    other project is built): Go is built from its source as well, by Go's
@@ -625,6 +669,11 @@ commands (0299) are estimated in their own record.
     place of Debian; the host program's form is decided apart
     (D-20261225-0414-9), carried into 0069 by the block hostfloor, and
     what this point says above of the host's packages reads under it.
+    **Amended 2026-12-30** (the owner, 2026-12-27 09:45, D-20261227-0946;
+    block toolchaindebian; point 2 as amended that day): "which gives the
+    base's build its tools and never a header or a library of a product"
+    reads **which gives the base's build its tools, and the compiler and
+    assembler of the recipes built by GCC (point 2)**.
 13. **Code the exit makes unneeded goes with it.** **(owner, 04:09)** apt,
     the unpacking of Debian packages and their automation leave in the
     block that makes each unneeded; M24.29 removes only what remains.
