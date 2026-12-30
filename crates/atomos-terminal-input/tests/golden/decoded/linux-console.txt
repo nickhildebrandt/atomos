@@ -1,0 +1,2313 @@
+normal	primary-attributes	Reply(PrimaryAttributes([6]))
+normal	mode-2026	-
+normal	mode-1004	-
+normal	mode-1006	-
+normal	mode-2004	-
+normal	keyboard-flags	-
+normal	background	-
+normal	cursor-position	Reply(CursorPosition { row: 8, column: 49 })
+normal	round	Reply(PrimaryAttributes([6]))
+normal	escape	Escape NONE
+normal	shift+escape	Escape NONE
+normal	alt+escape	Escape ALT
+normal	control+escape	-
+normal	shift+alt+escape	-
+normal	shift+control+escape	-
+normal	alt+control+escape	-
+normal	shift+alt+control+escape	-
+normal	enter	Enter NONE
+normal	shift+enter	Enter NONE
+normal	alt+enter	Enter ALT
+normal	control+enter	Enter NONE
+normal	shift+alt+enter	-
+normal	shift+control+enter	Enter NONE
+normal	alt+control+enter	Enter NONE
+normal	shift+alt+control+enter	-
+normal	tab	Tab NONE
+normal	shift+tab	Tab NONE
+normal	alt+tab	Tab ALT
+normal	control+tab	-
+normal	shift+alt+tab	-
+normal	shift+control+tab	-
+normal	alt+control+tab	-
+normal	shift+alt+control+tab	-
+normal	backspace	Backspace NONE
+normal	shift+backspace	Backspace NONE
+normal	alt+backspace	Backspace ALT
+normal	control+backspace	Backspace CONTROL
+normal	shift+alt+backspace	-
+normal	shift+control+backspace	-
+normal	alt+control+backspace	-
+normal	shift+alt+control+backspace	-
+normal	space	Character(' ') NONE
+normal	shift+space	Character(' ') NONE
+normal	alt+space	Character(' ') ALT
+normal	control+space	Character(' ') CONTROL
+normal	shift+alt+space	-
+normal	shift+control+space	-
+normal	alt+control+space	-
+normal	shift+alt+control+space	-
+normal	insert	Insert NONE
+normal	shift+insert	Insert NONE
+normal	alt+insert	Insert NONE
+normal	control+insert	Insert NONE
+normal	shift+alt+insert	-
+normal	shift+control+insert	Insert NONE
+normal	alt+control+insert	Insert NONE
+normal	shift+alt+control+insert	-
+normal	delete	Delete NONE
+normal	shift+delete	Delete NONE
+normal	alt+delete	Delete NONE
+normal	control+delete	Delete NONE
+normal	shift+alt+delete	-
+normal	shift+control+delete	Delete NONE
+normal	alt+control+delete	-
+normal	shift+alt+control+delete	-
+normal	home	Home NONE
+normal	shift+home	Home NONE
+normal	alt+home	Home NONE
+normal	control+home	Home NONE
+normal	shift+alt+home	-
+normal	shift+control+home	Home NONE
+normal	alt+control+home	Home NONE
+normal	shift+alt+control+home	-
+normal	end	End NONE
+normal	shift+end	End NONE
+normal	alt+end	End NONE
+normal	control+end	End NONE
+normal	shift+alt+end	-
+normal	shift+control+end	End NONE
+normal	alt+control+end	End NONE
+normal	shift+alt+control+end	-
+normal	page-up	PageUp NONE
+normal	shift+page-up	-
+normal	alt+page-up	PageUp NONE
+normal	control+page-up	PageUp NONE
+normal	shift+alt+page-up	-
+normal	shift+control+page-up	PageUp NONE
+normal	alt+control+page-up	PageUp NONE
+normal	shift+alt+control+page-up	-
+normal	page-down	PageDown NONE
+normal	shift+page-down	-
+normal	alt+page-down	PageDown NONE
+normal	control+page-down	PageDown NONE
+normal	shift+alt+page-down	-
+normal	shift+control+page-down	PageDown NONE
+normal	alt+control+page-down	PageDown NONE
+normal	shift+alt+control+page-down	-
+normal	up	Up NONE
+normal	shift+up	Up NONE
+normal	alt+up	Up NONE
+normal	control+up	Up NONE
+normal	shift+alt+up	-
+normal	shift+control+up	Up NONE
+normal	alt+control+up	Up NONE
+normal	shift+alt+control+up	-
+normal	down	Down NONE
+normal	shift+down	Down NONE
+normal	alt+down	Down NONE
+normal	control+down	Down NONE
+normal	shift+alt+down	-
+normal	shift+control+down	Down NONE
+normal	alt+control+down	Down NONE
+normal	shift+alt+control+down	-
+normal	left	Left NONE
+normal	shift+left	Left NONE
+normal	alt+left	-
+normal	control+left	Left NONE
+normal	shift+alt+left	-
+normal	shift+control+left	Left NONE
+normal	alt+control+left	Left NONE
+normal	shift+alt+control+left	-
+normal	right	Right NONE
+normal	shift+right	Right NONE
+normal	alt+right	-
+normal	control+right	Right NONE
+normal	shift+alt+right	-
+normal	shift+control+right	Right NONE
+normal	alt+control+right	Right NONE
+normal	shift+alt+control+right	-
+normal	f1	Function(1) NONE
+normal	shift+f1	Function(11) NONE
+normal	alt+f1	-
+normal	control+f1	Function(1) NONE
+normal	shift+alt+f1	-
+normal	shift+control+f1	-
+normal	alt+control+f1	-
+normal	shift+alt+control+f1	-
+normal	f2	Function(2) NONE
+normal	shift+f2	Function(12) NONE
+normal	alt+f2	-
+normal	control+f2	Function(2) NONE
+normal	shift+alt+f2	-
+normal	shift+control+f2	-
+normal	alt+control+f2	-
+normal	shift+alt+control+f2	-
+normal	f3	Function(3) NONE
+normal	shift+f3	Function(13) NONE
+normal	alt+f3	-
+normal	control+f3	Function(3) NONE
+normal	shift+alt+f3	-
+normal	shift+control+f3	-
+normal	alt+control+f3	-
+normal	shift+alt+control+f3	-
+normal	f4	Function(4) NONE
+normal	shift+f4	Function(14) NONE
+normal	alt+f4	-
+normal	control+f4	Function(4) NONE
+normal	shift+alt+f4	-
+normal	shift+control+f4	-
+normal	alt+control+f4	-
+normal	shift+alt+control+f4	-
+normal	f5	Function(5) NONE
+normal	shift+f5	Function(15) NONE
+normal	alt+f5	-
+normal	control+f5	Function(5) NONE
+normal	shift+alt+f5	-
+normal	shift+control+f5	-
+normal	alt+control+f5	-
+normal	shift+alt+control+f5	-
+normal	f6	Function(6) NONE
+normal	shift+f6	Function(16) NONE
+normal	alt+f6	-
+normal	control+f6	Function(6) NONE
+normal	shift+alt+f6	-
+normal	shift+control+f6	-
+normal	alt+control+f6	-
+normal	shift+alt+control+f6	-
+normal	f7	Function(7) NONE
+normal	shift+f7	Function(17) NONE
+normal	alt+f7	-
+normal	control+f7	Function(7) NONE
+normal	shift+alt+f7	-
+normal	shift+control+f7	-
+normal	alt+control+f7	-
+normal	shift+alt+control+f7	-
+normal	f8	Function(8) NONE
+normal	shift+f8	Function(18) NONE
+normal	alt+f8	-
+normal	control+f8	Function(8) NONE
+normal	shift+alt+f8	-
+normal	shift+control+f8	-
+normal	alt+control+f8	-
+normal	shift+alt+control+f8	-
+normal	f9	Function(9) NONE
+normal	shift+f9	Function(19) NONE
+normal	alt+f9	-
+normal	control+f9	Function(9) NONE
+normal	shift+alt+f9	-
+normal	shift+control+f9	-
+normal	alt+control+f9	-
+normal	shift+alt+control+f9	-
+normal	f10	Function(10) NONE
+normal	shift+f10	Function(20) NONE
+normal	alt+f10	-
+normal	control+f10	Function(10) NONE
+normal	shift+alt+f10	-
+normal	shift+control+f10	-
+normal	alt+control+f10	-
+normal	shift+alt+control+f10	-
+normal	f11	Function(11) NONE
+normal	shift+f11	Function(11) NONE
+normal	alt+f11	-
+normal	control+f11	Function(11) NONE
+normal	shift+alt+f11	-
+normal	shift+control+f11	-
+normal	alt+control+f11	-
+normal	shift+alt+control+f11	-
+normal	f12	Function(12) NONE
+normal	shift+f12	Function(12) NONE
+normal	alt+f12	-
+normal	control+f12	Function(12) NONE
+normal	shift+alt+f12	-
+normal	shift+control+f12	-
+normal	alt+control+f12	-
+normal	shift+alt+control+f12	-
+normal	a	Character('a') NONE
+normal	shift+a	Character('A') NONE
+normal	alt+a	Character('a') ALT
+normal	control+a	Character('a') CONTROL
+normal	shift+alt+a	-
+normal	shift+control+a	Character('a') CONTROL
+normal	alt+control+a	Character('a') ALT | CONTROL
+normal	shift+alt+control+a	-
+normal	j	Character('j') NONE
+normal	shift+j	Character('J') NONE
+normal	alt+j	Character('j') ALT
+normal	control+j	Character('j') CONTROL
+normal	shift+alt+j	-
+normal	shift+control+j	Character('j') CONTROL
+normal	alt+control+j	Character('j') ALT | CONTROL
+normal	shift+alt+control+j	-
+normal	o	Character('o') NONE
+normal	shift+o	Character('O') NONE
+normal	alt+o	Character('o') ALT
+normal	control+o	Character('o') CONTROL
+normal	shift+alt+o	-
+normal	shift+control+o	Character('o') CONTROL
+normal	alt+control+o	Character('o') ALT | CONTROL
+normal	shift+alt+control+o	-
+normal	p	Character('p') NONE
+normal	shift+p	Character('P') NONE
+normal	alt+p	Character('p') ALT
+normal	control+p	Character('p') CONTROL
+normal	shift+alt+p	-
+normal	shift+control+p	Character('p') CONTROL
+normal	alt+control+p	Character('p') ALT | CONTROL
+normal	shift+alt+control+p	-
+normal	left-bracket	Character('[') NONE
+normal	shift+left-bracket	Character('{') NONE
+normal	alt+left-bracket	Character('[') ALT
+normal	control+left-bracket	Escape NONE
+normal	shift+alt+left-bracket	-
+normal	shift+control+left-bracket	-
+normal	alt+control+left-bracket	-
+normal	shift+alt+control+left-bracket	-
+normal	right-bracket	Character(']') NONE
+normal	shift+right-bracket	Character('}') NONE
+normal	alt+right-bracket	Character(']') ALT
+normal	control+right-bracket	Character(']') CONTROL
+normal	shift+alt+right-bracket	-
+normal	shift+control+right-bracket	-
+normal	alt+control+right-bracket	-
+normal	shift+alt+control+right-bracket	-
+normal	1	Character('1') NONE
+normal	shift+1	Character('!') NONE
+normal	alt+1	Character('1') ALT
+normal	control+1	-
+normal	shift+alt+1	-
+normal	shift+control+1	-
+normal	alt+control+1	-
+normal	shift+alt+control+1	-
+normal	minus	Character('-') NONE
+normal	shift+minus	Character('_') NONE
+normal	alt+minus	Character('-') ALT
+normal	control+minus	Character('_') CONTROL
+normal	shift+alt+minus	-
+normal	shift+control+minus	Character('_') CONTROL
+normal	alt+control+minus	-
+normal	shift+alt+control+minus	-
+normal	semicolon	Character(';') NONE
+normal	shift+semicolon	Character(':') NONE
+normal	alt+semicolon	Character(';') ALT
+normal	control+semicolon	-
+normal	shift+alt+semicolon	-
+normal	shift+control+semicolon	-
+normal	alt+control+semicolon	-
+normal	shift+alt+control+semicolon	-
+normal	slash	Character('/') NONE
+normal	shift+slash	Character('?') NONE
+normal	alt+slash	Character('/') ALT
+normal	control+slash	Backspace NONE
+normal	shift+alt+slash	-
+normal	shift+control+slash	-
+normal	alt+control+slash	-
+normal	shift+alt+control+slash	-
+normal	backslash	Character('\\') NONE
+normal	shift+backslash	Character('|') NONE
+normal	alt+backslash	Character('\\') ALT
+normal	control+backslash	Character('\\') CONTROL
+normal	shift+alt+backslash	-
+normal	shift+control+backslash	-
+normal	alt+control+backslash	-
+normal	shift+alt+control+backslash	-
+normal	keypad-0	Insert NONE
+normal	shift+keypad-0	Insert NONE
+normal	alt+keypad-0	Character(' ') CONTROL
+normal	control+keypad-0	Insert NONE
+normal	shift+alt+keypad-0	-
+normal	shift+control+keypad-0	Insert NONE
+normal	alt+control+keypad-0	Insert NONE
+normal	shift+alt+control+keypad-0	-
+normal	keypad-1	End NONE
+normal	shift+keypad-1	End NONE
+normal	alt+keypad-1	Character('a') CONTROL
+normal	control+keypad-1	End NONE
+normal	shift+alt+keypad-1	-
+normal	shift+control+keypad-1	End NONE
+normal	alt+control+keypad-1	End NONE
+normal	shift+alt+control+keypad-1	-
+normal	keypad-2	Down NONE
+normal	shift+keypad-2	Down NONE
+normal	alt+keypad-2	Character('b') CONTROL
+normal	control+keypad-2	Down NONE
+normal	shift+alt+keypad-2	-
+normal	shift+control+keypad-2	Down NONE
+normal	alt+control+keypad-2	Down NONE
+normal	shift+alt+control+keypad-2	-
+normal	keypad-3	PageDown NONE
+normal	shift+keypad-3	PageDown NONE
+normal	alt+keypad-3	Character('c') CONTROL
+normal	control+keypad-3	PageDown NONE
+normal	shift+alt+keypad-3	-
+normal	shift+control+keypad-3	PageDown NONE
+normal	alt+control+keypad-3	PageDown NONE
+normal	shift+alt+control+keypad-3	-
+normal	keypad-4	Left NONE
+normal	shift+keypad-4	Left NONE
+normal	alt+keypad-4	Character('d') CONTROL
+normal	control+keypad-4	Left NONE
+normal	shift+alt+keypad-4	-
+normal	shift+control+keypad-4	Left NONE
+normal	alt+control+keypad-4	Left NONE
+normal	shift+alt+control+keypad-4	-
+normal	keypad-5	Begin NONE
+normal	shift+keypad-5	Begin NONE
+normal	alt+keypad-5	Character('e') CONTROL
+normal	control+keypad-5	Begin NONE
+normal	shift+alt+keypad-5	-
+normal	shift+control+keypad-5	Begin NONE
+normal	alt+control+keypad-5	Begin NONE
+normal	shift+alt+control+keypad-5	-
+normal	keypad-6	Right NONE
+normal	shift+keypad-6	Right NONE
+normal	alt+keypad-6	Character('f') CONTROL
+normal	control+keypad-6	Right NONE
+normal	shift+alt+keypad-6	-
+normal	shift+control+keypad-6	Right NONE
+normal	alt+control+keypad-6	Right NONE
+normal	shift+alt+control+keypad-6	-
+normal	keypad-7	Home NONE
+normal	shift+keypad-7	Home NONE
+normal	alt+keypad-7	Character('g') CONTROL
+normal	control+keypad-7	Home NONE
+normal	shift+alt+keypad-7	-
+normal	shift+control+keypad-7	Home NONE
+normal	alt+control+keypad-7	Home NONE
+normal	shift+alt+control+keypad-7	-
+normal	keypad-8	Up NONE
+normal	shift+keypad-8	Up NONE
+normal	alt+keypad-8	Backspace CONTROL
+normal	control+keypad-8	Up NONE
+normal	shift+alt+keypad-8	-
+normal	shift+control+keypad-8	Up NONE
+normal	alt+control+keypad-8	Up NONE
+normal	shift+alt+control+keypad-8	-
+normal	keypad-9	PageUp NONE
+normal	shift+keypad-9	PageUp NONE
+normal	alt+keypad-9	Tab NONE
+normal	control+keypad-9	PageUp NONE
+normal	shift+alt+keypad-9	-
+normal	shift+control+keypad-9	PageUp NONE
+normal	alt+control+keypad-9	PageUp NONE
+normal	shift+alt+control+keypad-9	-
+normal	keypad-decimal	Delete NONE
+normal	shift+keypad-decimal	Delete NONE
+normal	alt+keypad-decimal	Delete NONE
+normal	control+keypad-decimal	Delete NONE
+normal	shift+alt+keypad-decimal	-
+normal	shift+control+keypad-decimal	Delete NONE
+normal	alt+control+keypad-decimal	-
+normal	shift+alt+control+keypad-decimal	-
+normal	keypad-divide	Character('/') NONE
+normal	shift+keypad-divide	Character('/') NONE
+normal	alt+keypad-divide	Character('/') NONE
+normal	control+keypad-divide	Character('/') NONE
+normal	shift+alt+keypad-divide	-
+normal	shift+control+keypad-divide	Character('/') NONE
+normal	alt+control+keypad-divide	Character('/') NONE
+normal	shift+alt+control+keypad-divide	-
+normal	keypad-multiply	Character('*') NONE
+normal	shift+keypad-multiply	Character('*') NONE
+normal	alt+keypad-multiply	Character('*') NONE
+normal	control+keypad-multiply	Character('*') NONE
+normal	shift+alt+keypad-multiply	-
+normal	shift+control+keypad-multiply	Character('*') NONE
+normal	alt+control+keypad-multiply	Character('*') NONE
+normal	shift+alt+control+keypad-multiply	-
+normal	keypad-subtract	Character('-') NONE
+normal	shift+keypad-subtract	Character('-') NONE
+normal	alt+keypad-subtract	Character('-') NONE
+normal	control+keypad-subtract	Character('-') NONE
+normal	shift+alt+keypad-subtract	-
+normal	shift+control+keypad-subtract	Character('-') NONE
+normal	alt+control+keypad-subtract	Character('-') NONE
+normal	shift+alt+control+keypad-subtract	-
+normal	keypad-add	Character('+') NONE
+normal	shift+keypad-add	Character('+') NONE
+normal	alt+keypad-add	Character('+') NONE
+normal	control+keypad-add	Character('+') NONE
+normal	shift+alt+keypad-add	-
+normal	shift+control+keypad-add	Character('+') NONE
+normal	alt+control+keypad-add	Character('+') NONE
+normal	shift+alt+control+keypad-add	-
+normal	keypad-enter	Enter NONE
+normal	shift+keypad-enter	Enter NONE
+normal	alt+keypad-enter	Enter NONE
+normal	control+keypad-enter	Enter NONE
+normal	shift+alt+keypad-enter	-
+normal	shift+control+keypad-enter	Enter NONE
+normal	alt+control+keypad-enter	Enter NONE
+normal	shift+alt+control+keypad-enter	-
+normal	keypad-equal	Function(17) NONE
+normal	shift+keypad-equal	Function(17) NONE
+normal	alt+keypad-equal	Function(17) NONE
+normal	control+keypad-equal	Function(17) NONE
+normal	shift+alt+keypad-equal	-
+normal	shift+control+keypad-equal	Function(17) NONE
+normal	alt+control+keypad-equal	Function(17) NONE
+normal	shift+alt+control+keypad-equal	-
+normal	num-lock+keypad-0	Character('0') NONE
+normal	num-lock+shift+keypad-0	Character('0') NONE
+normal	num-lock+alt+keypad-0	Character(' ') CONTROL
+normal	num-lock+control+keypad-0	Character('0') NONE
+normal	num-lock+shift+alt+keypad-0	-
+normal	num-lock+shift+control+keypad-0	Character('0') NONE
+normal	num-lock+alt+control+keypad-0	Character('0') NONE
+normal	num-lock+shift+alt+control+keypad-0	-
+normal	num-lock+keypad-1	Character('1') NONE
+normal	num-lock+shift+keypad-1	Character('1') NONE
+normal	num-lock+alt+keypad-1	Character('a') CONTROL
+normal	num-lock+control+keypad-1	Character('1') NONE
+normal	num-lock+shift+alt+keypad-1	-
+normal	num-lock+shift+control+keypad-1	Character('1') NONE
+normal	num-lock+alt+control+keypad-1	Character('1') NONE
+normal	num-lock+shift+alt+control+keypad-1	-
+normal	num-lock+keypad-2	Character('2') NONE
+normal	num-lock+shift+keypad-2	Character('2') NONE
+normal	num-lock+alt+keypad-2	Character('b') CONTROL
+normal	num-lock+control+keypad-2	Character('2') NONE
+normal	num-lock+shift+alt+keypad-2	-
+normal	num-lock+shift+control+keypad-2	Character('2') NONE
+normal	num-lock+alt+control+keypad-2	Character('2') NONE
+normal	num-lock+shift+alt+control+keypad-2	-
+normal	num-lock+keypad-3	Character('3') NONE
+normal	num-lock+shift+keypad-3	Character('3') NONE
+normal	num-lock+alt+keypad-3	Character('c') CONTROL
+normal	num-lock+control+keypad-3	Character('3') NONE
+normal	num-lock+shift+alt+keypad-3	-
+normal	num-lock+shift+control+keypad-3	Character('3') NONE
+normal	num-lock+alt+control+keypad-3	Character('3') NONE
+normal	num-lock+shift+alt+control+keypad-3	-
+normal	num-lock+keypad-4	Character('4') NONE
+normal	num-lock+shift+keypad-4	Character('4') NONE
+normal	num-lock+alt+keypad-4	Character('d') CONTROL
+normal	num-lock+control+keypad-4	Character('4') NONE
+normal	num-lock+shift+alt+keypad-4	-
+normal	num-lock+shift+control+keypad-4	Character('4') NONE
+normal	num-lock+alt+control+keypad-4	Character('4') NONE
+normal	num-lock+shift+alt+control+keypad-4	-
+normal	num-lock+keypad-5	Character('5') NONE
+normal	num-lock+shift+keypad-5	Character('5') NONE
+normal	num-lock+alt+keypad-5	Character('e') CONTROL
+normal	num-lock+control+keypad-5	Character('5') NONE
+normal	num-lock+shift+alt+keypad-5	-
+normal	num-lock+shift+control+keypad-5	Character('5') NONE
+normal	num-lock+alt+control+keypad-5	Character('5') NONE
+normal	num-lock+shift+alt+control+keypad-5	-
+normal	num-lock+keypad-6	Character('6') NONE
+normal	num-lock+shift+keypad-6	Character('6') NONE
+normal	num-lock+alt+keypad-6	Character('f') CONTROL
+normal	num-lock+control+keypad-6	Character('6') NONE
+normal	num-lock+shift+alt+keypad-6	-
+normal	num-lock+shift+control+keypad-6	Character('6') NONE
+normal	num-lock+alt+control+keypad-6	Character('6') NONE
+normal	num-lock+shift+alt+control+keypad-6	-
+normal	num-lock+keypad-7	Character('7') NONE
+normal	num-lock+shift+keypad-7	Character('7') NONE
+normal	num-lock+alt+keypad-7	Character('g') CONTROL
+normal	num-lock+control+keypad-7	Character('7') NONE
+normal	num-lock+shift+alt+keypad-7	-
+normal	num-lock+shift+control+keypad-7	Character('7') NONE
+normal	num-lock+alt+control+keypad-7	Character('7') NONE
+normal	num-lock+shift+alt+control+keypad-7	-
+normal	num-lock+keypad-8	Character('8') NONE
+normal	num-lock+shift+keypad-8	Character('8') NONE
+normal	num-lock+alt+keypad-8	Backspace CONTROL
+normal	num-lock+control+keypad-8	Character('8') NONE
+normal	num-lock+shift+alt+keypad-8	-
+normal	num-lock+shift+control+keypad-8	Character('8') NONE
+normal	num-lock+alt+control+keypad-8	Character('8') NONE
+normal	num-lock+shift+alt+control+keypad-8	-
+normal	num-lock+keypad-9	Character('9') NONE
+normal	num-lock+shift+keypad-9	Character('9') NONE
+normal	num-lock+alt+keypad-9	Tab NONE
+normal	num-lock+control+keypad-9	Character('9') NONE
+normal	num-lock+shift+alt+keypad-9	-
+normal	num-lock+shift+control+keypad-9	Character('9') NONE
+normal	num-lock+alt+control+keypad-9	Character('9') NONE
+normal	num-lock+shift+alt+control+keypad-9	-
+normal	num-lock+keypad-decimal	Character('.') NONE
+normal	num-lock+shift+keypad-decimal	Character('.') NONE
+normal	num-lock+alt+keypad-decimal	Character('.') NONE
+normal	num-lock+control+keypad-decimal	Character('.') NONE
+normal	num-lock+shift+alt+keypad-decimal	-
+normal	num-lock+shift+control+keypad-decimal	Character('.') NONE
+normal	num-lock+alt+control+keypad-decimal	-
+normal	num-lock+shift+alt+control+keypad-decimal	-
+normal	num-lock+keypad-divide	Character('/') NONE
+normal	num-lock+shift+keypad-divide	Character('/') NONE
+normal	num-lock+alt+keypad-divide	Character('/') NONE
+normal	num-lock+control+keypad-divide	Character('/') NONE
+normal	num-lock+shift+alt+keypad-divide	-
+normal	num-lock+shift+control+keypad-divide	Character('/') NONE
+normal	num-lock+alt+control+keypad-divide	Character('/') NONE
+normal	num-lock+shift+alt+control+keypad-divide	-
+normal	num-lock+keypad-multiply	Character('*') NONE
+normal	num-lock+shift+keypad-multiply	Character('*') NONE
+normal	num-lock+alt+keypad-multiply	Character('*') NONE
+normal	num-lock+control+keypad-multiply	Character('*') NONE
+normal	num-lock+shift+alt+keypad-multiply	-
+normal	num-lock+shift+control+keypad-multiply	Character('*') NONE
+normal	num-lock+alt+control+keypad-multiply	Character('*') NONE
+normal	num-lock+shift+alt+control+keypad-multiply	-
+normal	num-lock+keypad-subtract	Character('-') NONE
+normal	num-lock+shift+keypad-subtract	Character('-') NONE
+normal	num-lock+alt+keypad-subtract	Character('-') NONE
+normal	num-lock+control+keypad-subtract	Character('-') NONE
+normal	num-lock+shift+alt+keypad-subtract	-
+normal	num-lock+shift+control+keypad-subtract	Character('-') NONE
+normal	num-lock+alt+control+keypad-subtract	Character('-') NONE
+normal	num-lock+shift+alt+control+keypad-subtract	-
+normal	num-lock+keypad-add	Character('+') NONE
+normal	num-lock+shift+keypad-add	Character('+') NONE
+normal	num-lock+alt+keypad-add	Character('+') NONE
+normal	num-lock+control+keypad-add	Character('+') NONE
+normal	num-lock+shift+alt+keypad-add	-
+normal	num-lock+shift+control+keypad-add	Character('+') NONE
+normal	num-lock+alt+control+keypad-add	Character('+') NONE
+normal	num-lock+shift+alt+control+keypad-add	-
+normal	num-lock+keypad-enter	Enter NONE
+normal	num-lock+shift+keypad-enter	Enter NONE
+normal	num-lock+alt+keypad-enter	Enter NONE
+normal	num-lock+control+keypad-enter	Enter NONE
+normal	num-lock+shift+alt+keypad-enter	-
+normal	num-lock+shift+control+keypad-enter	Enter NONE
+normal	num-lock+alt+control+keypad-enter	Enter NONE
+normal	num-lock+shift+alt+control+keypad-enter	-
+normal	num-lock+keypad-equal	Function(17) NONE
+normal	num-lock+shift+keypad-equal	Function(17) NONE
+normal	num-lock+alt+keypad-equal	Function(17) NONE
+normal	num-lock+control+keypad-equal	Function(17) NONE
+normal	num-lock+shift+alt+keypad-equal	-
+normal	num-lock+shift+control+keypad-equal	Function(17) NONE
+normal	num-lock+alt+control+keypad-equal	Function(17) NONE
+normal	num-lock+shift+alt+control+keypad-equal	-
+cursor-application	escape	Escape NONE
+cursor-application	shift+escape	Escape NONE
+cursor-application	alt+escape	Escape ALT
+cursor-application	control+escape	-
+cursor-application	shift+alt+escape	-
+cursor-application	shift+control+escape	-
+cursor-application	alt+control+escape	-
+cursor-application	shift+alt+control+escape	-
+cursor-application	enter	Enter NONE
+cursor-application	shift+enter	Enter NONE
+cursor-application	alt+enter	Enter ALT
+cursor-application	control+enter	Enter NONE
+cursor-application	shift+alt+enter	-
+cursor-application	shift+control+enter	Enter NONE
+cursor-application	alt+control+enter	Enter NONE
+cursor-application	shift+alt+control+enter	-
+cursor-application	tab	Tab NONE
+cursor-application	shift+tab	Tab NONE
+cursor-application	alt+tab	Tab ALT
+cursor-application	control+tab	-
+cursor-application	shift+alt+tab	-
+cursor-application	shift+control+tab	-
+cursor-application	alt+control+tab	-
+cursor-application	shift+alt+control+tab	-
+cursor-application	backspace	Backspace NONE
+cursor-application	shift+backspace	Backspace NONE
+cursor-application	alt+backspace	Backspace ALT
+cursor-application	control+backspace	Backspace CONTROL
+cursor-application	shift+alt+backspace	-
+cursor-application	shift+control+backspace	-
+cursor-application	alt+control+backspace	-
+cursor-application	shift+alt+control+backspace	-
+cursor-application	space	Character(' ') NONE
+cursor-application	shift+space	Character(' ') NONE
+cursor-application	alt+space	Character(' ') ALT
+cursor-application	control+space	Character(' ') CONTROL
+cursor-application	shift+alt+space	-
+cursor-application	shift+control+space	-
+cursor-application	alt+control+space	-
+cursor-application	shift+alt+control+space	-
+cursor-application	insert	Insert NONE
+cursor-application	shift+insert	Insert NONE
+cursor-application	alt+insert	Insert NONE
+cursor-application	control+insert	Insert NONE
+cursor-application	shift+alt+insert	-
+cursor-application	shift+control+insert	Insert NONE
+cursor-application	alt+control+insert	Insert NONE
+cursor-application	shift+alt+control+insert	-
+cursor-application	delete	Delete NONE
+cursor-application	shift+delete	Delete NONE
+cursor-application	alt+delete	Delete NONE
+cursor-application	control+delete	Delete NONE
+cursor-application	shift+alt+delete	-
+cursor-application	shift+control+delete	Delete NONE
+cursor-application	alt+control+delete	-
+cursor-application	shift+alt+control+delete	-
+cursor-application	home	Home NONE
+cursor-application	shift+home	Home NONE
+cursor-application	alt+home	Home NONE
+cursor-application	control+home	Home NONE
+cursor-application	shift+alt+home	-
+cursor-application	shift+control+home	Home NONE
+cursor-application	alt+control+home	Home NONE
+cursor-application	shift+alt+control+home	-
+cursor-application	end	End NONE
+cursor-application	shift+end	End NONE
+cursor-application	alt+end	End NONE
+cursor-application	control+end	End NONE
+cursor-application	shift+alt+end	-
+cursor-application	shift+control+end	End NONE
+cursor-application	alt+control+end	End NONE
+cursor-application	shift+alt+control+end	-
+cursor-application	page-up	PageUp NONE
+cursor-application	shift+page-up	-
+cursor-application	alt+page-up	PageUp NONE
+cursor-application	control+page-up	PageUp NONE
+cursor-application	shift+alt+page-up	-
+cursor-application	shift+control+page-up	PageUp NONE
+cursor-application	alt+control+page-up	PageUp NONE
+cursor-application	shift+alt+control+page-up	-
+cursor-application	page-down	PageDown NONE
+cursor-application	shift+page-down	-
+cursor-application	alt+page-down	PageDown NONE
+cursor-application	control+page-down	PageDown NONE
+cursor-application	shift+alt+page-down	-
+cursor-application	shift+control+page-down	PageDown NONE
+cursor-application	alt+control+page-down	PageDown NONE
+cursor-application	shift+alt+control+page-down	-
+cursor-application	up	Up NONE
+cursor-application	shift+up	Up NONE
+cursor-application	alt+up	Up NONE
+cursor-application	control+up	Up NONE
+cursor-application	shift+alt+up	-
+cursor-application	shift+control+up	Up NONE
+cursor-application	alt+control+up	Up NONE
+cursor-application	shift+alt+control+up	-
+cursor-application	down	Down NONE
+cursor-application	shift+down	Down NONE
+cursor-application	alt+down	Down NONE
+cursor-application	control+down	Down NONE
+cursor-application	shift+alt+down	-
+cursor-application	shift+control+down	Down NONE
+cursor-application	alt+control+down	Down NONE
+cursor-application	shift+alt+control+down	-
+cursor-application	left	Left NONE
+cursor-application	shift+left	Left NONE
+cursor-application	alt+left	-
+cursor-application	control+left	Left NONE
+cursor-application	shift+alt+left	-
+cursor-application	shift+control+left	Left NONE
+cursor-application	alt+control+left	Left NONE
+cursor-application	shift+alt+control+left	-
+cursor-application	right	Right NONE
+cursor-application	shift+right	Right NONE
+cursor-application	alt+right	-
+cursor-application	control+right	Right NONE
+cursor-application	shift+alt+right	-
+cursor-application	shift+control+right	Right NONE
+cursor-application	alt+control+right	Right NONE
+cursor-application	shift+alt+control+right	-
+cursor-application	f1	Function(1) NONE
+cursor-application	shift+f1	Function(11) NONE
+cursor-application	alt+f1	-
+cursor-application	control+f1	Function(1) NONE
+cursor-application	shift+alt+f1	-
+cursor-application	shift+control+f1	-
+cursor-application	alt+control+f1	-
+cursor-application	shift+alt+control+f1	-
+cursor-application	f2	Function(2) NONE
+cursor-application	shift+f2	Function(12) NONE
+cursor-application	alt+f2	-
+cursor-application	control+f2	Function(2) NONE
+cursor-application	shift+alt+f2	-
+cursor-application	shift+control+f2	-
+cursor-application	alt+control+f2	-
+cursor-application	shift+alt+control+f2	-
+cursor-application	f3	Function(3) NONE
+cursor-application	shift+f3	Function(13) NONE
+cursor-application	alt+f3	-
+cursor-application	control+f3	Function(3) NONE
+cursor-application	shift+alt+f3	-
+cursor-application	shift+control+f3	-
+cursor-application	alt+control+f3	-
+cursor-application	shift+alt+control+f3	-
+cursor-application	f4	Function(4) NONE
+cursor-application	shift+f4	Function(14) NONE
+cursor-application	alt+f4	-
+cursor-application	control+f4	Function(4) NONE
+cursor-application	shift+alt+f4	-
+cursor-application	shift+control+f4	-
+cursor-application	alt+control+f4	-
+cursor-application	shift+alt+control+f4	-
+cursor-application	f5	Function(5) NONE
+cursor-application	shift+f5	Function(15) NONE
+cursor-application	alt+f5	-
+cursor-application	control+f5	Function(5) NONE
+cursor-application	shift+alt+f5	-
+cursor-application	shift+control+f5	-
+cursor-application	alt+control+f5	-
+cursor-application	shift+alt+control+f5	-
+cursor-application	f6	Function(6) NONE
+cursor-application	shift+f6	Function(16) NONE
+cursor-application	alt+f6	-
+cursor-application	control+f6	Function(6) NONE
+cursor-application	shift+alt+f6	-
+cursor-application	shift+control+f6	-
+cursor-application	alt+control+f6	-
+cursor-application	shift+alt+control+f6	-
+cursor-application	f7	Function(7) NONE
+cursor-application	shift+f7	Function(17) NONE
+cursor-application	alt+f7	-
+cursor-application	control+f7	Function(7) NONE
+cursor-application	shift+alt+f7	-
+cursor-application	shift+control+f7	-
+cursor-application	alt+control+f7	-
+cursor-application	shift+alt+control+f7	-
+cursor-application	f8	Function(8) NONE
+cursor-application	shift+f8	Function(18) NONE
+cursor-application	alt+f8	-
+cursor-application	control+f8	Function(8) NONE
+cursor-application	shift+alt+f8	-
+cursor-application	shift+control+f8	-
+cursor-application	alt+control+f8	-
+cursor-application	shift+alt+control+f8	-
+cursor-application	f9	Function(9) NONE
+cursor-application	shift+f9	Function(19) NONE
+cursor-application	alt+f9	-
+cursor-application	control+f9	Function(9) NONE
+cursor-application	shift+alt+f9	-
+cursor-application	shift+control+f9	-
+cursor-application	alt+control+f9	-
+cursor-application	shift+alt+control+f9	-
+cursor-application	f10	Function(10) NONE
+cursor-application	shift+f10	Function(20) NONE
+cursor-application	alt+f10	-
+cursor-application	control+f10	Function(10) NONE
+cursor-application	shift+alt+f10	-
+cursor-application	shift+control+f10	-
+cursor-application	alt+control+f10	-
+cursor-application	shift+alt+control+f10	-
+cursor-application	f11	Function(11) NONE
+cursor-application	shift+f11	Function(11) NONE
+cursor-application	alt+f11	-
+cursor-application	control+f11	Function(11) NONE
+cursor-application	shift+alt+f11	-
+cursor-application	shift+control+f11	-
+cursor-application	alt+control+f11	-
+cursor-application	shift+alt+control+f11	-
+cursor-application	f12	Function(12) NONE
+cursor-application	shift+f12	Function(12) NONE
+cursor-application	alt+f12	-
+cursor-application	control+f12	Function(12) NONE
+cursor-application	shift+alt+f12	-
+cursor-application	shift+control+f12	-
+cursor-application	alt+control+f12	-
+cursor-application	shift+alt+control+f12	-
+cursor-application	a	Character('a') NONE
+cursor-application	shift+a	Character('A') NONE
+cursor-application	alt+a	Character('a') ALT
+cursor-application	control+a	Character('a') CONTROL
+cursor-application	shift+alt+a	-
+cursor-application	shift+control+a	Character('a') CONTROL
+cursor-application	alt+control+a	Character('a') ALT | CONTROL
+cursor-application	shift+alt+control+a	-
+cursor-application	j	Character('j') NONE
+cursor-application	shift+j	Character('J') NONE
+cursor-application	alt+j	Character('j') ALT
+cursor-application	control+j	Character('j') CONTROL
+cursor-application	shift+alt+j	-
+cursor-application	shift+control+j	Character('j') CONTROL
+cursor-application	alt+control+j	Character('j') ALT | CONTROL
+cursor-application	shift+alt+control+j	-
+cursor-application	o	Character('o') NONE
+cursor-application	shift+o	Character('O') NONE
+cursor-application	alt+o	Character('o') ALT
+cursor-application	control+o	Character('o') CONTROL
+cursor-application	shift+alt+o	-
+cursor-application	shift+control+o	Character('o') CONTROL
+cursor-application	alt+control+o	Character('o') ALT | CONTROL
+cursor-application	shift+alt+control+o	-
+cursor-application	p	Character('p') NONE
+cursor-application	shift+p	Character('P') NONE
+cursor-application	alt+p	Character('p') ALT
+cursor-application	control+p	Character('p') CONTROL
+cursor-application	shift+alt+p	-
+cursor-application	shift+control+p	Character('p') CONTROL
+cursor-application	alt+control+p	Character('p') ALT | CONTROL
+cursor-application	shift+alt+control+p	-
+cursor-application	left-bracket	Character('[') NONE
+cursor-application	shift+left-bracket	Character('{') NONE
+cursor-application	alt+left-bracket	Character('[') ALT
+cursor-application	control+left-bracket	Escape NONE
+cursor-application	shift+alt+left-bracket	-
+cursor-application	shift+control+left-bracket	-
+cursor-application	alt+control+left-bracket	-
+cursor-application	shift+alt+control+left-bracket	-
+cursor-application	right-bracket	Character(']') NONE
+cursor-application	shift+right-bracket	Character('}') NONE
+cursor-application	alt+right-bracket	Character(']') ALT
+cursor-application	control+right-bracket	Character(']') CONTROL
+cursor-application	shift+alt+right-bracket	-
+cursor-application	shift+control+right-bracket	-
+cursor-application	alt+control+right-bracket	-
+cursor-application	shift+alt+control+right-bracket	-
+cursor-application	1	Character('1') NONE
+cursor-application	shift+1	Character('!') NONE
+cursor-application	alt+1	Character('1') ALT
+cursor-application	control+1	-
+cursor-application	shift+alt+1	-
+cursor-application	shift+control+1	-
+cursor-application	alt+control+1	-
+cursor-application	shift+alt+control+1	-
+cursor-application	minus	Character('-') NONE
+cursor-application	shift+minus	Character('_') NONE
+cursor-application	alt+minus	Character('-') ALT
+cursor-application	control+minus	Character('_') CONTROL
+cursor-application	shift+alt+minus	-
+cursor-application	shift+control+minus	Character('_') CONTROL
+cursor-application	alt+control+minus	-
+cursor-application	shift+alt+control+minus	-
+cursor-application	semicolon	Character(';') NONE
+cursor-application	shift+semicolon	Character(':') NONE
+cursor-application	alt+semicolon	Character(';') ALT
+cursor-application	control+semicolon	-
+cursor-application	shift+alt+semicolon	-
+cursor-application	shift+control+semicolon	-
+cursor-application	alt+control+semicolon	-
+cursor-application	shift+alt+control+semicolon	-
+cursor-application	slash	Character('/') NONE
+cursor-application	shift+slash	Character('?') NONE
+cursor-application	alt+slash	Character('/') ALT
+cursor-application	control+slash	Backspace NONE
+cursor-application	shift+alt+slash	-
+cursor-application	shift+control+slash	-
+cursor-application	alt+control+slash	-
+cursor-application	shift+alt+control+slash	-
+cursor-application	backslash	Character('\\') NONE
+cursor-application	shift+backslash	Character('|') NONE
+cursor-application	alt+backslash	Character('\\') ALT
+cursor-application	control+backslash	Character('\\') CONTROL
+cursor-application	shift+alt+backslash	-
+cursor-application	shift+control+backslash	-
+cursor-application	alt+control+backslash	-
+cursor-application	shift+alt+control+backslash	-
+cursor-application	keypad-0	Insert NONE
+cursor-application	shift+keypad-0	Insert NONE
+cursor-application	alt+keypad-0	Character(' ') CONTROL
+cursor-application	control+keypad-0	Insert NONE
+cursor-application	shift+alt+keypad-0	-
+cursor-application	shift+control+keypad-0	Insert NONE
+cursor-application	alt+control+keypad-0	Insert NONE
+cursor-application	shift+alt+control+keypad-0	-
+cursor-application	keypad-1	End NONE
+cursor-application	shift+keypad-1	End NONE
+cursor-application	alt+keypad-1	Character('a') CONTROL
+cursor-application	control+keypad-1	End NONE
+cursor-application	shift+alt+keypad-1	-
+cursor-application	shift+control+keypad-1	End NONE
+cursor-application	alt+control+keypad-1	End NONE
+cursor-application	shift+alt+control+keypad-1	-
+cursor-application	keypad-2	Down NONE
+cursor-application	shift+keypad-2	Down NONE
+cursor-application	alt+keypad-2	Character('b') CONTROL
+cursor-application	control+keypad-2	Down NONE
+cursor-application	shift+alt+keypad-2	-
+cursor-application	shift+control+keypad-2	Down NONE
+cursor-application	alt+control+keypad-2	Down NONE
+cursor-application	shift+alt+control+keypad-2	-
+cursor-application	keypad-3	PageDown NONE
+cursor-application	shift+keypad-3	PageDown NONE
+cursor-application	alt+keypad-3	Character('c') CONTROL
+cursor-application	control+keypad-3	PageDown NONE
+cursor-application	shift+alt+keypad-3	-
+cursor-application	shift+control+keypad-3	PageDown NONE
+cursor-application	alt+control+keypad-3	PageDown NONE
+cursor-application	shift+alt+control+keypad-3	-
+cursor-application	keypad-4	Left NONE
+cursor-application	shift+keypad-4	Left NONE
+cursor-application	alt+keypad-4	Character('d') CONTROL
+cursor-application	control+keypad-4	Left NONE
+cursor-application	shift+alt+keypad-4	-
+cursor-application	shift+control+keypad-4	Left NONE
+cursor-application	alt+control+keypad-4	Left NONE
+cursor-application	shift+alt+control+keypad-4	-
+cursor-application	keypad-5	Begin NONE
+cursor-application	shift+keypad-5	Begin NONE
+cursor-application	alt+keypad-5	Character('e') CONTROL
+cursor-application	control+keypad-5	Begin NONE
+cursor-application	shift+alt+keypad-5	-
+cursor-application	shift+control+keypad-5	Begin NONE
+cursor-application	alt+control+keypad-5	Begin NONE
+cursor-application	shift+alt+control+keypad-5	-
+cursor-application	keypad-6	Right NONE
+cursor-application	shift+keypad-6	Right NONE
+cursor-application	alt+keypad-6	Character('f') CONTROL
+cursor-application	control+keypad-6	Right NONE
+cursor-application	shift+alt+keypad-6	-
+cursor-application	shift+control+keypad-6	Right NONE
+cursor-application	alt+control+keypad-6	Right NONE
+cursor-application	shift+alt+control+keypad-6	-
+cursor-application	keypad-7	Home NONE
+cursor-application	shift+keypad-7	Home NONE
+cursor-application	alt+keypad-7	Character('g') CONTROL
+cursor-application	control+keypad-7	Home NONE
+cursor-application	shift+alt+keypad-7	-
+cursor-application	shift+control+keypad-7	Home NONE
+cursor-application	alt+control+keypad-7	Home NONE
+cursor-application	shift+alt+control+keypad-7	-
+cursor-application	keypad-8	Up NONE
+cursor-application	shift+keypad-8	Up NONE
+cursor-application	alt+keypad-8	Backspace CONTROL
+cursor-application	control+keypad-8	Up NONE
+cursor-application	shift+alt+keypad-8	-
+cursor-application	shift+control+keypad-8	Up NONE
+cursor-application	alt+control+keypad-8	Up NONE
+cursor-application	shift+alt+control+keypad-8	-
+cursor-application	keypad-9	PageUp NONE
+cursor-application	shift+keypad-9	PageUp NONE
+cursor-application	alt+keypad-9	Tab NONE
+cursor-application	control+keypad-9	PageUp NONE
+cursor-application	shift+alt+keypad-9	-
+cursor-application	shift+control+keypad-9	PageUp NONE
+cursor-application	alt+control+keypad-9	PageUp NONE
+cursor-application	shift+alt+control+keypad-9	-
+cursor-application	keypad-decimal	Delete NONE
+cursor-application	shift+keypad-decimal	Delete NONE
+cursor-application	alt+keypad-decimal	Delete NONE
+cursor-application	control+keypad-decimal	Delete NONE
+cursor-application	shift+alt+keypad-decimal	-
+cursor-application	shift+control+keypad-decimal	Delete NONE
+cursor-application	alt+control+keypad-decimal	-
+cursor-application	shift+alt+control+keypad-decimal	-
+cursor-application	keypad-divide	Character('/') NONE
+cursor-application	shift+keypad-divide	Character('/') NONE
+cursor-application	alt+keypad-divide	Character('/') NONE
+cursor-application	control+keypad-divide	Character('/') NONE
+cursor-application	shift+alt+keypad-divide	-
+cursor-application	shift+control+keypad-divide	Character('/') NONE
+cursor-application	alt+control+keypad-divide	Character('/') NONE
+cursor-application	shift+alt+control+keypad-divide	-
+cursor-application	keypad-multiply	Character('*') NONE
+cursor-application	shift+keypad-multiply	Character('*') NONE
+cursor-application	alt+keypad-multiply	Character('*') NONE
+cursor-application	control+keypad-multiply	Character('*') NONE
+cursor-application	shift+alt+keypad-multiply	-
+cursor-application	shift+control+keypad-multiply	Character('*') NONE
+cursor-application	alt+control+keypad-multiply	Character('*') NONE
+cursor-application	shift+alt+control+keypad-multiply	-
+cursor-application	keypad-subtract	Character('-') NONE
+cursor-application	shift+keypad-subtract	Character('-') NONE
+cursor-application	alt+keypad-subtract	Character('-') NONE
+cursor-application	control+keypad-subtract	Character('-') NONE
+cursor-application	shift+alt+keypad-subtract	-
+cursor-application	shift+control+keypad-subtract	Character('-') NONE
+cursor-application	alt+control+keypad-subtract	Character('-') NONE
+cursor-application	shift+alt+control+keypad-subtract	-
+cursor-application	keypad-add	Character('+') NONE
+cursor-application	shift+keypad-add	Character('+') NONE
+cursor-application	alt+keypad-add	Character('+') NONE
+cursor-application	control+keypad-add	Character('+') NONE
+cursor-application	shift+alt+keypad-add	-
+cursor-application	shift+control+keypad-add	Character('+') NONE
+cursor-application	alt+control+keypad-add	Character('+') NONE
+cursor-application	shift+alt+control+keypad-add	-
+cursor-application	keypad-enter	Enter NONE
+cursor-application	shift+keypad-enter	Enter NONE
+cursor-application	alt+keypad-enter	Enter NONE
+cursor-application	control+keypad-enter	Enter NONE
+cursor-application	shift+alt+keypad-enter	-
+cursor-application	shift+control+keypad-enter	Enter NONE
+cursor-application	alt+control+keypad-enter	Enter NONE
+cursor-application	shift+alt+control+keypad-enter	-
+cursor-application	keypad-equal	Function(17) NONE
+cursor-application	shift+keypad-equal	Function(17) NONE
+cursor-application	alt+keypad-equal	Function(17) NONE
+cursor-application	control+keypad-equal	Function(17) NONE
+cursor-application	shift+alt+keypad-equal	-
+cursor-application	shift+control+keypad-equal	Function(17) NONE
+cursor-application	alt+control+keypad-equal	Function(17) NONE
+cursor-application	shift+alt+control+keypad-equal	-
+cursor-application	num-lock+keypad-0	Character('0') NONE
+cursor-application	num-lock+shift+keypad-0	Character('0') NONE
+cursor-application	num-lock+alt+keypad-0	Character(' ') CONTROL
+cursor-application	num-lock+control+keypad-0	Character('0') NONE
+cursor-application	num-lock+shift+alt+keypad-0	-
+cursor-application	num-lock+shift+control+keypad-0	Character('0') NONE
+cursor-application	num-lock+alt+control+keypad-0	Character('0') NONE
+cursor-application	num-lock+shift+alt+control+keypad-0	-
+cursor-application	num-lock+keypad-1	Character('1') NONE
+cursor-application	num-lock+shift+keypad-1	Character('1') NONE
+cursor-application	num-lock+alt+keypad-1	Character('a') CONTROL
+cursor-application	num-lock+control+keypad-1	Character('1') NONE
+cursor-application	num-lock+shift+alt+keypad-1	-
+cursor-application	num-lock+shift+control+keypad-1	Character('1') NONE
+cursor-application	num-lock+alt+control+keypad-1	Character('1') NONE
+cursor-application	num-lock+shift+alt+control+keypad-1	-
+cursor-application	num-lock+keypad-2	Character('2') NONE
+cursor-application	num-lock+shift+keypad-2	Character('2') NONE
+cursor-application	num-lock+alt+keypad-2	Character('b') CONTROL
+cursor-application	num-lock+control+keypad-2	Character('2') NONE
+cursor-application	num-lock+shift+alt+keypad-2	-
+cursor-application	num-lock+shift+control+keypad-2	Character('2') NONE
+cursor-application	num-lock+alt+control+keypad-2	Character('2') NONE
+cursor-application	num-lock+shift+alt+control+keypad-2	-
+cursor-application	num-lock+keypad-3	Character('3') NONE
+cursor-application	num-lock+shift+keypad-3	Character('3') NONE
+cursor-application	num-lock+alt+keypad-3	Character('c') CONTROL
+cursor-application	num-lock+control+keypad-3	Character('3') NONE
+cursor-application	num-lock+shift+alt+keypad-3	-
+cursor-application	num-lock+shift+control+keypad-3	Character('3') NONE
+cursor-application	num-lock+alt+control+keypad-3	Character('3') NONE
+cursor-application	num-lock+shift+alt+control+keypad-3	-
+cursor-application	num-lock+keypad-4	Character('4') NONE
+cursor-application	num-lock+shift+keypad-4	Character('4') NONE
+cursor-application	num-lock+alt+keypad-4	Character('d') CONTROL
+cursor-application	num-lock+control+keypad-4	Character('4') NONE
+cursor-application	num-lock+shift+alt+keypad-4	-
+cursor-application	num-lock+shift+control+keypad-4	Character('4') NONE
+cursor-application	num-lock+alt+control+keypad-4	Character('4') NONE
+cursor-application	num-lock+shift+alt+control+keypad-4	-
+cursor-application	num-lock+keypad-5	Character('5') NONE
+cursor-application	num-lock+shift+keypad-5	Character('5') NONE
+cursor-application	num-lock+alt+keypad-5	Character('e') CONTROL
+cursor-application	num-lock+control+keypad-5	Character('5') NONE
+cursor-application	num-lock+shift+alt+keypad-5	-
+cursor-application	num-lock+shift+control+keypad-5	Character('5') NONE
+cursor-application	num-lock+alt+control+keypad-5	Character('5') NONE
+cursor-application	num-lock+shift+alt+control+keypad-5	-
+cursor-application	num-lock+keypad-6	Character('6') NONE
+cursor-application	num-lock+shift+keypad-6	Character('6') NONE
+cursor-application	num-lock+alt+keypad-6	Character('f') CONTROL
+cursor-application	num-lock+control+keypad-6	Character('6') NONE
+cursor-application	num-lock+shift+alt+keypad-6	-
+cursor-application	num-lock+shift+control+keypad-6	Character('6') NONE
+cursor-application	num-lock+alt+control+keypad-6	Character('6') NONE
+cursor-application	num-lock+shift+alt+control+keypad-6	-
+cursor-application	num-lock+keypad-7	Character('7') NONE
+cursor-application	num-lock+shift+keypad-7	Character('7') NONE
+cursor-application	num-lock+alt+keypad-7	Character('g') CONTROL
+cursor-application	num-lock+control+keypad-7	Character('7') NONE
+cursor-application	num-lock+shift+alt+keypad-7	-
+cursor-application	num-lock+shift+control+keypad-7	Character('7') NONE
+cursor-application	num-lock+alt+control+keypad-7	Character('7') NONE
+cursor-application	num-lock+shift+alt+control+keypad-7	-
+cursor-application	num-lock+keypad-8	Character('8') NONE
+cursor-application	num-lock+shift+keypad-8	Character('8') NONE
+cursor-application	num-lock+alt+keypad-8	Backspace CONTROL
+cursor-application	num-lock+control+keypad-8	Character('8') NONE
+cursor-application	num-lock+shift+alt+keypad-8	-
+cursor-application	num-lock+shift+control+keypad-8	Character('8') NONE
+cursor-application	num-lock+alt+control+keypad-8	Character('8') NONE
+cursor-application	num-lock+shift+alt+control+keypad-8	-
+cursor-application	num-lock+keypad-9	Character('9') NONE
+cursor-application	num-lock+shift+keypad-9	Character('9') NONE
+cursor-application	num-lock+alt+keypad-9	Tab NONE
+cursor-application	num-lock+control+keypad-9	Character('9') NONE
+cursor-application	num-lock+shift+alt+keypad-9	-
+cursor-application	num-lock+shift+control+keypad-9	Character('9') NONE
+cursor-application	num-lock+alt+control+keypad-9	Character('9') NONE
+cursor-application	num-lock+shift+alt+control+keypad-9	-
+cursor-application	num-lock+keypad-decimal	Character('.') NONE
+cursor-application	num-lock+shift+keypad-decimal	Character('.') NONE
+cursor-application	num-lock+alt+keypad-decimal	Character('.') NONE
+cursor-application	num-lock+control+keypad-decimal	Character('.') NONE
+cursor-application	num-lock+shift+alt+keypad-decimal	-
+cursor-application	num-lock+shift+control+keypad-decimal	Character('.') NONE
+cursor-application	num-lock+alt+control+keypad-decimal	-
+cursor-application	num-lock+shift+alt+control+keypad-decimal	-
+cursor-application	num-lock+keypad-divide	Character('/') NONE
+cursor-application	num-lock+shift+keypad-divide	Character('/') NONE
+cursor-application	num-lock+alt+keypad-divide	Character('/') NONE
+cursor-application	num-lock+control+keypad-divide	Character('/') NONE
+cursor-application	num-lock+shift+alt+keypad-divide	-
+cursor-application	num-lock+shift+control+keypad-divide	Character('/') NONE
+cursor-application	num-lock+alt+control+keypad-divide	Character('/') NONE
+cursor-application	num-lock+shift+alt+control+keypad-divide	-
+cursor-application	num-lock+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+shift+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+alt+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+control+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+shift+alt+keypad-multiply	-
+cursor-application	num-lock+shift+control+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+alt+control+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+shift+alt+control+keypad-multiply	-
+cursor-application	num-lock+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+shift+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+alt+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+control+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+shift+alt+keypad-subtract	-
+cursor-application	num-lock+shift+control+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+alt+control+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+shift+alt+control+keypad-subtract	-
+cursor-application	num-lock+keypad-add	Character('+') NONE
+cursor-application	num-lock+shift+keypad-add	Character('+') NONE
+cursor-application	num-lock+alt+keypad-add	Character('+') NONE
+cursor-application	num-lock+control+keypad-add	Character('+') NONE
+cursor-application	num-lock+shift+alt+keypad-add	-
+cursor-application	num-lock+shift+control+keypad-add	Character('+') NONE
+cursor-application	num-lock+alt+control+keypad-add	Character('+') NONE
+cursor-application	num-lock+shift+alt+control+keypad-add	-
+cursor-application	num-lock+keypad-enter	Enter NONE
+cursor-application	num-lock+shift+keypad-enter	Enter NONE
+cursor-application	num-lock+alt+keypad-enter	Enter NONE
+cursor-application	num-lock+control+keypad-enter	Enter NONE
+cursor-application	num-lock+shift+alt+keypad-enter	-
+cursor-application	num-lock+shift+control+keypad-enter	Enter NONE
+cursor-application	num-lock+alt+control+keypad-enter	Enter NONE
+cursor-application	num-lock+shift+alt+control+keypad-enter	-
+cursor-application	num-lock+keypad-equal	Function(17) NONE
+cursor-application	num-lock+shift+keypad-equal	Function(17) NONE
+cursor-application	num-lock+alt+keypad-equal	Function(17) NONE
+cursor-application	num-lock+control+keypad-equal	Function(17) NONE
+cursor-application	num-lock+shift+alt+keypad-equal	-
+cursor-application	num-lock+shift+control+keypad-equal	Function(17) NONE
+cursor-application	num-lock+alt+control+keypad-equal	Function(17) NONE
+cursor-application	num-lock+shift+alt+control+keypad-equal	-
+keypad-application	escape	Escape NONE
+keypad-application	shift+escape	Escape NONE
+keypad-application	alt+escape	Escape ALT
+keypad-application	control+escape	-
+keypad-application	shift+alt+escape	-
+keypad-application	shift+control+escape	-
+keypad-application	alt+control+escape	-
+keypad-application	shift+alt+control+escape	-
+keypad-application	enter	Enter NONE
+keypad-application	shift+enter	Enter NONE
+keypad-application	alt+enter	Enter ALT
+keypad-application	control+enter	Enter NONE
+keypad-application	shift+alt+enter	-
+keypad-application	shift+control+enter	Enter NONE
+keypad-application	alt+control+enter	Enter NONE
+keypad-application	shift+alt+control+enter	-
+keypad-application	tab	Tab NONE
+keypad-application	shift+tab	Tab NONE
+keypad-application	alt+tab	Tab ALT
+keypad-application	control+tab	-
+keypad-application	shift+alt+tab	-
+keypad-application	shift+control+tab	-
+keypad-application	alt+control+tab	-
+keypad-application	shift+alt+control+tab	-
+keypad-application	backspace	Backspace NONE
+keypad-application	shift+backspace	Backspace NONE
+keypad-application	alt+backspace	Backspace ALT
+keypad-application	control+backspace	Backspace CONTROL
+keypad-application	shift+alt+backspace	-
+keypad-application	shift+control+backspace	-
+keypad-application	alt+control+backspace	-
+keypad-application	shift+alt+control+backspace	-
+keypad-application	space	Character(' ') NONE
+keypad-application	shift+space	Character(' ') NONE
+keypad-application	alt+space	Character(' ') ALT
+keypad-application	control+space	Character(' ') CONTROL
+keypad-application	shift+alt+space	-
+keypad-application	shift+control+space	-
+keypad-application	alt+control+space	-
+keypad-application	shift+alt+control+space	-
+keypad-application	insert	Insert NONE
+keypad-application	shift+insert	Insert NONE
+keypad-application	alt+insert	Insert NONE
+keypad-application	control+insert	Insert NONE
+keypad-application	shift+alt+insert	-
+keypad-application	shift+control+insert	Insert NONE
+keypad-application	alt+control+insert	Insert NONE
+keypad-application	shift+alt+control+insert	-
+keypad-application	delete	Delete NONE
+keypad-application	shift+delete	Delete NONE
+keypad-application	alt+delete	Delete NONE
+keypad-application	control+delete	Delete NONE
+keypad-application	shift+alt+delete	-
+keypad-application	shift+control+delete	Delete NONE
+keypad-application	alt+control+delete	-
+keypad-application	shift+alt+control+delete	-
+keypad-application	home	Home NONE
+keypad-application	shift+home	Home NONE
+keypad-application	alt+home	Home NONE
+keypad-application	control+home	Home NONE
+keypad-application	shift+alt+home	-
+keypad-application	shift+control+home	Home NONE
+keypad-application	alt+control+home	Home NONE
+keypad-application	shift+alt+control+home	-
+keypad-application	end	End NONE
+keypad-application	shift+end	End NONE
+keypad-application	alt+end	End NONE
+keypad-application	control+end	End NONE
+keypad-application	shift+alt+end	-
+keypad-application	shift+control+end	End NONE
+keypad-application	alt+control+end	End NONE
+keypad-application	shift+alt+control+end	-
+keypad-application	page-up	PageUp NONE
+keypad-application	shift+page-up	-
+keypad-application	alt+page-up	PageUp NONE
+keypad-application	control+page-up	PageUp NONE
+keypad-application	shift+alt+page-up	-
+keypad-application	shift+control+page-up	PageUp NONE
+keypad-application	alt+control+page-up	PageUp NONE
+keypad-application	shift+alt+control+page-up	-
+keypad-application	page-down	PageDown NONE
+keypad-application	shift+page-down	-
+keypad-application	alt+page-down	PageDown NONE
+keypad-application	control+page-down	PageDown NONE
+keypad-application	shift+alt+page-down	-
+keypad-application	shift+control+page-down	PageDown NONE
+keypad-application	alt+control+page-down	PageDown NONE
+keypad-application	shift+alt+control+page-down	-
+keypad-application	up	Up NONE
+keypad-application	shift+up	Up NONE
+keypad-application	alt+up	Up NONE
+keypad-application	control+up	Up NONE
+keypad-application	shift+alt+up	-
+keypad-application	shift+control+up	Up NONE
+keypad-application	alt+control+up	Up NONE
+keypad-application	shift+alt+control+up	-
+keypad-application	down	Down NONE
+keypad-application	shift+down	Down NONE
+keypad-application	alt+down	Down NONE
+keypad-application	control+down	Down NONE
+keypad-application	shift+alt+down	-
+keypad-application	shift+control+down	Down NONE
+keypad-application	alt+control+down	Down NONE
+keypad-application	shift+alt+control+down	-
+keypad-application	left	Left NONE
+keypad-application	shift+left	Left NONE
+keypad-application	alt+left	-
+keypad-application	control+left	Left NONE
+keypad-application	shift+alt+left	-
+keypad-application	shift+control+left	Left NONE
+keypad-application	alt+control+left	Left NONE
+keypad-application	shift+alt+control+left	-
+keypad-application	right	Right NONE
+keypad-application	shift+right	Right NONE
+keypad-application	alt+right	-
+keypad-application	control+right	Right NONE
+keypad-application	shift+alt+right	-
+keypad-application	shift+control+right	Right NONE
+keypad-application	alt+control+right	Right NONE
+keypad-application	shift+alt+control+right	-
+keypad-application	f1	Function(1) NONE
+keypad-application	shift+f1	Function(11) NONE
+keypad-application	alt+f1	-
+keypad-application	control+f1	Function(1) NONE
+keypad-application	shift+alt+f1	-
+keypad-application	shift+control+f1	-
+keypad-application	alt+control+f1	-
+keypad-application	shift+alt+control+f1	-
+keypad-application	f2	Function(2) NONE
+keypad-application	shift+f2	Function(12) NONE
+keypad-application	alt+f2	-
+keypad-application	control+f2	Function(2) NONE
+keypad-application	shift+alt+f2	-
+keypad-application	shift+control+f2	-
+keypad-application	alt+control+f2	-
+keypad-application	shift+alt+control+f2	-
+keypad-application	f3	Function(3) NONE
+keypad-application	shift+f3	Function(13) NONE
+keypad-application	alt+f3	-
+keypad-application	control+f3	Function(3) NONE
+keypad-application	shift+alt+f3	-
+keypad-application	shift+control+f3	-
+keypad-application	alt+control+f3	-
+keypad-application	shift+alt+control+f3	-
+keypad-application	f4	Function(4) NONE
+keypad-application	shift+f4	Function(14) NONE
+keypad-application	alt+f4	-
+keypad-application	control+f4	Function(4) NONE
+keypad-application	shift+alt+f4	-
+keypad-application	shift+control+f4	-
+keypad-application	alt+control+f4	-
+keypad-application	shift+alt+control+f4	-
+keypad-application	f5	Function(5) NONE
+keypad-application	shift+f5	Function(15) NONE
+keypad-application	alt+f5	-
+keypad-application	control+f5	Function(5) NONE
+keypad-application	shift+alt+f5	-
+keypad-application	shift+control+f5	-
+keypad-application	alt+control+f5	-
+keypad-application	shift+alt+control+f5	-
+keypad-application	f6	Function(6) NONE
+keypad-application	shift+f6	Function(16) NONE
+keypad-application	alt+f6	-
+keypad-application	control+f6	Function(6) NONE
+keypad-application	shift+alt+f6	-
+keypad-application	shift+control+f6	-
+keypad-application	alt+control+f6	-
+keypad-application	shift+alt+control+f6	-
+keypad-application	f7	Function(7) NONE
+keypad-application	shift+f7	Function(17) NONE
+keypad-application	alt+f7	-
+keypad-application	control+f7	Function(7) NONE
+keypad-application	shift+alt+f7	-
+keypad-application	shift+control+f7	-
+keypad-application	alt+control+f7	-
+keypad-application	shift+alt+control+f7	-
+keypad-application	f8	Function(8) NONE
+keypad-application	shift+f8	Function(18) NONE
+keypad-application	alt+f8	-
+keypad-application	control+f8	Function(8) NONE
+keypad-application	shift+alt+f8	-
+keypad-application	shift+control+f8	-
+keypad-application	alt+control+f8	-
+keypad-application	shift+alt+control+f8	-
+keypad-application	f9	Function(9) NONE
+keypad-application	shift+f9	Function(19) NONE
+keypad-application	alt+f9	-
+keypad-application	control+f9	Function(9) NONE
+keypad-application	shift+alt+f9	-
+keypad-application	shift+control+f9	-
+keypad-application	alt+control+f9	-
+keypad-application	shift+alt+control+f9	-
+keypad-application	f10	Function(10) NONE
+keypad-application	shift+f10	Function(20) NONE
+keypad-application	alt+f10	-
+keypad-application	control+f10	Function(10) NONE
+keypad-application	shift+alt+f10	-
+keypad-application	shift+control+f10	-
+keypad-application	alt+control+f10	-
+keypad-application	shift+alt+control+f10	-
+keypad-application	f11	Function(11) NONE
+keypad-application	shift+f11	Function(11) NONE
+keypad-application	alt+f11	-
+keypad-application	control+f11	Function(11) NONE
+keypad-application	shift+alt+f11	-
+keypad-application	shift+control+f11	-
+keypad-application	alt+control+f11	-
+keypad-application	shift+alt+control+f11	-
+keypad-application	f12	Function(12) NONE
+keypad-application	shift+f12	Function(12) NONE
+keypad-application	alt+f12	-
+keypad-application	control+f12	Function(12) NONE
+keypad-application	shift+alt+f12	-
+keypad-application	shift+control+f12	-
+keypad-application	alt+control+f12	-
+keypad-application	shift+alt+control+f12	-
+keypad-application	a	Character('a') NONE
+keypad-application	shift+a	Character('A') NONE
+keypad-application	alt+a	Character('a') ALT
+keypad-application	control+a	Character('a') CONTROL
+keypad-application	shift+alt+a	-
+keypad-application	shift+control+a	Character('a') CONTROL
+keypad-application	alt+control+a	Character('a') ALT | CONTROL
+keypad-application	shift+alt+control+a	-
+keypad-application	j	Character('j') NONE
+keypad-application	shift+j	Character('J') NONE
+keypad-application	alt+j	Character('j') ALT
+keypad-application	control+j	Character('j') CONTROL
+keypad-application	shift+alt+j	-
+keypad-application	shift+control+j	Character('j') CONTROL
+keypad-application	alt+control+j	Character('j') ALT | CONTROL
+keypad-application	shift+alt+control+j	-
+keypad-application	o	Character('o') NONE
+keypad-application	shift+o	Character('O') NONE
+keypad-application	alt+o	Character('o') ALT
+keypad-application	control+o	Character('o') CONTROL
+keypad-application	shift+alt+o	-
+keypad-application	shift+control+o	Character('o') CONTROL
+keypad-application	alt+control+o	Character('o') ALT | CONTROL
+keypad-application	shift+alt+control+o	-
+keypad-application	p	Character('p') NONE
+keypad-application	shift+p	Character('P') NONE
+keypad-application	alt+p	Character('p') ALT
+keypad-application	control+p	Character('p') CONTROL
+keypad-application	shift+alt+p	-
+keypad-application	shift+control+p	Character('p') CONTROL
+keypad-application	alt+control+p	Character('p') ALT | CONTROL
+keypad-application	shift+alt+control+p	-
+keypad-application	left-bracket	Character('[') NONE
+keypad-application	shift+left-bracket	Character('{') NONE
+keypad-application	alt+left-bracket	Character('[') ALT
+keypad-application	control+left-bracket	Escape NONE
+keypad-application	shift+alt+left-bracket	-
+keypad-application	shift+control+left-bracket	-
+keypad-application	alt+control+left-bracket	-
+keypad-application	shift+alt+control+left-bracket	-
+keypad-application	right-bracket	Character(']') NONE
+keypad-application	shift+right-bracket	Character('}') NONE
+keypad-application	alt+right-bracket	Character(']') ALT
+keypad-application	control+right-bracket	Character(']') CONTROL
+keypad-application	shift+alt+right-bracket	-
+keypad-application	shift+control+right-bracket	-
+keypad-application	alt+control+right-bracket	-
+keypad-application	shift+alt+control+right-bracket	-
+keypad-application	1	Character('1') NONE
+keypad-application	shift+1	Character('!') NONE
+keypad-application	alt+1	Character('1') ALT
+keypad-application	control+1	-
+keypad-application	shift+alt+1	-
+keypad-application	shift+control+1	-
+keypad-application	alt+control+1	-
+keypad-application	shift+alt+control+1	-
+keypad-application	minus	Character('-') NONE
+keypad-application	shift+minus	Character('_') NONE
+keypad-application	alt+minus	Character('-') ALT
+keypad-application	control+minus	Character('_') CONTROL
+keypad-application	shift+alt+minus	-
+keypad-application	shift+control+minus	Character('_') CONTROL
+keypad-application	alt+control+minus	-
+keypad-application	shift+alt+control+minus	-
+keypad-application	semicolon	Character(';') NONE
+keypad-application	shift+semicolon	Character(':') NONE
+keypad-application	alt+semicolon	Character(';') ALT
+keypad-application	control+semicolon	-
+keypad-application	shift+alt+semicolon	-
+keypad-application	shift+control+semicolon	-
+keypad-application	alt+control+semicolon	-
+keypad-application	shift+alt+control+semicolon	-
+keypad-application	slash	Character('/') NONE
+keypad-application	shift+slash	Character('?') NONE
+keypad-application	alt+slash	Character('/') ALT
+keypad-application	control+slash	Backspace NONE
+keypad-application	shift+alt+slash	-
+keypad-application	shift+control+slash	-
+keypad-application	alt+control+slash	-
+keypad-application	shift+alt+control+slash	-
+keypad-application	backslash	Character('\\') NONE
+keypad-application	shift+backslash	Character('|') NONE
+keypad-application	alt+backslash	Character('\\') ALT
+keypad-application	control+backslash	Character('\\') CONTROL
+keypad-application	shift+alt+backslash	-
+keypad-application	shift+control+backslash	-
+keypad-application	alt+control+backslash	-
+keypad-application	shift+alt+control+backslash	-
+keypad-application	keypad-0	Keypad(Digit(0)) NONE
+keypad-application	shift+keypad-0	Insert NONE
+keypad-application	alt+keypad-0	Character(' ') CONTROL
+keypad-application	control+keypad-0	Keypad(Digit(0)) NONE
+keypad-application	shift+alt+keypad-0	-
+keypad-application	shift+control+keypad-0	Insert NONE
+keypad-application	alt+control+keypad-0	Keypad(Digit(0)) NONE
+keypad-application	shift+alt+control+keypad-0	-
+keypad-application	keypad-1	Keypad(Digit(1)) NONE
+keypad-application	shift+keypad-1	End NONE
+keypad-application	alt+keypad-1	Character('a') CONTROL
+keypad-application	control+keypad-1	Keypad(Digit(1)) NONE
+keypad-application	shift+alt+keypad-1	-
+keypad-application	shift+control+keypad-1	End NONE
+keypad-application	alt+control+keypad-1	Keypad(Digit(1)) NONE
+keypad-application	shift+alt+control+keypad-1	-
+keypad-application	keypad-2	Keypad(Digit(2)) NONE
+keypad-application	shift+keypad-2	Down NONE
+keypad-application	alt+keypad-2	Character('b') CONTROL
+keypad-application	control+keypad-2	Keypad(Digit(2)) NONE
+keypad-application	shift+alt+keypad-2	-
+keypad-application	shift+control+keypad-2	Down NONE
+keypad-application	alt+control+keypad-2	Keypad(Digit(2)) NONE
+keypad-application	shift+alt+control+keypad-2	-
+keypad-application	keypad-3	Keypad(Digit(3)) NONE
+keypad-application	shift+keypad-3	PageDown NONE
+keypad-application	alt+keypad-3	Character('c') CONTROL
+keypad-application	control+keypad-3	Keypad(Digit(3)) NONE
+keypad-application	shift+alt+keypad-3	-
+keypad-application	shift+control+keypad-3	PageDown NONE
+keypad-application	alt+control+keypad-3	Keypad(Digit(3)) NONE
+keypad-application	shift+alt+control+keypad-3	-
+keypad-application	keypad-4	Keypad(Digit(4)) NONE
+keypad-application	shift+keypad-4	Left NONE
+keypad-application	alt+keypad-4	Character('d') CONTROL
+keypad-application	control+keypad-4	Keypad(Digit(4)) NONE
+keypad-application	shift+alt+keypad-4	-
+keypad-application	shift+control+keypad-4	Left NONE
+keypad-application	alt+control+keypad-4	Keypad(Digit(4)) NONE
+keypad-application	shift+alt+control+keypad-4	-
+keypad-application	keypad-5	Keypad(Digit(5)) NONE
+keypad-application	shift+keypad-5	Begin NONE
+keypad-application	alt+keypad-5	Character('e') CONTROL
+keypad-application	control+keypad-5	Keypad(Digit(5)) NONE
+keypad-application	shift+alt+keypad-5	-
+keypad-application	shift+control+keypad-5	Begin NONE
+keypad-application	alt+control+keypad-5	Keypad(Digit(5)) NONE
+keypad-application	shift+alt+control+keypad-5	-
+keypad-application	keypad-6	Keypad(Digit(6)) NONE
+keypad-application	shift+keypad-6	Right NONE
+keypad-application	alt+keypad-6	Character('f') CONTROL
+keypad-application	control+keypad-6	Keypad(Digit(6)) NONE
+keypad-application	shift+alt+keypad-6	-
+keypad-application	shift+control+keypad-6	Right NONE
+keypad-application	alt+control+keypad-6	Keypad(Digit(6)) NONE
+keypad-application	shift+alt+control+keypad-6	-
+keypad-application	keypad-7	Keypad(Digit(7)) NONE
+keypad-application	shift+keypad-7	Home NONE
+keypad-application	alt+keypad-7	Character('g') CONTROL
+keypad-application	control+keypad-7	Keypad(Digit(7)) NONE
+keypad-application	shift+alt+keypad-7	-
+keypad-application	shift+control+keypad-7	Home NONE
+keypad-application	alt+control+keypad-7	Keypad(Digit(7)) NONE
+keypad-application	shift+alt+control+keypad-7	-
+keypad-application	keypad-8	Keypad(Digit(8)) NONE
+keypad-application	shift+keypad-8	Up NONE
+keypad-application	alt+keypad-8	Backspace CONTROL
+keypad-application	control+keypad-8	Keypad(Digit(8)) NONE
+keypad-application	shift+alt+keypad-8	-
+keypad-application	shift+control+keypad-8	Up NONE
+keypad-application	alt+control+keypad-8	Keypad(Digit(8)) NONE
+keypad-application	shift+alt+control+keypad-8	-
+keypad-application	keypad-9	Keypad(Digit(9)) NONE
+keypad-application	shift+keypad-9	PageUp NONE
+keypad-application	alt+keypad-9	Tab NONE
+keypad-application	control+keypad-9	Keypad(Digit(9)) NONE
+keypad-application	shift+alt+keypad-9	-
+keypad-application	shift+control+keypad-9	PageUp NONE
+keypad-application	alt+control+keypad-9	Keypad(Digit(9)) NONE
+keypad-application	shift+alt+control+keypad-9	-
+keypad-application	keypad-decimal	Keypad(Decimal) NONE
+keypad-application	shift+keypad-decimal	Delete NONE
+keypad-application	alt+keypad-decimal	Keypad(Decimal) NONE
+keypad-application	control+keypad-decimal	Keypad(Decimal) NONE
+keypad-application	shift+alt+keypad-decimal	-
+keypad-application	shift+control+keypad-decimal	Delete NONE
+keypad-application	alt+control+keypad-decimal	-
+keypad-application	shift+alt+control+keypad-decimal	-
+keypad-application	keypad-divide	Function(2) NONE
+keypad-application	shift+keypad-divide	Character('/') NONE
+keypad-application	alt+keypad-divide	Function(2) NONE
+keypad-application	control+keypad-divide	Function(2) NONE
+keypad-application	shift+alt+keypad-divide	-
+keypad-application	shift+control+keypad-divide	Character('/') NONE
+keypad-application	alt+control+keypad-divide	Function(2) NONE
+keypad-application	shift+alt+control+keypad-divide	-
+keypad-application	keypad-multiply	Function(3) NONE
+keypad-application	shift+keypad-multiply	Character('*') NONE
+keypad-application	alt+keypad-multiply	Function(3) NONE
+keypad-application	control+keypad-multiply	Function(3) NONE
+keypad-application	shift+alt+keypad-multiply	-
+keypad-application	shift+control+keypad-multiply	Character('*') NONE
+keypad-application	alt+control+keypad-multiply	Function(3) NONE
+keypad-application	shift+alt+control+keypad-multiply	-
+keypad-application	keypad-subtract	Function(4) NONE
+keypad-application	shift+keypad-subtract	Character('-') NONE
+keypad-application	alt+keypad-subtract	Function(4) NONE
+keypad-application	control+keypad-subtract	Function(4) NONE
+keypad-application	shift+alt+keypad-subtract	-
+keypad-application	shift+control+keypad-subtract	Character('-') NONE
+keypad-application	alt+control+keypad-subtract	Function(4) NONE
+keypad-application	shift+alt+control+keypad-subtract	-
+keypad-application	keypad-add	Keypad(Separator) NONE
+keypad-application	shift+keypad-add	Character('+') NONE
+keypad-application	alt+keypad-add	Keypad(Separator) NONE
+keypad-application	control+keypad-add	Keypad(Separator) NONE
+keypad-application	shift+alt+keypad-add	-
+keypad-application	shift+control+keypad-add	Character('+') NONE
+keypad-application	alt+control+keypad-add	Keypad(Separator) NONE
+keypad-application	shift+alt+control+keypad-add	-
+keypad-application	keypad-enter	Keypad(Enter) NONE
+keypad-application	shift+keypad-enter	Enter NONE
+keypad-application	alt+keypad-enter	Keypad(Enter) NONE
+keypad-application	control+keypad-enter	Keypad(Enter) NONE
+keypad-application	shift+alt+keypad-enter	-
+keypad-application	shift+control+keypad-enter	Enter NONE
+keypad-application	alt+control+keypad-enter	Keypad(Enter) NONE
+keypad-application	shift+alt+control+keypad-enter	-
+keypad-application	keypad-equal	Function(17) NONE
+keypad-application	shift+keypad-equal	Function(17) NONE
+keypad-application	alt+keypad-equal	Function(17) NONE
+keypad-application	control+keypad-equal	Function(17) NONE
+keypad-application	shift+alt+keypad-equal	-
+keypad-application	shift+control+keypad-equal	Function(17) NONE
+keypad-application	alt+control+keypad-equal	Function(17) NONE
+keypad-application	shift+alt+control+keypad-equal	-
+keypad-application	num-lock+keypad-0	Keypad(Digit(0)) NONE
+keypad-application	num-lock+shift+keypad-0	Insert NONE
+keypad-application	num-lock+alt+keypad-0	Character(' ') CONTROL
+keypad-application	num-lock+control+keypad-0	Keypad(Digit(0)) NONE
+keypad-application	num-lock+shift+alt+keypad-0	-
+keypad-application	num-lock+shift+control+keypad-0	Insert NONE
+keypad-application	num-lock+alt+control+keypad-0	Keypad(Digit(0)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-0	-
+keypad-application	num-lock+keypad-1	Keypad(Digit(1)) NONE
+keypad-application	num-lock+shift+keypad-1	End NONE
+keypad-application	num-lock+alt+keypad-1	Character('a') CONTROL
+keypad-application	num-lock+control+keypad-1	Keypad(Digit(1)) NONE
+keypad-application	num-lock+shift+alt+keypad-1	-
+keypad-application	num-lock+shift+control+keypad-1	End NONE
+keypad-application	num-lock+alt+control+keypad-1	Keypad(Digit(1)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-1	-
+keypad-application	num-lock+keypad-2	Keypad(Digit(2)) NONE
+keypad-application	num-lock+shift+keypad-2	Down NONE
+keypad-application	num-lock+alt+keypad-2	Character('b') CONTROL
+keypad-application	num-lock+control+keypad-2	Keypad(Digit(2)) NONE
+keypad-application	num-lock+shift+alt+keypad-2	-
+keypad-application	num-lock+shift+control+keypad-2	Down NONE
+keypad-application	num-lock+alt+control+keypad-2	Keypad(Digit(2)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-2	-
+keypad-application	num-lock+keypad-3	Keypad(Digit(3)) NONE
+keypad-application	num-lock+shift+keypad-3	PageDown NONE
+keypad-application	num-lock+alt+keypad-3	Character('c') CONTROL
+keypad-application	num-lock+control+keypad-3	Keypad(Digit(3)) NONE
+keypad-application	num-lock+shift+alt+keypad-3	-
+keypad-application	num-lock+shift+control+keypad-3	PageDown NONE
+keypad-application	num-lock+alt+control+keypad-3	Keypad(Digit(3)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-3	-
+keypad-application	num-lock+keypad-4	Keypad(Digit(4)) NONE
+keypad-application	num-lock+shift+keypad-4	Left NONE
+keypad-application	num-lock+alt+keypad-4	Character('d') CONTROL
+keypad-application	num-lock+control+keypad-4	Keypad(Digit(4)) NONE
+keypad-application	num-lock+shift+alt+keypad-4	-
+keypad-application	num-lock+shift+control+keypad-4	Left NONE
+keypad-application	num-lock+alt+control+keypad-4	Keypad(Digit(4)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-4	-
+keypad-application	num-lock+keypad-5	Keypad(Digit(5)) NONE
+keypad-application	num-lock+shift+keypad-5	Begin NONE
+keypad-application	num-lock+alt+keypad-5	Character('e') CONTROL
+keypad-application	num-lock+control+keypad-5	Keypad(Digit(5)) NONE
+keypad-application	num-lock+shift+alt+keypad-5	-
+keypad-application	num-lock+shift+control+keypad-5	Begin NONE
+keypad-application	num-lock+alt+control+keypad-5	Keypad(Digit(5)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-5	-
+keypad-application	num-lock+keypad-6	Keypad(Digit(6)) NONE
+keypad-application	num-lock+shift+keypad-6	Right NONE
+keypad-application	num-lock+alt+keypad-6	Character('f') CONTROL
+keypad-application	num-lock+control+keypad-6	Keypad(Digit(6)) NONE
+keypad-application	num-lock+shift+alt+keypad-6	-
+keypad-application	num-lock+shift+control+keypad-6	Right NONE
+keypad-application	num-lock+alt+control+keypad-6	Keypad(Digit(6)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-6	-
+keypad-application	num-lock+keypad-7	Keypad(Digit(7)) NONE
+keypad-application	num-lock+shift+keypad-7	Home NONE
+keypad-application	num-lock+alt+keypad-7	Character('g') CONTROL
+keypad-application	num-lock+control+keypad-7	Keypad(Digit(7)) NONE
+keypad-application	num-lock+shift+alt+keypad-7	-
+keypad-application	num-lock+shift+control+keypad-7	Home NONE
+keypad-application	num-lock+alt+control+keypad-7	Keypad(Digit(7)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-7	-
+keypad-application	num-lock+keypad-8	Keypad(Digit(8)) NONE
+keypad-application	num-lock+shift+keypad-8	Up NONE
+keypad-application	num-lock+alt+keypad-8	Backspace CONTROL
+keypad-application	num-lock+control+keypad-8	Keypad(Digit(8)) NONE
+keypad-application	num-lock+shift+alt+keypad-8	-
+keypad-application	num-lock+shift+control+keypad-8	Up NONE
+keypad-application	num-lock+alt+control+keypad-8	Keypad(Digit(8)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-8	-
+keypad-application	num-lock+keypad-9	Keypad(Digit(9)) NONE
+keypad-application	num-lock+shift+keypad-9	PageUp NONE
+keypad-application	num-lock+alt+keypad-9	Tab NONE
+keypad-application	num-lock+control+keypad-9	Keypad(Digit(9)) NONE
+keypad-application	num-lock+shift+alt+keypad-9	-
+keypad-application	num-lock+shift+control+keypad-9	PageUp NONE
+keypad-application	num-lock+alt+control+keypad-9	Keypad(Digit(9)) NONE
+keypad-application	num-lock+shift+alt+control+keypad-9	-
+keypad-application	num-lock+keypad-decimal	Keypad(Decimal) NONE
+keypad-application	num-lock+shift+keypad-decimal	Delete NONE
+keypad-application	num-lock+alt+keypad-decimal	Keypad(Decimal) NONE
+keypad-application	num-lock+control+keypad-decimal	Keypad(Decimal) NONE
+keypad-application	num-lock+shift+alt+keypad-decimal	-
+keypad-application	num-lock+shift+control+keypad-decimal	Delete NONE
+keypad-application	num-lock+alt+control+keypad-decimal	-
+keypad-application	num-lock+shift+alt+control+keypad-decimal	-
+keypad-application	num-lock+keypad-divide	Function(2) NONE
+keypad-application	num-lock+shift+keypad-divide	Character('/') NONE
+keypad-application	num-lock+alt+keypad-divide	Function(2) NONE
+keypad-application	num-lock+control+keypad-divide	Function(2) NONE
+keypad-application	num-lock+shift+alt+keypad-divide	-
+keypad-application	num-lock+shift+control+keypad-divide	Character('/') NONE
+keypad-application	num-lock+alt+control+keypad-divide	Function(2) NONE
+keypad-application	num-lock+shift+alt+control+keypad-divide	-
+keypad-application	num-lock+keypad-multiply	Function(3) NONE
+keypad-application	num-lock+shift+keypad-multiply	Character('*') NONE
+keypad-application	num-lock+alt+keypad-multiply	Function(3) NONE
+keypad-application	num-lock+control+keypad-multiply	Function(3) NONE
+keypad-application	num-lock+shift+alt+keypad-multiply	-
+keypad-application	num-lock+shift+control+keypad-multiply	Character('*') NONE
+keypad-application	num-lock+alt+control+keypad-multiply	Function(3) NONE
+keypad-application	num-lock+shift+alt+control+keypad-multiply	-
+keypad-application	num-lock+keypad-subtract	Function(4) NONE
+keypad-application	num-lock+shift+keypad-subtract	Character('-') NONE
+keypad-application	num-lock+alt+keypad-subtract	Function(4) NONE
+keypad-application	num-lock+control+keypad-subtract	Function(4) NONE
+keypad-application	num-lock+shift+alt+keypad-subtract	-
+keypad-application	num-lock+shift+control+keypad-subtract	Character('-') NONE
+keypad-application	num-lock+alt+control+keypad-subtract	Function(4) NONE
+keypad-application	num-lock+shift+alt+control+keypad-subtract	-
+keypad-application	num-lock+keypad-add	Keypad(Separator) NONE
+keypad-application	num-lock+shift+keypad-add	Character('+') NONE
+keypad-application	num-lock+alt+keypad-add	Keypad(Separator) NONE
+keypad-application	num-lock+control+keypad-add	Keypad(Separator) NONE
+keypad-application	num-lock+shift+alt+keypad-add	-
+keypad-application	num-lock+shift+control+keypad-add	Character('+') NONE
+keypad-application	num-lock+alt+control+keypad-add	Keypad(Separator) NONE
+keypad-application	num-lock+shift+alt+control+keypad-add	-
+keypad-application	num-lock+keypad-enter	Keypad(Enter) NONE
+keypad-application	num-lock+shift+keypad-enter	Enter NONE
+keypad-application	num-lock+alt+keypad-enter	Keypad(Enter) NONE
+keypad-application	num-lock+control+keypad-enter	Keypad(Enter) NONE
+keypad-application	num-lock+shift+alt+keypad-enter	-
+keypad-application	num-lock+shift+control+keypad-enter	Enter NONE
+keypad-application	num-lock+alt+control+keypad-enter	Keypad(Enter) NONE
+keypad-application	num-lock+shift+alt+control+keypad-enter	-
+keypad-application	num-lock+keypad-equal	Function(17) NONE
+keypad-application	num-lock+shift+keypad-equal	Function(17) NONE
+keypad-application	num-lock+alt+keypad-equal	Function(17) NONE
+keypad-application	num-lock+control+keypad-equal	Function(17) NONE
+keypad-application	num-lock+shift+alt+keypad-equal	-
+keypad-application	num-lock+shift+control+keypad-equal	Function(17) NONE
+keypad-application	num-lock+alt+control+keypad-equal	Function(17) NONE
+keypad-application	num-lock+shift+alt+control+keypad-equal	-
+kitty-disambiguate	escape	Escape NONE
+kitty-disambiguate	shift+escape	Escape NONE
+kitty-disambiguate	alt+escape	Escape ALT
+kitty-disambiguate	control+escape	-
+kitty-disambiguate	shift+alt+escape	-
+kitty-disambiguate	shift+control+escape	-
+kitty-disambiguate	alt+control+escape	-
+kitty-disambiguate	shift+alt+control+escape	-
+kitty-disambiguate	enter	Enter NONE
+kitty-disambiguate	shift+enter	Enter NONE
+kitty-disambiguate	alt+enter	Enter ALT
+kitty-disambiguate	control+enter	Enter NONE
+kitty-disambiguate	shift+alt+enter	-
+kitty-disambiguate	shift+control+enter	Enter NONE
+kitty-disambiguate	alt+control+enter	Enter NONE
+kitty-disambiguate	shift+alt+control+enter	-
+kitty-disambiguate	tab	Tab NONE
+kitty-disambiguate	shift+tab	Tab NONE
+kitty-disambiguate	alt+tab	Tab ALT
+kitty-disambiguate	control+tab	-
+kitty-disambiguate	shift+alt+tab	-
+kitty-disambiguate	shift+control+tab	-
+kitty-disambiguate	alt+control+tab	-
+kitty-disambiguate	shift+alt+control+tab	-
+kitty-disambiguate	backspace	Backspace NONE
+kitty-disambiguate	shift+backspace	Backspace NONE
+kitty-disambiguate	alt+backspace	Backspace ALT
+kitty-disambiguate	control+backspace	Backspace CONTROL
+kitty-disambiguate	shift+alt+backspace	-
+kitty-disambiguate	shift+control+backspace	-
+kitty-disambiguate	alt+control+backspace	-
+kitty-disambiguate	shift+alt+control+backspace	-
+kitty-disambiguate	space	Character(' ') NONE
+kitty-disambiguate	shift+space	Character(' ') NONE
+kitty-disambiguate	alt+space	Character(' ') ALT
+kitty-disambiguate	control+space	Character(' ') CONTROL
+kitty-disambiguate	shift+alt+space	-
+kitty-disambiguate	shift+control+space	-
+kitty-disambiguate	alt+control+space	-
+kitty-disambiguate	shift+alt+control+space	-
+kitty-disambiguate	insert	Insert NONE
+kitty-disambiguate	shift+insert	Insert NONE
+kitty-disambiguate	alt+insert	Insert NONE
+kitty-disambiguate	control+insert	Insert NONE
+kitty-disambiguate	shift+alt+insert	-
+kitty-disambiguate	shift+control+insert	Insert NONE
+kitty-disambiguate	alt+control+insert	Insert NONE
+kitty-disambiguate	shift+alt+control+insert	-
+kitty-disambiguate	delete	Delete NONE
+kitty-disambiguate	shift+delete	Delete NONE
+kitty-disambiguate	alt+delete	Delete NONE
+kitty-disambiguate	control+delete	Delete NONE
+kitty-disambiguate	shift+alt+delete	-
+kitty-disambiguate	shift+control+delete	Delete NONE
+kitty-disambiguate	alt+control+delete	-
+kitty-disambiguate	shift+alt+control+delete	-
+kitty-disambiguate	home	Home NONE
+kitty-disambiguate	shift+home	Home NONE
+kitty-disambiguate	alt+home	Home NONE
+kitty-disambiguate	control+home	Home NONE
+kitty-disambiguate	shift+alt+home	-
+kitty-disambiguate	shift+control+home	Home NONE
+kitty-disambiguate	alt+control+home	Home NONE
+kitty-disambiguate	shift+alt+control+home	-
+kitty-disambiguate	end	End NONE
+kitty-disambiguate	shift+end	End NONE
+kitty-disambiguate	alt+end	End NONE
+kitty-disambiguate	control+end	End NONE
+kitty-disambiguate	shift+alt+end	-
+kitty-disambiguate	shift+control+end	End NONE
+kitty-disambiguate	alt+control+end	End NONE
+kitty-disambiguate	shift+alt+control+end	-
+kitty-disambiguate	page-up	PageUp NONE
+kitty-disambiguate	shift+page-up	-
+kitty-disambiguate	alt+page-up	PageUp NONE
+kitty-disambiguate	control+page-up	PageUp NONE
+kitty-disambiguate	shift+alt+page-up	-
+kitty-disambiguate	shift+control+page-up	PageUp NONE
+kitty-disambiguate	alt+control+page-up	PageUp NONE
+kitty-disambiguate	shift+alt+control+page-up	-
+kitty-disambiguate	page-down	PageDown NONE
+kitty-disambiguate	shift+page-down	-
+kitty-disambiguate	alt+page-down	PageDown NONE
+kitty-disambiguate	control+page-down	PageDown NONE
+kitty-disambiguate	shift+alt+page-down	-
+kitty-disambiguate	shift+control+page-down	PageDown NONE
+kitty-disambiguate	alt+control+page-down	PageDown NONE
+kitty-disambiguate	shift+alt+control+page-down	-
+kitty-disambiguate	up	Up NONE
+kitty-disambiguate	shift+up	Up NONE
+kitty-disambiguate	alt+up	Up NONE
+kitty-disambiguate	control+up	Up NONE
+kitty-disambiguate	shift+alt+up	-
+kitty-disambiguate	shift+control+up	Up NONE
+kitty-disambiguate	alt+control+up	Up NONE
+kitty-disambiguate	shift+alt+control+up	-
+kitty-disambiguate	down	Down NONE
+kitty-disambiguate	shift+down	Down NONE
+kitty-disambiguate	alt+down	Down NONE
+kitty-disambiguate	control+down	Down NONE
+kitty-disambiguate	shift+alt+down	-
+kitty-disambiguate	shift+control+down	Down NONE
+kitty-disambiguate	alt+control+down	Down NONE
+kitty-disambiguate	shift+alt+control+down	-
+kitty-disambiguate	left	Left NONE
+kitty-disambiguate	shift+left	Left NONE
+kitty-disambiguate	alt+left	-
+kitty-disambiguate	control+left	Left NONE
+kitty-disambiguate	shift+alt+left	-
+kitty-disambiguate	shift+control+left	Left NONE
+kitty-disambiguate	alt+control+left	Left NONE
+kitty-disambiguate	shift+alt+control+left	-
+kitty-disambiguate	right	Right NONE
+kitty-disambiguate	shift+right	Right NONE
+kitty-disambiguate	alt+right	-
+kitty-disambiguate	control+right	Right NONE
+kitty-disambiguate	shift+alt+right	-
+kitty-disambiguate	shift+control+right	Right NONE
+kitty-disambiguate	alt+control+right	Right NONE
+kitty-disambiguate	shift+alt+control+right	-
+kitty-disambiguate	f1	Function(1) NONE
+kitty-disambiguate	shift+f1	Function(11) NONE
+kitty-disambiguate	alt+f1	-
+kitty-disambiguate	control+f1	Function(1) NONE
+kitty-disambiguate	shift+alt+f1	-
+kitty-disambiguate	shift+control+f1	-
+kitty-disambiguate	alt+control+f1	-
+kitty-disambiguate	shift+alt+control+f1	-
+kitty-disambiguate	f2	Function(2) NONE
+kitty-disambiguate	shift+f2	Function(12) NONE
+kitty-disambiguate	alt+f2	-
+kitty-disambiguate	control+f2	Function(2) NONE
+kitty-disambiguate	shift+alt+f2	-
+kitty-disambiguate	shift+control+f2	-
+kitty-disambiguate	alt+control+f2	-
+kitty-disambiguate	shift+alt+control+f2	-
+kitty-disambiguate	f3	Function(3) NONE
+kitty-disambiguate	shift+f3	Function(13) NONE
+kitty-disambiguate	alt+f3	-
+kitty-disambiguate	control+f3	Function(3) NONE
+kitty-disambiguate	shift+alt+f3	-
+kitty-disambiguate	shift+control+f3	-
+kitty-disambiguate	alt+control+f3	-
+kitty-disambiguate	shift+alt+control+f3	-
+kitty-disambiguate	f4	Function(4) NONE
+kitty-disambiguate	shift+f4	Function(14) NONE
+kitty-disambiguate	alt+f4	-
+kitty-disambiguate	control+f4	Function(4) NONE
+kitty-disambiguate	shift+alt+f4	-
+kitty-disambiguate	shift+control+f4	-
+kitty-disambiguate	alt+control+f4	-
+kitty-disambiguate	shift+alt+control+f4	-
+kitty-disambiguate	f5	Function(5) NONE
+kitty-disambiguate	shift+f5	Function(15) NONE
+kitty-disambiguate	alt+f5	-
+kitty-disambiguate	control+f5	Function(5) NONE
+kitty-disambiguate	shift+alt+f5	-
+kitty-disambiguate	shift+control+f5	-
+kitty-disambiguate	alt+control+f5	-
+kitty-disambiguate	shift+alt+control+f5	-
+kitty-disambiguate	f6	Function(6) NONE
+kitty-disambiguate	shift+f6	Function(16) NONE
+kitty-disambiguate	alt+f6	-
+kitty-disambiguate	control+f6	Function(6) NONE
+kitty-disambiguate	shift+alt+f6	-
+kitty-disambiguate	shift+control+f6	-
+kitty-disambiguate	alt+control+f6	-
+kitty-disambiguate	shift+alt+control+f6	-
+kitty-disambiguate	f7	Function(7) NONE
+kitty-disambiguate	shift+f7	Function(17) NONE
+kitty-disambiguate	alt+f7	-
+kitty-disambiguate	control+f7	Function(7) NONE
+kitty-disambiguate	shift+alt+f7	-
+kitty-disambiguate	shift+control+f7	-
+kitty-disambiguate	alt+control+f7	-
+kitty-disambiguate	shift+alt+control+f7	-
+kitty-disambiguate	f8	Function(8) NONE
+kitty-disambiguate	shift+f8	Function(18) NONE
+kitty-disambiguate	alt+f8	-
+kitty-disambiguate	control+f8	Function(8) NONE
+kitty-disambiguate	shift+alt+f8	-
+kitty-disambiguate	shift+control+f8	-
+kitty-disambiguate	alt+control+f8	-
+kitty-disambiguate	shift+alt+control+f8	-
+kitty-disambiguate	f9	Function(9) NONE
+kitty-disambiguate	shift+f9	Function(19) NONE
+kitty-disambiguate	alt+f9	-
+kitty-disambiguate	control+f9	Function(9) NONE
+kitty-disambiguate	shift+alt+f9	-
+kitty-disambiguate	shift+control+f9	-
+kitty-disambiguate	alt+control+f9	-
+kitty-disambiguate	shift+alt+control+f9	-
+kitty-disambiguate	f10	Function(10) NONE
+kitty-disambiguate	shift+f10	Function(20) NONE
+kitty-disambiguate	alt+f10	-
+kitty-disambiguate	control+f10	Function(10) NONE
+kitty-disambiguate	shift+alt+f10	-
+kitty-disambiguate	shift+control+f10	-
+kitty-disambiguate	alt+control+f10	-
+kitty-disambiguate	shift+alt+control+f10	-
+kitty-disambiguate	f11	Function(11) NONE
+kitty-disambiguate	shift+f11	Function(11) NONE
+kitty-disambiguate	alt+f11	-
+kitty-disambiguate	control+f11	Function(11) NONE
+kitty-disambiguate	shift+alt+f11	-
+kitty-disambiguate	shift+control+f11	-
+kitty-disambiguate	alt+control+f11	-
+kitty-disambiguate	shift+alt+control+f11	-
+kitty-disambiguate	f12	Function(12) NONE
+kitty-disambiguate	shift+f12	Function(12) NONE
+kitty-disambiguate	alt+f12	-
+kitty-disambiguate	control+f12	Function(12) NONE
+kitty-disambiguate	shift+alt+f12	-
+kitty-disambiguate	shift+control+f12	-
+kitty-disambiguate	alt+control+f12	-
+kitty-disambiguate	shift+alt+control+f12	-
+kitty-disambiguate	a	Character('a') NONE
+kitty-disambiguate	shift+a	Character('A') NONE
+kitty-disambiguate	alt+a	Character('a') ALT
+kitty-disambiguate	control+a	Character('a') CONTROL
+kitty-disambiguate	shift+alt+a	-
+kitty-disambiguate	shift+control+a	Character('a') CONTROL
+kitty-disambiguate	alt+control+a	Character('a') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+a	-
+kitty-disambiguate	j	Character('j') NONE
+kitty-disambiguate	shift+j	Character('J') NONE
+kitty-disambiguate	alt+j	Character('j') ALT
+kitty-disambiguate	control+j	Character('j') CONTROL
+kitty-disambiguate	shift+alt+j	-
+kitty-disambiguate	shift+control+j	Character('j') CONTROL
+kitty-disambiguate	alt+control+j	Character('j') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+j	-
+kitty-disambiguate	o	Character('o') NONE
+kitty-disambiguate	shift+o	Character('O') NONE
+kitty-disambiguate	alt+o	Character('o') ALT
+kitty-disambiguate	control+o	Character('o') CONTROL
+kitty-disambiguate	shift+alt+o	-
+kitty-disambiguate	shift+control+o	Character('o') CONTROL
+kitty-disambiguate	alt+control+o	Character('o') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+o	-
+kitty-disambiguate	p	Character('p') NONE
+kitty-disambiguate	shift+p	Character('P') NONE
+kitty-disambiguate	alt+p	Character('p') ALT
+kitty-disambiguate	control+p	Character('p') CONTROL
+kitty-disambiguate	shift+alt+p	-
+kitty-disambiguate	shift+control+p	Character('p') CONTROL
+kitty-disambiguate	alt+control+p	Character('p') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+p	-
+kitty-disambiguate	left-bracket	Character('[') NONE
+kitty-disambiguate	shift+left-bracket	Character('{') NONE
+kitty-disambiguate	alt+left-bracket	Character('[') ALT
+kitty-disambiguate	control+left-bracket	Escape NONE
+kitty-disambiguate	shift+alt+left-bracket	-
+kitty-disambiguate	shift+control+left-bracket	-
+kitty-disambiguate	alt+control+left-bracket	-
+kitty-disambiguate	shift+alt+control+left-bracket	-
+kitty-disambiguate	right-bracket	Character(']') NONE
+kitty-disambiguate	shift+right-bracket	Character('}') NONE
+kitty-disambiguate	alt+right-bracket	Character(']') ALT
+kitty-disambiguate	control+right-bracket	Character(']') CONTROL
+kitty-disambiguate	shift+alt+right-bracket	-
+kitty-disambiguate	shift+control+right-bracket	-
+kitty-disambiguate	alt+control+right-bracket	-
+kitty-disambiguate	shift+alt+control+right-bracket	-
+kitty-disambiguate	1	Character('1') NONE
+kitty-disambiguate	shift+1	Character('!') NONE
+kitty-disambiguate	alt+1	Character('1') ALT
+kitty-disambiguate	control+1	-
+kitty-disambiguate	shift+alt+1	-
+kitty-disambiguate	shift+control+1	-
+kitty-disambiguate	alt+control+1	-
+kitty-disambiguate	shift+alt+control+1	-
+kitty-disambiguate	minus	Character('-') NONE
+kitty-disambiguate	shift+minus	Character('_') NONE
+kitty-disambiguate	alt+minus	Character('-') ALT
+kitty-disambiguate	control+minus	Character('_') CONTROL
+kitty-disambiguate	shift+alt+minus	-
+kitty-disambiguate	shift+control+minus	Character('_') CONTROL
+kitty-disambiguate	alt+control+minus	-
+kitty-disambiguate	shift+alt+control+minus	-
+kitty-disambiguate	semicolon	Character(';') NONE
+kitty-disambiguate	shift+semicolon	Character(':') NONE
+kitty-disambiguate	alt+semicolon	Character(';') ALT
+kitty-disambiguate	control+semicolon	-
+kitty-disambiguate	shift+alt+semicolon	-
+kitty-disambiguate	shift+control+semicolon	-
+kitty-disambiguate	alt+control+semicolon	-
+kitty-disambiguate	shift+alt+control+semicolon	-
+kitty-disambiguate	slash	Character('/') NONE
+kitty-disambiguate	shift+slash	Character('?') NONE
+kitty-disambiguate	alt+slash	Character('/') ALT
+kitty-disambiguate	control+slash	Backspace NONE
+kitty-disambiguate	shift+alt+slash	-
+kitty-disambiguate	shift+control+slash	-
+kitty-disambiguate	alt+control+slash	-
+kitty-disambiguate	shift+alt+control+slash	-
+kitty-disambiguate	backslash	Character('\\') NONE
+kitty-disambiguate	shift+backslash	Character('|') NONE
+kitty-disambiguate	alt+backslash	Character('\\') ALT
+kitty-disambiguate	control+backslash	Character('\\') CONTROL
+kitty-disambiguate	shift+alt+backslash	-
+kitty-disambiguate	shift+control+backslash	-
+kitty-disambiguate	alt+control+backslash	-
+kitty-disambiguate	shift+alt+control+backslash	-
+kitty-disambiguate	keypad-0	Insert NONE
+kitty-disambiguate	shift+keypad-0	Insert NONE
+kitty-disambiguate	alt+keypad-0	Character(' ') CONTROL
+kitty-disambiguate	control+keypad-0	Insert NONE
+kitty-disambiguate	shift+alt+keypad-0	-
+kitty-disambiguate	shift+control+keypad-0	Insert NONE
+kitty-disambiguate	alt+control+keypad-0	Insert NONE
+kitty-disambiguate	shift+alt+control+keypad-0	-
+kitty-disambiguate	keypad-1	End NONE
+kitty-disambiguate	shift+keypad-1	End NONE
+kitty-disambiguate	alt+keypad-1	Character('a') CONTROL
+kitty-disambiguate	control+keypad-1	End NONE
+kitty-disambiguate	shift+alt+keypad-1	-
+kitty-disambiguate	shift+control+keypad-1	End NONE
+kitty-disambiguate	alt+control+keypad-1	End NONE
+kitty-disambiguate	shift+alt+control+keypad-1	-
+kitty-disambiguate	keypad-2	Down NONE
+kitty-disambiguate	shift+keypad-2	Down NONE
+kitty-disambiguate	alt+keypad-2	Character('b') CONTROL
+kitty-disambiguate	control+keypad-2	Down NONE
+kitty-disambiguate	shift+alt+keypad-2	-
+kitty-disambiguate	shift+control+keypad-2	Down NONE
+kitty-disambiguate	alt+control+keypad-2	Down NONE
+kitty-disambiguate	shift+alt+control+keypad-2	-
+kitty-disambiguate	keypad-3	PageDown NONE
+kitty-disambiguate	shift+keypad-3	PageDown NONE
+kitty-disambiguate	alt+keypad-3	Character('c') CONTROL
+kitty-disambiguate	control+keypad-3	PageDown NONE
+kitty-disambiguate	shift+alt+keypad-3	-
+kitty-disambiguate	shift+control+keypad-3	PageDown NONE
+kitty-disambiguate	alt+control+keypad-3	PageDown NONE
+kitty-disambiguate	shift+alt+control+keypad-3	-
+kitty-disambiguate	keypad-4	Left NONE
+kitty-disambiguate	shift+keypad-4	Left NONE
+kitty-disambiguate	alt+keypad-4	Character('d') CONTROL
+kitty-disambiguate	control+keypad-4	Left NONE
+kitty-disambiguate	shift+alt+keypad-4	-
+kitty-disambiguate	shift+control+keypad-4	Left NONE
+kitty-disambiguate	alt+control+keypad-4	Left NONE
+kitty-disambiguate	shift+alt+control+keypad-4	-
+kitty-disambiguate	keypad-5	Begin NONE
+kitty-disambiguate	shift+keypad-5	Begin NONE
+kitty-disambiguate	alt+keypad-5	Character('e') CONTROL
+kitty-disambiguate	control+keypad-5	Begin NONE
+kitty-disambiguate	shift+alt+keypad-5	-
+kitty-disambiguate	shift+control+keypad-5	Begin NONE
+kitty-disambiguate	alt+control+keypad-5	Begin NONE
+kitty-disambiguate	shift+alt+control+keypad-5	-
+kitty-disambiguate	keypad-6	Right NONE
+kitty-disambiguate	shift+keypad-6	Right NONE
+kitty-disambiguate	alt+keypad-6	Character('f') CONTROL
+kitty-disambiguate	control+keypad-6	Right NONE
+kitty-disambiguate	shift+alt+keypad-6	-
+kitty-disambiguate	shift+control+keypad-6	Right NONE
+kitty-disambiguate	alt+control+keypad-6	Right NONE
+kitty-disambiguate	shift+alt+control+keypad-6	-
+kitty-disambiguate	keypad-7	Home NONE
+kitty-disambiguate	shift+keypad-7	Home NONE
+kitty-disambiguate	alt+keypad-7	Character('g') CONTROL
+kitty-disambiguate	control+keypad-7	Home NONE
+kitty-disambiguate	shift+alt+keypad-7	-
+kitty-disambiguate	shift+control+keypad-7	Home NONE
+kitty-disambiguate	alt+control+keypad-7	Home NONE
+kitty-disambiguate	shift+alt+control+keypad-7	-
+kitty-disambiguate	keypad-8	Up NONE
+kitty-disambiguate	shift+keypad-8	Up NONE
+kitty-disambiguate	alt+keypad-8	Backspace CONTROL
+kitty-disambiguate	control+keypad-8	Up NONE
+kitty-disambiguate	shift+alt+keypad-8	-
+kitty-disambiguate	shift+control+keypad-8	Up NONE
+kitty-disambiguate	alt+control+keypad-8	Up NONE
+kitty-disambiguate	shift+alt+control+keypad-8	-
+kitty-disambiguate	keypad-9	PageUp NONE
+kitty-disambiguate	shift+keypad-9	PageUp NONE
+kitty-disambiguate	alt+keypad-9	Tab NONE
+kitty-disambiguate	control+keypad-9	PageUp NONE
+kitty-disambiguate	shift+alt+keypad-9	-
+kitty-disambiguate	shift+control+keypad-9	PageUp NONE
+kitty-disambiguate	alt+control+keypad-9	PageUp NONE
+kitty-disambiguate	shift+alt+control+keypad-9	-
+kitty-disambiguate	keypad-decimal	Delete NONE
+kitty-disambiguate	shift+keypad-decimal	Delete NONE
+kitty-disambiguate	alt+keypad-decimal	Delete NONE
+kitty-disambiguate	control+keypad-decimal	Delete NONE
+kitty-disambiguate	shift+alt+keypad-decimal	-
+kitty-disambiguate	shift+control+keypad-decimal	Delete NONE
+kitty-disambiguate	alt+control+keypad-decimal	-
+kitty-disambiguate	shift+alt+control+keypad-decimal	-
+kitty-disambiguate	keypad-divide	Character('/') NONE
+kitty-disambiguate	shift+keypad-divide	Character('/') NONE
+kitty-disambiguate	alt+keypad-divide	Character('/') NONE
+kitty-disambiguate	control+keypad-divide	Character('/') NONE
+kitty-disambiguate	shift+alt+keypad-divide	-
+kitty-disambiguate	shift+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	alt+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	shift+alt+control+keypad-divide	-
+kitty-disambiguate	keypad-multiply	Character('*') NONE
+kitty-disambiguate	shift+keypad-multiply	Character('*') NONE
+kitty-disambiguate	alt+keypad-multiply	Character('*') NONE
+kitty-disambiguate	control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	shift+alt+keypad-multiply	-
+kitty-disambiguate	shift+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	alt+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	shift+alt+control+keypad-multiply	-
+kitty-disambiguate	keypad-subtract	Character('-') NONE
+kitty-disambiguate	shift+keypad-subtract	Character('-') NONE
+kitty-disambiguate	alt+keypad-subtract	Character('-') NONE
+kitty-disambiguate	control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	shift+alt+keypad-subtract	-
+kitty-disambiguate	shift+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	alt+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	shift+alt+control+keypad-subtract	-
+kitty-disambiguate	keypad-add	Character('+') NONE
+kitty-disambiguate	shift+keypad-add	Character('+') NONE
+kitty-disambiguate	alt+keypad-add	Character('+') NONE
+kitty-disambiguate	control+keypad-add	Character('+') NONE
+kitty-disambiguate	shift+alt+keypad-add	-
+kitty-disambiguate	shift+control+keypad-add	Character('+') NONE
+kitty-disambiguate	alt+control+keypad-add	Character('+') NONE
+kitty-disambiguate	shift+alt+control+keypad-add	-
+kitty-disambiguate	keypad-enter	Enter NONE
+kitty-disambiguate	shift+keypad-enter	Enter NONE
+kitty-disambiguate	alt+keypad-enter	Enter NONE
+kitty-disambiguate	control+keypad-enter	Enter NONE
+kitty-disambiguate	shift+alt+keypad-enter	-
+kitty-disambiguate	shift+control+keypad-enter	Enter NONE
+kitty-disambiguate	alt+control+keypad-enter	Enter NONE
+kitty-disambiguate	shift+alt+control+keypad-enter	-
+kitty-disambiguate	keypad-equal	Function(17) NONE
+kitty-disambiguate	shift+keypad-equal	Function(17) NONE
+kitty-disambiguate	alt+keypad-equal	Function(17) NONE
+kitty-disambiguate	control+keypad-equal	Function(17) NONE
+kitty-disambiguate	shift+alt+keypad-equal	-
+kitty-disambiguate	shift+control+keypad-equal	Function(17) NONE
+kitty-disambiguate	alt+control+keypad-equal	Function(17) NONE
+kitty-disambiguate	shift+alt+control+keypad-equal	-
+kitty-disambiguate	num-lock+keypad-0	Character('0') NONE
+kitty-disambiguate	num-lock+shift+keypad-0	Character('0') NONE
+kitty-disambiguate	num-lock+alt+keypad-0	Character(' ') CONTROL
+kitty-disambiguate	num-lock+control+keypad-0	Character('0') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-0	-
+kitty-disambiguate	num-lock+shift+control+keypad-0	Character('0') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-0	Character('0') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-0	-
+kitty-disambiguate	num-lock+keypad-1	Character('1') NONE
+kitty-disambiguate	num-lock+shift+keypad-1	Character('1') NONE
+kitty-disambiguate	num-lock+alt+keypad-1	Character('a') CONTROL
+kitty-disambiguate	num-lock+control+keypad-1	Character('1') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-1	-
+kitty-disambiguate	num-lock+shift+control+keypad-1	Character('1') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-1	Character('1') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-1	-
+kitty-disambiguate	num-lock+keypad-2	Character('2') NONE
+kitty-disambiguate	num-lock+shift+keypad-2	Character('2') NONE
+kitty-disambiguate	num-lock+alt+keypad-2	Character('b') CONTROL
+kitty-disambiguate	num-lock+control+keypad-2	Character('2') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-2	-
+kitty-disambiguate	num-lock+shift+control+keypad-2	Character('2') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-2	Character('2') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-2	-
+kitty-disambiguate	num-lock+keypad-3	Character('3') NONE
+kitty-disambiguate	num-lock+shift+keypad-3	Character('3') NONE
+kitty-disambiguate	num-lock+alt+keypad-3	Character('c') CONTROL
+kitty-disambiguate	num-lock+control+keypad-3	Character('3') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-3	-
+kitty-disambiguate	num-lock+shift+control+keypad-3	Character('3') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-3	Character('3') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-3	-
+kitty-disambiguate	num-lock+keypad-4	Character('4') NONE
+kitty-disambiguate	num-lock+shift+keypad-4	Character('4') NONE
+kitty-disambiguate	num-lock+alt+keypad-4	Character('d') CONTROL
+kitty-disambiguate	num-lock+control+keypad-4	Character('4') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-4	-
+kitty-disambiguate	num-lock+shift+control+keypad-4	Character('4') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-4	Character('4') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-4	-
+kitty-disambiguate	num-lock+keypad-5	Character('5') NONE
+kitty-disambiguate	num-lock+shift+keypad-5	Character('5') NONE
+kitty-disambiguate	num-lock+alt+keypad-5	Character('e') CONTROL
+kitty-disambiguate	num-lock+control+keypad-5	Character('5') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-5	-
+kitty-disambiguate	num-lock+shift+control+keypad-5	Character('5') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-5	Character('5') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-5	-
+kitty-disambiguate	num-lock+keypad-6	Character('6') NONE
+kitty-disambiguate	num-lock+shift+keypad-6	Character('6') NONE
+kitty-disambiguate	num-lock+alt+keypad-6	Character('f') CONTROL
+kitty-disambiguate	num-lock+control+keypad-6	Character('6') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-6	-
+kitty-disambiguate	num-lock+shift+control+keypad-6	Character('6') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-6	Character('6') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-6	-
+kitty-disambiguate	num-lock+keypad-7	Character('7') NONE
+kitty-disambiguate	num-lock+shift+keypad-7	Character('7') NONE
+kitty-disambiguate	num-lock+alt+keypad-7	Character('g') CONTROL
+kitty-disambiguate	num-lock+control+keypad-7	Character('7') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-7	-
+kitty-disambiguate	num-lock+shift+control+keypad-7	Character('7') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-7	Character('7') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-7	-
+kitty-disambiguate	num-lock+keypad-8	Character('8') NONE
+kitty-disambiguate	num-lock+shift+keypad-8	Character('8') NONE
+kitty-disambiguate	num-lock+alt+keypad-8	Backspace CONTROL
+kitty-disambiguate	num-lock+control+keypad-8	Character('8') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-8	-
+kitty-disambiguate	num-lock+shift+control+keypad-8	Character('8') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-8	Character('8') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-8	-
+kitty-disambiguate	num-lock+keypad-9	Character('9') NONE
+kitty-disambiguate	num-lock+shift+keypad-9	Character('9') NONE
+kitty-disambiguate	num-lock+alt+keypad-9	Tab NONE
+kitty-disambiguate	num-lock+control+keypad-9	Character('9') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-9	-
+kitty-disambiguate	num-lock+shift+control+keypad-9	Character('9') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-9	Character('9') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-9	-
+kitty-disambiguate	num-lock+keypad-decimal	Character('.') NONE
+kitty-disambiguate	num-lock+shift+keypad-decimal	Character('.') NONE
+kitty-disambiguate	num-lock+alt+keypad-decimal	Character('.') NONE
+kitty-disambiguate	num-lock+control+keypad-decimal	Character('.') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-decimal	-
+kitty-disambiguate	num-lock+shift+control+keypad-decimal	Character('.') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-decimal	-
+kitty-disambiguate	num-lock+shift+alt+control+keypad-decimal	-
+kitty-disambiguate	num-lock+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+shift+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+alt+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-divide	-
+kitty-disambiguate	num-lock+shift+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-divide	-
+kitty-disambiguate	num-lock+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+shift+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+alt+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-multiply	-
+kitty-disambiguate	num-lock+shift+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-multiply	-
+kitty-disambiguate	num-lock+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+shift+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+alt+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-subtract	-
+kitty-disambiguate	num-lock+shift+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-subtract	-
+kitty-disambiguate	num-lock+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+shift+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+alt+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+control+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-add	-
+kitty-disambiguate	num-lock+shift+control+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-add	-
+kitty-disambiguate	num-lock+keypad-enter	Enter NONE
+kitty-disambiguate	num-lock+shift+keypad-enter	Enter NONE
+kitty-disambiguate	num-lock+alt+keypad-enter	Enter NONE
+kitty-disambiguate	num-lock+control+keypad-enter	Enter NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-enter	-
+kitty-disambiguate	num-lock+shift+control+keypad-enter	Enter NONE
+kitty-disambiguate	num-lock+alt+control+keypad-enter	Enter NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-enter	-
+kitty-disambiguate	num-lock+keypad-equal	Function(17) NONE
+kitty-disambiguate	num-lock+shift+keypad-equal	Function(17) NONE
+kitty-disambiguate	num-lock+alt+keypad-equal	Function(17) NONE
+kitty-disambiguate	num-lock+control+keypad-equal	Function(17) NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-equal	-
+kitty-disambiguate	num-lock+shift+control+keypad-equal	Function(17) NONE
+kitty-disambiguate	num-lock+alt+control+keypad-equal	Function(17) NONE
+kitty-disambiguate	num-lock+shift+alt+control+keypad-equal	-
