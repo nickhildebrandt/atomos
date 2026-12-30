@@ -1011,6 +1011,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             hub: None,
             telemetry: None,
             metered: false,
+            security: None,
             fixtures: Vec::new(),
             members: Vec::new(),
             carried: Vec::new(),
@@ -1241,6 +1242,33 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
     assert_eq!(
         super::world_read(&metered).map(|read| read.metered),
         Ok(true)
+    );
+    // A security receiver beside it: a `siem` line after it (M7.55).
+    let secured = on(
+        "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
+         telemetry:\n  to: https://telemetry.office.example.com:4318\n  security:\n    to: \
+         https://siem.office.example.com:4318\n",
+        "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("parses");
+    let secured = super::world(&secured);
+    assert!(
+        secured.contains(
+            "telemetry\thttps://telemetry.office.example.com:4318\t-\n\
+             siem\thttps://siem.office.example.com:4318\n"
+        ),
+        "{secured}"
+    );
+    assert_eq!(
+        super::world_read(&secured).map(|read| (read.telemetry, read.security)),
+        Ok((
+            Some("https://telemetry.office.example.com:4318".to_owned()),
+            Some("https://siem.office.example.com:4318".to_owned())
+        ))
+    );
+    assert_eq!(
+        super::world_read(&shipped).map(|read| read.security),
+        Ok(None)
     );
     let unshipped = super::world(&shipping(""));
     assert!(!unshipped.contains("telemetry"), "{unshipped}");

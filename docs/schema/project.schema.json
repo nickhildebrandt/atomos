@@ -1704,6 +1704,30 @@
       ],
       "additionalProperties": false
     },
+    "Receiver": {
+      "type": "object",
+      "description": "A receiver of the project's other than the journal's, in the words the journal's is named in.",
+      "properties": {
+        "to": {
+          "description": "Its address, as the journal's receiver's: `https://`, its host -- a name, never an address -- its port where it is not 443, and a path where it is under one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the receiver the security events are sent to, `https://` with a domain and the receiver's name, never an address; atomos cannot know where it is"
+        },
+        "authority": {
+          "description": "The certificate of the authority that certifies it outside the project's domain, PEM, as the journal's receiver's.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7)"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "additionalProperties": false
+    },
     "Recovery": {
       "type": "object",
       "description": "The project's recovery key.",
@@ -2455,6 +2479,16 @@
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7)"
+        },
+        "security": {
+          "description": "The project's security receiver, a system of its own such as a SIEM: sent the security events alone, classed by OCSF, over the same OTLP/HTTP and mutual TLS (decision 0356; roadmap M7.55).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Receiver"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: the security events go to the journal's receiver alone, which is sent every one of them with its OCSF class (decision 0356)"
         }
       },
       "required": [

@@ -220,6 +220,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     }
     out.extend(state_in_memory(config));
     out.extend(zfs_device_open(config));
+    out.extend(receiver_outside_retention(config));
     // Raised at a line of the project's file: of that project alone.
     out.into_iter()
         .map(|warning| warnings::of_its_project(config, warning))
@@ -252,6 +253,45 @@ fn zfs_device_open(config: &Config) -> Option<Warning> {
              M19.76)",
         )
     })
+}
+
+/// The project's security receiver, where the machine sends it its security
+/// events (decision 0356): a system of its own, a SIEM,
+/// which keeps what it is sent by its own rules, where the project's
+/// `retention` does not reach -- of the class security evidence, its
+/// period the project's (decision 0160). The journal's own receiver is the
+/// project's stores, which keep by `retention` (decision 0122, roadmap
+/// M7.6). Raised for the receiver and the period: either changed, an
+/// acknowledgement of it lapses.
+fn receiver_outside_retention(config: &Config) -> Option<Warning> {
+    let security = config
+        .telemetry
+        .as_ref()
+        .filter(|_| config.ships_its_journal())?
+        .value
+        .security()?;
+    let class = crate::schema::retention::Class::SecurityEvidence;
+    let days = config.journal_keeps();
+    Some(
+        Warning::held(
+            &warnings::RECEIVER_OUTSIDE_RETENTION,
+            format!(
+                "telemetry.security.to: {}; retention.{}: {days}d",
+                security.to.value,
+                class.key()
+            ),
+            format!(
+                "the security receiver {} (line {}) keeps the machine's security events -- {}, \
+                 which the project keeps for {days} days (retention.{}) -- by its own rules, \
+                 which the project's retention does not reach: it may keep them longer",
+                security.to.value,
+                security.to.defined.line(),
+                class.word(),
+                class.key()
+            ),
+        )
+        .at("telemetry.security.to", crate::schema::at(security.to)),
+    )
 }
 
 /// What the machine's services keep, on a machine with no pool to keep it

@@ -1147,6 +1147,7 @@ profile "atomos-keyring" {
   /etc/atomos/credentials.d/ r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,
+  /etc/atomos/credentials.d/telemetry r,
   /etc/atomos/credentials.d/updates r,
   /etc/ssl/openssl.cnf r,
   /usr/lib/atomos/vault r,
@@ -2128,6 +2129,9 @@ profile "atomos-time-retain-journal" {
   signal (send, receive) peer="atomos-time-retain-journal",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/machine-id r,
+  /etc/passwd r,
 }
 == /etc/apparmor.d/atomos-time-serve
 # Written by atomos: the AppArmor profile of the atomos-time-serve service, compiled from its manifest as its unit is (decision 0323).

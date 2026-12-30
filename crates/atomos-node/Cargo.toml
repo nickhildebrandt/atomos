@@ -118,6 +118,9 @@ thiserror = { workspace = true }
 # The shipper's own coding is atomos-http's, which links zlib's and
 # libzstd's encoders alone (decision 0039, roadmap M7.72).
 atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = true }
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+atomos-json = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

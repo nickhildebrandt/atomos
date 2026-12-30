@@ -648,6 +648,9 @@ it is one of a closed set, `block` where it holds others.
 | `telemetry` | feature | block | none: no machine ships its journal |
 | `telemetry.to` | fact | text | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `telemetry.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
+| `telemetry.security` | feature | block | none: the security events go to the journal's receiver alone, which is sent every one of them with its OCSF class (decision 0356) |
+| `telemetry.security.to` | fact | text | Refused: the receiver the security events are sent to, `https://` with a domain and the receiver's name, never an address; atomos cannot know where it is |
+| `telemetry.security.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
 | `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
 | `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
 | `retention.security_evidence` | choice | duration | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
