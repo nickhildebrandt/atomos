@@ -1572,10 +1572,7 @@ fn filtered(config: &Config, _: u64) -> Contribution {
         (&INGRESS, usize::from(!attachments.is_empty())),
         (&INGRESS_ATTACHED, attachments.len()),
         (&INGRESS_CLIENTS, usize::from(limits)),
-        (
-            &FEEDS,
-            usize::from(crate::threats::fetched(config).is_some()),
-        ),
+        (&FEEDS, usize::from(crate::threats::fetches(config))),
     ])
 }
 
