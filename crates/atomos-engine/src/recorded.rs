@@ -48,7 +48,7 @@ use atomos_oci::fetch::Wanted;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
+use crate::manifest::{Archive, Builder, Epoch, Package, Toolchain, Variable};
 use crate::mirror::{Mirrors, PassedOver};
 use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
@@ -77,6 +77,8 @@ pub struct Recorded {
     pub variables: Vec<Variable>,
     /// Every step of the plan, in order.
     pub steps: Vec<Step>,
+    /// The epochs its steps were kept under, each with its parts.
+    pub epochs: Vec<Epoch>,
     /// Every package installed in the image.
     pub packages: Vec<Package>,
     /// What each step that ran cost, by its module and its summary: its
@@ -108,6 +110,7 @@ struct Whole {
     steps: Vec<Stepped>,
     #[serde(default)]
     tree_bytes: Option<u64>,
+    epochs: Vec<Epoch>,
     packages: Vec<Package>,
     durations: Vec<Took>,
     #[serde(rename = "built")]
@@ -220,6 +223,7 @@ impl From<Whole> for Recorded {
                 .into_iter()
                 .map(|stepped| stepped.step)
                 .collect(),
+            epochs: whole.epochs,
             packages: whole.packages,
             expected,
         }
@@ -530,7 +534,7 @@ fn differing(now: &Variable, then: &Variable) -> String {
 }
 
 /// A SHA-256 written in hex, as bytes.
-fn unhex(text: &str) -> Option<[u8; 32]> {
+pub(crate) fn unhex(text: &str) -> Option<[u8; 32]> {
     let mut bytes = [0u8; 32];
     hex::decode_to_slice(text, &mut bytes).ok()?;
     Some(bytes)
@@ -915,6 +919,14 @@ mod tests {
                 summary: "Install packages: vim".to_owned(),
                 key: Key::root().to_string(),
             }],
+            epochs: vec![crate::manifest::Epoch {
+                of: crate::manifest::STEP_RUNNER.to_owned(),
+                epoch: [1; 32],
+                parts: vec![crate::manifest::EpochPart {
+                    part: "code".to_owned(),
+                    digest: [2; 32],
+                }],
+            }],
             packages: vec![package("vim", "1")],
             // What [`written`]'s record says the step took when it ran.
             expected: [(
@@ -1214,6 +1226,7 @@ mod tests {
                 outcome: "ran",
                 microseconds: 1_250_000,
             }],
+            epochs: record.epochs,
             packages: record.packages,
             ..crate::manifest::tests::a_record()
         };
@@ -1239,6 +1252,10 @@ mod tests {
         // base image's line of an atomos before, or a field left out, is a
         // record of another form, which is not read (decision 0082).
         assert_eq!(read(&written(|_| ())), Ok(recorded()));
+        // An epoch's digest that is no SHA-256: no record a build writes.
+        let unhexed = written(|value| value["epochs"][0]["parts"][0]["digest"] = "zz".into());
+        let refused = read(&unhexed).expect_err("no SHA-256");
+        assert!(refused.0.contains("`zz` is no SHA-256"), "{}", refused.0);
         let based = written(|value| value["base"] = "debian:trixie".into());
         let refused = read(&based).expect_err("another form");
         assert!(

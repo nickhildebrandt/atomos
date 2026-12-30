@@ -29,7 +29,7 @@
 //! served from before its change.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use toml::Spanned;
@@ -65,6 +65,10 @@ pub struct Manifest {
     /// The name of each `[[bin]]` target, in order: none where the package
     /// leaves its one program to Cargo's discovery of `src/main.rs`.
     pub binaries: Vec<String>,
+    /// `[lib]`'s `path`, from the package's directory: where the root of
+    /// the library a crate that depends on it links is. None where the
+    /// package leaves it to Cargo's discovery, [`LIBRARY`].
+    pub library: Option<String>,
     /// What `[package.metadata.atomos]` declares of the program the package
     /// builds, each fact by its key: every key of the section but its
     /// [`PLACE`], its [`FUZZING_ONLY`] and its [`TESTING_ONLY`].
@@ -85,6 +89,10 @@ pub struct Asset {
     /// Where it is installed, from `/`: a directory where it ends in `/`.
     pub destination: Option<String>,
 }
+
+/// Where Cargo finds a package's library where `[lib]` names no `path`,
+/// from the package's directory (the Cargo Book, "Target auto-discovery").
+pub const LIBRARY: &str = "src/lib.rs";
 
 /// The keys of `[package.metadata.atomos]` that say where the crate belongs
 /// -- its place in the domain table and its name after the repository's
@@ -127,6 +135,13 @@ impl Manifest {
     #[must_use]
     pub fn package<'a>(&'a self, linked: &'a str) -> &'a str {
         self.packages.get(linked).map_or(linked, String::as_str)
+    }
+
+    /// The root of the package's library, from its directory: `[lib]`'s
+    /// `path`, or [`LIBRARY`].
+    #[must_use]
+    pub fn library_root(&self) -> &str {
+        self.library.as_deref().unwrap_or(LIBRARY)
     }
 }
 
@@ -186,8 +201,8 @@ impl Refusals<'_> {
 /// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
 /// entry of `[dependencies]` renamed with `package` or taken by its `path`,
 /// for a `path` or `package` that is no string, for a package's or a
-/// `[[bin]]`'s name that is no string, for `members` or `exclude` that are
-/// no list of strings, and for a program's fact outside
+/// `[[bin]]`'s name or `[lib]`'s `path` that is no string, for `members`
+/// or `exclude` that are no list of strings, and for a program's fact outside
 /// `[package.metadata.atomos]` -- in another table under it than the
 /// crate's origin, `[package.metadata.atomos.origin]` and its
 /// `[[package.metadata.atomos.origin.upstream]]`, which are read past --
@@ -511,13 +526,20 @@ fn assets(root: &DeTable<'_>, manifest: &mut Manifest) {
     }
 }
 
-/// The package's name and its `[[bin]]` targets' names, into `manifest`.
+/// The package's name, its library's `path` and its `[[bin]]` targets'
+/// names, into `manifest`.
 fn package(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
     if let Some((key, value)) = table_at(root, "package").and_then(|package| entry(package, "name"))
     {
         match value.get_ref().as_str() {
             Some(name) => manifest.name = Some(name.to_owned()),
             None => refusals.refuse(key.span().start, NAMELESS),
+        }
+    }
+    if let Some((key, value)) = table_at(root, "lib").and_then(|library| entry(library, "path")) {
+        match value.get_ref().as_str() {
+            Some(path) => manifest.library = Some(path.to_owned()),
+            None => refusals.refuse(key.span().start, "a library's path that is no string"),
         }
     }
     let Some((_, binaries)) = entry(root, "bin") else {
@@ -599,6 +621,92 @@ fn workspace(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusal
     }
 }
 
+/// What `text`, a manifest, says, in one spelling: a line for each value
+/// it sets, `<key>.<key>... = <value>`, each key and string written as
+/// Rust writes a string's literal, in the lines' order -- so that a
+/// comment, the spaces between tokens, the order of tables and keys, a
+/// table written by its header, by dotted keys or inline, and a string's
+/// quotes and escapes, all of which mean nothing to Cargo, make no
+/// difference. A table set to nothing is its own line, `<key> = {}`; an
+/// array keeps its order, its tables written inline with their keys in
+/// order; a number and a moment are written as the text spells them.
+///
+/// Each key `left_out` answers for -- given its path of keys from the root
+/// and the keys of the table it is in -- is left out with what it holds,
+/// and so is a table every key of which is: what a reader of the manifest
+/// takes as no part of what it is after.
+///
+/// # Errors
+///
+/// [`Error::Unparsed`] for a text TOML does not read.
+pub fn canonical(text: &str, left_out: &dyn Fn(&[&str], &[&str]) -> bool) -> Result<String, Error> {
+    let read = Read::of(text);
+    if let Some(error) = read.error(text) {
+        return Err(error);
+    }
+    let mut lines = BTreeSet::new();
+    said(&read.root, &mut Vec::new(), left_out, &mut lines);
+    Ok(lines.into_iter().map(|line| line + "\n").collect())
+}
+
+/// Each value `table`, at the keys `path`, sets, as [`canonical`]'s lines,
+/// into `lines`; whether it set any.
+fn said<'a>(
+    table: &'a DeTable<'_>,
+    path: &mut Vec<&'a str>,
+    left_out: &dyn Fn(&[&str], &[&str]) -> bool,
+    lines: &mut BTreeSet<String>,
+) -> bool {
+    let beside: Vec<&str> = table.keys().map(|key| key.get_ref().as_ref()).collect();
+    let mut kept = false;
+    for (key, value) in table {
+        path.push(key.get_ref().as_ref());
+        if !left_out(path, &beside) {
+            kept |= match value.get_ref() {
+                DeValue::Table(inner) if !inner.is_empty() => said(inner, path, left_out, lines),
+                other => {
+                    lines.insert(format!("{} = {}", keyed(path), one(other)));
+                    true
+                }
+            };
+        }
+        path.pop();
+    }
+    kept
+}
+
+/// Keys as a path, each written as Rust writes a string's literal.
+fn keyed(path: &[&str]) -> String {
+    let keys: Vec<String> = path.iter().map(|key| format!("{key:?}")).collect();
+    keys.join(".")
+}
+
+/// One value in [`canonical`]'s spelling.
+fn one(value: &DeValue<'_>) -> String {
+    match value {
+        DeValue::String(text) => format!("{text:?}"),
+        DeValue::Integer(integer) => integer.to_string(),
+        DeValue::Float(float) => float.as_str().to_owned(),
+        DeValue::Boolean(truth) => truth.to_string(),
+        DeValue::Datetime(moment) => moment.to_string(),
+        DeValue::Array(items) => {
+            let items: Vec<String> = items.iter().map(|item| one(item.get_ref())).collect();
+            format!("[{}]", items.join(", "))
+        }
+        DeValue::Table(table) => {
+            let fields: BTreeMap<String, String> = table
+                .iter()
+                .map(|(key, value)| (format!("{:?}", key.get_ref()), one(value.get_ref())))
+                .collect();
+            let fields: Vec<String> = fields
+                .into_iter()
+                .map(|(key, value)| format!("{key} = {value}"))
+                .collect();
+            format!("{{{}}}", fields.join(", "))
+        }
+    }
+}
+
 /// Every crate `[dependencies]` names, into `manifest`: one renamed in the
 /// crate's own manifest, or taken by its path there, refused.
 fn linked(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
@@ -633,7 +741,7 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, proptest};
 
-    use super::{Asset, Error, Fact, Manifest, read, renamed};
+    use super::{Asset, Error, Fact, Manifest, canonical, read, renamed};
 
     fn read_whole(text: &str) -> Manifest {
         read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -767,10 +875,17 @@ mod tests {
              needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\
              waits = { atomos-power = \"M12.50\", \"atomos-scand\" = \"M22.130\" }\n\n\
              [[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\n\n\
-             [lints]\nworkspace = true\n",
+             [lib]\npath = \"src/library.rs\"\n\n[lints]\nworkspace = true\n",
         );
         assert_eq!(manifest.name.as_deref(), Some("atomos-clocks"));
         assert_eq!(manifest.binaries, ["one", "two"]);
+        // The library's root where `[lib]` names it, and where Cargo's
+        // discovery finds it where it does not.
+        assert_eq!(manifest.library_root(), "src/library.rs");
+        assert_eq!(
+            read_whole("[package]\nname = \"a\"\n").library_root(),
+            "src/lib.rs"
+        );
         assert_eq!(
             manifest.program,
             BTreeMap::from([
@@ -883,6 +998,7 @@ mod tests {
             ),
             ("[package]\nname = 1\n", 2, "a name that is no string"),
             ("[[bin]]\nname = [\"a\"]\n", 2, "a name that is no string"),
+            ("[lib]\npath = 1\n", 2, "a library's path that is no string"),
             (
                 "[package.metadata.atomos]\nrole = \"app\"\n[[bin]]\nname = \"a\"\n\
                  [package.metadata.atomos.x]\n",
@@ -1240,6 +1356,79 @@ mod tests {
         );
     }
 
+    /// What nothing is left out of.
+    fn whole(_: &[&str], _: &[&str]) -> bool {
+        false
+    }
+
+    /// Verifies: decision 0159 (amended 2026-12-30). Technique: equivalence
+    /// classes of how TOML spells one statement -- a comment, spaces, the
+    /// order of tables and keys, a header, dotted keys and an inline table,
+    /// quotes and escapes -- and boundary values of a table (empty, emptied
+    /// by what is left out). Oracle: the TOML 1.1 specification, under
+    /// which each pair says the same.
+    #[test]
+    fn a_manifest_is_said_in_one_spelling_with_what_its_reader_leaves_out_gone() {
+        let written = canonical(
+            "# a comment\n[workspace]\nresolver = \"3\" # why\nmembers = [\"b\", \"a\"]\n\n\
+             [workspace.dependencies]\nx = { path = \"crates/x\", features = [\"f\"] }\n\
+             y.path = \"crates/y\"\nz = '1'\n\n[profile.dev]\nopt-level = 1\n\
+             debug = 1.5\nincremental = false\n\n[profile.empty]\n\n\
+             [[bin]]\nname = \"b\"\nsince = 1979-05-27\n",
+            &whole,
+        )
+        .expect("read");
+        assert_eq!(
+            written,
+            "\"bin\" = [{\"name\" = \"b\", \"since\" = 1979-05-27}]\n\
+             \"profile\".\"dev\".\"debug\" = 1.5\n\
+             \"profile\".\"dev\".\"incremental\" = false\n\
+             \"profile\".\"dev\".\"opt-level\" = 1\n\
+             \"profile\".\"empty\" = {}\n\
+             \"workspace\".\"dependencies\".\"x\".\"features\" = [\"f\"]\n\
+             \"workspace\".\"dependencies\".\"x\".\"path\" = \"crates/x\"\n\
+             \"workspace\".\"dependencies\".\"y\".\"path\" = \"crates/y\"\n\
+             \"workspace\".\"dependencies\".\"z\" = \"1\"\n\
+             \"workspace\".\"members\" = [\"b\", \"a\"]\n\
+             \"workspace\".\"resolver\" = \"3\"\n"
+        );
+        // The same statements in another spelling: the same lines.
+        let respelled = canonical(
+            "[profile.empty]\n[profile.dev]\nincremental = false\n\"opt-level\" = 1\ndebug = 1.5\n\
+             [workspace]\nmembers = [ \"b\" , \"a\" ]\nresolver = \"\\u0033\"\n\
+             dependencies = { y = { path = \"crates/y\" }, z = \"1\", x.path = \"crates/x\", \
+             x.features = [\"f\"] }\n[[bin]]\nsince = 1979-05-27\nname = 'b'\n",
+            &whole,
+        )
+        .expect("read");
+        assert_eq!(respelled, written);
+        // Each key left out by its path and the keys beside it; a table
+        // all of whose keys are, left out with them, and one with a key
+        // kept, kept.
+        let left = canonical(
+            "[workspace]\nresolver = \"3\"\nmembers = [\"a\"]\n\
+             [workspace.dependencies]\nx = { path = \"crates/x\", features = [\"f\"] }\n\
+             y.path = \"crates/y\"\ny.version = \"0.1.0\"\nz = { version = \"1\" }\n",
+            &|path: &[&str], beside: &[&str]| {
+                matches!(path, ["workspace", "members"])
+                    || matches!(path, ["workspace", "dependencies", _, "path" | "version"])
+                        && beside.contains(&"path")
+            },
+        )
+        .expect("read");
+        assert_eq!(
+            left,
+            "\"workspace\".\"dependencies\".\"x\".\"features\" = [\"f\"]\n\
+             \"workspace\".\"dependencies\".\"z\".\"version\" = \"1\"\n\
+             \"workspace\".\"resolver\" = \"3\"\n"
+        );
+        // And the refusal of what is no TOML, by its line.
+        assert_eq!(
+            canonical("[a]\nb = \n", &whole).map_err(|refused| refused.line()),
+            Err(Some(2))
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -1260,6 +1449,33 @@ mod tests {
             prop_assert_eq!(read_whole(&text).linked, names);
             // Any text is read or refused, never more.
             let _ = read(&noise);
+        }
+
+        /// Verifies: decision 0159 (amended 2026-12-30). Technique:
+        /// property -- a manifest's tables and keys in any turn of their
+        /// order, and any text. Oracle: the TOML 1.1 specification, under
+        /// which the order of tables and keys says nothing.
+        #[test]
+        fn a_manifest_s_tables_and_keys_in_any_order_are_said_alike(
+            values in prop::collection::btree_map("[a-z][a-z0-9-]{0,6}", 0u32..1000, 1..8),
+            turn in 0usize..8,
+            noise in any::<String>(),
+        ) {
+            // Technique: property-based, metamorphic; oracle: TOML's tables
+            // are unordered -- the keys of two tables written in one order
+            // and in another, turned, say the same.
+            let rows: Vec<String> = values.iter().map(|(key, value)| format!("{key} = {value}\n")).collect();
+            let mut turned = rows.clone();
+            let by = turn % turned.len();
+            turned.rotate_left(by);
+            let once = format!("[a]\n{}[b]\n{}", rows.concat(), rows.concat());
+            let again = format!("[b]\n{}[a]\n{}", turned.concat(), turned.concat());
+            prop_assert_eq!(
+                canonical(&once, &whole).expect("read"),
+                canonical(&again, &whole).expect("read")
+            );
+            // Any text is said or refused, never more.
+            let _ = canonical(&noise, &whole);
         }
     }
 }

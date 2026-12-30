@@ -156,10 +156,10 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
 
 /// What the generated table says of the module named `id`: its epoch,
 /// computed at compile time from its source, the modules it reaches, the
-/// crates underneath and the package version, and whether it reaches the
-/// package module (§13, Q-082).
+/// crates underneath and the package version, the parts it is made of, and
+/// whether it reaches the package module (§13, Q-082).
 fn derived(id: ModuleId) -> Derived {
-    Derived::new(epochs::of(id), epochs::installs(id))
+    Derived::new(epochs::of(id), epochs::installs(id)).of_parts(epochs::parts(id))
 }
 
 #[cfg(test)]
@@ -207,6 +207,7 @@ mod tests {
             let id = module.id();
             assert_eq!(derived.epoch, super::epochs::of(id), "{id}");
             assert_eq!(derived.installs, super::epochs::installs(id), "{id}");
+            assert_eq!(derived.parts, super::epochs::parts(id), "{id}");
         }
     }
 

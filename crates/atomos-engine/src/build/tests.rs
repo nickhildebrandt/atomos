@@ -1352,3 +1352,85 @@ fn an_image_s_action_after_another_machine_failed_is_said_not_started() {
         atomos_error::said(&*stopped)
     );
 }
+
+mod kept {
+    //! The epochs a build's record keeps of what its steps were kept
+    //! under: the code's that runs a step, then each module's a step is
+    //! of (REQ-ENGINE-11).
+
+    use atomos_modulekit::limit::Limit;
+    use atomos_modulekit::module::{Module, ModuleId};
+    use atomos_modulekit::registry::{Derived, Part, Registry};
+    use atomos_modulekit::step::Step;
+
+    use crate::keys::Key;
+    use crate::manifest::{Epoch, STEP_RUNNER};
+    use crate::plan::{Plan, Planned};
+
+    /// A module of `name`, which does nothing.
+    struct Named(&'static str);
+
+    impl Module for Named {
+        fn id(&self) -> ModuleId {
+            ModuleId::new(self.0)
+        }
+    }
+
+    static CODE_A: Part = ("code", [0xa1; 32]);
+    static CRATE_A: Part = ("crate atomos-init", [0xa2; 32]);
+    static PARTS_A: [&Part; 2] = [&CODE_A, &CRATE_A];
+    static CODE_B: Part = ("code", [0xb1; 32]);
+    static PARTS_B: [&Part; 1] = [&CODE_B];
+
+    /// A step of `module`.
+    fn planned(module: &'static str) -> Planned {
+        let id = ModuleId::new(module);
+        Planned {
+            step: Step::new(id, module, Limit::minutes(1)),
+            module: id,
+            key: Key::root(),
+            own: Key::root(),
+            installs: false,
+        }
+    }
+
+    /// Verifies: REQ-ENGINE-11. Technique: example-based over a plan of two
+    /// modules the registry works out, the second's steps first and twice,
+    /// a module the plan takes no step of, and a step of one the registry
+    /// has not. Oracle: the requirement -- the code's that runs a step
+    /// first, then each module's once, in the order of its first step,
+    /// with the parts the registry worked out; none of a module no step is
+    /// of or that nothing worked out.
+    #[test]
+    fn a_record_keeps_the_runner_s_epoch_then_each_module_s_once_by_its_first_step() {
+        let registry = Registry::new(
+            vec![
+                Box::new(Named("a")),
+                Box::new(Named("b")),
+                Box::new(Named("idle")),
+            ],
+            |id| match id.word() {
+                "a" => Derived::new([0xaa; 32], false).of_parts(&PARTS_A),
+                "b" => Derived::new([0xbb; 32], false).of_parts(&PARTS_B),
+                _ => Derived::new([0xcc; 32], false),
+            },
+        )
+        .expect("three modules");
+        let plan = Plan {
+            steps: vec![
+                planned("b"),
+                planned("a"),
+                planned("b"),
+                planned("unworked"),
+            ],
+        };
+        assert_eq!(
+            super::super::kept_under(&plan, &registry),
+            [
+                Epoch::of(STEP_RUNNER, &crate::epoch::STEPS, crate::epoch::STEPS_PARTS),
+                Epoch::of("b", &[0xbb; 32], PARTS_B.iter().copied()),
+                Epoch::of("a", &[0xaa; 32], PARTS_A.iter().copied()),
+            ]
+        );
+    }
+}
