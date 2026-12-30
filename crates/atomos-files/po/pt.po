@@ -17,8 +17,9 @@ msgstr "Apenas são mostrados os primeiros resultados. Procure numa pasta mais p
 msgid "_Empty Trash"
 msgstr "_Esvaziar lixo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Show Current Folder"
-msgstr ""
+msgstr "_Mostrar a pasta atual"
 
 msgid "Content View"
 msgstr "Visualização do conteúdo"
@@ -52,8 +53,9 @@ msgstr "An_ular"
 msgid "_Redo"
 msgstr "_Refazer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_View Options"
-msgstr ""
+msgstr "_Opções de vista"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
@@ -121,8 +123,9 @@ msgstr "Ad_icionar aos favoritos"
 msgid "_Unstar"
 msgstr "Rem_over dos favoritos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Earlier Versions"
-msgstr ""
+msgstr "Versões a_nteriores"
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
@@ -632,11 +635,13 @@ msgstr[1] "Isto abrirá %d separadores e janelas separados."
 msgid "_Open All"
 msgstr "_Abrir tudo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Versions"
-msgstr ""
+msgstr "Versões anteriores"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Earlier Versions"
-msgstr ""
+msgstr "Sem versões anteriores"
 
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "The oldest was kept on %s."
@@ -678,27 +683,33 @@ msgstr ""
 msgid "Earlier versions are not kept here: they are kept only of the folders this computer's backup includes."
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are shown only of your own files."
-msgstr ""
+msgstr "Só são mostradas versões anteriores dos seus próprios ficheiros."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This is an earlier version. Its own earlier versions are shown where it is now."
-msgstr ""
+msgstr "Esta é uma versão anterior. As suas próprias versões anteriores são mostradas onde ela está agora."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of earlier versions of a file.
 msgid "%d earlier version is not shown: it was not yours to read then."
 msgid_plural "%d earlier versions are not shown: they were not yours to read then."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d versão anterior não é mostrada: na altura não tinha permissão para a ler."
+msgstr[1] "%d versões anteriores não são mostradas: na altura não tinha permissão para as ler."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The earlier versions could not be read."
-msgstr ""
+msgstr "Não foi possível ler as versões anteriores."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore"
-msgstr ""
+msgstr "Restaurar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restore the version of %s"
-msgstr ""
+msgstr "Restaurar a versão de %s"
 
 msgid "Save a Copy"
 msgstr ""
@@ -725,15 +736,17 @@ msgstr ""
 msgid "Shown whole, never copied back: save copies of what you need from it"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files and folders in a folder.
 msgid "%d item"
 msgid_plural "%d items"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d item"
+msgstr[1] "%d itens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "This folder as it was on %s. Its files are read-only."
-msgstr ""
+msgstr "Esta pasta tal como estava em %s. Os seus ficheiros são só de leitura."
 
 #. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restoring “%s” as it was on %s"

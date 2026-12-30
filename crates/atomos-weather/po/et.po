@@ -13,35 +13,44 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Generator: Poedit 2.2\n"
 
+# Taken from the catalogue of atomos-calculator, where GNOME's translators translate the same message so.
 msgid "Temperature"
-msgstr ""
+msgstr "Temperatuur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Humidity"
-msgstr ""
+msgstr "Niiskus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Wind"
-msgstr ""
+msgstr "Tuul"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Night"
-msgstr ""
+msgstr "Öö"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Morning"
-msgstr ""
+msgstr "Hommik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Afternoon"
-msgstr ""
+msgstr "Pärastlõuna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evening"
-msgstr ""
+msgstr "Õhtu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Parts of the Day"
-msgstr ""
+msgstr "Ööpäeva osad"
 
 msgid "Automatic location"
 msgstr "Automaatne asukoht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove Place"
-msgstr ""
+msgstr "Eemalda asukoht"
 
 msgid "World view"
 msgstr "Maailmavaade"
@@ -52,8 +61,9 @@ msgstr "Linna otsing"
 msgid "Places"
 msgstr "Asukohad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results"
-msgstr ""
+msgstr "Tulemusi pole"
 
 msgid "Weather"
 msgstr "Ilm"
@@ -61,99 +71,127 @@ msgstr "Ilm"
 msgid "Refresh"
 msgstr "Värskenda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Main Menu"
-msgstr ""
+msgstr "Peamenüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Welcome to Weather!"
-msgstr ""
+msgstr "Tere tulemast rakendusse Ilm!"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "To get started, select a location."
-msgstr ""
+msgstr "Alustamiseks vali asukoht."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search for a city or country"
-msgstr ""
+msgstr "Linna või riigi otsing"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trends"
-msgstr ""
+msgstr "Suundumused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Forecast"
-msgstr ""
+msgstr "Ilmateade puudub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MET Norway gives no forecast for this place at present. Try again later."
-msgstr ""
+msgstr "MET Norway ei anna selle koha kohta praegu ilmateadet. Proovi hiljem uuesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Hourly"
-msgstr ""
+msgstr "_Tunniti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No hourly forecast: MET gives hours for about the next two and a half days. The daily forecast goes further."
-msgstr ""
+msgstr "Tunniti ilmateade puudub: MET annab tunniandmeid umbes järgmise kahe ja poole päeva kohta. Päevade ilmateade ulatub kaugemale."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Daily"
-msgstr ""
+msgstr "_Päeviti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Daily Forecast"
-msgstr ""
+msgstr "Päevade ilmateade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Hours"
-msgstr ""
+msgstr "Varasemad tunnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Later Hours"
-msgstr ""
+msgstr "Hilisemad tunnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pressure"
-msgstr ""
+msgstr "Õhurõhk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Dew Point"
-msgstr ""
+msgstr "Kastepunkt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "UV Index"
-msgstr ""
+msgstr "UV-indeks"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fog"
-msgstr ""
+msgstr "Udu"
 
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
 msgid "Sunrise"
-msgstr ""
+msgstr "Päikesetõus"
 
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
 msgid "Sunset"
-msgstr ""
+msgstr "Päikeseloojang"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Weather data from MET Norway, licensed under CC BY 4.0"
-msgstr ""
+msgstr "Ilmaandmed: MET Norway, litsents CC BY 4.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Updated just now."
-msgstr ""
+msgstr "Uuendatud just praegu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Updated %d minute ago."
 msgid_plural "Updated %d minutes ago."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uuendatud %d minut tagasi."
+msgstr[1] "Uuendatud %d minutit tagasi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Updated %d hour ago."
 msgid_plural "Updated %d hours ago."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uuendatud %d tund tagasi."
+msgstr[1] "Uuendatud %d tundi tagasi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Updated %d day ago."
 msgid_plural "Updated %d days ago."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uuendatud %d päev tagasi."
+msgstr[1] "Uuendatud %d päeva tagasi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Updated %d week ago."
 msgid_plural "Updated %d weeks ago."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uuendatud %d nädal tagasi."
+msgstr[1] "Uuendatud %d nädalat tagasi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Updated %d month ago."
 msgid_plural "Updated %d months ago."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uuendatud %d kuu tagasi."
+msgstr[1] "Uuendatud %d kuud tagasi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Feels like %.0f°"
-msgstr ""
+msgstr "Tundub nagu %.0f°"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Now"
-msgstr ""
+msgstr "Praegu"
 
 #. Translators: this is a time format without date used for AM/PM
 msgid "%l∶%M %p"
@@ -171,206 +209,255 @@ msgstr "%s, %s"
 msgid "%s / %s"
 msgstr "%s / %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: this is the time format for day and month name according to the current locale
 msgid "%b %e"
-msgstr ""
+msgstr "%e. %b"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Fair"
-msgstr ""
+msgstr "Enamasti selge"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Partly cloudy"
-msgstr ""
+msgstr "Vahelduv pilvisus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Cloudy"
-msgstr ""
+msgstr "Pilves"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light rain showers"
-msgstr ""
+msgstr "Nõrgad hoovihmad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy rain showers"
-msgstr ""
+msgstr "Tugevad hoovihmad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light rain showers and thunder"
-msgstr ""
+msgstr "Nõrgad hoovihmad ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Rain showers and thunder"
-msgstr ""
+msgstr "Hoovihmad ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy rain showers and thunder"
-msgstr ""
+msgstr "Tugevad hoovihmad ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet showers"
-msgstr ""
+msgstr "Nõrgad lörtsihood"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Sleet showers"
-msgstr ""
+msgstr "Lörtsihood"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy sleet showers"
-msgstr ""
+msgstr "Tugevad lörtsihood"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet showers and thunder"
-msgstr ""
+msgstr "Nõrgad lörtsihood ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Sleet showers and thunder"
-msgstr ""
+msgstr "Lörtsihood ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy sleet showers and thunder"
-msgstr ""
+msgstr "Tugevad lörtsihood ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light snow showers"
-msgstr ""
+msgstr "Nõrgad lumehood"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy snow showers"
-msgstr ""
+msgstr "Tugevad lumehood"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light snow showers and thunder"
-msgstr ""
+msgstr "Nõrgad lumehood ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Snow showers and thunder"
-msgstr ""
+msgstr "Lumehood ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy snow showers and thunder"
-msgstr ""
+msgstr "Tugevad lumehood ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light rain and thunder"
-msgstr ""
+msgstr "Nõrk vihm ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Rain and thunder"
-msgstr ""
+msgstr "Vihm ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy rain and thunder"
-msgstr ""
+msgstr "Tugev vihm ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet"
-msgstr ""
+msgstr "Nõrk lörts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgctxt "rain and snow falling together"
 msgid "Sleet"
-msgstr ""
+msgstr "Lörts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgctxt "rain and snow falling together"
 msgid "Heavy sleet"
-msgstr ""
+msgstr "Tugev lörts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet and thunder"
-msgstr ""
+msgstr "Nõrk lörts ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Sleet and thunder"
-msgstr ""
+msgstr "Lörts ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy sleet and thunder"
-msgstr ""
+msgstr "Tugev lörts ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light snow and thunder"
-msgstr ""
+msgstr "Nõrk lumesadu ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Snow and thunder"
-msgstr ""
+msgstr "Lumesadu ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy snow and thunder"
-msgstr ""
+msgstr "Tugev lumesadu ja äike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed, %2$s its gusts' speed, each with its
 #. unit, such as "12.6 km/h"; %3$s the compass point it blows from, such as
 #. "southwest" or "north — northeast"
 msgid "%1$s, gusts to %2$s, from the %3$s"
-msgstr ""
+msgstr "%1$s, puhangutes kuni %2$s, suund: %3$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed, %2$s its gusts' speed, each with its
 #. unit, such as "12.6 km/h"
 msgid "%1$s, gusts to %2$s"
-msgstr ""
+msgstr "%1$s, puhangutes kuni %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed with its unit, such as "12.6 km/h";
 #. %2$s the compass point it blows from, such as "southwest"
 msgid "%1$s, from the %2$s"
-msgstr ""
+msgstr "%1$s, suund: %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: An amount of rain or snow; %s is a number of millimetres
 msgid "%s mm"
-msgstr ""
+msgstr "%s mm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: An amount of rain or snow; %s is a number of inches
 msgid "%s in"
-msgstr ""
+msgstr "%s tolli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Rain expected from %s"
-msgstr ""
+msgstr "Vihma on oodata alates kella %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Sleet expected from %s"
-msgstr ""
+msgstr "Lörtsi on oodata alates kella %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Snow expected from %s"
-msgstr ""
+msgstr "Lund on oodata alates kella %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Rain ending around %s"
-msgstr ""
+msgstr "Vihm lakkab umbes kell %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Sleet ending around %s"
-msgstr ""
+msgstr "Lörts lakkab umbes kell %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Snow ending around %s"
-msgstr ""
+msgstr "Lumesadu lakkab umbes kell %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the night's lowest temperature, such as "−3°"
 msgid "Frost tonight, down to %s"
-msgstr ""
+msgstr "Täna öösel külma kuni %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is tomorrow's highest temperature, such as "14°"
 msgid "Warmer tomorrow, with a high of %s"
-msgstr ""
+msgstr "Homme soojem, kõrgeim %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is tomorrow's highest temperature, such as "4°"
 msgid "Colder tomorrow, with a high of %s"
-msgstr ""
+msgstr "Homme jahedam, kõrgeim %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The days' highest temperatures rise over the coming week
 msgid "Highs rising over the coming days"
-msgstr ""
+msgstr "Maksimumtemperatuurid lähipäevil tõusevad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The days' highest temperatures fall over the coming week
 msgid "Highs falling over the coming days"
-msgstr ""
+msgstr "Maksimumtemperatuurid lähipäevil langevad"
 
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Kiirklahvid"
 
 msgid "translator-credits"
 msgstr ""
@@ -381,146 +468,184 @@ msgstr ""
 msgid "Print version information and exit"
 msgstr "Versiooniandmete printimine ja väljumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "General"
-msgstr ""
+msgstr "Üldine"
 
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Kiirklahvid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Abi kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Main Menu"
-msgstr ""
+msgstr "Peamenüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Eelistuste kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Akna sulgemine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Tab"
-msgstr ""
+msgstr "Kaardi sulgemine"
 
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Lõpeta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Eelistused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Kiirklahvid"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "A_bi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Kuulub atomos Desktopi koosseisu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Sellel programmil pole mingit garantiid. Seda tohib jagada ja muuta litsentsi <a href=\"%1$s\">%2$s</a> tingimustel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Litsents: <a href=\"%1$s\">%2$s</a>. atomos Desktop muutis programmi aastal %3$s ja muudetud versiooni litsents on <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Selle litsentsid ja autorid on loetletud <a href=\"%s\">autoriõiguse failis</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autorid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU üldine avalik litsents, versioon 2 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU üldine avalik litsents, versioon 3 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU teekide üldine avalik litsents, versioon 2 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU vähem üldine avalik litsents, versioon 2.1 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU vähem üldine avalik litsents, versioon 3 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache litsents, versioon 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Käsiraamat pole paigaldatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Käsiraamatut pole võimalik avada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toimingud"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Cancel"
-msgstr ""
+msgstr "Loobu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finished"
-msgstr ""
+msgstr "Lõpetatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Katkestatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiming on lõppenud"
+msgstr[1] "%d toimingut on lõppenud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimingud on käimas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiming on veel käimas"
+msgstr[1] "Toimingud on veel käimas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "See võib pärast akna sulgemist edasi töötada ja teavitus annab teada, kui see on lõppenud."
+msgstr[1] "Need võivad pärast akna sulgemist edasi töötada ja teavitus annab teada, kui need on lõppenud."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Jätka töötamist"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Katkesta toiming"
+msgstr[1] "_Katkesta toimingud"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Back"
-msgstr ""
+msgstr "_Tagasi"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Otsing"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Asukoht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "View Options"
-msgstr ""
+msgstr "Vaate valikud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
-msgstr ""
+msgstr "Käskude otsing"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results Found"
-msgstr ""
+msgstr "Tulemusi ei leitud"
 
 msgid "Show weather conditions and forecast"
 msgstr "Ilmaolude ja ilmateate kuvamine"
@@ -532,101 +657,129 @@ msgstr "Ilmaprogrammist _lähemalt"
 msgid "Weather;Forecast;"
 msgstr "Weather;Forecast;Ilm;Ilmaennustus;Ilmaprognoos;Ilmateade;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
+msgstr "Ilmaandmed pärinevad MET Norwaylt (Norra Meteoroloogiainstituut) ja on litsentsitud <a href=\"%s\">Creative Commons Attribution 4.0 International</a> litsentsi alusel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
-msgstr ""
+msgstr "Ilmateateteenus ei tööta ja ilmateadet pole võimalik kuvada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service did not answer. Try again later."
-msgstr ""
+msgstr "Ilmateateteenus ei vastanud. Proovi hiljem uuesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No forecast could be fetched. Check the network connection."
-msgstr ""
+msgstr "Ilmateadet pole võimalik hankida. Kontrolli võrguühendust."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MET Norway is not answering this computer for now. Try again later."
-msgstr ""
+msgstr "MET Norway ei vasta praegu sellele arvutile. Proovi hiljem uuesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast received could not be read"
-msgstr ""
+msgstr "Saadud ilmateadet pole võimalik lugeda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Too many forecasts were asked for. Try again later."
-msgstr ""
+msgstr "Ilmateateid küsiti liiga palju. Proovi hiljem uuesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not working for now. Try again later."
-msgstr ""
+msgstr "Ilmateateteenus praegu ei tööta. Proovi hiljem uuesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This forecast is out of date: no newer one could be fetched"
-msgstr ""
+msgstr "See ilmateade on aegunud: uuemat pole võimalik hankida"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.
 msgid "Polar day"
-msgstr ""
+msgstr "Polaarpäev"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.
 msgid "Polar night"
-msgstr ""
+msgstr "Polaaröö"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as "Dec 21", %2$s its weather, such as "Cloudy", %3$s and %4$s its lowest and highest temperature, such as "2°".
 msgid "%1$s: %2$s, low %3$s, high %4$s"
-msgstr ""
+msgstr "%1$s: %2$s, madalaim %3$s, kõrgeim %4$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: what a screen reader says of a day of the daily forecast without its weather; %1$s is its date, %2$s and %3$s its lowest and highest temperature.
 msgid "%1$s: low %2$s, high %3$s"
-msgstr ""
+msgstr "%1$s: madalaim %2$s, kõrgeim %3$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the name of a button that removes a place from the places kept; %s is the place's name, such as "Berlin".
 msgid "Remove %s"
-msgstr ""
+msgstr "Eemalda %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No more places can be kept. Remove one first."
-msgstr ""
+msgstr "Rohkem asukohti pole võimalik hoida. Eemalda kõigepealt üks."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hourly Forecast"
-msgstr ""
+msgstr "Tundide ilmateade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Current Location"
-msgstr ""
+msgstr "Praegune asukoht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finding the location…"
-msgstr ""
+msgstr "Asukoha leidmine…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not available on this computer"
-msgstr ""
+msgstr "Pole selles arvutis saadaval"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a button of the welcome page; %s is a city and its country, such as "Berlin, Germany".
 msgid "Show Weather for %s"
-msgstr ""
+msgstr "Kuva ilm: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a place's name followed by its country, such as "Berlin, Germany".
 msgctxt "a place and its country"
 msgid "%s, %s"
-msgstr ""
+msgstr "%s, %s"
 
 msgid "A small application that allows you to monitor the current weather conditions for your city, or anywhere in the world."
 msgstr "Väike rakendus, mille abil saab jälgida praeguseid ilmaolusid sinu linnas või ükskõik kus maailmas."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Its forecasts are MET Norway's, fetched by the machine's forecast service for an area of about two kilometres and shared by everyone on the machine; the application itself reaches no network."
-msgstr ""
+msgstr "Ilmateated pärinevad MET Norwaylt, need hangib masina ilmateateteenus umbes kahekilomeetrise ala kohta ja neid jagavad kõik masina kasutajad; rakendus ise võrku ei pöördu."
 
 msgid "Configured cities to show weather for"
 msgstr "Määratud linnad, mille ilma kuvatakse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The places kept, each its identifier in the table of places, the place added last first."
-msgstr ""
+msgstr "Hoitavad asukohad, igaüks oma identifikaatoriga asukohtade tabelis, viimati lisatud esimesena."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the current location is asked of the desktop's location portal, at a city's accuracy, and its weather shown."
-msgstr ""
+msgstr "Kas praegust asukohta küsitakse töölaua asukohaportaalilt linna täpsusega ja kuvatakse selle ilm."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Place shown"
-msgstr ""
+msgstr "Kuvatav asukoht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier of the place shown last; empty for the current location."
-msgstr ""
+msgstr "Viimati kuvatud asukoha identifikaator; tühi praeguse asukoha korral."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Forecast view"
-msgstr ""
+msgstr "Ilmateate vaade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
-msgstr ""
+msgstr "Viimati kuvatud ilmateade, tunniti või päeviti."

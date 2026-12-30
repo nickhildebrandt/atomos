@@ -2393,7 +2393,7 @@ can test.
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
 | `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies, the many-thread drive of the one serving core: a thread per processor, each with its own event loop, listening on a TCP group of its own or on a TCP or Unix socket given to it (systemd's through `take_inherited`), one form of handler for both told its peer, every connection's buffers and deadlines bounded, a failed step severing its connection with its cause, TLS without blocking, and datagrams steered to the thread that holds their connection |
-| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
@@ -4911,11 +4911,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-debian`, `atomos-dns`, `atomos-elf`, `atomos-synthetic` and
   `atomos-checksum` are leaves, and `atomos-conformance` links leaves
   alone (`atomos-cargo`,
-  `atomos-cargo-workspace`, `atomos-error`, `atomos-lexical-path`,
-  `atomos-roadmap`, `atomos-xml`); `atomos-image-names`,
-  `atomos-lexical-path` and `atomos-terminal-text` are leaves the driver
-  links for the one reading of `roothash=`, a path made lexically normal
-  and another's text quoted on a line. None of
+  `atomos-cargo-workspace`, `atomos-error`, `atomos-gettext`,
+  `atomos-lexical-path`, `atomos-roadmap`, `atomos-xml`);
+  `atomos-image-names`, `atomos-lexical-path` and `atomos-terminal-text`
+  are leaves the driver links for the one reading of `roothash=`, a path
+  made lexically normal and another's text quoted on a line. None of
   them but `atomos-cryptography`, with OpenSSL's binding and the box of
   secrets beneath it, links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
@@ -11735,11 +11735,14 @@ why in its body:
 
 A trailer, not prose: a language's code is often an English word ("it",
 "is", "as"). It names exactly what the commit drops, nothing more; an app
-removed whole, its crate with it, drops nothing. Blessing the translations
-after a new message empties `LINGUAS` of every language that does not
-translate it, unless `po/untranslated.tsv` lists it (the desktop's
-rulebook, R9.5); three apps once stopped shipping any language that way,
-their commit silent about it.
+removed whole, its crate with it, drops nothing. Every app's `LINGUAS` is
+written from the desktop's one list of languages, `atomos_gettext::languages`
+(D-20261227-2016; the desktop's rulebook, R9.5), so a language
+leaves only when the list loses it -- by the owner's word -- and the
+commit that changes the list carries a trailer for each app. Before the
+one list, blessing after a new message emptied `LINGUAS` of every
+language that did not translate it, and three apps once stopped shipping
+any language that way, their commit silent about it.
 
 **Enforcement:** the `lint` stage's rule C-COMMIT-1 (`atomos-conformance`)
 fails a conflict's marker in any file of the index. The `commit` stage

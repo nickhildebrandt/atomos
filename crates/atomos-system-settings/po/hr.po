@@ -21,11 +21,13 @@ msgstr "Postavke"
 msgid "Search"
 msgstr "Pretraga"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "Main Menu"
-msgstr ""
+msgstr "Glavni izbornik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search settings"
-msgstr ""
+msgstr "Pretraži postavke"
 
 msgid "Wi-Fi"
 msgstr "Bežična mreža"
@@ -60,8 +62,9 @@ msgstr "Zasloni"
 msgid "Choose how to use connected monitors and projectors"
 msgstr "Odaberite kako koristiti monitore i projektore"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;Projektor;xrandr;Zaslon;Razlučivost;Osvježavanje;Monitor;"
 
 msgid "Sound"
 msgstr "Zvuk"
@@ -87,8 +90,9 @@ msgstr "Tipkovnica"
 msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
 msgstr "Promijenite prečace tipkovnice i postavite osobitosti tipkanja, raspored tipkovnice i izvore unosa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
-msgstr ""
+msgstr "Prečac;Radni prostor;Prozor;Promjena veličine;Uvećanje;Kontrast;Ulaz;Izvor;Zaključavanje;Glasnoća;Tipkovnički prečac;Sastavljanje;Znak;"
 
 msgid "System"
 msgstr "Sustav"
@@ -96,14 +100,16 @@ msgstr "Sustav"
 msgid "View information about your system"
 msgstr "Prikaži informacije ovog sustava"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
-msgstr ""
+msgstr "uređaj;sustav;informacije;pojedinosti;naziv računala;memorija;procesor;inačica;softver;operativni;os;model;jezik;regija;država;formati;brojevi;jedinice;sat;vremenska zona;datum;lokacija;udaljeno;radna površina;rdp;vnc;ssh;"
 
 msgid "Date & Time"
 msgstr "Datum i vrijeme"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Time zone and clock settings"
-msgstr ""
+msgstr "Postavke vremenske zone i sata"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Sat;vremenska zona;lokacija;"
@@ -114,27 +120,32 @@ msgstr "Korisnici"
 msgid "Your Account"
 msgstr "Vaš račun"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
-msgstr ""
+msgstr "Prijava;Ime;Otisak prsta;Avatar;Logotip;Lice;Lozinka;Roditeljski nadzor;Ograničenja;Korištenje;Dijete;Klinac;"
 
 msgid "About"
 msgstr "O sustavu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardware details and software versions"
-msgstr ""
+msgstr "Pojedinosti hardvera i inačice softvera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
-msgstr ""
+msgstr "uređaj;sustav;informacije;naziv računala;memorija;procesor;inačica;zadano;aplikacija;preferirano;cd;dvd;usb;zvuk;video;disk;uklonjivo;mediji;automatsko pokretanje;winver;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Battery Level"
-msgstr ""
+msgstr "Razina baterije"
 
 msgid "Battery"
 msgstr "Baterija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
 msgid "%d %%"
-msgstr ""
+msgstr "%d %%"
 
 msgid "Charging"
 msgstr "Punjenje"
@@ -151,55 +162,68 @@ msgstr "Ne puni se"
 msgid "Power Mode"
 msgstr "Način rada energije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Power profile"
 msgid "P_erformance"
-msgstr ""
+msgstr "P_erformanse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "High performance and power usage"
-msgstr ""
+msgstr "Visoke performanse i potrošnja energije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Power profile"
 msgid "Ba_lanced"
-msgstr ""
+msgstr "Ur_avnoteženo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard performance and power usage"
-msgstr ""
+msgstr "Standardne performanse i potrošnja energije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Power profile"
 msgid "P_ower Saver"
-msgstr ""
+msgstr "Š_tednja energije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reduced performance and power usage"
-msgstr ""
+msgstr "Smanjene performanse i potrošnja energije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Performance mode temporarily disabled due to high operating temperature"
-msgstr ""
+msgstr "Način performansi privremeno je onemogućen zbog visoke radne temperature"
 
 msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
 msgstr "Preklop otkriven: performanse način rada je privremeno nedostupan. Premjestite uređaj na stabilnu površinu za obnavljanje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Performance mode temporarily disabled"
-msgstr ""
+msgstr "Način performansi privremeno je onemogućen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
-msgstr ""
+msgstr "Štednja energije omogućena je zbog niske razine baterije. Prijašnji način rada bit će vraćen kada se baterija napuni."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "%s" is an application name
 msgid "Power Saver mode activated by “%s”"
-msgstr ""
+msgstr "Način štednje energije aktivirao je “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "%s" is an application name
 msgid "Performance mode activated by “%s”"
-msgstr ""
+msgstr "Način performansi aktivirao je “%s”"
 
 msgid "Wired"
 msgstr "Žična mreža"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Ove mreže dio su konfiguracije sustava i mijenjaju se s njezinom novom inačicom."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Nijedna žična mreža nije podešena."
 
 msgid "Connected"
 msgstr "Povezano"
@@ -225,23 +249,29 @@ msgstr "Neupravljano"
 msgid "Connection failed"
 msgstr "Neuspješno povezivanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Date &amp; Time"
-msgstr ""
+msgstr "_Datum i vrijeme"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Users"
-msgstr ""
+msgstr "_Korisnici"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About"
-msgstr ""
+msgstr "_O sustavu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software Information"
-msgstr ""
+msgstr "Informacije o softveru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operating System Name"
-msgstr ""
+msgstr "Naziv operativnog sustava"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operating System Build"
-msgstr ""
+msgstr "Izgradnja operativnog sustava"
 
 msgid "Date &amp; _Time"
 msgstr "Datum i _vrijeme"
@@ -249,17 +279,20 @@ msgstr "Datum i _vrijeme"
 msgid "Time Z_one"
 msgstr "Vremenska z_ona"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Postavljeno konfiguracijom sustava"
 
 msgid "Time _Format"
 msgstr "Format _vremena"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_24-hour"
-msgstr ""
+msgstr "_24-satni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "AM / _PM"
-msgstr ""
+msgstr "AM / _PM"
 
 #. Translators: This is the full date and time format used in 12-hour mode.
 msgid "%e %B %Y, %l:%M %p"
@@ -272,14 +305,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "Automatski _datum i vrijeme"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Održava ga usluga vremena, s poslužitelja vremena putem NTS-a"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Usklađeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Nije usklađeno"
 
 msgid "Unknown"
 msgstr "Nepoznato"
@@ -287,29 +323,36 @@ msgstr "Nepoznato"
 msgid "Input Sources"
 msgstr "Način unosa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Rasporedi tipkovnice dio su konfiguracije sustava."
 
 msgid "Output"
 msgstr "Izlaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Output Device"
-msgstr ""
+msgstr "_Izlazni uređaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Configuration"
-msgstr ""
+msgstr "_Konfiguracija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "O_utput Volume"
-msgstr ""
+msgstr "_Glasnoća izlaza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Balance"
-msgstr ""
+msgstr "_Uravnoteženje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fad_e"
-msgstr ""
+msgstr "I_zblijedi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Subwoofer"
-msgstr ""
+msgstr "_Dubokotonac"
 
 msgid "Balance"
 msgstr "Uravnoteženje"
@@ -320,44 +363,53 @@ msgstr "Izblijedi"
 msgid "Subwoofer"
 msgstr "Dubokotonac"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Test"
-msgstr ""
+msgstr "_Testiraj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Test Speakers"
-msgstr ""
+msgstr "Testiraj zvučnike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Select a Speaker"
-msgstr ""
+msgstr "Odaberite zvučnik"
 
 msgid "Output Device"
 msgstr "Izlazni uređaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Output Devices"
-msgstr ""
+msgstr "Nema izlaznih uređaja"
 
 msgid "Input"
 msgstr "Ulaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Input Device"
-msgstr ""
+msgstr "_Ulazni uređaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Con_figuration"
-msgstr ""
+msgstr "Ko_nfiguracija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "I_nput Volume"
-msgstr ""
+msgstr "G_lasnoća ulaza"
 
 msgid "Input Device"
 msgstr "Ulazni uređaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Input Devices"
-msgstr ""
+msgstr "Nema ulaznih uređaja"
 
 msgid "Mute"
 msgstr "Utišaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unmute"
-msgstr ""
+msgstr "Uključi zvuk"
 
 msgid "Volume"
 msgstr "Glasnoća zvuka"
@@ -365,94 +417,118 @@ msgstr "Glasnoća zvuka"
 msgid "Volume Levels"
 msgstr "Razina glasnoće zvuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Sound Playing"
-msgstr ""
+msgstr "Nema reprodukcije zvuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The level meter could not start"
-msgstr ""
+msgstr "Mjerač razine nije moguće pokrenuti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The speaker test could not start"
-msgstr ""
+msgstr "Test zvučnika nije moguće pokrenuti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left"
-msgstr ""
+msgstr "Prednji lijevi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left-of-center"
-msgstr ""
+msgstr "Prednji lijevo od sredine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Center"
-msgstr ""
+msgstr "Prednji središnji"
 
+# Taken from the catalogue of atomos-sound-recorder, where GNOME's translators translate the same message so.
 msgid "Mono"
-msgstr ""
+msgstr "Mono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right-of-center"
-msgstr ""
+msgstr "Prednji desno od sredine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right"
-msgstr ""
+msgstr "Prednji desni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Left"
-msgstr ""
+msgstr "Bočni lijevi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Right"
-msgstr ""
+msgstr "Bočni desni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Left"
-msgstr ""
+msgstr "Stražnji lijevi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Center"
-msgstr ""
+msgstr "Stražnji središnji"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Right"
-msgstr ""
+msgstr "Stražnji desni"
 
 msgid "_Name"
 msgstr "_Naziv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Postavljeno konfiguracijom sustava ili uslugom identiteta organizacije"
 
 msgid "No Bluetooth Found"
 msgstr "Nema pronađenih Bluetooth uređaja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
+msgstr "Priključite Bluetooth adapter za korištenje Bluetootha"
 
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth je isključen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Uključite za povezivanje uređaja"
 
 msgid "Devices"
 msgstr "Uređaji"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Pretraživanje uređaja…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Odspojen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Nije postavljen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Ova postavka još nije dostupna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Usluga kojoj pripada ova postavka ne odgovara."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Usluga kojoj pripada ova postavka ne dopušta ovom računu da je čita."
 
 msgid "Keyboard Shortcuts"
 msgstr "Prečaci tipkovnice"
 
+# atomos names no translator here: the message itself, as the kit's translation module says, where nobody is named.
 msgid "translator-credits"
-msgstr ""
+msgstr "translator-credits"
 
 msgid "Print version information and exit"
 msgstr "Prikaži broj inačice"
@@ -473,13 +549,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Glavni izbornik"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Otvori osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zatvori prozor"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -489,109 +567,136 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zatvori"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Prečaci tipkovnice"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "_Priručnik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Dio radnog okruženja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ovaj program dolazi bez ikakvog jamstva. Smijete ga dijeliti i mijenjati pod uvjetima sljedeće licence: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenca: <a href=\"%1$s\">%2$s</a>. Radno okruženje atomos izmijenilo je program %3$s. godine, a izmijenjena inačica licencirana je pod sljedećom licencom: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licence i autori navedeni su u <a href=\"%s\">datoteci autorskih prava</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autori projekta %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 3 ili novija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca za biblioteke, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 2.1 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 3 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licenca, inačica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priručnik nije instaliran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priručnik nije moguće otvoriti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Radnje"
 
 msgid "Cancel"
 msgstr "Odustani"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Završeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Otkazano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d radnja je završila"
+msgstr[1] "%d radnje su završile"
+msgstr[2] "%d radnji je završilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Radnje su u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Radnja je još u tijeku"
+msgstr[1] "Radnje su još u tijeku"
+msgstr[2] "Radnje su još u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Može nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završi."
+msgstr[1] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
+msgstr[2] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nastavi s radom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Prekini radnju"
+msgstr[1] "_Prekini radnje"
+msgstr[2] "_Prekini radnje"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Natrag"
 
 msgid "Location"
 msgstr "Lokacija"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "View Options"
-msgstr ""
+msgstr "Mogućnosti prikaza"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -601,11 +706,13 @@ msgstr "Pretraži naredbe"
 msgid "No Results Found"
 msgstr "Nema pronađenih rezultata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Podesite svoj sustav"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Settings"
-msgstr ""
+msgstr "_O Postavkama"
 
 msgid "List possible panel names and exit"
 msgstr "Prikaži moguće nazive panela i izađi"
@@ -616,28 +723,34 @@ msgstr "Pretraživanje niza"
 msgid "Panel to display"
 msgstr "Panel za prikaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Ne postoji panel naziva “%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Postavku nije moguće promijeniti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Panels"
-msgstr ""
+msgstr "Paneli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Pretraga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
-msgstr ""
+msgstr "Vrati se na prijašnji panel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
+msgstr "Odustani od pretrage"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -649,5 +762,6 @@ msgstr "Postavke su glavno sučelje za podešavanje vašeg sustava."
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Identifikator za posljednji panel postavki koji treba biti otvoren"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Identifikator posljednjeg otvorenog panela Postavki. Neprepoznate vrijednosti bit će zanemarene i bit će odabran panel Mreža."

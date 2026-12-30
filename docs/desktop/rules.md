@@ -1122,8 +1122,20 @@ size and state is no setting there at all: the compositor keeps it
   | CONTRIBUTING §7; CONTRIBUTING §5d; [0105](../decisions/0105-the-message-catalogues-are-ours.md); M12.7 | in force | localisation | major | test: differential |
 - **R9.5 Always fully translated** *(extends §1 and §7)*. The catalogues
   are the one kind of file whose text is not English (§1).
-  - `po/LINGUAS` lists the languages that ship.
-  - A test fails a listed language that leaves any message untranslated or
+  - The desktop speaks one list of languages, kept once:
+    `atomos_gettext::languages`, the owner's 25 (D-20261227-2016)
+    -- English, the source, and 24 with a
+    catalogue each. Every app ships every one: its `po/LINGUAS`, written by
+    the test kit's blessing from the list (R9.4), names exactly the 24 in
+    the list's order, and its `po/` holds a catalogue of each and of no
+    other language *(amended 2026-12-30, block desktoplanguages; before, each
+    app shipped those of upstream's catalogues that translated every
+    message)*. A language joins or leaves the list for every app at once,
+    by the owner's word. The `lint` stage holds every app's list and
+    catalogues to the list (atomos-conformance's rule of R9.5), each list
+    read by the one reader of the format,
+    `atomos_gettext::languages::listed`.
+  - A test fails a language that leaves any message untranslated or
     fuzzy, except those listed in `po/untranslated.tsv`. That list is a
     working state, never a shipped exemption *(amended 2026-12-25, block
     translations; the owner's decision of 2026-12-18)*: it may hold a
@@ -1156,8 +1168,8 @@ size and state is no setting there at all: the compositor keeps it
     alone, is none; where it has fewer by the team's choice (Turkish's one
     form, the millions French says apart), 1 does not share its form with
     a sample CLDR says as `other` (CLDR 48's `plurals.xml`, in the
-    desktop's test kit as released; a language CLDR has no rule for, as
-    Occitan, counted by samples of atomos's own, named as such).
+    desktop's test kit as released; CLDR has a rule for every language of
+    the desktop's, and a catalogue of one it has none for is a finding).
   - In English and in every shipped language, each item of a menu an app
     shows -- a menu of its interface definitions, a primary menu with the
     kit's standard group, and the items the app adds to one in code --
@@ -1172,20 +1184,16 @@ size and state is no setting there at all: the compositor keeps it
     gives its items no access key; the check does not see one.
   - Upstream's identifiers are reused wherever their text fits.
   - A message the kit adds is new in every app at once: the same change
-    translates it in every app's shipped languages, or lists it in the
+    translates it in every language of every app, or lists it in the
     `untranslated.tsv` of each app whose catalogues do not, until the next
-    release; else blessing empties that app's `LINGUAS`.
-  - A commit that takes a language out of `LINGUAS` names it in a
-    `Languages-Dropped` trailer, and the commit stage fails one that does
-    not (CONTRIBUTING §9).
-  - An app whose `LINGUAS` names no language beside its catalogues says
-    why in its port document, in the words "`po/LINGUAS` names no
-    language:" followed by the reason, and only while it is so; the
-    `lint` stage holds both (atomos-conformance's rule of R9.5).
+    release; else that app's translations test fails.
+  - A commit that takes a language out of the list, and so out of every
+    `LINGUAS`, names it in a `Languages-Dropped` trailer for each app, and
+    the commit stage fails one that does not (CONTRIBUTING §9).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §1; CONTRIBUTING §7; CONTRIBUTING §9; [0105](../decisions/0105-the-message-catalogues-are-ours.md) | in force | localisation | major | test: partition; analysis: the `lint` stage's rule of R9.5 and the commit stage's `Languages-Dropped` trailer (atomos-conformance `desktop`, `commits`) |
+  | CONTRIBUTING §1; CONTRIBUTING §7; CONTRIBUTING §9; [0105](../decisions/0105-the-message-catalogues-are-ours.md); D-20261227-2016 | in force | localisation | major | test: partition; analysis: the `lint` stage's rule of R9.5 and the commit stage's `Languages-Dropped` trailer (atomos-conformance `desktop`, `commits`) |
 - **R9.6** *(extends §7)* The harness runs its tests in a messages locale of its own,
   `qaa` (ISO 639-2 reserves it for local use; the C library translates
   nothing in `C.UTF-8`).
@@ -4271,7 +4279,7 @@ cleared -- so that the target's later tests do not pay for it.
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
 | R7.1-R7.5 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog; the kit's command search, every command a window offers found by its name |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393) |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS the desktop's one list, each language complete; the tests' own locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
 | R12.1-R12.6 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout |

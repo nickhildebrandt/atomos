@@ -14,8 +14,9 @@ msgstr ""
 msgid "Not listed?"
 msgstr "Pole loendis?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Username"
-msgstr ""
+msgstr "Kasutajanimi"
 
 msgid "Password"
 msgstr "Parool"
@@ -33,11 +34,13 @@ msgstr "Kahjuks see ei sobinud. Palun proovi uuesti."
 msgid "Login Window"
 msgstr "Sisselogimisaken"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power Off"
-msgstr ""
+msgstr "Lülita välja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restart"
-msgstr ""
+msgstr "Taaskäivita"
 
 msgctxt "title"
 msgid "Power Off"
@@ -55,16 +58,20 @@ msgctxt "button"
 msgid "Restart"
 msgstr "Taaskäivita"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power Off Menu"
-msgstr ""
+msgstr "Väljalülitamise menüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
 msgid "%b %-e_%R"
-msgstr ""
+msgstr "%-e. %b_%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "Liiga palju nurjunud katseid. Proovi uuesti %s pärast."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "Seanssi polnud võimalik käivitada."

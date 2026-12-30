@@ -288,8 +288,9 @@ exits 1. Upstream's `--verbose` is the journal's levels here.
 The domain `atomos-system-settings`. The template is made from the
 interface definitions, the model's messages, the kit's, the program's, the
 desktop entry, the metainfo and the schema. The catalogues are upstream's
-113, merged by context and identifier: 43 languages translate every
-message, and `po/LINGUAS` names them. The second slice's upstream
+113, merged by context and identifier; `po/LINGUAS` names
+the desktop's languages, `atomos_gettext::languages` (D-20261227-2016; R9.5), each translating every message (43
+languages did at the port). The second slice's upstream
 messages -- Sound's, "Automatic _Date &amp; Time", "Unknown", "_Name" --
 took upstream's translations. The messages no Settings catalogue has --
 the kit's own (about dialog, licences, help, operations), the schema's

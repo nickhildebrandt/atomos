@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_gettext::pending::{self, Row};
-use atomos_gettext::{Catalogue, Entry, Message, plural};
+use atomos_gettext::{Catalogue, Entry, Message, languages, plural};
 use atomos_testkit::golden::{self, Mode};
 
 use super::template::{self, Menu, Template};
@@ -25,16 +25,6 @@ const UNTRANSLATED: &str = "untranslated.tsv";
 /// `common/supplemental/plurals.xml` as the Unicode Consortium releases it
 /// (`data/cldr/plurals.xml`; `ATTRIBUTION.md`).
 const CLDR_PLURALS: &str = include_str!("../../data/cldr/plurals.xml");
-
-/// The integer samples of the languages a shipped catalogue counts in and
-/// CLDR 48 has no rule for, each with its category: atomos's, not CLDR's.
-/// Occitan counts as GNOME's Occitan team counts in 55 of the 56 catalogues
-/// of GNOME's main branches read on 2026-12-25, `nplurals=2; plural=(n >
-/// 1)`: 0 and 1 in the first form.
-const OWN_SAMPLES: [(&str, &str, &str); 2] = [
-    ("oc", "one", "0~1"),
-    ("oc", "other", "2~17, 100, 1000, 10000, 100000"),
-];
 
 /// A language's catalogue, as the file holds it.
 #[derive(Debug)]
@@ -63,6 +53,10 @@ pub struct Catalogues {
     untranslated: Vec<Row>,
     /// The languages `LINGUAS` names.
     linguas: Vec<String>,
+    /// The desktop's languages that have a catalogue, in their order: what
+    /// `LINGUAS` names, and the only catalogues there are
+    /// ([`languages::catalogued`]).
+    desktop: Vec<&'static str>,
     /// The context and identifier of every message that is a command's
     /// label ([`Template::labels`]).
     commands: Vec<(Option<String>, String)>,
@@ -86,9 +80,10 @@ impl Catalogues {
     /// port dropped given upstream's translation without it, through
     /// `atomos_gettext`'s transform, and a translation of a command's label
     /// kept without one -- and writes each in the canonical form
-    /// `atomos_gettext` writes, and writes `LINGUAS`: each through the one
-    /// compare-or-bless, which writes a file only where it is not already
-    /// those bytes. `untranslated.tsv` is written by hand.
+    /// `atomos_gettext` writes, and writes `LINGUAS` from the desktop's one
+    /// list of languages ([`atomos_gettext::languages::catalogued`]): each
+    /// through the one compare-or-bless, which writes a file only where it
+    /// is not already those bytes. `untranslated.tsv` is written by hand.
     ///
     /// Every file is read here, once, before any check: a file that cannot
     /// be read fails every test of the app with the same error, and under
@@ -99,12 +94,23 @@ impl Catalogues {
     /// When a file cannot be read or written, a catalogue is none, or a
     /// row of `untranslated.tsv` is malformed.
     pub fn load(directory: &Path, template: &Template) -> Result<Self, Error> {
-        Self::load_in(directory, template, Mode::asked())
+        Self::load_in(
+            directory,
+            template,
+            Mode::asked(),
+            languages::catalogued().collect(),
+        )
     }
 
     /// The `po/` directory `directory` against `template`, as [`Self::load`]
-    /// reads it, in `mode` rather than the mode the run was asked for.
-    fn load_in(directory: &Path, template: &Template, mode: Mode) -> Result<Self, Error> {
+    /// reads it, in `mode` rather than the mode the run was asked for, and
+    /// against the languages `desktop` rather than the desktop's.
+    fn load_in(
+        directory: &Path,
+        template: &Template,
+        mode: Mode,
+        desktop: Vec<&'static str>,
+    ) -> Result<Self, Error> {
         let wanted = template.catalogue();
         let template_path = directory.join(format!("{}.pot", template.domain()));
         // Blessing, a template that cannot be written fails the load; not
@@ -147,19 +153,22 @@ impl Catalogues {
             languages,
             untranslated,
             linguas: Vec::new(),
+            desktop,
             commands: template.commands().to_vec(),
             menus: template.menus(),
         };
-        let linguas_path = directory.join(LINGUAS);
         if mode == Mode::Bless {
             let mut listed = format!(
                 "{LICENCE_LINE}\n{}",
-                super::generated_mark(template.domain())
+                super::generated_mark(
+                    template.domain(),
+                    "the desktop's languages, atomos_gettext::languages"
+                )
             );
-            for language in held.complete() {
+            for language in &held.desktop {
                 let _ = writeln!(listed, "{language}");
             }
-            blessed(&linguas_path, listed.as_bytes())?;
+            blessed(&directory.join(LINGUAS), listed.as_bytes())?;
         }
         held.linguas = shipped(directory)?;
         Ok(held)
@@ -251,26 +260,48 @@ impl Catalogues {
         found
     }
 
-    /// What keeps `LINGUAS` from naming exactly the languages that
-    /// translate every message `untranslated.tsv` does not list, in the
-    /// order of their names.
+    /// What keeps `LINGUAS` from naming exactly the desktop's languages
+    /// that have a catalogue, in their order
+    /// ([`atomos_gettext::languages::catalogued`]): no app keeps a list of
+    /// its own (the rulebook, R9.5).
     #[must_use]
     pub fn linguas_differences(&self) -> Vec<String> {
-        let complete = self.complete();
-        if self.linguas == complete {
+        if self.linguas == self.desktop {
             return Vec::new();
         }
         vec![format!(
-            "{} names {:?}, where the languages that translate every message {UNTRANSLATED} does not list are {complete:?}; \
-             write it with ATOMOS_BLESS=1",
+            "{} names {:?}, where the desktop's languages are {:?} \
+             (atomos_gettext::languages); write it with ATOMOS_BLESS=1",
             self.directory.join(LINGUAS).display(),
-            self.linguas
+            self.linguas,
+            self.desktop
         )]
     }
 
+    /// Each catalogue of a language the desktop does not speak
+    /// ([`atomos_gettext::languages`]): every catalogue is one of the
+    /// desktop's languages, which every app ships (D-20261227-2016).
+    #[must_use]
+    pub fn foreign_catalogues(&self) -> Vec<String> {
+        self.languages
+            .iter()
+            .filter(|language| !self.desktop.contains(&language.name.as_str()))
+            .map(|language| {
+                format!(
+                    "{}: the desktop does not speak {} (atomos_gettext::languages, \
+                     D-20261227-2016); delete the catalogue",
+                    self.directory
+                        .join(format!("{}.po", language.name))
+                        .display(),
+                    language.name
+                )
+            })
+            .collect()
+    }
+
     /// Each language `LINGUAS` names that has no catalogue, or leaves a
-    /// message `untranslated.tsv` does not list untranslated or fuzzy: a
-    /// language that ships translates every one.
+    /// message `untranslated.tsv` does not list untranslated or fuzzy: every
+    /// language the desktop speaks translates every one.
     #[must_use]
     pub fn incomplete_languages(&self) -> Vec<String> {
         let mut found = Vec::new();
@@ -281,8 +312,7 @@ impl Catalogues {
                 .find(|language| language.name == *listed)
             else {
                 found.push(format!(
-                    "{listed}: {LINGUAS} names it, and {listed}.po is missing; \
-                     add the catalogue, or write {LINGUAS} with ATOMOS_BLESS=1"
+                    "{listed}: {LINGUAS} names it, and {listed}.po is missing; add the catalogue"
                 ));
                 continue;
             };
@@ -293,9 +323,8 @@ impl Catalogues {
                     .map(|entry| named(entry.context.as_deref(), &entry.identifier))
                     .collect();
                 found.push(format!(
-                    "{listed} ships, and leaves untranslated or fuzzy: {}; translate them, list one new in \
-                     the port in {UNTRANSLATED}, or take the language out with ATOMOS_BLESS=1 and \
-                     name it in the commit's Languages-Dropped trailer",
+                    "{listed} ships, and leaves untranslated or fuzzy: {}; translate them, or list \
+                     one new in the port in {UNTRANSLATED} until the next release",
                     names.join(", ")
                 ));
             }
@@ -387,7 +416,8 @@ impl Catalogues {
     /// this order: the template ([`Self::template_differences`]), the
     /// catalogues' messages ([`Self::catalogue_differences`]) and form
     /// ([`Self::uncanonical`]), the untranslated list
-    /// ([`Self::misplaced_rows`]), `LINGUAS` ([`Self::linguas_differences`],
+    /// ([`Self::misplaced_rows`]), `LINGUAS` and the languages
+    /// ([`Self::linguas_differences`], [`Self::foreign_catalogues`],
     /// [`Self::incomplete_languages`]), the plural rules
     /// ([`Self::plural_rule_findings`]) and the access keys
     /// ([`Self::access_key_findings`]). An app's test asserts it empty.
@@ -399,6 +429,7 @@ impl Catalogues {
             self.uncanonical(),
             self.misplaced_rows(),
             self.linguas_differences(),
+            self.foreign_catalogues(),
             self.incomplete_languages(),
             self.plural_rule_findings(),
             self.access_key_findings(),
@@ -470,7 +501,7 @@ impl Catalogues {
             }
             let Some(samples) = cldr_samples(name) else {
                 found.push(format!(
-                    "{name}: CLDR's plural rules have no samples for the language; give it samples of atomos's own (OWN_SAMPLES)"
+                    "{name}: CLDR's plural rules have no samples for the language, which no language of the desktop's lacks (atomos_gettext::languages)"
                 ));
                 continue;
             };
@@ -503,16 +534,6 @@ impl Catalogues {
             }
         }
         found
-    }
-
-    /// The languages that translate every message `untranslated.tsv` does
-    /// not list, in the order of their names.
-    fn complete(&self) -> Vec<String> {
-        self.languages
-            .iter()
-            .filter(|language| self.unlisted_untranslated(&language.catalogue).is_empty())
-            .map(|language| language.name.clone())
-            .collect()
     }
 
     /// The messages of the template `catalogue` leaves untranslated or
@@ -663,8 +684,8 @@ fn disagreements(name: &str, rule: &plural::Rule, samples: &[(String, u64)]) -> 
 }
 
 /// CLDR's integer samples for the gettext language `language`, each with
-/// its category, or none where CLDR has no rule for it and atomos gives it
-/// none of its own ([`OWN_SAMPLES`]). The language is CLDR's locale
+/// its category, or none where CLDR has no rule for it. The language is
+/// CLDR's locale
 /// without the script or variant gettext writes after `@`; with its region
 /// where CLDR has a rule of the region's own (`pt_PT`), its language alone
 /// otherwise -- and gettext's `pt`, Portugal's Portuguese, is CLDR's
@@ -683,16 +704,6 @@ fn cldr_samples(language: &str) -> Option<Vec<(String, u64)>> {
                         .is_some_and(|locales| locales.split_whitespace().any(|one| one == wanted))
                 })
                 .map(rules_samples)
-        })
-        .or_else(|| {
-            let own: Vec<(String, u64)> = OWN_SAMPLES
-                .iter()
-                .filter(|(language, _, _)| {
-                    [locale, locale.split('_').next().unwrap_or(locale)].contains(language)
-                })
-                .flat_map(|(_, category, integers)| samples(category, integers))
-                .collect();
-            (!own.is_empty()).then_some(own)
         })
 }
 
@@ -1000,12 +1011,16 @@ mod tests {
         catalogue.po()
     }
 
-    /// A `po/` directory every check passes: German translates everything,
-    /// French all but Save, which the list names, Italian not Open.
+    /// The desktop's languages of the tests, which `LINGUAS` names.
+    const DESKTOP: [&str; 2] = ["de", "fr"];
+
+    /// A `po/` directory every check passes, its languages [`DESKTOP`]'s:
+    /// German translates everything, French all but Save, which the list
+    /// names.
     fn directory() -> TempDir {
         let directory =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let files: [(&str, Vec<u8>); 6] = [
+        let files: [(&str, Vec<u8>); 5] = [
             ("atomos-example.pot", template().written()),
             (
                 "de.po",
@@ -1035,14 +1050,6 @@ mod tests {
                 ]))
                 .replace("plural=(n != 1);", "plural=(n > 1);")
                 .into_bytes(),
-            ),
-            (
-                "it.po",
-                catalogue(&[
-                    ("Open", None, &[""], false),
-                    ("Save", None, &["Salva"], false),
-                    ("%d file", Some("%d files"), &["%d file", "%d file"], false),
-                ]),
             ),
             (
                 "untranslated.tsv",
@@ -1092,12 +1099,28 @@ mod tests {
     }
 
     fn read(directory: &Path, mode: Mode) -> Catalogues {
-        Catalogues::load_in(directory, &template(), mode)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        read_against(directory, &template(), mode)
+    }
+
+    /// The catalogues of `directory` against `template`, in `mode`, held to
+    /// the test's own desktop languages.
+    fn read_against(directory: &Path, template: &Template, mode: Mode) -> Catalogues {
+        loaded(Catalogues::load_in(
+            directory,
+            template,
+            mode,
+            DESKTOP.to_vec(),
+        ))
+    }
+
+    /// The catalogues a load read, or the test's failure, its error said
+    /// whole.
+    fn loaded(read: Result<Catalogues, Error>) -> Catalogues {
+        read.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn refused(directory: &Path) -> Error {
-        match Catalogues::load_in(directory, &template(), Mode::Compare) {
+        match Catalogues::load_in(directory, &template(), Mode::Compare, DESKTOP.to_vec()) {
             Ok(read) => panic!("read {read:?}"),
             Err(error) => error,
         }
@@ -1106,6 +1129,19 @@ mod tests {
     /// Every check's findings, as an app's test asserts them.
     fn findings(catalogues: &Catalogues) -> Vec<String> {
         catalogues.findings()
+    }
+
+    /// The findings of the files blessing writes -- the template, each
+    /// catalogue's messages and form, and `LINGUAS` -- which a blessed
+    /// directory holds whatever its catalogues' languages are.
+    fn written_findings(catalogues: &Catalogues) -> Vec<String> {
+        [
+            catalogues.template_differences(),
+            catalogues.catalogue_differences(),
+            catalogues.uncanonical(),
+            catalogues.linguas_differences(),
+        ]
+        .concat()
     }
 
     /// The German catalogue of the tests' template whose header says the
@@ -1239,7 +1275,7 @@ mod tests {
         assert_eq!(
             read(place, Mode::Compare).plural_rule_findings(),
             [
-                "qaa: CLDR's plural rules have no samples for the language; give it samples of atomos's own (OWN_SAMPLES)"
+                "qaa: CLDR's plural rules have no samples for the language, which no language of the desktop's lacks (atomos_gettext::languages)"
             ]
         );
         // Russian's rule without its teens: 12 in the form of 2, which CLDR
@@ -1308,9 +1344,9 @@ mod tests {
 
     /// Verifies: R9.5. Technique: example-based testing of CLDR's notation
     /// -- a range, a list, the compact notation, the ellipsis, the decimal
-    /// samples, a rule without integers -- and of the languages atomos
-    /// counts itself. Oracle: CLDR 48's `plurals.xml`, its rules for French
-    /// and Russian read by hand; Occitan's samples as GNOME's team counts.
+    /// samples, a rule without integers -- and of a language's region.
+    /// Oracle: CLDR 48's `plurals.xml`, its rules for French and Russian
+    /// read by hand.
     #[test]
     fn cldr_s_samples_are_read_as_its_notation_writes_them() {
         let french = "locales=\"fr\">\
@@ -1339,13 +1375,8 @@ mod tests {
         let russian = super::cldr_samples("ru").unwrap_or_default();
         assert!(russian.contains(&said("many", 12)) && russian.contains(&said("one", 21)));
         assert!(!russian.iter().any(|(category, _)| category == "other"));
-        // Occitan, which CLDR has no rule for, is counted as atomos counts it.
-        let occitan = super::cldr_samples("oc").unwrap_or_default();
-        assert_eq!(occitan.first(), Some(&said("one", 0)));
-        assert!(occitan.contains(&said("one", 1)) && occitan.contains(&said("other", 2)));
-        assert_eq!(occitan.len(), 2 + 16 + 4);
-        // A region of a language atomos counts is counted as the language.
-        assert_eq!(super::cldr_samples("oc_FR"), Some(occitan));
+        // A region CLDR has no rule of its own for is counted as its language.
+        assert_eq!(super::cldr_samples("ru_UA"), Some(russian));
     }
 
     /// Verifies: R9.5. Technique: equivalence partitioning -- a shared key in
@@ -1428,8 +1459,7 @@ mod tests {
                 ("A__B", "A__B"),
             ]),
         );
-        let read = Catalogues::load_in(directory.path(), &template, Mode::Compare)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let read = read_against(directory.path(), &template, Mode::Compare);
         let menu = format!(
             "{}: the menu menu",
             sources.path().join("window.ui").display()
@@ -1510,8 +1540,7 @@ mod tests {
             ];
         }
         written(directory.path(), "de.po", &german.po());
-        let read = Catalogues::load_in(directory.path(), &template, Mode::Compare)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let read = read_against(directory.path(), &template, Mode::Compare);
         let menu = format!(
             "{}: the menu menu",
             sources.path().join("window.ui").display()
@@ -1584,29 +1613,35 @@ mod tests {
         }
     }
 
+    /// Verifies: R9.4, R9.5. Technique: state transition -- a directory
+    /// blessed whose `LINGUAS` names one language, a catalogue of which
+    /// leaves a message untranslated. Oracle: specification (`LINGUAS` is
+    /// the desktop's languages, whatever a catalogue translates; a language
+    /// that leaves a message is a finding, never taken out).
     #[test]
-    fn blessing_writes_the_template_merges_every_catalogue_and_lists_the_complete_languages() {
+    fn blessing_writes_the_template_merges_every_catalogue_and_lists_the_desktop_s_languages() {
         let directory = directory();
         std::fs::remove_file(directory.path().join("atomos-example.pot"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         written(
             directory.path(),
-            "it.po",
+            "fr.po",
             &catalogue(&[
-                ("Gone", None, &["Andato"], false),
-                ("Open", None, &["Apri"], false),
-                ("%d file", None, &["%d file"], false),
+                ("Gone", None, &["Parti"], false),
+                ("Open", None, &["Ouvrir"], false),
+                ("%d file", None, &["%d fichier"], false),
             ]),
         );
-        written(directory.path(), "LINGUAS", b"it\n");
+        written(directory.path(), "LINGUAS", b"fr\n");
         let blessed = read(directory.path(), Mode::Bless);
-        assert_eq!(findings(&blessed), Vec::<String>::new());
-        assert_eq!(
-            findings(&read(directory.path(), Mode::Compare)),
-            Vec::<String>::new()
-        );
-        let italian = catalogue_in(&directory.path().join("it.po"));
-        let merged: Vec<(&str, &[String], bool)> = italian
+        let left = [
+            "fr ships, and leaves untranslated or fuzzy: \"%d file\"; translate them, or list one \
+             new in the port in untranslated.tsv until the next release",
+        ];
+        assert_eq!(findings(&blessed), left);
+        assert_eq!(findings(&read(directory.path(), Mode::Compare)), left);
+        let french = catalogue_in(&directory.path().join("fr.po"));
+        let merged: Vec<(&str, &[String], bool)> = french
             .entries
             .iter()
             .skip(1)
@@ -1621,7 +1656,7 @@ mod tests {
         assert_eq!(
             merged,
             [
-                ("Open", &["Apri".to_owned()][..], false),
+                ("Open", &["Ouvrir".to_owned()][..], false),
                 ("Save", &[String::new()][..], false),
                 ("%d file", &[String::new(), String::new()][..], false),
             ]
@@ -1631,8 +1666,8 @@ mod tests {
         assert_eq!(
             listed,
             "# SPDX-License-Identifier: GPL-3.0-or-later\n# @generated by `cargo xtask bless \
-             atomos-example translations` from the app's sources and catalogues: bless it again, \
-             never edit it\nde\nfr\n"
+             atomos-example translations` from the desktop's languages, \
+             atomos_gettext::languages: bless it again, never edit it\nde\nfr\n"
         );
     }
 
@@ -1660,7 +1695,7 @@ mod tests {
         }
         let before = times(directory.path());
         let blessed = read(directory.path(), Mode::Bless);
-        assert_eq!(findings(&blessed), Vec::<String>::new());
+        assert_eq!(written_findings(&blessed), Vec::<String>::new());
         assert_eq!(times(directory.path()), before);
     }
 
@@ -1680,7 +1715,7 @@ mod tests {
             ]),
         );
         let blessed = read(directory.path(), Mode::Bless);
-        assert_eq!(findings(&blessed), Vec::<String>::new());
+        assert_eq!(written_findings(&blessed), Vec::<String>::new());
         let italian = catalogue_in(&directory.path().join("it.po"));
         let save = italian
             .entries
@@ -1730,10 +1765,7 @@ mod tests {
                 ),
             ]),
         );
-        let load = |mode| {
-            Catalogues::load_in(directory.path(), &commanded, mode)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        };
+        let load = |mode| read_against(directory.path(), &commanded, mode);
         assert_eq!(
             load(Mode::Compare).ellipsized_commands(),
             [
@@ -1777,7 +1809,7 @@ mod tests {
             )]),
         );
         let blessed = read(directory.path(), Mode::Bless);
-        assert_eq!(findings(&blessed), Vec::<String>::new());
+        assert_eq!(written_findings(&blessed), Vec::<String>::new());
         let italian = std::fs::read(directory.path().join("it.po"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let italian = String::from_utf8_lossy(&italian);
@@ -1949,27 +1981,63 @@ mod tests {
         );
     }
 
+    /// Verifies: R9.5. Technique: example-based. Oracle: the list `load`
+    /// is to hold an app to, `atomos_gettext::languages::catalogued`, whose
+    /// content atomos-gettext's own tests hold: an app's catalogues, loaded
+    /// as its translations test loads them, are held to the desktop's
+    /// languages, not to the `de` and `fr` its `LINGUAS` names.
     #[test]
-    fn linguas_that_differs_from_the_complete_languages_and_a_listed_incomplete_language_are_found()
-    {
+    fn an_app_s_catalogues_are_held_to_the_desktop_s_languages() {
+        let directory = directory();
+        let read = loaded(Catalogues::load(directory.path(), &template()));
+        assert_eq!(
+            read.desktop,
+            atomos_gettext::languages::catalogued().collect::<Vec<_>>()
+        );
+    }
+
+    /// Verifies: R9.5. Technique: partition -- a `LINGUAS` naming a
+    /// language the desktop does not speak, another with no catalogue, and
+    /// leaving one of the desktop's out; a catalogue of a language outside
+    /// the desktop's; a listed language that leaves a message. Oracle:
+    /// specification (every app ships exactly the desktop's languages,
+    /// D-20261227-2016, each complete).
+    #[test]
+    fn linguas_other_than_the_desktop_s_languages_a_foreign_catalogue_and_a_gap_are_found() {
         let directory = directory();
         written(directory.path(), "LINGUAS", b"de\nit\nes\n");
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[
+                ("Open", None, &[""], false),
+                ("Save", None, &["Salva"], false),
+                ("%d file", Some("%d files"), &["%d file", "%d file"], false),
+            ]),
+        );
         let catalogues = read(directory.path(), Mode::Compare);
         assert_eq!(
             catalogues.linguas_differences(),
             [format!(
-                "{} names [\"de\", \"it\", \"es\"], where the languages that translate every message untranslated.tsv \
-                 does not list are [\"de\", \"fr\"]; write it with ATOMOS_BLESS=1",
+                "{} names [\"de\", \"it\", \"es\"], where the desktop's languages are [\"de\", \"fr\"] \
+                 (atomos_gettext::languages); write it with ATOMOS_BLESS=1",
                 directory.path().join("LINGUAS").display()
+            )]
+        );
+        assert_eq!(
+            catalogues.foreign_catalogues(),
+            [format!(
+                "{}: the desktop does not speak it (atomos_gettext::languages, \
+                 D-20261227-2016); delete the catalogue",
+                directory.path().join("it.po").display()
             )]
         );
         assert_eq!(
             catalogues.incomplete_languages(),
             [
-                "it ships, and leaves untranslated or fuzzy: \"Open\"; translate them, list one new in the port \
-                 in untranslated.tsv, or take the language out with ATOMOS_BLESS=1 and name it in the commit's \
-                 Languages-Dropped trailer",
-                "es: LINGUAS names it, and es.po is missing; add the catalogue, or write LINGUAS with ATOMOS_BLESS=1",
+                "it ships, and leaves untranslated or fuzzy: \"Open\"; translate them, or list one new \
+                 in the port in untranslated.tsv until the next release",
+                "es: LINGUAS names it, and es.po is missing; add the catalogue",
             ]
         );
     }
@@ -2094,8 +2162,7 @@ mod tests {
             "untranslated.tsv",
             b"a\\tb\tone\\ntwo \\\\ three\twhy\n",
         );
-        let catalogues = Catalogues::load_in(directory.path(), &template, Mode::Compare)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let catalogues = read_against(directory.path(), &template, Mode::Compare);
         assert_eq!(catalogues.misplaced_rows(), Vec::<String>::new());
     }
 
@@ -2135,7 +2202,9 @@ mod tests {
         std::fs::remove_file(&pot).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::os::unix::fs::symlink(directory.path().join("nowhere/atomos-example.pot"), &pot)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let unwritten = Catalogues::load_in(directory.path(), &template(), Mode::Bless).map(|_| ());
+        let unwritten =
+            Catalogues::load_in(directory.path(), &template(), Mode::Bless, DESKTOP.to_vec())
+                .map(|_| ());
         assert!(
             matches!(
                 &unwritten,
