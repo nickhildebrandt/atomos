@@ -510,6 +510,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/json.rs | minor | [0200](../decisions/0200-the-ci-in-rust.md) | says where a JSON document does not parse |
 | crates/atomos-ci/src/judge.rs | critical | Q-269; Q-286; [0358](../decisions/0358-what-stops-a-landing.md); REQ-CI-780; REQ-CI-393; REQ-CI-394 | fails a run whose time is not its own twice on one tree; a wrong level or spread lets a regression pass the gate |
 | crates/atomos-ci/src/kept_cases.rs | major | REQ-CI-593 | the failing cases a run's property tests kept, named in its record; an error loses a found case to the next run's copy |
+| crates/atomos-ci/src/after_landing/ | critical | [0358](../decisions/0358-what-stops-a-landing.md); [0059](../decisions/0059-the-test-strategy.md) | the tier after a landing, develop's record of every test and the one bisect engine; a false pass hides a red develop, a false culprit has a block reverted that is not at fault |
 | crates/atomos-ci/src/landing/ | critical | [0424](../decisions/0424-how-a-change-lands.md); M0.539 | the verdict a landing moves develop by; a false pass lands a tree whose feature tier never ran whole on it |
 | crates/atomos-ci/src/lib.rs | major | [0200](../decisions/0200-the-ci-in-rust.md) | the crate's surface |
 | crates/atomos-ci/src/listing.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §5d; REQ-CI-498 | lists the tests a stage runs from each program; a test left off the list never runs and the gate passes without it |
