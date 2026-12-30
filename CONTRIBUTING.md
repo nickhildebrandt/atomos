@@ -2266,6 +2266,7 @@ can test.
 | `atomos-aosh-printf` | The atomos Shell's formatting of values by a printf format, its builtin's and its own messages' (adopted from fish, after musl) |
 | `atomos-aosh-sys` | The atomos Shell's calls of the system and of PCRE2 that no safe call of std or nix makes, the one place of the Shell where unsafe is written, each use justified and tested (D-20261223-0659) |
 | `atomos-aosh-tempfile` | The atomos Shell's temporary files and directories, made beside where they are used (adopted from fish) |
+| `atomos-aosh-testkit` | The test kit of aosh, the atomos Shell: fish's own checks, which the Shell keeps as its oracle, run against the built Shell as a program -- each in a home of its own as fish's driver lays it, its command lines by the shell, its output held in littlecheck's notation -- and fish's own test helper built for them; it follows fish's runner and driver and keeps fish's licence; never shipped, and depended on by no crate |
 | `atomos-aosh-util` | The atomos Shell's small helpers: the natural order of file names, the time and the seeded random numbers of `random` (adopted from fish) |
 | `atomos-aosh-wcstringutil` | The atomos Shell's operations on its wide strings: prefixes, suffixes, splitting, joining and matching with and without case (adopted from fish) |
 | `atomos-aosh-wgetopt` | The atomos Shell's reader of its builtins' options, long and short, over wide strings (adopted from fish) |

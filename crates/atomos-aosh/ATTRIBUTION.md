@@ -238,7 +238,24 @@ its own (D-20261223-0426). What it does otherwise than fish:
 
 ## Upstream tests
 
-- `fish-shell:tests/checks/` -- not ported: the 216 littlecheck files are kept byte for byte below `tests/checks/`; they run once atomos's transcript runner reads littlecheck's directives (roadmap M24.47)
+- `fish-shell:tests/checks/` -> `data/littlecheck/checks/` -- 200 of fish's 215 checks, lying in the Shell's `data/` as what another crate reads of a crate's does (CONTRIBUTING section 5d rule 7); the Shell's test kit, atomos-aosh-testkit, runs each against the built `aosh` in a home of its own (REQ-SHELL-446); each changed one has its line in `## Files`
+- `fish-shell:tests/checks/__fish_tried_to_embed_manpages.fish` -- not ported: a check of the embedding of fish's manual pages in the program, which is cut
+- `fish-shell:tests/checks/complete-cygwin.fish` -- not ported: a check of Cygwin's executables, a platform the Shell does not take
+- `fish-shell:tests/checks/fish_update_completions.fish` -- not ported: a check of fish_update_completions, cut with its Python
+- `fish-shell:tests/checks/man.fish` -- not ported: a check of fish's manual pages, built by Sphinx and embedded, both cut
+- `fish-shell:tests/checks/manpage-completions-groff-x.fish` -- not ported: a check of the Python that made completions from manual pages, cut
+- `fish-shell:tests/checks/message-localization-tier-is-declared.fish` -- not ported: a check of the message catalogues, cut: what the Shell prints is English (D-20261227-1936-3)
+- `fish-shell:tests/checks/message-localization.fish` -- not ported: a check of the message catalogues, cut: what the Shell prints is English (D-20261227-1936-3)
+- `fish-shell:tests/checks/po-files-well-formed.fish` -- not ported: a check of the message catalogues' files, which are not taken (D-20261227-1936-3)
+- `fish-shell:tests/checks/python-user-facing-tools-compat.fish` -- not ported: a check of the Python versions of fish's Python tools, which are cut
+- `fish-shell:tests/checks/sphinx-html.fish` -- not ported: a check of fish's manual built by Sphinx, which the Shell does not build
+- `fish-shell:tests/checks/sphinx-man.fish` -- not ported: a check of fish's manual pages built by Sphinx, which the Shell does not build
+- `fish-shell:tests/checks/sphinx-markdown-changelog.fish` -- not ported: a check of fish's change log built by Sphinx, which the Shell does not build
+- `fish-shell:tests/checks/tmux-fish_config.fish` -- not ported: a check of the web configuration, cut (a local web server; CVE-2014-2914's surface)
+- `fish-shell:tests/checks/vcs-prompts.fish` -- not ported: a check of the version-control prompts, cut (CVE-2022-20001's surface)
+- `fish-shell:tests/checks/version.fish` -- not ported: a check of fish's version line and its git_version_gen.sh; the Shell says atomos's line (decision 0068), and its `-v` line comes back with the Shell's block M1 (REQ-SHELL-446)
+- `fish-shell:tests/checks/tmux-history-pager.fish` -> `data/littlecheck/checks/tmux-history-pager.fish` -- kept out of the runs, as fish's own CI passes over it, and never counted as passed: the pager's search answers after the screen shows the state its next key is sent on, so no wait of the check's can end the race; the block pagersearchevent brings it back (REQ-SHELL-446)
+- `fish-shell:tests/test_functions/sphinx-shared.sh` -- not ported: a helper of the Sphinx checks alone, which are not taken
 - `fish-shell:tests/pexpects/` -- not ported: Python, which no atomos check is written in (decision 0200); each is to be ported to a Rust test that drives `aosh` through a pseudo-terminal (roadmap M24.47)
 - `fish-shell:src/abbrs.rs` -> `src/abbrs.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
 - `fish-shell:src/ast.rs` -> `src/ast/mod.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
@@ -910,11 +927,8 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/localization/` -- the message look-up; what a command prints is English (D-20261227-1936-3)
 - `fish-shell:src/portable_atomic.rs` -- atomics for targets without 64-bit atomics; atomos has one target
 - `fish-shell:src/print_help.rs` -- the help of the standalone fish_indent and fish_key_reader programs, which the Shell does not ship
-- `fish-shell:tests/fish_test_helper.c` -- a C helper of the Python test driver
-- `fish-shell:tests/littlecheck.py` -- the Python runner of the checks; atomos's transcript runner runs them
 - `fish-shell:tests/pexpect_helper.py` -- the Python driver of the interactive tests; ported to Rust
 - `fish-shell:tests/pexpects/` -- the interactive tests, Python; each ported to a Rust test through a pseudo-terminal
-- `fish-shell:tests/test_driver.py` -- the Python test driver; atomos's Rust runners replace it (decision 0200)
 - `fish-shell:updatecli.d/` -- fish's dependency-update automation
 - `fish-shell:uv.lock` -- Python tooling of fish's tests and documentation
 - `fish-shell:vagrants/` -- virtual machines for other systems
@@ -1132,8 +1146,57 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/wutil/printf.rs` -> `src/wutil/printf.rs` -- unchanged but for names
 - `fish-shell:src/wutil/wcstod.rs` -> `src/wutil/wcstod.rs` -- the test's exemption for x87 floating point cut: every other platform's code is cut
 - `fish-shell:src/wutil/wcstoi.rs` -> `src/wutil/wcstoi.rs` -- unchanged but for format
-- `fish-shell:tests/` -> `tests/` -- unchanged, digest `997b0d31f178a9381b30f010d5f09fc3a42ba9dc3343224e0c680e23b153d8eb`
-- `fish-shell:tests/test_functions/sphinx-shared.sh` -> `tests/test_functions/sphinx-shared.sh` -- unchanged but for format
+- `fish-shell:tests/` -> `data/littlecheck/` -- unchanged, digest `293532ca2536f3c56d7c6d1a743738a0d9169566ad9d089a1abb14c3c4245847`
+- `fish-shell:tests/checks/__fish_theme_migrate.fish` -> `data/littlecheck/checks/__fish_theme_migrate.fish` -- the Shell's places held where fish's check holds fish's: the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/andandoror.fish` -> `data/littlecheck/checks/andandoror.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish` in the message of a command not found: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/bad-option.fish` -> `data/littlecheck/checks/bad-option.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/basic.fish` -> `data/littlecheck/checks/basic.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/bind.fish` -> `data/littlecheck/checks/bind.fish` -- each letter that is not ASCII written as the Shell's escape in the command lines and in the checks' expressions, so that what is printed and held stays the same: atomos's sources are ASCII (CONTRIBUTING, section 1)
+- `fish-shell:tests/checks/braces.fish` -> `data/littlecheck/checks/braces.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/broken-config.fish` -> `data/littlecheck/checks/broken-config.fish` -- the Shell's configuration read from its place, `aosh`, and copied into the check's own temporary directory: the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29), and a check's files are its own (REQ-SHELL-446)
+- `fish-shell:tests/checks/broken-config/fish/config.fish` -> `data/littlecheck/checks/broken-config/aosh/config.fish` -- moved below `broken-config/aosh/`, the Shell's configuration directory's name: the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/check-all-fish-files.fish` -> `data/littlecheck/checks/check-all-fish-files.fish` -- the Shell's own `etc/`, `share/` and `data/` read in place of fish's `benchmarks/` and `build_tools/`, every file in every run, with nothing written into the source tree: those directories are not taken, and a check's verdict depends on no earlier run
+- `fish-shell:tests/checks/cmdsub.fish` -> `data/littlecheck/checks/cmdsub.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/command-not-found.fish` -> `data/littlecheck/checks/command-not-found.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/config-paths.fish` -> `data/littlecheck/checks/config-paths.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/create-base-directories.fish` -> `data/littlecheck/checks/create-base-directories.fish` -- the Shell's places held where fish's check holds fish's (its configuration directory, aosh, beneath $XDG_CONFIG_HOME): the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/expansion.fish` -> `data/littlecheck/checks/expansion.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/fish_config.fish` -> `data/littlecheck/checks/fish_config.fish` -- the checks of the prompts nim and disco taken out: they show the version-control prompts, which are cut (CVE-2022-20001's surface)
+- `fish-shell:tests/checks/fish_delta.fish` -> `data/littlecheck/checks/fish_delta.fish` -- the Shell's places held where fish's check holds fish's: the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/fish_key_reader.fish` -> `data/littlecheck/checks/fish_key_reader.fish` -- the check of the `fish_key_reader` executable taken out: the Shell builds one program, `aosh`, whose builtin is the key reader
+- `fish-shell:tests/checks/function.fish` -> `data/littlecheck/checks/function.fish` -- a definition's place held as one that holds no comma, in place of a look-around for `, copied`: the checks' expressions are the regex crate's, which has no look-around (REQ-SHELL-446)
+- `fish-shell:tests/checks/functions.fish` -> `data/littlecheck/checks/functions.fish` -- the language's functions held at their files' places in the Shell's data directory, where fish's were embedded and named `embedded:`: the embedding of `share/` is cut, the files are on disk
+- `fish-shell:tests/checks/git.fish` -> `data/littlecheck/checks/git.fish` -- the checks of `fish_git_prompt` taken out, git's completions held as before: the version-control prompts are cut (CVE-2022-20001's surface)
+- `fish-shell:tests/checks/help-completions.fish` -> `data/littlecheck/checks/help-completions.fish` -- its `REQUIRES` of Sphinx dropped: the Shell carries `help_sections` in its `share/` and builds no manual with Sphinx
+- `fish-shell:tests/checks/hostnames.fish` -> `data/littlecheck/checks/hostnames.fish` -- the Shell's root found three directories up: the checks lie in `data/littlecheck/checks/`, one deeper than fish's `tests/checks/`, as what another crate reads of a crate's lies in its `data/` (CONTRIBUTING section 5d rule 7)
+- `fish-shell:tests/checks/indent.fish` -> `data/littlecheck/checks/indent.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/init-unreadable-config-paths.fish` -> `data/littlecheck/checks/init-unreadable-config-paths.fish` -- the Shell's places held where fish's check holds fish's (aosh beneath $XDG_DATA_HOME, $XDG_CONFIG_HOME and $XDG_CACHE_HOME): the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/invocation.fish` -> `data/littlecheck/checks/invocation.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/locale.fish` -> `data/littlecheck/checks/locale.fish` -- each letter that is not ASCII written as the Shell's escape in the command lines and in the checks' expressions, so that what is printed and held stays the same: atomos's sources are ASCII (CONTRIBUTING, section 1)
+- `fish-shell:tests/checks/no-execute.fish` -> `data/littlecheck/checks/no-execute.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/printf.fish` -> `data/littlecheck/checks/printf.fish` -- each letter that is not ASCII written as the Shell's escape in the command lines and in the checks' expressions, so that what is printed and held stays the same: atomos's sources are ASCII (CONTRIBUTING, section 1)
+- `fish-shell:tests/checks/realpath.fish` -> `data/littlecheck/checks/realpath.fish` -- the Shell's places held where fish's check holds fish's (its data directory, aosh, beneath $XDG_DATA_HOME, which the symbolic links here point to): the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/redirect.fish` -> `data/littlecheck/checks/redirect.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/set.fish` -> `data/littlecheck/checks/set.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/status.fish` -> `data/littlecheck/checks/status.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/string.fish` -> `data/littlecheck/checks/string.fish` -- each letter that is not ASCII written as the Shell's escape in the command lines and in the checks' expressions, so that what is printed and held stays the same: atomos's sources are ASCII (CONTRIBUTING, section 1)
+- `fish-shell:tests/checks/switch.fish` -> `data/littlecheck/checks/switch.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/symlinks-not-overwritten.fish` -> `data/littlecheck/checks/symlinks-not-overwritten.fish` -- the Shell's places held where fish's check holds fish's (the universal variables in $XDG_CONFIG_HOME/aosh, the history in $XDG_DATA_HOME/aosh/aosh_history): the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/syntax-error-location.fish` -> `data/littlecheck/checks/syntax-error-location.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/time.fish` -> `data/littlecheck/checks/time.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/tmux-abbr.fish` -> `data/littlecheck/checks/tmux-abbr.fish` -- the help's line sent into the pipe to the pager with `2>|`, and the pager read once it shows `(END)`: the line raced the pager's start, and a check waits for what its terminal shows, never a time, as REQ-SHELL-446 asks: by time it lost the race under a gate's load (the flakes stage)
+- `fish-shell:tests/checks/tmux-autosuggestion.fish` -> `data/littlecheck/checks/tmux-autosuggestion.fish` -- each letter that is not ASCII written as the Shell's escape in the command lines and in the checks' expressions, so that what is printed and held stays the same: atomos's sources are ASCII (CONTRIBUTING, section 1)
+- `fish-shell:tests/checks/tmux-history-search.fish` -> `data/littlecheck/checks/tmux-history-search.fish` -- each letter that is not ASCII written as the Shell's escape in the command lines and in the checks' expressions, so that what is printed and held stays the same: atomos's sources are ASCII (CONTRIBUTING, section 1)
+- `fish-shell:tests/checks/tmux-job.fish` -> `data/littlecheck/checks/tmux-job.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish` in the summary of a job that ended: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/tmux-read.fish` -> `data/littlecheck/checks/tmux-read.fish` -- each screen read, and the inner Shell's read interrupted, once the screen shows what comes before: a check waits for what its terminal shows, never a time, as REQ-SHELL-446 asks: by time it lost the race under a gate's load (the flakes stage)
+- `fish-shell:tests/checks/tmux-reporting.fish` -> `data/littlecheck/checks/tmux-reporting.fish` -- the screen read once the Shell shows its prompt with the line typed: a check waits for what its terminal shows, never a time, as REQ-SHELL-446 asks: by time it lost the race under a gate's load (the flakes stage)
+- `fish-shell:tests/checks/vars_as_commands.fish` -> `data/littlecheck/checks/vars_as_commands.fish` -- the Shell's name, `aosh`, held where fish's check holds `fish`: the program's messages name the atomos Shell (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/xdg-data-dirs-default.fish` -> `data/littlecheck/checks/xdg-data-dirs-default.fish` -- the Shell's places held where fish's check holds fish's (the vendor directories beneath each data directory's aosh): the Shell's places are its own (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/history_sample_bash` -> `tests/fixtures/history/history_sample_bash` -- unchanged, digest `36e4e48d9ee012054b11672360f42eabb292b50e4a1bdbab6f96c37a78a5bb73`
+- `fish-shell:tests/history_sample_corrupt1` -> `tests/fixtures/history/history_sample_corrupt1` -- unchanged, digest `b655a797db9a247fbd0370eefcc5a9a7a0bee2f07e06edad0c8713ab721eee3a`
+- `fish-shell:tests/history_sample_fish_1_x` -> `tests/fixtures/history/history_sample_fish_1_x` -- unchanged, digest `7782e6e611bb2dedb3bd23792cc50d2e5509e8a647efc7c604d0ddabda032130`
+- `fish-shell:tests/history_sample_fish_2_0` -> `tests/fixtures/history/history_sample_fish_2_0` -- unchanged, digest `0377f66b8ef8f6b49ab07ac7d172f04fe2627662a4110af3f5c0da14316d31e4`
+- `fish-shell:tests/test_functions/isolated-tmux-start.fish` -> `data/littlecheck/test_functions/isolated-tmux-start.fish` -- `tmux-wait-for` added, which waits until the screen shows the lines a check reads next, and fish's CI's one-second wait taken always: a check waits for what its terminal shows, never a time, as REQ-SHELL-446 asks: by time it lost the race under a gate's load (the flakes stage)
 - own -> `src/bin/aosh.rs`
 - own -> `src/input/colour.rs`
 - own -> `src/local_time.rs`

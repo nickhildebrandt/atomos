@@ -90,6 +90,7 @@ exceptions = [
     { crate = "atomos-aosh-printf", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-sys", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-tempfile", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-testkit", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-util", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-wcstringutil", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-wgetopt", allow = ["GPL-2.0-only"] },

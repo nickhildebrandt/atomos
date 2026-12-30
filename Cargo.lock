@@ -208,6 +208,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-aosh-testkit"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "regex",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-aosh-util"
 version = "0.1.0"
 dependencies = [
