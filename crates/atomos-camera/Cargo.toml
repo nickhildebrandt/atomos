@@ -96,6 +96,10 @@ thiserror = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The desktop's smallest size (R23.7), which the window is held to.
 atomos-layout = { workspace = true }
+# PipeWire's registry, read as a session manager reads it: the stream the
+# test daemon's camera is linked to is the one that says it is a camera's
+# video capture (decision 0332, the one client of PipeWire's protocol).
+atomos-pipewire = { workspace = true }
 # The one definition of a median a frame's processor time is said in
 # (decision 0343).
 atomos-statistics = { workspace = true }

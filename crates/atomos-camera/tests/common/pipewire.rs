@@ -6,6 +6,15 @@
 //! whole, with no session daemon behind it (the gate machines mask the
 //! user's `pipewire.socket`, and a test never leans on one).
 //!
+//! The test plays the session manager's part: it links the camera to the
+//! stream that says it is a camera's video capture -- `media.type`,
+//! `media.category` and `media.role` as the Camera declares them
+//! ([`atomos_camera::devices::declared`]) -- found in `PipeWire`'s registry
+//! through atomos's one client of its protocol (`atomos-pipewire`), as a
+//! session manager finds the stream it places. A stream that declared
+//! nothing is linked to nothing, as `WirePlumber` 0.5.8 left one on the
+//! test laptop ("target not found", 2026-12-29).
+//!
 //! The daemon loads what a client and a provided node need and nothing of a
 //! session: no real-time module, no D-Bus, no devices. The camera is a
 //! `pipewiresink` in `provide` mode, a `Video/Source` node of the role
@@ -32,11 +41,14 @@
 //! `CARGO_TARGET_TMPDIR`: at the coverage stage's depth the socket's path
 //! is longer than an address holds, and the daemon cannot bind it.
 
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 
+use atomos_pipewire::connection::{Connection, SOCKET};
+use atomos_pipewire::properties::Properties;
+use atomos_pipewire::protocol::Interface;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -48,6 +60,10 @@ pub(crate) const CAMERA: &str = "atomos_test_camera";
 /// The camera's description, its name in the Camera.
 pub(crate) const DESCRIPTION: &str = "PipeWire Test Camera";
 
+/// The node name of the camera that lends its buffers as a camera's node
+/// does ([`Daemon::lending`]).
+pub(crate) const LENDING: &str = "atomos_test_lending_camera";
+
 /// The node group of the camera and the daemon's driver, which so drives
 /// the camera by its own clock ([`daemon_configuration`]).
 const GROUP: &str = "atomos-test-camera";
@@ -58,6 +74,7 @@ const CONFIGURATION: &str = r"context.properties = { core.daemon = true core.nam
 context.spa-libs = {
     support.* = support/libspa-support
     video.convert.* = videoconvert/libspa-videoconvert
+    videotestsrc = videotestsrc/libspa-videotestsrc
 }
 context.modules = [
     { name = libpipewire-module-protocol-native }
@@ -70,15 +87,33 @@ context.modules = [
 ]
 ";
 
-/// The daemon's configuration: [`CONFIGURATION`], and a driver that clocks
-/// the graph, of the camera's node group ([`GROUP`]).
-fn daemon_configuration() -> String {
+/// The daemon's configuration: [`CONFIGURATION`], a driver that clocks
+/// the graph, of the camera's node group ([`GROUP`]), and `objects`.
+fn daemon_configuration(objects: &str) -> String {
     format!(
         "{CONFIGURATION}context.objects = [
     {{ factory = spa-node-factory
         args = {{ factory.name = support.node.driver node.name = Dummy-Driver
             priority.driver = 200000 node.group = {GROUP} }} }}
-]
+{objects}]
+"
+    )
+}
+
+/// A camera of `PipeWire`'s own test pattern, SPA's `videotestsrc` -- its
+/// "SMPTE snow", whose picture changes every frame -- which lends its
+/// buffers as a camera's V4L2 node does: it takes each back at its next
+/// cycle, whoever holds it, and draws a later picture into it, from a ring
+/// of two (`spa/plugins/videotestsrc/videotestsrc.c`, 1.4.2:
+/// `impl_node_process` reuses the buffer its `io` names, and no busy mark
+/// is read). It drives itself, live.
+fn lending_camera() -> String {
+    format!(
+        "    {{ factory = spa-node-factory
+        args = {{ factory.name = videotestsrc node.name = {LENDING}
+            node.description = \"PipeWire Lending Test Camera\"
+            media.class = Video/Source media.role = Camera
+            }} }}
 "
     )
 }
@@ -98,13 +133,32 @@ impl Daemon {
     /// A daemon started on a runtime directory of its own, its socket
     /// accepting.
     pub(crate) fn started() -> Self {
+        Self::started_with("")
+    }
+
+    /// A daemon with a camera of its own that lends its buffers as a
+    /// camera's node does ([`LENDING`]), its port listed.
+    pub(crate) fn lending() -> Self {
+        let daemon = Self::started_with(&lending_camera());
+        let port = format!("{LENDING}:");
+        daemon.until("the lending camera's port is listed", || {
+            daemon
+                .outputs()
+                .iter()
+                .any(|listed| listed.starts_with(&port))
+        });
+        daemon
+    }
+
+    /// A daemon started with `objects` beside its driver.
+    fn started_with(objects: &str) -> Self {
         // A shallow directory (CONTRIBUTING.md §5d rules 31 and 40): the
         // daemon binds its socket by its path, which deep in a checkout's
         // build directory is longer than a socket's address holds.
         let directory = atomos_testkit::shallow::directory("camera-pipewire")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let configuration = directory.path().join("pipewire.conf");
-        std::fs::write(&configuration, daemon_configuration())
+        std::fs::write(&configuration, daemon_configuration(objects))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let log = std::fs::File::create(directory.path().join("daemon.log"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -196,7 +250,7 @@ impl Daemon {
         self.camera = Some((pipeline, connection));
         let port = format!("{CAMERA}:");
         self.until("the camera's port is listed", || {
-            self.ports("-o")
+            self.outputs()
                 .iter()
                 .any(|listed| listed.starts_with(&port))
         });
@@ -228,33 +282,29 @@ impl Daemon {
         );
     }
 
-    /// Links the camera to the stream that asks for it, once that stream's
-    /// port is listed -- what the session manager does -- on a thread of
-    /// its own: `pipewiresrc` waits for its link within its state change,
+    /// Links the camera to the stream that says it is a camera's video
+    /// capture ([`declared_input`]), once that stream's port is listed --
+    /// what the session manager does -- on a thread of its own: `pipewiresrc` waits for its link within its state change,
     /// on the thread that plays it, the Camera's main thread. What the
     /// thread says is whether it linked, an answer's timeout at most.
     pub(crate) fn linking(&self) -> std::thread::JoinHandle<Result<(), String>> {
+        self.linking_from(CAMERA)
+    }
+
+    /// Links the camera of the node name `camera` to the stream that says
+    /// it is a camera's video capture, as [`Daemon::linking`] does.
+    pub(crate) fn linking_from(
+        &self,
+        camera: &'static str,
+    ) -> std::thread::JoinHandle<Result<(), String>> {
         let directory = self.directory.path().to_owned();
         std::thread::spawn(move || {
-            let camera = format!("{CAMERA}:");
-            let output = ports(&directory, "-o")
+            let camera = format!("{camera}:");
+            let output = outputs(&directory)
                 .into_iter()
                 .find(|listed| listed.starts_with(&camera))
                 .ok_or("the camera has no port")?;
-            let within = Within::new(Timeout::Answer.duration());
-            let input = loop {
-                if let Some(input) = ports(&directory, "-i").into_iter().next() {
-                    break input;
-                }
-                if within.passed() {
-                    return Err("the Camera's stream listed no port in time".to_owned());
-                }
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the Camera's stream's input port to be listed; the event would be PipeWire's registry announcing the port, which pw-link --monitor prints"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            };
+            let input = declared_input(&directory)?;
             let linked = linker(&directory)
                 .args([output.as_str(), input.as_str()])
                 .output()
@@ -270,10 +320,9 @@ impl Daemon {
         })
     }
 
-    /// The ports `pw-link` lists by `which`: `-o` the outputs, `-i` the
-    /// inputs.
-    fn ports(&self, which: &str) -> Vec<String> {
-        ports(self.directory.path(), which)
+    /// The output ports `pw-link` lists.
+    fn outputs(&self) -> Vec<String> {
+        outputs(self.directory.path())
     }
 
     /// Waits for `done`, an answer's timeout at most, saying the daemon's
@@ -310,11 +359,74 @@ impl Drop for Daemon {
     }
 }
 
-/// The ports `pw-link` lists by `which` on the daemon of `directory`: `-o`
-/// the outputs, `-i` the inputs.
-fn ports(directory: &Path, which: &str) -> Vec<String> {
+/// The input port, as `pw-link` names it (`node.name:port.name`), of the
+/// stream on the daemon of `directory` that says it is a camera's video
+/// capture -- its `media.type`, `media.category` and `media.role` the
+/// Camera's ([`atomos_camera::devices`]) -- once the daemon's registry
+/// lists the stream and its port, an answer's timeout at most: read as the
+/// globals come, through atomos's client of `PipeWire`'s protocol.
+fn declared_input(directory: &Path) -> Result<String, String> {
+    let opened = std::fs::File::open(directory).map_err(|error| atomos_error::said(&error))?;
+    let within = Within::new(Timeout::Answer.duration());
+    let mut connection = Connection::open(
+        opened.as_fd(),
+        SOCKET,
+        &Properties::new(),
+        Timeout::Answer.duration(),
+    )
+    .map_err(|error| atomos_error::said(&error))?;
+    let says = |properties: &Properties, key: &str, value: &str| {
+        properties.get(key).and_then(|held| held.to_str()) == Some(value)
+    };
+    loop {
+        let registry = connection.registry();
+        let stream = registry.of(Interface::Node).find(|node| {
+            says(
+                &node.properties,
+                "media.type",
+                atomos_camera::devices::MEDIA_TYPE,
+            ) && says(
+                &node.properties,
+                "media.category",
+                atomos_camera::devices::MEDIA_CATEGORY,
+            ) && says(
+                &node.properties,
+                "media.role",
+                atomos_camera::devices::MEDIA_ROLE,
+            )
+        });
+        let found = stream.and_then(|node| {
+            let name = node.properties.get("node.name")?;
+            let id = node.id.to_string();
+            registry
+                .of(Interface::Port)
+                .find(|port| {
+                    says(&port.properties, "node.id", &id)
+                        && says(&port.properties, "port.direction", "in")
+                })
+                .and_then(|port| port.properties.get("port.name"))
+                .map(|port| format!("{name}:{port}"))
+        });
+        if let Some(input) = found {
+            return Ok(input);
+        }
+        if within.passed() {
+            return Err(match stream {
+                Some(_) => "the stream that says it is a camera's video capture listed no input port in time",
+                None => "no stream that says it is a camera's video capture was listed in time",
+            }
+            .to_owned());
+        }
+        connection
+            .receive(within.bound())
+            .map_err(|error| atomos_error::said(&error))?;
+    }
+}
+
+/// The output ports `pw-link` lists on the daemon of `directory`.
+fn outputs(directory: &Path) -> Vec<String> {
     let listed = linker(directory)
-        .args([which])
+        .args(["-o"])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     String::from_utf8_lossy(&listed.stdout)

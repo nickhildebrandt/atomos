@@ -530,6 +530,7 @@ dependencies = [
  "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
+ "atomos-pipewire",
  "atomos-qr",
  "atomos-statistics",
  "atomos-syscall-process",
