@@ -494,7 +494,8 @@ pub(crate) struct Opened {
 }
 
 /// What tells a file changed in place: its length, and the moments its
-/// contents and its inode last changed, as the kernel stamps them.
+/// contents and its inode last changed, as the kernel stamps them; and
+/// how many names it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Stamp {
     /// Its length in bytes.
@@ -503,6 +504,9 @@ struct Stamp {
     modified: (i64, i64),
     /// When its inode last changed: seconds and nanoseconds.
     changed: (i64, i64),
+    /// Its names in the file system: nought once a file was renamed over
+    /// it.
+    links: u64,
 }
 
 impl Stamp {
@@ -513,7 +517,22 @@ impl Stamp {
             length: metadata.len(),
             modified: (metadata.mtime(), metadata.mtime_nsec()),
             changed: (metadata.ctime(), metadata.ctime_nsec()),
+            links: metadata.nlink(),
         })
+    }
+
+    /// Whether `now`, the stamp of the same file later, tells it is still
+    /// the file stamped: its length and contents' moment unchanged, and
+    /// its inode's moment too while it has a name. A rename over the file
+    /// unlinks it, which moves its inode's moment (ext4, tmpfs and ZFS
+    /// alike) and leaves it no name: no name opens it to write in place
+    /// from then on, so that its inode's moment tells nothing more of its
+    /// contents (review R1, 2026-12-30). While it has a name, the inode's
+    /// moment tells a write in place that set the contents' moment back.
+    fn holds(&self, now: &Self) -> bool {
+        now.length == self.length
+            && now.modified == self.modified
+            && (now.changed == self.changed || now.links == 0)
     }
 }
 
@@ -524,16 +543,18 @@ impl Opened {
         Ok(Self { file, stamp })
     }
 
-    /// Whether the file is still the one opened: its stamp unchanged --
-    /// not cut short, not written over in place -- and still answering. A
-    /// list's parts were checked once, at its reading; what a write in
-    /// place leaves is no longer that list, and every answer taken from it
-    /// since is said unreadable. One `fstat(2)` a question. A write within
-    /// the kernel's tick of a stamp before it -- the coarse clock of the
-    /// file system's timestamps -- of the same length is not told; the
-    /// fetcher never writes in place.
+    /// Whether the file is still the one opened: its stamp holding
+    /// ([`Stamp::holds`]) -- not cut short, not written over in place --
+    /// and still answering. A list's parts were checked once, at its
+    /// reading; what a write in place leaves is no longer that list, and
+    /// every answer taken from it since is said unreadable. A list renamed
+    /// over it leaves it intact: it answers on until the next renewal takes
+    /// the new list, and on for good where that one does not read. One
+    /// `fstat(2)` a question. A write within the kernel's tick of a stamp
+    /// before it -- the coarse clock of the file system's timestamps -- of
+    /// the same length is not told; the fetcher never writes in place.
     pub(crate) fn intact(&self) -> bool {
-        Stamp::of(&self.file).is_ok_and(|now| now == self.stamp)
+        Stamp::of(&self.file).is_ok_and(|now| self.stamp.holds(&now))
     }
 }
 
