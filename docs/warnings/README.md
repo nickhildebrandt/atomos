@@ -248,6 +248,7 @@ Each held entry's own impact:
 | [`application-without-tests`](application-without-tests.md) | medium |
 | [`single-power-feed`](single-power-feed.md) | medium |
 | [`single-switch`](single-switch.md) | medium |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | low |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`conflict-displacement`](conflict-displacement.md) | medium |
@@ -553,6 +554,7 @@ space of the identifiers here.
 | [`application-without-tests`](application-without-tests.md) | reliability | An application of the project's own has no test of its behaviour | held until acknowledged | service |
 | [`single-power-feed`](single-power-feed.md) | reliability | Machines others depend on draw from one power feed | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
 | [`single-switch`](single-switch.md) | reliability | Machines others depend on reach their networks through one switch | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | reliability | A person's own file or service sets a persistent place's state at every start | held until acknowledged | file |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
 | [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |
