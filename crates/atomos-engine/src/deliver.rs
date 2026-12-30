@@ -63,6 +63,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::expectations::{
     CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE,
+    MEMORY_COMMAND_LINE,
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
@@ -421,9 +422,12 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 /// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI, so
 /// that Secure Boot covers every byte of the system.
 ///
-/// A machine with a desktop session keeps the firmware's logo on its screen
-/// until the compositor takes it, and its control group hierarchy favours
-/// the changes every start of an app makes ([`DESKTOP_COMMAND_LINE`],
+/// Every image's memory takes transparent huge pages only where a program
+/// asked for them, words right after the hardening's
+/// ([`MEMORY_COMMAND_LINE`], decision 0443). A machine with a desktop
+/// session keeps the firmware's logo on its screen until the compositor
+/// takes it, and its control group hierarchy favours the changes every
+/// start of an app makes ([`DESKTOP_COMMAND_LINE`],
 /// decision 0269, rule R22.51). A member of a site's cluster turns off the
 /// kubelet's one controller that systemd does not manage
 /// ([`CLUSTER_COMMAND_LINE`], decision 0148).
@@ -436,7 +440,8 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);
     let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
-    for word in KERNEL_COMMAND_LINE.iter().chain(desktop).chain(cluster) {
+    let every = KERNEL_COMMAND_LINE.iter().chain(MEMORY_COMMAND_LINE);
+    for word in every.chain(desktop).chain(cluster) {
         line.push(' ');
         line.push_str(word);
     }
@@ -1619,8 +1624,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE, Unmet, cmdline,
-        directory, file, needed, setup_release,
+        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE,
+        MEMORY_COMMAND_LINE, Unmet, cmdline, directory, file, needed, setup_release,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -1677,9 +1682,10 @@ mod tests {
         // kernel mount the cgroup2 hierarchy favouring dynamic
         // modifications. A machine without a desktop session keeps its
         // consoles and the kernel's default: its line is the desktop's
-        // without exactly these two words, which come right after the
-        // image's own hardening and name none of its parameters, so that
-        // neither takes a word of the hardening back.
+        // without exactly these two words, which come right after every
+        // image's own -- the hardening's and its memory's -- and name none
+        // of the hardening's parameters, so that neither takes a word of
+        // the hardening back.
         let words = |desktop: bool| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
@@ -1697,7 +1703,7 @@ mod tests {
             DESKTOP_COMMAND_LINE,
             ["fbcon=map:9", "cgroup_favordynmods=true"]
         );
-        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let last = MEMORY_COMMAND_LINE.last().expect("a word");
         let at = other
             .iter()
             .position(|said| said == last)
@@ -1726,8 +1732,8 @@ mod tests {
         // Decision 0148: a member's line turns off hugetlb, so that its
         // kubelet requires only the controllers k3s's unit is delegated;
         // a machine of no cluster keeps every controller its kernel has.
-        // The word comes last of the image's own, and nothing else of the
-        // line differs.
+        // The word comes right after every image's own, and nothing else of
+        // the line differs.
         let words = |cluster: bool| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
@@ -1741,7 +1747,7 @@ mod tests {
                 .collect()
         };
         let (member, other) = (words(true), words(false));
-        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let last = MEMORY_COMMAND_LINE.last().expect("a word");
         let at = member
             .iter()
             .position(|said| said == last)
@@ -1755,6 +1761,51 @@ mod tests {
             .filter(|said| !CLUSTER_COMMAND_LINE.contains(&said.as_str()))
             .collect();
         assert_eq!(rest, other);
+    }
+
+    /// Verifies: REQ-MODULE-257. Technique: exhaustive -- every
+    /// combination of the four ways a line differs. Oracle: specification,
+    /// decision 0443 (1), and the kernel's reading of a parameter's name,
+    /// `-` and `_` alike (`parameqn`, `kernel/params.c`).
+    #[test]
+    fn every_image_s_line_asks_huge_pages_for_advised_memory_right_after_its_hardening() {
+        // Decision 0443: every machine, real or virtual, with a desktop
+        // session or a member of a cluster or neither, measured or not,
+        // boots with transparent huge pages only for memory its program
+        // asked them for -- the words right after the hardening's, once
+        // each, as the kernel reads the last of a name.
+        assert_eq!(MEMORY_COMMAND_LINE, ["transparent_hugepage=madvise"]);
+        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let name = |word: &str| {
+            word.split_once('=')
+                .map_or(word, |(name, _)| name)
+                .replace('-', "_")
+        };
+        // Each of the four ways a line differs, on or off, in every
+        // combination: a bit of `case` each.
+        for case in 0_u8..16 {
+            let booted = Booted {
+                virtual_machine: case & 1 != 0,
+                desktop: case & 2 != 0,
+                cluster: case & 4 != 0,
+                verity: "roothash=0",
+            };
+            let line = cmdline(booted, case & 8 != 0);
+            let words: Vec<&str> = line.split(' ').collect();
+            let at = words
+                .iter()
+                .position(|said| said == last)
+                .expect("the hardening's words");
+            assert_eq!(
+                words[at + 1..=at + MEMORY_COMMAND_LINE.len()],
+                *MEMORY_COMMAND_LINE,
+                "{line}"
+            );
+            for word in MEMORY_COMMAND_LINE {
+                let named = words.iter().filter(|said| name(said) == name(word)).count();
+                assert_eq!(named, 1, "{line}");
+            }
+        }
     }
 
     /// Verifies: REQ-BOOT-209. Technique: boundary. Oracle: specification,
