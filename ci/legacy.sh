@@ -7054,8 +7054,7 @@ run_stage() {
     FINDINGS=0
     STAGE_SKIPS=0
     SKIP_REASONS=()
-    # Its header, "== <stage>", the driver has written before it started
-    # this script (crates/atomos-ci/src/run.rs, headed).
+    # Its "== <stage>" header the driver wrote before (run.rs, headed).
     "stage_$stage" "$@"
     took="$(seconds_since "$began")"
     if [ "$STAGE_SKIPS" -gt 0 ]; then
