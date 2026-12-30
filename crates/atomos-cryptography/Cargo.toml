@@ -26,6 +26,14 @@ kind = "own"
 name = "public_time"
 required-features = ["network"]
 
+[[test]]
+# The check of the CI's that asks the servers atomos approves below the
+# strict level again, and fails the day one agrees a post-quantum exchange
+# (`approved::APPROVED`): it asks the world, so it is built only with the
+# feature that says so.
+name = "approved_servers"
+required-features = ["network"]
+
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

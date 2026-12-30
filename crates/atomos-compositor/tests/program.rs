@@ -191,7 +191,8 @@ fn a_device_needs_its_path_and_one_argument_only() {
 }
 
 /// What the compositor says of a card that had not settled when it took
-/// the screen: here, where the machine has no DRM at all, none of the name.
+/// the screen: here, none of the name -- one the kernel never gives
+/// ([`NO_CARD`]), or one it has no device for.
 fn not_settled(card: &str) -> String {
     format!(
         "{}no GPU's card settled at {card} before the screen was taken, only the firmware's \
@@ -232,17 +233,20 @@ fn warned_before(said: &str, card: &str, ended: &str) {
     assert!(warned < ended, "{said}");
 }
 
+/// A card of a name the kernel never gives (it names a DRM card `card`
+/// and a number): one that settles on no machine, so that a test of it
+/// does not read the machine's own card -- `/dev/dri/card0` settled on a
+/// build machine with a GPU's card, and no warning was said (build8 and
+/// build18, 2026-12-30).
+const NO_CARD: &str = "/dev/dri/card-of-no-device";
+
 #[test]
 fn a_device_without_a_system_bus_is_said() {
-    let (code, said) = said_on(NO_BUS, &["--device", "/dev/dri/card0"]);
+    let (code, said) = said_on(NO_BUS, &["--device", NO_CARD]);
     assert_eq!(code, Some(1));
     // The card waited for and found not there said, as a warning, before
     // the end: the compositor goes on to ask logind for it all the same.
-    warned_before(
-        &said,
-        "/dev/dri/card0",
-        "the system bus could not be reached",
-    );
+    warned_before(&said, NO_CARD, "the system bus could not be reached");
 }
 
 #[test]

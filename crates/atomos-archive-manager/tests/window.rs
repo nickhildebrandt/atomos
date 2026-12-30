@@ -615,10 +615,13 @@ fn activate_row(window: &Window, name: &str) {
     drained();
 }
 
-/// The window drawn and its tree, compared with the goldens of `topic`,
-/// with no control unnamed.
+/// The window drawn and its tree once no work that ended shows in it
+/// ([`atomos_desktop_testkit::operations::settled`]) -- an archive opened
+/// shows its loading where the machine is slow --, compared with the
+/// goldens of `topic`, with no control unnamed.
 #[track_caller]
 fn compared(window: &Window, topic: &str) {
+    atomos_desktop_testkit::operations::settled(window);
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
@@ -834,6 +837,7 @@ fn german() {
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
+    atomos_desktop_testkit::operations::settled(&window);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
@@ -920,9 +924,11 @@ fn dialogs_drawn() {
     application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
 }
 
-/// `window` drawn as it is now, held to `golden(topic, picture)`.
+/// `window` drawn as it is now, once no work that ended shows in it,
+/// held to `golden(topic, picture)`.
 #[track_caller]
 fn drawn(window: &Window, topic: &str, picture: &str) {
+    atomos_desktop_testkit::operations::settled(window);
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, picture))
@@ -935,6 +941,7 @@ fn drawn_in(topic: &str) {
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
+    atomos_desktop_testkit::operations::settled(&window);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();

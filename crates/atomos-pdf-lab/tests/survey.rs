@@ -10,7 +10,10 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_pdf_lab::manifest::{Digest, Gate, Manifest};
-use atomos_pdf_lab::survey::{Error, Hosts, SEED_MOST_BYTES, SEEDS, survey, written};
+use atomos_pdf_lab::store::Store;
+use atomos_pdf_lab::survey::{
+    Error, Hosts, Kept, SEED_MOST_BYTES, SEEDS, survey, survey_keeping, written,
+};
 use atomos_testkit::hosted::{Fault, Hosted};
 
 use common::{corrupted_zip, gzip, scheduler, tar, zip};
@@ -298,6 +301,74 @@ fn the_seeds_are_as_many_as_chosen_and_the_same_every_time() {
     let first = seeds();
     assert_eq!(first.len(), SEEDS);
     assert_eq!(first, seeds());
+}
+
+/// Verifies: REQ-PDF-49. Technique: state transition. Oracle: the
+/// survey's definition (the module's documentation) -- a file a link or
+/// hayro's manifest names that the former table pinned under its path and
+/// origin, and whose bytes the store holds at its SHA-256 and size, is
+/// taken over as it stands and its server not asked, though the file
+/// changed there; one whose laid file is not the table's is said and asked
+/// for again; a publisher's page is asked for again though laid; the table
+/// is the former's.
+#[test]
+fn a_survey_takes_over_the_rows_whose_files_the_store_holds() {
+    let host = Hosted::start();
+    host_every_listing(&host);
+    let tables = Manifest::read_sources(TERMS, &sources(&host)).expect("the sources");
+    let former = survey(&tables, &scheduler(), &hosts(&host)).expect("surveyed");
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let store = Store::at(directory.path());
+    // The files fetched by themselves laid, and the archive's member: a
+    // tree's come in its archive.
+    let laid: Vec<_> = former
+        .entries
+        .iter()
+        .filter(|entry| !entry.path.starts_with("tree/"))
+        .collect();
+    let filled = store.fill(&laid, &scheduler(), &|_| ());
+    assert_eq!((filled.fetched, filled.failed.len()), (6, 0));
+    // The link's file changed at its server, and one of hayro's damaged
+    // where it lies, at its size.
+    host.host(
+        "/linked/b.pdf",
+        b"%PDF-b changed".to_vec(),
+        Fault::default(),
+    );
+    let h3 = former
+        .entries
+        .iter()
+        .find(|entry| entry.path == "hayro/h3.pdf")
+        .expect("hayro's file");
+    std::fs::write(store.place(&h3.digest), b"%PDF-H3").expect("damaged");
+    let before = host.heard().len();
+    let again = survey_keeping(
+        &tables,
+        &scheduler(),
+        &hosts(&host),
+        &Kept::of(&former.entries, &store),
+    )
+    .expect("surveyed again");
+    let asked: Vec<String> = host.heard()[before..]
+        .iter()
+        .map(|request| request.path.clone())
+        .collect();
+    for (path, asked_again) in [
+        ("/linked/b.pdf", false),
+        ("/assets/custom/h2.pdf", false),
+        ("/raw/o/hayro/v2/tests/pdfs/other/h3.pdf", true),
+        ("/pages/x/p.pdf", true),
+    ] {
+        assert_eq!(
+            asked.iter().any(|one| one == path),
+            asked_again,
+            "{path}: {asked:?}"
+        );
+    }
+    // The link's file and two of hayro's taken over.
+    assert_eq!(again.kept, 3);
+    assert_eq!(said(&again.damaged), ["hayro/h3.pdf"]);
+    assert_eq!(written(&again.entries), written(&former.entries));
 }
 
 /// Verifies: REQ-PDF-49. Technique: error guessing. Oracle: the survey's

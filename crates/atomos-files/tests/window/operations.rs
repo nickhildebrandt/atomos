@@ -1903,7 +1903,9 @@ fn no_app_drawn() {
     act(&window, "win.open", None);
     toasted(&window, "There is no app installed for");
     // The picture and the tree alone: the toast's close button is
-    // libadwaita's own, which gives it no accessible name.
+    // libadwaita's own, which gives it no accessible name. Of a window
+    // whose ended work no longer shows (`operations::settled`).
+    atomos_desktop_testkit::operations::settled(&window);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &super::golden("no-app", "window.png"))
