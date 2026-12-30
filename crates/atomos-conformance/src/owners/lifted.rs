@@ -17,8 +17,21 @@
 //! macro's tokens that name it, each path that names a function of a
 //! `method` row of the table -- or, under a lift of `disallowed_types`, a
 //! type of a `type` row -- must be one the row grants the file; every
-//! other one is found where it is named. A macro of the file's own that the
-//! item invokes is read as part of it, wherever it is defined. A lift over a
+//! other one is found where it is named. A `macro_rules!` macro the item
+//! invokes -- by its name, in another macro's tokens too, or by a path --
+//! is read as part of it, and so judged where it is invoked as well as
+//! where it is defined: the file's own wherever it is defined, and one of
+//! another file of the file's crate, or one another crate of the workspace
+//! exports by `#[macro_export]` (`atomos_alpha::shell!`, or brought in by a
+//! `use`), read as the invoking file reads a path where it invokes it --
+//! `$crate` standing for the macro's crate -- and found there, at the
+//! invocation, against what the table grants the invoking file. A macro
+//! whose own tokens lift the lint lifts it wherever it is invoked, and is
+//! read so in a file that lifts nothing itself. A macro of the file's own
+//! that it defines is the one a word alone invokes; one of another file is
+//! known by its name within its crate, every macro of that name read, and
+//! the macros a macro invokes are followed, each read once in a file, where
+//! it is first reached. A lift over a
 //! module whose code is another file's -- `mod shell;` under a lift, or in
 //! a file that lifts the lint for all it holds -- is found: that file is
 //! read with no lift, so the lift is to stand in it. And the tester's
@@ -61,8 +74,11 @@
 //! function a crate of the workspace exports again under a path of its
 //! own, which the row's path does not end with, a type a crate exports
 //! again elsewhere than at its root, a crate a member's own manifest
-//! renames -- the root's `[workspace.dependencies]` alone is read -- and a
-//! macro of another file's.
+//! renames -- the root's `[workspace.dependencies]` alone is read -- a
+//! macro of a crate outside the workspace's `crates/`, one a macro's tokens
+//! define, a path the invoking file hands a macro whose own tokens lift the
+//! lint, outside any lift of its own, and which of two macros of one name
+//! in one crate the compiler takes: both are read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -124,14 +140,14 @@ pub(super) struct Covered {
 /// What the lifts of `kind`'s lint -- `clippy::disallowed_methods` or
 /// `clippy::disallowed_types` -- cover in the file at `path`, `bytes`, read
 /// against the rows of `kind` of `table`, each row's crate read under the
-/// names `renames` gives it too.
+/// names `renames` gives it too, with the workspace's macros, `macros`.
 pub(super) fn covered(
     tree: &Tree,
     path: &str,
     bytes: &[u8],
     table: &Table,
     kind: Kind,
-    renames: &Renames,
+    (renames, macros): (&Renames, &Macros),
 ) -> Covered {
     // A kind without a lint of Clippy's lifts nothing: no attribute names
     // the empty word.
@@ -153,6 +169,7 @@ pub(super) fn covered(
     let by_line: BTreeMap<usize, &Row> = rows.iter().map(|(_, row)| (row.line, *row)).collect();
     let own = crate_of(path);
     let started = paths.started();
+    let lifted = paths.lifted(macros, own.as_deref(), path);
     let mut findings = Vec::new();
     let mut lines = BTreeSet::new();
     let mut found = |span: Span, message: String| {
@@ -171,9 +188,13 @@ pub(super) fn covered(
     // Each row a type's finding names, by the line it is found at: one
     // naming, `<gtk::Stack>::new`, is one finding.
     let mut said: BTreeSet<(usize, usize)> = BTreeSet::new();
-    for (name, span) in paths.lifted() {
-        let reading = match name {
-            Name::Path(reading) => reading,
+    for (name, span) in lifted
+        .into_iter()
+        .filter_map(|index| paths.named.get(index))
+    {
+        let (reading, through) = match name {
+            Name::Path(reading) => (reading, None),
+            Name::Through(reading, by) => (reading, Some(by)),
             Name::Module(module) => {
                 found(
                     *span,
@@ -208,15 +229,7 @@ pub(super) fn covered(
                 continue;
             }
             if !row.owners.iter().any(|owner| owner == path) {
-                found(
-                    *span,
-                    format!(
-                        "names {} where it lifts clippy::{lint_name}, and {TABLE}'s row of it does \
-                         not grant this file: a lift covers the {what} its file is granted, and \
-                         no other",
-                        row.item
-                    ),
-                );
+                found(*span, ungranted(&row.item, through, lint_name, what));
             } else if path == MACHINE && row.item == START && !started.contains(&place(*span)) {
                 found(
                     *span,
@@ -234,6 +247,25 @@ pub(super) fn covered(
         findings,
         named: lines,
     }
+}
+
+/// The finding that a lift of `lint_name` names `item`, of a row that does
+/// not grant the file, which refuses `what` -- `through` a macro of
+/// another file, where it does.
+fn ungranted(item: &str, through: Option<&Rc<str>>, lint_name: &str, what: &str) -> String {
+    let (by, too) = through.map_or_else(
+        || (String::new(), ""),
+        |by| {
+            (
+                format!(" by the macro {by}, invoked here,"),
+                ", in the macros it invokes too",
+            )
+        },
+    );
+    format!(
+        "names {item}{by} where it lifts clippy::{lint_name}, and {TABLE}'s row of it does not \
+         grant this file: a lift covers the {what} its file is granted, and no other{too}"
+    )
 }
 
 /// What the rows of `kind` refuse, in a finding's words.
@@ -559,10 +591,192 @@ impl<'r> Cut<'r> {
 enum Name {
     /// A path, as the file reads it.
     Path(Reading),
+    /// A path a macro of another file's tokens write, as the file that
+    /// invokes the macro reads it there, with what the macro is said to be.
+    Through(Reading, Rc<str>),
     /// A module whose code is another file's: `mod shell;`.
     Module(String),
-    /// A macro invoked, by its last word.
-    Invoked(String),
+    /// A macro invoked.
+    Invoked(Invocation),
+}
+
+/// A macro invoked: `shell!`, `crate::run::shell!`.
+#[derive(Debug, Clone)]
+struct Invocation {
+    /// Its name as written, its path's last word.
+    name: String,
+    /// Its path, as the file reads it.
+    read: Words,
+    /// The crate of the macro of another file whose tokens invoke it,
+    /// where they do.
+    within: Option<Rc<str>>,
+}
+
+/// The `macro_rules!` macros of the workspace's crates, each with its
+/// tokens: what an item of another file that invokes one reads as its own
+/// ([`Paths::lifted`]).
+#[derive(Debug, Default)]
+pub(super) struct Macros {
+    /// Each macro, its file's path's order.
+    defined: Vec<Macro>,
+    /// The macros by their crate, as a path of it begins, and their name:
+    /// their places in `defined`.
+    by_name: HashMap<String, HashMap<String, Vec<usize>>>,
+    /// The crate each name the workspace gives one stands for: `gtk4` for
+    /// `gtk`.
+    renamed: HashMap<String, String>,
+}
+
+/// One `macro_rules!` macro of a crate of the workspace.
+#[derive(Debug)]
+struct Macro {
+    /// The file it is defined in.
+    file: String,
+    /// Its crate, as a path of it begins: what `$crate` stands for.
+    krate: Rc<str>,
+    /// Whether `#[macro_export]` exports it, so that every crate may
+    /// invoke it.
+    exported: bool,
+    /// Its rules' tokens.
+    tokens: TokenStream,
+    /// The lints its own tokens lift.
+    lifts: BTreeSet<&'static str>,
+    /// What a finding says it is: `shell! of crates/atomos-alpha/src/run.rs`.
+    said: Rc<str>,
+}
+
+impl Macros {
+    /// The `macro_rules!` macros of every file under `crates/` of `tree`
+    /// that defines one, each crate known by the names `renames` gives it
+    /// too. A file no syntax tree can be read from defines none here; where
+    /// it lifts a lint, its own reading says so.
+    pub(super) fn of(tree: &Tree, renames: &Renames) -> Self {
+        let mut macros = Self::default();
+        for (package, names) in renames {
+            for name in names {
+                macros.renamed.insert(name.clone(), package.clone());
+            }
+        }
+        let liftable: Vec<&'static str> = [Kind::Method, Kind::Type]
+            .into_iter()
+            .filter_map(Kind::lint)
+            .collect();
+        for (path, bytes) in tree.under(&["crates/"]) {
+            let Some(krate) = crate_of(path) else {
+                continue;
+            };
+            if !syntax::is_rust(path) || !syntax::holds(bytes, b"macro_rules") {
+                continue;
+            }
+            let Ok(file) = syntax::read(path, bytes, ID) else {
+                continue;
+            };
+            let mut found = Definitions(Vec::new());
+            found.visit_file(&file);
+            let krate: Rc<str> = Rc::from(krate);
+            for (name, exported, tokens) in found.0 {
+                let lifts = liftable
+                    .iter()
+                    .copied()
+                    .filter(|lint| holds(tokens.clone(), lint))
+                    .collect();
+                macros
+                    .by_name
+                    .entry(krate.to_string())
+                    .or_default()
+                    .entry(name.clone())
+                    .or_default()
+                    .push(macros.defined.len());
+                macros.defined.push(Macro {
+                    file: path.to_owned(),
+                    krate: Rc::clone(&krate),
+                    exported,
+                    tokens,
+                    lifts,
+                    said: Rc::from(format!("{name}! of {path}")),
+                });
+            }
+        }
+        macros
+    }
+
+    /// The names of the macros whose own tokens lift `lint`: a file that
+    /// invokes one is read for it, though it lift nothing itself.
+    pub(super) fn lifting(&self, lint: &str) -> impl Iterator<Item = &str> {
+        self.by_name
+            .values()
+            .flat_map(|names| names.iter())
+            .filter(move |(_, places)| {
+                places
+                    .iter()
+                    .filter_map(|place| self.defined.get(*place))
+                    .any(|each| each.lifts.contains(lint))
+            })
+            .map(|(name, _)| name.as_str())
+    }
+
+    /// The macros of other files than `file`, of the crate `own`, that
+    /// `invocation` may invoke, by their places: a word alone, one of
+    /// `own`'s -- but where `defines`, the file defines a macro of the name,
+    /// which it invokes -- or of the crate of the macro whose tokens invoke
+    /// it; a path from a module's own words, one of `own`'s; and a path
+    /// from a crate's name, a macro that crate exports, or any of its own.
+    fn reached(
+        &self,
+        invocation: &Invocation,
+        own: Option<&str>,
+        file: &str,
+        defines: bool,
+    ) -> Vec<usize> {
+        let within = invocation.within.as_deref();
+        let mut crates: Vec<(&str, bool)> = Vec::new();
+        match invocation.read.as_slice() {
+            [] => {}
+            [_] => {
+                crates.extend(own.filter(|_| !defines).map(|own| (own, true)));
+                crates.extend(within.map(|within| (within, true)));
+            }
+            [first, ..] if RELATIVE.contains(&first.as_str()) => {
+                crates.extend(own.map(|own| (own, true)));
+            }
+            [first, ..] => {
+                let krate = self.renamed.get(first).unwrap_or(first).as_str();
+                crates.push((krate, Some(krate) == own || Some(krate) == within));
+            }
+        }
+        let Some(name) = invocation.read.last() else {
+            return Vec::new();
+        };
+        crates
+            .into_iter()
+            .filter_map(|(krate, all)| {
+                let places = self.by_name.get(krate)?.get(name)?;
+                Some(places.iter().copied().filter(move |place| {
+                    self.defined
+                        .get(*place)
+                        .is_some_and(|each| each.file != file && (all || each.exported))
+                }))
+            })
+            .flatten()
+            .collect()
+    }
+}
+
+/// Each `macro_rules!` macro a file defines -- in a module, a function, an
+/// impl -- with whether `#[macro_export]` exports it and its rules' tokens.
+struct Definitions(Vec<(String, bool, TokenStream)>);
+
+impl<'ast> Visit<'ast> for Definitions {
+    fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
+        if let Some(name) = &item.ident {
+            let exported = item
+                .attrs
+                .iter()
+                .any(|attribute| attribute.path().is_ident("macro_export"));
+            self.0.push((word(name), exported, item.mac.tokens.clone()));
+        }
+        visit::visit_item_macro(self, item);
+    }
 }
 
 /// What a file names, each with its place and whether an item that holds
@@ -590,6 +804,14 @@ struct Paths<'b> {
     /// Each call of a path with a path as its first argument: the place of
     /// the function's first word, and the argument as the file reads it.
     calls: Vec<((usize, usize), Reading)>,
+    /// While a macro of another file is read: the place of its invocation,
+    /// where its paths are read and found.
+    at: Option<Span>,
+    /// While a macro of another file is read: its crate, what `$crate`
+    /// stands for.
+    within: Option<Rc<str>>,
+    /// While a macro of another file is read: what it is said to be.
+    through: Option<Rc<str>>,
 }
 
 impl<'b> Paths<'b> {
@@ -605,32 +827,92 @@ impl<'b> Paths<'b> {
             macros: BTreeMap::new(),
             selves: Vec::new(),
             calls: Vec::new(),
+            at: None,
+            within: None,
+            through: None,
         }
     }
 
-    /// What is inside an item that lifts the lint, each once: an item's
-    /// own, and a macro's of the file's own that one invokes.
-    fn lifted(&self) -> impl Iterator<Item = &(Name, Span)> {
-        let mut lifted = vec![false; self.named.len()];
+    /// What is inside an item that lifts the lint, each once, by its place
+    /// in `named`: an item's own; a macro's of the file's own that one
+    /// invokes, read where it is defined; and a macro's of another file of
+    /// the workspace, of `macros`, that one invokes -- or that is invoked
+    /// anywhere and lifts the lint in its own tokens -- read where it is
+    /// first reached. The file is at `file`, of the crate `own`. Each macro
+    /// is read once, so that macros that invoke each other make the work no
+    /// greater than reading each of them.
+    fn lifted(&mut self, macros: &Macros, own: Option<&str>, file: &str) -> Vec<usize> {
         let mut ranges: Vec<Range<usize>> = self.inside.clone();
-        let mut read: BTreeSet<&str> = BTreeSet::new();
-        while let Some(range) = ranges.pop() {
-            let (start, length) = (range.start, range.len());
-            for (slot, (name, _)) in lifted.iter_mut().zip(&self.named).skip(start).take(length) {
-                let newly = !*slot;
-                *slot = true;
-                if newly
-                    && let Name::Invoked(name) = name
-                    && read.insert(name)
-                {
-                    ranges.extend(self.macros.get(name).into_iter().flatten().cloned());
+        let mut read_own: BTreeSet<String> = BTreeSet::new();
+        let mut read: BTreeSet<usize> = BTreeSet::new();
+        if macros.lifting(self.lint).next().is_some() {
+            for index in 0..self.named.len() {
+                let Some((Name::Invoked(invocation), at)) = self.named.get(index) else {
+                    continue;
+                };
+                let (invocation, at) = (invocation.clone(), *at);
+                let defines = self.macros.contains_key(&invocation.name);
+                for place in macros.reached(&invocation, own, file, defines) {
+                    if let Some(lifting) = macros.defined.get(place)
+                        && lifting.lifts.contains(self.lint)
+                        && read.insert(place)
+                    {
+                        ranges.push(self.foreign(lifting, at));
+                    }
                 }
             }
         }
-        self.named
-            .iter()
-            .zip(lifted)
-            .filter_map(|(name, lifted)| lifted.then_some(name))
+        let mut lifted = vec![false; self.named.len()];
+        while let Some(range) = ranges.pop() {
+            lifted.resize(self.named.len(), false);
+            for index in range {
+                if lifted.get(index).copied().unwrap_or(true) {
+                    continue;
+                }
+                lifted[index] = true;
+                let Some((Name::Invoked(invocation), at)) = self.named.get(index) else {
+                    continue;
+                };
+                let (invocation, at) = (invocation.clone(), *at);
+                let defines = self.macros.contains_key(&invocation.name);
+                if read_own.insert(invocation.name.clone()) {
+                    ranges.extend(
+                        self.macros
+                            .get(&invocation.name)
+                            .into_iter()
+                            .flatten()
+                            .cloned(),
+                    );
+                }
+                for place in macros.reached(&invocation, own, file, defines) {
+                    if let Some(reached) = macros.defined.get(place)
+                        && read.insert(place)
+                    {
+                        ranges.push(self.foreign(reached, at));
+                    }
+                }
+            }
+        }
+        lifted
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, lifted)| lifted.then_some(index))
+            .collect()
+    }
+
+    /// The paths among the tokens of `reached`, a macro of another file,
+    /// read and found where it is invoked, `at`, as the file reads a path
+    /// there -- `$crate` read as the macro's crate. Their range in `named`.
+    fn foreign(&mut self, reached: &Macro, at: Span) -> Range<usize> {
+        let start = self.named.len();
+        let kept = (
+            self.at.replace(at),
+            self.within.replace(Rc::clone(&reached.krate)),
+            self.through.replace(Rc::clone(&reached.said)),
+        );
+        self.tokens(reached.tokens.clone());
+        (self.at, self.within, self.through) = kept;
+        start..self.named.len()
     }
 
     /// The places of the machine's starts of one of its three programs:
@@ -680,7 +962,12 @@ impl<'b> Paths<'b> {
         let place = words
             .first()
             .map_or_else(Span::call_site, |first| first.span());
-        let mut read: Words = words.iter().map(|each| word(each)).collect();
+        self.words(place, words.iter().map(|each| word(each)).collect());
+    }
+
+    /// A path's words, `read`, at `place`: `Self` read as the type of the
+    /// `impl` it is in, and within a macro of another file, a path of it.
+    fn words(&mut self, place: Span, mut read: Words) {
         if read.first().map(String::as_str) == Some("Self")
             && let Some(own) = self.selves.last()
             && !own.is_empty()
@@ -688,11 +975,31 @@ impl<'b> Paths<'b> {
             read.splice(..1, own.iter().cloned());
         }
         let reading = self.bindings.reading(place, read);
-        self.named.push((Name::Path(reading), place));
+        let name = match &self.through {
+            Some(by) => Name::Through(reading, Rc::clone(by)),
+            None => Name::Path(reading),
+        };
+        self.named.push((name, place));
+    }
+
+    /// A macro invoked by the path `written`, at `place`.
+    fn invoked(&mut self, place: Span, written: Words) {
+        let Some(name) = written.last().cloned() else {
+            return;
+        };
+        let read = self.bindings.reading(place, written).read().to_vec();
+        let invocation = Invocation {
+            name,
+            read,
+            within: self.within.clone(),
+        };
+        self.named.push((Name::Invoked(invocation), place));
     }
 
     /// The paths among a macro's `tokens`: words joined by `::`, but a
-    /// name a method or a field is called by, after a `.`.
+    /// name a method or a field is called by, after a `.`; and each macro
+    /// they invoke, a path before a `!` that begins no `!=`. Within a macro
+    /// of another file, `$crate` is its crate.
     fn tokens(&mut self, tokens: TokenStream) {
         let trees: Vec<TokenTree> = tokens.into_iter().collect();
         let mut index = 0;
@@ -700,15 +1007,27 @@ impl<'b> Paths<'b> {
             match &trees[index] {
                 TokenTree::Group(group) => self.tokens(group.stream()),
                 TokenTree::Ident(first) if !(index > 0 && is_punct(trees.get(index - 1), '.')) => {
-                    let mut words = vec![first.clone()];
+                    let place = self.at.unwrap_or_else(|| first.span());
+                    // `$name` is a macro's variable, `$crate` its crate.
+                    let variable = index > 0 && is_punct(trees.get(index - 1), '$');
+                    let mut words = vec![match &self.within {
+                        Some(krate) if variable && word(first) == "crate" => krate.to_string(),
+                        _ => word(first),
+                    }];
                     while is_punct(trees.get(index + 1), ':')
                         && is_punct(trees.get(index + 2), ':')
                         && let Some(TokenTree::Ident(next)) = trees.get(index + 3)
                     {
-                        words.push(next.clone());
+                        words.push(word(next));
                         index += 3;
                     }
-                    self.path(&words);
+                    if is_punct(trees.get(index + 1), '!')
+                        && !is_punct(trees.get(index + 2), '=')
+                        && !(variable && word(first) != "crate")
+                    {
+                        self.invoked(place, words.clone());
+                    }
+                    self.words(place, words);
                 }
                 _ => {}
             }
@@ -810,12 +1129,18 @@ impl<'ast> Visit<'ast> for Paths<'_> {
         if holds(mac.tokens.clone(), self.lint) {
             self.lift();
         }
-        self.named.extend(
-            mac.path
-                .segments
-                .last()
-                .map(|last| (Name::Invoked(word(&last.ident)), last.ident.span())),
-        );
+        let place = mac
+            .path
+            .segments
+            .first()
+            .map_or_else(Span::call_site, |first| first.ident.span());
+        let written = mac
+            .path
+            .segments
+            .iter()
+            .map(|segment| word(&segment.ident))
+            .collect();
+        self.invoked(place, written);
         self.visit_path(&mac.path);
         self.tokens(mac.tokens.clone());
     }
@@ -851,9 +1176,239 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use syn::visit::Visit as _;
 
-    use super::{Bindings, Name, Paths, Renames, Words, covered};
+    use super::{Bindings, Macros, Name, Paths, Renames, Words, covered};
     use crate::Tree;
-    use crate::owners::{Kind, read};
+    use crate::owners::dependencies::ROOT;
+    use crate::owners::{Kind, MACROS_RUN, MACROS_SHELL, MACROS_TABLE, RULE, TABLE, read};
+
+    /// The file granted the start and the shell, whose macro makes both.
+    const RUN: &str = "crates/atomos-alpha/src/run.rs";
+
+    /// The other file granted them.
+    const SHELL: &str = "crates/atomos-alpha/src/shell.rs";
+
+    /// A file of their crate granted neither.
+    const WAIT: &str = "crates/atomos-alpha/src/wait.rs";
+
+    /// What the rule finds named in the file at `path` where a lift does
+    /// not cover it, of `table` and `files`: each `path:line:column: names
+    /// <item>`, and the macro it is named by, up to where it is lifted.
+    fn named(table: &str, files: &[(&str, &str)], path: &str) -> Vec<String> {
+        let mut tree = Tree::new();
+        tree.insert(TABLE, table.as_bytes());
+        for (each, text) in files {
+            tree.insert(*each, text.as_bytes());
+        }
+        (RULE.check)(&tree)
+            .into_iter()
+            .filter(|finding| finding.path == path && finding.message.starts_with("names "))
+            .map(|finding| {
+                let named = finding.message.split(" where it lifts").next();
+                format!(
+                    "{}:{}:{}: {}",
+                    finding.path,
+                    finding.line,
+                    finding.column,
+                    named.unwrap_or_default()
+                )
+            })
+            .collect()
+    }
+
+    /// `text`, with `body` the statements of a function lifted whole.
+    fn lifted(text: &str, body: &str) -> String {
+        format!(
+            "{text}#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {{\n    {body}\n}}\n"
+        )
+    }
+
+    /// What the rule finds of the start and the shell [`MACROS_RUN`]'s
+    /// macro makes, invoked in [`WAIT`] at `line` and `column`.
+    fn both(line: usize, column: usize) -> Vec<String> {
+        ["std::process::Command::new", "libc::system"]
+            .map(|item| {
+                format!(
+                    "{WAIT}:{line}:{column}: names {item} by the macro shell! of {RUN}, invoked \
+                     here,"
+                )
+            })
+            .into()
+    }
+
+    /// Verifies: REQ-CI-59. Technique: partition -- a macro of another file
+    /// of the crate invoked inside a lift by a `use` of it, by its path, by
+    /// its word alone, inside another macro's tokens and by a `$crate` path
+    /// in a macro of the file's own; a word alone that a macro of the
+    /// file's own of the name takes; an invocation outside a lift; and one
+    /// inside a lift of a file granted the macro's paths. Oracle:
+    /// specification -- a macro's paths are judged where it is invoked, by
+    /// what the table grants the file that invokes it, and found at the
+    /// invocation.
+    #[test]
+    fn a_macro_of_another_file_is_judged_where_it_is_invoked() {
+        let classes = [
+            (
+                lifted("use crate::run::shell;\n", "let _ = shell!(p);"),
+                both(4, 13),
+            ),
+            (lifted("", "let _ = crate::run::shell!(p);"), both(3, 13)),
+            (lifted("", "let _ = shell!(p);"), both(3, 13)),
+            (lifted("", "let _ = vec![shell!(p)];"), both(3, 18)),
+            (
+                lifted(
+                    "macro_rules! local { () => { $crate::run::shell!(p) }; }\n",
+                    "let _ = local!();",
+                ),
+                both(1, 31),
+            ),
+            (
+                lifted(
+                    "macro_rules! shell { ($c:expr) => { $c }; }\n",
+                    "let _ = shell!(p);",
+                ),
+                Vec::new(),
+            ),
+            (
+                "fn f() {\n    let _ = crate::run::shell!(p);\n}\n".to_owned(),
+                Vec::new(),
+            ),
+        ];
+        for (text, found) in classes {
+            let files = [(RUN, MACROS_RUN), (SHELL, MACROS_SHELL), (WAIT, &text)];
+            assert_eq!(named(MACROS_TABLE, &files, WAIT), found, "{text}");
+        }
+        let files = [(RUN, MACROS_RUN), (SHELL, MACROS_SHELL)];
+        assert_eq!(named(MACROS_TABLE, &files, SHELL), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CI-59. Technique: partition -- a macro another crate
+    /// of the workspace exports, invoked inside a lift by its crate's path,
+    /// by a `use` of it and by the name the workspace gives its crate; one
+    /// it does not export; one of a crate outside the workspace by the same
+    /// name. Oracle: specification -- `$crate` stands for the macro's
+    /// crate, and an exported macro's paths are judged where it is invoked.
+    #[test]
+    fn a_macro_another_crate_exports_is_judged_where_it_is_invoked() {
+        let table = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tatomos_beta::spawn::start\tcrates/atomos-beta/src/spawn.rs\twhere-depended\tthe one start\n";
+        let beta = "#[macro_export]\nmacro_rules! started {\n    () => {\n        $crate::spawn::start()\n    };\n}\nmacro_rules! kept {\n    () => {\n        $crate::spawn::start()\n    };\n}\n";
+        let root = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\nbeta = { package = \"atomos-beta\", path = \"crates/atomos-beta\", version = \"0.1.0\" }\n";
+        let gamma = "crates/atomos-gamma/src/lib.rs";
+        let found = |line: usize| {
+            vec![format!(
+                "{gamma}:{line}:13: names atomos_beta::spawn::start by the macro started! of \
+                 crates/atomos-beta/src/lib.rs, invoked here,"
+            )]
+        };
+        for (body, found) in [
+            ("let _ = atomos_beta::started!();", found(3)),
+            (
+                "use atomos_beta::started;\n    let _ = started!();",
+                found(4),
+            ),
+            ("let _ = beta::started!();", found(3)),
+            ("let _ = atomos_beta::kept!();", Vec::new()),
+            ("let _ = other::started!();", Vec::new()),
+        ] {
+            let text = lifted("", body);
+            let files = [
+                (ROOT, root),
+                ("crates/atomos-beta/src/lib.rs", beta),
+                (gamma, &text),
+            ];
+            assert_eq!(named(table, &files, gamma), found, "{body}");
+        }
+    }
+
+    /// Verifies: REQ-CI-59. Technique: partition -- a macro that invokes a
+    /// macro of a third file; two macros of two files that invoke each
+    /// other; a macro whose own tokens lift the lint, invoked in a file
+    /// that lifts nothing itself, and in a function that lifts nothing.
+    /// Oracle: specification -- the macros a macro invokes are read as its
+    /// own, each once, and a lift a macro's tokens write covers its paths
+    /// wherever it is invoked.
+    #[test]
+    fn the_macros_a_macro_invokes_and_a_lift_it_writes_are_read_where_it_is_invoked() {
+        let outer =
+            "macro_rules! outer {\n    () => {\n        $crate::run::shell!(p)\n    };\n}\n";
+        let forth = "macro_rules! ping {\n    () => {\n        $crate::pong::pong!()\n    };\n}\n";
+        let back = "macro_rules! pong {\n    () => {\n        ($crate::ping::ping!(), libc::system)\n    };\n}\n";
+        let lifting = "macro_rules! lifting {\n    () => {\n        #[expect(clippy::disallowed_methods, reason = \"x\")]\n        fn shell() {\n            let _ = libc::system;\n        }\n    };\n}\n";
+        let shell = |line: usize, column: usize, by: &str| {
+            vec![format!(
+                "{WAIT}:{line}:{column}: names libc::system by the macro {by}, invoked here,"
+            )]
+        };
+        for (text, found) in [
+            (lifted("", "let _ = crate::outer::outer!();"), both(3, 13)),
+            (
+                lifted("", "let _ = crate::ping::ping!();"),
+                shell(3, 13, "pong! of crates/atomos-alpha/src/pong.rs"),
+            ),
+            (
+                "crate::lifting::lifting!();\n".to_owned(),
+                shell(1, 1, "lifting! of crates/atomos-alpha/src/lifting.rs"),
+            ),
+            (
+                "fn f() {\n    crate::lifting::lifting!();\n}\n".to_owned(),
+                shell(2, 5, "lifting! of crates/atomos-alpha/src/lifting.rs"),
+            ),
+        ] {
+            let files = [
+                (RUN, MACROS_RUN),
+                ("crates/atomos-alpha/src/outer.rs", outer),
+                ("crates/atomos-alpha/src/ping.rs", forth),
+                ("crates/atomos-alpha/src/pong.rs", back),
+                ("crates/atomos-alpha/src/lifting.rs", lifting),
+                (WAIT, &text),
+            ];
+            assert_eq!(named(MACROS_TABLE, &files, WAIT), found, "{text}");
+        }
+    }
+
+    /// Verifies: REQ-CI-59. Technique: stress. Oracle: specification.
+    /// Each macro is read once in a file: 10,000 macros of another file,
+    /// each invoking the next twice -- 2^10,000 readings, were each
+    /// invocation followed -- invoked 10,000 times inside one lift, are
+    /// read within the bound, and the shell the last one names is found
+    /// once.
+    #[test]
+    fn the_work_is_bounded_however_macros_invoke_each_other() {
+        let (table, unread) = read("method\tlibc::system\t-\twhere-depended\ta shell\n");
+        assert_eq!(unread, []);
+        let mut chain = String::new();
+        for index in 0..10_000 {
+            let _ = writeln!(
+                chain,
+                "macro_rules! m{index} {{ () => {{ $crate::chain::m{next}!(); \
+                 $crate::chain::m{next}!(); }}; }}",
+                next = index + 1
+            );
+        }
+        chain.push_str("macro_rules! m10000 { () => { libc::system }; }\n");
+        let mut file =
+            String::from("#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n");
+        for _ in 0..10_000 {
+            file.push_str("    crate::chain::m0!();\n");
+        }
+        file.push_str("}\n");
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-alpha/src/chain.rs", chain);
+        let started = Instant::now();
+        let renames = Renames::new();
+        let macros = Macros::of(&tree, &renames);
+        let found = covered(
+            &tree,
+            WAIT,
+            file.as_bytes(),
+            &table,
+            Kind::Method,
+            (&renames, &macros),
+        )
+        .findings;
+        let took = started.elapsed();
+        assert!(took < Timeout::Answer.duration(), "{took:?}");
+        assert_eq!(found.len(), 1);
+    }
 
     /// Verifies: REQ-CI-6169. Technique: partition -- a leaf whose name is
     /// its own first word, one renamed, one through another `use`'s
@@ -874,7 +1429,7 @@ mod tests {
             .iter()
             .filter_map(|(name, _)| match name {
                 Name::Path(reading) => Some((reading.written.clone(), reading.full.clone())),
-                Name::Module(_) | Name::Invoked(_) => None,
+                Name::Through(..) | Name::Module(_) | Name::Invoked(_) => None,
             })
             .collect();
         let words = |path: &str| path.split("::").map(str::to_owned).collect::<Words>();
@@ -924,7 +1479,7 @@ mod tests {
             file.as_bytes(),
             &table,
             Kind::Method,
-            &Renames::new(),
+            (&Renames::new(), &Macros::default()),
         )
         .findings;
         let took = started.elapsed();
@@ -965,7 +1520,7 @@ mod tests {
             file.as_bytes(),
             &table,
             Kind::Type,
-            &renames,
+            (&renames, &Macros::default()),
         )
         .findings;
         let took = started.elapsed();
