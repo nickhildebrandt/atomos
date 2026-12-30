@@ -1999,6 +1999,7 @@ dependencies = [
  "atomos-json",
  "atomos-testkit",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
