@@ -133,6 +133,28 @@ fn cut(text: &str, maximum: usize) -> String {
     text[..end].to_owned()
 }
 
+/// `text` with each character XML 1.0 does not hold -- a C0 control
+/// character but a tab, a line feed and a carriage return, which IIM, EXIF
+/// and a PNG's text hold as bytes, or U+FFFE or U+FFFF -- read as U+FFFD,
+/// as a byte that breaks a stream's UTF-8 is (IIM's `texts`): a value read
+/// is one every form of its property holds, its XMP form among them, so
+/// that MWG's writing of it into XMP (`reconcile`) writes a packet that
+/// reads.
+fn xml_text(text: String) -> String {
+    if text.chars().all(atomos_xml::holds) {
+        return text;
+    }
+    text.chars()
+        .map(|character| {
+            if atomos_xml::holds(character) {
+                character
+            } else {
+                char::REPLACEMENT_CHARACTER
+            }
+        })
+        .collect()
+}
+
 /// The texts of `text` split at `separator`, each trimmed, the empty ones
 /// left out.
 fn split(text: &str, separator: char) -> Vec<String> {
@@ -347,7 +369,11 @@ impl Record {
                 return None;
             }
         };
-        let texts: Vec<String> = texts.into_iter().filter(|text| !text.is_empty()).collect();
+        let texts: Vec<String> = texts
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .map(xml_text)
+            .collect();
         (!texts.is_empty()).then_some(texts)
     }
 
@@ -439,13 +465,18 @@ impl Record {
         let exif = self.exif.as_ref();
         let packet = self.xmp.as_ref();
         match form {
+            // An image's own attribute in any directory of the chain, IFD1's
+            // and a TIFF's further pages' with IFD0's.
+            Form::Exif(Ifd::Image, tag) | Form::Windows(tag) => exif.is_some_and(|exif| {
+                exif.entry(Ifd::Image, tag).is_some()
+                    || exif.further_images_with(self.format == Format::Tiff, tag) > 0
+            }),
             Form::Exif(ifd, tag) => exif.is_some_and(|exif| exif.entry(ifd, tag).is_some()),
             // A TIFF's second directory is its next page, no thumbnail.
             Form::Directory(Ifd::Thumbnail) if self.format == Format::Tiff => false,
             Form::Directory(ifd) => exif
                 .and_then(|exif| exif.directory(ifd))
                 .is_some_and(|directory| !directory.is_empty()),
-            Form::Windows(tag) => exif.is_some_and(|exif| exif.entry(Ifd::Image, tag).is_some()),
             Form::Xmp(namespace, local) => {
                 packet.is_some_and(|packet| packet.property(namespace, local).is_some())
             }
@@ -606,9 +637,14 @@ impl Record {
 
     /// `value`, as `texts`, written into `form`, which is no IIM dataset;
     /// none where the model `form` is in is a block that does not read,
-    /// which is carried as it is.
+    /// which is carried as it is. An EXIF form is written wherever it is
+    /// held -- an image's attribute into each image directory that holds it
+    /// with IFD0's ([`Exif::spread`]), TIFF/EP's in IFD0 with the Exif
+    /// directory's -- and taken out of each where EXIF cannot hold the
+    /// value, so that no copy keeps the value replaced.
     fn set_texts_of(&mut self, form: Form, value: &Value, texts: &[String]) -> Option<()> {
         let joined = texts.join(CREATOR_SEPARATOR);
+        let tiff = self.format == Format::Tiff;
         match form {
             Form::Exif(ifd, tag) => {
                 let exif = self.exif_mut()?;
@@ -620,7 +656,8 @@ impl Record {
                         }
                         Ok(rating) => exif.set_short(ifd, tag, u16::try_from(rating).unwrap_or(0)),
                         Err(_) => {
-                            exif.remove(ifd, tag);
+                            exif.remove_held(tiff, ifd, tag);
+                            return Some(());
                         }
                     },
                     // A number is a SHORT where it fits and the entry was
@@ -641,8 +678,13 @@ impl Record {
                     }
                     _ => exif.set_text(ifd, tag, &joined),
                 }
+                exif.spread(tiff, ifd, tag);
             }
-            Form::Windows(tag) => self.exif_mut()?.set_windows_text(tag, &texts.join(";")),
+            Form::Windows(tag) => {
+                let exif = self.exif_mut()?;
+                exif.set_windows_text(tag, &texts.join(";"));
+                exif.spread(tiff, Ifd::Image, tag);
+            }
             Form::Xmp(namespace, local) => {
                 let packet = self.xmp_mut()?;
                 match value {
@@ -693,24 +735,29 @@ impl Record {
         let Some(times) = Times::of(property) else {
             return Ok(());
         };
+        let tiff = self.format == Format::Tiff;
         if forms.iter().any(|form| matches!(form, Form::Exif(..)))
             && let Some(exif) = self.exif_mut()
         {
+            // Each written wherever it is held, and taken out of each
+            // where the moment has none of it ([`Record::set_texts_of`]).
             let (date_ifd, date_tag) = times.date;
-            if let Some((date, offset, fraction)) = moment.exif() {
-                exif.set_text(date_ifd, date_tag, &date);
-                for (tag, text) in [(times.offset, offset), (times.fraction, fraction)] {
-                    match text {
-                        Some(text) => exif.set_text(Ifd::Photo, tag, &text),
-                        None => {
-                            exif.remove(Ifd::Photo, tag);
-                        }
+            let (date, offset, fraction) = match moment.exif() {
+                Some((date, offset, fraction)) => (Some(date), offset, fraction),
+                None => (None, None, None),
+            };
+            for (ifd, tag, text) in [
+                (date_ifd, date_tag, date),
+                (Ifd::Photo, times.offset, offset),
+                (Ifd::Photo, times.fraction, fraction),
+            ] {
+                match text {
+                    Some(text) => {
+                        exif.set_text(ifd, tag, &text);
+                        exif.spread(tiff, ifd, tag);
                     }
+                    None => exif.remove_held(tiff, ifd, tag),
                 }
-            } else {
-                exif.remove(date_ifd, date_tag);
-                exif.remove(Ifd::Photo, times.offset);
-                exif.remove(Ifd::Photo, times.fraction);
             }
         }
         if let Some((date_tag, time_tag)) = times.iim
@@ -802,14 +849,19 @@ impl Record {
     /// which is there, since the record holds the form.
     fn take_out(&mut self, form: Form) -> Option<()> {
         match form {
+            // An image's own attribute goes from every image directory,
+            // IFD1's and a TIFF's every page's with IFD0's; TIFF/EP's
+            // placement in IFD0 with the Exif directory's.
             Form::Exif(ifd, tag) => {
-                self.exif_mut()?.remove(ifd, tag);
+                let tiff = self.format == Format::Tiff;
+                self.exif_mut()?.remove_held(tiff, ifd, tag);
+            }
+            Form::Windows(tag) => {
+                let tiff = self.format == Format::Tiff;
+                self.exif_mut()?.remove_held(tiff, Ifd::Image, tag);
             }
             Form::Directory(ifd) => {
                 self.exif_mut()?.remove_directory(ifd);
-            }
-            Form::Windows(tag) => {
-                self.exif_mut()?.remove(Ifd::Image, tag);
             }
             Form::Xmp(namespace, local) => {
                 self.xmp_mut()?.remove(namespace, local);
@@ -1035,6 +1087,11 @@ mod tests {
     const GPS_ALTITUDE: u16 = 0x0006;
     const GPS_IMAGE_DIRECTION: u16 = 0x0011;
     const TIFF_IPTC: u16 = 33_723;
+    const IMAGE_DESCRIPTION: u16 = 0x010e;
+    const SOFTWARE: u16 = 0x0131;
+    const DATE_TIME: u16 = 0x0132;
+    const ARTIST: u16 = 0x013b;
+    const SENSITIVITY: u16 = 0x8827;
 
     /// A JPEG of `segments`, then one scan of two bytes.
     fn jpeg_of(segments: &[Vec<u8>]) -> Vec<u8> {
@@ -1319,6 +1376,186 @@ mod tests {
                 None,
                 None
             ]
+        );
+    }
+
+    /// Verifies: REQ-METADATA-16. Technique: partition. Oracle: specification.
+    /// An image's own attribute IFD1 holds too (EXIF 3.0, 4.6.4) is written
+    /// wherever it is held, in each shape -- a rating and its percent, a
+    /// moment, a number, a text and a Windows text -- and a value EXIF
+    /// cannot hold -- a rejection, a moment without its second -- is taken
+    /// out of each: no copy keeps the value an edit replaced.
+    #[test]
+    fn an_image_s_attribute_is_written_wherever_it_is_held() {
+        let orientation = crate::semantic::ORIENTATION;
+        let tags = [
+            RATING,
+            RATING_PERCENT,
+            DATE_TIME,
+            orientation,
+            ARTIST,
+            WINDOWS_AUTHOR,
+        ];
+        let mut exif = Exif::empty(Order::Little);
+        exif.set_short(Ifd::Image, RATING, 1);
+        exif.set_short(Ifd::Image, RATING_PERCENT, 1);
+        exif.set_text(Ifd::Image, DATE_TIME, "2020:01:01 00:00:00");
+        exif.set_short(Ifd::Image, orientation, 6);
+        exif.set_text(Ifd::Image, ARTIST, "Old");
+        exif.set_windows_text(WINDOWS_AUTHOR, "Old");
+        let mut structure = exif.structure().clone();
+        structure.chain.push(structure.chain[0].clone());
+        let block = structure.written(&[]).expect("written").bytes;
+        let mut record = record_of(&[jpeg::exif_segment(&block).expect("a segment")]);
+        let changes = [
+            (Property::Rating, Value::Rating(4)),
+            (
+                Property::ModifiedTime,
+                Value::Moment(christmas_eve(Some(5))),
+            ),
+            (Property::Orientation, Value::Number(3)),
+            (Property::Creator, texts(&["New"])),
+        ];
+        for (property, value) in &changes {
+            record.set(*property, value).expect("set");
+        }
+        let mut again = written_again(&record);
+        let exif = again.exif().expect("EXIF");
+        for tag in tags {
+            let first = exif.entry(Ifd::Image, tag);
+            assert!(first.is_some(), "{tag:#06x}");
+            assert_eq!(exif.entry(Ifd::Thumbnail, tag), first, "{tag:#06x}");
+        }
+        assert_eq!(exif.numbers(Ifd::Thumbnail, RATING_PERCENT), Some(vec![75]));
+        assert_eq!(exif.numbers(Ifd::Thumbnail, orientation), Some(vec![3]));
+        assert_eq!(exif.text(Ifd::Thumbnail, ARTIST).as_deref(), Some("New"));
+        again
+            .set(Property::Rating, &Value::Rating(-1))
+            .expect("set");
+        again
+            .set(Property::ModifiedTime, &Value::Moment(christmas_eve(None)))
+            .expect("set");
+        let taken = written_again(&again);
+        let exif = taken.exif().expect("EXIF");
+        for tag in [RATING, RATING_PERCENT, DATE_TIME] {
+            for ifd in [Ifd::Image, Ifd::Thumbnail] {
+                assert_eq!(exif.entry(ifd, tag), None, "{tag:#06x}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-METADATA-16. Technique: partition. Oracle: specification.
+    /// Each page of a TIFF may hold its own description, artist, software
+    /// and copyright (TIFF 6.0, section 8): an edit writes the value into
+    /// each page that holds it, IFD0's with them, and takes it out of none.
+    #[test]
+    fn an_edit_writes_a_tiff_s_attribute_into_every_page_that_holds_it() {
+        let mut described = Exif::empty(Order::Little);
+        described.set_text(Ifd::Image, IMAGE_DESCRIPTION, "Old");
+        let mut other = Exif::empty(Order::Little);
+        other.set_text(Ifd::Image, SOFTWARE, "Tool");
+        let page = described.structure().chain[0].clone();
+        let structure = crate::tiff::Structure {
+            order: Order::Little,
+            chain: vec![page.clone(), other.structure().chain[0].clone(), page],
+        };
+        let record =
+            Record::read(&structure.written(&[]).expect("written").bytes).expect("a record");
+        let edited = edit(&record, &[(Property::Description, Some(text("New")))]).expect("edited");
+        let again = written_again(&edited);
+        let descriptions: Vec<Option<&[u8]>> = again
+            .exif()
+            .expect("a structure")
+            .structure()
+            .chain
+            .iter()
+            .map(|page| {
+                page.entry(IMAGE_DESCRIPTION)
+                    .map(|entry| entry.value.as_slice())
+            })
+            .collect();
+        assert_eq!(
+            descriptions,
+            [Some(b"New\0".as_slice()), None, Some(b"New\0".as_slice())]
+        );
+    }
+
+    /// Verifies: REQ-METADATA-14, REQ-METADATA-16, REQ-METADATA-17. Technique: partition. Oracle: specification.
+    /// TIFF/EP (ISO 12234-2, 5.2) places the capture time, the exposure
+    /// time and the ISO speed in IFD0, as a raw file -- a DNG among them --
+    /// holds them: read as the Exif directory's forms, no carrier unread,
+    /// kept by a strip of another class and taken out by one of theirs; an
+    /// edit writes them where they are, and an exposure time edited makes
+    /// no Exif directory.
+    #[test]
+    fn tiff_ep_s_placements_in_ifd0_are_read_as_the_exif_directory_s() {
+        let mut exif = Exif::empty(Order::Little);
+        exif.set_text(Ifd::Image, DATE_TIME_ORIGINAL, "2020:01:01 00:00:00");
+        exif.set_fractions(Ifd::Image, EXPOSURE_TIME, &[(1, 250)]);
+        exif.set_short(Ifd::Image, SENSITIVITY, 400);
+        let file = exif.structure().written(&[]).expect("written").bytes;
+        let record = Record::read(&file).expect("a record");
+        assert_eq!(record.format(), crate::container::Format::Tiff);
+        let capture = record.value(Property::CaptureTime);
+        assert!(capture.is_some());
+        assert_eq!(
+            record.value(Property::ExposureTime),
+            Some(Value::Fraction(1, 250))
+        );
+        assert_eq!(
+            record.value(Property::Sensitivity),
+            Some(Value::Number(400))
+        );
+        assert_eq!(record.held(&[]).unread, []);
+        let stripped_of =
+            |classes: &[Class]| written_again(&strip(&record, classes).expect("stripped"));
+        let kept = stripped_of(&[Class::Personal]);
+        assert_eq!(kept.value(Property::CaptureTime), capture);
+        assert_eq!(
+            kept.value(Property::ExposureTime),
+            Some(Value::Fraction(1, 250))
+        );
+        let taken = stripped_of(&[Class::Descriptive, Class::Technical]);
+        for property in [
+            Property::CaptureTime,
+            Property::ExposureTime,
+            Property::Sensitivity,
+        ] {
+            assert_eq!(taken.value(property), None, "{}", property.word());
+        }
+        let mut edited = record.clone();
+        edited
+            .set(Property::ExposureTime, &Value::Fraction(1, 500))
+            .expect("set");
+        let again = written_again(&edited);
+        let exif = again.exif().expect("a structure");
+        assert_eq!(exif.directory(Ifd::Photo), None);
+        assert_eq!(
+            exif.directory(Ifd::Image)
+                .and_then(|image| image.entry(EXPOSURE_TIME))
+                .map(|entry| entry.value.len()),
+            Some(8)
+        );
+        assert_eq!(
+            exif.fractions(Ifd::Image, EXPOSURE_TIME),
+            Some(vec![(1, 500)])
+        );
+        edited
+            .set(
+                Property::CaptureTime,
+                &Value::Moment(christmas_eve(Some(5))),
+            )
+            .expect("set");
+        let again = written_again(&edited);
+        let exif = again.exif().expect("a structure");
+        assert_eq!(
+            exif.text(Ifd::Image, DATE_TIME_ORIGINAL).as_deref(),
+            Some("2026:12:24 18:30:05")
+        );
+        assert_eq!(
+            exif.directory(Ifd::Photo)
+                .and_then(|photo| photo.entry(DATE_TIME_ORIGINAL)),
+            None
         );
     }
 
@@ -1903,9 +2140,10 @@ mod tests {
     #[test]
     fn a_strip_takes_out_a_thumbnail_resource_and_a_comment() {
         // Photoshop's resource 0x040C is its thumbnail, 0x03ED its
-        // resolution, which no class holds.
+        // resolution, which no class holds: 72 pixels an inch each way.
+        let resolution = [0, 72, 0, 0, 0, 1, 0, 1, 0, 72, 0, 0, 0, 1, 0, 1];
         let section = resources::Section {
-            blocks: vec![block(0x03ed, b"resolution"), block(0x040c, b"thumbnail")],
+            blocks: vec![block(0x03ed, &resolution), block(0x040c, b"thumbnail")],
             padding: 0,
         };
         let record = record_of(&[resources_segment(&section), comment("a comment")]);

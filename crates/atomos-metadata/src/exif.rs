@@ -18,8 +18,11 @@
 //! written as such.
 //!
 //! The same model reads a TIFF file, whose directories are the file's:
-//! its IFD1 is then the file's second page, never a thumbnail.
+//! its IFD1 is then the file's second page, never a thumbnail. The tags
+//! TIFF/EP places in IFD0 that EXIF places in the Exif directory
+//! ([`TIFF_EP`]) are read, written and taken out as the Exif directory's.
 
+use crate::container::{Part, jpeg};
 use crate::tiff::{self, Directory, Entry, KIND_LONG, Order, Pieces, Structure, Written};
 
 /// The tag of IFD0's pointer to the Exif directory.
@@ -31,6 +34,29 @@ pub const GPS_POINTER: u16 = 0x8825;
 /// The tag of the Exif directory's pointer to the interoperability
 /// directory.
 pub const INTEROPERABILITY_POINTER: u16 = 0xa005;
+
+/// The tag of IFD1's offset of the thumbnail's JPEG,
+/// `JPEGInterchangeFormat` (EXIF 3.0, 4.6.4), whose length 0x0202 gives.
+const JPEG_THUMBNAIL: u16 = 0x0201;
+
+/// The tags TIFF/EP (ISO 12234-2:2001, 5.2) places in IFD0 that EXIF 3.0
+/// (4.6.5) places in the Exif directory, under the same number and
+/// meaning: the exposure time, the f-number, the exposure program, the
+/// spectral sensitivity, the ISO speed, the OECF, the capture time, the
+/// compressed bits per pixel, and the APEX values 0x9201 to 0x920A from
+/// the shutter speed to the focal length. A raw file -- a DNG among them --
+/// holds them in IFD0, where they are read, written and taken out as the
+/// Exif directory's.
+pub const TIFF_EP: [u16; 18] = [
+    0x829a, 0x829d, 0x8822, 0x8824, 0x8827, 0x8828, 0x9003, 0x9102, 0x9201, 0x9202, 0x9203, 0x9204,
+    0x9205, 0x9206, 0x9207, 0x9208, 0x9209, 0x920a,
+];
+
+/// Whether the entry `tag` of `ifd` may stand in IFD0 as TIFF/EP places it
+/// ([`TIFF_EP`]).
+fn placed_first(ifd: Ifd, tag: u16) -> bool {
+    ifd == Ifd::Photo && TIFF_EP.contains(&tag)
+}
 
 /// Kind 2: ASCII.
 pub const KIND_ASCII: u16 = 2;
@@ -93,6 +119,128 @@ impl Ifd {
             Self::Interoperability => "Interoperability IFD",
             Self::Thumbnail => "1st IFD",
         }
+    }
+}
+
+/// TIFF's `SubIFDs` (Technical Note 1): an image directory's child image
+/// directories.
+const SUB_IFDS: u16 = 0x014a;
+
+/// The bytes of `pieces`, all of them.
+fn piece_bytes(pieces: &Pieces) -> usize {
+    pieces.ranges.iter().map(ExactSizeIterator::len).sum()
+}
+
+/// Whether `bytes`, a TIFF's strip or tile, are a JPEG (TIFF Technical
+/// Note 2) that holds a segment of metadata -- any but its frame, scans,
+/// tables, profile and Adobe's colour transform: an application segment,
+/// EXIF, XMP, Photoshop's resources, a comment, bytes after its end -- or
+/// that does not read, so that what it holds cannot be told. A raw file's
+/// preview is such a JPEG, its EXIF with the place the camera recorded.
+fn holds_metadata(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xff, 0xd8])
+        && jpeg::regions(bytes).map_or(true, |regions| {
+            regions
+                .iter()
+                .any(|region| !matches!(region.part, Part::Content | Part::Framing | Part::Icc))
+        })
+}
+
+/// Where a directory stands, which says the pointers EXIF 3.0 (4.6.3) and
+/// TIFF Technical Note 1 place in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// IFD0.
+    First,
+    /// A TIFF's further page, or a child image directory (`SubIFDs`).
+    Page,
+    /// IFD1 of an EXIF block, the thumbnail's.
+    Thumbnail,
+    /// The Exif directory IFD0 points to.
+    Photo,
+    /// The GPS or the interoperability directory.
+    Leaf,
+}
+
+impl Standing {
+    /// Where the directory at `index` of the chain stands: IFD0 first; a
+    /// TIFF's every other a page; an EXIF block's IFD1 the thumbnail's,
+    /// and none after it, which EXIF does not define.
+    fn of_chain(index: usize, tiff: bool) -> Option<Self> {
+        match (index, tiff) {
+            (0, _) => Some(Self::First),
+            (_, true) => Some(Self::Page),
+            (1, false) => Some(Self::Thumbnail),
+            _ => None,
+        }
+    }
+
+    /// Where the directories its pointer `tag` points to stand, and how
+    /// many of them a model reads -- all of `SubIFDs`, one of any other --
+    /// where EXIF or TIFF places the pointer here; none where neither does.
+    fn pointing(self, tag: u16, tiff: bool) -> Option<(Self, usize)> {
+        match (self, tag) {
+            (Self::First, EXIF_POINTER) => Some((Self::Photo, 1)),
+            (Self::First, GPS_POINTER) | (Self::Photo, INTEROPERABILITY_POINTER) => {
+                Some((Self::Leaf, 1))
+            }
+            (Self::First | Self::Page, SUB_IFDS) if tiff => Some((Self::Page, usize::MAX)),
+            _ => None,
+        }
+    }
+
+    /// Where the directories of each of `directory`'s pointers stand, and
+    /// how many of them a model reads ([`Standing::pointing`]), for the
+    /// first pointer of each tag; none for a further one of a tag, which
+    /// no model reads and which taking the first out would bring forward.
+    fn placing(self, directory: &Directory, tiff: bool) -> Vec<Option<(Self, usize)>> {
+        directory
+            .pointers
+            .iter()
+            .enumerate()
+            .map(|(at, pointer)| {
+                let first = directory
+                    .pointers
+                    .iter()
+                    .take(at)
+                    .all(|each| each.tag != pointer.tag);
+                self.pointing(pointer.tag, tiff).filter(|_| first)
+            })
+            .collect()
+    }
+
+    /// Whether it is an image directory, whose private tags no model reads.
+    pub(crate) fn is_image(self) -> bool {
+        matches!(self, Self::First | Self::Page | Self::Thumbnail)
+    }
+
+    /// Whether a model reads `pieces` of a directory standing here, whose
+    /// bytes are in `source`: in a TIFF an image directory's JPEG of
+    /// `JPEGInterchangeFormat` (TIFF 6.0, section 22), a picture read as a
+    /// record of its own, and its strips and tiles, its content, but one
+    /// that is a JPEG holding metadata ([`holds_metadata`]); in an EXIF
+    /// block IFD1's JPEG alone, the thumbnail (EXIF 3.0, 4.6.4). Any other
+    /// piece -- a strip in IFD0 of a JPEG's EXIF, an uncompressed
+    /// thumbnail's -- may hold anything.
+    fn reads(self, pieces: &Pieces, tiff: bool, source: &[u8]) -> bool {
+        if tiff {
+            self.is_image()
+                && (pieces.offsets == JPEG_THUMBNAIL
+                    || !pieces
+                        .ranges
+                        .iter()
+                        .any(|range| source.get(range.clone()).is_some_and(holds_metadata)))
+        } else {
+            self == Self::Thumbnail && pieces.offsets == JPEG_THUMBNAIL
+        }
+    }
+
+    /// Whether a directory standing here goes whole where one of its
+    /// pieces is read by no model: an image directory but IFD0, whose
+    /// entries -- its compression, its dimensions -- describe the image the
+    /// piece is; IFD0, the image, stays.
+    fn goes_with_its_pieces(self) -> bool {
+        self.is_image() && self != Self::First
     }
 }
 
@@ -177,10 +325,27 @@ impl Exif {
         })
     }
 
-    /// The entry `tag` of `ifd`.
+    /// The entry `tag` of `ifd`; one of the Exif directory's that TIFF/EP
+    /// places in IFD0 ([`TIFF_EP`]) there, where the Exif directory holds
+    /// none.
     #[must_use]
     pub fn entry(&self, ifd: Ifd, tag: u16) -> Option<&Entry> {
+        self.own_entry(ifd, tag)
+            .or_else(|| self.first_placed(ifd, tag))
+    }
+
+    /// The entry `tag` of the directory `ifd` itself.
+    fn own_entry(&self, ifd: Ifd, tag: u16) -> Option<&Entry> {
         self.directory(ifd)?.entry(tag)
+    }
+
+    /// IFD0's entry `tag`, where TIFF/EP places there the Exif directory's
+    /// `ifd` `tag` ([`TIFF_EP`]).
+    fn first_placed(&self, ifd: Ifd, tag: u16) -> Option<&Entry> {
+        if !placed_first(ifd, tag) {
+            return None;
+        }
+        self.own_entry(Ifd::Image, tag)
     }
 
     /// The text of the entry `tag` of `ifd`: an ASCII or UTF-8 value up to
@@ -347,34 +512,426 @@ impl Exif {
     }
 
     /// The entry `tag` of `ifd` set to `value`, of `kind`, its count the
-    /// value's elements; a maker note keeps the place it had.
+    /// value's elements; a maker note keeps the place it had. One TIFF/EP
+    /// places in IFD0 ([`TIFF_EP`]) is written where it is held -- IFD0, the
+    /// Exif directory, or both -- and into the Exif directory where neither
+    /// holds it.
     fn set(&mut self, ifd: Ifd, tag: u16, kind: u16, value: Vec<u8>) {
         let unit = tiff::unit(kind).unwrap_or(1);
         let count = u32::try_from(value.len() / unit).unwrap_or(u32::MAX);
         let place = self.entry(ifd, tag).and_then(|entry| entry.place);
-        if let Some(directory) = self.directory_mut(ifd) {
-            directory.set(Entry {
-                tag,
-                kind,
-                count,
-                value,
-                place,
-            });
+        let entry = Entry {
+            tag,
+            kind,
+            count,
+            value,
+            place,
+        };
+        let first = self.first_placed(ifd, tag).is_some();
+        if first && let Some(image) = self.structure.chain.first_mut() {
+            image.set(entry.clone());
+        }
+        if (!first || self.own_entry(ifd, tag).is_some())
+            && let Some(directory) = self.directory_mut(ifd)
+        {
+            directory.set(entry);
         }
     }
 
-    /// The entry `tag` of `ifd` taken out.
+    /// The entry `tag` of `ifd` taken out, and IFD0's of the same tag
+    /// where TIFF/EP places it there ([`TIFF_EP`]); the one of `ifd` where
+    /// both were held.
     pub(crate) fn remove(&mut self, ifd: Ifd, tag: u16) -> Option<Entry> {
-        self.directory(ifd)?;
-        self.directory_mut(ifd)?.remove(tag)
+        let first = if placed_first(ifd, tag) {
+            self.structure
+                .chain
+                .first_mut()
+                .and_then(|image| image.remove(tag))
+        } else {
+            None
+        };
+        let own = if self.directory(ifd).is_some() {
+            self.directory_mut(ifd)
+                .and_then(|directory| directory.remove(tag))
+        } else {
+            None
+        };
+        own.or(first)
     }
 
-    /// Every value of an image directory -- IFD0, IFD1 and the further
-    /// pages of a TIFF -- whose tag is `taken`, taken out.
-    pub(crate) fn remove_entries(&mut self, taken: fn(u16) -> bool) {
-        for directory in &mut self.structure.chain {
-            directory.entries.retain(|entry| !taken(entry.tag));
+    /// Each directory a model reads, with where it stands, in the order
+    /// read: IFD0, IFD1 or a TIFF's further pages, and below each the
+    /// directories EXIF 3.0 (4.6.3) and TIFF Technical Note 1 place there.
+    fn placed(&self, tiff: bool) -> Vec<(Standing, &Directory)> {
+        fn below<'a>(
+            directory: &'a Directory,
+            standing: Standing,
+            tiff: bool,
+            into: &mut Vec<(Standing, &'a Directory)>,
+        ) {
+            into.push((standing, directory));
+            let placing = standing.placing(directory, tiff);
+            for (pointer, (pointed, count)) in directory
+                .pointers
+                .iter()
+                .zip(placing)
+                .filter_map(|(pointer, placed)| Some((pointer, placed?)))
+            {
+                for each in pointer.directories.iter().take(count) {
+                    below(each, pointed, tiff, into);
+                }
+            }
         }
+        let mut found = Vec::new();
+        for (standing, directory) in self.chain_placed(tiff) {
+            below(directory, standing, tiff, &mut found);
+        }
+        found
+    }
+
+    /// The directories of the chain a model reads, with where each stands:
+    /// all of a TIFF's, an EXIF block's IFD0 and IFD1.
+    fn chain_placed(&self, tiff: bool) -> impl Iterator<Item = (Standing, &Directory)> {
+        self.structure
+            .chain
+            .iter()
+            .enumerate()
+            .map_while(move |(index, directory)| {
+                Some((Standing::of_chain(index, tiff)?, directory))
+            })
+    }
+
+    /// Every value of every directory a model reads -- all but those
+    /// [`Exif::unplaced`] names -- each with where its directory stands, in
+    /// the order read: an image directory (IFD0, IFD1, a TIFF's further
+    /// pages and their `SubIFDs`) or the Exif, GPS or interoperability
+    /// directory. `tiff` says whether the block is a TIFF file's own
+    /// structure.
+    #[must_use]
+    pub(crate) fn entries(&self, tiff: bool) -> Vec<(Standing, &Entry)> {
+        self.placed(tiff)
+            .into_iter()
+            .flat_map(|(standing, directory)| {
+                directory.entries.iter().map(move |entry| (standing, entry))
+            })
+            .collect()
+    }
+
+    /// The directories no model reads, each with the bytes of the values
+    /// and pieces in it and below it: one a pointer stands for where
+    /// neither EXIF 3.0 (4.6.3) nor TIFF Technical Note 1 places such a
+    /// pointer -- a GPS directory pointed to from IFD1 or from the Exif
+    /// directory, a tag of kind IFD but theirs, a second pointer of a tag
+    /// -- a pointer's further directories but those of `SubIFDs`, and an
+    /// EXIF block's directories after IFD1. Every form is read from the
+    /// directories EXIF names, so what these hold cannot be told.
+    #[must_use]
+    pub(crate) fn unplaced(&self, tiff: bool) -> Vec<usize> {
+        fn bytes(directory: &Directory) -> usize {
+            let own: usize = directory
+                .entries
+                .iter()
+                .map(|entry| entry.value.len())
+                .sum();
+            let pieces: usize = directory.pieces.iter().map(piece_bytes).sum();
+            own + pieces
+                + directory
+                    .pointers
+                    .iter()
+                    .flat_map(|pointer| &pointer.directories)
+                    .map(bytes)
+                    .sum::<usize>()
+        }
+        fn below(directory: &Directory, standing: Standing, tiff: bool, into: &mut Vec<usize>) {
+            let placing = standing.placing(directory, tiff);
+            for (pointer, pointed) in directory.pointers.iter().zip(placing) {
+                for (place, each) in pointer.directories.iter().enumerate() {
+                    match pointed {
+                        Some((standing, placed)) if place < placed => {
+                            below(each, standing, tiff, into);
+                        }
+                        _ => into.push(bytes(each)),
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        let placed = self.chain_placed(tiff).count();
+        for (standing, directory) in self.chain_placed(tiff) {
+            below(directory, standing, tiff, &mut found);
+        }
+        found.extend(self.structure.chain.iter().skip(placed).map(bytes));
+        found
+    }
+
+    /// The pieces of the directories a model reads that no model reads,
+    /// each with its bytes: in a TIFF those of the Exif, GPS and
+    /// interoperability directories, whose strips and tiles are no content,
+    /// and an image directory's strip or tile that is a JPEG holding
+    /// metadata, a raw file's preview; in an EXIF block every piece but
+    /// IFD1's JPEG, the thumbnail (EXIF 3.0, 4.6.4) -- a strip in IFD0, an
+    /// uncompressed thumbnail's.
+    #[must_use]
+    pub(crate) fn unread_pieces(&self, tiff: bool) -> Vec<usize> {
+        self.placed(tiff)
+            .into_iter()
+            .flat_map(|(standing, directory)| {
+                directory
+                    .pieces
+                    .iter()
+                    .filter(move |pieces| !standing.reads(pieces, tiff, &self.source))
+            })
+            .map(piece_bytes)
+            .collect()
+    }
+
+    /// The tag of the offsets of a TIFF's IFD0 piece no model reads -- a
+    /// strip or a tile that is a JPEG holding metadata: IFD0 is the image,
+    /// which a strip cannot leave out with the piece.
+    #[must_use]
+    pub(crate) fn unread_first_piece(&self, tiff: bool) -> Option<u16> {
+        if !tiff {
+            return None;
+        }
+        self.structure
+            .chain
+            .first()?
+            .pieces
+            .iter()
+            .find(|pieces| !Standing::First.reads(pieces, tiff, &self.source))
+            .map(|pieces| pieces.offsets)
+    }
+
+    /// Every directory [`Exif::unplaced`] names taken out -- a pointer
+    /// EXIF and TIFF do not place in its directory with it -- every piece
+    /// [`Exif::unread_pieces`] names, with its directory where that is an
+    /// image directory but IFD0 (an uncompressed thumbnail's IFD1, a
+    /// TIFF's page or child image of a JPEG holding metadata), and every
+    /// value `taken` names -- given it and where its directory stands, as
+    /// [`Exif::entries`] gives them -- taken out of every directory a model
+    /// reads.
+    pub(crate) fn remove_unread(&mut self, tiff: bool, taken: fn(&Entry, Standing) -> bool) {
+        /// Whether `directory` stays.
+        fn below(
+            directory: &mut Directory,
+            standing: Standing,
+            tiff: bool,
+            source: &[u8],
+            taken: fn(&Entry, Standing) -> bool,
+        ) -> bool {
+            let unread = |pieces: &Pieces| !standing.reads(pieces, tiff, source);
+            if standing.goes_with_its_pieces() && directory.pieces.iter().any(unread) {
+                return false;
+            }
+            directory.entries.retain(|entry| !taken(entry, standing));
+            directory.pieces.retain(|pieces| !unread(pieces));
+            let mut placing = standing.placing(directory, tiff).into_iter();
+            directory.pointers.retain_mut(|pointer| {
+                let Some((pointed, placed)) = placing.next().flatten() else {
+                    return false;
+                };
+                pointer.directories.truncate(placed);
+                let held = pointer.directories.len();
+                pointer
+                    .directories
+                    .retain_mut(|each| below(each, pointed, tiff, source, taken));
+                // A pointer whose every directory went goes with them.
+                held == 0 || !pointer.directories.is_empty()
+            });
+            true
+        }
+        let Self { structure, source } = self;
+        // An EXIF block's directories after IFD1 go, and every page that
+        // goes: the chain stays a chain, each the next of the one before.
+        let mut index = 0;
+        structure.chain.retain_mut(|directory| {
+            let standing = Standing::of_chain(index, tiff);
+            index += 1;
+            standing.is_some_and(|standing| below(directory, standing, tiff, source, taken))
+        });
+    }
+
+    /// `visit` given each image directory a model reads, to change, with
+    /// where it stands: IFD0, IFD1 or a TIFF's further pages, and the
+    /// child image directories of `SubIFDs` below them.
+    fn each_image_mut(&mut self, tiff: bool, visit: &mut dyn FnMut(Standing, &mut Directory)) {
+        fn below(
+            directory: &mut Directory,
+            standing: Standing,
+            tiff: bool,
+            visit: &mut dyn FnMut(Standing, &mut Directory),
+        ) {
+            if standing.is_image() {
+                visit(standing, directory);
+            }
+            let placing = standing.placing(directory, tiff);
+            for (pointer, (pointed, count)) in directory
+                .pointers
+                .iter_mut()
+                .zip(placing)
+                .filter_map(|(pointer, placed)| Some((pointer, placed?)))
+            {
+                for each in pointer.directories.iter_mut().take(count) {
+                    below(each, pointed, tiff, visit);
+                }
+            }
+        }
+        let chain = self
+            .structure
+            .chain
+            .iter_mut()
+            .enumerate()
+            .map_while(|(index, directory)| Some((Standing::of_chain(index, tiff)?, directory)));
+        for (standing, directory) in chain {
+            below(directory, standing, tiff, visit);
+        }
+    }
+
+    /// The value `tag` taken out of every image directory a model reads --
+    /// IFD0, IFD1, a TIFF's further pages, the child image directories of
+    /// `SubIFDs` -- each of which may hold the image's own attributes (EXIF
+    /// 3.0, 4.6.4).
+    fn remove_from_images(&mut self, tiff: bool, tag: u16) {
+        self.each_image_mut(tiff, &mut |_, directory| {
+            directory.remove(tag);
+        });
+    }
+
+    /// The entry `tag` of `ifd` taken out wherever a model reads it: an
+    /// image's attribute out of every image directory
+    /// ([`Exif::remove_from_images`]), another out of its directory and of
+    /// IFD0 where TIFF/EP places it there ([`Exif::remove`]).
+    pub(crate) fn remove_held(&mut self, tiff: bool, ifd: Ifd, tag: u16) {
+        if ifd == Ifd::Image {
+            self.remove_from_images(tiff, tag);
+        } else {
+            self.remove(ifd, tag);
+        }
+    }
+
+    /// The entry `tag` of `ifd`, as it was just set, written into every
+    /// other directory a model reads that holds it: an image's attribute
+    /// into IFD1, a TIFF's further pages and the child image directories of
+    /// `SubIFDs` (EXIF 3.0, 4.6.4), so that no copy keeps a value an edit
+    /// replaced; each keeps the place it had. TIFF/EP's IFD0 copy of the
+    /// Exif directory's is written by [`Exif::set`] itself.
+    pub(crate) fn spread(&mut self, tiff: bool, ifd: Ifd, tag: u16) {
+        let Some(entry) = self
+            .own_entry(ifd, tag)
+            .filter(|_| ifd == Ifd::Image)
+            .cloned()
+        else {
+            return;
+        };
+        self.each_image_mut(tiff, &mut |standing, directory| {
+            if standing != Standing::First
+                && let Some(place) = directory.entry(tag).map(|held| held.place)
+            {
+                directory.set(Entry {
+                    place,
+                    ..entry.clone()
+                });
+            }
+        });
+    }
+
+    /// How many image directories a model reads but IFD0 hold the value
+    /// `tag`.
+    #[must_use]
+    pub(crate) fn further_images_with(&self, tiff: bool, tag: u16) -> usize {
+        self.placed(tiff)
+            .into_iter()
+            .filter(|(standing, directory)| {
+                standing.is_image()
+                    && *standing != Standing::First
+                    && directory.entry(tag).is_some()
+            })
+            .count()
+    }
+
+    /// The JPEGs of `JPEGInterchangeFormat` (TIFF 6.0, section 22) in the
+    /// image directories a model reads of a TIFF's own structure -- an
+    /// image's own, a raw file's preview -- each a picture with metadata of
+    /// its own, which a strip strips as a record of its own. An EXIF
+    /// block's IFD1 holds the thumbnail instead ([`Exif::thumbnail`]).
+    #[must_use]
+    pub(crate) fn image_jpegs(&self) -> Vec<&[u8]> {
+        self.placed(true)
+            .into_iter()
+            .filter(|(standing, _)| standing.is_image())
+            .flat_map(|(_, directory)| &directory.pieces)
+            .filter(|pieces| pieces.offsets == JPEG_THUMBNAIL)
+            .filter_map(|pieces| self.source.get(pieces.ranges.first()?.clone()))
+            .collect()
+    }
+
+    /// Each of a TIFF's [`Exif::image_jpegs`], the block being a TIFF's own
+    /// structure, set to what `stripped` makes
+    /// of it, kept after the bytes the block was read from as
+    /// [`Exif::set_thumbnail`] keeps a thumbnail; the image directory of
+    /// one it makes nothing of taken out with everything below it, and a
+    /// pointer whose every directory went with them. The offsets tag of
+    /// IFD0's where `stripped` makes nothing of it: IFD0, the image, cannot
+    /// go, and is left as it was.
+    pub(crate) fn set_image_jpegs(
+        &mut self,
+        stripped: &mut dyn FnMut(&[u8]) -> Option<Vec<u8>>,
+    ) -> Option<u16> {
+        /// Whether `directory` stays.
+        fn below(
+            directory: &mut Directory,
+            standing: Standing,
+            source: &mut Vec<u8>,
+            stripped: &mut dyn FnMut(&[u8]) -> Option<Vec<u8>>,
+        ) -> bool {
+            if standing.is_image() {
+                for pieces in &mut directory.pieces {
+                    let Some(jpeg) = pieces
+                        .ranges
+                        .first()
+                        .filter(|_| pieces.offsets == JPEG_THUMBNAIL)
+                        .and_then(|range| source.get(range.clone()))
+                        .map(<[u8]>::to_vec)
+                    else {
+                        continue;
+                    };
+                    let Some(written) = stripped(&jpeg) else {
+                        return false;
+                    };
+                    let start = source.len();
+                    pieces.ranges = std::iter::once(start..start + written.len()).collect();
+                    source.extend_from_slice(&written);
+                }
+            }
+            let mut placing = standing.placing(directory, true).into_iter();
+            directory.pointers.retain_mut(|pointer| {
+                let Some((pointed, placed)) = placing.next().flatten() else {
+                    return true;
+                };
+                let held = pointer.directories.len();
+                let mut place = 0;
+                pointer.directories.retain_mut(|each| {
+                    place += 1;
+                    place > placed || below(each, pointed, source, stripped)
+                });
+                held == 0 || !pointer.directories.is_empty()
+            });
+            true
+        }
+        let Self { structure, source } = self;
+        let mut first = None;
+        let mut standing = Standing::First;
+        structure.chain.retain_mut(|directory| {
+            let stays = below(directory, standing, source, stripped);
+            let image = standing == Standing::First;
+            if !stays && image {
+                first = Some(JPEG_THUMBNAIL);
+            }
+            // A TIFF's every directory after IFD0 is a page.
+            standing = Standing::Page;
+            stays || image
+        });
+        first
     }
 
     /// The tag of the offsets of a piece of the block read -- a strip, a
@@ -418,8 +975,27 @@ impl Exif {
             .directory(Ifd::Thumbnail)?
             .pieces
             .iter()
-            .find(|pieces| pieces.offsets == 0x0201)?;
+            .find(|pieces| pieces.offsets == JPEG_THUMBNAIL)?;
         self.source.get(pieces.ranges.first()?.clone())
+    }
+
+    /// The thumbnail's JPEG set to `bytes`, where the block has one: kept
+    /// after the bytes the block was read from, which its other pieces are
+    /// still copied out of, and written where the thumbnail goes.
+    pub(crate) fn set_thumbnail(&mut self, bytes: &[u8]) {
+        let start = self.source.len();
+        for pieces in self
+            .structure
+            .chain
+            .iter_mut()
+            .skip(1)
+            .take(1)
+            .flat_map(|directory| directory.pieces.iter_mut())
+            .filter(|pieces| pieces.offsets == JPEG_THUMBNAIL)
+        {
+            pieces.ranges = std::iter::once(start..start + bytes.len()).collect();
+        }
+        self.source.extend_from_slice(bytes);
     }
 
     /// The maker note: the Exif directory's entry 0x927C.
