@@ -50,6 +50,6 @@ mod read;
 pub mod written;
 
 pub use read::{
-    Assignment, BLANKS, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, Section, Statement,
-    UnitFile, statements,
+    Assignment, BLANKS, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, SPECIFIERS, Section,
+    Statement, UnitFile, statements, unknown_specifier,
 };
