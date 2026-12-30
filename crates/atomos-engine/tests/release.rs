@@ -269,14 +269,8 @@ fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
     let mut recipes = atomos_base_line::recipes().expect("the line's recipes");
     recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
     let finished = atomos_base_line::finished().expect("the line's finished releases");
-    // Every source a recipe builds from: its own, and each release unpacked
-    // beside it (GCC's GMP, MPFR and MPC); and each finished release's.
-    let sources = recipes
-        .iter()
-        .flat_map(|recipe| {
-            std::iter::once(&recipe.source)
-                .chain(recipe.build.beside().iter().map(|beside| &beside.source))
-        })
+    // Every source a recipe builds from, and each finished release's.
+    let sources = (recipes.iter().map(|recipe| &recipe.source))
         .chain(finished.iter().map(|release| &release.source));
     for source in sources {
         let key = match &source.authentication {
@@ -749,8 +743,8 @@ fn moment(text: &str) -> Moment {
 /// upstream release is refused, and so is one younger, in every signed
 /// kind alike -- a list of checksums too (the coordinator's ruling of
 /// 2026-12-24, 10:40: equality for every signed kind) -- an unsigned one
-/// stands on its citation, and a release beside a recipe's own, which has
-/// no moment of its own, is held to no date (M24.4). Technique: boundary
+/// stands on its citation, and the official compiler's release, which no
+/// recipe dates, is held to no date (M24.4). Technique: boundary
 /// value analysis, one second either side of the signed moment, for each
 /// signed kind. Oracle:
 /// the signature's creation time (RFC 9580 section 5.2.3.11), the instant
@@ -771,11 +765,11 @@ fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
         let says = format!("and its signatures say {SIGNED_SECONDS}");
         disagrees(at("2026-12-23T03:43:50Z"), &says);
         disagrees(at("2026-12-23T03:43:52Z"), &says);
-        // A release beside a recipe's own (GMP beside GCC) has no moment of
-        // its own: held to its pin and its signature, and to no date.
+        // The official compiler's release, which no recipe dates, has no
+        // moment: held to its pin and its signature, and to no date.
         assert!(
             verify(&source, ("v1.0", None), &bytes, given, now).is_ok(),
-            "{how}: beside"
+            "{how}: undated"
         );
         // The refusal names where the moment is written, a recipe or a
         // finished release alike (kernelfirmware2's review, finding 4).
@@ -903,37 +897,11 @@ const FIXTURES_CARRIED: atomos_engine::facility::Carried = atomos_engine::facili
     holders: no_differences,
 };
 
-/// A build system that unpacks no release beside the recipe's own.
+/// A build system of the recipe's own release alone.
 const ALONE: &str = "autotools:\n  switches: []\n";
 
 /// Why the fixtures' recipe names no tag's tree for a release's file.
 const FIXTURES_TREE: &str = "the fixtures' project keeps no git";
-
-/// A build system that unpacks the fixtures' release signed over its
-/// decompressed bytes beside the recipe's own, its `tag_tree` the YAML
-/// `tag_tree` says -- each line below the key, as it is written at the top
-/// of a recipe -- or none where it is empty.
-fn built_with_a_release_beside(tag_tree: &str) -> String {
-    let mut written = String::new();
-    if !tag_tree.is_empty() {
-        written.push_str("      tag_tree:\n");
-        for line in tag_tree.lines() {
-            let _ = writeln!(written, "        {line}");
-        }
-    }
-    let tag_tree = written;
-    format!(
-        "autotools:\n  beside:\n    - directory: other\n      licence:\n        expression: \
-         MIT\n        verified_in: [\"COPYING:1\"]\n      source:\n        url: \
-         https://example.org/release-1.0.tar.xz\n        sha256: {}\n        size: {}\n        \
-         signature:\n          url: https://example.org/a.tar.sign\n          over: \
-         decompressed\n          key:\n            file: signer.asc\n            sha256: {}\n      \
-         verified_in: [\"README:1\"]\n{tag_tree}",
-        Sha256::of(&fixture("release-1.0.tar.xz")),
-        fixture("release-1.0.tar.xz").len(),
-        pin("signer.asc")
-    )
-}
 
 /// Each fixture release and each kind's evidence, at its address.
 fn kinds_answered() -> std::collections::BTreeMap<String, Vec<u8>> {
@@ -983,27 +951,22 @@ fn refused_saying(
     assert!(refused.0.contains(says), "{says}: {}", refused.0);
 }
 
-/// Requirement: a recipe's build is handed its releases -- its own first,
-/// then each release beside it -- each held to its pin and to its project's
-/// word in each of the ways a project signs one, a release beside its
-/// recipe's own to no date (M24.4; the facility's `releases`). Technique:
-/// one positive per kind, with a release beside it signed over its
-/// decompressed bytes. Oracle: the fixtures signed by gpg
-/// (`make-fixtures.sh`).
+/// Requirement: a recipe's build is handed its release, held to its pin
+/// and to its project's word in each of the ways a project signs one
+/// (M24.4; the facility's `releases`). Technique: one positive per kind.
+/// Oracle: the fixtures signed by gpg (`make-fixtures.sh`).
 #[test]
-fn a_recipe_s_releases_come_its_own_first_then_those_beside_it() {
+fn a_recipe_s_release_is_handed_held_to_its_pin_and_its_word() {
     let answers = kinds_answered();
-    let beside = built_with_a_release_beside(&format!("absent: {FIXTURES_TREE}"));
     for (file, how, _) in the_four_kinds() {
-        let recipe = fixture_recipe(fixture_source(file, &how), &beside);
+        let recipe = fixture_recipe(fixture_source(file, &how), ALONE);
         let (_kept, cache) = fresh_store();
         let had = releases_from(&cache, &recipe, FIXTURES_CARRIED, &answers)
             .unwrap_or_else(|refusal| panic!("{how}: {}", refusal.0))
             .files;
         let names: Vec<&str> = had.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, [file, "release-1.0.tar.xz"], "{how}");
+        assert_eq!(names, [file], "{how}");
         assert_eq!(had[0].1, fixture(file), "{how}");
-        assert_eq!(had[1].1, fixture("release-1.0.tar.xz"), "{how}");
     }
 }
 
@@ -1099,69 +1062,6 @@ fn a_release_without_a_repository_comes_held_to_its_second_holder() {
         carried,
         &answers,
         "its second holder's https://example.org/x_1.0+dfsg-1.dsc",
-    );
-}
-
-/// Verifies: M24.86. Technique: partition. Oracle: specification.
-/// A release beside a recipe's own is held to its tag's tree as the own
-/// one is, before the build: one its tree accounts for held and said under
-/// its file's name; one with a file its recipe does not account for
-/// refused, naming the release and the file; one whose recipe -- made
-/// otherwise than read -- names no tree refused.
-#[test]
-fn a_release_beside_a_recipe_s_own_is_held_to_its_tag_s_tree_before_the_build() {
-    let kinds = the_four_kinds();
-    let with = |tag_tree: &str| {
-        fixture_recipe(
-            fixture_source(kinds[0].0, &kinds[0].1),
-            &built_with_a_release_beside(tag_tree),
-        )
-    };
-    let mut answers = kinds_answered();
-    answers.insert(EXPORT_URL.to_owned(), fixture("release-1.0.tar.gz"));
-    let held = with(&tag_tree_written(
-        EXPORT_URL,
-        &fixture("release-1.0.tar.gz"),
-        "",
-    ));
-    let (_kept, cache) = fresh_store();
-    let said = records(&releases_from(&cache, &held, FIXTURES_CARRIED, &answers).expect("held"));
-    assert_eq!(
-        said[0],
-        (
-            "release-1.0.tar.gz".to_owned(),
-            format!("no tag's tree: {FIXTURES_TREE}\n")
-        )
-    );
-    assert_eq!(said[1].0, "release-1.0.tar.xz");
-    assert!(
-        said[1]
-            .1
-            .starts_with(&format!("tree swh:1:dir:{RELEASE_TREE}\n")),
-        "{said:?}"
-    );
-
-    // Its tag's tree holds README with other bytes, which nothing accounts
-    // for.
-    answers.insert(EXPORT_URL.to_owned(), gzipped(&git_archive(&[], 0o755)));
-    let unaccounted = with(&tag_tree_written(
-        EXPORT_URL,
-        &gzipped(&git_archive(&[], 0o755)),
-        "",
-    ));
-    refused_saying(
-        &unaccounted,
-        FIXTURES_CARRIED,
-        &answers,
-        "https://example.org/release-1.0.tar.xz: the release changes README, against its tag's \
-         tree, and its recipe accounts for none of them",
-    );
-    refused_saying(
-        &with(""),
-        FIXTURES_CARRIED,
-        &answers,
-        "https://example.org/release-1.0.tar.xz: a source that is a release's file names its \
-         tag's tree (tag_tree)",
     );
 }
 
@@ -1646,10 +1546,8 @@ fn the_line() -> Vec<atomos_recipe::Recipe> {
 /// and archive, and each crate and its tag's export.
 fn addresses(recipe: &atomos_recipe::Recipe) -> Vec<String> {
     let own = std::iter::once((&recipe.source, recipe.tag_tree.as_ref()));
-    let beside =
-        (recipe.build.beside().iter()).map(|beside| (&beside.source, beside.tag_tree.as_ref()));
     let mut addresses = Vec::new();
-    for (source, tree) in own.chain(beside) {
+    for (source, tree) in own {
         addresses.push(source.url.to_string());
         if let Authentication::Signature { url, .. } | Authentication::Checksums { url, .. } =
             &source.authentication
@@ -1825,17 +1723,14 @@ fn every_crate_of_a_cargo_recipe_is_its_release_s_lock_entry_by_entry() {
     assert!(!held.is_empty(), "no cargo recipe compiles a crate");
 }
 
-/// Each release of `recipe`, and each crate its cargo build compiles, held
+/// The release of `recipe`, and each crate its cargo build compiles, held
 /// to its tag's tree alone, from the files in `place` -- what the tree says
 /// of a release the facility refused before it came to the tree: `<file>:
 /// held` or why not, for each that pins one.
 fn trees_alone(place: &std::path::Path, recipe: &atomos_recipe::Recipe) -> String {
     use atomos_engine::tagged::Packaging;
     let own = std::iter::once((&recipe.source, recipe.tag_tree.as_ref()));
-    let beside =
-        (recipe.build.beside().iter()).map(|beside| (&beside.source, beside.tag_tree.as_ref()));
     let mut held: Vec<(String, String, &atomos_recipe::tag_tree::Pinned, Packaging)> = own
-        .chain(beside)
         .filter_map(|(source, tree)| {
             let pinned = tree?.pinned()?;
             let name = source.url.file().to_owned();
