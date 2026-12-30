@@ -218,15 +218,19 @@ content keys.
 
 Nothing of one machine is in such a key, so one `recipes/` can serve many
 builds: the acceptance tests link theirs to one directory under `target/`,
-as they do the downloads, and the effect stage's recipes job builds every
-recipe the example projects reach there before the first test starts
-(`atomos build --recipes-only`, [its recipes alone](../../manual/src/concepts/what-a-build-delivers.md#its-recipes-alone)).
+as they do the downloads -- the one the CI's driver names them in
+`ATOMOS_CI_RECIPES`, whatever directory a test was built in -- and the
+release tier's recipes step builds every recipe the example projects
+reach there before the first stage that builds an image starts, whichever
+that is; a stage named alone, or a tier below, has the effect stage warm
+them before its first test (`atomos build --recipes-only`, [its recipes alone](../../manual/src/concepts/what-a-build-delivers.md#its-recipes-alone);
+`atomos_ci::steps`).
 The tests' caches serve those recipes and never keep one: each holds the
 flag `recipes-served-only` in its directory, and a recipe its store does
 not hold fails the build that asked at once, naming the recipe and its key
--- no test builds a recipe, and none falls back to building one. The job
-alone keeps, in caches without the flag, and holds the store at the
-stage's end to what it left.
+-- no test builds a recipe, and none falls back to building one. The step
+alone keeps, in caches without the flag, and the effect stage holds the
+store at its end to what the step left.
 
 A build holds a recipe's key from the moment it looks for the result until
 it is kept: `.making-<key>.lock` in the store's staging folder, taken as

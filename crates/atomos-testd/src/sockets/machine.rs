@@ -21,8 +21,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_netlink::diagnostics::{Asked, Diagnostics, KernelSocket};
 use atomos_netlink::{
-    AddressMessage, Answer, Heard, LinkMessage, NetlinkDeserializable, NetlinkSerializable,
-    Requests, RouteNetlinkMessage,
+    AddressMessage, Answer, Heard, LinkMessage, NLM_F_ACK, NetlinkDeserializable,
+    NetlinkSerializable, Requests, RouteNetlinkMessage,
 };
 use atomos_syscall::net::netlink::{ROUTE, SOCK_DIAG, SocketAddrNetlink};
 use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
@@ -176,7 +176,7 @@ fn every_socket() -> Result<Vec<KernelSocket>, String> {
 }
 
 /// Every link of the namespace.
-fn every_link() -> Result<Vec<atomos_netlink::route::KernelLink>, String> {
+pub(crate) fn every_link() -> Result<Vec<atomos_netlink::route::KernelLink>, String> {
     dumped(
         ROUTE,
         || RouteNetlinkMessage::GetLink(LinkMessage::default()),
@@ -433,6 +433,35 @@ fn dumped<Q: NetlinkSerializable, A: NetlinkDeserializable, T>(
         }
     });
     dumped.map_err(|error| atomos_error::said(&error))
+}
+
+/// What the kernel answers to the one request `asked` of `protocol`'s
+/// family, each message up to its acknowledgement: the kernel answers a
+/// request of the route family before the request returns, so that
+/// nothing is waited for; its refusal, said.
+pub(crate) fn answered<Q: NetlinkSerializable, A: NetlinkDeserializable>(
+    protocol: Protocol,
+    asked: Q,
+) -> Result<Vec<A>, String> {
+    let socket = netlink(protocol).map_err(|error| atomos_error::said(&error))?;
+    let request = Requests::default().framed(asked, NLM_F_ACK);
+    let sent = atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0));
+    sent.map_err(|error| atomos_error::said(&error))?;
+    let mut answer = request.answer();
+    let mut buffer = vec![0u8; PART];
+    let mut found = Vec::new();
+    loop {
+        let read =
+            atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC);
+        let (copied, whole) = read.map_err(|error| atomos_error::said(&error))?;
+        let copied = held_whole(copied, whole).map_err(|error| atomos_error::said(&error))?;
+        let heard = answer
+            .read(&buffer[..copied], |message: A| found.push(message))
+            .map_err(|refused| atomos_error::said(&refused))?;
+        if heard != Heard::Continues {
+            return Ok(found);
+        }
+    }
 }
 
 /// A datagram's length where all of it was read: `copied` of `whole`

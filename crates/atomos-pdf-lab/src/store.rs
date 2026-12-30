@@ -171,7 +171,21 @@ impl Store {
     /// the scheduler stops a fetcher at the first file it cannot have, as
     /// a build needs every file it asks for, where the corpus wants every
     /// other file all the same.
+    #[must_use]
     pub fn fill(&self, entries: &[&Entry], scheduler: &Scheduler) -> Filled {
+        self.fill_saying(entries, scheduler, &|_, _| {})
+    }
+
+    /// The store filled as [`Store::fill`] fills it, `had` told of each
+    /// file it lacked as that file is kept or fails -- a fill of thousands
+    /// of files, which takes minutes, says how far it is while it runs.
+    #[must_use]
+    pub fn fill_saying(
+        &self,
+        entries: &[&Entry],
+        scheduler: &Scheduler,
+        had: &(dyn Fn(&Entry, Option<&Error>) + Sync),
+    ) -> Filled {
         let mut filled = Filled::default();
         let mut whole = Vec::new();
         let mut archives: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
@@ -188,7 +202,7 @@ impl Store {
             }
         }
         let next = AtomicUsize::new(0);
-        let had = Mutex::new(Vec::new());
+        let ended = Mutex::new(Vec::new());
         std::thread::scope(|scope| {
             for _ in 0..ASKING {
                 scope.spawn(|| {
@@ -201,16 +215,18 @@ impl Store {
                                 url: entry.origin.clone(),
                                 source,
                             });
-                        had.lock()
+                        had(entry, one.as_ref().err());
+                        ended
+                            .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .push((*entry, one));
                     }
                 });
             }
         });
-        let mut had = had.into_inner().unwrap_or_else(PoisonError::into_inner);
-        had.sort_by(|a, b| a.0.path.cmp(&b.0.path));
-        for (entry, one) in had {
+        let mut ended = ended.into_inner().unwrap_or_else(PoisonError::into_inner);
+        ended.sort_by(|a, b| a.0.path.cmp(&b.0.path));
+        for (entry, one) in ended {
             filled.record(entry, one);
         }
         let fetcher = scheduler.fetcher();
@@ -218,20 +234,20 @@ impl Store {
             match fetcher.bytes(url, MOST_ARCHIVE_BYTES) {
                 Ok(archive) => {
                     for entry in wanted {
-                        let had =
+                        let one =
                             member(url, &archive, entry).and_then(|bytes| self.keep(entry, bytes));
-                        filled.record(entry, had);
+                        had(entry, one.as_ref().err());
+                        filled.record(entry, one);
                     }
                 }
                 Err(source) => {
                     for entry in wanted {
-                        filled.record(
-                            entry,
-                            Err(Error::Fetched {
-                                url: url.to_owned(),
-                                source: source.clone(),
-                            }),
-                        );
+                        let one = Err(Error::Fetched {
+                            url: url.to_owned(),
+                            source: source.clone(),
+                        });
+                        had(entry, one.as_ref().err());
+                        filled.record(entry, one);
                     }
                 }
             }

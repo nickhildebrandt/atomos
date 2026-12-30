@@ -844,6 +844,39 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
+// Requirement: REQ-CI-6176 -- the driver's own program runs a step the
+// stages after it ask for, by the driver's own commands. Technique: the
+// partition that runs no build, a driver that refuses its first command.
+// Oracle: the step's own failure, naming the command the run's driver was
+// handed first.
+#[test]
+fn the_driver_s_own_program_runs_a_step() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let driver = directory.path().join("driver");
+    atomos_testkit::executable::write(&driver, "#!/bin/sh\nexit 4\n", 0o755);
+    let within = super::Within {
+        tier: Tier::Release,
+        strict: false,
+        run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: driver.clone(),
+        base: None,
+    };
+    let outcome = super::ran(
+        &plan::Work::Step(plan::Step::Corpus),
+        directory.path(),
+        log,
+        &within,
+    );
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None)
+            if why.starts_with(&format!("{} pdf-lab fill --gate parse", driver.display()))
+                && why.ends_with("ended with status 4")),
+        "{outcome:?}"
+    );
+}
+
 fn read(words: &[&str]) -> Result<Command, Misused> {
     read_command(
         &words

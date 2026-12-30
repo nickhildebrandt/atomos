@@ -162,9 +162,10 @@ atomos-qemu = { workspace = true }
 # The roadmap's rows, read by its one reader, which the bench's outstanding
 # scenarios are held to: a scenario waits for a row not done yet.
 atomos-roadmap = { workspace = true }
-# fanotify(7), which tells the sweep's test of arming who opened and read
-# its fingerprint while it was armed (measurement 0413); and statvfs(3),
-# the size of the tmpfs a bench's test holds below its seeds.
+# mknodat(2) and utimensat(2), by which the sweep's test of arming plants
+# its fingerprint never opened for writing, so that no reader of written
+# files reads it as it is armed (measurement 0413); and statvfs(3), the
+# size of the tmpfs a bench's test holds below its seeds.
 atomos-syscall = { workspace = true }
 # The crashes of a power cut, injected at each step of the import's one
 # replacement (CONTRIBUTING.md §5d rule 52).

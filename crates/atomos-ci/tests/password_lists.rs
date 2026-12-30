@@ -206,6 +206,10 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
         mechanism,
         [
             (
+                "mechanism/corpus".to_owned(),
+                Work::Step(plan::Step::Corpus)
+            ),
+            (
                 "mechanism/legacy".to_owned(),
                 Work::Legacy {
                     arguments: Vec::new()
@@ -229,6 +233,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
         need: PASSWORD_LISTS,
         why: String::new(),
         handed: &[],
+        after: Vec::new(),
     };
     assert_eq!(
         job.does(),

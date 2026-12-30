@@ -10,8 +10,10 @@
 //! share one store of them, `acceptance-recipes` in the target's `tmp/`
 //! (`shared_with_every_test`): built by whichever test asked first, one of
 //! them took minutes more than the others, and which one changed from run
-//! to run (line I, 2026-12-23). So the effect stage builds them first, as a
-//! job of its own with its own name, time and level:
+//! to run (line I, 2026-12-23). So the run's step of the recipes
+//! (`crate::steps`) builds them before the first stage that builds an
+//! image starts, with its own name, time and level, and names the store
+//! to every test:
 //!
 //! - **`recipes warm`** runs `atomos build <project> --recipes-only` on
 //!   every example project, side by side, each in a cache laid as each test
@@ -58,7 +60,7 @@ const NAME: &str = "recipes";
 const PROJECT: &str = "atomos.project.yaml";
 
 /// The store of recipes every test shares, in the target's `tmp/`.
-const SHARED: &str = "acceptance-recipes";
+pub(crate) const SHARED: &str = "acceptance-recipes";
 
 /// The downloads every test shares, in the target's `tmp/`.
 const DOWNLOADS: &str = "acceptance-downloads";

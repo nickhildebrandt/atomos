@@ -155,8 +155,12 @@ fn a_peer_that_sends_nothing_or_too_slowly_is_ended_with_the_exchange_s_deadline
         filling.elapsed()
     );
     // The peer gone: its end read, and a write refused, never a signal.
+    // Shut, then closed: a child another test of this program forks holds
+    // a copy of every descriptor until it executes its program, and a copy
+    // keeps the peer open; shutdown(2) ends it whatever holds one.
     drop(theirs);
     let (ours, theirs) = UnixStream::pair().expect("a pair");
+    net::shutdown(&theirs, Shutdown::Both).expect("the peer shut");
     drop(theirs);
     let mut ended = Bounded::new(
         OwnedFd::from(ours),

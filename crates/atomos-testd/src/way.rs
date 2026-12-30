@@ -7,14 +7,14 @@
 //! test sees the machine's traffic leave by the next and come back to the
 //! first (docs/boot/testd.md, "Asked on its line").
 
-use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4, TcpStream};
 use std::time::Duration;
+
+use atomos_netlink::RouteNetlinkMessage;
+use atomos_netlink::route::{KernelLink, KernelRoute};
 
 /// How long the world is given to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
-
-/// What asks the kernel the route to an address, the address after it.
-const ROUTE: &[&str] = &["ip", "-4", "-o", "route", "get"];
 
 /// The port the world's resolver takes a connection on: DNS over TCP (RFC
 /// 7766), which it serves at every address it stands at, asked over TLS or
@@ -25,10 +25,7 @@ const RESOLVER: u16 = 53;
 /// way <address> <device>`, and why after a tab where the world's resolver
 /// there did not answer by it.
 pub(crate) fn tell(address: Ipv4Addr) {
-    crate::transcript::say(&line(
-        address,
-        &out(ROUTE, SocketAddrV4::new(address, RESOLVER)),
-    ));
+    crate::transcript::say(&line(address, &out(SocketAddrV4::new(address, RESOLVER))));
 }
 
 /// The line [`tell`] says of `address` and the way it was found to go.
@@ -39,34 +36,58 @@ fn line(address: Ipv4Addr, way: &Result<String, (String, String)>) -> String {
     }
 }
 
-/// The way out a packet to `at` leaves by, as `route` and the address say,
-/// where what listens at `at` answered there; or that way -- `-` where no
-/// route leads there -- and why not.
-fn out(route: &[&str], at: SocketAddrV4) -> Result<String, (String, String)> {
-    let address = at.ip().to_string();
-    let mut asked = route.to_vec();
-    asked.push(&address);
-    let said =
-        crate::answer::output_within(&asked, PATIENCE).map_err(|why| ("-".to_owned(), why))?;
-    let Some(by) = device(&said.printed).filter(|_| said.worked) else {
-        return Err((
-            "-".to_owned(),
-            format!("no route to {address}: {}", said.said.trim()),
-        ));
-    };
-    let by = by.to_owned();
+/// The way out a packet to `at` leaves by, as the kernel's routing says
+/// it, where what listens at `at` answered there; or that way -- `-` where
+/// no route leads there -- and why not.
+fn out(at: SocketAddrV4) -> Result<String, (String, String)> {
+    let by = leaving_by(*at.ip()).map_err(|why| ("-".to_owned(), why))?;
     match answered(at, PATIENCE) {
         Ok(()) => Ok(by),
         Err(why) => Err((by, why)),
     }
 }
 
-/// The interface a route as `ip route get` says it leaves by: the word
-/// after `dev`.
-fn device(said: &str) -> Option<&str> {
-    let mut words = said.split_whitespace();
-    words.find(|word| *word == "dev")?;
-    words.next()
+/// The name of the link a packet to `address` leaves by, asked of the
+/// kernel's routing ([`atomos_netlink::route::route_to`], as `ip route get`
+/// asks it). The kernel answers before its request returns: no bound of
+/// time stands between the question and its answer, which a loaded machine
+/// could miss and so say no route where one leads there.
+fn leaving_by(address: Ipv4Addr) -> Result<String, String> {
+    let routes = routes_to(address)?;
+    let links = crate::sockets::machine::every_link();
+    let links = links.map_err(|why| format!("the links of the route to {address}: {why}"))?;
+    named(address, &routes, &links)
+}
+
+/// The routes the kernel answers it would take to `address`; its refusal
+/// where none leads there, said.
+fn routes_to(address: Ipv4Addr) -> Result<Vec<KernelRoute>, String> {
+    let asked = atomos_netlink::route::route_to(IpAddr::V4(address));
+    let answer: Vec<RouteNetlinkMessage> = crate::sockets::machine::answered(
+        atomos_syscall::net::netlink::ROUTE,
+        RouteNetlinkMessage::GetRoute(asked),
+    )
+    .map_err(|why| format!("no route to {address}: {why}"))?;
+    Ok(atomos_netlink::route::observed(answer.iter()).routes)
+}
+
+/// The name of the link `routes`, the kernel's answer for `address`, leave
+/// by, among `links`: the first route's, which is the one the kernel takes;
+/// why not where it names none, or none of `links`.
+fn named(
+    address: Ipv4Addr,
+    routes: &[KernelRoute],
+    links: &[KernelLink],
+) -> Result<String, String> {
+    let index = routes
+        .first()
+        .and_then(|route| route.link)
+        .ok_or_else(|| format!("no route to {address}: the kernel named no link"))?;
+    links
+        .iter()
+        .find(|link| link.index == index)
+        .map(|link| link.name.clone())
+        .ok_or_else(|| format!("the route to {address} leaves by link {index}, which is gone"))
 }
 
 /// Whether whatever listens at `at` answers within `patience`: a TCP
@@ -92,6 +113,7 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::time::Duration;
 
+    use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
 
     /// A world on the loopback that takes one connection, and where it is:
@@ -133,18 +155,42 @@ mod tests {
     }
 
     #[test]
-    fn the_way_is_the_word_after_dev() {
-        assert_eq!(
-            super::device(
-                "9.9.9.9 via 198.51.100.1 dev fibre src 198.51.100.20 uid 0 \\    cache "
-            ),
-            Some("fibre")
-        );
-        assert_eq!(super::device("9.9.9.9 dev"), None);
-        assert_eq!(
-            super::device("RTNETLINK answers: Network is unreachable"),
-            None
-        );
+    fn the_way_is_the_link_the_kernel_routes_by_and_none_where_no_route_leads() {
+        // A network of the test's own: the loopback alone, and no route to
+        // anything else.
+        isolated(Timeout::Answer, || {
+            let loopback = Ipv4Addr::LOCALHOST;
+            assert_eq!(super::leaving_by(loopback), Ok("lo".to_owned()));
+            let world = Ipv4Addr::new(192, 0, 2, 1);
+            let unrouted = super::leaving_by(world);
+            assert!(
+                unrouted.as_ref().is_err_and(|why| {
+                    why.starts_with("no route to 192.0.2.1: ") && why.contains("unreachable")
+                }),
+                "{unrouted:?}"
+            );
+            // Asked whether the world answers there: the way is none, and
+            // why.
+            assert_eq!(
+                super::out(SocketAddrV4::new(world, super::RESOLVER)),
+                Err(("-".to_owned(), unrouted.expect_err("no route")))
+            );
+            // The kernel's answer, read against links that are not the one
+            // it names, and an answer that names none.
+            let routes = super::routes_to(loopback).expect("the loopback's route");
+            assert_eq!(
+                super::named(loopback, &routes, &[]),
+                Err(format!(
+                    "the route to 127.0.0.1 leaves by link {}, which is gone",
+                    routes[0].link.expect("a link")
+                ))
+            );
+            let links = crate::sockets::machine::every_link().expect("the links");
+            assert_eq!(
+                super::named(loopback, &[], &links),
+                Err("no route to 127.0.0.1: the kernel named no link".to_owned())
+            );
+        });
     }
 
     #[test]
@@ -182,33 +228,15 @@ mod tests {
     #[test]
     fn the_way_to_the_world_on_the_loopback_is_the_loopback() {
         let (answering, at) = world();
-        assert_eq!(super::out(super::ROUTE, at), Ok("lo".to_owned()));
+        assert_eq!(super::out(at), Ok("lo".to_owned()));
         answering.join().expect("the world");
         // Where nobody answers, the way is said, and why.
         let (_held, empty) = nobody();
-        let Err((by, why)) = super::out(super::ROUTE, empty) else {
+        let Err((by, why)) = super::out(empty) else {
             panic!("an answer where nobody listens");
         };
         assert_eq!(by, "lo");
         assert!(why.contains("did not answer"), "{why}");
-    }
-
-    #[test]
-    fn a_way_the_kernel_does_not_say_is_none() {
-        let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 53);
-        // A route asked of something that says nothing, and fails.
-        let Err((by, why)) = super::out(&["false"], at) else {
-            panic!("a way where nothing was said");
-        };
-        assert_eq!(
-            (by.as_str(), why.as_str()),
-            ("-", "no route to 192.0.2.1: ")
-        );
-        // And of something that is not there to ask.
-        let Err((by, _)) = super::out(&["/nonexistent/atomos-route"], at) else {
-            panic!("a way where nothing could be asked");
-        };
-        assert_eq!(by, "-");
     }
 
     #[test]
