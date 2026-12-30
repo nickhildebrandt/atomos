@@ -118,20 +118,26 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         touchpad-latency, gestures, clicks, overview, window-switcher, files-resize,
         files-resize-reference (GNOME Files, opened by its operator over the folder
         the claim lays out; --samples: their runs, given 70 s each and fifteen
-        minutes besides unless --within says), lid, camera, sound, wifi, idle-memory,
-        idle-lit, idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
-        against its budget, --samples: the most starts of each app cold and warm, 15 to
-        45), storm, seal-opening (how this start opened what the TPM seals: run once after
+        minutes besides unless --within says), app-motion, click-after-drag, lid,
+        camera, sound, wifi, idle-memory, idle-lit, idle-blanked, attack-surface,
+        app-memory (each app's memory alone on the GPU against its budget,
+        --samples: the most starts of each app cold and warm, 15 to 45), storm,
+        seal-opening (how this start opened what the TPM seals: run once after
         each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
         --samples MiB, and read back past the cache), and rollback, which judges a trial
         reboot --rollback left on the machine and takes it away; the firmware's and the
         TPM's: boot-authority, unlock-policy, tpm-parameters
 topics: firmware, display, frames (--samples: each latency claim's motions,
-        --cycles: each animation's runs), input, power, kms, suspend (--cycles,
-        --seconds: the suspend claim's), gestures (--seconds recorded while a
-        person at the machine follows the script, said here before it starts,
-        then as the recording starts and ends), tpm, variables, sound, camera,
-        wifi, bluetooth, devices, kdf
+        --cycles: each animation's and each app step's runs), input, power, kms,
+        suspend (--cycles, --seconds: the suspend claim's), gestures (--seconds
+        recorded while a person at the machine follows the script, said here
+        before it starts, then as the recording starts and ends), tpm, variables,
+        sound, camera, wifi, bluetooth, devices, kdf
+a test machine alone: app-motion, click-after-drag and capture frames start the
+        person's apps anew, and are refused (2) on a machine without the mark
+        /var/lib/atomos-hardware-harness/test-machine; a claim that acts in the
+        session first waits for 30 minutes without a person's input, which its
+        time, named or sized, has on top
 the trend: --trend, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/trend.jsonl
 the captures: --archive, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/captures/
 
@@ -149,7 +155,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 30] = [
+pub const CLAIMS: [&str; 32] = [
     "suspend",
     "power",
     "thermal",
@@ -164,6 +170,8 @@ pub const CLAIMS: [&str; 30] = [
     "window-switcher",
     "files-resize",
     "files-resize-reference",
+    "app-motion",
+    "click-after-drag",
     "lid",
     "camera",
     "sound",
@@ -225,6 +233,60 @@ const RESIZE_BESIDES: Duration = Duration::from_mins(15);
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
 const SUSPEND: &str = "suspend";
+
+/// The file whose presence marks a test machine, as the harness reads it
+/// (its `guard::MARK`): laid by the machine's keeper, kept across reboots.
+pub const MARK: &str = "/var/lib/atomos-hardware-harness/test-machine";
+
+/// How long the harness waits for no person's input before a claim that
+/// acts in the person's session (its `guard::QUIET`): thirty minutes.
+pub const QUIET: Duration = Duration::from_mins(30);
+
+/// Whether what is `asked` -- a claim, or `capture` and its topic --
+/// starts the person's apps anew, which loses what is unsaved in them: a
+/// question for a marked test machine alone (decision 0263, amended
+/// 2026-12-24), as the harness's `Claim::starts_apps_anew` and
+/// `Topic::acts_in_the_session` say it.
+#[must_use]
+pub fn starts_apps_anew(asked: &[&str]) -> bool {
+    matches!(
+        asked,
+        ["app-motion" | "click-after-drag"] | ["capture", "frames"]
+    )
+}
+
+/// Whether what is `asked` acts in the person's session -- presses keys,
+/// moves the pointer, starts their apps --, so that the harness first
+/// waits for [`QUIET`], as its `Claim::acts_in_the_session` says it.
+#[must_use]
+pub fn acts_in_the_session(asked: &[&str]) -> bool {
+    matches!(
+        asked,
+        ["gpu"
+            | "pointer-latency"
+            | "touchpad-latency"
+            | "overview"
+            | "window-switcher"
+            | "app-motion"
+            | "click-after-drag"
+            | "lid"]
+            | ["capture", "frames"]
+    )
+}
+
+/// How long what is `asked` is given to end, `within` the time named or
+/// sized for it: that, and on top of it the harness's wait for a quiet seat
+/// where it acts in the session, which no time named for the claim itself
+/// could hold.
+#[must_use]
+pub fn given(asked: &[&str], within: Duration) -> Duration {
+    let quiet = if acts_in_the_session(asked) {
+        QUIET
+    } else {
+        Duration::ZERO
+    };
+    within.saturating_add(quiet)
+}
 
 /// Where the program is put on the machine: a memory file system, emptied
 /// at every boot.
@@ -482,7 +544,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, app-motion, click-after-drag, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -817,6 +879,17 @@ pub enum Fault {
         /// Its time.
         within: Duration,
     },
+    /// What is asked starts the person's apps anew, and the machine carries
+    /// no test machine's mark.
+    #[error(
+        "{machine} carries no test machine's mark, {MARK}: {asked} starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
+    )]
+    Unmarked {
+        /// The machine.
+        machine: String,
+        /// What was asked.
+        asked: String,
+    },
     /// The machine's boot and image could not be read.
     #[error(transparent)]
     Unidentified(#[from] remote::Unidentified),
@@ -880,6 +953,7 @@ impl Fault {
     pub const fn status(&self) -> u8 {
         match self {
             Self::Unreachable { .. } | Self::Overdue { .. } => AGAIN,
+            Self::Unmarked { .. } => 2,
             _ => 1,
         }
     }
@@ -928,6 +1002,25 @@ fn step(
     }
     let said = program.output(within)?;
     answered(remote, &remote::command(words), said)
+}
+
+/// What is `asked` of `machine`, which starts the apps anew, held to the
+/// test machine's mark as `looked` -- `test -e` of the mark there -- found
+/// it: refused, by the machine's own file, where the machine carries none;
+/// a look that failed otherwise is said as it failed. The harness refuses
+/// too; this spares the copy.
+fn held_to_the_mark(
+    asked: &[&str],
+    machine: &str,
+    looked: Result<Vec<u8>, Fault>,
+) -> Result<(), Fault> {
+    match looked {
+        Err(Fault::Refused { status: 1, .. }) => Err(Fault::Unmarked {
+            machine: machine.to_owned(),
+            asked: asked.join(" "),
+        }),
+        looked => looked.map(drop),
+    }
 }
 
 /// Whether `fault` is a look the machine did not answer -- no connection,
@@ -1169,6 +1262,10 @@ fn asked_of(
     told: &mut dyn FnMut(Moment) -> Result<(), Fault>,
 ) -> Result<Row, Fault> {
     let before = identity(remote, CONNECT, STEP)?;
+    if starts_apps_anew(asked) {
+        let looked = step(remote, CONNECT, &["test", "-e", MARK], None, STEP);
+        held_to_the_mark(asked, &remote.destination, looked)?;
+    }
     step(
         remote,
         CONNECT,
@@ -1211,7 +1308,9 @@ fn asked_of(
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
     told(Moment::Started)?;
-    let status = match waited(remote, &unit, started, looks(label, numbers, within)) {
+    let mut looks = looks(label, numbers, within);
+    looks.within = given(asked, looks.within);
+    let status = match waited(remote, &unit, started, looks) {
         Ok(status) => status,
         Err(fault) => {
             // A unit overdue is stopped where the machine still answers;
@@ -1761,8 +1860,8 @@ mod tests {
 
     use super::remote::Remote;
     use super::{
-        CLAIMS, Error, Fault, Numbers, RESIZE_CLAIMS, Reboot, Run, Task, now, read, resize_within,
-        within,
+        CLAIMS, Error, Fault, MARK, Numbers, QUIET, RESIZE_CLAIMS, Reboot, Run, Task, now, read,
+        resize_within, within,
     };
     use crate::continuous::tables::Second;
 
@@ -2411,6 +2510,91 @@ mod tests {
         // Fewer than rule 45's first look are raised to it.
         assert_eq!(few.within_for("app-memory").as_secs(), 600 + 20 * 15 * 30);
         assert_eq!(long.within_for("suspend"), long.within());
+    }
+
+    /// The mark, the wait and which claims act in the session or start the
+    /// apps anew are the harness program's own, as its `data/guards` says
+    /// them; what starts the apps anew is asked of a test machine alone,
+    /// and what acts in the session is given the wait for a quiet seat on
+    /// top of its time, named or sized.
+    #[test]
+    fn what_starts_the_apps_is_for_a_marked_machine_and_what_acts_waits_for_quiet() {
+        let written = include_str!("../../../atomos-hardware-harness/data/guards");
+        let value = |name: &str| {
+            written
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'))
+        };
+        assert_eq!(value("mark"), Some(MARK));
+        assert_eq!(
+            value("quiet-minutes").and_then(|minutes| minutes.parse::<u64>().ok()),
+            Some(QUIET.as_secs() / 60)
+        );
+        // Each claim by its word, and `capture frames` as its record names
+        // it.
+        let words = |held: fn(&[&str]) -> bool| {
+            CLAIMS
+                .into_iter()
+                .filter(|claim| held(&[claim]))
+                .map(str::to_owned)
+                .chain(
+                    super::capture::TOPICS
+                        .into_iter()
+                        .filter(|topic| held(&["capture", topic]))
+                        .map(|topic| format!("capture-{topic}")),
+                )
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(
+            value("acting").map(str::to_owned),
+            Some(words(super::acts_in_the_session))
+        );
+        assert_eq!(
+            value("restarting").map(str::to_owned),
+            Some(words(super::starts_apps_anew))
+        );
+        // Sixteen minutes of no numbers, and the thirty of a quiet seat.
+        let sized = Numbers::default().within();
+        assert_eq!(
+            super::given(&["app-motion"], sized),
+            Duration::from_mins(46)
+        );
+        assert_eq!(super::given(&["power"], sized), Duration::from_mins(16));
+        let named = Duration::from_secs(90);
+        assert_eq!(super::given(&["app-motion"], named), named + QUIET);
+        assert_eq!(super::given(&["power"], named), named);
+        let unmarked = Fault::Unmarked {
+            machine: laptop().destination,
+            asked: "capture frames".to_owned(),
+        };
+        assert_eq!(unmarked.status(), 2);
+        // The look at the mark: held where it is there, refused where
+        // `test` says it is not, and a look that failed said as it failed;
+        // the claims that start no app are not looked for (the run's own
+        // test, atomos-xtask's tests/hardware.rs).
+        let refused = |status| Fault::Refused {
+            machine: laptop().destination,
+            command: format!("test -e {MARK}"),
+            status,
+            said: String::new(),
+        };
+        let machine = laptop().destination;
+        assert!(super::held_to_the_mark(&["app-motion"], &machine, Ok(Vec::new())).is_ok());
+        assert!(matches!(
+            super::held_to_the_mark(&["capture", "frames"], &machine, Err(refused(1))),
+            Err(Fault::Unmarked { .. })
+        ));
+        assert!(matches!(
+            super::held_to_the_mark(&["click-after-drag"], &machine, Err(refused(255))),
+            Err(Fault::Refused { status: 255, .. })
+        ));
+
+        assert_eq!(
+            atomos_error::said(&unmarked),
+            "root@192.0.2.7 carries no test machine's mark, /var/lib/atomos-hardware-harness/test-machine: capture frames starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
+        );
     }
 
     #[test]

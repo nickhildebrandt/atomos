@@ -5,16 +5,20 @@
 //! `atomos-frametrace`'s i915 fixtures beside its vkms ones, re-judged
 //! offline whenever decision 0225's judgement changes (M22.31, M22.102).
 //!
-//! The four claims that record the display run as they run on their own
+//! The five claims that record the display run as they run on their own
 //! -- `pointer-latency`, `touchpad-latency` (their idle baseline first),
-//! `overview` and `window-switcher` -- through a drive that keeps each
-//! trace it records ([`Kept`]). For each claim the capture holds its
-//! record, every trace, and for each trace that reads, the latencies of
+//! `overview`, `window-switcher` and `app-motion` -- through a drive that
+//! keeps each trace it records ([`Kept`]). For each claim the capture holds
+//! its record, every trace, and for each trace that reads, the latencies of
 //! the motions marked in it, one in nanoseconds a line: the vector the
 //! claim's percentiles were drawn from. `--samples` is the most motions of
 //! each latency claim, which stops earlier once its samples decide (1,000
 //! by default, `claims::latency::SAMPLES`), `--cycles` the runs of each
-//! animation (10).
+//! animation (10) and of each app's step (5): `app-motion`'s traces are
+//! what its measurement re-judges offline whenever its rule changes
+//! (decision 0263, amended 2026-12-24). As `app-motion` starts the person's
+//! apps anew, the capture is held to its guards: a marked test machine,
+//! and a quiet seat ([`crate::guard`]).
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -28,6 +32,7 @@ use super::Captured;
 use super::archive::Archive;
 use crate::claims::animation::{self, Animation, Desktop};
 use crate::claims::latency as latency_claim;
+use crate::claims::motion::{self, Manager, Restarting};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Device, Drive, Hardware, Pointing, Recording, Typing};
 use crate::input::Uinput;
@@ -113,17 +118,19 @@ pub fn captured(machine: &Machine, settings: &Settings) -> Captured {
         settings,
         desktop.as_ref(),
         atomos_syscall_process::random::fill,
+        &mut Manager::of(machine),
     )
 }
 
-/// The four claims asked through `drive`, their phases drawn from `fill`,
-/// the animations' of `desktop` where the claims know it: what the capture
-/// holds of each.
+/// The five claims asked through `drive`, their phases drawn from `fill`,
+/// the animations' of `desktop` where the claims know it, the apps started
+/// anew by `manager`: what the capture holds of each.
 pub fn measured<D: Pointing + Typing + Recording>(
     drive: &mut Kept<D>,
     settings: &Settings,
     desktop: Result<&Desktop, &animation::Error>,
     mut fill: impl FnMut(&mut [u8]) -> Result<(), Errno>,
+    manager: &mut impl Restarting,
 ) -> Captured {
     let mut archive = Archive::default();
     let mut evidence = Vec::new();
@@ -142,6 +149,9 @@ pub fn measured<D: Pointing + Typing + Recording>(
         };
         kept += put(&mut archive, &mut evidence, &record, &drive.taken(), false);
     }
+    let steps = settings.cycles.unwrap_or(motion::RUNS);
+    let record = motion::measured(&motion::APPS, steps, drive, manager);
+    kept += put(&mut archive, &mut evidence, &record, &drive.taken(), false);
     let unmet = (kept == 0).then(|| "no claim recorded a trace".to_owned());
     Captured {
         archive,
@@ -199,14 +209,31 @@ mod tests {
     use atomos_frametrace::scene::{CURSOR, Scene};
 
     use super::{Kept, animation, measured};
+    use crate::apps;
     use crate::claims::animation::ATOMOS;
+    use crate::claims::motion::{APPS, Restarting};
     use crate::command::Settings;
     use crate::injection::{self, Blanks, Device, Drive, Pointing, Recording, Typing};
+
+    /// The person's apps, none of which is on the machine: every call
+    /// noted.
+    #[derive(Default)]
+    struct Session {
+        asked: Vec<String>,
+    }
+
+    impl Restarting for Session {
+        fn restart(&mut self, identifier: &str) -> Result<(), apps::Error> {
+            self.asked.push(format!("restart {identifier}"));
+            Err(apps::Error::NoSession)
+        }
+    }
 
     /// A drive whose recorder hands out `traces` in turn, and refuses
     /// once they are gone; every device attaches.
     struct Scripted {
         traces: Vec<String>,
+        keyboards_refused: u32,
         asked: Vec<String>,
     }
 
@@ -232,6 +259,10 @@ mod tests {
     impl Typing for Scripted {
         fn attach_keyboard(&mut self) -> Result<String, injection::Error> {
             self.asked.push("attach keyboard".to_owned());
+            if self.keyboards_refused == 0 {
+                return Ok("/dev/input/event31".to_owned());
+            }
+            self.keyboards_refused -= 1;
             Err(injection::Error::Detached)
         }
 
@@ -293,6 +324,7 @@ mod tests {
     fn a_kept_drive_types_on_the_drive_it_keeps() {
         let mut drive = Kept::new(Scripted {
             traces: Vec::new(),
+            keyboards_refused: 0,
             asked: Vec::new(),
         });
         assert!(drive.press(125, true).is_ok());
@@ -309,17 +341,25 @@ mod tests {
                 idle(),
                 "no trace".to_owned(),
             ],
+            keyboards_refused: 2,
             asked: Vec::new(),
         });
+        let mut manager = Session::default();
         let settings = Settings {
             cycles: Some(2),
             seconds: None,
             samples: Some(100),
         };
-        let captured = measured(&mut drive, &settings, Ok(&ATOMOS), |bytes| {
-            bytes.fill(0);
-            Ok(())
-        });
+        let captured = measured(
+            &mut drive,
+            &settings,
+            Ok(&ATOMOS),
+            |bytes| {
+                bytes.fill(0);
+                Ok(())
+            },
+            &mut manager,
+        );
         let members: Vec<(&str, String)> = captured
             .archive
             .members()
@@ -329,6 +369,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                "capture/frames/app-motion/record.json",
                 "capture/frames/overview/record.json",
                 "capture/frames/pointer-latency/latencies-1.ns",
                 "capture/frames/pointer-latency/latencies-2.ns",
@@ -344,7 +385,7 @@ mod tests {
         );
         // Each motion's latency, a line each: the vector the claim's
         // percentiles were drawn from.
-        let latencies = &members[1].1;
+        let latencies = &members[2].1;
         assert_eq!(latencies.lines().count(), 50, "{latencies}");
         assert!(
             latencies
@@ -353,11 +394,11 @@ mod tests {
             "{latencies}"
         );
         assert!(
-            members[3].1.contains("\"claim\":\"pointer-latency\""),
+            members[4].1.contains("\"claim\":\"pointer-latency\""),
             "{}",
-            members[3].1
+            members[4].1
         );
-        assert_eq!(captured.evidence.len(), 4, "{:?}", captured.evidence);
+        assert_eq!(captured.evidence.len(), 5, "{:?}", captured.evidence);
         // Its 98 motions within the budget decide it: the claim holds.
         assert_eq!(captured.evidence[0], "pointer-latency held, 3 traces kept");
         assert_eq!(
@@ -368,7 +409,8 @@ mod tests {
             captured.evidence[2..],
             [
                 "overview invalid, 0 traces kept",
-                "window-switcher invalid, 0 traces kept"
+                "window-switcher invalid, 0 traces kept",
+                "app-motion not applicable, 0 traces kept"
             ]
         );
         assert_eq!(captured.unmet, None);
@@ -378,9 +420,15 @@ mod tests {
                 "attach pointer",
                 "attach touchpad",
                 "attach keyboard",
+                "attach keyboard",
                 "attach keyboard"
             ]
         );
+        // Every app's every step started its app anew: none of them is on
+        // the machine, so nothing was recorded.
+        let steps: usize = APPS.iter().map(|app| app.steps.len()).sum();
+        assert_eq!(manager.asked.len(), steps);
+        assert_eq!(manager.asked[0], format!("restart {}", APPS[0].identifier));
         assert_eq!(drive.taken(), Vec::<String>::new());
     }
 
@@ -393,6 +441,7 @@ mod tests {
     fn the_animations_of_a_desktop_the_claims_do_not_know_are_not_asked() {
         let mut drive = Kept::new(Scripted {
             traces: vec![idle(), idle(), idle(), idle()],
+            keyboards_refused: 0,
             asked: Vec::new(),
         });
         let settings = Settings {
@@ -401,20 +450,28 @@ mod tests {
             samples: Some(1),
         };
         let unknown = animation::Error::NotOneKnown { running: 0 };
-        let captured = measured(&mut drive, &settings, Err(&unknown), |bytes| {
-            bytes.fill(0);
-            Ok(())
-        });
+        let captured = measured(
+            &mut drive,
+            &settings,
+            Err(&unknown),
+            |bytes| {
+                bytes.fill(0);
+                Ok(())
+            },
+            &mut Session::default(),
+        );
         assert_eq!(
             captured.evidence[2..],
             [
                 "overview not applicable, 0 traces kept",
-                "window-switcher not applicable, 0 traces kept"
+                "window-switcher not applicable, 0 traces kept",
+                "app-motion not applicable, 0 traces kept"
             ]
         );
+        // The apps' motions are asked as ever: their keyboard attached.
         assert_eq!(
             drive.drive.asked,
-            ["attach pointer", "attach touchpad"],
+            ["attach pointer", "attach touchpad", "attach keyboard"],
             "{:?}",
             drive.drive.asked
         );

@@ -19,11 +19,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar};
-use atomos_desktop_kit::motion::Transition;
+use atomos_desktop_kit::motion::{DURATION, Transition};
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::ran_for;
@@ -42,6 +42,7 @@ use atomos_files_model::listing;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
+use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
 use super::{
@@ -83,6 +84,14 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             crossfaded,
         ),
         Test::new("browsing_fades_in_another_place_alone", faded_in),
+        Test::new(
+            "browsing_fades_the_parent_folder_in_frame_by_frame",
+            parent_faded_in,
+        ),
+        Test::new(
+            "browsing_fades_the_folder_gone_back_to_in_frame_by_frame",
+            back_faded_in,
+        ),
         Test::new("browsing_lists_the_places_and_the_drives", sidebar_places),
         Test::new("browsing_keeps_whether_the_sidebar_shows", sidebar_shown),
         Test::new(
@@ -1046,6 +1055,153 @@ const NO_OWN_FOLDERS: [(&str, &str); 5] = [
     ("PICTURES", ""),
     ("VIDEOS", ""),
 ];
+
+/// Verifies: R20.6, R20.11. Technique: scenario. Oracle: observation.
+///
+/// Alt+Up fades the parent folder's items in, frame by frame: from the
+/// project's `docs`, `win.up` -- the action the key names -- goes to the
+/// project, whose items fade in from nothing as they arrive (the hardware
+/// claim `app-motion`'s step `parent-folder`, measurement 0248).
+fn parent_faded_in() {
+    let project = AtHome::project();
+    let window = window_in(&project.path().join("docs"));
+    fade_recorded(&window, "win.up", "parent folder");
+    assert_eq!(
+        place(&window),
+        Location::Folder(project.path().to_path_buf())
+    );
+    window.destroy();
+}
+
+/// Verifies: R20.6, R20.11. Technique: scenario. Oracle: observation.
+///
+/// Alt+Left back to a folder fades its items in, frame by frame: gone up
+/// from the project's `docs` to the project, `win.back` -- the action the
+/// key names -- goes back to `docs`, whose items fade in from nothing as
+/// they arrive (the hardware claim `app-motion`'s step
+/// `back-to-the-folder`, measurement 0248).
+fn back_faded_in() {
+    let project = AtHome::project();
+    let docs = project.path().join("docs");
+    let window = window_in(&docs);
+    act(&window, "win.up", None);
+    loaded(&window);
+    fade_recorded(&window, "win.back", "back to the folder");
+    assert_eq!(place(&window), Location::Folder(docs));
+    window.destroy();
+}
+
+/// What a change of place's fade was seen to do, each at its event: when
+/// the new place's read ended and the view's opacity then, the frames
+/// drawn after it while the view was not yet whole, and when it was whole
+/// again.
+#[derive(Debug, Default)]
+struct Fade {
+    /// When the read ended, and the view's opacity then.
+    arrived: Option<(Instant, f64)>,
+    /// The frames drawn from the read's end until the view was whole.
+    frames: usize,
+    /// When the view was whole again after the read's end.
+    whole: Option<Instant>,
+}
+
+/// Activates the window's `action`, a change of place, with animations on,
+/// and records the frames drawn from the change until the new place is
+/// read and its items are whole again (`motion::recorded`); `what` names
+/// the change in what is said. The fade itself is timed by its events: it
+/// begins on the notification that the place is read, which the kit hears
+/// before the handler this connects, so the opacity that handler reads is
+/// the fade's first value; it ends as the view's opacity reaches whole.
+/// The fade must end within an answer's time, begin from nothing, draw
+/// three frames or more and last half the one duration or more: faded, not
+/// cut. The recording, which holds the read too, is then at least as long
+/// and has at least as many frames. No upper bound: the headless display
+/// draws in software on a shared machine, where a speed is liveness alone;
+/// the laptop's speed is the hardware claim's.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which the test harness shows with the test, are no tool's output (CONTRIBUTING.md section 6b)"
+)]
+fn fade_recorded(window: &Window, action: &str, what: &str) {
+    let pages: adw::ViewStack = part(window, "pages");
+    let browser = browser_of(window);
+    drained();
+    assert!(pages.opacity() >= 1.0, "{what}: {}", pages.opacity());
+    let clock = pages
+        .frame_clock()
+        .unwrap_or_else(|| panic!("{what}: the view is not realised"));
+    let seen: Rc<RefCell<Fade>> = Rc::default();
+    let read = browser.connect_state_notify(glib::clone!(
+        #[strong]
+        seen,
+        #[weak]
+        pages,
+        move |browser| {
+            let mut seen = seen.borrow_mut();
+            if browser.state() != State::Loading && seen.arrived.is_none() {
+                seen.arrived = Some((Instant::now(), pages.opacity()));
+            }
+        }
+    ));
+    let whole = pages.connect_opacity_notify(glib::clone!(
+        #[strong]
+        seen,
+        move |pages| {
+            let mut seen = seen.borrow_mut();
+            if seen.arrived.is_some() && seen.whole.is_none() && pages.opacity() >= 1.0 {
+                seen.whole = Some(Instant::now());
+            }
+        }
+    ));
+    let drawn = clock.connect_after_paint(glib::clone!(
+        #[strong]
+        seen,
+        move |_| {
+            let mut seen = seen.borrow_mut();
+            if seen.arrived.is_some() && seen.whole.is_none() {
+                seen.frames += 1;
+            }
+        }
+    ));
+    let frames = motion::animated(|| {
+        motion::recorded(
+            &pages,
+            || {
+                WidgetExt::activate_action(window, action, None)
+                    .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+            },
+            || browser.state() == State::Loading || pages.opacity() < 1.0,
+            Timeout::Answer.duration(),
+        )
+    });
+    browser.disconnect(read);
+    pages.disconnect(whole);
+    clock.disconnect(drawn);
+    let frames = frames.unwrap_or_else(|| panic!("{what}: the fade did not end in time"));
+    let seen = seen.take();
+    let (arrived, first) = seen
+        .arrived
+        .unwrap_or_else(|| panic!("{what}: the place was never read"));
+    assert!(first <= 0.0, "{what}: the items arrived at opacity {first}");
+    let fade = seen
+        .whole
+        .unwrap_or_else(|| panic!("{what}: the items were never whole: {seen:?}"))
+        .duration_since(arrived);
+    println!(
+        "READ {what}: {} frames in {:?} from the change, the fade {} frames in {fade:?} from \
+         opacity {first}, the app's work per frame p50 {:?}, max {:?}",
+        frames.work.len(),
+        frames.span,
+        seen.frames,
+        frames.work_at::<50>(),
+        frames.most_work()
+    );
+    assert!(seen.frames >= 3, "{what}: {seen:?}");
+    assert!(
+        fade >= Duration::from_millis((DURATION / 2).into()),
+        "{what}: the fade lasted {fade:?}"
+    );
+}
 
 /// Writes the person's folders as `xdg-user-dirs` keeps them, `pairs` of
 /// key and folder below home, and has GLib read them again.

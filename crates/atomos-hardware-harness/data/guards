@@ -1,0 +1,10 @@
+# What the hardware harness asks of a machine before a claim acts in its
+# person's session (decision 0263, amended 2026-12-24), which `cargo xtask
+# hardware` asks too before it copies the program: the program's constants
+# and lists and the controller's are each held to this file by a test of
+# their own. A name, a tab, its value; a list's words separated by spaces,
+# a capture's as capture-<topic>.
+mark	/var/lib/atomos-hardware-harness/test-machine
+quiet-minutes	30
+acting	gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid capture-frames
+restarting	app-motion click-after-drag capture-frames
