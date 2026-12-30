@@ -5,7 +5,8 @@
 //! bus for RealtimeKit's name, holding `CAP_SYS_NICE` alone; the sound
 //! server of the person at the screen, PipeWire and its server of
 //! PulseAudio's protocol, their data threads granted `SCHED_RR` within the
-//! bounds as they start; and nobody else -- WirePlumber, a process of the
+//! bounds as they start, or, started before the person's session reached
+//! the screen, once it does; and nobody else -- WirePlumber, a process of the
 //! person's own outside the sound server, root's, and the person's own
 //! sound server once the person is logged in over SSH alone -- each refused
 //! and said in the grant's journal. The grant's own canary and its watchdog
@@ -376,13 +377,15 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
     );
 }
 
-/// PipeWire and its server of PulseAudio's protocol, each started again
-/// in ada's session at the screen, ask for their data threads as they
-/// start and are granted: each such thread runs `SCHED_RR` within the
-/// bounds, the grant said so of that very thread, each process bounded its
-/// own realtime time first, and every other thread of theirs runs as any
-/// thread does. WirePlumber, started again with PipeWire, asks as well and
-/// is refused.
+/// PipeWire and its server of PulseAudio's protocol, as the machine's
+/// start left them -- started with ada's first login, before her session
+/// reached seat0's screen, and never started again -- hold their data
+/// threads at realtime: asked for as they started and refused, the person
+/// at no screen yet, they are granted once her session comes to the
+/// screen. Each such thread runs `SCHED_RR` within the bounds, the grant
+/// said so of that very thread, each process bounded its own realtime time
+/// first, and every other thread of theirs runs as any thread does.
+/// WirePlumber, started with PipeWire, asks as well and is refused.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -391,7 +394,6 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
     let uid = seated.as_ada("id -u").trim().to_owned();
     let units = sound_units(uid.parse().expect("ada's user ID"));
     for unit in [&units[0], &units[2]] {
-        seated.as_root(&format!("systemctl restart {unit}"));
         let pid: u32 = seated
             .as_root(&format!("systemctl show -p MainPID --value {unit}"))
             .trim()
@@ -404,6 +406,17 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
                 && field(entry, "ATOMOS_REALTIME_ASKER") == Some("sound-server")
         });
         println!("{READ}: the grant's word to {unit}\n{granted:?}");
+        // The process the machine's start began, never started again; and
+        // whether it asked before her session reached the screen, as it
+        // does where her login's runtime directory came first.
+        let restarts = seated.as_root(&format!("systemctl show -p NRestarts --value {unit}"));
+        assert_eq!(restarts.trim(), "0", "{unit} was started again");
+        let away = seated
+            .entries(&REALTIME_CALLER_AWAY)
+            .into_iter()
+            .filter(|entry| field(entry, "ATOMOS_REALTIME_PROCESS") == Some(process.as_str()))
+            .count();
+        println!("{READ}: {unit}'s asks refused as at no screen before the grant: {away}");
         let (_, threads, readout) = threads_of(seated, unit);
         let realtime: Vec<&Thread> = threads
             .iter()

@@ -1093,7 +1093,8 @@ fn span_in_ms(from: i64, to: i64) -> String {
 /// and, but for WirePlumber, a network of its own, and no thread at a
 /// realtime policy but what the grant gives (none takes one;
 /// `atomos-realtime` grants PipeWire's and its PulseAudio server's data
-/// loops `SCHED_RR`, decision 0253, and WirePlumber nothing). Its group is
+/// loops `SCHED_RR`, decision 0253, held here as given, and WirePlumber
+/// nothing). Its group is
 /// root's, in the person's session slice, and a process of the person's
 /// that writes itself into it is refused (`EACCES`): no process of hers can
 /// pass as the sound server. PipeWire's socket of the session is the
@@ -1194,6 +1195,10 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
          done"
     ));
     println!("{MEASURED} held by the kernel\n{held}");
+    // What the grant said of the sound services' threads, beside their
+    // policies above.
+    let grant = desktop.as_root("journalctl -b -q --no-pager -o cat -u atomos-realtime.service");
+    println!("{MEASURED} the grant's word\n{grant}");
     for unit in &units {
         let line = held
             .lines()
@@ -1225,18 +1230,19 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
                 .any(|word| word.starts_with("root=ro,") || word == "root=ro"),
             "{unit}'s root is writable: {line}"
         );
-        // Ordinary threads alone, or beside them the grant's `SCHED_RR`
-        // (2) where the grant gives it: never `SCHED_FIFO` or a policy
-        // taken by the service itself. That PipeWire's data loops are
-        // granted is the grant's own claim (`acceptance::realtime`).
-        let policies: &[&str] = if wireplumber {
-            &["policies=0"]
+        // Ordinary threads beside the grant's `SCHED_RR` (2) for PipeWire
+        // and its PulseAudio server, whose data loops ada at her seat's
+        // screen is granted however long after their asks her session's
+        // record said so; ordinary threads alone for WirePlumber: never
+        // `SCHED_FIFO` or a policy taken by the service itself.
+        let policies = if wireplumber {
+            "policies=0"
         } else {
-            &["policies=0", "policies=0,2"]
+            "policies=0,2"
         };
         assert!(
-            line.split(' ').any(|word| policies.contains(&word)),
-            "{unit}'s scheduling policies, of {policies:?}: {line}"
+            line.split(' ').any(|word| word == policies),
+            "{unit}'s scheduling policies, {policies}: {line}"
         );
         // Its group root's: a process of the person's that writes itself
         // into it is refused with EACCES -- the shell says the error's text,
