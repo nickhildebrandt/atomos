@@ -1027,13 +1027,15 @@ fn the_realisers_say_before_realising_what_they_do_not_make() {
     let (directory, _) = owned("root", "root");
     let (link, ..) = example(ResourceKind::Link);
     let (unit, ..) = example(ResourceKind::Unit);
+    let (drop_in, ..) = example(ResourceKind::DropIn);
     let (sysctl, ..) = example(ResourceKind::Sysctl);
     assert_eq!(built.unmade(&lines), None);
     assert_eq!(built.unmade(&directory), None);
     assert_eq!(built.unmade(&link), None);
+    assert_eq!(built.unmade(&unit), None);
     assert_eq!(
-        built.unmade(&unit),
-        Some(Refusal::Unrealised(ResourceKind::Unit))
+        built.unmade(&drop_in),
+        Some(Refusal::Unrealised(ResourceKind::DropIn))
     );
     assert_eq!(
         built.unmade(&sysctl),

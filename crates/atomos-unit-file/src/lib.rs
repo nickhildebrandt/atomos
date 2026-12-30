@@ -55,6 +55,6 @@ pub mod specifier;
 pub mod written;
 
 pub use read::{
-    Assignment, BLANKS, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, Section, Statement,
-    UnitFile, lines, statements,
+    Assignment, BLANKS, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, SPECIFIERS, Section,
+    Statement, UnitFile, lines, statements, unknown_specifier,
 };

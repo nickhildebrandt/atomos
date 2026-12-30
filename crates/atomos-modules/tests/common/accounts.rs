@@ -97,6 +97,12 @@ pub(crate) fn composed(image: &mut Rootfs, resources: &[Resource]) -> Result<(),
                 ),
                 Body::Directory => image.put(path.text(), Entry::directory(mode).owned_by(owner)),
                 Body::Link(target) => image.link(path.text(), target.text()),
+                Body::Unit(_) => {
+                    return Err(format!(
+                        "{}: a unit, which the unit module alone writes",
+                        path.text()
+                    ));
+                }
             };
             laid.map_err(|error| atomos_error::said(&error))?;
         }
