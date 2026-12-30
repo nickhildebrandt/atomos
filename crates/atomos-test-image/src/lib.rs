@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The image a test boots: the image that ships with the test fitting
-//! declared once ([`fitting`]) and its layer ([`layer`]) -- for `atomos
-//! test` and the acceptance tests alike, never in an image that ships.
+//! declared once ([`fitting`]) and its layer ([`layer`]) -- and the world
+//! it is tested in, signed for the run and trusted by the layer alone
+//! ([`world`]) -- for `atomos test` and the acceptance tests alike, never
+//! in an image that ships.
 //!
 //! ## A test image is made from the image that ships
 //!
@@ -31,6 +33,7 @@
 pub mod fitting;
 pub mod handed;
 pub mod layer;
+pub mod world;
 
 mod epoch {
     //! What a kept test image is named by besides the image it is made from
@@ -60,7 +63,7 @@ pub enum Error {
     /// The authority a test image trusts the world's clock by could not be
     /// made.
     #[error("a test's parts")]
-    World(#[from] atomos_engine::world::Error),
+    World(#[from] world::Error),
 
     /// The test's own device on a network of the machine's could not be
     /// made (Q-251).

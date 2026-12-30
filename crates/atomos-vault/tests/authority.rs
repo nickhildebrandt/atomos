@@ -79,21 +79,20 @@ fn the_root_is_kept_whole_and_read_back_as_it_was() {
 /// Verifies: REQ-VAULT-139. Technique: partition. Oracle: specification.
 #[test]
 fn what_is_not_a_root_is_refused_with_what_is_wrong() {
-    let (one, other) = (made(), made());
+    let one = made();
     let entry =
         String::from_utf8(one.entry().expect("written").expose_secret().to_vec()).expect("text");
-    let other_key = String::from_utf8(other.entry().expect("written").expose_secret().to_vec())
-        .expect("text")
-        .split_once("-----BEGIN PRIVATE KEY-----")
-        .map(|(_, key)| format!("-----BEGIN PRIVATE KEY-----{key}"))
-        .expect("a key");
-    let with_another_key = format!(
-        "{}{other_key}",
-        entry
-            .split_once("-----BEGIN PRIVATE KEY-----")
-            .map(|(head, _)| head)
-            .expect("a head")
+    // The entry's domain and certificate, as `Root::entry` writes them
+    // before the key; and a key of a root's kind that is not this one's.
+    let head = format!(
+        "domain {DOMAIN}\n{}",
+        one.certificate().expect("its certificate")
     );
+    assert!(entry.starts_with(&head), "{head}");
+    let other_key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384))
+        .and_then(|key| key.pem())
+        .expect("another key");
+    let with_another_key = format!("{head}{}", other_key.expose_secret());
     for (what, bytes, says) in [
         ("not text", vec![0xff, 0xfe], "not text"),
         (
@@ -113,14 +112,7 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
                 .into_bytes(),
             "its first line names \"office..example.com\", no domain: ",
         ),
-        (
-            "no key",
-            entry
-                .split_once("-----BEGIN PRIVATE KEY-----")
-                .map(|(head, _)| head.as_bytes().to_vec())
-                .expect("a head"),
-            "the root's key",
-        ),
+        ("no key", head.into_bytes(), "the root's key"),
         (
             "another root's key",
             with_another_key.into_bytes(),
