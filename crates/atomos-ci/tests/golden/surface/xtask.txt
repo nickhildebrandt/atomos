@@ -483,7 +483,6 @@ cargo xtask scenario verify  exits 0 1 3 4
     --rounds=COUNT (number)  default 6
     --warm-rounds=COUNT (number)  default 12
     --scenario=NAME (office-cold|office-kernel-update|office-archive-move|office-warm|office-test|laptop-cold|laptop-warm|lobby-cold|lobby-warm|lobby-test|studio-cold|studio-warm)...
-    --base=COMMIT
     --seed-room=GIB (number)  default 6
     one of --before
     one of --candidate
