@@ -510,9 +510,15 @@ fn written(
         atomos_hardware::fitness::Running::TheImage,
     );
     let mounts = root.join(atomos_mounts::MOUNTINFO.trim_start_matches('/'));
+    // The kernel's command line, which the unit's ProcSubset=pid hides
+    // from it, as its manager hands it.
+    let command_line = atomos_hardware::vulnerability::command_line_handed(
+        atomos_secret::credential::directory().as_deref(),
+    );
     let here = Here {
         root,
         processor,
+        command_line: command_line.as_deref(),
         efivars,
         mounts: &mounts,
     };
