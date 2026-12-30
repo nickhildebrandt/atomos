@@ -553,14 +553,11 @@ fn bonded_router() -> atomos_config::schema::Config {
         bonds: vec![atomos_config::machine::Bonded {
             network: "servers".to_owned(),
             mode: "802.3ad".to_owned(),
-            sockets: vec![
-                "52:54:00:00:30:01".to_owned(),
-                "52:54:00:00:30:02".to_owned(),
-            ],
+            sockets: vec!["52:54:00:00:30:01".into(), "52:54:00:00:30:02".into()],
         }],
         sockets: vec![
-            ("servers".to_owned(), "trunk".to_owned()),
-            ("lan".to_owned(), "trunk".to_owned()),
+            ("servers".to_owned(), "trunk".into()),
+            ("lan".to_owned(), "trunk".into()),
         ],
     });
     config
@@ -649,12 +646,12 @@ fn bonded(sockets: &[&str]) -> atomos_config::schema::Config {
         bonds: vec![atomos_config::machine::Bonded {
             network: "servers".to_owned(),
             mode: "802.3ad".to_owned(),
-            sockets: sockets.iter().map(|socket| (*socket).to_owned()).collect(),
+            sockets: sockets.iter().map(|socket| (*socket).into()).collect(),
         }],
         sockets: vec![
-            ("servers".to_owned(), "trunk".to_owned()),
-            ("lan".to_owned(), "trunk".to_owned()),
-            ("uplink".to_owned(), "52:54:00:00:30:09".to_owned()),
+            ("servers".to_owned(), "trunk".into()),
+            ("lan".to_owned(), "trunk".into()),
+            ("uplink".to_owned(), "52:54:00:00:30:09".into()),
         ],
     });
     config
@@ -889,12 +886,12 @@ fn a_card_plugged_in_is_claimed_on_a_network_whose_port_is_a_card() {
                 .map(|network| atomos_config::machine::Bonded {
                     network: (*network).to_owned(),
                     mode: "802.3ad".to_owned(),
-                    sockets: vec!["52:54:00:00:30:01".to_owned()],
+                    sockets: vec!["52:54:00:00:30:01".into()],
                 })
                 .collect(),
             sockets: sockets
                 .iter()
-                .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+                .map(|(network, socket)| ((*network).to_owned(), (*socket).into()))
                 .collect(),
         });
         atomos_config::expectations::derive(&config)
@@ -941,11 +938,11 @@ fn a_bond_s_card_plugged_in_again_is_asked_once_on_a_bond_of_two_cards() {
             bonds: vec![atomos_config::machine::Bonded {
                 network: bond.to_owned(),
                 mode: "802.3ad".to_owned(),
-                sockets: cards.iter().map(|card| (*card).to_owned()).collect(),
+                sockets: cards.iter().map(|card| (*card).into()).collect(),
             }],
             sockets: sockets
                 .iter()
-                .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+                .map(|(network, socket)| ((*network).to_owned(), (*socket).into()))
                 .collect(),
         });
         atomos_config::expectations::card_returning(&config).map(|[network, ..]| network)
@@ -1020,9 +1017,9 @@ fn a_card_plugged_in_names_every_network_kea_serves_on_it() {
         tagged: vec!["lan".to_owned(), "office".to_owned(), "guests".to_owned()],
         bonds: Vec::new(),
         sockets: vec![
-            ("lan".to_owned(), "52:54:00:00:30:01".to_owned()),
-            ("office".to_owned(), "52:54:00:00:30:02".to_owned()),
-            ("guests".to_owned(), "52:54:00:00:30:01".to_owned()),
+            ("lan".to_owned(), "52:54:00:00:30:01".into()),
+            ("office".to_owned(), "52:54:00:00:30:02".into()),
+            ("guests".to_owned(), "52:54:00:00:30:01".into()),
         ],
     });
     let claims = atomos_config::expectations::derive(&config);
@@ -1430,7 +1427,7 @@ fn trunks_router(bound: bool) -> atomos_config::schema::Config {
             bonds: Vec::new(),
             sockets: PORTS
                 .iter()
-                .map(|(name, socket)| ((*name).to_owned(), (*socket).to_owned()))
+                .map(|(name, socket)| ((*name).to_owned(), (*socket).into()))
                 .collect(),
         });
     }
@@ -1757,15 +1754,12 @@ fn a_bond_is_one_port_to_the_rule() {
         let mut config = row_machine(judged, Some(beside), false);
         let machine = config.machine.as_mut().expect("bound");
         for (_, socket) in &mut machine.sockets {
-            "trunk".clone_into(socket);
+            *socket = "trunk".into();
         }
         machine.bonds = vec![atomos_config::machine::Bonded {
             network: if beside.tagged { "judged" } else { "beside" }.to_owned(),
             mode: "802.3ad".to_owned(),
-            sockets: vec![
-                "02:00:00:00:00:01".to_owned(),
-                "02:00:00:00:00:02".to_owned(),
-            ],
+            sockets: vec!["02:00:00:00:00:01".into(), "02:00:00:00:00:02".into()],
         }];
         let network = config
             .networks
