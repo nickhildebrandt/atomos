@@ -254,9 +254,11 @@ pub(crate) fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// before `time-sync.target` was reached and never again; that the kernel
 /// marks it set and it reads the host's time; that the hypervisor's clock
 /// is what set it, its driver loaded by systemd's own unit as systemd
-/// ships it; that the journal on its pool holds the step; that every
-/// claim it makes held; and, last, that paused and let run on, its clock is
-/// slewed, not stepped ([`slewed_after_a_pause`]).
+/// ships it; that the journal on its pool holds the step; that the waiter
+/// that reached the target of the clock synchronised ran under its own
+/// profile, enforced ([`the_waiter_ran_under_its_profile_enforced`]); that
+/// every claim it makes held; and, last, that paused and let run on, its
+/// clock is slewed, not stepped ([`slewed_after_a_pause`]).
 ///
 /// The oracle for the steerer's entries is the journal, read back, each
 /// found by its message's identity and its datum read from its field; the
@@ -305,6 +307,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         "the time service's lines on the console:\n{}",
         the_time_service_s(&said)
     );
+    the_waiter_ran_under_its_profile_enforced(&said, port, &root);
 
     // The journal of the time service's units, the clock's state as the
     // kernel and the service keep it, and when the target was reached.
@@ -317,7 +320,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
              \"time-sync.target of the day $(date -d \"$(systemctl show -P ActiveEnterTimestamp \
              --timestamp=us+utc time-sync.target)\" +%s%6N)\"; \
              /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
-             'marked synchronised'"
+             'waited synchronised'"
         ),
     );
     eprintln!("the time service's journal and status:\n{journal}");
@@ -357,11 +360,13 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         "time-sync.target reached at {reached} us of the day, before the step was said at \
          {sent} us (journald took it in at {stepped_at} us of the boot)"
     );
-    // The kernel marks it set, the time service says so, and the hypervisor's
-    // clock -- its one source -- is the one it follows.
+    // The time service says it is synchronised over its interface -- which
+    // it says only where the kernel marks it so too -- a wait for it ends
+    // at once, and the hypervisor's clock -- its one source -- is the one
+    // it follows.
     for said in [
-        "marked synchronised",
-        "synchronised yes",
+        "waited synchronised",
+        "\nclock synchronised\n",
         "source hypervisor kvm agreeing ",
     ] {
         assert!(journal.contains(said), "{said:?} is missing:\n{journal}");
@@ -381,6 +386,68 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
     a_run_without_its_verdict_keeps_nothing(&mut machine, port, &root);
     slewed_after_a_pause(&machine, port, &root);
     drop(machine);
+}
+
+/// That the waiter that reaches the target of the clock synchronised ran
+/// under its own `AppArmor` profile, enforced (D-20261230-0038-3): the
+/// kernel's policy held the profile in enforce mode and the unit started
+/// after the one loader of the enforced profiles, as the machine answered
+/// the claims in `said`; its unit names the profile without `-`, so that
+/// systemd starts it under it or not at all; its program ran -- started
+/// after the loader ended -- and
+/// exited with 0, the target reached through it, the interface asked under
+/// the profile; and the kernel refused it nothing, as the boot's journal
+/// says.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
+fn the_waiter_ran_under_its_profile_enforced(said: &Said, port: u16, root: &Path) {
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
+    let profile = SYNCHRONISED_WAITER_UNIT.trim_end_matches(".service");
+    let loader = atomos_config::expectations::profiles_loader_unit();
+    for claim in [
+        format!("hardening:apparmor/enforced/{profile}"),
+        format!("hardening:apparmor/loaded_before/{SYNCHRONISED_WAITER_UNIT}"),
+    ] {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not held:\n{}",
+            tail(said)
+        );
+    }
+    let asked = as_root(
+        port,
+        root,
+        &format!(
+            "for property in AppArmorProfile Result ExecMainCode ExecMainStatus \
+             ExecMainStartTimestampMonotonic; do systemctl show -P \"$property\" \
+             {SYNCHRONISED_WAITER_UNIT}; done; systemctl show -P ExecMainExitTimestampMonotonic \
+             {loader}; journalctl --boot --no-pager --output=cat | grep -F 'apparmor=\"DENIED\"' | \
+             grep -F 'profile=\"{profile}\"' || true"
+        ),
+    );
+    eprintln!("the waiter's profile, its run and the kernel's refusals of it:\n{asked}");
+    let lines: Vec<&str> = asked.lines().collect();
+    let [attached, result, code, status, began, loader_ended] = lines.as_slice() else {
+        panic!("not the waiter's run alone, nothing refused:\n{asked}");
+    };
+    // Exited (`CLD_EXITED`, 1) with 0: its program ran to its end.
+    assert_eq!(
+        [*attached, *result, *code, *status],
+        [profile, "success", "1", "0"],
+        "the waiter did not end well under its profile:\n{asked}"
+    );
+    let (began, loader_ended) = (
+        began.parse::<u64>().unwrap_or(0),
+        loader_ended.parse::<u64>().unwrap_or(0),
+    );
+    assert!(
+        loader_ended > 0 && began >= loader_ended,
+        "the waiter did not start after its loader ended:\n{asked}"
+    );
 }
 
 /// The boot's journal from its first line: the kernel's first, as it
@@ -863,8 +930,9 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     );
 }
 
-/// What the time service and the kernel say of the clock: the status, and
-/// what `atomos-time wait 0` exits with -- 3, not yet synchronised.
+/// What the time service says of the clock over its interface: the status,
+/// and what `atomos-time wait 0` exits with -- 3, not yet synchronised; 1
+/// where the service would not say.
 const BEHIND_THE_HYPERVISOR: &str =
     "/usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0; echo \"waited $?\"";
 
@@ -1711,7 +1779,7 @@ fn saved_and_moved(
         port,
         &root,
         &format!(
-            "systemctl stop atomos-time.service && touch --date=@{to} {SAVED} && \
+            "systemctl stop atomos-time.socket atomos-time.service && touch --date=@{to} {SAVED} && \
              /usr/lib/atomos/atomos-time vouched forget"
         ),
     );
@@ -2018,11 +2086,25 @@ const A_SHORT_START: Duration = Duration::from_secs(60);
 pub(crate) const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 
 /// How a wait for the clock is said as it ends, by `atomos-time wait` and
-/// by the minimum's check alike (`atomos_time_record::waiting::Waited`):
-/// the clock synchronised, or not. A line of either in the journal of
+/// by the minimum's check alike (`atomos_update::program::waited_said`,
+/// over the time service's `atomos_time_interface::client::Waited`): the
+/// clock synchronised, or not, or the time service not saying -- not
+/// reached, or no answer in the time. A line of any in the journal of
 /// [`THE_MINIMUM_S_CHECK`] is a wait it called.
-pub(crate) const A_WAIT_ENDED: [&str; 2] =
-    ["the clock is synchronised", "the clock is not synchronised"];
+pub(crate) const A_WAIT_ENDED: [&str; 3] = [
+    "the clock is synchronised",
+    "the clock is not synchronised",
+    "would not say how the clock stands",
+];
+
+/// The two programs that say [`A_WAIT_ENDED`], as the console names a line
+/// of theirs: `atomos-time[<pid>]:`, `atomos-update[<pid>]:`. Never
+/// systemd's: its line of a unit started carries the unit's description,
+/// and the waiter's -- `atomos-time-synchronised.service`, which waits
+/// until the time service says the clock is synchronised, however late,
+/// started whatever the check does -- may say the words of a wait that
+/// ended, when none did.
+pub(crate) const THE_WAITS_SAYERS: [&str; 2] = ["atomos-time[", "atomos-update["];
 
 /// Requirement: the check's waits are read up to its own last line, its
 /// verdict, never only to systemd's "Started", which the console can
@@ -2038,8 +2120,10 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
     let said = [
         "systemd[1]: Starting atomos-update-floor.service - Read this machine's minimum version from its TPM...",
         "atomos-update[788]: atomos-update: the clock is not synchronised",
+        "systemd[1]: Starting atomos-time-synchronised.service - Wait until the time service says the clock is synchronised, however late...",
         "systemd[1]: Started atomos-update-floor.service - Read this machine's minimum version from its TPM.",
         "atomos-update[788]: atomos-update: the clock is synchronised",
+        "atomos-update[788]: atomos-update: the time service at /run/atomos-time/de.ts13.atomos.Time would not say how the clock stands: No such file or directory (os error 2)",
         &verdict,
         "atomos-time[900]: atomos-time: the clock is synchronised",
     ]
@@ -2048,7 +2132,8 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
         waits_of_the_check(&said),
         [
             "atomos-update[788]: atomos-update: the clock is not synchronised",
-            "atomos-update[788]: atomos-update: the clock is synchronised"
+            "atomos-update[788]: atomos-update: the clock is synchronised",
+            "atomos-update[788]: atomos-update: the time service at /run/atomos-time/de.ts13.atomos.Time would not say how the clock stands: No such file or directory (os error 2)"
         ]
     );
     let unended = said.replace(&verdict, "atomos-update[788]: atomos-update: no verdict");
@@ -2079,12 +2164,13 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
     // hypervisor's clock hidden, the cable of its card to its time servers
     // pulled -- offline -- the second a virtual machine whose clock the
     // hypervisor's sets. Oracles: the console (no wait for the clock said
-    // while the check ran), `systemd-bless-boot`'s status, the kernel's word
-    // on the clock (`atomos-time wait 0`), the TPM's counter as the
-    // minimum's units last read it, the entry systemd-boot started
-    // (`LoaderEntrySelected`) and the entries' names on the ESP. How long the
-    // boot took is printed, never judged (CONTRIBUTING.md §5d rule 45); the
-    // measurement of three short starts is the ignored test below.
+    // while the check ran), `systemd-bless-boot`'s status, the time
+    // service's word on the clock over its interface (`atomos-time wait
+    // 0`), the TPM's counter as the minimum's units last read it, the entry
+    // systemd-boot started (`LoaderEntrySelected`) and the entries' names
+    // on the ESP. How long the boot took is printed, never judged
+    // (CONTRIBUTING.md §5d rule 45); the measurement of three short starts
+    // is the ignored test below.
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
@@ -2193,9 +2279,9 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     // card, started once as a bench with its cable pulled. Oracles: the
     // console -- `graphical.target` reached, the check of the minimum ended
     // with no wait for the clock said while it ran, the boot assessed --
-    // `systemd-bless-boot`'s status, the kernel's word on the clock, and
-    // the TPM's counter as the minimum's units read it; how long the boot
-    // took printed, never judged (CONTRIBUTING.md §5d rule 45).
+    // `systemd-bless-boot`'s status, the time service's word on the clock,
+    // and the TPM's counter as the minimum's units read it; how long the
+    // boot took printed, never judged (CONTRIBUTING.md §5d rule 45).
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| {

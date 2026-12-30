@@ -279,21 +279,23 @@ fn assert_confined(name: &str, text: &str) {
 
 /// Requirement: §12b -- a process of root's that reaches systemd's
 /// private socket or D-Bus is taken for an administrator, so a unit of
-/// root's may open a socket only where it answers or asks over one, or
-/// says its act done over the manager's notify socket (roadmap M24.107);
-/// none of the updater's answers or asks over one inside its sandbox
-/// (systemd starts the machine again as one succeeds, the boot loader's
-/// variables are read inside, and the connections are handed in), and the
-/// minimum's check alone says its act done. Technique: exhaustive over
-/// every service the updates module writes, on each kind of machine (the
-/// clock settable or not, pushed to or not). Oracle: §12b's rule -- every
-/// unit of root's opens no socket of any family
-/// (`RestrictAddressFamilies=none`) but the minimum's check, which opens a
-/// local one alone behind a `/run` of its own that shows the notify
-/// socket (decision 0327); and every one but the hardware's, which lists
-/// the machine's interfaces, runs in a network namespace of its own.
+/// root's may open a socket only where it answers or asks over one, says its
+/// act done over the manager's notify socket (roadmap M24.107), or asks the
+/// time service's interface (D-20261224-1329-4); none of the updater's
+/// answers or asks over one inside its sandbox (systemd starts the machine
+/// again as one succeeds, the boot loader's variables are read inside, and
+/// the connections are handed in), the minimum's check alone says its act
+/// done, and the minimum's check and raise ask the time service. Technique:
+/// exhaustive over every service the updates module writes, on each kind of
+/// machine (the clock settable or not, pushed to or not). Oracle: §12b's
+/// rule -- every unit of root's opens no socket of any family
+/// (`RestrictAddressFamilies=none`) but the minimum's two, which open local
+/// ones alone behind a `/run` of their own (decision 0327) that shows the
+/// time service's interface, and the notify socket to the check; and every
+/// one but the hardware's, which lists the machine's interfaces, runs in a
+/// network namespace of its own.
 #[test]
-fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done() {
+fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done_or_ask_the_time() {
     for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
         let rootfs = written(settable, pushed);
         let mut of_root = 0;
@@ -318,11 +320,15 @@ fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done()
                 "/{path}:\n{text}"
             );
             if says_its_act_done {
+                for line in ["BindReadOnlyPaths=/run/systemd/notify", "PrivateUsers=yes"] {
+                    assert!(has(&text, line), "{line}: /{path}:\n{text}");
+                }
+            }
+            if says_its_act_done || path.ends_with(&format!("/{RAISE}")) {
                 for line in [
                     "RestrictAddressFamilies=AF_UNIX",
                     "TemporaryFileSystem=/run:noexec",
-                    "BindReadOnlyPaths=/run/systemd/notify",
-                    "PrivateUsers=yes",
+                    "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
                 ] {
                     assert!(has(&text, line), "{line}: /{path}:\n{text}");
                 }
@@ -1117,11 +1123,13 @@ fn the_slots_are_linked_by_rules_that_ask_the_program() {
 /// that it waits where its verdict needs the clock alone (decision 0078,
 /// as amended 2026-12-26); no mark left for another unit to read, and no
 /// unit of its own; the units that read the clock are granted the
-/// reading of its discipline and nothing to change it. Technique:
-/// exhaustive over every unit the updates module writes, on each kind of
-/// machine (the clock settable or not, pushed to or not). Oracle: the
-/// decisions, and systemd.exec(5) (`+` lifts the bounding set;
-/// `ProtectClock=` refuses `@clock`).
+/// reading of its discipline and nothing to change it, and local sockets
+/// alone, over which each wait asks the time service's interface
+/// (D-20261224-1329-4). Technique: exhaustive over every unit the updates
+/// module writes, on each kind of machine (the clock settable or not,
+/// pushed to or not). Oracle: the decisions, and systemd.exec(5) (`+`
+/// lifts the bounding set; `ProtectClock=` refuses `@clock`;
+/// `RestrictAddressFamilies=` refuses every family it does not name).
 #[test]
 fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
     for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -1154,6 +1162,19 @@ fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
                         has(&text, "SystemCallFilter=@clock") && !has(&text, "ProtectClock=yes"),
                         "/{path}:\n{text}"
                     );
+                    // The time service asked over its interface's
+                    // socket: local sockets, and nothing else -- and of
+                    // `/run` that socket alone, no socket of systemd's
+                    // or D-Bus's for root to reach (section 12b).
+                    assert!(
+                        has(&text, "RestrictAddressFamilies=AF_UNIX")
+                            && has(&text, "TemporaryFileSystem=/run")
+                            && has(
+                                &text,
+                                "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
+                            ),
+                        "/{path}:\n{text}"
+                    );
                 }
             }
         }
@@ -1170,6 +1191,18 @@ fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
         );
         assert!(
             has(&floor, "SystemCallFilter=@clock") && !has(&floor, "ProtectClock=yes"),
+            "{floor}"
+        );
+        // Its wait asks the time service over its interface's socket,
+        // as the raise's does: local sockets, and of `/run` that socket
+        // alone (section 12b).
+        assert!(
+            has(&floor, "RestrictAddressFamilies=AF_UNIX")
+                && has(&floor, "TemporaryFileSystem=/run")
+                && has(
+                    &floor,
+                    "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
+                ),
             "{floor}"
         );
     }
@@ -1994,8 +2027,8 @@ fn a_raise_the_clock_held_back_is_judged_after_each_pass_and_started_as_the_cloc
             ),
             "{raise}"
         );
-        // Active once it ran, so that the target's start again as a
-        // reload re-reads its path unit runs it no more (measurement
+        // Active once it ran, so that the target's start again -- its
+        // waiter started again by hand -- runs it no more (measurement
         // 0415: seven of ten reloads ran a oneshot that did not stay).
         assert!(has(&raise, "RemainAfterExit=yes"), "{raise}");
         let wanted = format!(
@@ -2145,6 +2178,11 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
             "DeviceAllow=/dev/tpmrm0 rw",
             "SupplementaryGroups=tss",
             "PrivateNetwork=yes",
+            // The wait asks the time service's interface: local
+            // sockets, and of `/run` its socket alone (section 12b).
+            "RestrictAddressFamilies=AF_UNIX",
+            "TemporaryFileSystem=/run",
+            "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
             "User=root",
             "PrivatePIDs=yes",
         ] {
@@ -2165,11 +2203,11 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
     }
     // The check says its verdict done itself, heard by systemd from its
     // main process alone (roadmap M24.107): a start systemd counts done
-    // before it is a failed one. So it opens the one local socket it tells
-    // systemd over, behind a `/run` of its own that shows it the notify
-    // socket and the time service's directory, whose unit it starts after,
-    // in a user namespace of its own (decision 0327); the raise, a oneshot
-    // of three commands, none.
+    // before it is a failed one. So it opens local sockets alone -- the one
+    // it tells systemd over and the time service's interface it asks --
+    // behind a `/run` of its own that shows it those two, in a user
+    // namespace of its own (decision 0327); the raise, a oneshot of three
+    // commands, asks the time service alone and tells systemd nothing.
     for line in [
         "Type=notify",
         "NotifyAccess=main",
@@ -2183,28 +2221,20 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
     }
     assert_eq!(
         values(&floor, "BindReadOnlyPaths"),
-        ["/run/systemd/notify", "-/run/atomos-time"],
+        [
+            "/run/systemd/notify",
+            "-/run/atomos-time/de.ts13.atomos.Time"
+        ],
         "{floor}"
-    );
-    assert_eq!(
-        listed(&floor, "After"),
-        [atomos_config::schema::time::SYNCHRONISER_UNIT],
-        "{floor}"
-    );
-    assert_eq!(
-        Some(std::path::Path::new(units::TIME_RECORDS)),
-        std::path::Path::new(atomos_time_record::FILE).parent()
     );
     for line in [
         "Type=oneshot",
         "RemainAfterExit=yes",
-        "RestrictAddressFamilies=none",
+        "RestrictAddressFamilies=AF_UNIX",
     ] {
         assert!(has(&raise, line), "{line}:\n{raise}");
     }
-    for directive in ["PrivateUsers=", "TemporaryFileSystem=/run", "NotifyAccess="] {
-        assert!(!raise.contains(directive), "{directive}:\n{raise}");
-    }
+    assert!(!raise.contains("NotifyAccess="), "{raise}");
     assert!(has(&raise, "DefaultDependencies=no"), "{raise}");
     assert_eq!(listed(&raise, "Requisite"), [FLOOR]);
     assert!(listed(&raise, "Requires").is_empty(), "{raise}");
