@@ -495,10 +495,12 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
 /// (docs/desktop/rules.md: at idle no process wakes more than once a
 /// minute) and SP-11 (every other desktop process at most 60 an hour) hold
 /// the bar to one a minute, 60 an hour; it wakes three times, 180 an hour.
-/// Whether the drawing exchange counts with its minute's one purpose is the
-/// owner's open question wk-1; the two answers' wakes are GTK's and Mesa's,
-/// a requirement on the project's own interface library (roadmap
-/// M22.456). Until it is answered the bound holds what is measured.
+/// The owner's question wk-1, whether the drawing exchange counts with its
+/// minute's one purpose, is answered by D-20261230-0006-3: R22.5 is kept
+/// literally, one wakeup a minute, as a requirement on the project's own
+/// interface library. The two answers' wakes are GTK's and Mesa's, so the
+/// bar's three a turn break R22.5 until that library meets it (roadmap
+/// M22.465); the bound holds what is measured, against going back.
 const AT_A_TURN: [(&str, u64); 1] = [(BAR, 3)];
 
 /// The bar, as the rest names its process: by its unit.
