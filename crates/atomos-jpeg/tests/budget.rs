@@ -447,7 +447,8 @@ fn a_header_reserves_the_segments_the_decoder_keeps() {
 /// the decoder keeps them: a progressive frame whose chroma is sampled at
 /// half of each side (4:2:0) the blocks of its MCUs of 16 samples a side,
 /// six each -- four of luma, one of each chroma -- 2 by 2 of them over 32
-/// by 24, two bytes a coefficient; a sequential frame of three scans of
+/// by 24, two bytes a coefficient and eight a block for the mask of its
+/// coefficients that are not zero; a sequential frame of three scans of
 /// one component each its 4 by 3 MCUs of three blocks, four bytes a
 /// coefficient. Beside them each holds its output and the rows of its
 /// padded width a row of its MCUs is decoded into, 27 a component per
@@ -457,7 +458,7 @@ fn a_frame_reserves_the_coefficients_it_keeps() {
     for (name, held) in [
         (
             "rgb-420-progressive.jpg",
-            32 * 24 * 3 + 2 * 2 * 6 * 64 * 2 + 32 * (27 * 2 * 3 + 8) * 2,
+            32 * 24 * 3 + 2 * 2 * 6 * (64 * 2 + 8) + 32 * (27 * 2 * 3 + 8) * 2,
         ),
         ("rgb-scans.jpg", RGB_HELD + 4 * 3 * 3 * 64 * 4),
     ] {
@@ -474,6 +475,38 @@ fn a_frame_reserves_the_coefficients_it_keeps() {
             ),
             "{name}"
         );
+    }
+}
+
+/// Verifies: REQ-PDF-17. Technique: partition. Oracle: specification.
+/// Data cut inside their last scan, their damage concealed, are decoded
+/// incrementally, and the decoder holds a copy beside the coefficients it
+/// keeps: a progressive frame decodes its scans into a second set of its
+/// coefficients and masks -- `rgb-420-progressive.jpg`'s 2 by 2 MCUs of
+/// six blocks --, a sequential frame of several scans backs up a row of
+/// MCUs' coefficients -- `rgb-scans.jpg`'s 4 MCUs of three blocks, four
+/// bytes a coefficient --, and a frame of one scan holding every
+/// component keeps none. The same data under refused damage, decoded in
+/// one go, reserve no copy.
+#[test]
+fn a_cut_decode_reserves_the_copy_it_decodes_into() {
+    for (name, copy) in [
+        ("rgb-420-progressive.jpg", 2 * 2 * 6 * (64 * 2 + 8)),
+        ("rgb-scans.jpg", 4 * 3 * 64 * 4),
+        ("rgb.jpg", 0),
+    ] {
+        let data = fixture(name);
+        let cut = &data[..data.len() - 4];
+        let held = |damage| {
+            let budget = unlimited();
+            let decoded = Jpeg::read(cut, damage, &budget)
+                .and_then(|jpeg| jpeg.decode(Output::Screen, Size::Whole, &budget));
+            (decoded.is_ok(), budget.most_held())
+        };
+        let (concealed, held_concealed) = held(Damage::Concealed);
+        let (refused, held_refused) = held(Damage::Refused);
+        assert!(concealed && !refused, "{name}");
+        assert_eq!(held_concealed - held_refused, copy, "{name}");
     }
 }
 

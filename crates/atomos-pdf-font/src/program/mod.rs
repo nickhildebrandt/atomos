@@ -43,7 +43,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use atomos_budget::{Held, Reservation};
+use atomos_budget::{Reservation, Stored};
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
 use kurbo::BezPath;
 use skrifa::font::{Error as OutlineError, Format, Kind};
@@ -64,7 +64,7 @@ static NEXT_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
 /// A font program, read; cheap to clone and shared between threads. A
 /// program read from a document's bytes holds them of its budget for as
-/// long as any clone lives ([`Shared::Held`]).
+/// long as any clone lives ([`Shared::Stored`]).
 #[derive(Clone)]
 pub(crate) struct FontProgram(Shared<Program>);
 
@@ -625,8 +625,8 @@ impl FontProgram {
     /// The program `held` holds, its bytes held of a document's budget
     /// by the reservation beside it -- the very value the document's store
     /// keeps, where it keeps it.
-    pub(crate) fn held(held: Arc<Held<Program>>) -> Self {
-        Self(Shared::Held(held))
+    pub(crate) fn held(held: Arc<Stored<Program>>) -> Self {
+        Self(Shared::Stored(held))
     }
 
     /// The program's identity in this process: two programs read from the
