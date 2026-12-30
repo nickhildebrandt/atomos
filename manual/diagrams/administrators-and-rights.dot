@@ -16,7 +16,7 @@ digraph "One signed list of administrators, and every place that reads it" {
     subgraph cluster_computer {
         label="On an administrator's computer";
         cli [label="atomos\nadmit, remove, publish, release"];
-        brake [label="Velocity brake\nwho may co-sign"];
+        brake [label="Velocity brake\nwho may act"];
     }
 
     subgraph cluster_machine {

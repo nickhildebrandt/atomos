@@ -7970,8 +7970,10 @@ stands.)*
   -- one for each pool, network, account or port -- and a reason, which is
   required. The risk analysis decides only whether a finding exists and
   how it is worded, never that one stops holding. A hard error can never be
-  acknowledged (Q-225), nor an operational finding: four eyes in operation
-  are an approval between administrators, not an acknowledgement.
+  acknowledged (Q-225), nor an operational finding: an event of operation
+  is closed by the signed word of one administrator who holds `full`, in
+  its own record, not by an acknowledgement ([decision
+  0418](docs/decisions/0418-every-act-on-its-actor-s-permission-alone.md)).
 - A warning without an entry, or an entry no code raises, is a defect.
 - **A running machine judges itself by entries of the same catalogue**
   (roadmap M7.18, [decision
