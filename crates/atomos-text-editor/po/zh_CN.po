@@ -102,14 +102,16 @@ msgstr "磁盘上的文件已更改"
 msgid "The file has been changed by another program."
 msgstr "文件已被另一个程序更改。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "您的更改未保存：自您打开或保存该文件以来，它已被另一个程序修改。"
 
 msgid "_Discard Changes and Reload"
 msgstr "丢弃更改并重新载入(_D)"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "保存副本(_C)"
 
 msgid "Document Restored"
 msgstr "文档已恢复"
