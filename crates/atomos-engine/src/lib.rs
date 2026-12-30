@@ -66,6 +66,7 @@ pub mod standalone;
 pub mod store;
 pub(crate) mod supply;
 pub mod tagged;
+pub mod tmpfiles;
 pub mod tooling;
 mod tree;
 mod units;

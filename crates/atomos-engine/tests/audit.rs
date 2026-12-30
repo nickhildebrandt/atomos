@@ -2992,3 +2992,46 @@ mod ending;
 /// A command a drop-in empties: never asked of the unit it empties it in.
 #[path = "audit/drop_ins.rs"]
 mod drop_ins;
+
+/// The rule of state set again at every start (D-20261226-1659, D-20261226-1701).
+#[path = "audit/tmpfiles.rs"]
+mod tmpfiles;
+
+/// The tree of `files`, each at its key with its text, with each link of
+/// `links`, its path and its target, every directory above them made: laid
+/// as a package's are, systemd's directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn linked(files: &[(&str, &str)], links: &[(&str, &str)]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    let paths = files.iter().map(|(path, _)| *path);
+    for path in paths.chain(links.iter().map(|(path, _)| path.trim_start_matches('/'))) {
+        for above in std::path::Path::new(path).ancestors().skip(1) {
+            let above = above.to_string_lossy().into_owned();
+            if !above.is_empty() {
+                entries.insert(above, Entry::directory(0o755));
+            }
+        }
+    }
+    for (path, contents) in files {
+        entries.insert((*path).to_owned(), Entry::file(*contents, 0o644));
+    }
+    for (path, target) in links {
+        entries.insert(
+            path.trim_start_matches('/').to_owned(),
+            Entry::symlink(*target),
+        );
+    }
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+/// A tree of `entries`, laid as a package's are, systemd's directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn seeded(entries: std::collections::BTreeMap<String, Entry>) -> Rootfs {
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}

@@ -509,7 +509,7 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Sixteen rules today,
+and it is where the build looks through the whole tree. Seventeen rules today,
 as the audit (`atomos_engine::audit`) states them.
 
 **No private key material.**
@@ -687,3 +687,44 @@ machine's process numbers (`X-AtomosMachinePIDs=`).
 **No state nobody said where it is kept** (decision 0094). Every state
 directory a service unit names is one the state model knows, and the unit of
 each kept place keeps it as the model writes it.
+
+**No state set again at every start on a place that outlives it**
+(D-20261226-1659, D-20261226-1701). Every `tmpfiles.d` file the system's
+or a person's `systemd-tmpfiles` reads in the finished image -- a
+package's, a recipe's, atomos's -- is read by its grammar
+(`atomos_engine::tmpfiles`, as systemd v263 reads it, a person's with the
+directories of their home), and every command whose program directly
+changes a place's state (`chown`, `chmod`, `chgrp`, `setfacl`, `rm`,
+`install`, `mkdir`, `systemd-tmpfiles` with its files, and the subcommands
+of `zfs` and `zpool` that change a dataset or a pool, the pool and the
+datasets above one among those they change) of every unit a package
+ships, the system's manager's and a person's -- whatever starts it, a
+link, another unit, D-Bus, a person, or nothing today: a unit is judged
+by what it would do (the coordinator's ruling 1 on the second review,
+2026-12-29) -- with every drop-in the packages ship, and of each of a
+person's `services:`. atomos's own units
+are not read: what a module writes is its decision, held by its tests. A
+line -- but one of `x` or `X`, which only keeps a path from being cleaned
+-- or a command that reaches a persistent place of the machine -- a
+dataset atomos makes, a filesystem of `mounts`, the ESP, read through the
+image's links -- refuses the image, naming the file, the line and the
+place: on such a place it puts back an owner or a mode somebody changed
+and makes a deleted place again, empty and without a word. A line acts
+at its path; below it, across the mounts there, only by `C` or a
+recursive `Z`, `A`, `T`, `H` or `K`, whose walk does not stop at a mount
+-- an age, `D`, `e` and `R` clean or remove through systemd's
+`dir_cleanup`, which skips every other mount. A member of the closed list
+`atomos_config::repairs::RepairDebt`, each with its carrier, covers what
+still ships until its carrier removes it -- its last day and roadmap row
+belong in a debt's row of the list of repairs of `ci/` that the block
+repairaudit brings, and are written nowhere until then; a person's own
+`files:` and `services:` raise [`state-set-again-at-start`](../warnings/state-set-again-at-start.md),
+held until acknowledged. A line that does not read as systemd reads it is
+refused too: what is not read is not taken for clean. A command a shell
+runs is not read (D-20261224-1354). A vendor's file whose lines set a
+persistent place again is left out of every image by systemd's own way, a
+link of its name in `/etc/tmpfiles.d` to `/dev/null` laid with the root
+(`atomos_modules::tmpfiles::MASKED`: systemd's `home.conf`, until M24.4
+lays the line's own systemd, whose recipe leaves it out), which the audit
+reads as no file; the network test `example_units` asks the rule of every
+example machine composed for real, with its own datasets.

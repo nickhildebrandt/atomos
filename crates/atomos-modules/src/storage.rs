@@ -133,6 +133,7 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
+use atomos_config::repairs::RepairDebt;
 use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
@@ -162,6 +163,7 @@ use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Mount, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
+use crate::tmpfiles::{self, Setting};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("storage");
@@ -211,8 +213,10 @@ const OWNED: &str = "owned:";
 /// given at every start, by `systemd-tmpfiles-setup.service`, once the
 /// local filesystems -- the places' datasets among them -- are mounted:
 /// so that a place is its service's though the service has not started, as
-/// systemd's own rule gives the journal's dataset its owner.
-pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
+/// systemd's own rule gives the journal's dataset its owner. A repair of
+/// the closed list, [`RepairDebt::StatePlacesOwned`], until 05-datasetsonce
+/// sets them once, as each dataset is made.
+pub const OWNERS: &str = atomos_config::repairs::STATE_PLACES;
 
 /// The rules of the places of each desktop person's home the session's
 /// programs see: each a directory of the person's, `0700`, only where it is
@@ -970,9 +974,9 @@ fn homes(config: &Config) -> Option<Step> {
 fn make_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     owned(
         step,
-        &[(HELD, ":"), (GIVEN, "")],
+        &[(HELD, Setting::OnCreation), (GIVEN, Setting::Always)],
         build.image,
-        HOMES_MADE,
+        RepairDebt::DatasetHomesGiven,
         "each person's home below a dataset's top made the person's where it is not there yet, \
          and each dataset at a home given to its person (users, pools.datasets)",
     )
@@ -1274,9 +1278,9 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .map_or(Ok(()), |kept| device_vault_mounted(build.image, kept))?;
     owned(
         step,
-        &[(OWNED, "")],
+        &[(OWNED, Setting::Always)],
         build.image,
-        OWNERS,
+        RepairDebt::StatePlacesOwned,
         "each place a service keeps state in its owner's, though the service has not started \
          (decision 0094)",
     )?;
@@ -1325,25 +1329,25 @@ fn planned(step: &Step, pool: &str) -> Vec<String> {
         .collect()
 }
 
-/// The rules of `file`, [`OWNERS`] or [`HOMES_MADE`]: each place the step
-/// says is owned under one of the inputs' `prefixes` -- [`OWNED`], or
-/// [`HELD`] and [`GIVEN`] -- a directory of its owner, group and mode, as
-/// `tmpfiles.d(5)` reads `d`: made where it is not there, and given them
-/// where it is, or, where its prefix's mark is `:`, given them only as it is
-/// made and left as it is found where it is there -- or nothing where the
-/// step says none.
+/// The rules of the repair `debt`'s file, [`OWNERS`] or [`HOMES_MADE`]:
+/// each place the step says is owned under one of the inputs' `prefixes`
+/// -- [`OWNED`], or [`HELD`] and [`GIVEN`] -- a directory of its owner,
+/// group and mode, as `tmpfiles.d(5)` reads `d`: made where it is not
+/// there, and given them where it is, or, where its prefix's setting is
+/// [`Setting::OnCreation`], given them only as it is made and left as it is
+/// found where it is there -- or nothing where the step says none.
 fn owned(
     step: &Step,
-    prefixes: &[(&str, &str)],
+    prefixes: &[(&str, Setting)],
     image: &mut Rootfs,
-    file: &str,
+    debt: RepairDebt,
     because: &str,
 ) -> Result<(), Error> {
-    let mut rules = String::new();
+    let mut file = tmpfiles::File::owed(debt, because)?;
     for (key, value) in &step.inputs {
-        let Some((path, mark)) = prefixes
+        let Some((path, setting)) = prefixes
             .iter()
-            .find_map(|(prefix, mark)| Some((key.strip_prefix(prefix)?, *mark)))
+            .find_map(|(prefix, setting)| Some((key.strip_prefix(prefix)?, *setting)))
         else {
             continue;
         };
@@ -1357,22 +1361,12 @@ fn owned(
         else {
             return Err(unplanned(&format!("the place {path} owned as {value:?}")));
         };
-        let _ = writeln!(
-            rules,
-            "d {path} {mark}{mode:04o} {mark}{user} {mark}{group} -"
-        );
+        file.owed_directory(path, setting, (mode, user, group))?;
     }
-    if rules.is_empty() {
+    if file.is_empty() {
         return Ok(());
     }
-    systemfile::install(
-        image,
-        &SystemFile {
-            path: file.to_owned(),
-            contents: rules,
-            because: because.to_owned(),
-        },
-    )
+    tmpfiles::install(image, &file)
 }
 
 /// The credential a pool's key is given to its unit under.
