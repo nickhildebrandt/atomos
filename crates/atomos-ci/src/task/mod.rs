@@ -1124,14 +1124,28 @@ fn mutation_job(
 }
 
 /// The work the run of `plan` in the repository at `root` asks of its
-/// stages, for their deadlines: what the caller's variables ask, and the
+/// stages, for their deadlines: what the caller's variables ask, the fuzz
+/// stage's campaign as long as its runs take it ([`work_asked`]), and the
 /// units the mutation stage judges where the plan holds it.
 fn work_of(plan: &Plan, root: &Path) -> deadline::Work {
-    let mut work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let mut work = work_asked(plan);
     if plan.jobs.iter().any(|job| job.stage == Stage::Mutation) {
         let named = std::env::var(crate::base::VARIABLE).ok();
         work.units = crate::mutation::units_at_most(root, plan.tier, named.as_deref());
     }
+    work
+}
+
+/// The work the run asks of its stages ([`deadline::Work::asked`]), the
+/// fuzz stage's campaign as long as its runs take it: the campaign times
+/// the host's processors over the cores the stage is granted, the
+/// machine's (`crate::fuzzing::stretched`).
+fn work_asked(plan: &Plan) -> deadline::Work {
+    let mut work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let available = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let host =
+        crate::fuzzing::shared(&Told::from_environment(), available).unwrap_or(plan.machine.cores);
+    work.campaign = crate::fuzzing::stretched(work.campaign, (host, plan.machine.cores));
     work
 }
 
