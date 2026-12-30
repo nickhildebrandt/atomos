@@ -1508,7 +1508,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-shell-overview /run/atomos-shell-overview/runtime
+NoExecPaths=%t/atomos-shell-overview %t/atomos-overview-shaders-ada /run/atomos-shell-overview/runtime
 X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-shell-panel.service  file, 0644, 0:0
 # Written by atomos: the atomos-shell-panel service.
@@ -1830,8 +1830,9 @@ enable atomos-node-status.socket
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

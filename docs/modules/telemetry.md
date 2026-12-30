@@ -64,10 +64,13 @@ directory `atomos build --programs` names ([the CLI](../../manual/src/reference/
 On **every machine** -- whatever its project names -- the same program
 judges the machine and says what it found: `atomos-node serve-status`
 ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md),
-roadmap M17.45). It reads what any account may read -- the time service's
-record, the root file system's room, the power supplies -- and judges each
-reading by its check of the runtime catalogue alone, once a minute, as
-soon as the time service writes its record, and when root asks; a
+roadmap M17.45). It reads what any account may read -- the clock as the
+time service says it over its interface, `de.ts13.atomos.Time`, the root
+file system's room, the power supplies -- and judges each reading by its
+check of the runtime catalogue alone, once a minute, as soon as the time
+service says how the clock stands, and when root asks; a time service
+that does not answer within its client's ten seconds leaves the clock
+unknown, never fine; a
 warning or a fault raises a finding in the journal (`finding-raised`),
 cleared there as it is fine again (`finding-cleared`), and said on its
 item, with the moment it was raised, to whoever sees that item. No
@@ -76,7 +79,7 @@ round: the kernel announces it only on the host's network, which the
 agent, on none, never joins.
 
 ```text
-  /run/atomos-time/status, /, /sys/class/power_supply
+  /run/atomos-time/de.ts13.atomos.Time, /, /sys/class/power_supply
             |                                    de.ts13.atomos.Status (Varlink)
             v                                    Get, Subscribe, Check
   atomos-node serve-status  <--  /run/atomos-node/de.ts13.atomos.Status  <--  root, anyone

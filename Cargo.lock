@@ -3925,7 +3925,6 @@ dependencies = [
  "atomos-text-editor-model",
  "atomos-text-location",
  "atomos-time",
- "atomos-time-record",
  "atomos-tsv",
  "atomos-uefi-variables",
  "atomos-unbound-control",
@@ -4144,7 +4143,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-tpm",
  "atomos-varlink",
  "atomos-version",
@@ -6699,7 +6698,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-time",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-uri",
@@ -6899,7 +6898,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-time-interface",
- "atomos-time-record",
  "atomos-tpm",
  "atomos-version",
  "atomos-yaml",
@@ -6913,16 +6911,19 @@ dependencies = [
 [[package]]
 name = "atomos-time-interface"
 version = "0.1.0"
-
-[[package]]
-name = "atomos-time-record"
-version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -7169,7 +7170,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-tpm",
  "atomos-uefi-variables",
  "atomos-update-interface",

@@ -99,14 +99,16 @@ fn a_configuration_file_named_is_checked() {
 #[test]
 fn the_machine_s_roles_read_the_machine_s_places() {
     // What the machine's files say differs from host to host; each role
-    // ends with a journal line and a verdict, never with the usage.
+    // ends with a journal line and a verdict, never with the usage -- the
+    // wait with 255 where no time service answers on the host
+    // (`atomos_time::program::UNWAITED`).
     // `vouched` reads the host's TPM, where it has one and the test may
     // open it, and otherwise says why not; `vouched forget` is never
     // called here, as it would write into a TPM that answers.
     for words in [&["check"][..], &["status"], &["wait", "0"], &["vouched"]] {
         let output = called(words);
         assert!(
-            matches!(output.status.code(), Some(0 | 1 | 3)),
+            matches!(output.status.code(), Some(0 | 1 | 3 | 255)),
             "{words:?}: {}",
             stderr(&output)
         );

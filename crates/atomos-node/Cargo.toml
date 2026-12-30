@@ -155,8 +155,9 @@ atomos-status = { workspace = true }
 # (decision 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# The clock, as the time service's one record of it says (decision 0207).
-atomos-time-record = { workspace = true }
+# The clock, as the time service says it over its interface, followed by
+# its one client (decision 0207, D-20261224-1329-4).
+atomos-time-interface = { workspace = true }
 # The one holder of every anchor in the TPM (coretech-r82): the sites'
 # agreement member's counter, read, begun and raised.
 atomos-tpm = { workspace = true }
