@@ -16,6 +16,7 @@ mod common;
 
 use std::os::fd::{AsFd as _, BorrowedFd};
 
+use atomos_compositor::desktop::Ground;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
 };
@@ -31,6 +32,7 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::Zwp
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
     ContentHint, ContentPurpose,
 };
+use atomos_wayland_server::Resource as _;
 use wayland_client::protocol::wl_data_device::WlDataDevice;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -39,7 +41,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use common::desktop::active;
 use common::lock::{lock_client, lock_screen, unlock};
 use common::transfer::{pipe, read_all, write_and_close};
-use common::world::{Guest, World, drawn, heard_by, id};
+use common::world::{Guest, World, drawn, heard_by, id, keys};
 
 /// The keys and the button the tests press.
 const KEY_TAB: u32 = 15;
@@ -211,7 +213,8 @@ fn a_copy_for_its_client_s_own_key_is_offered_to_the_window_focused_next_and_its
     assert_eq!(own.len(), 3, "{own:?}");
     assert!(own[2].starts_with("selection "), "{own:?}");
     assert!(world.told.selections.last().is_some_and(Option::is_some));
-    // The guest's window maps and takes the focus: the selection first.
+    // The guest's window, launched, maps and takes the focus: the selection
+    // first.
     let (guest_window, heard) = world.as_guest(&mut guest, |world| {
         let window = world.shown(60, 60, BLUE);
         (window, world.told.take_heard())
@@ -253,6 +256,92 @@ fn a_copy_for_its_client_s_own_key_is_offered_to_the_window_focused_next_and_its
     source.destroy();
     world.pump();
     assert_eq!(guest_heard(&mut world, &mut guest), ["selection none"]);
+}
+
+/// Verifies: R22.88, R22.37. Technique: scenario. Oracle: specification.
+///
+/// The person types into a window of one client while another client, a
+/// program in the background, maps a window with no token: it shows
+/// beneath the window typed into, wanting the person's attention; every key
+/// after it goes on to the person's window, and it is offered neither
+/// selection. Raised by the person's Alt+Tab, it is focused, and offered
+/// both then.
+#[test]
+fn a_window_a_program_in_the_background_maps_takes_neither_the_keys_typed_nor_the_selections() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let mut guest = world.guest();
+    let _guest_devices = world.as_guest(&mut guest, devices);
+    let _typed_into = world.shown(200, 160, RED);
+    world.tap(KEY_C);
+    let serial = world.told.pressed.expect("the key's serial");
+    let handle = world.handle();
+    let source = host.manager.create_data_source(&handle, ());
+    source.offer(TEXT.to_owned());
+    host.device.set_selection(Some(&source), serial);
+    let primary = host.primary_manager.create_source(&handle, ());
+    primary.offer(common::wire(TEXT));
+    host.primary.set_selection(Some(&primary), serial);
+    world.pump();
+    world.told.take_heard();
+    let typed_into = world.session.desktop().active().cloned();
+    assert!(typed_into.is_some());
+    // The program in the background maps its window; the person types on.
+    let background = world.as_guest(&mut guest, |world| world.unasked(60, 60, BLUE));
+    world.tap(KEY_C);
+    world.pump();
+    assert_eq!(world.session.desktop().active(), typed_into.as_ref());
+    assert_eq!(
+        keys(&mut world),
+        ["key 46 pressed", "key 46 released"],
+        "the keys after the map"
+    );
+    let guest_told = heard_by(&mut world, &mut guest);
+    assert!(
+        !guest_told
+            .iter()
+            .any(|line| line.starts_with("keyboard enter") || line.starts_with("key ")),
+        "{guest_told:?}"
+    );
+    assert_eq!(transfers(guest_told), Vec::<String>::new());
+    // Its window, the one of the two that is not the window typed into:
+    // beneath it, wanting the person's attention.
+    let windows = world.session.desktop().windows();
+    let stacked = |id: Option<&atomos_wayland_server::ObjectId>| {
+        windows
+            .iter()
+            .position(|window| Some(&window.toplevel.wl_surface().id()) == id)
+    };
+    let guest_window = windows
+        .iter()
+        .find(|window| {
+            window.part.is_none()
+                && window.location.is_some()
+                && Some(&window.toplevel.wl_surface().id()) != typed_into.as_ref()
+        })
+        .expect("the guest's window held");
+    assert!(guest_window.attention);
+    let guest_id = guest_window.toplevel.wl_surface().id();
+    assert!(stacked(Some(&guest_id)) < stacked(typed_into.as_ref()));
+    // The person's Alt+Tab raises it: focused, offered both selections.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTALT, false);
+    world.pump();
+    assert_eq!(world.session.desktop().active(), Some(&guest_id));
+    assert_eq!(world.session.desktop().focus_ground(), Some(Ground::Input));
+    let guest_told = guest_heard(&mut world, &mut guest);
+    assert!(
+        guest_told.iter().any(|line| line.starts_with("selection ")),
+        "{guest_told:?}"
+    );
+    assert!(
+        guest_told
+            .iter()
+            .any(|line| line.starts_with("primary selection ") && line != "primary selection none"),
+        "{guest_told:?}"
+    );
+    drop(background);
 }
 
 /// Verifies: R22.37. Technique: state-transition, partition. Oracle: specification.

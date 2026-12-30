@@ -1177,15 +1177,18 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // reveals the session, its shell's bar drawn, the time from power-on said
     // -- where no app of the kit runs until it is opened, held first, as the
     // exact set, none; and every app of the kit, opened by its name on the
-    // session bus as a launcher opens it, draws its window there, each held
-    // alone on the screen to its reference picture, with ada's settings
+    // session bus as a launcher opens it, draws its window there, each
+    // given the focus by her and held alone on the screen to its reference
+    // picture, with ada's settings
     // that make each draw one picture at any moment set first. Every step
     // that needs an app opens it so, never by its unit; an app is stopped
     // by its unit. And what F1 opens (M12.16): the
     // atomos Manual's HTML at /usr/share/doc/atomos/html, claimed whole by
     // the machine itself -- every page of its desktop part, what it loads
     // and links to, its search index -- and a page handed to the desktop
-    // opening in Chromium, as GIO resolves it. And an alarm
+    // opening in Chromium, as GIO resolves it. A window a program she starts
+    // from the Console shows takes none of the keys she types there (M22.7).
+    // And an alarm
     // rung with the Clocks closed opens them, as no notification server
     // runs in the session (the stand-in until M22.382). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
@@ -1302,6 +1305,11 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     text_passes_between_two_apps(&machine, port, (&key, &root));
     acceptance::desktop_apps::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
+    acceptance::console::a_window_a_program_of_the_console_shows_takes_no_keys(
+        &machine,
+        port,
+        (&key, &root),
+    );
     acceptance::search::the_apps_answer_the_search(&machine, port, &key);
     // Roadmap M22.738 (the owner, 2026-12-29): files-resize's way into a
     // folder -- Super, its name, Return, at once -- opens the folder, ten

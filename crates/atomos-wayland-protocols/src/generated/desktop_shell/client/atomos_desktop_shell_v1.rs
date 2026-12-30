@@ -454,9 +454,12 @@ pub enum Event {
     /// ```text
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
-    /// the title title, on the workspace numbered workspace. Sent again
-    /// where one of them changed since it was told, as it is then: once,
-    /// however often it changed meanwhile.
+    /// the title title, on the workspace numbered workspace; attention is
+    /// 1 where it wants the person's attention -- it showed, or asked to
+    /// be raised, on no ground the compositor gives the focus on, and has
+    /// not had the focus since -- and 0 where it does not; the shell shows
+    /// it on the window's app. Sent again where one of them changed since it was told, as
+    /// it is then: once, however often it changed meanwhile.
     /// ```
     Window {
         /// the window's number
@@ -467,6 +470,8 @@ pub enum Event {
         title: WireString,
         /// its workspace's index
         workspace: u32,
+        /// 1 wanting attention, 0 not
+        attention: u32,
     },
     /// a window is gone
     ///
@@ -842,7 +847,14 @@ fn read_window(
         Some(Argument::Str(Some(app_id))),
         Some(Argument::Str(Some(title))),
         Some(Argument::Uint(workspace)),
-    ) = (arguments.next(), arguments.next(), arguments.next(), arguments.next()) else {
+        Some(Argument::Uint(attention)),
+    ) = (
+        arguments.next(),
+        arguments.next(),
+        arguments.next(),
+        arguments.next(),
+        arguments.next(),
+    ) else {
         return None;
     };
     let app_id = WireString::try_from(*app_id).ok()?;
@@ -852,6 +864,7 @@ fn read_window(
         app_id,
         title,
         workspace,
+        attention,
     })
 }
 

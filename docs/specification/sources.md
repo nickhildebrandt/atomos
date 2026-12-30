@@ -2316,7 +2316,7 @@ entered by the block that adds it.
 | M22.4 | amended 2026-12-20 | superseded by Q-590 | REQ-BUS-94, REQ-BUS-105, REQ-BUS-106 |
 | M22.5 | amended 2026-12-23 | in force | REQ-PERM-99, R22.33, R22.34, R22.37, R22.62 |
 | M22.6 | amended 2026-12-23 | in force | R22.11, R22.25, R22.26, R22.27, R22.29, R22.31, R22.42, R22.43, R22.57 |
-| M22.7 | amended 2026-12-21 | in force | none: window management as Mutter's, held by the rulebook as a whole |
+| M22.7 | amended 2026-12-29 | in force | R22.88 |
 | M22.8 | amended 2026-12-23 | in force | R22.32, R22.39, R22.40 |
 | M22.9 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | REQ-SYSCALL-33, R22.17, R22.28, R22.29, R22.30, R22.31, R22.41, R22.44 |
 | M22.10 | amended 2026-12-22 | in force | REQ-BUS-107, REQ-PERM-98, R22.35, R22.37 |
