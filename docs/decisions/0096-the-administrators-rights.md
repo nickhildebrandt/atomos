@@ -4,7 +4,9 @@
 §12, §13 · **Amended by:**
 [0229](0229-ssh-keys-are-declared-and-outside-the-home.md);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(`sshd` takes administrators' keys from the register, not from key files)
+(`sshd` takes administrators' keys from the register, not from key files);
+[0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, recorded 2026-12-30: an `enrol`
+grant may carry a count of devices and an expiry)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
