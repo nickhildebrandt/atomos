@@ -274,6 +274,7 @@ glib2.0:
     row: M24.22
     libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
     linked_by: [at-spi2-core, bluez, chromium, libsecret, pipewire, wireplumber]
+  development: [libglib2.0-dev]
 
 # The GNOME library stack and the drawing beneath GTK, which atomos's own
 # interface library takes the place of (D-20261226-1736; M24.22 amended
