@@ -19,6 +19,7 @@ The checks a running machine judges itself by: entries of the one catalogue of f
 | [unit-failed](unit-failed.md) | A system unit failed | `health.units.<unit>` | its source's states |
 | [unit-restarting](unit-restarting.md) | A system unit restarts in a loop | `health.units.<unit>` | the row `unit-restarts` |
 | [esp-carried-twice](esp-carried-twice.md) | Another disk carries the GUID of the machine's ESP | `image.root` | the row `esp-other-carriers` |
+| [pod-tasks-at-bound](pod-tasks-at-bound.md) | A pod reached its bound of tasks | `applications.workloads` | the row `pod-tasks-refused` |
 
 ## The table of thresholds
 
@@ -36,3 +37,4 @@ The one table: each row the one place its numbers are written, in the quantity's
 | `battery-charge` | the charge left in the batteries a machine runs on, as a share of their capacity | ratio | lower | -- | 0.2 | 0.05 | now | [battery-low](battery-low.md) | the owner's power saver at 20 % (Q-631, P-5) and the desktop's critically low battery at 5 %, until then two crates' constants each (study statusview, readers-inventory §8) |
 | `unit-restarts` | how often a system unit was restarted by its service manager | count | higher | -- | 3 | -- | the count over 5 min | [unit-restarting](unit-restarting.md) | the study statusview's monitor strand §5.4, after HostSystemdServiceCrashLooping (more than two in five minutes) |
 | `esp-other-carriers` | the partitions on other disks than the one the machine started from that carry the GUID of its ESP, as atomos-init names them at the start (the journal's `esp-guid-on-another-disk`) | count | higher | -- | 1 | -- | the count at this start | [esp-carried-twice](esp-carried-twice.md) | decision 0067 as amended 2026-12-31 (attack-r42-1): the GUID is no secret, and a machine has one ESP, so one other carrier is a disk to be looked at |
+| `pod-tasks-refused` | how often a pod of the cluster was refused a task at its bound | count | higher | -- | 1 | -- | the count since the pod's group was made | [pod-tasks-at-bound](pod-tasks-at-bound.md) | decision 0152 as amended 2026-12-28: a pod holds at most a quarter of the pods' tasks, and one refusal is already a program that does not do what it asked for |
