@@ -46,9 +46,10 @@ use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
 
-use crate::data::catalogue::{self, Program, Row};
+use crate::data::catalogue::{self, Kind, Program, Row};
 use crate::data::expires;
 use crate::data::set::{self, Staged};
+use crate::data::signed::{self, Signed};
 use crate::data::step::{self, Compiled, List};
 use crate::fetch::{self, Answer};
 use crate::kept::{self, Kept};
@@ -91,6 +92,9 @@ pub struct Context {
     pub rows: catalogue::Taking,
     /// Each kind's steps.
     pub steps: step::Register,
+    /// What the signed collections are judged by and written to
+    /// ([`Kind::Changeset`]).
+    pub signed: Signed,
     /// Now, in seconds since 1970.
     pub now: u64,
 }
@@ -102,6 +106,7 @@ impl std::fmt::Debug for Context {
             .debug_struct("Context")
             .field("directory", &self.directory)
             .field("baseline", &self.baseline)
+            .field("signed", &self.signed)
             .field("now", &self.now)
             .finish_non_exhaustive()
     }
@@ -127,6 +132,7 @@ impl Context {
             source: Box::new(|row| row.source.to_owned()),
             rows: catalogue::taken,
             steps: step::of,
+            signed: Signed::of_the_machine(),
             now,
         }
     }
@@ -261,6 +267,12 @@ pub fn run(words: &[OsString], context: &Context, journal: &mut dyn atomos_journ
         program,
         (!asked.serving).then_some(asked.languages.as_slice()),
     );
+    // A program's signed collections vouch for themselves by their
+    // signatures, not by their form: they are taken by their own kind's
+    // run, through this one's origin, directory and set.
+    if rows.iter().any(|row| row.kind == Kind::Changeset) {
+        return signed::run((program, &directory), &asked, &rows, context, journal);
+    }
     let set = set::of(&directory);
     let baseline = context.baseline.join(program.word());
     let mut lists: Vec<Held> = Vec::new();
@@ -563,7 +575,7 @@ fn fell_back(lists: &mut [Held], refused: &[&'static Row]) -> Vec<(&'static Row,
 
 /// The licence of `row`'s list as the set's [`set::LICENCES`] says it: the
 /// list, its publisher and source, and its licence as atomos read it.
-fn licence_of(row: &Row) -> String {
+pub(crate) fn licence_of(row: &Row) -> String {
     let licence = row.licence;
     format!(
         "{} ({}.txt)\n  published by {} at {}\n  licence: {}, stated at {}\n  it says: {}\n  \
@@ -1044,6 +1056,11 @@ mod tests {
                 source: Box::new(move |row| format!("{base}/data/{}", row.word)),
                 rows: with_sites,
                 steps,
+                signed: crate::data::signed::Signed {
+                    list: self.directory.path().join("list"),
+                    floor: self.directory.path().join("floor"),
+                    ..crate::data::signed::Signed::of_the_machine()
+                },
                 now,
             }
         }
@@ -1114,7 +1131,7 @@ mod tests {
                  ||{tag}.{}.example^\n##.{tag}\n",
                 row.title, row.word
             ),
-            Kind::DangerousSites => format!(
+            Kind::DangerousSites | Kind::Changeset => format!(
                 "# Title: {}\n# Expires: 8 hours\n{tag}.{}.test\nsecond.{tag}.test\n",
                 row.title, row.word
             ),
@@ -1284,7 +1301,7 @@ mod tests {
     fn refusing(kind: Kind) -> &'static [&'static dyn Step] {
         match kind {
             Kind::Filter => &JOINING_THEN_REFUSING,
-            Kind::DangerousSites => &[],
+            Kind::DangerousSites | Kind::Changeset => &[],
         }
     }
 
@@ -1295,7 +1312,7 @@ mod tests {
     fn breaking_filters(kind: Kind) -> &'static [&'static dyn Step] {
         match kind {
             Kind::Filter => &BREAKING,
-            Kind::DangerousSites => &JOINING,
+            Kind::DangerousSites | Kind::Changeset => &JOINING,
         }
     }
 

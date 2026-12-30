@@ -107,8 +107,10 @@ pub fn of(kind: Kind) -> &'static [&'static dyn Step] {
     match kind {
         // The filter engine's compile and gate (the block 04-webfilter),
         // and the dangerous sites' set and its gate (05-websafety), each
-        // its own arm once registered.
-        Kind::Filter | Kind::DangerousSites => &[],
+        // its own arm once registered. A signed changeset is compiled by
+        // its own kind's run ([`crate::data::signed`]), its attachments
+        // beside its text: no step of lists of text reads it.
+        Kind::Filter | Kind::DangerousSites | Kind::Changeset => &[],
     }
 }
 
@@ -162,6 +164,7 @@ pub fn checked(row: &Row, text: &str, before: Option<usize>) -> Result<usize, Un
     let formed = match row.kind {
         Kind::Filter => first.starts_with("[Adblock") || first.starts_with('!'),
         Kind::DangerousSites => !first.trim_start().starts_with('<'),
+        Kind::Changeset => first.trim_start().starts_with('{'),
     };
     if !formed {
         return Err(Unfit::Form {
@@ -212,12 +215,13 @@ fn lines(kind: Kind, text: &str) -> impl Iterator<Item = &str> {
         .filter(move |line| match kind {
             Kind::Filter => !line.starts_with('!') && !line.starts_with('['),
             Kind::DangerousSites => !line.starts_with('#'),
+            Kind::Changeset => true,
         })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Unfit, checked, entries};
+    use super::{Kind, Unfit, checked, entries, of};
     use crate::data::catalogue::{self, Program};
     use crate::kept::Refusal;
 
@@ -301,5 +305,31 @@ mod tests {
             checked(sites, page, None).map_err(|unfit| unfit.to_string()),
             Err("0 of its 2 entries are names or addresses, fewer than 99 in 100".to_owned())
         );
+    }
+
+    /// Verifies: REQ-PROGDATA-3, REQ-REVOCATION-15. Technique: partition. Oracle: specification.
+    /// A signed changeset is no list of text: no step of lists compiles it,
+    /// its own kind's run does, and its text is a JSON object or no
+    /// changeset at all -- an error page is refused as one before its
+    /// signature is asked. Inputs: the changeset kind's row, an error page
+    /// and a changeset's first line. Judged by: Remote Settings' changeset,
+    /// one JSON object.
+    #[test]
+    fn a_signed_changeset_is_compiled_by_no_step_of_lists() {
+        assert!(of(Kind::Changeset).is_empty());
+        let onecrl = catalogue::row(Program::Revocation, "onecrl").expect("a row");
+        assert_eq!(onecrl.kind, Kind::Changeset);
+        assert_eq!(
+            checked(onecrl, "<html><body>Bad gateway</body></html>", None),
+            Err(Unfit::Form {
+                form: "changeset of Remote Settings, signed, with its attachments",
+                begins: "<html><body>Bad gateway</body></html>".to_owned()
+            })
+        );
+        assert_eq!(
+            checked(onecrl, "{\"changes\": [], \"timestamp\": 1}\n", None),
+            Ok(1)
+        );
+        assert_eq!(entries(Kind::Changeset, "{}\n\n{}\n"), 2);
     }
 }
