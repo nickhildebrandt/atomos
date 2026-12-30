@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The harness's own target (CONTRIBUTING.md §7, C-FUZZ-1; REQ-CI-609):
-//! that an input runs on the one fixed stack, whoever runs the target. It
+//! that an input runs on its build's one fixed stack -- 512 KiB, and 16 MiB
+//! in the build for AddressSanitizer's target -- whoever runs the target. It
 //! reads the process's stack limit as the input sees it -- soft and hard,
 //! the harness's `STACK_BYTES` both -- and recurses a kibibyte a level,
 //! one level an input byte, up to half that stack, which passes. A harness

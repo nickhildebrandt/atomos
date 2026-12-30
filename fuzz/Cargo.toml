@@ -1602,8 +1602,11 @@ path = "targets/read_kept_observation.rs"
 name = "read_requirements"
 path = "targets/read_requirements.rs"
 
+# `fuzzing`, set by `cargo afl build`; `atomos_address_sanitizer`, set by
+# `build.rs` for AddressSanitizer's target, whose inputs run on the larger
+# stack its frames need (`atomos_fuzz::STACK_BYTES`, measurement 0546).
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)', 'cfg(atomos_address_sanitizer)'] }
 
 # The build AFL fuzzes, `cargo afl build --release`: its line tables only,
 # which name a crash's every frame by function, file and line, as full
