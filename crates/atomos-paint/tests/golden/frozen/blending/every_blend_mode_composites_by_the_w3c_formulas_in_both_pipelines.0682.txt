@@ -1,0 +1,146 @@
+drawn by vello_cpu 0.5.0 through atomos-paint's rasteriser (removed by 01-geometryadopt; decision 0423)
+request: Request {
+    transform: Affine(
+        [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+        ],
+    ),
+    region: Region {
+        x: 0,
+        y: 0,
+        width: 4,
+        height: 4,
+    },
+    background: [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+    ],
+    precision: Eight,
+}
+departures:
+list: DisplayList {
+    items: [
+        Item {
+            kind: Fill {
+                path: BezPath(
+                    [
+                        MoveTo(
+                            (0.0, 0.0),
+                        ),
+                        LineTo(
+                            (4.0, 0.0),
+                        ),
+                        LineTo(
+                            (4.0, 4.0),
+                        ),
+                        LineTo(
+                            (0.0, 4.0),
+                        ),
+                        ClosePath,
+                    ],
+                ),
+                rule: NonZero,
+                paint: Solid(
+                    Colour {
+                        space: Rgb,
+                        components: [
+                            0.0,
+                            1.0,
+                            0.25,
+                        ],
+                        alpha: 1.0,
+                    },
+                ),
+                transform: Affine(
+                    [
+                        1.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                    ],
+                ),
+            },
+            provenance: Provenance {
+                source: 0,
+                bytes: 0..1,
+                tag: 0,
+            },
+        },
+        Item {
+            kind: Group(
+                Group {
+                    items: [
+                        Item {
+                            kind: Fill {
+                                path: BezPath(
+                                    [
+                                        MoveTo(
+                                            (0.0, 0.0),
+                                        ),
+                                        LineTo(
+                                            (4.0, 0.0),
+                                        ),
+                                        LineTo(
+                                            (4.0, 4.0),
+                                        ),
+                                        LineTo(
+                                            (0.0, 4.0),
+                                        ),
+                                        ClosePath,
+                                    ],
+                                ),
+                                rule: NonZero,
+                                paint: Solid(
+                                    Colour {
+                                        space: Rgb,
+                                        components: [
+                                            1.0,
+                                            0.0,
+                                            0.5,
+                                        ],
+                                        alpha: 1.0,
+                                    },
+                                ),
+                                transform: Affine(
+                                    [
+                                        1.0,
+                                        0.0,
+                                        0.0,
+                                        1.0,
+                                        0.0,
+                                        0.0,
+                                    ],
+                                ),
+                            },
+                            provenance: Provenance {
+                                source: 0,
+                                bytes: 0..1,
+                                tag: 0,
+                            },
+                        },
+                    ],
+                    blend: Difference,
+                    opacity: 1.0,
+                    mask: None,
+                    isolated: true,
+                    knockout: false,
+                    space: None,
+                },
+            ),
+            provenance: Provenance {
+                source: 1,
+                bytes: 1..2,
+                tag: 0,
+            },
+        },
+    ],
+}

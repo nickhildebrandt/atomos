@@ -46,6 +46,7 @@ adopted	jaq-all	0.4.0	checksum: 6603050d25bb91f796fdcf47fbc2f1e171aee9cacb2a9087
 adopted	jaq-core	3.1.2	checksum: 723ad9253808e95daa2d10ad5b258ac4e65c07003e223e08d1d8734c2942d606
 adopted	jaq-json	2.0.3	checksum: 4be2f53207ffb1313a2d2ad819cfa8bfaa7936cb85a110eda10fd5da822cec94
 adopted	jaq-std	3.0.4	checksum: 56b378d4f7587d332111a92608348db6d6b9b8f7cb5ee1d2bd162ec715d7c5bf
+adopted	kurbo	0.13.2	checksum: d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed
 adopted	libtest-mimic	0.8.2	checksum: 14e6ba06f0ade6e504aff834d7c34298e5155c6baca353cc6a4aaff2f9fd7f33
 adopted	minijinja	3.1.0	checksum: 509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4
 adopted	ntp-proto	1.9.0	checksum: f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0

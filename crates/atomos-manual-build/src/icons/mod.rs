@@ -31,7 +31,8 @@
 //! [`LEFT_TO_THE_THEME`] says it is shown as the theme's.
 //!
 //! **What an icon becomes.** Its outlines ([`symbolic`]), read by atomos's
-//! one XML reader and kurbo; nothing of the SVG is read at run time. A
+//! one XML reader and its one reader of path data into its one geometry;
+//! nothing of the SVG is read at run time. A
 //! group of an icon left out for lying wholly off its canvas is said in
 //! [`LEFT_OUT`], beside the pack.
 

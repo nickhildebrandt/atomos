@@ -19,13 +19,13 @@
 
 mod common;
 
+use atomos_geometry::{Rect, Vec2};
 use atomos_pdf_font::cmap::BfString;
 use atomos_pdf_font::substitute::{Script, SystemFonts};
 use atomos_pdf_font::{CharacterCode, Font, GlyphId};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::postscript::{Lexer, Token};
-use kurbo::{Rect, Vec2};
 
 use common::sfnt::{Design, rectangle};
 use common::{codes, codes_of, drawn_box, font_dict, fonts_of, machine, open, same_box, text_of};

@@ -13,8 +13,8 @@
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_geometry::{Affine, BezPath, Rect, Shape as _, Vec2};
 use atomos_lookup::Lookup;
-use atomos_paint::kurbo::{Affine, BezPath, Rect, Shape as _, Vec2};
 use atomos_paint::list::glyph::{Font as GlyphFont, Glyph};
 use atomos_pdf_font::cmap::BfString;
 use atomos_pdf_font::{CharacterCode, Font, FontGlyph, OutlineGlyph, Type3Glyph, UNITS_PER_EM};
