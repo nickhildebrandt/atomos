@@ -229,6 +229,105 @@ fn whose_file_it_is_is_read_from_its_name_whatever_else_it_holds() {
     }
 }
 
+/// Verifies: M8.64. Technique: example. Oracle: specification.
+#[test]
+fn a_disk_is_placed_at_the_line_and_column_its_serial_is_written_at() {
+    // Requirement: a refusal of a disk the settings name points at the
+    // line that names it (setupserials; realuse-r4-3). Technique: example
+    // -- in brackets, in a block list, quoted, in a second pool; a serial
+    // the file does not name; a file that does not read. Oracle: the
+    // columns counted by hand, from one.
+    let written = bare(
+        "pools:\n  - pool: data\n    disks: [S1, \"S 2\"]\n  - pool: more\n    disks:\n      \
+         - S3\n",
+    );
+    for (serial, place) in [
+        ("S1", Some((4, 13))),
+        ("S 2", Some((4, 17))),
+        ("S3", Some((7, 9))),
+        ("S4", None),
+    ] {
+        assert_eq!(
+            Settings::disk_written_at(&written, serial),
+            place,
+            "{serial}"
+        );
+    }
+    assert_eq!(Settings::disk_written_at("pools: [\n", "S1"), None);
+}
+
+/// A machine's settings with its pools on the disks `serials`, as many
+/// to a pool as `sizes` says in turn, each pool named `p<n>`: settings that
+/// read, whatever the serials.
+fn pooled(serials: &[String], sizes: &[usize]) -> Settings {
+    let mut rest = serials;
+    let mut pools = Vec::new();
+    for (number, size) in sizes.iter().cycle().enumerate() {
+        if rest.is_empty() {
+            break;
+        }
+        let (disks, after) = rest.split_at((*size).clamp(1, rest.len()));
+        pools.push(Pool {
+            pool: format!("p{number}"),
+            disks: disks.to_vec(),
+            adopt: false,
+        });
+        rest = after;
+    }
+    Settings {
+        hostname: Some("box".to_owned()),
+        bonds: Vec::new(),
+        networks: Vec::new(),
+        pools,
+        layout: None,
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: M8.64. Technique: property. Oracle: specification.
+    #[test]
+    fn every_disk_of_settings_written_is_placed_at_its_serial_and_no_other_serial_is(
+        serials in proptest::collection::btree_set("[A-Za-z0-9_.:-]{1,20}", 1..8),
+        sizes in proptest::collection::vec(1_usize..4, 1..4),
+        absent in "[A-Za-z0-9_.:-]{1,20}",
+    ) {
+        // Invariant of the place a refusal points at (setupserials review,
+        // finding 4): in settings as atomos writes them, every disk's place
+        // is the line and column its serial begins at -- the opening quote
+        // the writer puts each serial in -- and a serial the settings do
+        // not name has none.
+        let serials: Vec<String> = serials.into_iter().collect();
+        let written = pooled(&serials, &sizes).written();
+        let lines: Vec<&str> = written.lines().collect();
+        for serial in &serials {
+            let place = Settings::disk_written_at(&written, serial);
+            proptest::prop_assert!(place.is_some(), "{} is not placed in\n{}", serial, written);
+            let (line, column) = place.unwrap_or_default();
+            let text = lines
+                .get(usize::try_from(line).unwrap_or(usize::MAX).wrapping_sub(1))
+                .copied()
+                .unwrap_or_default();
+            let from: String = text
+                .chars()
+                .skip(usize::try_from(column).unwrap_or(usize::MAX).saturating_sub(1))
+                .collect();
+            proptest::prop_assert!(
+                from.starts_with(&format!("\"{serial}\"")),
+                "{} placed at {}:{}, where the line reads {:?}",
+                serial,
+                line,
+                column,
+                text
+            );
+        }
+        if !serials.contains(&absent) {
+            proptest::prop_assert_eq!(Settings::disk_written_at(&written, &absent), None);
+        }
+    }
+}
+
 #[test]
 fn a_machine_with_nothing_bound_yet_is_still_settings() {
     let settings = Settings::read(BARE).expect("a name is enough");
