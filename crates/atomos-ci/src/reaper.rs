@@ -181,7 +181,10 @@ pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
             handed_on = noted;
         }
         let at_once = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
-        match waitid(WaitId::All, at_once).map_err(Error::Waited)? {
+        match waitid(WaitId::All, at_once)
+            .map_err(Error::Waited)?
+            .map(|ended| ended.pid)
+        {
             Some(ended) if ended == pid => {
                 break driver.wait().map(Exit::of).map_err(Error::Reaped)?;
             }

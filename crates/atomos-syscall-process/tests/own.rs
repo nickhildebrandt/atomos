@@ -37,6 +37,8 @@ fn main() {
         Some(role) if role == "spinner" => return spinner(),
         Some(role) if role == "inheritor" => return inheritor(),
         Some(role) if role == "locked" => return locked(),
+        Some(role) if role == "piped" => return piped(),
+        Some(role) if role == "grouped" => return grouped(),
         _ => {}
     }
     if std::env::var_os(ROLE).is_some_and(|role| role == "namespaced") {
@@ -44,6 +46,9 @@ fn main() {
         return;
     }
     a_noted_signal_is_kept_rather_than_ending_the_process();
+    a_signal_s_disposition_is_set_read_and_handed_back();
+    a_process_ended_by_sigpipe_at_its_default_says_its_number();
+    a_process_put_in_a_group_of_its_own_leads_it();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
     every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
@@ -344,6 +349,102 @@ fn a_noted_signal_is_kept_rather_than_ending_the_process() {
     assert_eq!(note_signals(&[Signal::KILL]), Err(Errno::INVAL));
 }
 
+/// Verifies: REQ-SYSCALL-123, M24.63 (a signal's disposition set and read, `raise`).
+/// Technique: state transition -- the default, ignored, caught, the default
+/// again -- and boundary values for what cannot be set (signal 0, 65, `SIGKILL`). Oracle:
+/// sigaction(2) and raise(3); `SigIgn` of `/proc/self/status` (proc(5));
+/// the standard library ignores `SIGPIPE` before `main` runs.
+fn a_signal_s_disposition_is_set_read_and_handed_back() {
+    use process::{Disposition, SignalAction, raise, set_signal_action, signal_disposition};
+    let ignored = || {
+        let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix("SigIgn:"))
+            .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+            .expect("its ignored signals")
+    };
+    // SIGWINCH, bit 27.
+    let winch = 1 << 27;
+    assert_eq!(signal_disposition(Signal::WINCH), Ok(Disposition::Default));
+    assert_eq!(ignored() & winch, 0);
+    assert_eq!(
+        set_signal_action(Signal::WINCH, SignalAction::Ignore),
+        Ok(Disposition::Default)
+    );
+    assert_eq!(signal_disposition(Signal::WINCH), Ok(Disposition::Ignored));
+    assert_eq!(ignored() & winch, winch);
+    // Raised while ignored, nothing comes of it.
+    let before = process::times_noted();
+    raise(Signal::WINCH).expect("raised");
+    note_signals(&[Signal::WINCH]).expect("noted");
+    assert_eq!(signal_disposition(Signal::WINCH), Ok(Disposition::Caught));
+    assert_eq!(process::times_noted(), before);
+    // Raised while caught, the handler took it before `raise` returned.
+    raise(Signal::WINCH).expect("raised");
+    assert_eq!(noted_signal(), Some(Signal::WINCH));
+    assert_eq!(process::times_noted(), before + 1);
+    assert_eq!(
+        set_signal_action(Signal::WINCH, SignalAction::Default),
+        Ok(Disposition::Caught)
+    );
+    assert_eq!(signal_disposition(Signal::WINCH), Ok(Disposition::Default));
+    assert_eq!(signal_disposition(Signal::PIPE), Ok(Disposition::Ignored));
+    // What cannot be set is refused, and nothing is.
+    assert_eq!(
+        set_signal_action(Signal::KILL, SignalAction::Ignore),
+        Err(Errno::INVAL)
+    );
+    assert_eq!(signal_disposition(Signal::KILL), Ok(Disposition::Default));
+    assert_eq!(signal_disposition(Signal::from_raw(0)), Err(Errno::INVAL));
+    assert_eq!(raise(Signal::from_raw(65)), Err(Errno::INVAL));
+}
+
+/// The role of a command that ends as a write to a closed pipe ends a
+/// program: `SIGPIPE` at its default, and raised.
+fn piped() {
+    process::set_signal_action(Signal::PIPE, process::SignalAction::Default).expect("its default");
+    process::raise(Signal::PIPE).expect("raised");
+    panic!("SIGPIPE did not end the process");
+}
+
+/// Verifies: M24.63 (a command ends by `SIGPIPE` as GNU's do). Technique:
+/// state transition, the default set and the signal raised. Oracle:
+/// signal(7): `SIGPIPE`'s default ends the process, and its parent's wait
+/// says the signal, 13.
+fn a_process_ended_by_sigpipe_at_its_default_says_its_number() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let program = std::env::current_exe().expect("this program");
+    let status = atomos_testkit::run::command(program)
+        .env(ROLE, "piped")
+        .status()
+        .expect("ran");
+    assert_eq!(status.signal(), Some(13), "{status:?}");
+}
+
+/// The role of a process that leads a group of its own: put in one, and
+/// read back by both calls.
+fn grouped() {
+    let pid = Pid::from_child(std::process::id()).expect("its ID");
+    assert_ne!(process::getpgrp(), Ok(pid), "no leader yet");
+    process::setpgid(None, None).expect("a group of its own");
+    assert_eq!(process::getpgrp(), Ok(pid));
+    assert_eq!(process::getpgid(None), Ok(pid));
+    assert_eq!(process::getpgid(Some(pid)), Ok(pid));
+}
+
+/// Verifies: M24.63 (process groups). Technique: state transition, a
+/// process put in a group of its own. Oracle: setpgid(2): `setpgid(0, 0)`
+/// makes the caller its group's leader, the group's ID its own.
+fn a_process_put_in_a_group_of_its_own_leads_it() {
+    let program = std::env::current_exe().expect("this program");
+    let status = atomos_testkit::run::command(program)
+        .env(ROLE, "grouped")
+        .status()
+        .expect("ran");
+    assert!(status.success(), "{status:?}");
+}
+
 fn the_mask_is_set_and_the_one_before_handed_back() {
     let before = process::umask(0o027);
     assert_eq!(process::umask(before), 0o027);
@@ -433,7 +534,8 @@ fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     shell.wait().expect("reaped");
     assert_eq!(end.recv_timeout(WITHIN), Ok(0), "the heir never ended");
     assert_eq!(
-        process::waitid(WaitId::All, WaitIdOptions::EXITED),
+        process::waitid(WaitId::All, WaitIdOptions::EXITED)
+            .map(|ended| ended.map(|ended| ended.pid)),
         Ok(Some(heir)),
         "the orphan was this process's to reap"
     );
