@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use atomos_paint::kurbo::{Affine, Rect, Shape as _};
+use atomos_geometry::{Affine, Rect, Shape as _};
 use atomos_paint::list::colour::Colour;
 use atomos_paint::list::paint::{Paint, Pattern};
 use atomos_paint::list::{FillRule, Item, Kind, MaskKind, Provenance, SoftMask, Transfer};
