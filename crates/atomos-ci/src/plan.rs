@@ -147,6 +147,10 @@ pub enum Work {
     /// Every fuzz target built and run once over every committed input of
     /// its corpus, by the driver's own program ([`crate::replay`]).
     Replay,
+    /// Every fuzz target built instrumented, its seeds measured, fuzzed by
+    /// AFL for the campaign and its runs judged, by the driver's own
+    /// program ([`crate::fuzzing`]).
+    Fuzz,
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
@@ -443,6 +447,9 @@ impl Job {
                 "every fuzz target built, and run once over each committed input of its corpus"
                     .to_owned()
             }
+            Work::Fuzz => "every fuzz target built instrumented, its seeds measured, fuzzed by \
+                           AFL for the campaign and each run judged"
+                .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => {
                 "the C libraries' bindings generated again and compared byte for byte".to_owned()
@@ -654,7 +661,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // (crate::flakes), as the hunt ran them; fuzzing
         // and the mutants take what they are given, each building in its
         // own directory: the fuzz workspace's, instrumented by AFL
-        // (stage_fuzz), and the copies cargo-mutants makes under its TMPDIR
+        // (crate::fuzzing), and the copies cargo-mutants makes under its TMPDIR
         // (stage_mutation).
         //
         // The bench's measurement takes the machine alone, as far as the
@@ -672,7 +679,18 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             ..whole
         },
         // The machine's, each into a directory of its own ([`whole_build`]).
-        Stage::Fuzz | Stage::Mutation | Stage::Candidate | Stage::Sanitizers => Need {
+        // AFL's runs are no test programs of the workspace: the fuzz stage
+        // runs in the run's home, not in places of its own (run.rs's
+        // `places`), as cargo-afl finds the runtime it built for the
+        // toolchain in the home's data (`XDG_DATA_HOME/afl.rs`) -- in a
+        // home of the job's own, every build of the stage failed, "AFL LLVM
+        // runtime was not built for Rust" (atomos-build13, 2026-12-29).
+        Stage::Fuzz => Need {
+            build: whole_build(stage),
+            tests: Tests::None,
+            ..whole
+        },
+        Stage::Mutation | Stage::Candidate | Stage::Sanitizers => Need {
             build: whole_build(stage),
             ..whole
         },
@@ -680,7 +698,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
 }
 
 /// Where a stage that takes the whole machine builds into a directory of
-/// its own ([`need_of`]): fuzzing, instrumented by AFL (`stage_fuzz`); the
+/// its own ([`need_of`]): fuzzing, instrumented by AFL ([`crate::fuzzing`]); the
 /// mutants (`stage_mutation`); the feature tier whole under another
 /// compiler ([`crate::candidate`]), the machine's, as a whole run of the
 /// tier takes it; both sanitizers' builds in one directory, so that what
@@ -688,7 +706,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
 /// None for any other stage.
 const fn whole_build(stage: Stage) -> Option<&'static str> {
     match stage {
-        Stage::Fuzz => Some("fuzz/target-afl"),
+        Stage::Fuzz => Some(crate::fuzzing::BUILD),
         Stage::Mutation => Some("target/mutants-tmp"),
         Stage::Candidate => Some(crate::candidate::HOME),
         Stage::Sanitizers => Some(crate::sanitizers::BUILD),
@@ -924,6 +942,9 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, needed)],
+        // The driver's alone: every target built instrumented, fuzzed side
+        // by side for the campaign, and judged (crate::fuzzing).
+        Stage::Fuzz => vec![job("campaign", Work::Fuzz, needed)],
         // The router's VM's alone, a job a sanitizer, one after the other
         // in the one build directory (crate::sanitizers).
         Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
@@ -1877,7 +1898,13 @@ mod tests {
         );
         assert_eq!(build(Stage::Coverage), Some(COVERAGE));
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
-        assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
+        assert_eq!(build(Stage::Fuzz), Some(crate::fuzzing::BUILD));
+        // AFL's runs, no test programs: the run's home, where cargo-afl's
+        // runtime is, not places of the job's own.
+        assert_eq!(
+            need_of(Stage::Fuzz, Tier::Feature, &large).tests,
+            Tests::None
+        );
         assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
         assert_eq!(build(Stage::Sanitizers), Some("target/sanitizers"));
         // Nothing compiled here.
