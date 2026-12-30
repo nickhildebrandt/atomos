@@ -215,6 +215,7 @@ members = [
     "crates/atomos-synthetic",
     "crates/atomos-matching",
     "crates/atomos-terminal-text",
+    "crates/atomos-terminal-input",
     "crates/atomos-search",
     "crates/atomos-search-feed",
     "crates/atomos-search-feed-interface",

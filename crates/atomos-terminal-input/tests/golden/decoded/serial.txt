@@ -1,0 +1,2321 @@
+normal	primary-attributes	Reply(PrimaryAttributes([62, 4, 22, 28]))
+normal	mode-2026	Reply(Mode { mode: 2026, state: Reset })
+normal	mode-1004	Reply(Mode { mode: 1004, state: Reset })
+normal	mode-1006	Reply(Mode { mode: 1006, state: Reset })
+normal	mode-2004	Reply(Mode { mode: 2004, state: Reset })
+normal	keyboard-flags	Reply(KeyboardFlags(0))
+normal	background	Reply(Background(Colour { red: 9252, green: 9252, blue: 9252 }))
+normal	cursor-position	Reply(CursorPosition { row: 4, column: 49 })
+normal	round	Reply(Mode { mode: 2026, state: Reset }), Reply(KeyboardFlags(0)), Reply(Background(Colour { red: 9252, green: 9252, blue: 9252 })), Reply(PrimaryAttributes([62, 4, 22, 28]))
+normal	escape	Escape NONE
+normal	shift+escape	Escape SHIFT
+normal	alt+escape	Escape ALT
+normal	control+escape	Escape CONTROL
+normal	shift+alt+escape	Escape SHIFT | ALT
+normal	shift+control+escape	Escape SHIFT | CONTROL
+normal	alt+control+escape	Escape ALT | CONTROL
+normal	shift+alt+control+escape	Escape SHIFT | ALT | CONTROL
+normal	enter	Enter NONE
+normal	shift+enter	Enter SHIFT
+normal	alt+enter	Enter ALT
+normal	control+enter	Enter CONTROL
+normal	shift+alt+enter	Enter SHIFT | ALT
+normal	shift+control+enter	Enter SHIFT | CONTROL
+normal	alt+control+enter	Enter ALT | CONTROL
+normal	shift+alt+control+enter	Enter SHIFT | ALT | CONTROL
+normal	tab	Tab NONE
+normal	shift+tab	Tab SHIFT
+normal	alt+tab	Tab ALT
+normal	control+tab	Tab CONTROL
+normal	shift+alt+tab	Tab SHIFT | ALT
+normal	shift+control+tab	Tab SHIFT | CONTROL
+normal	alt+control+tab	Tab ALT | CONTROL
+normal	shift+alt+control+tab	Tab SHIFT | ALT | CONTROL
+normal	backspace	Backspace NONE
+normal	shift+backspace	Backspace NONE
+normal	alt+backspace	Backspace ALT
+normal	control+backspace	Backspace CONTROL
+normal	shift+alt+backspace	Backspace ALT
+normal	shift+control+backspace	Backspace CONTROL
+normal	alt+control+backspace	Backspace ALT | CONTROL
+normal	shift+alt+control+backspace	Backspace ALT | CONTROL
+normal	space	Character(' ') NONE
+normal	shift+space	Character(' ') NONE
+normal	alt+space	Character(' ') ALT
+normal	control+space	Character(' ') CONTROL
+normal	shift+alt+space	Character(' ') ALT
+normal	shift+control+space	Character(' ') CONTROL
+normal	alt+control+space	Character(' ') ALT | CONTROL
+normal	shift+alt+control+space	Character(' ') ALT | CONTROL
+normal	insert	Insert NONE
+normal	shift+insert	-
+normal	alt+insert	Insert ALT
+normal	control+insert	Insert CONTROL
+normal	shift+alt+insert	Insert SHIFT | ALT
+normal	shift+control+insert	Insert SHIFT | CONTROL
+normal	alt+control+insert	Insert ALT | CONTROL
+normal	shift+alt+control+insert	Insert SHIFT | ALT | CONTROL
+normal	delete	Delete NONE
+normal	shift+delete	Delete SHIFT
+normal	alt+delete	Delete ALT
+normal	control+delete	Delete CONTROL
+normal	shift+alt+delete	Delete SHIFT | ALT
+normal	shift+control+delete	Delete SHIFT | CONTROL
+normal	alt+control+delete	Delete ALT | CONTROL
+normal	shift+alt+control+delete	Delete SHIFT | ALT | CONTROL
+normal	home	Home NONE
+normal	shift+home	Home SHIFT
+normal	alt+home	Home ALT
+normal	control+home	Home CONTROL
+normal	shift+alt+home	Home SHIFT | ALT
+normal	shift+control+home	Home SHIFT | CONTROL
+normal	alt+control+home	Home ALT | CONTROL
+normal	shift+alt+control+home	Home SHIFT | ALT | CONTROL
+normal	end	End NONE
+normal	shift+end	End SHIFT
+normal	alt+end	End ALT
+normal	control+end	End CONTROL
+normal	shift+alt+end	End SHIFT | ALT
+normal	shift+control+end	End SHIFT | CONTROL
+normal	alt+control+end	End ALT | CONTROL
+normal	shift+alt+control+end	End SHIFT | ALT | CONTROL
+normal	page-up	PageUp NONE
+normal	shift+page-up	-
+normal	alt+page-up	PageUp ALT
+normal	control+page-up	PageUp CONTROL
+normal	shift+alt+page-up	PageUp SHIFT | ALT
+normal	shift+control+page-up	PageUp SHIFT | CONTROL
+normal	alt+control+page-up	PageUp ALT | CONTROL
+normal	shift+alt+control+page-up	PageUp SHIFT | ALT | CONTROL
+normal	page-down	PageDown NONE
+normal	shift+page-down	-
+normal	alt+page-down	PageDown ALT
+normal	control+page-down	PageDown CONTROL
+normal	shift+alt+page-down	PageDown SHIFT | ALT
+normal	shift+control+page-down	PageDown SHIFT | CONTROL
+normal	alt+control+page-down	PageDown ALT | CONTROL
+normal	shift+alt+control+page-down	PageDown SHIFT | ALT | CONTROL
+normal	up	Up NONE
+normal	shift+up	Up SHIFT
+normal	alt+up	Up ALT
+normal	control+up	Up CONTROL
+normal	shift+alt+up	Up SHIFT | ALT
+normal	shift+control+up	Up SHIFT | CONTROL
+normal	alt+control+up	Up ALT | CONTROL
+normal	shift+alt+control+up	Up SHIFT | ALT | CONTROL
+normal	down	Down NONE
+normal	shift+down	Down SHIFT
+normal	alt+down	Down ALT
+normal	control+down	Down CONTROL
+normal	shift+alt+down	Down SHIFT | ALT
+normal	shift+control+down	Down SHIFT | CONTROL
+normal	alt+control+down	Down ALT | CONTROL
+normal	shift+alt+control+down	Down SHIFT | ALT | CONTROL
+normal	left	Left NONE
+normal	shift+left	Left SHIFT
+normal	alt+left	Left ALT
+normal	control+left	Left CONTROL
+normal	shift+alt+left	Left SHIFT | ALT
+normal	shift+control+left	Left SHIFT | CONTROL
+normal	alt+control+left	Left ALT | CONTROL
+normal	shift+alt+control+left	Left SHIFT | ALT | CONTROL
+normal	right	Right NONE
+normal	shift+right	Right SHIFT
+normal	alt+right	Right ALT
+normal	control+right	Right CONTROL
+normal	shift+alt+right	Right SHIFT | ALT
+normal	shift+control+right	Right SHIFT | CONTROL
+normal	alt+control+right	Right ALT | CONTROL
+normal	shift+alt+control+right	Right SHIFT | ALT | CONTROL
+normal	f1	Function(1) NONE
+normal	shift+f1	Function(1) SHIFT
+normal	alt+f1	Function(1) ALT
+normal	control+f1	Function(1) CONTROL
+normal	shift+alt+f1	Function(1) SHIFT | ALT
+normal	shift+control+f1	Function(1) SHIFT | CONTROL
+normal	alt+control+f1	-
+normal	shift+alt+control+f1	Function(1) SHIFT | ALT | CONTROL
+normal	f2	Function(2) NONE
+normal	shift+f2	Function(2) SHIFT
+normal	alt+f2	Function(2) ALT
+normal	control+f2	Function(2) CONTROL
+normal	shift+alt+f2	Function(2) SHIFT | ALT
+normal	shift+control+f2	Function(2) SHIFT | CONTROL
+normal	alt+control+f2	-
+normal	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
+normal	f3	Function(3) NONE
+normal	shift+f3	Function(3) SHIFT
+normal	alt+f3	Function(3) ALT
+normal	control+f3	Function(3) CONTROL
+normal	shift+alt+f3	Function(3) SHIFT | ALT
+normal	shift+control+f3	Function(3) SHIFT | CONTROL
+normal	alt+control+f3	-
+normal	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+normal	f4	Function(4) NONE
+normal	shift+f4	Function(4) SHIFT
+normal	alt+f4	Function(4) ALT
+normal	control+f4	Function(4) CONTROL
+normal	shift+alt+f4	Function(4) SHIFT | ALT
+normal	shift+control+f4	Function(4) SHIFT | CONTROL
+normal	alt+control+f4	-
+normal	shift+alt+control+f4	Function(4) SHIFT | ALT | CONTROL
+normal	f5	Function(5) NONE
+normal	shift+f5	Function(5) SHIFT
+normal	alt+f5	Function(5) ALT
+normal	control+f5	Function(5) CONTROL
+normal	shift+alt+f5	Function(5) SHIFT | ALT
+normal	shift+control+f5	Function(5) SHIFT | CONTROL
+normal	alt+control+f5	-
+normal	shift+alt+control+f5	Function(5) SHIFT | ALT | CONTROL
+normal	f6	Function(6) NONE
+normal	shift+f6	Function(6) SHIFT
+normal	alt+f6	Function(6) ALT
+normal	control+f6	Function(6) CONTROL
+normal	shift+alt+f6	Function(6) SHIFT | ALT
+normal	shift+control+f6	Function(6) SHIFT | CONTROL
+normal	alt+control+f6	-
+normal	shift+alt+control+f6	Function(6) SHIFT | ALT | CONTROL
+normal	f7	Function(7) NONE
+normal	shift+f7	Function(7) SHIFT
+normal	alt+f7	Function(7) ALT
+normal	control+f7	Function(7) CONTROL
+normal	shift+alt+f7	Function(7) SHIFT | ALT
+normal	shift+control+f7	Function(7) SHIFT | CONTROL
+normal	alt+control+f7	-
+normal	shift+alt+control+f7	Function(7) SHIFT | ALT | CONTROL
+normal	f8	Function(8) NONE
+normal	shift+f8	Function(8) SHIFT
+normal	alt+f8	Function(8) ALT
+normal	control+f8	Function(8) CONTROL
+normal	shift+alt+f8	Function(8) SHIFT | ALT
+normal	shift+control+f8	Function(8) SHIFT | CONTROL
+normal	alt+control+f8	-
+normal	shift+alt+control+f8	Function(8) SHIFT | ALT | CONTROL
+normal	f9	Function(9) NONE
+normal	shift+f9	Function(9) SHIFT
+normal	alt+f9	Function(9) ALT
+normal	control+f9	Function(9) CONTROL
+normal	shift+alt+f9	Function(9) SHIFT | ALT
+normal	shift+control+f9	Function(9) SHIFT | CONTROL
+normal	alt+control+f9	-
+normal	shift+alt+control+f9	Function(9) SHIFT | ALT | CONTROL
+normal	f10	Function(10) NONE
+normal	shift+f10	Function(10) SHIFT
+normal	alt+f10	Function(10) ALT
+normal	control+f10	Function(10) CONTROL
+normal	shift+alt+f10	Function(10) SHIFT | ALT
+normal	shift+control+f10	Function(10) SHIFT | CONTROL
+normal	alt+control+f10	-
+normal	shift+alt+control+f10	Function(10) SHIFT | ALT | CONTROL
+normal	f11	Function(11) NONE
+normal	shift+f11	Function(11) SHIFT
+normal	alt+f11	Function(11) ALT
+normal	control+f11	Function(11) CONTROL
+normal	shift+alt+f11	Function(11) SHIFT | ALT
+normal	shift+control+f11	Function(11) SHIFT | CONTROL
+normal	alt+control+f11	-
+normal	shift+alt+control+f11	Function(11) SHIFT | ALT | CONTROL
+normal	f12	Function(12) NONE
+normal	shift+f12	Function(12) SHIFT
+normal	alt+f12	Function(12) ALT
+normal	control+f12	Function(12) CONTROL
+normal	shift+alt+f12	Function(12) SHIFT | ALT
+normal	shift+control+f12	Function(12) SHIFT | CONTROL
+normal	alt+control+f12	-
+normal	shift+alt+control+f12	Function(12) SHIFT | ALT | CONTROL
+normal	a	Character('a') NONE
+normal	shift+a	Character('A') NONE
+normal	alt+a	Character('a') ALT
+normal	control+a	Character('a') CONTROL
+normal	shift+alt+a	Character('A') ALT
+normal	shift+control+a	Character('a') CONTROL
+normal	alt+control+a	Character('a') ALT | CONTROL
+normal	shift+alt+control+a	Character('a') ALT | CONTROL
+normal	j	Character('j') NONE
+normal	shift+j	Character('J') NONE
+normal	alt+j	Character('j') ALT
+normal	control+j	Character('j') CONTROL
+normal	shift+alt+j	Character('J') ALT
+normal	shift+control+j	Character('j') CONTROL
+normal	alt+control+j	Character('j') ALT | CONTROL
+normal	shift+alt+control+j	Character('j') ALT | CONTROL
+normal	o	Character('o') NONE
+normal	shift+o	Character('O') NONE
+normal	alt+o	Character('o') ALT
+normal	control+o	Character('o') CONTROL
+normal	shift+alt+o	Character('O') ALT
+normal	shift+control+o	-
+normal	alt+control+o	Character('o') ALT | CONTROL
+normal	shift+alt+control+o	Character('o') ALT | CONTROL
+normal	p	Character('p') NONE
+normal	shift+p	Character('P') NONE
+normal	alt+p	Character('p') ALT
+normal	control+p	Character('p') CONTROL
+normal	shift+alt+p	Character('P') ALT
+normal	shift+control+p	Character('p') CONTROL
+normal	alt+control+p	Character('p') ALT | CONTROL
+normal	shift+alt+control+p	Character('p') ALT | CONTROL
+normal	left-bracket	Character('[') NONE
+normal	shift+left-bracket	Character('{') NONE
+normal	alt+left-bracket	Character('[') ALT
+normal	control+left-bracket	Escape NONE
+normal	shift+alt+left-bracket	Character('{') ALT
+normal	shift+control+left-bracket	Escape NONE
+normal	alt+control+left-bracket	Escape ALT
+normal	shift+alt+control+left-bracket	Escape ALT
+normal	right-bracket	Character(']') NONE
+normal	shift+right-bracket	Character('}') NONE
+normal	alt+right-bracket	Character(']') ALT
+normal	control+right-bracket	Character(']') CONTROL
+normal	shift+alt+right-bracket	Character('}') ALT
+normal	shift+control+right-bracket	Character(']') CONTROL
+normal	alt+control+right-bracket	Character(']') ALT | CONTROL
+normal	shift+alt+control+right-bracket	Character(']') ALT | CONTROL
+normal	1	Character('1') NONE
+normal	shift+1	Character('!') NONE
+normal	alt+1	Character('1') ALT
+normal	control+1	Character('1') CONTROL
+normal	shift+alt+1	Character('!') ALT
+normal	shift+control+1	Character('!') SHIFT | CONTROL
+normal	alt+control+1	Character('1') ALT | CONTROL
+normal	shift+alt+control+1	Character('!') SHIFT | ALT | CONTROL
+normal	minus	Character('-') NONE
+normal	shift+minus	Character('_') NONE
+normal	alt+minus	Character('-') ALT
+normal	control+minus	-
+normal	shift+alt+minus	Character('_') ALT
+normal	shift+control+minus	Character('_') CONTROL
+normal	alt+control+minus	Character('-') ALT | CONTROL
+normal	shift+alt+control+minus	Character('_') ALT | CONTROL
+normal	semicolon	Character(';') NONE
+normal	shift+semicolon	Character(':') NONE
+normal	alt+semicolon	Character(';') ALT
+normal	control+semicolon	Character(';') CONTROL
+normal	shift+alt+semicolon	Character(':') ALT
+normal	shift+control+semicolon	Character(':') SHIFT | CONTROL
+normal	alt+control+semicolon	Character(';') ALT | CONTROL
+normal	shift+alt+control+semicolon	Character(':') SHIFT | ALT | CONTROL
+normal	slash	Character('/') NONE
+normal	shift+slash	Character('?') NONE
+normal	alt+slash	Character('/') ALT
+normal	control+slash	Character('_') CONTROL
+normal	shift+alt+slash	Character('?') ALT
+normal	shift+control+slash	Character('?') SHIFT | CONTROL
+normal	alt+control+slash	Character('_') ALT | CONTROL
+normal	shift+alt+control+slash	Character('?') SHIFT | ALT | CONTROL
+normal	backslash	Character('\\') NONE
+normal	shift+backslash	Character('|') NONE
+normal	alt+backslash	Character('\\') ALT
+normal	control+backslash	Character('\\') CONTROL
+normal	shift+alt+backslash	Character('|') ALT
+normal	shift+control+backslash	Character('\\') CONTROL
+normal	alt+control+backslash	Character('\\') ALT | CONTROL
+normal	shift+alt+control+backslash	Character('\\') ALT | CONTROL
+normal	keypad-0	Insert NONE
+normal	shift+keypad-0	Insert NONE
+normal	alt+keypad-0	Insert ALT
+normal	control+keypad-0	Insert CONTROL
+normal	shift+alt+keypad-0	Insert NONE
+normal	shift+control+keypad-0	Insert NONE
+normal	alt+control+keypad-0	Insert ALT | CONTROL
+normal	shift+alt+control+keypad-0	Insert NONE
+normal	keypad-1	End NONE
+normal	shift+keypad-1	End NONE
+normal	alt+keypad-1	End ALT
+normal	control+keypad-1	End CONTROL
+normal	shift+alt+keypad-1	End NONE
+normal	shift+control+keypad-1	End NONE
+normal	alt+control+keypad-1	End ALT | CONTROL
+normal	shift+alt+control+keypad-1	End NONE
+normal	keypad-2	Down NONE
+normal	shift+keypad-2	Down NONE
+normal	alt+keypad-2	Down ALT
+normal	control+keypad-2	Down CONTROL
+normal	shift+alt+keypad-2	Down NONE
+normal	shift+control+keypad-2	Down NONE
+normal	alt+control+keypad-2	Down ALT | CONTROL
+normal	shift+alt+control+keypad-2	Down NONE
+normal	keypad-3	PageDown NONE
+normal	shift+keypad-3	-
+normal	alt+keypad-3	PageDown ALT
+normal	control+keypad-3	PageDown CONTROL
+normal	shift+alt+keypad-3	PageDown NONE
+normal	shift+control+keypad-3	PageDown NONE
+normal	alt+control+keypad-3	PageDown ALT | CONTROL
+normal	shift+alt+control+keypad-3	PageDown NONE
+normal	keypad-4	Left NONE
+normal	shift+keypad-4	Left NONE
+normal	alt+keypad-4	Left ALT
+normal	control+keypad-4	Left CONTROL
+normal	shift+alt+keypad-4	Left NONE
+normal	shift+control+keypad-4	Left NONE
+normal	alt+control+keypad-4	Left ALT | CONTROL
+normal	shift+alt+control+keypad-4	Left NONE
+normal	keypad-5	Begin NONE
+normal	shift+keypad-5	Begin NONE
+normal	alt+keypad-5	Begin ALT
+normal	control+keypad-5	Begin CONTROL
+normal	shift+alt+keypad-5	Begin NONE
+normal	shift+control+keypad-5	Begin NONE
+normal	alt+control+keypad-5	Begin ALT | CONTROL
+normal	shift+alt+control+keypad-5	Begin NONE
+normal	keypad-6	Right NONE
+normal	shift+keypad-6	Right NONE
+normal	alt+keypad-6	Right ALT
+normal	control+keypad-6	Right CONTROL
+normal	shift+alt+keypad-6	Right NONE
+normal	shift+control+keypad-6	Right NONE
+normal	alt+control+keypad-6	Right ALT | CONTROL
+normal	shift+alt+control+keypad-6	Right NONE
+normal	keypad-7	Home NONE
+normal	shift+keypad-7	Home NONE
+normal	alt+keypad-7	Home ALT
+normal	control+keypad-7	Home CONTROL
+normal	shift+alt+keypad-7	Home NONE
+normal	shift+control+keypad-7	Home NONE
+normal	alt+control+keypad-7	Home ALT | CONTROL
+normal	shift+alt+control+keypad-7	Home NONE
+normal	keypad-8	Up NONE
+normal	shift+keypad-8	Up NONE
+normal	alt+keypad-8	Up ALT
+normal	control+keypad-8	Up CONTROL
+normal	shift+alt+keypad-8	Up NONE
+normal	shift+control+keypad-8	Up NONE
+normal	alt+control+keypad-8	Up ALT | CONTROL
+normal	shift+alt+control+keypad-8	Up NONE
+normal	keypad-9	PageUp NONE
+normal	shift+keypad-9	-
+normal	alt+keypad-9	PageUp ALT
+normal	control+keypad-9	PageUp CONTROL
+normal	shift+alt+keypad-9	PageUp NONE
+normal	shift+control+keypad-9	PageUp NONE
+normal	alt+control+keypad-9	PageUp ALT | CONTROL
+normal	shift+alt+control+keypad-9	PageUp NONE
+normal	keypad-decimal	Delete NONE
+normal	shift+keypad-decimal	Delete NONE
+normal	alt+keypad-decimal	Delete ALT
+normal	control+keypad-decimal	Delete CONTROL
+normal	shift+alt+keypad-decimal	Delete NONE
+normal	shift+control+keypad-decimal	Delete NONE
+normal	alt+control+keypad-decimal	Delete ALT | CONTROL
+normal	shift+alt+control+keypad-decimal	Delete NONE
+normal	keypad-divide	Character('/') NONE
+normal	shift+keypad-divide	Character('/') NONE
+normal	alt+keypad-divide	Character('/') ALT
+normal	control+keypad-divide	Keypad(Divide) CONTROL
+normal	shift+alt+keypad-divide	Character('/') ALT
+normal	shift+control+keypad-divide	Keypad(Divide) SHIFT | CONTROL
+normal	alt+control+keypad-divide	-
+normal	shift+alt+control+keypad-divide	Keypad(Divide) SHIFT | ALT | CONTROL
+normal	keypad-multiply	Character('*') NONE
+normal	shift+keypad-multiply	Character('*') NONE
+normal	alt+keypad-multiply	Character('*') ALT
+normal	control+keypad-multiply	Keypad(Multiply) CONTROL
+normal	shift+alt+keypad-multiply	Character('*') ALT
+normal	shift+control+keypad-multiply	Keypad(Multiply) SHIFT | CONTROL
+normal	alt+control+keypad-multiply	-
+normal	shift+alt+control+keypad-multiply	Keypad(Multiply) SHIFT | ALT | CONTROL
+normal	keypad-subtract	Character('-') NONE
+normal	shift+keypad-subtract	Character('-') NONE
+normal	alt+keypad-subtract	Character('-') ALT
+normal	control+keypad-subtract	-
+normal	shift+alt+keypad-subtract	Character('-') ALT
+normal	shift+control+keypad-subtract	Keypad(Subtract) SHIFT | CONTROL
+normal	alt+control+keypad-subtract	-
+normal	shift+alt+control+keypad-subtract	Keypad(Subtract) SHIFT | ALT | CONTROL
+normal	keypad-add	Character('+') NONE
+normal	shift+keypad-add	Character('+') NONE
+normal	alt+keypad-add	Character('+') ALT
+normal	control+keypad-add	-
+normal	shift+alt+keypad-add	Character('+') ALT
+normal	shift+control+keypad-add	Keypad(Add) SHIFT | CONTROL
+normal	alt+control+keypad-add	-
+normal	shift+alt+control+keypad-add	Keypad(Add) SHIFT | ALT | CONTROL
+normal	keypad-enter	Enter NONE
+normal	shift+keypad-enter	Enter NONE
+normal	alt+keypad-enter	Enter ALT
+normal	control+keypad-enter	Enter NONE
+normal	shift+alt+keypad-enter	Enter ALT
+normal	shift+control+keypad-enter	Enter NONE
+normal	alt+control+keypad-enter	Enter ALT
+normal	shift+alt+control+keypad-enter	Enter ALT
+normal	keypad-equal	Character('=') NONE
+normal	shift+keypad-equal	Character('=') NONE
+normal	alt+keypad-equal	Character('=') ALT
+normal	control+keypad-equal	Keypad(Equal) CONTROL
+normal	shift+alt+keypad-equal	Character('=') ALT
+normal	shift+control+keypad-equal	Keypad(Equal) SHIFT | CONTROL
+normal	alt+control+keypad-equal	Keypad(Equal) ALT | CONTROL
+normal	shift+alt+control+keypad-equal	Keypad(Equal) SHIFT | ALT | CONTROL
+normal	num-lock+keypad-0	Character('0') NONE
+normal	num-lock+shift+keypad-0	Insert NONE
+normal	num-lock+alt+keypad-0	Character('0') ALT
+normal	num-lock+control+keypad-0	-
+normal	num-lock+shift+alt+keypad-0	Insert NONE
+normal	num-lock+shift+control+keypad-0	Insert NONE
+normal	num-lock+alt+control+keypad-0	Keypad(Digit(0)) ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-0	Insert NONE
+normal	num-lock+keypad-1	Character('1') NONE
+normal	num-lock+shift+keypad-1	End NONE
+normal	num-lock+alt+keypad-1	Character('1') ALT
+normal	num-lock+control+keypad-1	Keypad(Digit(1)) CONTROL
+normal	num-lock+shift+alt+keypad-1	End NONE
+normal	num-lock+shift+control+keypad-1	End NONE
+normal	num-lock+alt+control+keypad-1	Keypad(Digit(1)) ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-1	End NONE
+normal	num-lock+keypad-2	Character('2') NONE
+normal	num-lock+shift+keypad-2	Down NONE
+normal	num-lock+alt+keypad-2	Character('2') ALT
+normal	num-lock+control+keypad-2	Character(' ') CONTROL
+normal	num-lock+shift+alt+keypad-2	Down NONE
+normal	num-lock+shift+control+keypad-2	Down NONE
+normal	num-lock+alt+control+keypad-2	Character(' ') ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-2	Down NONE
+normal	num-lock+keypad-3	Character('3') NONE
+normal	num-lock+shift+keypad-3	-
+normal	num-lock+alt+keypad-3	Character('3') ALT
+normal	num-lock+control+keypad-3	Escape NONE
+normal	num-lock+shift+alt+keypad-3	PageDown NONE
+normal	num-lock+shift+control+keypad-3	PageDown NONE
+normal	num-lock+alt+control+keypad-3	Escape ALT
+normal	num-lock+shift+alt+control+keypad-3	PageDown NONE
+normal	num-lock+keypad-4	Character('4') NONE
+normal	num-lock+shift+keypad-4	Left NONE
+normal	num-lock+alt+keypad-4	Character('4') ALT
+normal	num-lock+control+keypad-4	Character('\\') CONTROL
+normal	num-lock+shift+alt+keypad-4	Left NONE
+normal	num-lock+shift+control+keypad-4	Left NONE
+normal	num-lock+alt+control+keypad-4	Character('\\') ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-4	Left NONE
+normal	num-lock+keypad-5	Character('5') NONE
+normal	num-lock+shift+keypad-5	Begin NONE
+normal	num-lock+alt+keypad-5	Character('5') ALT
+normal	num-lock+control+keypad-5	Character(']') CONTROL
+normal	num-lock+shift+alt+keypad-5	Begin NONE
+normal	num-lock+shift+control+keypad-5	Begin NONE
+normal	num-lock+alt+control+keypad-5	Character(']') ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-5	Begin NONE
+normal	num-lock+keypad-6	Character('6') NONE
+normal	num-lock+shift+keypad-6	Right NONE
+normal	num-lock+alt+keypad-6	Character('6') ALT
+normal	num-lock+control+keypad-6	Character('^') CONTROL
+normal	num-lock+shift+alt+keypad-6	Right NONE
+normal	num-lock+shift+control+keypad-6	Right NONE
+normal	num-lock+alt+control+keypad-6	Character('^') ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-6	Right NONE
+normal	num-lock+keypad-7	Character('7') NONE
+normal	num-lock+shift+keypad-7	Home NONE
+normal	num-lock+alt+keypad-7	Character('7') ALT
+normal	num-lock+control+keypad-7	Character('_') CONTROL
+normal	num-lock+shift+alt+keypad-7	Home NONE
+normal	num-lock+shift+control+keypad-7	Home NONE
+normal	num-lock+alt+control+keypad-7	Character('_') ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-7	Home NONE
+normal	num-lock+keypad-8	Character('8') NONE
+normal	num-lock+shift+keypad-8	Up NONE
+normal	num-lock+alt+keypad-8	Character('8') ALT
+normal	num-lock+control+keypad-8	Backspace NONE
+normal	num-lock+shift+alt+keypad-8	Up NONE
+normal	num-lock+shift+control+keypad-8	Up NONE
+normal	num-lock+alt+control+keypad-8	Backspace ALT
+normal	num-lock+shift+alt+control+keypad-8	Up NONE
+normal	num-lock+keypad-9	Character('9') NONE
+normal	num-lock+shift+keypad-9	-
+normal	num-lock+alt+keypad-9	Character('9') ALT
+normal	num-lock+control+keypad-9	Keypad(Digit(9)) CONTROL
+normal	num-lock+shift+alt+keypad-9	PageUp NONE
+normal	num-lock+shift+control+keypad-9	PageUp NONE
+normal	num-lock+alt+control+keypad-9	Keypad(Digit(9)) ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-9	PageUp NONE
+normal	num-lock+keypad-decimal	Character('.') NONE
+normal	num-lock+shift+keypad-decimal	Delete NONE
+normal	num-lock+alt+keypad-decimal	Character('.') ALT
+normal	num-lock+control+keypad-decimal	Keypad(Decimal) CONTROL
+normal	num-lock+shift+alt+keypad-decimal	Delete NONE
+normal	num-lock+shift+control+keypad-decimal	Delete NONE
+normal	num-lock+alt+control+keypad-decimal	Keypad(Decimal) ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-decimal	Delete NONE
+normal	num-lock+keypad-divide	Character('/') NONE
+normal	num-lock+shift+keypad-divide	Character('/') NONE
+normal	num-lock+alt+keypad-divide	Character('/') ALT
+normal	num-lock+control+keypad-divide	Keypad(Divide) CONTROL
+normal	num-lock+shift+alt+keypad-divide	Character('/') ALT
+normal	num-lock+shift+control+keypad-divide	Keypad(Divide) SHIFT | CONTROL
+normal	num-lock+alt+control+keypad-divide	-
+normal	num-lock+shift+alt+control+keypad-divide	Keypad(Divide) SHIFT | ALT | CONTROL
+normal	num-lock+keypad-multiply	Character('*') NONE
+normal	num-lock+shift+keypad-multiply	Character('*') NONE
+normal	num-lock+alt+keypad-multiply	Character('*') ALT
+normal	num-lock+control+keypad-multiply	Keypad(Multiply) CONTROL
+normal	num-lock+shift+alt+keypad-multiply	Character('*') ALT
+normal	num-lock+shift+control+keypad-multiply	Keypad(Multiply) SHIFT | CONTROL
+normal	num-lock+alt+control+keypad-multiply	-
+normal	num-lock+shift+alt+control+keypad-multiply	Keypad(Multiply) SHIFT | ALT | CONTROL
+normal	num-lock+keypad-subtract	Character('-') NONE
+normal	num-lock+shift+keypad-subtract	Character('-') NONE
+normal	num-lock+alt+keypad-subtract	Character('-') ALT
+normal	num-lock+control+keypad-subtract	-
+normal	num-lock+shift+alt+keypad-subtract	Character('-') ALT
+normal	num-lock+shift+control+keypad-subtract	Keypad(Subtract) SHIFT | CONTROL
+normal	num-lock+alt+control+keypad-subtract	-
+normal	num-lock+shift+alt+control+keypad-subtract	Keypad(Subtract) SHIFT | ALT | CONTROL
+normal	num-lock+keypad-add	Character('+') NONE
+normal	num-lock+shift+keypad-add	Character('+') NONE
+normal	num-lock+alt+keypad-add	Character('+') ALT
+normal	num-lock+control+keypad-add	-
+normal	num-lock+shift+alt+keypad-add	Character('+') ALT
+normal	num-lock+shift+control+keypad-add	Keypad(Add) SHIFT | CONTROL
+normal	num-lock+alt+control+keypad-add	-
+normal	num-lock+shift+alt+control+keypad-add	Keypad(Add) SHIFT | ALT | CONTROL
+normal	num-lock+keypad-enter	Enter NONE
+normal	num-lock+shift+keypad-enter	Enter NONE
+normal	num-lock+alt+keypad-enter	Enter ALT
+normal	num-lock+control+keypad-enter	Enter NONE
+normal	num-lock+shift+alt+keypad-enter	Enter ALT
+normal	num-lock+shift+control+keypad-enter	Enter NONE
+normal	num-lock+alt+control+keypad-enter	Enter ALT
+normal	num-lock+shift+alt+control+keypad-enter	Enter ALT
+normal	num-lock+keypad-equal	Character('=') NONE
+normal	num-lock+shift+keypad-equal	Character('=') NONE
+normal	num-lock+alt+keypad-equal	Character('=') ALT
+normal	num-lock+control+keypad-equal	Keypad(Equal) CONTROL
+normal	num-lock+shift+alt+keypad-equal	Character('=') ALT
+normal	num-lock+shift+control+keypad-equal	Keypad(Equal) SHIFT | CONTROL
+normal	num-lock+alt+control+keypad-equal	Keypad(Equal) ALT | CONTROL
+normal	num-lock+shift+alt+control+keypad-equal	Keypad(Equal) SHIFT | ALT | CONTROL
+cursor-application	escape	Escape NONE
+cursor-application	shift+escape	Escape SHIFT
+cursor-application	alt+escape	Escape ALT
+cursor-application	control+escape	Escape CONTROL
+cursor-application	shift+alt+escape	Escape SHIFT | ALT
+cursor-application	shift+control+escape	Escape SHIFT | CONTROL
+cursor-application	alt+control+escape	Escape ALT | CONTROL
+cursor-application	shift+alt+control+escape	Escape SHIFT | ALT | CONTROL
+cursor-application	enter	Enter NONE
+cursor-application	shift+enter	Enter SHIFT
+cursor-application	alt+enter	Enter ALT
+cursor-application	control+enter	Enter CONTROL
+cursor-application	shift+alt+enter	Enter SHIFT | ALT
+cursor-application	shift+control+enter	Enter SHIFT | CONTROL
+cursor-application	alt+control+enter	Enter ALT | CONTROL
+cursor-application	shift+alt+control+enter	Enter SHIFT | ALT | CONTROL
+cursor-application	tab	Tab NONE
+cursor-application	shift+tab	Tab SHIFT
+cursor-application	alt+tab	Tab ALT
+cursor-application	control+tab	Tab CONTROL
+cursor-application	shift+alt+tab	Tab SHIFT | ALT
+cursor-application	shift+control+tab	Tab SHIFT | CONTROL
+cursor-application	alt+control+tab	Tab ALT | CONTROL
+cursor-application	shift+alt+control+tab	Tab SHIFT | ALT | CONTROL
+cursor-application	backspace	Backspace NONE
+cursor-application	shift+backspace	Backspace NONE
+cursor-application	alt+backspace	Backspace ALT
+cursor-application	control+backspace	Backspace CONTROL
+cursor-application	shift+alt+backspace	Backspace ALT
+cursor-application	shift+control+backspace	Backspace CONTROL
+cursor-application	alt+control+backspace	Backspace ALT | CONTROL
+cursor-application	shift+alt+control+backspace	Backspace ALT | CONTROL
+cursor-application	space	Character(' ') NONE
+cursor-application	shift+space	Character(' ') NONE
+cursor-application	alt+space	Character(' ') ALT
+cursor-application	control+space	Character(' ') CONTROL
+cursor-application	shift+alt+space	Character(' ') ALT
+cursor-application	shift+control+space	Character(' ') CONTROL
+cursor-application	alt+control+space	Character(' ') ALT | CONTROL
+cursor-application	shift+alt+control+space	Character(' ') ALT | CONTROL
+cursor-application	insert	Insert NONE
+cursor-application	shift+insert	-
+cursor-application	alt+insert	Insert ALT
+cursor-application	control+insert	Insert CONTROL
+cursor-application	shift+alt+insert	Insert SHIFT | ALT
+cursor-application	shift+control+insert	Insert SHIFT | CONTROL
+cursor-application	alt+control+insert	Insert ALT | CONTROL
+cursor-application	shift+alt+control+insert	Insert SHIFT | ALT | CONTROL
+cursor-application	delete	Delete NONE
+cursor-application	shift+delete	Delete SHIFT
+cursor-application	alt+delete	Delete ALT
+cursor-application	control+delete	Delete CONTROL
+cursor-application	shift+alt+delete	Delete SHIFT | ALT
+cursor-application	shift+control+delete	Delete SHIFT | CONTROL
+cursor-application	alt+control+delete	Delete ALT | CONTROL
+cursor-application	shift+alt+control+delete	Delete SHIFT | ALT | CONTROL
+cursor-application	home	Home NONE
+cursor-application	shift+home	Home SHIFT
+cursor-application	alt+home	Home ALT
+cursor-application	control+home	Home CONTROL
+cursor-application	shift+alt+home	Home SHIFT | ALT
+cursor-application	shift+control+home	Home SHIFT | CONTROL
+cursor-application	alt+control+home	Home ALT | CONTROL
+cursor-application	shift+alt+control+home	Home SHIFT | ALT | CONTROL
+cursor-application	end	End NONE
+cursor-application	shift+end	End SHIFT
+cursor-application	alt+end	End ALT
+cursor-application	control+end	End CONTROL
+cursor-application	shift+alt+end	End SHIFT | ALT
+cursor-application	shift+control+end	End SHIFT | CONTROL
+cursor-application	alt+control+end	End ALT | CONTROL
+cursor-application	shift+alt+control+end	End SHIFT | ALT | CONTROL
+cursor-application	page-up	PageUp NONE
+cursor-application	shift+page-up	-
+cursor-application	alt+page-up	PageUp ALT
+cursor-application	control+page-up	PageUp CONTROL
+cursor-application	shift+alt+page-up	PageUp SHIFT | ALT
+cursor-application	shift+control+page-up	PageUp SHIFT | CONTROL
+cursor-application	alt+control+page-up	PageUp ALT | CONTROL
+cursor-application	shift+alt+control+page-up	PageUp SHIFT | ALT | CONTROL
+cursor-application	page-down	PageDown NONE
+cursor-application	shift+page-down	-
+cursor-application	alt+page-down	PageDown ALT
+cursor-application	control+page-down	PageDown CONTROL
+cursor-application	shift+alt+page-down	PageDown SHIFT | ALT
+cursor-application	shift+control+page-down	PageDown SHIFT | CONTROL
+cursor-application	alt+control+page-down	PageDown ALT | CONTROL
+cursor-application	shift+alt+control+page-down	PageDown SHIFT | ALT | CONTROL
+cursor-application	up	Up NONE
+cursor-application	shift+up	Up SHIFT
+cursor-application	alt+up	Up ALT
+cursor-application	control+up	Up CONTROL
+cursor-application	shift+alt+up	Up SHIFT | ALT
+cursor-application	shift+control+up	Up SHIFT | CONTROL
+cursor-application	alt+control+up	Up ALT | CONTROL
+cursor-application	shift+alt+control+up	Up SHIFT | ALT | CONTROL
+cursor-application	down	Down NONE
+cursor-application	shift+down	Down SHIFT
+cursor-application	alt+down	Down ALT
+cursor-application	control+down	Down CONTROL
+cursor-application	shift+alt+down	Down SHIFT | ALT
+cursor-application	shift+control+down	Down SHIFT | CONTROL
+cursor-application	alt+control+down	Down ALT | CONTROL
+cursor-application	shift+alt+control+down	Down SHIFT | ALT | CONTROL
+cursor-application	left	Left NONE
+cursor-application	shift+left	Left SHIFT
+cursor-application	alt+left	Left ALT
+cursor-application	control+left	Left CONTROL
+cursor-application	shift+alt+left	Left SHIFT | ALT
+cursor-application	shift+control+left	Left SHIFT | CONTROL
+cursor-application	alt+control+left	Left ALT | CONTROL
+cursor-application	shift+alt+control+left	Left SHIFT | ALT | CONTROL
+cursor-application	right	Right NONE
+cursor-application	shift+right	Right SHIFT
+cursor-application	alt+right	Right ALT
+cursor-application	control+right	Right CONTROL
+cursor-application	shift+alt+right	Right SHIFT | ALT
+cursor-application	shift+control+right	Right SHIFT | CONTROL
+cursor-application	alt+control+right	Right ALT | CONTROL
+cursor-application	shift+alt+control+right	Right SHIFT | ALT | CONTROL
+cursor-application	f1	Function(1) NONE
+cursor-application	shift+f1	Function(1) SHIFT
+cursor-application	alt+f1	Function(1) ALT
+cursor-application	control+f1	Function(1) CONTROL
+cursor-application	shift+alt+f1	Function(1) SHIFT | ALT
+cursor-application	shift+control+f1	Function(1) SHIFT | CONTROL
+cursor-application	alt+control+f1	-
+cursor-application	shift+alt+control+f1	Function(1) SHIFT | ALT | CONTROL
+cursor-application	f2	Function(2) NONE
+cursor-application	shift+f2	Function(2) SHIFT
+cursor-application	alt+f2	Function(2) ALT
+cursor-application	control+f2	Function(2) CONTROL
+cursor-application	shift+alt+f2	Function(2) SHIFT | ALT
+cursor-application	shift+control+f2	Function(2) SHIFT | CONTROL
+cursor-application	alt+control+f2	-
+cursor-application	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
+cursor-application	f3	Function(3) NONE
+cursor-application	shift+f3	Function(3) SHIFT
+cursor-application	alt+f3	Function(3) ALT
+cursor-application	control+f3	Function(3) CONTROL
+cursor-application	shift+alt+f3	Function(3) SHIFT | ALT
+cursor-application	shift+control+f3	Function(3) SHIFT | CONTROL
+cursor-application	alt+control+f3	-
+cursor-application	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+cursor-application	f4	Function(4) NONE
+cursor-application	shift+f4	Function(4) SHIFT
+cursor-application	alt+f4	Function(4) ALT
+cursor-application	control+f4	Function(4) CONTROL
+cursor-application	shift+alt+f4	Function(4) SHIFT | ALT
+cursor-application	shift+control+f4	Function(4) SHIFT | CONTROL
+cursor-application	alt+control+f4	-
+cursor-application	shift+alt+control+f4	Function(4) SHIFT | ALT | CONTROL
+cursor-application	f5	Function(5) NONE
+cursor-application	shift+f5	Function(5) SHIFT
+cursor-application	alt+f5	Function(5) ALT
+cursor-application	control+f5	Function(5) CONTROL
+cursor-application	shift+alt+f5	Function(5) SHIFT | ALT
+cursor-application	shift+control+f5	Function(5) SHIFT | CONTROL
+cursor-application	alt+control+f5	-
+cursor-application	shift+alt+control+f5	Function(5) SHIFT | ALT | CONTROL
+cursor-application	f6	Function(6) NONE
+cursor-application	shift+f6	Function(6) SHIFT
+cursor-application	alt+f6	Function(6) ALT
+cursor-application	control+f6	Function(6) CONTROL
+cursor-application	shift+alt+f6	Function(6) SHIFT | ALT
+cursor-application	shift+control+f6	Function(6) SHIFT | CONTROL
+cursor-application	alt+control+f6	-
+cursor-application	shift+alt+control+f6	Function(6) SHIFT | ALT | CONTROL
+cursor-application	f7	Function(7) NONE
+cursor-application	shift+f7	Function(7) SHIFT
+cursor-application	alt+f7	Function(7) ALT
+cursor-application	control+f7	Function(7) CONTROL
+cursor-application	shift+alt+f7	Function(7) SHIFT | ALT
+cursor-application	shift+control+f7	Function(7) SHIFT | CONTROL
+cursor-application	alt+control+f7	-
+cursor-application	shift+alt+control+f7	Function(7) SHIFT | ALT | CONTROL
+cursor-application	f8	Function(8) NONE
+cursor-application	shift+f8	Function(8) SHIFT
+cursor-application	alt+f8	Function(8) ALT
+cursor-application	control+f8	Function(8) CONTROL
+cursor-application	shift+alt+f8	Function(8) SHIFT | ALT
+cursor-application	shift+control+f8	Function(8) SHIFT | CONTROL
+cursor-application	alt+control+f8	-
+cursor-application	shift+alt+control+f8	Function(8) SHIFT | ALT | CONTROL
+cursor-application	f9	Function(9) NONE
+cursor-application	shift+f9	Function(9) SHIFT
+cursor-application	alt+f9	Function(9) ALT
+cursor-application	control+f9	Function(9) CONTROL
+cursor-application	shift+alt+f9	Function(9) SHIFT | ALT
+cursor-application	shift+control+f9	Function(9) SHIFT | CONTROL
+cursor-application	alt+control+f9	-
+cursor-application	shift+alt+control+f9	Function(9) SHIFT | ALT | CONTROL
+cursor-application	f10	Function(10) NONE
+cursor-application	shift+f10	Function(10) SHIFT
+cursor-application	alt+f10	Function(10) ALT
+cursor-application	control+f10	Function(10) CONTROL
+cursor-application	shift+alt+f10	Function(10) SHIFT | ALT
+cursor-application	shift+control+f10	Function(10) SHIFT | CONTROL
+cursor-application	alt+control+f10	-
+cursor-application	shift+alt+control+f10	Function(10) SHIFT | ALT | CONTROL
+cursor-application	f11	Function(11) NONE
+cursor-application	shift+f11	Function(11) SHIFT
+cursor-application	alt+f11	Function(11) ALT
+cursor-application	control+f11	Function(11) CONTROL
+cursor-application	shift+alt+f11	Function(11) SHIFT | ALT
+cursor-application	shift+control+f11	Function(11) SHIFT | CONTROL
+cursor-application	alt+control+f11	-
+cursor-application	shift+alt+control+f11	Function(11) SHIFT | ALT | CONTROL
+cursor-application	f12	Function(12) NONE
+cursor-application	shift+f12	Function(12) SHIFT
+cursor-application	alt+f12	Function(12) ALT
+cursor-application	control+f12	Function(12) CONTROL
+cursor-application	shift+alt+f12	Function(12) SHIFT | ALT
+cursor-application	shift+control+f12	Function(12) SHIFT | CONTROL
+cursor-application	alt+control+f12	-
+cursor-application	shift+alt+control+f12	Function(12) SHIFT | ALT | CONTROL
+cursor-application	a	Character('a') NONE
+cursor-application	shift+a	Character('A') NONE
+cursor-application	alt+a	Character('a') ALT
+cursor-application	control+a	Character('a') CONTROL
+cursor-application	shift+alt+a	Character('A') ALT
+cursor-application	shift+control+a	Character('a') CONTROL
+cursor-application	alt+control+a	Character('a') ALT | CONTROL
+cursor-application	shift+alt+control+a	Character('a') ALT | CONTROL
+cursor-application	j	Character('j') NONE
+cursor-application	shift+j	Character('J') NONE
+cursor-application	alt+j	Character('j') ALT
+cursor-application	control+j	Character('j') CONTROL
+cursor-application	shift+alt+j	Character('J') ALT
+cursor-application	shift+control+j	Character('j') CONTROL
+cursor-application	alt+control+j	Character('j') ALT | CONTROL
+cursor-application	shift+alt+control+j	Character('j') ALT | CONTROL
+cursor-application	o	Character('o') NONE
+cursor-application	shift+o	Character('O') NONE
+cursor-application	alt+o	Character('o') ALT
+cursor-application	control+o	Character('o') CONTROL
+cursor-application	shift+alt+o	Character('O') ALT
+cursor-application	shift+control+o	-
+cursor-application	alt+control+o	Character('o') ALT | CONTROL
+cursor-application	shift+alt+control+o	Character('o') ALT | CONTROL
+cursor-application	p	Character('p') NONE
+cursor-application	shift+p	Character('P') NONE
+cursor-application	alt+p	Character('p') ALT
+cursor-application	control+p	Character('p') CONTROL
+cursor-application	shift+alt+p	Character('P') ALT
+cursor-application	shift+control+p	Character('p') CONTROL
+cursor-application	alt+control+p	Character('p') ALT | CONTROL
+cursor-application	shift+alt+control+p	Character('p') ALT | CONTROL
+cursor-application	left-bracket	Character('[') NONE
+cursor-application	shift+left-bracket	Character('{') NONE
+cursor-application	alt+left-bracket	Character('[') ALT
+cursor-application	control+left-bracket	Escape NONE
+cursor-application	shift+alt+left-bracket	Character('{') ALT
+cursor-application	shift+control+left-bracket	Escape NONE
+cursor-application	alt+control+left-bracket	Escape ALT
+cursor-application	shift+alt+control+left-bracket	Escape ALT
+cursor-application	right-bracket	Character(']') NONE
+cursor-application	shift+right-bracket	Character('}') NONE
+cursor-application	alt+right-bracket	Character(']') ALT
+cursor-application	control+right-bracket	Character(']') CONTROL
+cursor-application	shift+alt+right-bracket	Character('}') ALT
+cursor-application	shift+control+right-bracket	Character(']') CONTROL
+cursor-application	alt+control+right-bracket	Character(']') ALT | CONTROL
+cursor-application	shift+alt+control+right-bracket	Character(']') ALT | CONTROL
+cursor-application	1	Character('1') NONE
+cursor-application	shift+1	Character('!') NONE
+cursor-application	alt+1	Character('1') ALT
+cursor-application	control+1	Character('1') CONTROL
+cursor-application	shift+alt+1	Character('!') ALT
+cursor-application	shift+control+1	Character('!') SHIFT | CONTROL
+cursor-application	alt+control+1	Character('1') ALT | CONTROL
+cursor-application	shift+alt+control+1	Character('!') SHIFT | ALT | CONTROL
+cursor-application	minus	Character('-') NONE
+cursor-application	shift+minus	Character('_') NONE
+cursor-application	alt+minus	Character('-') ALT
+cursor-application	control+minus	-
+cursor-application	shift+alt+minus	Character('_') ALT
+cursor-application	shift+control+minus	Character('_') CONTROL
+cursor-application	alt+control+minus	Character('-') ALT | CONTROL
+cursor-application	shift+alt+control+minus	Character('_') ALT | CONTROL
+cursor-application	semicolon	Character(';') NONE
+cursor-application	shift+semicolon	Character(':') NONE
+cursor-application	alt+semicolon	Character(';') ALT
+cursor-application	control+semicolon	Character(';') CONTROL
+cursor-application	shift+alt+semicolon	Character(':') ALT
+cursor-application	shift+control+semicolon	Character(':') SHIFT | CONTROL
+cursor-application	alt+control+semicolon	Character(';') ALT | CONTROL
+cursor-application	shift+alt+control+semicolon	Character(':') SHIFT | ALT | CONTROL
+cursor-application	slash	Character('/') NONE
+cursor-application	shift+slash	Character('?') NONE
+cursor-application	alt+slash	Character('/') ALT
+cursor-application	control+slash	Character('_') CONTROL
+cursor-application	shift+alt+slash	Character('?') ALT
+cursor-application	shift+control+slash	Character('?') SHIFT | CONTROL
+cursor-application	alt+control+slash	Character('_') ALT | CONTROL
+cursor-application	shift+alt+control+slash	Character('?') SHIFT | ALT | CONTROL
+cursor-application	backslash	Character('\\') NONE
+cursor-application	shift+backslash	Character('|') NONE
+cursor-application	alt+backslash	Character('\\') ALT
+cursor-application	control+backslash	Character('\\') CONTROL
+cursor-application	shift+alt+backslash	Character('|') ALT
+cursor-application	shift+control+backslash	Character('\\') CONTROL
+cursor-application	alt+control+backslash	Character('\\') ALT | CONTROL
+cursor-application	shift+alt+control+backslash	Character('\\') ALT | CONTROL
+cursor-application	keypad-0	Insert NONE
+cursor-application	shift+keypad-0	Insert NONE
+cursor-application	alt+keypad-0	Insert ALT
+cursor-application	control+keypad-0	Insert CONTROL
+cursor-application	shift+alt+keypad-0	Insert NONE
+cursor-application	shift+control+keypad-0	Insert NONE
+cursor-application	alt+control+keypad-0	Insert ALT | CONTROL
+cursor-application	shift+alt+control+keypad-0	Insert NONE
+cursor-application	keypad-1	End NONE
+cursor-application	shift+keypad-1	End NONE
+cursor-application	alt+keypad-1	End ALT
+cursor-application	control+keypad-1	End CONTROL
+cursor-application	shift+alt+keypad-1	End NONE
+cursor-application	shift+control+keypad-1	End NONE
+cursor-application	alt+control+keypad-1	End ALT | CONTROL
+cursor-application	shift+alt+control+keypad-1	End NONE
+cursor-application	keypad-2	Down NONE
+cursor-application	shift+keypad-2	Down NONE
+cursor-application	alt+keypad-2	Down ALT
+cursor-application	control+keypad-2	Down CONTROL
+cursor-application	shift+alt+keypad-2	Down NONE
+cursor-application	shift+control+keypad-2	Down NONE
+cursor-application	alt+control+keypad-2	Down ALT | CONTROL
+cursor-application	shift+alt+control+keypad-2	Down NONE
+cursor-application	keypad-3	PageDown NONE
+cursor-application	shift+keypad-3	-
+cursor-application	alt+keypad-3	PageDown ALT
+cursor-application	control+keypad-3	PageDown CONTROL
+cursor-application	shift+alt+keypad-3	PageDown NONE
+cursor-application	shift+control+keypad-3	PageDown NONE
+cursor-application	alt+control+keypad-3	PageDown ALT | CONTROL
+cursor-application	shift+alt+control+keypad-3	PageDown NONE
+cursor-application	keypad-4	Left NONE
+cursor-application	shift+keypad-4	Left NONE
+cursor-application	alt+keypad-4	Left ALT
+cursor-application	control+keypad-4	Left CONTROL
+cursor-application	shift+alt+keypad-4	Left NONE
+cursor-application	shift+control+keypad-4	Left NONE
+cursor-application	alt+control+keypad-4	Left ALT | CONTROL
+cursor-application	shift+alt+control+keypad-4	Left NONE
+cursor-application	keypad-5	Begin NONE
+cursor-application	shift+keypad-5	Begin NONE
+cursor-application	alt+keypad-5	Begin ALT
+cursor-application	control+keypad-5	Begin CONTROL
+cursor-application	shift+alt+keypad-5	Begin NONE
+cursor-application	shift+control+keypad-5	Begin NONE
+cursor-application	alt+control+keypad-5	Begin ALT | CONTROL
+cursor-application	shift+alt+control+keypad-5	Begin NONE
+cursor-application	keypad-6	Right NONE
+cursor-application	shift+keypad-6	Right NONE
+cursor-application	alt+keypad-6	Right ALT
+cursor-application	control+keypad-6	Right CONTROL
+cursor-application	shift+alt+keypad-6	Right NONE
+cursor-application	shift+control+keypad-6	Right NONE
+cursor-application	alt+control+keypad-6	Right ALT | CONTROL
+cursor-application	shift+alt+control+keypad-6	Right NONE
+cursor-application	keypad-7	Home NONE
+cursor-application	shift+keypad-7	Home NONE
+cursor-application	alt+keypad-7	Home ALT
+cursor-application	control+keypad-7	Home CONTROL
+cursor-application	shift+alt+keypad-7	Home NONE
+cursor-application	shift+control+keypad-7	Home NONE
+cursor-application	alt+control+keypad-7	Home ALT | CONTROL
+cursor-application	shift+alt+control+keypad-7	Home NONE
+cursor-application	keypad-8	Up NONE
+cursor-application	shift+keypad-8	Up NONE
+cursor-application	alt+keypad-8	Up ALT
+cursor-application	control+keypad-8	Up CONTROL
+cursor-application	shift+alt+keypad-8	Up NONE
+cursor-application	shift+control+keypad-8	Up NONE
+cursor-application	alt+control+keypad-8	Up ALT | CONTROL
+cursor-application	shift+alt+control+keypad-8	Up NONE
+cursor-application	keypad-9	PageUp NONE
+cursor-application	shift+keypad-9	-
+cursor-application	alt+keypad-9	PageUp ALT
+cursor-application	control+keypad-9	PageUp CONTROL
+cursor-application	shift+alt+keypad-9	PageUp NONE
+cursor-application	shift+control+keypad-9	PageUp NONE
+cursor-application	alt+control+keypad-9	PageUp ALT | CONTROL
+cursor-application	shift+alt+control+keypad-9	PageUp NONE
+cursor-application	keypad-decimal	Delete NONE
+cursor-application	shift+keypad-decimal	Delete NONE
+cursor-application	alt+keypad-decimal	Delete ALT
+cursor-application	control+keypad-decimal	Delete CONTROL
+cursor-application	shift+alt+keypad-decimal	Delete NONE
+cursor-application	shift+control+keypad-decimal	Delete NONE
+cursor-application	alt+control+keypad-decimal	Delete ALT | CONTROL
+cursor-application	shift+alt+control+keypad-decimal	Delete NONE
+cursor-application	keypad-divide	Character('/') NONE
+cursor-application	shift+keypad-divide	Character('/') NONE
+cursor-application	alt+keypad-divide	Character('/') ALT
+cursor-application	control+keypad-divide	Keypad(Divide) CONTROL
+cursor-application	shift+alt+keypad-divide	Character('/') ALT
+cursor-application	shift+control+keypad-divide	Keypad(Divide) SHIFT | CONTROL
+cursor-application	alt+control+keypad-divide	-
+cursor-application	shift+alt+control+keypad-divide	Keypad(Divide) SHIFT | ALT | CONTROL
+cursor-application	keypad-multiply	Character('*') NONE
+cursor-application	shift+keypad-multiply	Character('*') NONE
+cursor-application	alt+keypad-multiply	Character('*') ALT
+cursor-application	control+keypad-multiply	Keypad(Multiply) CONTROL
+cursor-application	shift+alt+keypad-multiply	Character('*') ALT
+cursor-application	shift+control+keypad-multiply	Keypad(Multiply) SHIFT | CONTROL
+cursor-application	alt+control+keypad-multiply	-
+cursor-application	shift+alt+control+keypad-multiply	Keypad(Multiply) SHIFT | ALT | CONTROL
+cursor-application	keypad-subtract	Character('-') NONE
+cursor-application	shift+keypad-subtract	Character('-') NONE
+cursor-application	alt+keypad-subtract	Character('-') ALT
+cursor-application	control+keypad-subtract	-
+cursor-application	shift+alt+keypad-subtract	Character('-') ALT
+cursor-application	shift+control+keypad-subtract	Keypad(Subtract) SHIFT | CONTROL
+cursor-application	alt+control+keypad-subtract	-
+cursor-application	shift+alt+control+keypad-subtract	Keypad(Subtract) SHIFT | ALT | CONTROL
+cursor-application	keypad-add	Character('+') NONE
+cursor-application	shift+keypad-add	Character('+') NONE
+cursor-application	alt+keypad-add	Character('+') ALT
+cursor-application	control+keypad-add	-
+cursor-application	shift+alt+keypad-add	Character('+') ALT
+cursor-application	shift+control+keypad-add	Keypad(Add) SHIFT | CONTROL
+cursor-application	alt+control+keypad-add	-
+cursor-application	shift+alt+control+keypad-add	Keypad(Add) SHIFT | ALT | CONTROL
+cursor-application	keypad-enter	Enter NONE
+cursor-application	shift+keypad-enter	Enter NONE
+cursor-application	alt+keypad-enter	Enter ALT
+cursor-application	control+keypad-enter	Enter NONE
+cursor-application	shift+alt+keypad-enter	Enter ALT
+cursor-application	shift+control+keypad-enter	Enter NONE
+cursor-application	alt+control+keypad-enter	Enter ALT
+cursor-application	shift+alt+control+keypad-enter	Enter ALT
+cursor-application	keypad-equal	Character('=') NONE
+cursor-application	shift+keypad-equal	Character('=') NONE
+cursor-application	alt+keypad-equal	Character('=') ALT
+cursor-application	control+keypad-equal	Keypad(Equal) CONTROL
+cursor-application	shift+alt+keypad-equal	Character('=') ALT
+cursor-application	shift+control+keypad-equal	Keypad(Equal) SHIFT | CONTROL
+cursor-application	alt+control+keypad-equal	Keypad(Equal) ALT | CONTROL
+cursor-application	shift+alt+control+keypad-equal	Keypad(Equal) SHIFT | ALT | CONTROL
+cursor-application	num-lock+keypad-0	Character('0') NONE
+cursor-application	num-lock+shift+keypad-0	Insert NONE
+cursor-application	num-lock+alt+keypad-0	Character('0') ALT
+cursor-application	num-lock+control+keypad-0	-
+cursor-application	num-lock+shift+alt+keypad-0	Insert NONE
+cursor-application	num-lock+shift+control+keypad-0	Insert NONE
+cursor-application	num-lock+alt+control+keypad-0	Keypad(Digit(0)) ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-0	Insert NONE
+cursor-application	num-lock+keypad-1	Character('1') NONE
+cursor-application	num-lock+shift+keypad-1	End NONE
+cursor-application	num-lock+alt+keypad-1	Character('1') ALT
+cursor-application	num-lock+control+keypad-1	Keypad(Digit(1)) CONTROL
+cursor-application	num-lock+shift+alt+keypad-1	End NONE
+cursor-application	num-lock+shift+control+keypad-1	End NONE
+cursor-application	num-lock+alt+control+keypad-1	Keypad(Digit(1)) ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-1	End NONE
+cursor-application	num-lock+keypad-2	Character('2') NONE
+cursor-application	num-lock+shift+keypad-2	Down NONE
+cursor-application	num-lock+alt+keypad-2	Character('2') ALT
+cursor-application	num-lock+control+keypad-2	Character(' ') CONTROL
+cursor-application	num-lock+shift+alt+keypad-2	Down NONE
+cursor-application	num-lock+shift+control+keypad-2	Down NONE
+cursor-application	num-lock+alt+control+keypad-2	Character(' ') ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-2	Down NONE
+cursor-application	num-lock+keypad-3	Character('3') NONE
+cursor-application	num-lock+shift+keypad-3	-
+cursor-application	num-lock+alt+keypad-3	Character('3') ALT
+cursor-application	num-lock+control+keypad-3	Escape NONE
+cursor-application	num-lock+shift+alt+keypad-3	PageDown NONE
+cursor-application	num-lock+shift+control+keypad-3	PageDown NONE
+cursor-application	num-lock+alt+control+keypad-3	Escape ALT
+cursor-application	num-lock+shift+alt+control+keypad-3	PageDown NONE
+cursor-application	num-lock+keypad-4	Character('4') NONE
+cursor-application	num-lock+shift+keypad-4	Left NONE
+cursor-application	num-lock+alt+keypad-4	Character('4') ALT
+cursor-application	num-lock+control+keypad-4	Character('\\') CONTROL
+cursor-application	num-lock+shift+alt+keypad-4	Left NONE
+cursor-application	num-lock+shift+control+keypad-4	Left NONE
+cursor-application	num-lock+alt+control+keypad-4	Character('\\') ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-4	Left NONE
+cursor-application	num-lock+keypad-5	Character('5') NONE
+cursor-application	num-lock+shift+keypad-5	Begin NONE
+cursor-application	num-lock+alt+keypad-5	Character('5') ALT
+cursor-application	num-lock+control+keypad-5	Character(']') CONTROL
+cursor-application	num-lock+shift+alt+keypad-5	Begin NONE
+cursor-application	num-lock+shift+control+keypad-5	Begin NONE
+cursor-application	num-lock+alt+control+keypad-5	Character(']') ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-5	Begin NONE
+cursor-application	num-lock+keypad-6	Character('6') NONE
+cursor-application	num-lock+shift+keypad-6	Right NONE
+cursor-application	num-lock+alt+keypad-6	Character('6') ALT
+cursor-application	num-lock+control+keypad-6	Character('^') CONTROL
+cursor-application	num-lock+shift+alt+keypad-6	Right NONE
+cursor-application	num-lock+shift+control+keypad-6	Right NONE
+cursor-application	num-lock+alt+control+keypad-6	Character('^') ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-6	Right NONE
+cursor-application	num-lock+keypad-7	Character('7') NONE
+cursor-application	num-lock+shift+keypad-7	Home NONE
+cursor-application	num-lock+alt+keypad-7	Character('7') ALT
+cursor-application	num-lock+control+keypad-7	Character('_') CONTROL
+cursor-application	num-lock+shift+alt+keypad-7	Home NONE
+cursor-application	num-lock+shift+control+keypad-7	Home NONE
+cursor-application	num-lock+alt+control+keypad-7	Character('_') ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-7	Home NONE
+cursor-application	num-lock+keypad-8	Character('8') NONE
+cursor-application	num-lock+shift+keypad-8	Up NONE
+cursor-application	num-lock+alt+keypad-8	Character('8') ALT
+cursor-application	num-lock+control+keypad-8	Backspace NONE
+cursor-application	num-lock+shift+alt+keypad-8	Up NONE
+cursor-application	num-lock+shift+control+keypad-8	Up NONE
+cursor-application	num-lock+alt+control+keypad-8	Backspace ALT
+cursor-application	num-lock+shift+alt+control+keypad-8	Up NONE
+cursor-application	num-lock+keypad-9	Character('9') NONE
+cursor-application	num-lock+shift+keypad-9	-
+cursor-application	num-lock+alt+keypad-9	Character('9') ALT
+cursor-application	num-lock+control+keypad-9	Keypad(Digit(9)) CONTROL
+cursor-application	num-lock+shift+alt+keypad-9	PageUp NONE
+cursor-application	num-lock+shift+control+keypad-9	PageUp NONE
+cursor-application	num-lock+alt+control+keypad-9	Keypad(Digit(9)) ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-9	PageUp NONE
+cursor-application	num-lock+keypad-decimal	Character('.') NONE
+cursor-application	num-lock+shift+keypad-decimal	Delete NONE
+cursor-application	num-lock+alt+keypad-decimal	Character('.') ALT
+cursor-application	num-lock+control+keypad-decimal	Keypad(Decimal) CONTROL
+cursor-application	num-lock+shift+alt+keypad-decimal	Delete NONE
+cursor-application	num-lock+shift+control+keypad-decimal	Delete NONE
+cursor-application	num-lock+alt+control+keypad-decimal	Keypad(Decimal) ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-decimal	Delete NONE
+cursor-application	num-lock+keypad-divide	Character('/') NONE
+cursor-application	num-lock+shift+keypad-divide	Character('/') NONE
+cursor-application	num-lock+alt+keypad-divide	Character('/') ALT
+cursor-application	num-lock+control+keypad-divide	Keypad(Divide) CONTROL
+cursor-application	num-lock+shift+alt+keypad-divide	Character('/') ALT
+cursor-application	num-lock+shift+control+keypad-divide	Keypad(Divide) SHIFT | CONTROL
+cursor-application	num-lock+alt+control+keypad-divide	-
+cursor-application	num-lock+shift+alt+control+keypad-divide	Keypad(Divide) SHIFT | ALT | CONTROL
+cursor-application	num-lock+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+shift+keypad-multiply	Character('*') NONE
+cursor-application	num-lock+alt+keypad-multiply	Character('*') ALT
+cursor-application	num-lock+control+keypad-multiply	Keypad(Multiply) CONTROL
+cursor-application	num-lock+shift+alt+keypad-multiply	Character('*') ALT
+cursor-application	num-lock+shift+control+keypad-multiply	Keypad(Multiply) SHIFT | CONTROL
+cursor-application	num-lock+alt+control+keypad-multiply	-
+cursor-application	num-lock+shift+alt+control+keypad-multiply	Keypad(Multiply) SHIFT | ALT | CONTROL
+cursor-application	num-lock+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+shift+keypad-subtract	Character('-') NONE
+cursor-application	num-lock+alt+keypad-subtract	Character('-') ALT
+cursor-application	num-lock+control+keypad-subtract	-
+cursor-application	num-lock+shift+alt+keypad-subtract	Character('-') ALT
+cursor-application	num-lock+shift+control+keypad-subtract	Keypad(Subtract) SHIFT | CONTROL
+cursor-application	num-lock+alt+control+keypad-subtract	-
+cursor-application	num-lock+shift+alt+control+keypad-subtract	Keypad(Subtract) SHIFT | ALT | CONTROL
+cursor-application	num-lock+keypad-add	Character('+') NONE
+cursor-application	num-lock+shift+keypad-add	Character('+') NONE
+cursor-application	num-lock+alt+keypad-add	Character('+') ALT
+cursor-application	num-lock+control+keypad-add	-
+cursor-application	num-lock+shift+alt+keypad-add	Character('+') ALT
+cursor-application	num-lock+shift+control+keypad-add	Keypad(Add) SHIFT | CONTROL
+cursor-application	num-lock+alt+control+keypad-add	-
+cursor-application	num-lock+shift+alt+control+keypad-add	Keypad(Add) SHIFT | ALT | CONTROL
+cursor-application	num-lock+keypad-enter	Enter NONE
+cursor-application	num-lock+shift+keypad-enter	Enter NONE
+cursor-application	num-lock+alt+keypad-enter	Enter ALT
+cursor-application	num-lock+control+keypad-enter	Enter NONE
+cursor-application	num-lock+shift+alt+keypad-enter	Enter ALT
+cursor-application	num-lock+shift+control+keypad-enter	Enter NONE
+cursor-application	num-lock+alt+control+keypad-enter	Enter ALT
+cursor-application	num-lock+shift+alt+control+keypad-enter	Enter ALT
+cursor-application	num-lock+keypad-equal	Character('=') NONE
+cursor-application	num-lock+shift+keypad-equal	Character('=') NONE
+cursor-application	num-lock+alt+keypad-equal	Character('=') ALT
+cursor-application	num-lock+control+keypad-equal	Keypad(Equal) CONTROL
+cursor-application	num-lock+shift+alt+keypad-equal	Character('=') ALT
+cursor-application	num-lock+shift+control+keypad-equal	Keypad(Equal) SHIFT | CONTROL
+cursor-application	num-lock+alt+control+keypad-equal	Keypad(Equal) ALT | CONTROL
+cursor-application	num-lock+shift+alt+control+keypad-equal	Keypad(Equal) SHIFT | ALT | CONTROL
+keypad-application	escape	Escape NONE
+keypad-application	shift+escape	Escape SHIFT
+keypad-application	alt+escape	Escape ALT
+keypad-application	control+escape	Escape CONTROL
+keypad-application	shift+alt+escape	Escape SHIFT | ALT
+keypad-application	shift+control+escape	Escape SHIFT | CONTROL
+keypad-application	alt+control+escape	Escape ALT | CONTROL
+keypad-application	shift+alt+control+escape	Escape SHIFT | ALT | CONTROL
+keypad-application	enter	Enter NONE
+keypad-application	shift+enter	Enter SHIFT
+keypad-application	alt+enter	Enter ALT
+keypad-application	control+enter	Enter CONTROL
+keypad-application	shift+alt+enter	Enter SHIFT | ALT
+keypad-application	shift+control+enter	Enter SHIFT | CONTROL
+keypad-application	alt+control+enter	Enter ALT | CONTROL
+keypad-application	shift+alt+control+enter	Enter SHIFT | ALT | CONTROL
+keypad-application	tab	Tab NONE
+keypad-application	shift+tab	Tab SHIFT
+keypad-application	alt+tab	Tab ALT
+keypad-application	control+tab	Tab CONTROL
+keypad-application	shift+alt+tab	Tab SHIFT | ALT
+keypad-application	shift+control+tab	Tab SHIFT | CONTROL
+keypad-application	alt+control+tab	Tab ALT | CONTROL
+keypad-application	shift+alt+control+tab	Tab SHIFT | ALT | CONTROL
+keypad-application	backspace	Backspace NONE
+keypad-application	shift+backspace	Backspace NONE
+keypad-application	alt+backspace	Backspace ALT
+keypad-application	control+backspace	Backspace CONTROL
+keypad-application	shift+alt+backspace	Backspace ALT
+keypad-application	shift+control+backspace	Backspace CONTROL
+keypad-application	alt+control+backspace	Backspace ALT | CONTROL
+keypad-application	shift+alt+control+backspace	Backspace ALT | CONTROL
+keypad-application	space	Character(' ') NONE
+keypad-application	shift+space	Character(' ') NONE
+keypad-application	alt+space	Character(' ') ALT
+keypad-application	control+space	Character(' ') CONTROL
+keypad-application	shift+alt+space	Character(' ') ALT
+keypad-application	shift+control+space	Character(' ') CONTROL
+keypad-application	alt+control+space	Character(' ') ALT | CONTROL
+keypad-application	shift+alt+control+space	Character(' ') ALT | CONTROL
+keypad-application	insert	Insert NONE
+keypad-application	shift+insert	-
+keypad-application	alt+insert	Insert ALT
+keypad-application	control+insert	Insert CONTROL
+keypad-application	shift+alt+insert	Insert SHIFT | ALT
+keypad-application	shift+control+insert	Insert SHIFT | CONTROL
+keypad-application	alt+control+insert	Insert ALT | CONTROL
+keypad-application	shift+alt+control+insert	Insert SHIFT | ALT | CONTROL
+keypad-application	delete	Delete NONE
+keypad-application	shift+delete	Delete SHIFT
+keypad-application	alt+delete	Delete ALT
+keypad-application	control+delete	Delete CONTROL
+keypad-application	shift+alt+delete	Delete SHIFT | ALT
+keypad-application	shift+control+delete	Delete SHIFT | CONTROL
+keypad-application	alt+control+delete	Delete ALT | CONTROL
+keypad-application	shift+alt+control+delete	Delete SHIFT | ALT | CONTROL
+keypad-application	home	Home NONE
+keypad-application	shift+home	Home SHIFT
+keypad-application	alt+home	Home ALT
+keypad-application	control+home	Home CONTROL
+keypad-application	shift+alt+home	Home SHIFT | ALT
+keypad-application	shift+control+home	Home SHIFT | CONTROL
+keypad-application	alt+control+home	Home ALT | CONTROL
+keypad-application	shift+alt+control+home	Home SHIFT | ALT | CONTROL
+keypad-application	end	End NONE
+keypad-application	shift+end	End SHIFT
+keypad-application	alt+end	End ALT
+keypad-application	control+end	End CONTROL
+keypad-application	shift+alt+end	End SHIFT | ALT
+keypad-application	shift+control+end	End SHIFT | CONTROL
+keypad-application	alt+control+end	End ALT | CONTROL
+keypad-application	shift+alt+control+end	End SHIFT | ALT | CONTROL
+keypad-application	page-up	PageUp NONE
+keypad-application	shift+page-up	-
+keypad-application	alt+page-up	PageUp ALT
+keypad-application	control+page-up	PageUp CONTROL
+keypad-application	shift+alt+page-up	PageUp SHIFT | ALT
+keypad-application	shift+control+page-up	PageUp SHIFT | CONTROL
+keypad-application	alt+control+page-up	PageUp ALT | CONTROL
+keypad-application	shift+alt+control+page-up	PageUp SHIFT | ALT | CONTROL
+keypad-application	page-down	PageDown NONE
+keypad-application	shift+page-down	-
+keypad-application	alt+page-down	PageDown ALT
+keypad-application	control+page-down	PageDown CONTROL
+keypad-application	shift+alt+page-down	PageDown SHIFT | ALT
+keypad-application	shift+control+page-down	PageDown SHIFT | CONTROL
+keypad-application	alt+control+page-down	PageDown ALT | CONTROL
+keypad-application	shift+alt+control+page-down	PageDown SHIFT | ALT | CONTROL
+keypad-application	up	Up NONE
+keypad-application	shift+up	Up SHIFT
+keypad-application	alt+up	Up ALT
+keypad-application	control+up	Up CONTROL
+keypad-application	shift+alt+up	Up SHIFT | ALT
+keypad-application	shift+control+up	Up SHIFT | CONTROL
+keypad-application	alt+control+up	Up ALT | CONTROL
+keypad-application	shift+alt+control+up	Up SHIFT | ALT | CONTROL
+keypad-application	down	Down NONE
+keypad-application	shift+down	Down SHIFT
+keypad-application	alt+down	Down ALT
+keypad-application	control+down	Down CONTROL
+keypad-application	shift+alt+down	Down SHIFT | ALT
+keypad-application	shift+control+down	Down SHIFT | CONTROL
+keypad-application	alt+control+down	Down ALT | CONTROL
+keypad-application	shift+alt+control+down	Down SHIFT | ALT | CONTROL
+keypad-application	left	Left NONE
+keypad-application	shift+left	Left SHIFT
+keypad-application	alt+left	Left ALT
+keypad-application	control+left	Left CONTROL
+keypad-application	shift+alt+left	Left SHIFT | ALT
+keypad-application	shift+control+left	Left SHIFT | CONTROL
+keypad-application	alt+control+left	Left ALT | CONTROL
+keypad-application	shift+alt+control+left	Left SHIFT | ALT | CONTROL
+keypad-application	right	Right NONE
+keypad-application	shift+right	Right SHIFT
+keypad-application	alt+right	Right ALT
+keypad-application	control+right	Right CONTROL
+keypad-application	shift+alt+right	Right SHIFT | ALT
+keypad-application	shift+control+right	Right SHIFT | CONTROL
+keypad-application	alt+control+right	Right ALT | CONTROL
+keypad-application	shift+alt+control+right	Right SHIFT | ALT | CONTROL
+keypad-application	f1	Function(1) NONE
+keypad-application	shift+f1	Function(1) SHIFT
+keypad-application	alt+f1	Function(1) ALT
+keypad-application	control+f1	Function(1) CONTROL
+keypad-application	shift+alt+f1	Function(1) SHIFT | ALT
+keypad-application	shift+control+f1	Function(1) SHIFT | CONTROL
+keypad-application	alt+control+f1	-
+keypad-application	shift+alt+control+f1	Function(1) SHIFT | ALT | CONTROL
+keypad-application	f2	Function(2) NONE
+keypad-application	shift+f2	Function(2) SHIFT
+keypad-application	alt+f2	Function(2) ALT
+keypad-application	control+f2	Function(2) CONTROL
+keypad-application	shift+alt+f2	Function(2) SHIFT | ALT
+keypad-application	shift+control+f2	Function(2) SHIFT | CONTROL
+keypad-application	alt+control+f2	-
+keypad-application	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
+keypad-application	f3	Function(3) NONE
+keypad-application	shift+f3	Function(3) SHIFT
+keypad-application	alt+f3	Function(3) ALT
+keypad-application	control+f3	Function(3) CONTROL
+keypad-application	shift+alt+f3	Function(3) SHIFT | ALT
+keypad-application	shift+control+f3	Function(3) SHIFT | CONTROL
+keypad-application	alt+control+f3	-
+keypad-application	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+keypad-application	f4	Function(4) NONE
+keypad-application	shift+f4	Function(4) SHIFT
+keypad-application	alt+f4	Function(4) ALT
+keypad-application	control+f4	Function(4) CONTROL
+keypad-application	shift+alt+f4	Function(4) SHIFT | ALT
+keypad-application	shift+control+f4	Function(4) SHIFT | CONTROL
+keypad-application	alt+control+f4	-
+keypad-application	shift+alt+control+f4	Function(4) SHIFT | ALT | CONTROL
+keypad-application	f5	Function(5) NONE
+keypad-application	shift+f5	Function(5) SHIFT
+keypad-application	alt+f5	Function(5) ALT
+keypad-application	control+f5	Function(5) CONTROL
+keypad-application	shift+alt+f5	Function(5) SHIFT | ALT
+keypad-application	shift+control+f5	Function(5) SHIFT | CONTROL
+keypad-application	alt+control+f5	-
+keypad-application	shift+alt+control+f5	Function(5) SHIFT | ALT | CONTROL
+keypad-application	f6	Function(6) NONE
+keypad-application	shift+f6	Function(6) SHIFT
+keypad-application	alt+f6	Function(6) ALT
+keypad-application	control+f6	Function(6) CONTROL
+keypad-application	shift+alt+f6	Function(6) SHIFT | ALT
+keypad-application	shift+control+f6	Function(6) SHIFT | CONTROL
+keypad-application	alt+control+f6	-
+keypad-application	shift+alt+control+f6	Function(6) SHIFT | ALT | CONTROL
+keypad-application	f7	Function(7) NONE
+keypad-application	shift+f7	Function(7) SHIFT
+keypad-application	alt+f7	Function(7) ALT
+keypad-application	control+f7	Function(7) CONTROL
+keypad-application	shift+alt+f7	Function(7) SHIFT | ALT
+keypad-application	shift+control+f7	Function(7) SHIFT | CONTROL
+keypad-application	alt+control+f7	-
+keypad-application	shift+alt+control+f7	Function(7) SHIFT | ALT | CONTROL
+keypad-application	f8	Function(8) NONE
+keypad-application	shift+f8	Function(8) SHIFT
+keypad-application	alt+f8	Function(8) ALT
+keypad-application	control+f8	Function(8) CONTROL
+keypad-application	shift+alt+f8	Function(8) SHIFT | ALT
+keypad-application	shift+control+f8	Function(8) SHIFT | CONTROL
+keypad-application	alt+control+f8	-
+keypad-application	shift+alt+control+f8	Function(8) SHIFT | ALT | CONTROL
+keypad-application	f9	Function(9) NONE
+keypad-application	shift+f9	Function(9) SHIFT
+keypad-application	alt+f9	Function(9) ALT
+keypad-application	control+f9	Function(9) CONTROL
+keypad-application	shift+alt+f9	Function(9) SHIFT | ALT
+keypad-application	shift+control+f9	Function(9) SHIFT | CONTROL
+keypad-application	alt+control+f9	-
+keypad-application	shift+alt+control+f9	Function(9) SHIFT | ALT | CONTROL
+keypad-application	f10	Function(10) NONE
+keypad-application	shift+f10	Function(10) SHIFT
+keypad-application	alt+f10	Function(10) ALT
+keypad-application	control+f10	Function(10) CONTROL
+keypad-application	shift+alt+f10	Function(10) SHIFT | ALT
+keypad-application	shift+control+f10	Function(10) SHIFT | CONTROL
+keypad-application	alt+control+f10	-
+keypad-application	shift+alt+control+f10	Function(10) SHIFT | ALT | CONTROL
+keypad-application	f11	Function(11) NONE
+keypad-application	shift+f11	Function(11) SHIFT
+keypad-application	alt+f11	Function(11) ALT
+keypad-application	control+f11	Function(11) CONTROL
+keypad-application	shift+alt+f11	Function(11) SHIFT | ALT
+keypad-application	shift+control+f11	Function(11) SHIFT | CONTROL
+keypad-application	alt+control+f11	-
+keypad-application	shift+alt+control+f11	Function(11) SHIFT | ALT | CONTROL
+keypad-application	f12	Function(12) NONE
+keypad-application	shift+f12	Function(12) SHIFT
+keypad-application	alt+f12	Function(12) ALT
+keypad-application	control+f12	Function(12) CONTROL
+keypad-application	shift+alt+f12	Function(12) SHIFT | ALT
+keypad-application	shift+control+f12	Function(12) SHIFT | CONTROL
+keypad-application	alt+control+f12	-
+keypad-application	shift+alt+control+f12	Function(12) SHIFT | ALT | CONTROL
+keypad-application	a	Character('a') NONE
+keypad-application	shift+a	Character('A') NONE
+keypad-application	alt+a	Character('a') ALT
+keypad-application	control+a	Character('a') CONTROL
+keypad-application	shift+alt+a	Character('A') ALT
+keypad-application	shift+control+a	Character('a') CONTROL
+keypad-application	alt+control+a	Character('a') ALT | CONTROL
+keypad-application	shift+alt+control+a	Character('a') ALT | CONTROL
+keypad-application	j	Character('j') NONE
+keypad-application	shift+j	Character('J') NONE
+keypad-application	alt+j	Character('j') ALT
+keypad-application	control+j	Character('j') CONTROL
+keypad-application	shift+alt+j	Character('J') ALT
+keypad-application	shift+control+j	Character('j') CONTROL
+keypad-application	alt+control+j	Character('j') ALT | CONTROL
+keypad-application	shift+alt+control+j	Character('j') ALT | CONTROL
+keypad-application	o	Character('o') NONE
+keypad-application	shift+o	Character('O') NONE
+keypad-application	alt+o	Character('o') ALT
+keypad-application	control+o	Character('o') CONTROL
+keypad-application	shift+alt+o	Character('O') ALT
+keypad-application	shift+control+o	-
+keypad-application	alt+control+o	Character('o') ALT | CONTROL
+keypad-application	shift+alt+control+o	Character('o') ALT | CONTROL
+keypad-application	p	Character('p') NONE
+keypad-application	shift+p	Character('P') NONE
+keypad-application	alt+p	Character('p') ALT
+keypad-application	control+p	Character('p') CONTROL
+keypad-application	shift+alt+p	Character('P') ALT
+keypad-application	shift+control+p	Character('p') CONTROL
+keypad-application	alt+control+p	Character('p') ALT | CONTROL
+keypad-application	shift+alt+control+p	Character('p') ALT | CONTROL
+keypad-application	left-bracket	Character('[') NONE
+keypad-application	shift+left-bracket	Character('{') NONE
+keypad-application	alt+left-bracket	Character('[') ALT
+keypad-application	control+left-bracket	Escape NONE
+keypad-application	shift+alt+left-bracket	Character('{') ALT
+keypad-application	shift+control+left-bracket	Escape NONE
+keypad-application	alt+control+left-bracket	Escape ALT
+keypad-application	shift+alt+control+left-bracket	Escape ALT
+keypad-application	right-bracket	Character(']') NONE
+keypad-application	shift+right-bracket	Character('}') NONE
+keypad-application	alt+right-bracket	Character(']') ALT
+keypad-application	control+right-bracket	Character(']') CONTROL
+keypad-application	shift+alt+right-bracket	Character('}') ALT
+keypad-application	shift+control+right-bracket	Character(']') CONTROL
+keypad-application	alt+control+right-bracket	Character(']') ALT | CONTROL
+keypad-application	shift+alt+control+right-bracket	Character(']') ALT | CONTROL
+keypad-application	1	Character('1') NONE
+keypad-application	shift+1	Character('!') NONE
+keypad-application	alt+1	Character('1') ALT
+keypad-application	control+1	Character('1') CONTROL
+keypad-application	shift+alt+1	Character('!') ALT
+keypad-application	shift+control+1	Character('!') SHIFT | CONTROL
+keypad-application	alt+control+1	Character('1') ALT | CONTROL
+keypad-application	shift+alt+control+1	Character('!') SHIFT | ALT | CONTROL
+keypad-application	minus	Character('-') NONE
+keypad-application	shift+minus	Character('_') NONE
+keypad-application	alt+minus	Character('-') ALT
+keypad-application	control+minus	-
+keypad-application	shift+alt+minus	Character('_') ALT
+keypad-application	shift+control+minus	Character('_') CONTROL
+keypad-application	alt+control+minus	Character('-') ALT | CONTROL
+keypad-application	shift+alt+control+minus	Character('_') ALT | CONTROL
+keypad-application	semicolon	Character(';') NONE
+keypad-application	shift+semicolon	Character(':') NONE
+keypad-application	alt+semicolon	Character(';') ALT
+keypad-application	control+semicolon	Character(';') CONTROL
+keypad-application	shift+alt+semicolon	Character(':') ALT
+keypad-application	shift+control+semicolon	Character(':') SHIFT | CONTROL
+keypad-application	alt+control+semicolon	Character(';') ALT | CONTROL
+keypad-application	shift+alt+control+semicolon	Character(':') SHIFT | ALT | CONTROL
+keypad-application	slash	Character('/') NONE
+keypad-application	shift+slash	Character('?') NONE
+keypad-application	alt+slash	Character('/') ALT
+keypad-application	control+slash	Character('_') CONTROL
+keypad-application	shift+alt+slash	Character('?') ALT
+keypad-application	shift+control+slash	Character('?') SHIFT | CONTROL
+keypad-application	alt+control+slash	Character('_') ALT | CONTROL
+keypad-application	shift+alt+control+slash	Character('?') SHIFT | ALT | CONTROL
+keypad-application	backslash	Character('\\') NONE
+keypad-application	shift+backslash	Character('|') NONE
+keypad-application	alt+backslash	Character('\\') ALT
+keypad-application	control+backslash	Character('\\') CONTROL
+keypad-application	shift+alt+backslash	Character('|') ALT
+keypad-application	shift+control+backslash	Character('\\') CONTROL
+keypad-application	alt+control+backslash	Character('\\') ALT | CONTROL
+keypad-application	shift+alt+control+backslash	Character('\\') ALT | CONTROL
+keypad-application	keypad-0	Insert NONE
+keypad-application	shift+keypad-0	Insert NONE
+keypad-application	alt+keypad-0	Insert ALT
+keypad-application	control+keypad-0	Insert CONTROL
+keypad-application	shift+alt+keypad-0	Insert NONE
+keypad-application	shift+control+keypad-0	Insert NONE
+keypad-application	alt+control+keypad-0	Insert ALT | CONTROL
+keypad-application	shift+alt+control+keypad-0	Insert NONE
+keypad-application	keypad-1	End NONE
+keypad-application	shift+keypad-1	End NONE
+keypad-application	alt+keypad-1	End ALT
+keypad-application	control+keypad-1	End CONTROL
+keypad-application	shift+alt+keypad-1	End NONE
+keypad-application	shift+control+keypad-1	End NONE
+keypad-application	alt+control+keypad-1	End ALT | CONTROL
+keypad-application	shift+alt+control+keypad-1	End NONE
+keypad-application	keypad-2	Down NONE
+keypad-application	shift+keypad-2	Down NONE
+keypad-application	alt+keypad-2	Down ALT
+keypad-application	control+keypad-2	Down CONTROL
+keypad-application	shift+alt+keypad-2	Down NONE
+keypad-application	shift+control+keypad-2	Down NONE
+keypad-application	alt+control+keypad-2	Down ALT | CONTROL
+keypad-application	shift+alt+control+keypad-2	Down NONE
+keypad-application	keypad-3	PageDown NONE
+keypad-application	shift+keypad-3	-
+keypad-application	alt+keypad-3	PageDown ALT
+keypad-application	control+keypad-3	PageDown CONTROL
+keypad-application	shift+alt+keypad-3	PageDown NONE
+keypad-application	shift+control+keypad-3	PageDown NONE
+keypad-application	alt+control+keypad-3	PageDown ALT | CONTROL
+keypad-application	shift+alt+control+keypad-3	PageDown NONE
+keypad-application	keypad-4	Left NONE
+keypad-application	shift+keypad-4	Left NONE
+keypad-application	alt+keypad-4	Left ALT
+keypad-application	control+keypad-4	Left CONTROL
+keypad-application	shift+alt+keypad-4	Left NONE
+keypad-application	shift+control+keypad-4	Left NONE
+keypad-application	alt+control+keypad-4	Left ALT | CONTROL
+keypad-application	shift+alt+control+keypad-4	Left NONE
+keypad-application	keypad-5	Begin NONE
+keypad-application	shift+keypad-5	Begin NONE
+keypad-application	alt+keypad-5	Begin ALT
+keypad-application	control+keypad-5	Begin CONTROL
+keypad-application	shift+alt+keypad-5	Begin NONE
+keypad-application	shift+control+keypad-5	Begin NONE
+keypad-application	alt+control+keypad-5	Begin ALT | CONTROL
+keypad-application	shift+alt+control+keypad-5	Begin NONE
+keypad-application	keypad-6	Right NONE
+keypad-application	shift+keypad-6	Right NONE
+keypad-application	alt+keypad-6	Right ALT
+keypad-application	control+keypad-6	Right CONTROL
+keypad-application	shift+alt+keypad-6	Right NONE
+keypad-application	shift+control+keypad-6	Right NONE
+keypad-application	alt+control+keypad-6	Right ALT | CONTROL
+keypad-application	shift+alt+control+keypad-6	Right NONE
+keypad-application	keypad-7	Home NONE
+keypad-application	shift+keypad-7	Home NONE
+keypad-application	alt+keypad-7	Home ALT
+keypad-application	control+keypad-7	Home CONTROL
+keypad-application	shift+alt+keypad-7	Home NONE
+keypad-application	shift+control+keypad-7	Home NONE
+keypad-application	alt+control+keypad-7	Home ALT | CONTROL
+keypad-application	shift+alt+control+keypad-7	Home NONE
+keypad-application	keypad-8	Up NONE
+keypad-application	shift+keypad-8	Up NONE
+keypad-application	alt+keypad-8	Up ALT
+keypad-application	control+keypad-8	Up CONTROL
+keypad-application	shift+alt+keypad-8	Up NONE
+keypad-application	shift+control+keypad-8	Up NONE
+keypad-application	alt+control+keypad-8	Up ALT | CONTROL
+keypad-application	shift+alt+control+keypad-8	Up NONE
+keypad-application	keypad-9	PageUp NONE
+keypad-application	shift+keypad-9	-
+keypad-application	alt+keypad-9	PageUp ALT
+keypad-application	control+keypad-9	PageUp CONTROL
+keypad-application	shift+alt+keypad-9	PageUp NONE
+keypad-application	shift+control+keypad-9	PageUp NONE
+keypad-application	alt+control+keypad-9	PageUp ALT | CONTROL
+keypad-application	shift+alt+control+keypad-9	PageUp NONE
+keypad-application	keypad-decimal	Delete NONE
+keypad-application	shift+keypad-decimal	Delete NONE
+keypad-application	alt+keypad-decimal	Delete ALT
+keypad-application	control+keypad-decimal	Delete CONTROL
+keypad-application	shift+alt+keypad-decimal	Delete NONE
+keypad-application	shift+control+keypad-decimal	Delete NONE
+keypad-application	alt+control+keypad-decimal	Delete ALT | CONTROL
+keypad-application	shift+alt+control+keypad-decimal	Delete NONE
+keypad-application	keypad-divide	Character('/') NONE
+keypad-application	shift+keypad-divide	Character('/') NONE
+keypad-application	alt+keypad-divide	Character('/') ALT
+keypad-application	control+keypad-divide	Keypad(Divide) CONTROL
+keypad-application	shift+alt+keypad-divide	Character('/') ALT
+keypad-application	shift+control+keypad-divide	Keypad(Divide) SHIFT | CONTROL
+keypad-application	alt+control+keypad-divide	-
+keypad-application	shift+alt+control+keypad-divide	Keypad(Divide) SHIFT | ALT | CONTROL
+keypad-application	keypad-multiply	Character('*') NONE
+keypad-application	shift+keypad-multiply	Character('*') NONE
+keypad-application	alt+keypad-multiply	Character('*') ALT
+keypad-application	control+keypad-multiply	Keypad(Multiply) CONTROL
+keypad-application	shift+alt+keypad-multiply	Character('*') ALT
+keypad-application	shift+control+keypad-multiply	Keypad(Multiply) SHIFT | CONTROL
+keypad-application	alt+control+keypad-multiply	-
+keypad-application	shift+alt+control+keypad-multiply	Keypad(Multiply) SHIFT | ALT | CONTROL
+keypad-application	keypad-subtract	Character('-') NONE
+keypad-application	shift+keypad-subtract	Character('-') NONE
+keypad-application	alt+keypad-subtract	Character('-') ALT
+keypad-application	control+keypad-subtract	-
+keypad-application	shift+alt+keypad-subtract	Character('-') ALT
+keypad-application	shift+control+keypad-subtract	Keypad(Subtract) SHIFT | CONTROL
+keypad-application	alt+control+keypad-subtract	-
+keypad-application	shift+alt+control+keypad-subtract	Keypad(Subtract) SHIFT | ALT | CONTROL
+keypad-application	keypad-add	Character('+') NONE
+keypad-application	shift+keypad-add	Character('+') NONE
+keypad-application	alt+keypad-add	Character('+') ALT
+keypad-application	control+keypad-add	-
+keypad-application	shift+alt+keypad-add	Character('+') ALT
+keypad-application	shift+control+keypad-add	Keypad(Add) SHIFT | CONTROL
+keypad-application	alt+control+keypad-add	-
+keypad-application	shift+alt+control+keypad-add	Keypad(Add) SHIFT | ALT | CONTROL
+keypad-application	keypad-enter	Enter NONE
+keypad-application	shift+keypad-enter	Enter NONE
+keypad-application	alt+keypad-enter	Enter ALT
+keypad-application	control+keypad-enter	Enter NONE
+keypad-application	shift+alt+keypad-enter	Enter ALT
+keypad-application	shift+control+keypad-enter	Enter NONE
+keypad-application	alt+control+keypad-enter	Enter ALT
+keypad-application	shift+alt+control+keypad-enter	Enter ALT
+keypad-application	keypad-equal	Character('=') NONE
+keypad-application	shift+keypad-equal	Character('=') NONE
+keypad-application	alt+keypad-equal	Character('=') ALT
+keypad-application	control+keypad-equal	Keypad(Equal) CONTROL
+keypad-application	shift+alt+keypad-equal	Character('=') ALT
+keypad-application	shift+control+keypad-equal	Keypad(Equal) SHIFT | CONTROL
+keypad-application	alt+control+keypad-equal	Keypad(Equal) ALT | CONTROL
+keypad-application	shift+alt+control+keypad-equal	Keypad(Equal) SHIFT | ALT | CONTROL
+keypad-application	num-lock+keypad-0	Character('0') NONE
+keypad-application	num-lock+shift+keypad-0	Insert NONE
+keypad-application	num-lock+alt+keypad-0	Character('0') ALT
+keypad-application	num-lock+control+keypad-0	-
+keypad-application	num-lock+shift+alt+keypad-0	Insert NONE
+keypad-application	num-lock+shift+control+keypad-0	Insert NONE
+keypad-application	num-lock+alt+control+keypad-0	Keypad(Digit(0)) ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-0	Insert NONE
+keypad-application	num-lock+keypad-1	Character('1') NONE
+keypad-application	num-lock+shift+keypad-1	End NONE
+keypad-application	num-lock+alt+keypad-1	Character('1') ALT
+keypad-application	num-lock+control+keypad-1	Keypad(Digit(1)) CONTROL
+keypad-application	num-lock+shift+alt+keypad-1	End NONE
+keypad-application	num-lock+shift+control+keypad-1	End NONE
+keypad-application	num-lock+alt+control+keypad-1	Keypad(Digit(1)) ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-1	End NONE
+keypad-application	num-lock+keypad-2	Character('2') NONE
+keypad-application	num-lock+shift+keypad-2	Down NONE
+keypad-application	num-lock+alt+keypad-2	Character('2') ALT
+keypad-application	num-lock+control+keypad-2	Character(' ') CONTROL
+keypad-application	num-lock+shift+alt+keypad-2	Down NONE
+keypad-application	num-lock+shift+control+keypad-2	Down NONE
+keypad-application	num-lock+alt+control+keypad-2	Character(' ') ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-2	Down NONE
+keypad-application	num-lock+keypad-3	Character('3') NONE
+keypad-application	num-lock+shift+keypad-3	-
+keypad-application	num-lock+alt+keypad-3	Character('3') ALT
+keypad-application	num-lock+control+keypad-3	Escape NONE
+keypad-application	num-lock+shift+alt+keypad-3	PageDown NONE
+keypad-application	num-lock+shift+control+keypad-3	PageDown NONE
+keypad-application	num-lock+alt+control+keypad-3	Escape ALT
+keypad-application	num-lock+shift+alt+control+keypad-3	PageDown NONE
+keypad-application	num-lock+keypad-4	Character('4') NONE
+keypad-application	num-lock+shift+keypad-4	Left NONE
+keypad-application	num-lock+alt+keypad-4	Character('4') ALT
+keypad-application	num-lock+control+keypad-4	Character('\\') CONTROL
+keypad-application	num-lock+shift+alt+keypad-4	Left NONE
+keypad-application	num-lock+shift+control+keypad-4	Left NONE
+keypad-application	num-lock+alt+control+keypad-4	Character('\\') ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-4	Left NONE
+keypad-application	num-lock+keypad-5	Character('5') NONE
+keypad-application	num-lock+shift+keypad-5	Begin NONE
+keypad-application	num-lock+alt+keypad-5	Character('5') ALT
+keypad-application	num-lock+control+keypad-5	Character(']') CONTROL
+keypad-application	num-lock+shift+alt+keypad-5	Begin NONE
+keypad-application	num-lock+shift+control+keypad-5	Begin NONE
+keypad-application	num-lock+alt+control+keypad-5	Character(']') ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-5	Begin NONE
+keypad-application	num-lock+keypad-6	Character('6') NONE
+keypad-application	num-lock+shift+keypad-6	Right NONE
+keypad-application	num-lock+alt+keypad-6	Character('6') ALT
+keypad-application	num-lock+control+keypad-6	Character('^') CONTROL
+keypad-application	num-lock+shift+alt+keypad-6	Right NONE
+keypad-application	num-lock+shift+control+keypad-6	Right NONE
+keypad-application	num-lock+alt+control+keypad-6	Character('^') ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-6	Right NONE
+keypad-application	num-lock+keypad-7	Character('7') NONE
+keypad-application	num-lock+shift+keypad-7	Home NONE
+keypad-application	num-lock+alt+keypad-7	Character('7') ALT
+keypad-application	num-lock+control+keypad-7	Character('_') CONTROL
+keypad-application	num-lock+shift+alt+keypad-7	Home NONE
+keypad-application	num-lock+shift+control+keypad-7	Home NONE
+keypad-application	num-lock+alt+control+keypad-7	Character('_') ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-7	Home NONE
+keypad-application	num-lock+keypad-8	Character('8') NONE
+keypad-application	num-lock+shift+keypad-8	Up NONE
+keypad-application	num-lock+alt+keypad-8	Character('8') ALT
+keypad-application	num-lock+control+keypad-8	Backspace NONE
+keypad-application	num-lock+shift+alt+keypad-8	Up NONE
+keypad-application	num-lock+shift+control+keypad-8	Up NONE
+keypad-application	num-lock+alt+control+keypad-8	Backspace ALT
+keypad-application	num-lock+shift+alt+control+keypad-8	Up NONE
+keypad-application	num-lock+keypad-9	Character('9') NONE
+keypad-application	num-lock+shift+keypad-9	-
+keypad-application	num-lock+alt+keypad-9	Character('9') ALT
+keypad-application	num-lock+control+keypad-9	Keypad(Digit(9)) CONTROL
+keypad-application	num-lock+shift+alt+keypad-9	PageUp NONE
+keypad-application	num-lock+shift+control+keypad-9	PageUp NONE
+keypad-application	num-lock+alt+control+keypad-9	Keypad(Digit(9)) ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-9	PageUp NONE
+keypad-application	num-lock+keypad-decimal	Character('.') NONE
+keypad-application	num-lock+shift+keypad-decimal	Delete NONE
+keypad-application	num-lock+alt+keypad-decimal	Character('.') ALT
+keypad-application	num-lock+control+keypad-decimal	Keypad(Decimal) CONTROL
+keypad-application	num-lock+shift+alt+keypad-decimal	Delete NONE
+keypad-application	num-lock+shift+control+keypad-decimal	Delete NONE
+keypad-application	num-lock+alt+control+keypad-decimal	Keypad(Decimal) ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-decimal	Delete NONE
+keypad-application	num-lock+keypad-divide	Character('/') NONE
+keypad-application	num-lock+shift+keypad-divide	Character('/') NONE
+keypad-application	num-lock+alt+keypad-divide	Character('/') ALT
+keypad-application	num-lock+control+keypad-divide	Keypad(Divide) CONTROL
+keypad-application	num-lock+shift+alt+keypad-divide	Character('/') ALT
+keypad-application	num-lock+shift+control+keypad-divide	Keypad(Divide) SHIFT | CONTROL
+keypad-application	num-lock+alt+control+keypad-divide	-
+keypad-application	num-lock+shift+alt+control+keypad-divide	Keypad(Divide) SHIFT | ALT | CONTROL
+keypad-application	num-lock+keypad-multiply	Character('*') NONE
+keypad-application	num-lock+shift+keypad-multiply	Character('*') NONE
+keypad-application	num-lock+alt+keypad-multiply	Character('*') ALT
+keypad-application	num-lock+control+keypad-multiply	Keypad(Multiply) CONTROL
+keypad-application	num-lock+shift+alt+keypad-multiply	Character('*') ALT
+keypad-application	num-lock+shift+control+keypad-multiply	Keypad(Multiply) SHIFT | CONTROL
+keypad-application	num-lock+alt+control+keypad-multiply	-
+keypad-application	num-lock+shift+alt+control+keypad-multiply	Keypad(Multiply) SHIFT | ALT | CONTROL
+keypad-application	num-lock+keypad-subtract	Character('-') NONE
+keypad-application	num-lock+shift+keypad-subtract	Character('-') NONE
+keypad-application	num-lock+alt+keypad-subtract	Character('-') ALT
+keypad-application	num-lock+control+keypad-subtract	-
+keypad-application	num-lock+shift+alt+keypad-subtract	Character('-') ALT
+keypad-application	num-lock+shift+control+keypad-subtract	Keypad(Subtract) SHIFT | CONTROL
+keypad-application	num-lock+alt+control+keypad-subtract	-
+keypad-application	num-lock+shift+alt+control+keypad-subtract	Keypad(Subtract) SHIFT | ALT | CONTROL
+keypad-application	num-lock+keypad-add	Character('+') NONE
+keypad-application	num-lock+shift+keypad-add	Character('+') NONE
+keypad-application	num-lock+alt+keypad-add	Character('+') ALT
+keypad-application	num-lock+control+keypad-add	-
+keypad-application	num-lock+shift+alt+keypad-add	Character('+') ALT
+keypad-application	num-lock+shift+control+keypad-add	Keypad(Add) SHIFT | CONTROL
+keypad-application	num-lock+alt+control+keypad-add	-
+keypad-application	num-lock+shift+alt+control+keypad-add	Keypad(Add) SHIFT | ALT | CONTROL
+keypad-application	num-lock+keypad-enter	Enter NONE
+keypad-application	num-lock+shift+keypad-enter	Enter NONE
+keypad-application	num-lock+alt+keypad-enter	Enter ALT
+keypad-application	num-lock+control+keypad-enter	Enter NONE
+keypad-application	num-lock+shift+alt+keypad-enter	Enter ALT
+keypad-application	num-lock+shift+control+keypad-enter	Enter NONE
+keypad-application	num-lock+alt+control+keypad-enter	Enter ALT
+keypad-application	num-lock+shift+alt+control+keypad-enter	Enter ALT
+keypad-application	num-lock+keypad-equal	Character('=') NONE
+keypad-application	num-lock+shift+keypad-equal	Character('=') NONE
+keypad-application	num-lock+alt+keypad-equal	Character('=') ALT
+keypad-application	num-lock+control+keypad-equal	Keypad(Equal) CONTROL
+keypad-application	num-lock+shift+alt+keypad-equal	Character('=') ALT
+keypad-application	num-lock+shift+control+keypad-equal	Keypad(Equal) SHIFT | CONTROL
+keypad-application	num-lock+alt+control+keypad-equal	Keypad(Equal) ALT | CONTROL
+keypad-application	num-lock+shift+alt+control+keypad-equal	Keypad(Equal) SHIFT | ALT | CONTROL
+kitty-disambiguate	escape	Escape NONE
+kitty-disambiguate	shift+escape	Escape SHIFT
+kitty-disambiguate	alt+escape	Escape ALT
+kitty-disambiguate	control+escape	Escape CONTROL
+kitty-disambiguate	shift+alt+escape	Escape SHIFT | ALT
+kitty-disambiguate	shift+control+escape	Escape SHIFT | CONTROL
+kitty-disambiguate	alt+control+escape	Escape ALT | CONTROL
+kitty-disambiguate	shift+alt+control+escape	Escape SHIFT | ALT | CONTROL
+kitty-disambiguate	enter	Enter NONE
+kitty-disambiguate	shift+enter	Enter SHIFT
+kitty-disambiguate	alt+enter	Enter ALT
+kitty-disambiguate	control+enter	Enter CONTROL
+kitty-disambiguate	shift+alt+enter	Enter SHIFT | ALT
+kitty-disambiguate	shift+control+enter	Enter SHIFT | CONTROL
+kitty-disambiguate	alt+control+enter	Enter ALT | CONTROL
+kitty-disambiguate	shift+alt+control+enter	Enter SHIFT | ALT | CONTROL
+kitty-disambiguate	tab	Tab NONE
+kitty-disambiguate	shift+tab	Tab SHIFT
+kitty-disambiguate	alt+tab	Tab ALT
+kitty-disambiguate	control+tab	Tab CONTROL
+kitty-disambiguate	shift+alt+tab	Tab SHIFT | ALT
+kitty-disambiguate	shift+control+tab	Tab SHIFT | CONTROL
+kitty-disambiguate	alt+control+tab	Tab ALT | CONTROL
+kitty-disambiguate	shift+alt+control+tab	Tab SHIFT | ALT | CONTROL
+kitty-disambiguate	backspace	Backspace NONE
+kitty-disambiguate	shift+backspace	Backspace NONE
+kitty-disambiguate	alt+backspace	Backspace ALT
+kitty-disambiguate	control+backspace	Backspace CONTROL
+kitty-disambiguate	shift+alt+backspace	Backspace SHIFT | ALT
+kitty-disambiguate	shift+control+backspace	Backspace SHIFT | CONTROL
+kitty-disambiguate	alt+control+backspace	Backspace ALT | CONTROL
+kitty-disambiguate	shift+alt+control+backspace	Backspace SHIFT | ALT | CONTROL
+kitty-disambiguate	space	Character(' ') NONE
+kitty-disambiguate	shift+space	Character(' ') SHIFT
+kitty-disambiguate	alt+space	Character(' ') ALT
+kitty-disambiguate	control+space	Character(' ') CONTROL
+kitty-disambiguate	shift+alt+space	Character(' ') SHIFT | ALT
+kitty-disambiguate	shift+control+space	Character(' ') SHIFT | CONTROL
+kitty-disambiguate	alt+control+space	Character(' ') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+space	Character(' ') SHIFT | ALT | CONTROL
+kitty-disambiguate	insert	Insert NONE
+kitty-disambiguate	shift+insert	-
+kitty-disambiguate	alt+insert	Insert ALT
+kitty-disambiguate	control+insert	Insert CONTROL
+kitty-disambiguate	shift+alt+insert	Insert SHIFT | ALT
+kitty-disambiguate	shift+control+insert	Insert SHIFT | CONTROL
+kitty-disambiguate	alt+control+insert	Insert ALT | CONTROL
+kitty-disambiguate	shift+alt+control+insert	Insert SHIFT | ALT | CONTROL
+kitty-disambiguate	delete	Delete NONE
+kitty-disambiguate	shift+delete	Delete SHIFT
+kitty-disambiguate	alt+delete	Delete ALT
+kitty-disambiguate	control+delete	Delete CONTROL
+kitty-disambiguate	shift+alt+delete	Delete SHIFT | ALT
+kitty-disambiguate	shift+control+delete	Delete SHIFT | CONTROL
+kitty-disambiguate	alt+control+delete	Delete ALT | CONTROL
+kitty-disambiguate	shift+alt+control+delete	Delete SHIFT | ALT | CONTROL
+kitty-disambiguate	home	Home NONE
+kitty-disambiguate	shift+home	Home SHIFT
+kitty-disambiguate	alt+home	Home ALT
+kitty-disambiguate	control+home	Home CONTROL
+kitty-disambiguate	shift+alt+home	Home SHIFT | ALT
+kitty-disambiguate	shift+control+home	Home SHIFT | CONTROL
+kitty-disambiguate	alt+control+home	Home ALT | CONTROL
+kitty-disambiguate	shift+alt+control+home	Home SHIFT | ALT | CONTROL
+kitty-disambiguate	end	End NONE
+kitty-disambiguate	shift+end	End SHIFT
+kitty-disambiguate	alt+end	End ALT
+kitty-disambiguate	control+end	End CONTROL
+kitty-disambiguate	shift+alt+end	End SHIFT | ALT
+kitty-disambiguate	shift+control+end	End SHIFT | CONTROL
+kitty-disambiguate	alt+control+end	End ALT | CONTROL
+kitty-disambiguate	shift+alt+control+end	End SHIFT | ALT | CONTROL
+kitty-disambiguate	page-up	PageUp NONE
+kitty-disambiguate	shift+page-up	-
+kitty-disambiguate	alt+page-up	PageUp ALT
+kitty-disambiguate	control+page-up	PageUp CONTROL
+kitty-disambiguate	shift+alt+page-up	PageUp SHIFT | ALT
+kitty-disambiguate	shift+control+page-up	PageUp SHIFT | CONTROL
+kitty-disambiguate	alt+control+page-up	PageUp ALT | CONTROL
+kitty-disambiguate	shift+alt+control+page-up	PageUp SHIFT | ALT | CONTROL
+kitty-disambiguate	page-down	PageDown NONE
+kitty-disambiguate	shift+page-down	-
+kitty-disambiguate	alt+page-down	PageDown ALT
+kitty-disambiguate	control+page-down	PageDown CONTROL
+kitty-disambiguate	shift+alt+page-down	PageDown SHIFT | ALT
+kitty-disambiguate	shift+control+page-down	PageDown SHIFT | CONTROL
+kitty-disambiguate	alt+control+page-down	PageDown ALT | CONTROL
+kitty-disambiguate	shift+alt+control+page-down	PageDown SHIFT | ALT | CONTROL
+kitty-disambiguate	up	Up NONE
+kitty-disambiguate	shift+up	Up SHIFT
+kitty-disambiguate	alt+up	Up ALT
+kitty-disambiguate	control+up	Up CONTROL
+kitty-disambiguate	shift+alt+up	Up SHIFT | ALT
+kitty-disambiguate	shift+control+up	Up SHIFT | CONTROL
+kitty-disambiguate	alt+control+up	Up ALT | CONTROL
+kitty-disambiguate	shift+alt+control+up	Up SHIFT | ALT | CONTROL
+kitty-disambiguate	down	Down NONE
+kitty-disambiguate	shift+down	Down SHIFT
+kitty-disambiguate	alt+down	Down ALT
+kitty-disambiguate	control+down	Down CONTROL
+kitty-disambiguate	shift+alt+down	Down SHIFT | ALT
+kitty-disambiguate	shift+control+down	Down SHIFT | CONTROL
+kitty-disambiguate	alt+control+down	Down ALT | CONTROL
+kitty-disambiguate	shift+alt+control+down	Down SHIFT | ALT | CONTROL
+kitty-disambiguate	left	Left NONE
+kitty-disambiguate	shift+left	Left SHIFT
+kitty-disambiguate	alt+left	Left ALT
+kitty-disambiguate	control+left	Left CONTROL
+kitty-disambiguate	shift+alt+left	Left SHIFT | ALT
+kitty-disambiguate	shift+control+left	Left SHIFT | CONTROL
+kitty-disambiguate	alt+control+left	Left ALT | CONTROL
+kitty-disambiguate	shift+alt+control+left	Left SHIFT | ALT | CONTROL
+kitty-disambiguate	right	Right NONE
+kitty-disambiguate	shift+right	Right SHIFT
+kitty-disambiguate	alt+right	Right ALT
+kitty-disambiguate	control+right	Right CONTROL
+kitty-disambiguate	shift+alt+right	Right SHIFT | ALT
+kitty-disambiguate	shift+control+right	Right SHIFT | CONTROL
+kitty-disambiguate	alt+control+right	Right ALT | CONTROL
+kitty-disambiguate	shift+alt+control+right	Right SHIFT | ALT | CONTROL
+kitty-disambiguate	f1	Function(1) NONE
+kitty-disambiguate	shift+f1	Function(1) SHIFT
+kitty-disambiguate	alt+f1	Function(1) ALT
+kitty-disambiguate	control+f1	Function(1) CONTROL
+kitty-disambiguate	shift+alt+f1	Function(1) SHIFT | ALT
+kitty-disambiguate	shift+control+f1	Function(1) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f1	-
+kitty-disambiguate	shift+alt+control+f1	Function(1) SHIFT | ALT | CONTROL
+kitty-disambiguate	f2	Function(2) NONE
+kitty-disambiguate	shift+f2	Function(2) SHIFT
+kitty-disambiguate	alt+f2	Function(2) ALT
+kitty-disambiguate	control+f2	Function(2) CONTROL
+kitty-disambiguate	shift+alt+f2	Function(2) SHIFT | ALT
+kitty-disambiguate	shift+control+f2	Function(2) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f2	-
+kitty-disambiguate	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
+kitty-disambiguate	f3	Function(3) NONE
+kitty-disambiguate	shift+f3	Function(3) SHIFT
+kitty-disambiguate	alt+f3	Function(3) ALT
+kitty-disambiguate	control+f3	Function(3) CONTROL
+kitty-disambiguate	shift+alt+f3	Function(3) SHIFT | ALT
+kitty-disambiguate	shift+control+f3	Function(3) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f3	-
+kitty-disambiguate	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+kitty-disambiguate	f4	Function(4) NONE
+kitty-disambiguate	shift+f4	Function(4) SHIFT
+kitty-disambiguate	alt+f4	Function(4) ALT
+kitty-disambiguate	control+f4	Function(4) CONTROL
+kitty-disambiguate	shift+alt+f4	Function(4) SHIFT | ALT
+kitty-disambiguate	shift+control+f4	Function(4) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f4	-
+kitty-disambiguate	shift+alt+control+f4	Function(4) SHIFT | ALT | CONTROL
+kitty-disambiguate	f5	Function(5) NONE
+kitty-disambiguate	shift+f5	Function(5) SHIFT
+kitty-disambiguate	alt+f5	Function(5) ALT
+kitty-disambiguate	control+f5	Function(5) CONTROL
+kitty-disambiguate	shift+alt+f5	Function(5) SHIFT | ALT
+kitty-disambiguate	shift+control+f5	Function(5) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f5	-
+kitty-disambiguate	shift+alt+control+f5	Function(5) SHIFT | ALT | CONTROL
+kitty-disambiguate	f6	Function(6) NONE
+kitty-disambiguate	shift+f6	Function(6) SHIFT
+kitty-disambiguate	alt+f6	Function(6) ALT
+kitty-disambiguate	control+f6	Function(6) CONTROL
+kitty-disambiguate	shift+alt+f6	Function(6) SHIFT | ALT
+kitty-disambiguate	shift+control+f6	Function(6) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f6	-
+kitty-disambiguate	shift+alt+control+f6	Function(6) SHIFT | ALT | CONTROL
+kitty-disambiguate	f7	Function(7) NONE
+kitty-disambiguate	shift+f7	Function(7) SHIFT
+kitty-disambiguate	alt+f7	Function(7) ALT
+kitty-disambiguate	control+f7	Function(7) CONTROL
+kitty-disambiguate	shift+alt+f7	Function(7) SHIFT | ALT
+kitty-disambiguate	shift+control+f7	Function(7) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f7	-
+kitty-disambiguate	shift+alt+control+f7	Function(7) SHIFT | ALT | CONTROL
+kitty-disambiguate	f8	Function(8) NONE
+kitty-disambiguate	shift+f8	Function(8) SHIFT
+kitty-disambiguate	alt+f8	Function(8) ALT
+kitty-disambiguate	control+f8	Function(8) CONTROL
+kitty-disambiguate	shift+alt+f8	Function(8) SHIFT | ALT
+kitty-disambiguate	shift+control+f8	Function(8) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f8	-
+kitty-disambiguate	shift+alt+control+f8	Function(8) SHIFT | ALT | CONTROL
+kitty-disambiguate	f9	Function(9) NONE
+kitty-disambiguate	shift+f9	Function(9) SHIFT
+kitty-disambiguate	alt+f9	Function(9) ALT
+kitty-disambiguate	control+f9	Function(9) CONTROL
+kitty-disambiguate	shift+alt+f9	Function(9) SHIFT | ALT
+kitty-disambiguate	shift+control+f9	Function(9) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f9	-
+kitty-disambiguate	shift+alt+control+f9	Function(9) SHIFT | ALT | CONTROL
+kitty-disambiguate	f10	Function(10) NONE
+kitty-disambiguate	shift+f10	Function(10) SHIFT
+kitty-disambiguate	alt+f10	Function(10) ALT
+kitty-disambiguate	control+f10	Function(10) CONTROL
+kitty-disambiguate	shift+alt+f10	Function(10) SHIFT | ALT
+kitty-disambiguate	shift+control+f10	Function(10) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f10	-
+kitty-disambiguate	shift+alt+control+f10	Function(10) SHIFT | ALT | CONTROL
+kitty-disambiguate	f11	Function(11) NONE
+kitty-disambiguate	shift+f11	Function(11) SHIFT
+kitty-disambiguate	alt+f11	Function(11) ALT
+kitty-disambiguate	control+f11	Function(11) CONTROL
+kitty-disambiguate	shift+alt+f11	Function(11) SHIFT | ALT
+kitty-disambiguate	shift+control+f11	Function(11) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f11	-
+kitty-disambiguate	shift+alt+control+f11	Function(11) SHIFT | ALT | CONTROL
+kitty-disambiguate	f12	Function(12) NONE
+kitty-disambiguate	shift+f12	Function(12) SHIFT
+kitty-disambiguate	alt+f12	Function(12) ALT
+kitty-disambiguate	control+f12	Function(12) CONTROL
+kitty-disambiguate	shift+alt+f12	Function(12) SHIFT | ALT
+kitty-disambiguate	shift+control+f12	Function(12) SHIFT | CONTROL
+kitty-disambiguate	alt+control+f12	-
+kitty-disambiguate	shift+alt+control+f12	Function(12) SHIFT | ALT | CONTROL
+kitty-disambiguate	a	Character('a') NONE
+kitty-disambiguate	shift+a	Character('A') NONE
+kitty-disambiguate	alt+a	Character('a') ALT
+kitty-disambiguate	control+a	Character('a') CONTROL
+kitty-disambiguate	shift+alt+a	Character('a') SHIFT | ALT
+kitty-disambiguate	shift+control+a	Character('a') SHIFT | CONTROL
+kitty-disambiguate	alt+control+a	Character('a') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+a	Character('a') SHIFT | ALT | CONTROL
+kitty-disambiguate	j	Character('j') NONE
+kitty-disambiguate	shift+j	Character('J') NONE
+kitty-disambiguate	alt+j	Character('j') ALT
+kitty-disambiguate	control+j	Character('j') CONTROL
+kitty-disambiguate	shift+alt+j	Character('j') SHIFT | ALT
+kitty-disambiguate	shift+control+j	Character('j') SHIFT | CONTROL
+kitty-disambiguate	alt+control+j	Character('j') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+j	Character('j') SHIFT | ALT | CONTROL
+kitty-disambiguate	o	Character('o') NONE
+kitty-disambiguate	shift+o	Character('O') NONE
+kitty-disambiguate	alt+o	Character('o') ALT
+kitty-disambiguate	control+o	Character('o') CONTROL
+kitty-disambiguate	shift+alt+o	Character('o') SHIFT | ALT
+kitty-disambiguate	shift+control+o	-
+kitty-disambiguate	alt+control+o	Character('o') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+o	Character('o') SHIFT | ALT | CONTROL
+kitty-disambiguate	p	Character('p') NONE
+kitty-disambiguate	shift+p	Character('P') NONE
+kitty-disambiguate	alt+p	Character('p') ALT
+kitty-disambiguate	control+p	Character('p') CONTROL
+kitty-disambiguate	shift+alt+p	Character('p') SHIFT | ALT
+kitty-disambiguate	shift+control+p	Character('p') SHIFT | CONTROL
+kitty-disambiguate	alt+control+p	Character('p') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+p	Character('p') SHIFT | ALT | CONTROL
+kitty-disambiguate	left-bracket	Character('[') NONE
+kitty-disambiguate	shift+left-bracket	Character('{') NONE
+kitty-disambiguate	alt+left-bracket	Character('[') ALT
+kitty-disambiguate	control+left-bracket	Character('[') CONTROL
+kitty-disambiguate	shift+alt+left-bracket	Character('[') SHIFT | ALT
+kitty-disambiguate	shift+control+left-bracket	Character('[') SHIFT | CONTROL
+kitty-disambiguate	alt+control+left-bracket	Character('[') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+left-bracket	Character('[') SHIFT | ALT | CONTROL
+kitty-disambiguate	right-bracket	Character(']') NONE
+kitty-disambiguate	shift+right-bracket	Character('}') NONE
+kitty-disambiguate	alt+right-bracket	Character(']') ALT
+kitty-disambiguate	control+right-bracket	Character(']') CONTROL
+kitty-disambiguate	shift+alt+right-bracket	Character(']') SHIFT | ALT
+kitty-disambiguate	shift+control+right-bracket	Character(']') SHIFT | CONTROL
+kitty-disambiguate	alt+control+right-bracket	Character(']') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+right-bracket	Character(']') SHIFT | ALT | CONTROL
+kitty-disambiguate	1	Character('1') NONE
+kitty-disambiguate	shift+1	Character('!') NONE
+kitty-disambiguate	alt+1	Character('1') ALT
+kitty-disambiguate	control+1	Character('1') CONTROL
+kitty-disambiguate	shift+alt+1	Character('1') SHIFT | ALT
+kitty-disambiguate	shift+control+1	Character('1') SHIFT | CONTROL
+kitty-disambiguate	alt+control+1	Character('1') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+1	Character('1') SHIFT | ALT | CONTROL
+kitty-disambiguate	minus	Character('-') NONE
+kitty-disambiguate	shift+minus	Character('_') NONE
+kitty-disambiguate	alt+minus	Character('-') ALT
+kitty-disambiguate	control+minus	-
+kitty-disambiguate	shift+alt+minus	Character('-') SHIFT | ALT
+kitty-disambiguate	shift+control+minus	Character('-') SHIFT | CONTROL
+kitty-disambiguate	alt+control+minus	Character('-') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+minus	Character('-') SHIFT | ALT | CONTROL
+kitty-disambiguate	semicolon	Character(';') NONE
+kitty-disambiguate	shift+semicolon	Character(':') NONE
+kitty-disambiguate	alt+semicolon	Character(';') ALT
+kitty-disambiguate	control+semicolon	Character(';') CONTROL
+kitty-disambiguate	shift+alt+semicolon	Character(';') SHIFT | ALT
+kitty-disambiguate	shift+control+semicolon	Character(';') SHIFT | CONTROL
+kitty-disambiguate	alt+control+semicolon	Character(';') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+semicolon	Character(';') SHIFT | ALT | CONTROL
+kitty-disambiguate	slash	Character('/') NONE
+kitty-disambiguate	shift+slash	Character('?') NONE
+kitty-disambiguate	alt+slash	Character('/') ALT
+kitty-disambiguate	control+slash	Character('/') CONTROL
+kitty-disambiguate	shift+alt+slash	Character('/') SHIFT | ALT
+kitty-disambiguate	shift+control+slash	Character('/') SHIFT | CONTROL
+kitty-disambiguate	alt+control+slash	Character('/') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+slash	Character('/') SHIFT | ALT | CONTROL
+kitty-disambiguate	backslash	Character('\\') NONE
+kitty-disambiguate	shift+backslash	Character('|') NONE
+kitty-disambiguate	alt+backslash	Character('\\') ALT
+kitty-disambiguate	control+backslash	Character('\\') CONTROL
+kitty-disambiguate	shift+alt+backslash	Character('\\') SHIFT | ALT
+kitty-disambiguate	shift+control+backslash	Character('\\') SHIFT | CONTROL
+kitty-disambiguate	alt+control+backslash	Character('\\') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+backslash	Character('\\') SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-0	Keypad(Insert) NONE
+kitty-disambiguate	shift+keypad-0	Keypad(Insert) SHIFT
+kitty-disambiguate	alt+keypad-0	Keypad(Insert) ALT
+kitty-disambiguate	control+keypad-0	Keypad(Insert) CONTROL
+kitty-disambiguate	shift+alt+keypad-0	Keypad(Insert) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-0	Keypad(Insert) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-0	Keypad(Insert) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-0	Keypad(Insert) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-1	Keypad(End) NONE
+kitty-disambiguate	shift+keypad-1	Keypad(End) SHIFT
+kitty-disambiguate	alt+keypad-1	Keypad(End) ALT
+kitty-disambiguate	control+keypad-1	Keypad(End) CONTROL
+kitty-disambiguate	shift+alt+keypad-1	Keypad(End) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-1	Keypad(End) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-1	Keypad(End) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-1	Keypad(End) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-2	Keypad(Down) NONE
+kitty-disambiguate	shift+keypad-2	Keypad(Down) SHIFT
+kitty-disambiguate	alt+keypad-2	Keypad(Down) ALT
+kitty-disambiguate	control+keypad-2	Keypad(Down) CONTROL
+kitty-disambiguate	shift+alt+keypad-2	Keypad(Down) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-2	Keypad(Down) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-2	Keypad(Down) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-2	Keypad(Down) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-3	Keypad(PageDown) NONE
+kitty-disambiguate	shift+keypad-3	-
+kitty-disambiguate	alt+keypad-3	Keypad(PageDown) ALT
+kitty-disambiguate	control+keypad-3	Keypad(PageDown) CONTROL
+kitty-disambiguate	shift+alt+keypad-3	Keypad(PageDown) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-3	Keypad(PageDown) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-3	Keypad(PageDown) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-3	Keypad(PageDown) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-4	Keypad(Left) NONE
+kitty-disambiguate	shift+keypad-4	Keypad(Left) SHIFT
+kitty-disambiguate	alt+keypad-4	Keypad(Left) ALT
+kitty-disambiguate	control+keypad-4	Keypad(Left) CONTROL
+kitty-disambiguate	shift+alt+keypad-4	Keypad(Left) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-4	Keypad(Left) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-4	Keypad(Left) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-4	Keypad(Left) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-5	Begin NONE
+kitty-disambiguate	shift+keypad-5	Begin SHIFT
+kitty-disambiguate	alt+keypad-5	Begin ALT
+kitty-disambiguate	control+keypad-5	Begin CONTROL
+kitty-disambiguate	shift+alt+keypad-5	Begin SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-5	Begin SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-5	Begin ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-5	Begin SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-6	Keypad(Right) NONE
+kitty-disambiguate	shift+keypad-6	Keypad(Right) SHIFT
+kitty-disambiguate	alt+keypad-6	Keypad(Right) ALT
+kitty-disambiguate	control+keypad-6	Keypad(Right) CONTROL
+kitty-disambiguate	shift+alt+keypad-6	Keypad(Right) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-6	Keypad(Right) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-6	Keypad(Right) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-6	Keypad(Right) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-7	Keypad(Home) NONE
+kitty-disambiguate	shift+keypad-7	Keypad(Home) SHIFT
+kitty-disambiguate	alt+keypad-7	Keypad(Home) ALT
+kitty-disambiguate	control+keypad-7	Keypad(Home) CONTROL
+kitty-disambiguate	shift+alt+keypad-7	Keypad(Home) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-7	Keypad(Home) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-7	Keypad(Home) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-7	Keypad(Home) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-8	Keypad(Up) NONE
+kitty-disambiguate	shift+keypad-8	Keypad(Up) SHIFT
+kitty-disambiguate	alt+keypad-8	Keypad(Up) ALT
+kitty-disambiguate	control+keypad-8	Keypad(Up) CONTROL
+kitty-disambiguate	shift+alt+keypad-8	Keypad(Up) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-8	Keypad(Up) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-8	Keypad(Up) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-8	Keypad(Up) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-9	Keypad(PageUp) NONE
+kitty-disambiguate	shift+keypad-9	-
+kitty-disambiguate	alt+keypad-9	Keypad(PageUp) ALT
+kitty-disambiguate	control+keypad-9	Keypad(PageUp) CONTROL
+kitty-disambiguate	shift+alt+keypad-9	Keypad(PageUp) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-9	Keypad(PageUp) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-9	Keypad(PageUp) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-9	Keypad(PageUp) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-decimal	Keypad(Delete) NONE
+kitty-disambiguate	shift+keypad-decimal	Keypad(Delete) SHIFT
+kitty-disambiguate	alt+keypad-decimal	Keypad(Delete) ALT
+kitty-disambiguate	control+keypad-decimal	Keypad(Delete) CONTROL
+kitty-disambiguate	shift+alt+keypad-decimal	Keypad(Delete) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-decimal	Keypad(Delete) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-decimal	Keypad(Delete) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-decimal	Keypad(Delete) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-divide	Character('/') NONE
+kitty-disambiguate	shift+keypad-divide	Character('/') SHIFT
+kitty-disambiguate	alt+keypad-divide	Character('/') NONE
+kitty-disambiguate	control+keypad-divide	Character('/') NONE
+kitty-disambiguate	shift+alt+keypad-divide	Character('/') NONE
+kitty-disambiguate	shift+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	alt+control+keypad-divide	-
+kitty-disambiguate	shift+alt+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	keypad-multiply	Character('*') NONE
+kitty-disambiguate	shift+keypad-multiply	Character('*') SHIFT
+kitty-disambiguate	alt+keypad-multiply	Character('*') NONE
+kitty-disambiguate	control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	shift+alt+keypad-multiply	Character('*') NONE
+kitty-disambiguate	shift+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	alt+control+keypad-multiply	-
+kitty-disambiguate	shift+alt+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	keypad-subtract	Character('-') NONE
+kitty-disambiguate	shift+keypad-subtract	Character('-') SHIFT
+kitty-disambiguate	alt+keypad-subtract	Character('-') NONE
+kitty-disambiguate	control+keypad-subtract	-
+kitty-disambiguate	shift+alt+keypad-subtract	Character('-') NONE
+kitty-disambiguate	shift+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	alt+control+keypad-subtract	-
+kitty-disambiguate	shift+alt+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	keypad-add	Character('+') NONE
+kitty-disambiguate	shift+keypad-add	Character('+') SHIFT
+kitty-disambiguate	alt+keypad-add	Character('+') NONE
+kitty-disambiguate	control+keypad-add	-
+kitty-disambiguate	shift+alt+keypad-add	Character('+') NONE
+kitty-disambiguate	shift+control+keypad-add	Character('+') NONE
+kitty-disambiguate	alt+control+keypad-add	-
+kitty-disambiguate	shift+alt+control+keypad-add	Character('+') NONE
+kitty-disambiguate	keypad-enter	Keypad(Enter) NONE
+kitty-disambiguate	shift+keypad-enter	Keypad(Enter) SHIFT
+kitty-disambiguate	alt+keypad-enter	Keypad(Enter) ALT
+kitty-disambiguate	control+keypad-enter	Keypad(Enter) CONTROL
+kitty-disambiguate	shift+alt+keypad-enter	Keypad(Enter) SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-enter	Keypad(Enter) SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-enter	Keypad(Enter) ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-enter	Keypad(Enter) SHIFT | ALT | CONTROL
+kitty-disambiguate	keypad-equal	Character('=') NONE
+kitty-disambiguate	shift+keypad-equal	Character('=') SHIFT
+kitty-disambiguate	alt+keypad-equal	Character('=') ALT
+kitty-disambiguate	control+keypad-equal	Character('=') CONTROL
+kitty-disambiguate	shift+alt+keypad-equal	Character('=') SHIFT | ALT
+kitty-disambiguate	shift+control+keypad-equal	Character('=') SHIFT | CONTROL
+kitty-disambiguate	alt+control+keypad-equal	Character('=') ALT | CONTROL
+kitty-disambiguate	shift+alt+control+keypad-equal	Character('=') SHIFT | ALT | CONTROL
+kitty-disambiguate	num-lock+keypad-0	Character('0') NONE
+kitty-disambiguate	num-lock+shift+keypad-0	Keypad(Insert) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-0	Keypad(Digit(0)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-0	-
+kitty-disambiguate	num-lock+shift+alt+keypad-0	Keypad(Insert) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-0	Keypad(Insert) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-0	Keypad(Digit(0)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-0	Keypad(Insert) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-1	Character('1') NONE
+kitty-disambiguate	num-lock+shift+keypad-1	Keypad(End) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-1	Keypad(Digit(1)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-1	Keypad(Digit(1)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-1	Keypad(End) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-1	Keypad(End) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-1	Keypad(Digit(1)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-1	Keypad(End) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-2	Character('2') NONE
+kitty-disambiguate	num-lock+shift+keypad-2	Keypad(Down) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-2	Keypad(Digit(2)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-2	Keypad(Digit(2)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-2	Keypad(Down) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-2	Keypad(Down) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-2	Keypad(Digit(2)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-2	Keypad(Down) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-3	Character('3') NONE
+kitty-disambiguate	num-lock+shift+keypad-3	-
+kitty-disambiguate	num-lock+alt+keypad-3	Keypad(Digit(3)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-3	Keypad(Digit(3)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-3	Keypad(PageDown) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-3	Keypad(PageDown) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-3	Keypad(Digit(3)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-3	Keypad(PageDown) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-4	Character('4') NONE
+kitty-disambiguate	num-lock+shift+keypad-4	Keypad(Left) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-4	Keypad(Digit(4)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-4	Keypad(Digit(4)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-4	Keypad(Left) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-4	Keypad(Left) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-4	Keypad(Digit(4)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-4	Keypad(Left) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-5	Character('5') NONE
+kitty-disambiguate	num-lock+shift+keypad-5	Begin SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-5	Keypad(Digit(5)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-5	Keypad(Digit(5)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-5	Begin SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-5	Begin SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-5	Keypad(Digit(5)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-5	Begin SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-6	Character('6') NONE
+kitty-disambiguate	num-lock+shift+keypad-6	Keypad(Right) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-6	Keypad(Digit(6)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-6	Keypad(Digit(6)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-6	Keypad(Right) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-6	Keypad(Right) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-6	Keypad(Digit(6)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-6	Keypad(Right) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-7	Character('7') NONE
+kitty-disambiguate	num-lock+shift+keypad-7	Keypad(Home) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-7	Keypad(Digit(7)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-7	Keypad(Digit(7)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-7	Keypad(Home) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-7	Keypad(Home) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-7	Keypad(Digit(7)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-7	Keypad(Home) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-8	Character('8') NONE
+kitty-disambiguate	num-lock+shift+keypad-8	Keypad(Up) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-8	Keypad(Digit(8)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-8	Keypad(Digit(8)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-8	Keypad(Up) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-8	Keypad(Up) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-8	Keypad(Digit(8)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-8	Keypad(Up) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-9	Character('9') NONE
+kitty-disambiguate	num-lock+shift+keypad-9	-
+kitty-disambiguate	num-lock+alt+keypad-9	Keypad(Digit(9)) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-9	Keypad(Digit(9)) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-9	Keypad(PageUp) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-9	Keypad(PageUp) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-9	Keypad(Digit(9)) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-9	Keypad(PageUp) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-decimal	Character('.') NONE
+kitty-disambiguate	num-lock+shift+keypad-decimal	Keypad(Delete) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-decimal	Keypad(Decimal) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-decimal	Keypad(Decimal) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-decimal	Keypad(Delete) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-decimal	Keypad(Delete) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-decimal	Keypad(Decimal) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-decimal	Keypad(Delete) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+shift+keypad-divide	Character('/') SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+shift+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-divide	-
+kitty-disambiguate	num-lock+shift+alt+control+keypad-divide	Character('/') NONE
+kitty-disambiguate	num-lock+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+shift+keypad-multiply	Character('*') SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+shift+alt+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+shift+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-multiply	-
+kitty-disambiguate	num-lock+shift+alt+control+keypad-multiply	Character('*') NONE
+kitty-disambiguate	num-lock+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+shift+keypad-subtract	Character('-') SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+control+keypad-subtract	-
+kitty-disambiguate	num-lock+shift+alt+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+shift+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-subtract	-
+kitty-disambiguate	num-lock+shift+alt+control+keypad-subtract	Character('-') NONE
+kitty-disambiguate	num-lock+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+shift+keypad-add	Character('+') SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+control+keypad-add	-
+kitty-disambiguate	num-lock+shift+alt+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+shift+control+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+alt+control+keypad-add	-
+kitty-disambiguate	num-lock+shift+alt+control+keypad-add	Character('+') NONE
+kitty-disambiguate	num-lock+keypad-enter	Keypad(Enter) NUM_LOCK
+kitty-disambiguate	num-lock+shift+keypad-enter	Keypad(Enter) SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-enter	Keypad(Enter) ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-enter	Keypad(Enter) CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-enter	Keypad(Enter) SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-enter	Keypad(Enter) SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-enter	Keypad(Enter) ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-enter	Keypad(Enter) SHIFT | ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+keypad-equal	Character('=') NONE
+kitty-disambiguate	num-lock+shift+keypad-equal	Character('=') SHIFT | NUM_LOCK
+kitty-disambiguate	num-lock+alt+keypad-equal	Character('=') ALT | NUM_LOCK
+kitty-disambiguate	num-lock+control+keypad-equal	Character('=') CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+keypad-equal	Character('=') SHIFT | ALT | NUM_LOCK
+kitty-disambiguate	num-lock+shift+control+keypad-equal	Character('=') SHIFT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+alt+control+keypad-equal	Character('=') ALT | CONTROL | NUM_LOCK
+kitty-disambiguate	num-lock+shift+alt+control+keypad-equal	Character('=') SHIFT | ALT | CONTROL | NUM_LOCK
+paste	paste	paste "pasted\\ttext\nline two: \u{e9}t\u{e9} \u{2014} \u{1f600}"
+mouse-sgr	press-left	Mouse(Mouse { action: Press(Left), column: 30, row: 11, modifiers: NONE })
+mouse-sgr	motion-left	Mouse(Mouse { action: Motion(Some(Left)), column: 32, row: 12, modifiers: NONE })
+mouse-sgr	release-left	Mouse(Mouse { action: Release(Left), column: 32, row: 12, modifiers: NONE })
+mouse-sgr	wheel-up	Mouse(Mouse { action: Scroll(Up), column: 32, row: 12, modifiers: NONE }), Mouse(Mouse { action: Scroll(Up), column: 32, row: 12, modifiers: NONE }), Mouse(Mouse { action: Scroll(Up), column: 32, row: 12, modifiers: NONE })
+mouse-sgr	wheel-down	Mouse(Mouse { action: Scroll(Down), column: 32, row: 12, modifiers: NONE }), Mouse(Mouse { action: Scroll(Down), column: 32, row: 12, modifiers: NONE }), Mouse(Mouse { action: Scroll(Down), column: 32, row: 12, modifiers: NONE })
+focus	focus-out	Focus(Lost)
+focus	focus-in	Focus(Gained)

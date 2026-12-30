@@ -2008,6 +2008,7 @@ can test.
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it |
+| `atomos-terminal-input` | The bytes a terminal sends a program, read once: keys in xterm's and the Linux console's sequences and in kitty's keyboard protocol, SGR mouse reports, bracketed paste, focus and the replies to a program's queries, a sequence cut by a read held until it is whole and a lone Escape decided at one deadline |
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
@@ -3417,6 +3418,16 @@ inherited from the workspace, each by the crate it is:
   rendering for readers (§8), pure too, so that the tests' matcher
   (`atomos-testkit`), their reader of a page (`atomos-cli`'s tests) and
   the manual's build read one notation one way.
+- `atomos-terminal-input` depends on `atomos-terminal-text`, through which
+  a pasted text reaches a caller only as another's text, and on
+  `atomos-secret`, whose `Zeroize` wipes what it has read and let go of.
+  It is the one reader of what a terminal sends a program -- its keys in
+  xterm's and the Linux console's sequences and kitty's protocol, the
+  mouse's reports, a bracketed paste, the focus and the replies to the
+  program's queries -- pure, handed each read's bytes and giving whole
+  events, so that `atomos-tui` and every later reader of a terminal share
+  one grammar of the stream, and atomos's own terminal writes its keys by
+  the same crate once it encodes them.
 - `atomos-catalogue` depends on nothing of this project: the shape of an
   entry of the catalogue of findings and the one severity (decision 0154,
   roadmap M3.114), which `atomos-config` declares its entries in and
@@ -5448,7 +5459,7 @@ it.
     cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
-    network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text, uri, view. A crate may
+    network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-input, terminal-text, uri, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -7857,6 +7868,15 @@ for a secret on a machine without persistence, and whatever comes later — so
 that the look, the keys and the quality cannot drift apart. `atomos-output`,
 for status that asks nothing, draws its few lines itself (Q-205); `atomos-tui`,
 for questions, rests on widely used Rust libraries.
+
+**What the terminal sends is read in one place**, `atomos-terminal-input`:
+its keys, a paste, the mouse, the focus and its replies to a program's
+queries arrive in one stream and can be told apart only by one reader of
+the whole stream, which holds a sequence cut by a read until it is whole and
+gives a lone Escape one deadline of the caller's loop. `atomos-tui`'s core,
+once built (the brief tuicore), is the one crate that asks its terminal: it
+is to write the query that crate names and tell its decoder it asked. Today
+`atomos-tui` reads a line and asks nothing.
 
 **Enforcement:** `deny.toml` bans every terminal library — `console`,
 `indicatif`, `ratatui`, `crossterm`, `termion`, `cursive`, `dialoguer`,

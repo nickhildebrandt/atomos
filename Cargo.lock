@@ -4745,6 +4745,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terminal-input"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-oci",
+ "atomos-secret",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "atomos-tsv",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-terminal-text"
 version = "0.1.0"
 dependencies = [
@@ -4909,6 +4922,7 @@ dependencies = [
  "atomos-elf",
  "atomos-engine",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-hardware",
  "atomos-http",
  "atomos-image",

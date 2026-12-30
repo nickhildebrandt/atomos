@@ -190,6 +190,7 @@ pub mod sockets;
 pub mod sparse;
 pub mod stepped;
 pub mod systemd;
+pub mod terminal_peers;
 pub mod timed;
 pub mod timeout;
 pub mod told;
