@@ -535,7 +535,7 @@ fn asked_until(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the second between two questions to the prober: a claim's state in the guest \
+            reason = "debt (ci/polls.tsv): the second between two questions to the prober: a claim's state in the guest \
                       changes with no event the host hears, so it is asked again"
         )]
         std::thread::sleep(Duration::from_secs(1));

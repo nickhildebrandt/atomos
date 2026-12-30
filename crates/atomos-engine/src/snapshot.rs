@@ -219,7 +219,7 @@ impl Patience {
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "a retry's backoff: snapshot.debian.org says of no import that it is being \
+            reason = "remote backoff: snapshot.debian.org says of no import that it is being \
                       made, nor when it is done, so it is asked again later"
         )]
         std::thread::sleep(pause);
