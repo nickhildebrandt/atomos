@@ -17,7 +17,7 @@ use atomos_config::schema::update::{
     ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
     FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT,
     RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL,
-    SLOT_RULES, SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, writer,
+    RESTARTER, SLOT_RULES, SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, writer,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -365,6 +365,46 @@ fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
     }
 }
 
+/// Requirement: M9.63 and D-20261229-2152-4 -- the restart reads
+/// `session` where the machine has a desktop, whose person in front of it
+/// decides, and `unattended` where it has none, where versions are pushed;
+/// where none are, nothing -- and no window, nor a zone, as no machine
+/// restarts in maintenance windows. Technique: equivalence partitioning
+/// over what says when. Oracle: the settings file's lines, written by the
+/// updater's own writer and read back by its reader.
+#[test]
+fn the_settings_say_how_the_machine_restarts() {
+    let mut config = machine(true, true);
+    let published = config.published.clone().expect("signed for");
+    let said = |config: &Config| {
+        let written = crate::updates::settings(config, &published)
+            .written()
+            .expect("written");
+        assert_eq!(
+            atomos_update::settings::read(written.as_bytes()).expect("read"),
+            crate::updates::settings(config, &published)
+        );
+        written
+    };
+    assert_eq!(
+        said(&config),
+        "project office\nmachine gw\nrestart unattended\n"
+    );
+    config.desktop = atomos_config::project::image(
+        "gw.atomos.yaml",
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+    )
+    .expect("it reads")
+    .desktop;
+    assert_eq!(
+        said(&config),
+        "project office\nmachine gw\nrestart session\n"
+    );
+    let unpushed = machine(true, false);
+    assert_eq!(said(&unpushed), "project office\nmachine gw\n");
+}
+
 /// Each slot's writer of a push, against the other's.
 ///
 /// Requirement: decision 0098 -- a push into a slot is written by a writer
@@ -372,8 +412,8 @@ fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
 /// receiver's account's alone and one at a time; it reads the push and
 /// answers over it, reaches its own slot's two partitions and nothing else,
 /// runs nothing outside its sandbox, leaves its reason to start the
-/// machine again in a directory of its own, and starts the reboot as it
-/// succeeds. Technique: equivalence partitioning over the two slots, each
+/// machine again in a directory of its own, and starts the restart's
+/// wait as it succeeds. Technique: equivalence partitioning over the two slots, each
 /// held to the other's absence. Oracle: decision 0098, systemd.socket(5)
 /// (`Accept=yes`, the socket's owner and mode), systemd.exec(5) (the
 /// streams of a socket's instance, `RuntimeDirectory=`) and
@@ -429,7 +469,7 @@ fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
             !text.contains(&format!("/dev/disk/atomos/{other}")),
             "{text}"
         );
-        assert_eq!(listed(&text, "OnSuccess"), [REBOOT]);
+        assert_eq!(listed(&text, "OnSuccess"), [RESTARTER]);
         for line in [
             "RuntimeDirectory=atomos-update-restart",
             "RuntimeDirectoryPreserve=yes",
@@ -533,14 +573,18 @@ fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alo
     }
 }
 
-/// The reboot and the reporter.
+/// The restart's wait, the reboot and the reporter.
 ///
-/// Requirement: decisions 0067 and 0098 -- the machine is started again
-/// after a write, or a fallback, alone: by a unit that runs nothing and
-/// is started on the reason the unit that decided left, which a writer
-/// that refused and a version not on trial leave none of; the reporter
-/// reads, as root, writes nothing and reaches no device, on a socket of
-/// the receiving account's, a few connections at a time. Technique:
+/// Requirement: decisions 0067 and 0098, M9.63 -- the machine is started
+/// again after a write, or a fallback, alone: by a unit that runs
+/// nothing and is started on the reason the unit that decided left,
+/// which a writer that refused and a version not on trial leave none
+/// of, once the restart's wait -- started on the same reason -- found
+/// its moment and succeeded; the wait reads logind as an account of its
+/// own, never root, and is started again after every failure; the
+/// reporter reads, as root, writes nothing and reaches no device, on a
+/// socket of the receiving account's, a few connections at a time, the
+/// reasons a writer left among what it reads. Technique:
 /// specification-based checks. Oracle:
 /// systemd.unit(5) (`SuccessAction=`, `ConditionDirectoryNotEmpty=`), the
 /// measurement of 2026-12-23 on systemd 257 (a unit skipped by its
@@ -566,8 +610,40 @@ fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
         Vec::<&str>::new(),
         "{reboot}"
     );
+    let restarter = unit(&rootfs, RESTARTER);
+    assert_confined(RESTARTER, &restarter);
+    assert_eq!(
+        commands(&restarter, "ExecStart"),
+        [inside(words(&[PROGRAM, "restart"]))]
+    );
+    assert_eq!(listed(&restarter, "OnSuccess"), [REBOOT]);
+    for line in [
+        "Type=oneshot",
+        "ConditionDirectoryNotEmpty=/run/atomos-update-restart",
+        "User=atomos-restart",
+        "Restart=on-failure",
+        "RestartSec=1min",
+        "RestartSteps=4",
+        "RestartMaxDelaySec=16min",
+        "StartLimitIntervalSec=0",
+        "PrivatePIDs=yes",
+        "KillSignal=SIGKILL",
+        "RestrictAddressFamilies=AF_UNIX",
+        "PrivateNetwork=yes",
+    ] {
+        assert!(has(&restarter, line), "{line}:\n{restarter}");
+    }
+    // It decides when, never whether: it starts the machine again by no
+    // action of its own, and nothing but its one command runs.
+    for absent in ["SuccessAction", "User=root", "ExecCondition", "=+"] {
+        assert!(!restarter.contains(absent), "{absent}:\n{restarter}");
+    }
     let reporter = unit(&rootfs, REPORTER);
     assert_confined(REPORTER, &reporter);
+    assert!(
+        has(&reporter, "BindReadOnlyPaths=-/run/atomos-update-restart"),
+        "{reporter}"
+    );
     assert_eq!(
         commands(&reporter, "ExecStart"),
         [inside(words(&[PROGRAM, "report"]))]
@@ -632,12 +708,16 @@ fn a_server_of_a_cluster_restarts_once_its_admission_succeeds_and_gives_the_turn
     let told = atomos_update::settings::read(lines.as_bytes()).expect("read");
     assert_eq!(told.cluster.as_deref(), Some("berlin"));
     let rootfs = written_of(&config);
+    // The moment is waited for before the cluster's turn is taken, whose
+    // lease a wait for a person or an inhibitor would outlast (M9.63):
+    // each writer starts the wait, and the wait the admission.
     for slot in SLOTS {
         assert_eq!(
             listed(&unit(&rootfs, &writer(slot)), "OnSuccess"),
-            [ADMISSION]
+            [RESTARTER]
         );
     }
+    assert_eq!(listed(&unit(&rootfs, RESTARTER), "OnSuccess"), [ADMISSION]);
     let admission = unit(&rootfs, ADMISSION);
     assert_eq!(listed(&admission, "OnSuccess"), [REBOOT]);
     assert_eq!(
@@ -692,11 +772,14 @@ fn a_server_of_a_cluster_restarts_once_its_admission_succeeds_and_gives_the_turn
     ] {
         assert!(reporter.contains(directory), "{directory}:\n{reporter}");
     }
-    // A machine of no cluster restarts as its writer succeeds, or its
-    // fallback, and has none of the units.
+    // A machine of no cluster restarts once its wait succeeds, after its
+    // writer's success, and has none of the units.
     let alone = written(true, true);
     for slot in SLOTS {
-        assert_eq!(listed(&unit(&alone, &writer(slot)), "OnSuccess"), [REBOOT]);
+        assert_eq!(
+            listed(&unit(&alone, &writer(slot)), "OnSuccess"),
+            [RESTARTER]
+        );
         assert!(!listed(&unit(&alone, &writer(slot)), "After").contains(&REJOIN.to_owned()));
     }
     // The trial's start again started by its reason alone (roadmap
@@ -706,6 +789,8 @@ fn a_server_of_a_cluster_restarts_once_its_admission_succeeds_and_gives_the_turn
         Vec::<String>::new()
     );
     assert_eq!(listed(&unit(&alone, REBOOT), "WantedBy"), [TRIAL_RESTART]);
+    // The restart's wait starts the reboot once its moment came (M9.63).
+    assert_eq!(listed(&unit(&alone, RESTARTER), "OnSuccess"), [REBOOT]);
     for name in [ADMISSION, RENEWAL, REJOIN] {
         assert!(alone.read(&format!("{DIRECTORY}/{name}")).is_none());
     }
@@ -781,6 +866,9 @@ fn a_server_back_renews_the_turn_and_gives_it_back_once_its_start_is_marked_good
     assert_eq!(listed(&admission, "StartLimitBurst"), ["5"]);
     assert_eq!(listed(&admission, "StartLimitIntervalSec"), ["240"]);
     assert!(!admission.contains("StartLimitAction"), "{admission}");
+    // The restart's wait starts the admission once its moment came, never
+    // the reboot itself (M9.63).
+    assert_eq!(listed(&unit(&rootfs, RESTARTER), "OnSuccess"), [ADMISSION]);
     // The turn renewed once k3s started, at every start, as the same
     // account and with the same credentials, keeping nothing past its
     // run -- and waited for by nothing (decision 0148, amended
@@ -841,8 +929,8 @@ fn the_slots_are_linked_by_rules_that_ask_the_program() {
     assert!(
         rules.contains(
             "ENV{DEVTYPE}==\"partition\", ENV{ID_PART_ENTRY_TYPE}==\"\
-             4f68bce3-e8cd-4db1-96e7-fbcaf984b709|2c7357ed-ebd2-46d9-aec1-23d437ec2bf5\", \
-             IMPORT{program}=\"/usr/lib/atomos/atomos-update slot-of %k\"\n"
+                 4f68bce3-e8cd-4db1-96e7-fbcaf984b709|2c7357ed-ebd2-46d9-aec1-23d437ec2bf5\", \
+                 IMPORT{program}=\"/usr/lib/atomos/atomos-update slot-of %k\"\n"
         ),
         "{rules}"
     );
@@ -1056,7 +1144,8 @@ fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
     ] {
         assert!(has(&fallback, line), "{line}:\n{fallback}");
     }
-    // It decides, confined, and leaves its reason for the reboot.
+    // It decides, confined, and leaves its reason for the restart's wait,
+    // which starts the reboot at once for a trial.
     assert_eq!(
         commands(&fallback, "ExecStart"),
         [inside(words(&[PROGRAM, "trial"]))]
@@ -1094,7 +1183,7 @@ fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
     assert!(
         timer.contains(
             "\nDefaultDependencies=no\nRequires=sysinit.target\nAfter=sysinit.target \
-             atomos-keyring.service\n"
+                 atomos-keyring.service\n"
         ),
         "{timer}"
     );
@@ -1121,7 +1210,7 @@ fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
     assert!(
         rescued.ends_with(
             "\n[Unit]\nSuccessAction=reboot\nFailureAction=reboot\n\n[Service]\n\
-             RuntimeMaxSec=15min\n"
+                 RuntimeMaxSec=15min\n"
         ),
         "{rescued}"
     );
@@ -1245,17 +1334,18 @@ fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
 /// The units that decide whether the machine starts again, and the one
 /// that does, read by systemd.
 ///
-/// Requirement: decisions 0067 and 0098 -- the reboot, which runs no
-/// command, the fallback and a writer, which leave its reason, are loaded
-/// whole: a oneshot with no command but `SuccessAction=` is one systemd
-/// takes. Technique: every unit of the restart, and a mutant -- a
+/// Requirement: decisions 0067 and 0098, M9.63 -- the reboot, which runs
+/// no command, the restart's wait, which runs the updater's restart as
+/// an account of its own, the fallback and a writer, which leave its
+/// reason, are loaded whole: a oneshot with no command but
+/// `SuccessAction=` is one systemd takes. Technique: every unit of the restart, and a mutant -- a
 /// misspelled condition -- that proves the check reads. Oracle:
 /// `systemd-analyze verify`, systemd's own reader.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_every_line_of_the_units_that_start_the_machine_again() {
     let rootfs = written(true, true);
-    let units: Vec<(String, String)> = [REBOOT, FALLBACK]
+    let units: Vec<(String, String)> = [REBOOT, RESTARTER, FALLBACK]
         .into_iter()
         .map(str::to_owned)
         .chain([writer("a")])
@@ -1766,7 +1856,9 @@ fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() 
     );
     assert_eq!(
         values(&reporter, "BindReadOnlyPaths"),
-        ["-/run/atomos-update-floor"],
+        // And the reasons a writer left, with the version written and
+        // its deadline, which the report says is pending (M9.63).
+        ["-/run/atomos-update-floor", "-/run/atomos-update-restart"],
         "{reporter}"
     );
     for text in [&pushed, &reporter] {

@@ -137,6 +137,13 @@ pub(crate) const FORMS: [Form; 18] = [
         acknowledges: SEALED_ACKNOWLEDGES,
     },
     Form {
+        name: "the flipped machine with a desktop for ada",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_desktop_of_the_example)),
+        project: Some(flipped_project_of_a_desktop),
+        acknowledges: ROOT_READS_THE_DESKTOP,
+    },
+    Form {
         name: "the bounded machine, of a project with administrators",
         fixture: "bounded",
         machine: Some(("bounded.atomos.yaml", bounded_updated_by_stick)),
@@ -654,6 +661,53 @@ pub(crate) const ROOT_READS_FILES: &[Acknowledged] = &[Acknowledged {
     because: "the test reads and writes the data a restore puts back as root, with the key its \
               build made",
 }];
+
+/// The key the fixtures give `ada` where a test puts one it makes in its
+/// place, as `data/machines/bounded` writes it.
+pub(crate) const EXAMPLE_KEY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop";
+
+/// The flipped machine taking pushed versions ([`flipped_pushed`]) with a
+/// desktop session for `ada`, a person, whose key is `key`
+/// ([`its_person`]): her session and inhibitors decide when it restarts
+/// (M9.63).
+pub(crate) fn flipped_desktop(fixture: &str, key: &str) -> String {
+    format!("{}{}", flipped_pushed(fixture), its_person(key))
+}
+
+/// What gives a machine a desktop session for `ada`, a person, whose key
+/// is `key`: SSH on its network, for her and for root by the key its build
+/// makes, which its tests acknowledge ([`ROOT_READS_THE_DESKTOP`]).
+pub(crate) fn its_person(key: &str) -> String {
+    format!(
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\nssh:\n  reachable_from: \
+         [lan]\n  users:\n    - user: ada\n      keys:\n        - {key}\n    - user: root\n      \
+         keys: [generate]\ndesktop:\n  users: [ada]\n"
+    )
+}
+
+/// What [`flipped_desktop`] raises, and why its tests build it anyway.
+pub(crate) const ROOT_READS_THE_DESKTOP: &[Acknowledged] = &[Acknowledged {
+    warning: "root-over-ssh",
+    because: "the test logs in as root with the key its build made",
+}];
+
+/// [`flipped_desktop`] with [`EXAMPLE_KEY`]: the form validated for the
+/// key a test makes.
+fn flipped_desktop_of_the_example(fixture: &str) -> String {
+    flipped_desktop(fixture, EXAMPLE_KEY)
+}
+
+/// The flipped machine's project wired ([`flipped_project_wired`]) for
+/// [`flipped_desktop`]: its desktop's choice of whom it asks where it is
+/// written (decisions 0201 and 0274), beaconDB, which asks with no key, as
+/// the test is not about where it is.
+pub(crate) fn flipped_project_of_a_desktop(project: &str) -> String {
+    format!(
+        "{}location:\n  lookup: beacondb\n",
+        flipped_project_wired(project)
+    )
+}
 
 /// The bounded machine of a project that admits administrators, whose
 /// versions it then takes signed (decision 0098): booted from its first

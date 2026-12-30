@@ -231,6 +231,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sys.rs` -> `src/token.rs` -- `Token` and `TokenFactory`, the token's three numbers its own fields rather than a wrapped inner token, and a factory out of parts an error rather than a panic: one token type where calloop has two, and a registration that asks too much fails rather than the process
 - `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target (place 32 bits, generation 16, part 16) rather than by the pointer's width, and the exhaustion of a registration's parts an error (`Error::Exhausted`), not a panic: atomos builds for x86-64 alone, and a source asking too many parts fails its registration rather than the process
 - own -> `src/duplex.rs` -- a connected socket read and written by its holder, after `calloop:src/sources/generic.rs`'s shape, whose end changes the interest in room to write at once (decision 0381)
+- own -> `src/wall.rs` -- a moment of the wall clock on a `CLOCK_REALTIME` timerfd cancelled as the clock is set, its source on the crate's `Generic` as the ping's is, usable without a loop too (decision 0149 §4, as amended 2026-12-29)
 - own -> `src/watch/files.rs` -- a directory, or a file through its directory, watched by inotify(7): no line of calloop's; calloop has no watch of the file system (decision 0149's amendment of 2026-12-27)
 - own -> `src/watch/instance.rs` -- the one inotify instance of a thread, shared by its file watches
 - own -> `src/watch/mod.rs` -- the watch's module
