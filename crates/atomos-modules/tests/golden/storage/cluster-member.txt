@@ -635,11 +635,11 @@ profile "atomos-zfs-arc" {
 # atomos-zfs-arc.service gives the module its most of it at every start.
 50
 == /etc/modprobe.d/atomos-zfs.conf  file, 0644, 0:0
-# Written by atomos: ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, as amended on 2026-12-24).
+# Written by atomos: ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, as amended on 2026-12-24), and its Direct I/O off until one mends its issue 20459 (D-20261230-0913).
 # Changes here are replaced on the next build; change the configuration instead.
-options zfs zfs_bclone_enabled=0
+options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0
 == /etc/modules-load.d/atomos-zfs.conf  file, 0644, 0:0
-# Written by atomos: ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, as amended on 2026-12-24).
+# Written by atomos: ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, as amended on 2026-12-24), and its Direct I/O off until one mends its issue 20459 (D-20261230-0913).
 # Changes here are replaced on the next build; change the configuration instead.
 zfs
 == /etc/systemd/system/atomos-device-errors-data.service  file, 0644, 0:0

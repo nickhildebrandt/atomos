@@ -73,6 +73,10 @@
 //!   (`/etc/modprobe.d/atomos-zfs.conf`), which
 //!   OpenZFS is given as it loads, until a release atomos ships mends its
 //!   issue 19739.
+//! - **Direct I/O is off** ([`DIRECT_IO_OFF`]; the coordinator,
+//!   2026-12-30 09:13, D-20261230-0913, after the owner's word on block
+//!   cloning): an option beside it in the same line, until a release atomos
+//!   ships mends OpenZFS's issue 20459.
 //! - **Every pool is looked after**: scrubbed every month, trimmed every
 //!   week, its devices' health checked and its room watched every day, each
 //!   by a service of atomos's own under the baseline, started by a timer --
@@ -294,7 +298,7 @@ const ARC: &str = "arc";
 /// The name of the files that set ZFS at boot: in `modules-load.d`, where
 /// the kernel is told to load it as the machine starts, before any pool is
 /// imported, by `systemd-modules-load`; and in `modprobe.d`, where the
-/// image gives it its options ([`BLOCK_CLONING_OFF`]), read by kmod at
+/// image gives it its options ([`ZFS_OPTIONS`]), read by kmod at
 /// every load of the module (`systemd-modules-load`, `modprobe`) before
 /// what the kernel's command line gives it.
 const ZFS_SETTINGS: &str = "atomos-zfs";
@@ -313,6 +317,33 @@ const ZFS_SETTINGS: &str = "atomos-zfs";
 /// (`docs/modules/zfs.md`), read again at every pin, names the issue as
 /// long as this is written.
 pub const BLOCK_CLONING_OFF: &str = "zfs_bclone_enabled=0";
+
+/// OpenZFS's Direct I/O, off (the coordinator, 2026-12-30 09:13,
+/// D-20261230-0913, after the owner's word on block cloning,
+/// D-20261224-1424): parallel `O_DIRECT` writers into a new file can end
+/// the kernel (OpenZFS issue 20459, open on 2.4.5), and a Direct I/O write
+/// `fsync(2)` acknowledged can be lost at a power cut (issue 20257, open on
+/// 2.4.5). Every `O_DIRECT` request then goes through the ARC as uncached
+/// I/O, as under the dataset property `direct=disabled` (zfs.4;
+/// `zfs_setup_direct` in 2.4.5's `zfs_vnops.c`): it is still served,
+/// copied through an ARC buffer that is dropped once it is written or
+/// read, its write made in the transaction group and logged by the intent
+/// log as every buffered write is, never straight to the disks. A
+/// dataset's `direct=standard` then acts as `disabled`, and `direct=always`
+/// only makes every request of the dataset uncached. A constant, so the image
+/// carries it and nothing writes it at run time; given as the module
+/// loads, before any pool is imported. Off until the first OpenZFS release
+/// atomos ships that holds the mend of issue 20459: the list of the pinned
+/// release's known defects (`docs/modules/zfs.md`), read again at every
+/// pin, names the issue as long as this is written.
+pub const DIRECT_IO_OFF: &str = "zfs_dio_enabled=0";
+
+/// The options the image gives OpenZFS as it loads: block cloning off and
+/// Direct I/O off. They go in one `options zfs` line of `modprobe.d`,
+/// because the kernel module's realiser refuses two `options` of one kernel
+/// module from one instance: an option added to ZFS goes in this array,
+/// never in a second [`systemfile::options`] of `zfs`.
+const ZFS_OPTIONS: [&str; 2] = [BLOCK_CLONING_OFF, DIRECT_IO_OFF];
 
 /// Where each act of a pool that gives it datasets lays the fact of each one
 /// it holds -- lost, or not made below one lost -- a file each, which the
@@ -1181,15 +1212,16 @@ fn owned(
 /// The credential a pool's key is given to its unit under.
 const KEY: &str = "key";
 
-/// ZFS loaded as the machine starts, its block cloning off from its load
-/// ([`ZFS_SETTINGS`]), and its ARC held to `share` per cent of the memory the
-/// machine has: worked out on the machine at every start, as the image
-/// cannot know the memory, by the ARC's unit ([`arc_limited`]) of the share
-/// the image carries ([`atomos_pools_model::arc::SHARE`]).
+/// ZFS loaded as the machine starts, its block cloning and its Direct I/O
+/// off from its load ([`ZFS_SETTINGS`]), and its ARC held to `share` per
+/// cent of the memory the machine has: worked out on the machine at every
+/// start, as the image cannot know the memory, by the ARC's unit
+/// ([`arc_limited`]) of the share the image carries
+/// ([`atomos_pools_model::arc::SHARE`]).
 fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
     let settings = [
         systemfile::loaded(ID, "zfs")?,
-        systemfile::options(ID, "zfs", BLOCK_CLONING_OFF)?,
+        systemfile::options(ID, "zfs", &ZFS_OPTIONS.join(" "))?,
     ];
     systemfile::install_kernel(
         image,
@@ -1197,7 +1229,8 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
         (ResourceKind::KernelModule, ZFS_SETTINGS),
         "ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its \
          block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, \
-         as amended on 2026-12-24)",
+         as amended on 2026-12-24), and its Direct I/O off until one mends its issue 20459 \
+         (D-20261230-0913)",
         &settings,
     )?;
     systemfile::install(
@@ -1942,6 +1975,41 @@ mod tests {
         assert!(
             row.contains(&format!("`{}`", super::BLOCK_CLONING_OFF)) && row.contains("Q-510"),
             "the list's row of issue 19739 says what atomos does of it: {row}"
+        );
+    }
+
+    #[test]
+    fn direct_io_is_off_while_the_pinned_release_s_known_defects_name_issue_20459() {
+        // The end of DIRECT_IO_OFF is the first OpenZFS release atomos
+        // ships that mends issue 20459, as BLOCK_CLONING_OFF's is issue
+        // 19739's: while the option is written here, the list of the pinned
+        // release's known defects names the issue, says what atomos does of
+        // it and what lifting it brings, and the row of issue 20257, which
+        // the option avoids too, says so.
+        let documented = include_str!("../../../docs/modules/zfs.md");
+        let list = documented
+            .split("\n## ")
+            .find(|section| section.starts_with("Known defects of the pinned release\n"))
+            .expect("docs/modules/zfs.md lists the pinned release's known defects");
+        let row = |issue: &str| {
+            list.lines()
+                .find(|line| line.starts_with(&format!("| [#{issue}](")))
+        };
+        let option = format!("`{}`", super::DIRECT_IO_OFF);
+        let crash = row("20459").expect("the list names OpenZFS issue 20459");
+        assert!(
+            crash.contains(&option) && crash.contains("D-20261230-0913"),
+            "the list's row of issue 20459 says what atomos does of it: {crash}"
+        );
+        assert!(
+            crash.contains("`direct=always`"),
+            "the list's row of issue 20459 names what its lift brings: {crash}"
+        );
+        assert!(
+            row("20257")
+                .expect("the list names OpenZFS issue 20257")
+                .contains(&option),
+            "the list's row of issue 20257 says the option avoids it"
         );
     }
 

@@ -188,6 +188,11 @@ power-loss protection, or it loses exactly what it promised to keep.
   leave such a copy with wrong contents. Until a release of OpenZFS that
   atomos ships fixes it, a copy on a pool is an ordinary copy, which takes
   the time to write the file and its full room.
+- Direct I/O is off. OpenZFS can write what a program asks to bypass the
+  cache straight to the disks, but an open defect of that path can stop
+  the whole system when several writers fill one new file that way at
+  once. Until a release of OpenZFS that atomos ships fixes it, such a
+  write still works, and goes through the cache like every other write.
 - The system itself is not on ZFS: it is a verified, read-only image, and a
   pool holds only what the machine keeps, as
   [Image-based and stateless](../../concepts/image-based-and-stateless.md)
