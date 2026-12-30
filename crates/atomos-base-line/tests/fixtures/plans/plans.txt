@@ -3821,12 +3821,6 @@ output development file /usr/include/zstd_errors.h 0644
 output development file /usr/include/zdict.h 0644
 output development file /usr/lib/pkgconfig/libzstd.pc 0644
 effective /effective/switches read from /effective/make-database, GNU make's data base
-== binutils 2.47 (binutils-2_47, the toolchain's)
-tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for a build tool of the toolchain
-release flags -O2 -- configure:5013,5019@binutils-2_47
-== gcc 16.2.0 (releases/gcc-16.2.0, the toolchain's)
-tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for a build tool of the toolchain
-release flags -O2 -- configure:5036,5042@releases/gcc-16.2.0 configure:3004-3013@releases/gcc-16.2.0
 == glibc 2.44 (21db70be62061aceded28ef1aa62606fde934463, the toolchain's)
 tuning: departs -- remove -ftrivial-auto-var-init=zero by measurement 0355
 release flags -O2 -- configure:3653,3659@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1459@21db70be62061aceded28ef1aa62606fde934463

@@ -32,7 +32,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go` or `gn` -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go` or `gn` -- and its switches as typed data, each with its `reason` (below). An autotools build may also say how its project builds it: `apart` (configured in a directory of its own, glibc's in the [toolchain](toolchain.md)) and the `autoconf` of a `configure` older than 2.70 (GMP's). A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
@@ -184,8 +184,8 @@ target begins with no `-` and holds no `=`, in every list of targets.
 Beside its switches an autotools build says, where its release needs it,
 the `autoconf` its `configure` was made by where that is older than 2.70
 (`autoconf: {version: "2.69", verified_in: [...]}`: such a script's option
-parser knows no `runstatedir` and refuses `--runstatedir`, GMP's, GCC's
-and binutils', so the plan passes the four directories it takes) and the
+parser knows no `runstatedir` and refuses `--runstatedir`, GMP's, so the
+plan passes the four directories it takes) and the
 Makefile's targets that install what is shipped (`install: {targets:
 [...], verified_in: [...]}`: `make install` where it says nothing). A
 release whose `configure` runs itself again in a directory of its own
@@ -499,11 +499,15 @@ recipes to it:
   test, which waits one second for its child, failed, and passed five
   times of five alone.
 - glibc at 21db70be, the line's root's pass (the [toolchain](toolchain.md)
-  pass 7): the whole `config.log` of its configure with the plan's
-  arguments and `--enable-option-checking=fatal` (atomos-build12,
-  2026-12-25, the line's own GCC 16.2.0) is kept
-  (`glibc-config.log`): every switch held by the definition or the output
-  variable it names, the pass's own (`sysheaders`, `BUILD_CC`) among them.
+  pass 2): the whole `config.log` of its configure with the plan's
+  arguments and environment, natively by the build environment's GCC in
+  a root laid from the environment's packages alone (atomos-build12,
+  2026-12-29; Debian 13's `gcc-14` 14.2.0-19 and binutils 2.44-3;
+  measurement 0508) is kept (`glibc-config.log`): every switch held by
+  the definition or the output variable it names, the pass's own
+  (`sysheaders`, `BUILD_CC`) among them. The environment lays no `g++`:
+  configure finds no C++ compiler (`CXX=''`), which only glibc's tests
+  would use, and the line runs none.
 - Two run-check projects (`tests/fixtures/effective/runcheck`): one
   `AC_RUN_IFELSE`, one meson `run()`, each running a program that loads a
   probe library (atomos-build3, 2026-12-24; autoconf 2.72, meson 1.7.0).
@@ -708,9 +712,14 @@ names its commit itself; its source names none beside it.
 
 Clang builds a recipe's C and C++ by default; GCC only where the project
 prefers it, and the recipe says why (the owner, D-20261224-0014 and
-D-20261224-0016) -- glibc today, until its release supports Clang. Both
-are in the line's toolchain (M24.5): Clang and LLVM taken finished from
-their release, GCC built from its source by Clang.
+D-20261224-0016) -- glibc, until its release supports Clang, and GMP,
+libxcrypt and MPFR, each for the reason its recipe gives. Neither is
+built (D-20261227-0946): Clang and LLVM are taken finished from their
+release, and GCC is Debian stable's, a package of the build environment
+-- the toolchain's `environment` names it (`gcc: gcc-14`) -- at the
+version the environment's lock pins. So GCC is no part of a recipe's key
+of its own: it is in the environment's, and a point release that moves
+it rebuilds every recipe the environment does.
 
 The default is never written. The one form a recipe has is
 
@@ -726,8 +735,9 @@ or `gcc`, `g++`) for every kind but the kernel -- a cargo build's build
 scripts and the link of its C library take it too -- whose Makefile sets `CC`
 itself: its make lines say `LLVM=1`, its whole LLVM toolchain
 (`Documentation/kbuild/llvm.rst`), or `CC=gcc`. The compiler is in the
-plan and so in the key; why GCC is chosen is in neither, as a switch's
-reason is not.
+plan and so in the key -- Clang's release besides as its `compiler clang`
+part, GCC by the environment it is a package of; why GCC is chosen is in
+neither, as a switch's reason is not.
 
 ## The build profile
 
@@ -828,8 +838,8 @@ releases.
   for a level.
 - **Position independence** is the toolchain's default, not a flag:
   Clang links position-independent on Linux by its own default since its
-  release 15, and M24.5's GCC is configured `--enable-default-pie`, as
-  Debian's, Fedora's and Arch Linux's are. The OpenSSF guide's `-fPIE` and `-pie` are a
+  release 15, and the build environment's GCC, Debian stable's, is
+  configured `--enable-default-pie`, as Fedora's and Arch Linux's are. The OpenSSF guide's `-fPIE` and `-pie` are a
   program's flags, and one `CFLAGS`/`LDFLAGS` reaches libraries too:
   `-pie` beside `-shared` links a library as a program (GCC 14 refused
   OpenSSL's provider modules for want of a `main`), and `-fPIE` after a
@@ -921,8 +931,7 @@ another thing: it is atomos's own, tested in full.
 
 The steps of an image's recipe's plan are, by its build system's kind,
 these and in this order -- each a step's kind as the runner takes it
-(`atomos_recipe::plan::Step`): `unpack` a release beside the recipe's own,
-`create` an empty file, `run` a program, `capture` a program's output as
+(`atomos_recipe::plan::Step`): `create` an empty file, `run` a program, `capture` a program's output as
 the build system's record, `hold` the record to the switches asked,
 `accepts` the configuring script held to taking every switch,
 `certificate` and `configure` the kernel's module certificate and
@@ -938,15 +947,15 @@ golden holds ([the toolchain](toolchain.md)).
 
 | Kind | Its plan's steps |
 | --- | --- |
-| `autotools` | `unpack*` `(create* run)?` `accepts?` `run` `hold?` `run` `run` `separate-debug` |
-| `meson` | `unpack*` `run` `hold` `run` `run` `separate-debug` |
-| `cmake` | `unpack*` `run` `hold` `run` `run` `separate-debug` |
-| `make` | `unpack*` `run` `capture` `hold` `run` `run` `separate-debug` |
-| `makefile` | `unpack*` `capture` `hold` `run` `run` `separate-debug` |
-| `cargo` | `unpack*` `capture` `hold` `run` `run?` `install*` `link*` `separate-debug` |
-| `kernel` | `unpack*` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
-| `headers` | `unpack*` `run` |
-| `go` | `unpack*` `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
+| `autotools` | `(create* run)?` `accepts?` `run` `hold?` `run` `run` `separate-debug` |
+| `meson` | `run` `hold` `run` `run` `separate-debug` |
+| `cmake` | `run` `hold` `run` `run` `separate-debug` |
+| `make` | `run` `capture` `hold` `run` `run` `separate-debug` |
+| `makefile` | `capture` `hold` `run` `run` `separate-debug` |
+| `cargo` | `capture` `hold` `run` `run?` `install*` `link*` `separate-debug` |
+| `kernel` | `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
+| `headers` | `run` |
+| `go` | `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
 | `gn` | `run` `capture` `capture?` `hold` `run` `install*` `link*` `separate-debug` |
 
 An autotools build's first `create` and `run` bootstrap a tag without
@@ -1029,12 +1038,12 @@ SHA-256 of that list, each name and digest framed by its length
 
 | Part | What it holds |
 | --- | --- |
-| `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, and the pin of every release unpacked beside it |
+| `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- and every pinned crate's SHA-256 |
 | `plan` | the plan's build printed: every variable -- `SOURCE_DATE_EPOCH` among them -- every command, every output, where the effective switches are read from |
 | `line` | the baseline and the profile |
 | `protocol` | the epoch of the code that carries a plan out -- how a step runs, what the sandbox shows the build, how its result is taken back out (decision 0056's "the engine's code that ran it") -- the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
 | `environment`, `description` | the build environment's output digest, and the digest of what a probe inside the sandbox reads of it |
-| `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler -- Clang's release, or GCC's artefact -- and Rust's release where cargo builds it |
+| `compiler <name>` | the identity of each compiler laid for it: Clang's release where Clang builds it, and Rust's release where cargo does; GCC is a package of the environment, held by its part |
 | `input <recipe>` | how the input is used, and of a `link` input its interface digest, of a `run` input its output digest |
 
 Nothing else: not a citation, a reason, the watch, the release's licence
@@ -1201,8 +1210,8 @@ variable (`output:` with the value it `records`, libxcrypt's) or by the
 answer configure logs for a check (`checked:` -- libtool's
 `--disable-static`, now held in every autotools recipe whose release
 builds a static archive unless told not to, so that none ships one); a
-script of autoconf 2.69 (GMP's `autoconf`, which refuses `--runstatedir`,
-as GCC's and binutils' do); a definition made where a
+script of autoconf 2.69 (GMP's `autoconf`, which refuses `--runstatedir`);
+a definition made where a
 switch turns a feature off (`inverse_define:`, curl's `CURL_DISABLE_X`); a
 release that configures itself again in a directory of its own (libffi's
 `builddir`); a tag without its generated build (libcap-ng's `bootstrap`);
@@ -1349,16 +1358,16 @@ recipes will run ("What was read back", below):
 | Go 1.24.13 | Go 1.22.12 | the same key |
 | Go 1.26.12, the Go k3s's `go.mod` names | Go 1.24.13 | the same key |
 
-GCC's `gccgo` was the other way the documentation names: it would add Go's
-front end and its library to every build of the line's GCC (M24.5), whose
-library is a Go 1.18 one, and still need the chain from Go 1.20 on; the
-chain from C needs only the compiler the line has. Since Go 1.21 a Go
+GCC's `gccgo` was the other way the documentation names: it would need a
+GCC with Go's front end, whose library is a Go 1.18 one, and still need
+the chain from Go 1.20 on; the chain from C needs only the compiler the
+line has. Since Go 1.21 a Go
 toolchain's bytes do not depend on the Go that built it, which Go's own
 `gorebuild` relies on, and the chain's last link shows it: built with the
 C compiler Go names by default, its archive is Google's signed one byte
 for byte, so no link of the chain, the unsigned first one included,
 reached it ("What was read back", below). The chain's recipes are to be
-the line's toolchain's (M24.5), beside GCC -- a toolchain recipe ships
+the line's toolchain's (M24.5), beside glibc -- a toolchain recipe ships
 nothing into an image, which the format of a recipe here requires -- and
 that row is to build the last link so and hold it to Google's archive: a
 check of the whole chain for one comparison. The plan of every Go recipe

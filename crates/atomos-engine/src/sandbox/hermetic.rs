@@ -175,8 +175,8 @@ pub(super) const ENVIRONMENT: [(&str, &str); 8] = [
 
 /// The environment every program of a recipe's build is given where the
 /// build names none of the same name: the search path for programs, the
-/// executor's (`atomos_recipe::toolchain::PATH`) -- the tools of a pass,
-/// then LLVM's, then the root's -- which a recipe that names its own, as
+/// executor's (`atomos_recipe::toolchain::PATH`) -- LLVM's, then the
+/// root's -- which a recipe that names its own, as
 /// data its key holds, sets aside. Never the build machine's.
 pub(super) const DEFAULTS: [(&str, &str); 1] = [("PATH", atomos_recipe::toolchain::PATH)];
 

@@ -98,16 +98,13 @@ pub enum Format {
 
 impl Format {
     /// The record of a build of `build`'s kind; none where nothing reads
-    /// one ([`Build::read`]): the kernel's headers, which take no switch,
-    /// and an autotools build that says why its record is unread.
+    /// one ([`Build::read`]): the kernel's headers, which take no switch.
     #[must_use]
     pub fn of(build: &Build) -> Option<Self> {
         match build {
-            Build::Autotools(autotools) if build.read() && autotools.dickey().is_some() => {
-                Some(Self::Dickey)
-            }
-            Build::Autotools(_) if build.read() => Some(Self::Autoconf),
-            Build::Autotools(_) | Build::Headers(_) => None,
+            Build::Autotools(autotools) if autotools.dickey().is_some() => Some(Self::Dickey),
+            Build::Autotools(_) => Some(Self::Autoconf),
+            Build::Headers(_) => None,
             Build::Kernel(_) => Some(Self::Kconfig),
             Build::Meson(_) => Some(Self::Meson),
             Build::Make(_) => Some(Self::Openssl),
@@ -1251,10 +1248,6 @@ pub enum Unheld {
          shown by what the build installs there"
     )]
     Valued,
-    /// A switch of a build whose record its recipe says is unread
-    /// ([`crate::system::Autotools::unread`]).
-    #[error("the build's record is unread, as its recipe says why")]
-    Unread,
 }
 
 /// A kind of build whose record names a switch by the switch's own name --
@@ -1527,8 +1520,8 @@ pub enum Refused {
 }
 
 /// The record `text` of a build of `build`, read and held to every entry
-/// `asked` -- the recipe's own switches' ([`Requested::all`]) where they
-/// are passed, and a toolchain pass's after them, as the plan's hold step
+/// `asked` -- the recipe's own switches' ([`Requested::all`]), and a
+/// toolchain pass's after them, as the plan's hold step
 /// asks them: the effective switches, where the build took each as asked.
 /// Of configure's output variables and the answers it logged, only those a
 /// switch is held to are kept: the rest -- every path found, every limit

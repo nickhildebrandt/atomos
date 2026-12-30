@@ -1,103 +1,72 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base's toolchain: Linux's headers, GNU binutils, GCC and the GNU C
-//! library, built from their releases in the Debian build environment, and
-//! the runtime of the LLVM release the line pins -- compiler-rt, libunwind
-//! as `libgcc_s.so.1`, libc++ -- as the root every other recipe of the line
-//! is compiled against (decision 0300; roadmap M24.5; the owner,
-//! D-20261224-0205, D-20261227-0946).
+//! The base's toolchain: Linux's headers and the GNU C library, built from
+//! their releases in the Debian build environment -- glibc by that
+//! environment's own GCC, natively -- and the runtime of the LLVM release
+//! the line pins -- compiler-rt, libunwind as `libgcc_s.so.1`, libc++ -- as
+//! the root every other recipe of the line is compiled against (decision
+//! 0300; roadmap M24.5; the owner, D-20261224-0205, D-20261227-0946).
 //!
 //! The toolchain is a recipe of its own kind: the line's
 //! (`atomos-base-line`'s `data/toolchain.yaml`) names
-//! its environment -- the Debian stable packages it runs on, and what of
-//! them its releases ask for at least -- the compiler that builds its tools,
-//! the official LLVM release fetched finished (D-20261224-0014), and its
-//! passes, each a recipe of the line built in one of three places. Its
-//! [`Toolchain::key`] keys the toolchain in the line's run
-//! (`atomos_engine::line`, M24.4), whose artefact is every other recipe's
-//! environment ([`super::key::Environment`]): a changed environment,
-//! compiler, pass, switch, source, baseline or profile rebuilds the whole
-//! line, and nothing else.
+//! its environment -- the Debian stable packages it runs on, the one of
+//! them whose version is its GCC's, and what of them its releases ask for
+//! at least -- the official LLVM release fetched finished
+//! (D-20261224-0014), which builds the runtime, and its passes, each a
+//! recipe of the line built into the root. Its [`Toolchain::key`] keys the
+//! toolchain in the line's run (`atomos_engine::line`, M24.4), whose
+//! artefact is every other recipe's environment
+//! ([`super::key::Environment`]): a changed environment, compiler, pass,
+//! switch, source, baseline or profile rebuilds the whole line, and nothing
+//! else.
 //!
 //! ## The passes
 //!
-//! The environment gives tools and nothing else: no header, library or
-//! start file of it reaches what the line ships. So the passes build for a
-//! root of their own, as GCC's installation manual and glibc's own
-//! `scripts/build-many-glibcs.py` build a C library and the compiler that
-//! needs it:
-//!
-//! 1. **The tools** ([`Place::Tools`], under [`TOOLS`]): binutils, then a
-//!    GCC without a C library, then -- once the C library is in the
-//!    sysroot -- the whole GCC, each built by the official Clang for the
-//!    build machine as a cross toolchain for [`TARGET`].
-//! 2. **The sysroot** ([`Place::Sysroot`], under [`SYSROOT`]): the kernel's
-//!    headers and a first C library, built by the first GCC, which the
-//!    whole GCC's runtime libraries are compiled and linked against.
-//! 3. **The destination** ([`Place::Destination`], under
-//!    [`super::plan::DESTINATION`]): the headers, the C library built again
-//!    by the whole GCC, as glibc's own tooling builds the C library it tests,
-//!    and the runtime every program links -- what the line ships and every
-//!    later recipe is compiled against (`--sysroot`). No image carries a
-//!    compiler: GCC's programs stay tools.
+//! Every pass builds into the root, [`super::plan::DESTINATION`]: what the
+//! line ships and every later recipe is compiled against (`--sysroot`). No
+//! compiler is built (D-20261227-0946): the kernel's headers are installed,
+//! then the C library is built by the environment's GCC, natively -- its
+//! release asks GCC (D-20261224-0016), and Debian stable's is one its
+//! `INSTALL` supports -- with its configuration's own `--with-headers`
+//! naming the root's headers, so that it is compiled against the kernel's
+//! interface the line ships and links nothing of the environment but
+//! GCC's own helpers (`libgcc.a`), which every GCC-built program takes. A
+//! native build of a C library needs no cross compiler: given its headers,
+//! glibc compiles itself without the system's (`-nostdinc`, its configure's
+//! `SYSINCLUDES`) and links its own programs against itself, as its
+//! `INSTALL` builds it on any system.
 //!
 //! The runtime is the LLVM release's own, built from its source by the
-//! official Clang in `CMake` passes into the destination, each compiled for
-//! [`TARGET`] against the root alone and linked by the root's link line
-//! ([`Toolchain::link`]): LLD, and compiler-rt from the resource directory
-//! the root itself holds ([`RESOURCES`]) -- never the official archive's,
-//! which the target's name keeps out of the compiler's search, and no file
-//! of any GCC. Its first pass builds compiler-rt's builtins and start files
-//! before anything can be linked ([`Pass::links`]); the next build
-//! `libgcc_s.so.1` (llvm-libgcc) and the C++ library on them; the last
-//! builds nothing and lays the compiler's own headers beside the runtime,
-//! from the release's top ([`Pass::directory`], [`Pass::components`]), so
-//! that a compile and a link against the root go in one command.
-//!
-//! The build machine is named [`BUILD`], never by the host's own name. The
-//! tools run on it and make code for [`TARGET`]; everything for the sysroot
-//! and the destination is built for [`TARGET`] as its host, so configure
-//! never runs a program it built for the line, and a cross compiler searches
-//! only its sysroot (`--with-sysroot`): no header, library or program of the
-//! environment reaches what the line ships.
-//!
-//! A configuration of GCC for the root it runs in is what GCC's own
-//! three-stage bootstrap needs; this one targets the line's root, which
-//! the environment is not, and GCC's manual builds such a compiler without
-//! a bootstrap (`gcc/doc/install.texi`, "Building a cross compiler").
+//! official Clang in `CMake` passes, each compiled for [`TARGET`] against
+//! the root alone and linked by the root's link line ([`Toolchain::link`]):
+//! LLD, and compiler-rt from the resource directory the root itself holds
+//! ([`RESOURCES`]) -- never the official archive's, which the target's name
+//! keeps out of the compiler's search, and no file of any GCC. Its first
+//! pass builds compiler-rt's builtins and start files before anything can
+//! be linked ([`Pass::links`]); the next build `libgcc_s.so.1`
+//! (llvm-libgcc) and the C++ library on them; the last builds nothing and
+//! lays the compiler's own headers beside the runtime, from the release's
+//! top ([`Pass::directory`], [`Pass::components`]), so that a compile and a
+//! link against the root go in one command.
 //!
 //! The toolchain sets no processor level and no build profile of its own:
-//! GCC's default level is the line's `baseline`, taken by the option its
-//! recipe names ([`super::system::LevelOption`]), and the sysroot's and the
-//! destination's passes take the line's compile line, as every recipe does.
+//! every pass takes the line's compile line, as every recipe does.
 
 use atomos_cryptography::digest::Framed;
 use serde::Deserialize;
 
 use super::key::{self, Digest};
 use super::outputs::Outputs;
-use super::plan::{self, Machines, Placement, Plan, Root, Step};
+use super::plan::{self, Placement, Plan, Root, Step};
 use super::profile::{Changes, Language, Phase};
 use super::source::Source;
-use super::system::{Build, ReleasePath, Switch, Targets, Unbuildable, Written};
+use super::system::{Build, ReleasePath, Switch, Unbuildable, Written};
 use super::value::{Citations, Name, Version, Word};
 use super::{Line, Recipe, Refused};
 
-/// The machine the line's code runs on, by its GNU name: the toolchain's
-/// target, and the host of everything the sysroot's and the destination's
-/// passes make.
+/// The machine the line's code runs on, by its GNU name: what the runtime's
+/// passes and the proof compile for.
 pub const TARGET: &str = "x86_64-pc-linux-gnu";
-
-/// The build machine's GNU name in every pass: a name of no distribution,
-/// so that no pass is native and none takes the environment's own files.
-pub const BUILD: &str = "x86_64-build-linux-gnu";
-
-/// Where the tools are installed, outside every image.
-pub const TOOLS: &str = "/tools";
-
-/// Where the first C library and the kernel's headers are laid for the
-/// passes that build against them.
-pub const SYSROOT: &str = "/sysroot";
 
 /// Where the official LLVM release is laid in every pass.
 pub const LLVM: &str = "/opt/llvm";
@@ -123,18 +92,12 @@ pub const CXX: &str = "-stdlib=libc++";
 /// not the root's.
 pub const CXX_HEADERS: &str = "-stdlib++-isystem";
 
-/// The programs every pass runs: the tools first, then LLVM's, then the
-/// environment's.
-pub const PATH: &str = "/tools/bin:/opt/llvm/bin:/usr/bin";
+/// The programs every pass runs: LLVM's, then the environment's. The
+/// official archive names its tools by LLVM's own names (`clang`,
+/// `ld.lld`, `llvm-ar`), so the environment's GCC and binutils keep theirs.
+pub const PATH: &str = "/opt/llvm/bin:/usr/bin";
 
-/// The sysroot's links, laid before any pass: the line's one library
-/// directory under the names the C library's merged layout and x86-64's ABI
-/// give it -- `/lib`, and the loader at `/lib64/ld-linux-x86-64.so.2`
-/// (`gcc/config/i386/linux64.h:31`).
-pub const SYSROOT_LINKS: [(&str, &str); 2] =
-    [("/sysroot/lib", "usr/lib"), ("/sysroot/lib64", "usr/lib")];
-
-/// The destination's links, laid before its passes: the merged layout, and
+/// The destination's links, laid before the first pass: the merged layout, and
 /// the line's one library directory where a tool names x86-64's multilib
 /// directory: Clang's driver looks for the C library's start files in
 /// `lib/../lib64` and `usr/lib/../lib64` (the runtime's link maps), and
@@ -210,19 +173,47 @@ pub struct Toolchain {
 
 /// The Debian stable environment the passes run on (D-20261224-0205): the
 /// packages it is laid with, by the bootstrapper of Debian environments,
-/// and what the releases ask of them.
+/// the one whose version is its GCC's, and what the releases ask of them.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Environment {
-    /// The packages laid besides Debian's required set: tools, and the
-    /// development files the official Clang compiles the tools against --
-    /// never against the line's root.
+    /// The packages laid besides Debian's required set: tools, Debian's GCC
+    /// and binutils, and the development files a native build links
+    /// against -- never the line's root.
     pub packages: Vec<Word>,
+    /// The package of the GCC that builds every recipe whose compiler is
+    /// GCC ([`super::compiler::Compiler::Gcc`]), glibc among them: one of
+    /// [`Environment::packages`], whose version, as the environment's lock
+    /// pins it, is the GCC's own ([`Environment::gcc_comment`]).
+    pub gcc: Word,
     /// The packages of Debian's required set a release names: every
     /// environment is laid with that set, so a requirement may name one.
     pub required: Vec<Word>,
     /// What each release's own installation notes ask of a tool at least.
     pub requires: Vec<Requirement>,
+}
+
+impl Environment {
+    /// What its GCC writes into the `.comment` section of every file it
+    /// compiles, with its package's version as `laid` -- each package's
+    /// name and Debian version, as the environment's lock pins them -- says
+    /// it: `GCC: (Debian 14.2.0-19) 14.2.0` -- the package's version as the
+    /// build's own identification, then the release's (`gcc/version.cc`),
+    /// as Debian 13's GCC wrote it into every file of glibc the study
+    /// debianbuild built. None where the package is not laid, its version
+    /// is none Debian Policy allows, or it has an epoch, which no `gcc-N`
+    /// package of Debian has had and whose writing no build of one shows:
+    /// the leak check then takes no file of that GCC as the line's and
+    /// refuses each by name, rather than allow a guess.
+    #[must_use]
+    pub fn gcc_comment(&self, laid: &[(&str, &str)]) -> Option<String> {
+        let (_, version) = laid
+            .iter()
+            .find(|(package, _)| *package == self.gcc.as_str())?;
+        let read = atomos_debian::version::read(version).ok()?;
+        let epochless = read.epoch == 0 && !version.contains(':');
+        epochless.then(|| format!("GCC: (Debian {version}) {}", read.upstream))
+    }
 }
 
 /// A tool a release asks for at least a version of, and the environment's
@@ -242,8 +233,8 @@ pub struct Requirement {
     pub verified_in: Citations,
 }
 
-/// The compiler that builds the tools and the root's runtime: a release
-/// fetched finished.
+/// The compiler that builds the root's runtime and proves the root: a
+/// release fetched finished.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Compiler {
@@ -259,47 +250,23 @@ pub struct Compiler {
     pub source: Source,
 }
 
-/// Where a pass installs what it builds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Place {
-    /// The tools, for the build machine, under [`TOOLS`].
-    Tools,
-    /// The first C library and the kernel's headers, under [`SYSROOT`].
-    Sysroot,
-    /// What the line ships and builds against, into the destination.
-    Destination,
-}
-
-/// One pass: a recipe of the line built for a place.
+/// One pass: a recipe of the line built into the root.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pass {
     /// The recipe.
     pub recipe: Name,
-    /// Where it goes.
-    pub place: Place,
     /// Why the pass is needed: what of the line would lack without it.
     pub because: String,
-    /// Whether the recipe's own switches are passed (a first GCC, built
-    /// before any C library, takes its own set).
-    #[serde(default = "own")]
-    pub own: bool,
     /// The pass's switches, after the recipe's own: spelled and held by
     /// its recipe's build ([`Toolchain::passes`]).
     #[serde(default)]
     pub switches: Vec<Written>,
-    /// The targets it makes, where they are not the Makefile's default.
-    #[serde(default)]
-    pub make: Option<Targets>,
-    /// The targets it installs by, where they are not `install`.
-    #[serde(default)]
-    pub install: Option<Targets>,
     /// Whether a program can be linked against the root when a `CMake` pass
     /// is configured: not before the root's start files are built, which
     /// the first pass of the runtime builds itself; its configuration's
     /// checks then compile and never link.
-    #[serde(default = "own")]
+    #[serde(default = "links")]
     pub links: bool,
     /// The release's directory a `CMake` pass is configured from, where it
     /// is not its recipe's: the LLVM project's top for the compiler's own
@@ -319,7 +286,7 @@ pub struct Pass {
     pub cxx: bool,
 }
 
-fn own() -> bool {
+fn links() -> bool {
     true
 }
 
@@ -350,12 +317,12 @@ pub enum Unplanned {
         /// The name it gives.
         recipe: String,
     },
-    /// A pass of a recipe that no pass of the toolchain can build: only the
-    /// GNU build and the kernel's headers are bootstrapped, and a `CMake`
-    /// build is the root's runtime's.
+    /// A pass of a recipe that no pass of the toolchain can build: the C
+    /// library's GNU build, the kernel's headers, and the runtime's `CMake`
+    /// builds.
     #[error(
-        "pass {pass} builds {recipe}, a {build} build: a pass is an autotools or headers build, \
-         or a cmake build into the destination"
+        "pass {pass} builds {recipe}, a {build} build: a pass is an autotools, headers or cmake \
+         build"
     )]
     Kind {
         /// The pass's place in the order, from 1.
@@ -365,12 +332,8 @@ pub enum Unplanned {
         /// Its build's kind.
         build: &'static str,
     },
-    /// A pass of the kernel's headers that names targets, leaves its
-    /// recipe's own out, or is for the tools.
-    #[error(
-        "pass {pass} installs the kernel's headers, which take no targets, are built whole, and \
-         are for the sysroot or the destination"
-    )]
+    /// A pass of the kernel's headers that names switches of its own.
+    #[error("pass {pass} installs the kernel's headers, which take no switches of a pass")]
     Headers {
         /// The pass's place in the order, from 1.
         pass: usize,
@@ -388,20 +351,6 @@ pub enum Unplanned {
         /// The recipe named.
         recipe: String,
     },
-    /// A `CMake` pass for the tools or the sysroot: the runtime's passes are
-    /// built against the root, into it.
-    #[error(
-        "pass {pass} builds {recipe}, a cmake build, for the {place}: a cmake pass is built \
-         against the root, into the destination"
-    )]
-    Unrooted {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The recipe.
-        recipe: String,
-        /// The place it names.
-        place: &'static str,
-    },
     /// A pass that says what only a `CMake` pass takes -- a root that links
     /// nothing yet, a directory of its own, install components, the root's
     /// C++ library -- of a build that is not `CMake`'s.
@@ -411,13 +360,6 @@ pub enum Unplanned {
         pass: usize,
         /// What it names.
         what: &'static str,
-    },
-    /// A `CMake` pass that names make's targets, which `CMake`'s own build
-    /// and install do not take.
-    #[error("pass {pass} names make's targets, which a cmake pass does not take")]
-    CmakeTargets {
-        /// The pass's place in the order, from 1.
-        pass: usize,
     },
     /// A switch of the pass that its recipe's build does not take.
     #[error("pass {pass} has a switch its recipe's build does not take")]
@@ -454,8 +396,17 @@ pub enum Unplanned {
         /// The package named.
         package: String,
     },
-    /// No pass places what the line ships.
-    #[error("no pass builds into the destination: the toolchain makes nothing the line ships")]
+    /// The environment's GCC is of no package the environment is laid with.
+    #[error(
+        "the environment's GCC is the package {package}, which is not among the environment's \
+         packages"
+    )]
+    UnlaidGcc {
+        /// The package named.
+        package: String,
+    },
+    /// No pass at all: the toolchain makes nothing the line ships.
+    #[error("no pass builds the line's root: the toolchain makes nothing the line ships")]
     NothingShipped,
 }
 
@@ -467,12 +418,11 @@ impl Toolchain {
     /// # Errors
     ///
     /// [`Unplanned`], for the first pass that names no recipe of `recipes`,
-    /// one of a kind no pass builds, a `CMake` pass not into the destination
-    /// or with make's targets, what only a `CMake` pass takes named by
-    /// another, one whose recipe declares inputs, or one without its
-    /// reason; a
-    /// requirement of a recipe no pass builds or of a package the
-    /// environment lacks; or when none builds into the destination.
+    /// one of a kind no pass builds, what only a `CMake` pass takes named
+    /// by another, the kernel's headers with switches, one whose recipe
+    /// declares inputs, or one without its reason; a requirement of a
+    /// recipe no pass builds or of a package the environment lacks; a GCC
+    /// of no package it is laid with; or when there is no pass.
     pub fn passes<'a>(&'a self, recipes: &'a [Recipe]) -> Result<Vec<Planned<'a>>, Unplanned> {
         let mut passes = Vec::with_capacity(self.passes.len());
         for (index, pass) in self.passes.iter().enumerate() {
@@ -495,18 +445,8 @@ impl Toolchain {
                 });
             }
             let cmake = matches!(recipe.build, Build::Cmake(_));
-            if cmake && pass.place != Place::Destination {
-                return Err(Unplanned::Unrooted {
-                    pass: number,
-                    recipe: recipe.name.to_string(),
-                    place: pass.place.word(),
-                });
-            }
             if let Some(what) = pass.cmake_s_own().filter(|_| !cmake) {
                 return Err(Unplanned::NotCmake { pass: number, what });
-            }
-            if cmake && (pass.make.is_some() || pass.install.is_some()) {
-                return Err(Unplanned::CmakeTargets { pass: number });
             }
             if recipe.inputs.iter().next().is_some() {
                 return Err(Unplanned::Inputs {
@@ -514,16 +454,9 @@ impl Toolchain {
                     recipe: recipe.name.to_string(),
                 });
             }
-            // The kernel's headers are installed, never configured or made:
-            // a pass of them names no targets, keeps its recipe whole, and
-            // is for the sysroot or the destination, never the tools.
-            if matches!(recipe.build, Build::Headers(_))
-                && (pass.make.is_some()
-                    || pass.install.is_some()
-                    || !pass.own
-                    || !pass.switches.is_empty()
-                    || pass.place == Place::Tools)
-            {
+            // The kernel's headers are installed, never configured: a pass
+            // of them names no switches.
+            if matches!(recipe.build, Build::Headers(_)) && !pass.switches.is_empty() {
                 return Err(Unplanned::Headers { pass: number });
             }
             if pass.because.trim().is_empty() {
@@ -564,20 +497,22 @@ impl Toolchain {
                 });
             }
         }
-        if !self
-            .passes
-            .iter()
-            .any(|pass| pass.place == Place::Destination)
-        {
+        let environment = &self.environment;
+        if !environment.packages.contains(&environment.gcc) {
+            return Err(Unplanned::UnlaidGcc {
+                package: environment.gcc.to_string(),
+            });
+        }
+        if passes.is_empty() {
             return Err(Unplanned::NothingShipped);
         }
         Ok(passes)
     }
 
-    /// Every pass's plan, in order, each with its title (`binutils, tools:
-    /// <why>`), after the sysroot's links ([`SYSROOT_LINKS`]) and before the
-    /// proof that the destination is a root: a C and a C++ program built by
-    /// the official Clang against it and run under its loader.
+    /// Every pass's plan, in order, each with its title (`glibc: <why>`),
+    /// and after them the proof that the destination is a root: a C and a
+    /// C++ program built by the official Clang against it and run under its
+    /// loader.
     ///
     /// # Errors
     ///
@@ -586,13 +521,10 @@ impl Toolchain {
         let passes = self.passes(recipes)?;
         let rooted = self.link();
         let cxx = self.cxx();
-        let mut plans = vec![("sysroot".to_owned(), sysroot())];
+        let mut plans = Vec::with_capacity(passes.len() + 1);
         for (planned, plan) in passes.iter().zip(placed(&passes, line, (&rooted, &cxx))) {
             let Planned { pass, recipe, .. } = planned;
-            plans.push((
-                format!("{}, {}: {}", recipe.name, pass.place.word(), pass.because),
-                plan,
-            ));
+            plans.push((format!("{}: {}", recipe.name, pass.because), plan));
         }
         plans.push(("probe".to_owned(), probed(line, (&rooted, &cxx))));
         Ok(plans)
@@ -639,18 +571,20 @@ impl Toolchain {
     /// The toolchain's key, under which the line's run keeps what its
     /// passes built (`atomos_engine::line`, M24.4) -- what every other
     /// recipe of the line is built with ([`super::key::Environment`]). It
-    /// is made of the
-    /// Debian environment its packages are laid in (`environment`, the
-    /// bootstrapper's: its output digest and its description's), the
-    /// compiler's pin, the sysroot's links, every pass's recipe and place,
-    /// its plan's build ([`Plan::build_text`]), and the `source`
-    /// part of its recipe's key ([`super::key`]) -- every source and switch
-    /// -- the `line` part once, the baseline and the profile, the proof, and
+    /// is made of the Debian environment its packages are laid in
+    /// (`environment`, the bootstrapper's: its output digest and its
+    /// description's -- its GCC's package among what the output holds),
+    /// which of its packages is the GCC, the compiler's pin, every pass's recipe, its plan's build
+    /// ([`Plan::build_text`]), and the `source` part of its recipe's key
+    /// ([`super::key`]) -- every source and switch -- the `line` part once, the baseline and the profile, the proof, and
     /// the `protocol`, the epoch of the code that carries a plan out; and
     /// nothing that does not make its bytes: no pass's reason, no
     /// requirement's citation, no output's owner or licence. A pass's
-    /// recipe is keyed by these parts and not by its whole key, which names
-    /// the compilers the line is built with: the toolchain makes them.
+    /// recipe is keyed by these parts and not by its whole key, whose
+    /// environment is to be the toolchain's own result. Which package is
+    /// the GCC ([`Environment::gcc`]) makes no byte, but is keyed: it says
+    /// which `.comment` the leak check takes as the line's, and a result
+    /// kept under another choice was checked against another.
     ///
     /// # Errors
     ///
@@ -666,16 +600,15 @@ impl Toolchain {
         framed
             .field(&environment.output)
             .field(&environment.description)
+            .field(self.environment.gcc.as_str().as_bytes())
             .field(self.compiler.name.as_str().as_bytes());
         self.compiler.source.pin.keyed(&mut framed);
-        framed.field(sysroot().to_string().as_bytes());
         for (planned, plan) in passes
             .iter()
             .zip(placed(&passes, line, (&self.link(), &self.cxx())))
         {
             framed
                 .field(planned.recipe.name.as_str().as_bytes())
-                .field(planned.pass.place.word().as_bytes())
                 .field(plan.build_text().as_bytes())
                 .field(&key::source(planned.recipe).digest);
         }
@@ -704,15 +637,16 @@ pub struct Planned<'a> {
 }
 
 /// Each pass's plan, in order: the destination's links laid before the
-/// first pass into it. A `CMake` pass is built by the official Clang
-/// against the root, linked by `rooted`, the root's link line
-/// ([`Toolchain::link`]), and, where it says so, its C++ compiled by
-/// `cxx`, the root's C++ line ([`Toolchain::cxx`]); a recipe built in several passes into the
+/// first pass. A GNU build is configured natively and built by its
+/// recipe's compiler from the environment (`CC`), as an image's recipe is;
+/// a `CMake` pass is built by the official Clang against the root, linked
+/// by `rooted`, the root's link line ([`Toolchain::link`]), and, where it
+/// says so, its C++ compiled by `cxx`, the root's C++ line
+/// ([`Toolchain::cxx`]); a recipe built in several passes into the
 /// destination declares its outputs with its last, when all of them are
 /// there.
 fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[String])) -> Vec<Plan> {
     let environment = [("PATH", PATH)];
-    let mut laid = false;
     let mut plans = Vec::with_capacity(passes.len());
     for (index, planned) in passes.iter().enumerate() {
         let Planned {
@@ -720,26 +654,9 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
             recipe,
             switches,
         } = planned;
-        let (prefix, destination, host) = match pass.place {
-            Place::Tools => (TOOLS, None, BUILD),
-            Place::Sysroot => ("", Some(SYSROOT), TARGET),
-            Place::Destination => ("", Some(plan::DESTINATION), TARGET),
-        };
         let cmake = matches!(recipe.build, Build::Cmake(_));
         let placement = Placement {
-            prefix,
-            destination,
-            machines: (!cmake).then_some(Machines {
-                build: BUILD,
-                host,
-                target: TARGET,
-            }),
-            own: pass.own,
             switches,
-            make: pass.make.as_ref(),
-            install: pass.install.as_ref(),
-            profile: pass.place != Place::Tools,
-            compiler: cmake || pass.place == Place::Tools,
             environment: &environment,
             root: cmake.then_some(Root {
                 target: TARGET,
@@ -752,41 +669,16 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
             }),
         };
         let mut placed = plan::placed(recipe, line, &placement);
-        if pass.place == Place::Destination && !laid {
+        if index == 0 {
             placed.steps.splice(0..0, linked(&DESTINATION_LINKS));
-            laid = true;
         }
-        let later = passes[index + 1..].iter().any(|later| {
-            later.recipe.name == recipe.name && later.pass.place == Place::Destination
-        });
+        let later = (passes[index + 1..].iter()).any(|later| later.recipe.name == recipe.name);
         if later {
             placed.outputs = Outputs::default();
         }
         plans.push(placed);
     }
     plans
-}
-
-/// The sysroot's links, which no recipe makes.
-fn sysroot() -> Plan {
-    Plan {
-        environment: Vec::new(),
-        steps: linked(&SYSROOT_LINKS).collect(),
-        outputs: Outputs::default(),
-        effective: None,
-    }
-}
-
-impl Place {
-    /// Its word, as the toolchain's file writes it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Tools => "tools",
-            Self::Sysroot => "sysroot",
-            Self::Destination => "destination",
-        }
-    }
 }
 
 /// The steps that lay these links.

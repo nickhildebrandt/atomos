@@ -4,9 +4,9 @@
 //! as one graph, run once, building what is stale -- on the release machine
 //! the release, at a person's every recipe atomos brings found kept.
 //!
-//! **One graph.** Its nodes are the toolchain -- the base's GNU part, its
-//! passes one after another ([`atomos_recipe::toolchain`]), whose GCC every
-//! other recipe is keyed by -- and each recipe of the line; a
+//! **One graph.** Its nodes are the toolchain -- the line's root, its
+//! passes one after another ([`atomos_recipe::toolchain`]) -- and each
+//! recipe of the line; a
 //! recipe waits for each input it declares ([`atomos_recipe::input`]) and
 //! for the toolchain. It is ordered and its cycles named by the one
 //! dependency model's engine (decision 0159), and run by its one list
@@ -65,7 +65,7 @@ pub const GRANT: u32 = 8;
 /// A node of the line's graph.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
-    /// The toolchain: the base's GNU part, the GCC of every recipe.
+    /// The toolchain: the line's root, its C library and runtime.
     Toolchain,
     /// A recipe of the line, by its name.
     Recipe(String),
@@ -107,8 +107,13 @@ pub struct Grounds<'a> {
     pub environment: &'a Rootfs,
     /// Its two digests: what it holds, and its description.
     pub digests: Environment,
+    /// Each of its packages by its name and Debian version, as its lock
+    /// pins them: its GCC's among them, whose version is what the GCC
+    /// writes into the files it compiles (the leak check,
+    /// [`crate::contamination::Own`]).
+    pub packages: &'a [(&'a str, &'a str)],
     /// The official Clang and LLVM release's identity: its archive's
-    /// SHA-256. GCC's is the toolchain's artefact, which this run builds.
+    /// SHA-256. GCC is a package of the environment, keyed with it.
     pub clang: Digest,
     /// The official Rust release's identity.
     pub rust: Digest,
@@ -388,7 +393,7 @@ pub type Built = BTreeMap<Item, Made>;
 /// Run `planned` on `grounds`: every node whose key the store keeps taken,
 /// every other built through `realise` and kept -- or, where the store's
 /// recipes are served only, refused. `releases` has a recipe's releases:
-/// its own first, then those beside it and its crates.
+/// its own first, then its crates.
 ///
 /// The toolchain, the root every recipe is built in, is made first; then
 /// the list starts each recipe once what it reads is made, and the run
@@ -458,11 +463,11 @@ pub fn run(
                             .map(|made| (named, made.clone()))
                     })
                     .collect();
-                let (ended, toolchain) = (&ended, &toolchain);
+                let ended = &ended;
                 out += 1;
                 scope.spawn(crate::threads::inherited(move || {
                     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        job.recipe(recipe, toolchain, &inputs)
+                        job.recipe(recipe, &inputs)
                     }))
                     .unwrap_or_else(|_| {
                         Err(Failure::Unmade {
@@ -530,8 +535,8 @@ struct Job<'a> {
 }
 
 impl<'a> Job<'a> {
-    /// The toolchain: its passes, each after the one before, the places
-    /// each leaves carried into the next.
+    /// The toolchain: its passes, each after the one before, each laid the
+    /// root and the debug information the one before left.
     fn toolchain(&self) -> Result<Made, Failure> {
         let definition = self.definition;
         let key = definition
@@ -551,15 +556,12 @@ impl<'a> Job<'a> {
             .passes(definition.toolchain_recipes)
             .map_err(Failure::Toolchain)?;
         let item = Item::Toolchain;
-        let own = crate::contamination::Own::of(definition.toolchain, definition.toolchain_recipes);
+        let own = crate::contamination::Own::of(
+            definition.toolchain,
+            definition.toolchain_recipes,
+            self.grounds.packages,
+        );
         let build = || -> Result<Rootfs, Unmade> {
-            let mut carried: BTreeMap<String, Rootfs> = [
-                (atomos_recipe::toolchain::TOOLS, Rootfs::new()),
-                (atomos_recipe::toolchain::SYSROOT, Rootfs::new()),
-            ]
-            .into_iter()
-            .map(|(place, tree)| (place.to_owned(), tree))
-            .collect();
             // What the passes made together: each pass is laid what the one
             // before it left, and the last leaves the toolchain's root, its
             // debug information and its build's record of its switches.
@@ -567,11 +569,11 @@ impl<'a> Job<'a> {
             let mut debug = Rootfs::new();
             let mut effective = None;
             for (title, plan) in &plans {
-                // The sysroot's links and the proof build no release; every
-                // other plan is a pass's, in the passes' order.
+                // The proof builds no release; every other plan is a
+                // pass's, in the passes' order.
                 let recipe = passes
                     .iter()
-                    .find(|pass| title.starts_with(&format!("{}, ", pass.recipe.name)))
+                    .find(|pass| title.starts_with(&format!("{}: ", pass.recipe.name)))
                     .map(|pass| pass.recipe);
                 let files = match recipe {
                     Some(recipe) => (self.releases)(recipe)?,
@@ -580,7 +582,7 @@ impl<'a> Job<'a> {
                 let released: Vec<Release<'_>> = (files.iter())
                     .map(|(file, bytes)| Release { file, bytes })
                     .collect();
-                let mut laid = vec![
+                let laid = [
                     Laid {
                         path: LLVM,
                         tree: self.grounds.llvm,
@@ -597,11 +599,6 @@ impl<'a> Job<'a> {
                         access: Access::Carried,
                     },
                 ];
-                laid.extend(carried.iter().map(|(path, tree)| Laid {
-                    path,
-                    tree,
-                    access: Access::Carried,
-                }));
                 let realised = (self.realise)(&Realisation {
                     recipe: title,
                     root: self.grounds.environment,
@@ -614,9 +611,8 @@ impl<'a> Job<'a> {
                     jobs: GRANT.min(self.grounds.jobs.max(1)),
                 })
                 .map_err(|error| unbuilt(title, error))?;
-                // What the pass left is the next one's: its places, the
-                // destination it added to and the debug information it split off.
-                carried.extend(realised.carried);
+                // What the pass left is the next one's: the destination it
+                // added to and the debug information it split off.
                 destination = realised.destination;
                 debug = realised.debug;
                 effective = realised.effective;
@@ -626,28 +622,23 @@ impl<'a> Job<'a> {
                 destination,
                 debug,
                 effective,
-                carried: BTreeMap::new(),
             }))
         };
         self.kept(&item, &key, build, None)
     }
 
-    /// A recipe of the line, built in `toolchain` and keyed by what it
-    /// reads: `inputs`, each input's made artefact, in its recipe's order.
-    fn recipe(
-        &self,
-        recipe: &Recipe,
-        toolchain: &Made,
-        inputs: &[(String, Made)],
-    ) -> Result<Made, Failure> {
+    /// A recipe of the line, built once the toolchain is made, and keyed by
+    /// what it reads: `inputs`, each input's made artefact, in its recipe's
+    /// order.
+    fn recipe(&self, recipe: &Recipe, inputs: &[(String, Made)]) -> Result<Made, Failure> {
         let item = Item::Recipe(recipe.name.to_string());
         let digests: BTreeMap<String, Digests> = (inputs.iter())
             .map(|(name, made)| (name.clone(), made.digests))
             .collect();
         // A recipe's programs run on the Debian environment, which is its
-        // environment's part of the key; the toolchain it is keyed by as
-        // GCC, which the toolchain built. Once a recipe builds against the
-        // toolchain's root, that root joins its environment.
+        // environment's part of the key, its GCC among them. Once a recipe
+        // builds against the toolchain's root, that root joins its
+        // environment.
         let environment = self.grounds.digests;
         // The certificate a kernel's key names, and its file by the same
         // digest: what the build is handed is what the key says.
@@ -661,7 +652,6 @@ impl<'a> Job<'a> {
         });
         let compilers = Compilers {
             clang: self.grounds.clang,
-            gcc: toolchain.digests.output,
             rust: self.grounds.rust,
         };
         let keyed = key::keyed(
@@ -799,7 +789,7 @@ impl<'a> Job<'a> {
 fn uncontaminated(root: &Rootfs, own: &crate::contamination::Own) -> Result<(), Unmade> {
     for (path, entry) in root.entries() {
         if let Content::File(bytes) = &entry.content
-            && let Some(why) = crate::contamination::contaminations(bytes, own)
+            && let Some(why) = crate::contamination::contaminations(path, bytes, own)
                 .into_iter()
                 .next()
         {
@@ -903,7 +893,6 @@ fn split(kept: &Rootfs) -> Result<Realised, Packed> {
         destination,
         debug,
         effective,
-        carried: BTreeMap::new(),
     })
 }
 
@@ -1035,7 +1024,6 @@ mod tests {
             destination,
             debug: Rootfs::new(),
             effective: Some(b"--disable-static\n".to_vec()),
-            carried: std::collections::BTreeMap::new(),
         };
         let kept = joined(&realised);
         Rootfs::seeded(kept.entries().clone()).expect("a tree");

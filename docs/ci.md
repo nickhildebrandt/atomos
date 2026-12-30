@@ -30,6 +30,7 @@ cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judge
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
 cargo xtask claims counted <records> <ran>   # the claims a run's machine tests judged, by kind
+cargo xtask compilers <reference> <tree>...  # what compilers made of the same sources, held byte for byte
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask fold check --base develop HEAD     # a pin's translations held to its base's

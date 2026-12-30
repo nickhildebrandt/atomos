@@ -59,7 +59,6 @@ impl World {
             },
             compilers: Compilers {
                 clang: [4; 32],
-                gcc: [5; 32],
                 rust: [6; 32],
             },
             inputs: BTreeMap::from([
@@ -357,14 +356,43 @@ proptest! {
             1 => &mut other.environment.output,
             2 => &mut other.environment.description,
             3 => &mut other.compilers.clang,
-            _ => &mut other.compilers.gcc,
+            _ => &mut other.compilers.rust,
         };
         let differs = *before != changed;
         *before = changed;
         let now = digest(&other.keyed(&recipe).expect("keyed"));
-        // GCC builds nothing of xz, which Clang builds.
+        // Rust builds nothing of xz, which Clang builds.
         prop_assert_eq!(now != key, differs && which != 4);
     }
+}
+
+/// Verifies: REQ-BUILD-702. Requirement: a recipe built by GCC is keyed
+/// by the environment its GCC is a package of, and by no compiler laid
+/// beside it: GCC is never built or fetched apart (D-20261227-0946; brief
+/// toolchaindebian, item 2). Technique: metamorphic -- the official
+/// Clang's release and the environment each changed alone, under GMP,
+/// which GCC builds. Oracle: the table of a key's parts.
+#[test]
+fn a_recipe_gcc_builds_is_keyed_by_the_environment_alone() {
+    let lone = World {
+        inputs: BTreeMap::new(),
+        ..World::new()
+    };
+    let gmp = read("gmp", &text_of("gmp")).expect("the line's gmp");
+    let laid = lone.keyed(&gmp).expect("keyed");
+    assert_eq!(laid.compilers(), []);
+    assert!(
+        !(laid.key().parts().iter()).any(|part| part.name.starts_with("compiler")),
+        "{:?}",
+        laid.key().parts()
+    );
+    let key = |world: &World| digest(&world.keyed(&gmp).expect("keyed"));
+    let mut clang = lone.clone();
+    clang.compilers.clang = [12; 32];
+    assert_eq!(key(&lone), key(&clang));
+    let mut environment = lone.clone();
+    environment.environment.output = [13; 32];
+    assert_ne!(key(&lone), key(&environment));
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- Rust's release
