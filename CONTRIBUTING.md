@@ -9191,7 +9191,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   cache holds none (ten minutes); `Scenario`, a machine through a scenario
   after its boot (a quarter of an hour); `Acceptance`, `atomos test`
   through to its verdict -- each machine of a project built, booted, asked,
-  disturbed and broken, one after another (three hours). A category is
+  disturbed and broken, one after another (three hours); `LongRun`, `atomos
+  test` of a machine on the virtual clock through its long run, thirty-six
+  hours of its own (M0.78; eight hours, the effect stage's bound of a
+  release-tier test that never passed, REQ-CI-401). A category is
   chosen by what the wait holds whole: a run that holds several of the
   others, one after another, is not bounded by any one of them (a quarter
   of an hour for a router's `atomos test` killed every such run in the
@@ -9358,7 +9361,11 @@ What follows from it:
   and power taken away while the machine runs, and the recovery asked.
 - **Golden files for everything a build generates**, blessed on purpose.
 - **Test time is measured** — per test, per run, with its trend — and held to
-  budgets: the whole suite under an hour, the long run well under half; each
+  budgets: the whole suite under an hour; the long run of each image at least
+  36 hours of the machine's own time on the virtual clock, in the release tier
+  (Q-266 as the owner widened it on 2026-12-20, M0.78), its legs given at
+  most six hours of the host's -- a machine that ages more slowly fails --
+  and its whole run, with its boots, rounds and disturbances, eight; each
   section runnable alone; everything as parallel as the machine allows.
 - **A flaky test is fixed, never repeated until it passes**: its cause shown.
   The repetitions of §7a rule 15 classify a failure, broken or flaky, and
