@@ -1284,6 +1284,21 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         (&key, &root),
     );
+    // Roadmap M22.751 (firstoverviewclick, 2026-12-29): a click on the
+    // dock right after Super opens its app, once -- in an overview opened
+    // before, in a first one, and in one whose component is still starting.
+    acceptance::desktop_shell::first_click::a_dock_click_right_after_super_opens_its_app(
+        &machine,
+        port,
+        (&key, &root),
+    );
+    // The review of 2026-12-30, finding 4: the hardware harness's claims of
+    // the overview used at once hold on the machine, as on the laptop.
+    acceptance::desktop_shell::first_click::the_harness_s_claims_of_the_overview_at_once_hold(
+        &machine,
+        port,
+        (&key, &root),
+    );
     // The review of 2026-12-29: what the overview held ready costs at rest.
     acceptance::desktop_shell::first_overview::the_overview_held_ready_costs_nothing_at_rest(
         &machine,

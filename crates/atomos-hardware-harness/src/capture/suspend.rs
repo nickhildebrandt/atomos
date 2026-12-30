@@ -417,6 +417,7 @@ mod tests {
             cycles: Some(cycles),
             seconds: Some(10),
             samples: None,
+            app: None,
         }
     }
 

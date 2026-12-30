@@ -43,7 +43,7 @@ const OPENED_AWAITED: &str = "the overview opened after its component's first pi
 /// `style.css`: `$system_overlay_bg_color`, #38383b), which the overview's
 /// component draws opaque, at full opacity in every frame the overview
 /// shows (`Desktop::placed_windows`).
-const DASH: [u8; 3] = [0x38, 0x38, 0x3b];
+pub(crate) const DASH: [u8; 3] = [0x38, 0x38, 0x3b];
 
 /// The band of the desktop machine's 1280 x 800 screen the dock stands in:
 /// its bottom hundred rows.
@@ -105,7 +105,7 @@ fn an_opening(machine: &Machine, (port, root): (u16, &Path), what: &str) -> Open
 /// What the compositor said of the first opening of the overview since
 /// `pressed`, on the machine's clock -- opened, or late -- waited for
 /// within an answer's bound; the test failed as `what` where it said none.
-fn opening_said(port: u16, root: &Path, (pressed, what): (f64, &str)) -> String {
+pub(crate) fn opening_said(port: u16, root: &Path, (pressed, what): (f64, &str)) -> String {
     let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
     let said = RefCell::new(String::new());
     found_in_the_followed_journal(
@@ -271,8 +271,9 @@ fn folder_watched_by_files() -> String {
 /// served again by the compositor: Super pressed now opens the overview
 /// before the new component's first picture, some hundreds of milliseconds
 /// after its connection on the machine, or with it, should the picture
-/// have come first.
-fn overview_started_anew(port: u16, root: &Path) {
+/// have come first. When it was served the second time, on the machine's
+/// clock.
+pub(crate) fn overview_started_anew(port: u16, root: &Path) -> f64 {
     let since = machine_now(port, root);
     as_root(
         port,
@@ -293,6 +294,20 @@ fn overview_started_anew(port: u16, root: &Path) {
         root,
         served + 0.000_001,
         (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
+        Timeout::Answer.duration(),
+    )
+}
+
+/// The overview's component started anew ([`overview_started_anew`]) and
+/// held ready, as the compositor says: Super pressed now opens its first
+/// overview, its picture drawn unseen.
+pub(crate) fn overview_held_ready_anew(port: u16, root: &Path) {
+    let served = overview_started_anew(port, root);
+    entry_in_the_journal(
+        port,
+        root,
+        served,
+        (&[&COMPOSITOR_OVERVIEW_READY], HELD_READY),
         Timeout::Answer.duration(),
     );
 }
@@ -340,7 +355,7 @@ pub(crate) fn a_folder_typed_after_super_opens_at_return(
         let _ = super::super::desktop::every_app_stopped(machine, port, key);
         let anew = round % 2 == 0;
         if anew {
-            overview_started_anew(port, root);
+            let _ = overview_started_anew(port, root);
         }
         let what = format!("round {round} of {SEARCH_ROUNDS}");
         let pressed = machine_now(port, root);

@@ -27,6 +27,7 @@ impl SearchSection {
             .property("name", &provider.name)
             .property("icon", &provider.icon)
             .build();
+        made.imp().provider.replace(provider.bus_name.clone());
         let results: Vec<ProvidedItem> = metas
             .iter()
             .take(SHOWN)
@@ -35,6 +36,14 @@ impl SearchSection {
         made.results().extend_from_slice(&results);
         made.imp().terms.replace(terms.to_vec());
         made
+    }
+
+    /// Its provider's bus name: the section's identity among the others,
+    /// one to a provider, whatever its place as other answers come; empty
+    /// for a section of no provider.
+    #[must_use]
+    pub fn provider(&self) -> String {
+        self.imp().provider.borrow().clone()
     }
 
     /// The terms its results are of.

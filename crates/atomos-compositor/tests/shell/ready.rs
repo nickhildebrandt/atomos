@@ -6,12 +6,24 @@
 //! picture -- with it, at the wait's end without it, or with none
 //! connected at once.
 
-use atomos_compositor::desktop::{Drawn, OVERVIEW_AWAITED_US, ShellSurface};
+use std::os::unix::net::UnixStream;
+
+use atomos_compositor::desktop::{
+    Drawn, INPUT_METHOD_ANSWER_BOUND_US, OVERVIEW_AWAITED_US, ShellSurface,
+};
+use atomos_compositor::input::Event;
+use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
+    COMPOSITOR_INPUT_METHOD_LATE, COMPOSITOR_INPUT_METHOD_PASSED_OVER, COMPOSITOR_OVERVIEW_HELD,
     COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
 };
+use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
+use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
+    ContentHint, ContentPurpose, ZwpTextInputV3,
+};
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
@@ -19,7 +31,11 @@ use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::{wl_compositor, wl_surface};
 
-use super::common::{self, world::World};
+use super::common::{
+    self,
+    input_method::{self, Deactivated, Running},
+    world::{Guest, Window, World},
+};
 use super::{BTN_LEFT, KEY_LEFTMETA, component, part};
 
 /// Linux's code of the left Shift key.
@@ -230,12 +246,14 @@ fn overview_settled_open(world: &mut World) {
 /// progress, the drawn elements, the input heard and the entry said).
 ///
 /// An opening whose component is connected but has shown no picture yet
-/// waits for it -- no frame shows the overview without it, and a press
-/// meanwhile is no one's -- and opens with the frame that shows it, saying
-/// how long it waited; what was typed meanwhile, its first frame slowed,
-/// is handed to the component once it has the keyboard, keys and
-/// modifiers in the order typed (`desktop::ready`; the coordinator,
-/// 2026-12-29: of "filesgrid" typed at once only "d" arrived).
+/// waits for it -- no frame shows the overview without it, and the
+/// application beneath hears nothing of what is given meanwhile -- and
+/// opens with the frame that shows it, saying how long it waited; what was
+/// given meanwhile, its first frame slowed, is handed to the component
+/// once it has the keyboard, a press and keys and modifiers in the order
+/// given, in the frame that reads its picture (`desktop::ready`; the
+/// coordinator, 2026-12-29: of "filesgrid" typed at once only "d"
+/// arrived), and says what went where.
 #[test]
 fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
     let mut world = World::new(60_000);
@@ -254,9 +272,9 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
     world.key(KEY_LEFTMETA, true);
     world.key(KEY_LEFTMETA, false);
     assert!(world.session.desktop().is_overview_shown());
-    // Meanwhile a press is no one's, and what is typed -- Shift+F, then
-    // I -- the component's, once it shows: the overview, not yet seen,
-    // stays asked for, and the application beneath hears nothing.
+    // A click, and what is typed -- Shift+F, then I -- are the
+    // component's, once it shows: the overview, not yet seen, stays asked
+    // for, and the application beneath hears nothing.
     world.told.take_heard();
     world.point(150.0, 110.0);
     world.button(BTN_LEFT, true);
@@ -273,10 +291,12 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
             .all(|line| !line.starts_with("button ") && !line.starts_with("key ")),
         "{beneath:?}"
     );
+    // Half the wait gone, the opening still awaits; its end, where what
+    // is held is dropped, is the test below's.
     let now = world.now_us();
     world
         .session
-        .advance(now + OVERVIEW_AWAITED_US - 1)
+        .advance(now + OVERVIEW_AWAITED_US / 2)
         .expect("a turn of the loop");
     assert!(world.session.desktop().overview_progress() <= 0.0);
     world.as_guest(&mut guest, |world| {
@@ -296,7 +316,19 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
                 && text.starts_with(
                     "the overview opened after its component's first picture was awaited "
                 )
-                && text.ends_with(" us, key events or modifier changes held for it meanwhile")),
+                && text.ends_with(
+                    " us, key events, modifier changes or presses held for it meanwhile"
+                )),
+        "{said:?}"
+    );
+    assert!(
+        said.contains(&(
+            Priority::Debug,
+            COMPOSITOR_OVERVIEW_HELD.name,
+            "what was given as the overview opened, before a frame read its component's \
+             picture, is handed on: keys to it, presses to its surface under them"
+                .to_owned()
+        )),
         "{said:?}"
     );
     let overview_id = overview.surface.id().protocol_id();
@@ -308,6 +340,38 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
         world.told.take_heard()
     });
     typed_in_order(&heard, overview_id);
+    clicked_before_the_keys(&heard, overview_id);
+    world.pump();
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.iter().all(|line| !line.starts_with("button ")),
+        "{beneath:?}"
+    );
+}
+
+/// Asserts that `heard`, what the component of the surface numbered
+/// `overview_id` heard, holds the click made at 150, 110 while the opening
+/// awaited it, at its point, once, before the keys typed after it.
+fn clicked_before_the_keys(heard: &[String], overview_id: u32) {
+    let clicked: Vec<&str> = heard
+        .iter()
+        .filter(|line| line.starts_with("pointer enter ") || line.starts_with("button "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        clicked,
+        [
+            format!("pointer enter {overview_id} 150 110").as_str(),
+            "button 272 pressed",
+            "button 272 released"
+        ],
+        "{heard:?}"
+    );
+    let at = |wanted: &str| heard.iter().position(|line| line == wanted);
+    assert!(
+        at("button 272 released") < at("key 42 pressed"),
+        "{heard:?}"
+    );
 }
 
 /// What [`an_opening_awaits_its_component_s_first_picture_and_opens_with_it`]
@@ -550,4 +614,1069 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
         )),
         "{said:?}"
     );
+}
+
+/// The overview's component's dock in [`a_press_while_an_opening_awaits_goes_to_the_component_s_surface_under_it_or_to_no_one`]
+/// and [`a_press_right_after_super_goes_to_the_overview_opened_under_a_resting_pointer`]:
+/// the bottom band of its window, which alone takes input there, as the
+/// shell's takes it on its widgets alone.
+const DOCK_BAND: (i32, i32, i32, i32) = (0, 200, 320, 40);
+
+/// The overview's component's window, connected and made, its input region
+/// its [`DOCK_BAND`] alone, drawn -- held ready -- where `drawn`, else not
+/// yet, as GTK's is between its start and its first frame.
+fn component_with_a_dock(world: &mut World, drawn: bool) -> (Guest, Window) {
+    let mut guest = world.shell(ShellRole::Overview);
+    let overview = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        let overview = world.window();
+        let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", 6);
+        let region = compositor.create_region(&world.handle(), ());
+        let (x, y, width, height) = DOCK_BAND;
+        region.add(x, y, width, height);
+        overview.surface.set_input_region(Some(&region));
+        if drawn {
+            world.committed(&overview.surface, 320, 240, 0x0000_0000);
+        } else {
+            overview.surface.commit();
+            world.pump();
+        }
+        overview
+    });
+    (guest, overview)
+}
+
+/// Verifies: R21.7, M22.738. Technique: decision-table (a press's point on
+/// the component's surface or not; its release before the component shows
+/// or after). Oracle: specification (the input each client heard, and the
+/// entry said).
+///
+/// A press made while an opening awaits its component goes to what the
+/// person meant, the overview, once it shows (the brief firstoverviewclick,
+/// 2026-12-29: a click on the dock right after Super is never lost, never
+/// opened twice, never handed to the window behind): to the component's
+/// surface under the press's point, its release with it -- or, still held
+/// as the component shows, when it comes --; a press where the component
+/// takes no input, over the application's window, reaches no one, and
+/// leaves the overview open, as the overview's own press on empty space
+/// would not. The opening says how many presses went where.
+#[test]
+fn a_press_while_an_opening_awaits_goes_to_the_component_s_surface_under_it_or_to_no_one() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (mut guest, overview) = component_with_a_dock(world, false);
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    assert!(world.session.desktop().is_overview_shown());
+    world.session.take_said();
+    world.told.take_heard();
+    // On the dock, clicked; over the application, clicked; on the dock
+    // again, pressed and held.
+    for (x, y, released) in [
+        (100.0, 220.0, true),
+        (100.0, 100.0, true),
+        (200.0, 230.0, false),
+    ] {
+        world.point(x, y);
+        world.button(BTN_LEFT, true);
+        if released {
+            world.button(BTN_LEFT, false);
+        }
+    }
+    world.as_guest(&mut guest, |world| {
+        world.show(&overview.surface, 320, 240, 0x0000_0000);
+    });
+    world.until_session(
+        |session| session.desktop().overview_progress() > 0.0,
+        "the passage under way",
+    );
+    let overview_id = overview.surface.id().protocol_id();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.until(
+            |told| {
+                told.heard
+                    .iter()
+                    .filter(|line| line.starts_with("button "))
+                    .count()
+                    == 3
+            },
+            "the presses handed on",
+        );
+        world.told.take_heard()
+    });
+    let pointed: Vec<&str> = heard
+        .iter()
+        .filter(|line| {
+            line.starts_with("pointer ")
+                || line.starts_with("motion ")
+                || line.starts_with("button ")
+        })
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        pointed,
+        [
+            format!("pointer enter {overview_id} 100 220").as_str(),
+            "button 272 pressed",
+            "button 272 released",
+            "motion 200 230",
+            "button 272 pressed",
+        ],
+        "{heard:?}"
+    );
+    // Let go now, the held press's release is its too; the overview is
+    // still open.
+    world.button(BTN_LEFT, false);
+    let heard = world.as_guest(&mut guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "button 272 released"),
+            "the release",
+        );
+        world.told.take_heard()
+    });
+    assert_eq!(
+        heard
+            .iter()
+            .filter(|line| line.starts_with("button "))
+            .collect::<Vec<_>>(),
+        ["button 272 released"],
+        "{heard:?}"
+    );
+    assert!(world.session.desktop().is_overview_shown());
+    world.pump();
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.iter().all(|line| !line.starts_with("button ")),
+        "{beneath:?}"
+    );
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.contains(&(
+            Priority::Debug,
+            COMPOSITOR_OVERVIEW_HELD.name,
+            "what was given as the overview opened, before a frame read its component's \
+             picture, is handed on: presses to its surface under them, presses where it had \
+             no surface, which reached no one"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (the overview
+/// opened under a pointer at rest, pressed before any frame or client's
+/// turn). Oracle: specification (the input each client heard).
+///
+/// A press right after Super, the pointer resting where the overview's
+/// dock comes, goes to the dock, never to the window that was under the
+/// pointer before (the brief firstoverviewclick, 2026-12-29): what is under
+/// the pointer is looked for again as the press comes, though no motion
+/// and no turn of the loop came between.
+#[test]
+fn a_press_right_after_super_goes_to_the_overview_opened_under_a_resting_pointer() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let application = world.shown(320, 240, 0xffff_0000);
+    let application_id = application.surface.id().protocol_id();
+    let (mut guest, overview) = component_with_a_dock(world, true);
+    world.point(100.0, 220.0);
+    world.pump();
+    // The application has the pointer there, the overview left.
+    let heard = world.told.take_heard();
+    assert!(
+        heard.iter().any(|line| *line == "motion 100 220"
+            || *line == format!("pointer enter {application_id} 100 220")),
+        "{heard:?}"
+    );
+    // Super and the click, handed to the session one after another.
+    let now = world.now_us();
+    for event in [
+        Event::Key {
+            time_us: now,
+            code: KEY_LEFTMETA,
+            pressed: true,
+        },
+        Event::Key {
+            time_us: now,
+            code: KEY_LEFTMETA,
+            pressed: false,
+        },
+        Event::Button {
+            time_us: now,
+            button: BTN_LEFT,
+            pressed: true,
+        },
+        Event::Button {
+            time_us: now,
+            button: BTN_LEFT,
+            pressed: false,
+        },
+    ] {
+        world.session.input(event, now);
+    }
+    world.pump();
+    let overview_id = overview.surface.id().protocol_id();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "button 272 released"),
+            "the click on the dock",
+        );
+        world.told.take_heard()
+    });
+    let pointed: Vec<&str> = heard
+        .iter()
+        .filter(|line| line.starts_with("pointer ") || line.starts_with("button "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        pointed,
+        [
+            format!("pointer enter {overview_id} 100 220").as_str(),
+            "button 272 pressed",
+            "button 272 released",
+        ],
+        "{heard:?}"
+    );
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.iter().all(|line| !line.starts_with("button ")),
+        "{beneath:?}"
+    );
+}
+
+/// The component connected, its window made and configured but not drawn
+/// -- as GTK's is between its start and its first frame --, its input
+/// region its [`DOCK_BAND`], an application shown beneath, the debug
+/// detail on, and the overview opened by Super, which awaits it.
+fn awaited_with_a_dock(world: &mut World) -> (Guest, Window, Window) {
+    let _seat = world.seat();
+    let application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (guest, overview) = component_with_a_dock(world, false);
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    world.pump();
+    world.session.take_said();
+    world.told.take_heard();
+    (guest, overview, application)
+}
+
+/// Whether `heard` holds a key or a button: what nobody but the client
+/// it was given for may hear.
+fn heard_input(heard: &[String]) -> bool {
+    heard
+        .iter()
+        .any(|line| line.starts_with("key ") || line.starts_with("button "))
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (the wait's bound
+/// passed with keys and a press held). Oracle: specification (the input
+/// each client heard, and the entries said).
+///
+/// What is held for an opening whose component shows no picture within
+/// the bound is dropped as the overview opens without it, never handed on
+/// -- to the component when it shows at last, or to whoever has the
+/// keyboard then -- and said, how many key events and presses and why,
+/// naming no key (the coordinator, 2026-12-29: "dropped, never handed
+/// on"); a release still to come of a press dropped reaches no one.
+#[test]
+fn what_is_held_past_the_wait_s_bound_is_dropped_never_handed_on() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (mut guest, overview, _application) = awaited_with_a_dock(world);
+    world.tap(LETTER_F);
+    world.point(100.0, 220.0);
+    world.button(BTN_LEFT, true);
+    let now = world.now_us();
+    world
+        .session
+        .advance(now + OVERVIEW_AWAITED_US)
+        .expect("a turn of the loop");
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            COMPOSITOR_OVERVIEW_HELD.name,
+            "what was given as the overview opened was dropped, never handed on: no frame read its component's picture in time"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.name)
+    );
+    world.as_guest(&mut guest, |world| {
+        world.show(&overview.surface, 320, 240, 0x0000_0000);
+    });
+    world.button(BTN_LEFT, false);
+    world.pump();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert!(!heard_input(&heard), "{heard:?}");
+    let beneath = world.told.take_heard();
+    assert!(!heard_input(&beneath), "{beneath:?}");
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (the overview
+/// left while a press is held). Oracle: specification (the input each
+/// client heard, and the entry said).
+///
+/// A press held for an opening's component, the overview left before it
+/// shows -- by Super, whose own press and release are held as any key and
+/// dropped with it --, is the component's alone: dropped, said as a
+/// notice, and neither
+/// it nor its release, let go over the application once the overview is
+/// left, reaches the application -- the window behind, which the person
+/// did not mean (the coordinator's addendum, 2026-12-29: a press is handed
+/// only to the target it was made on).
+#[test]
+fn a_press_held_as_the_overview_is_left_reaches_no_one_nor_its_release() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_guest, _overview, _application) = awaited_with_a_dock(world);
+    world.point(100.0, 100.0);
+    world.button(BTN_LEFT, true);
+    world.tap(KEY_LEFTMETA);
+    assert!(!world.session.desktop().is_overview_shown());
+    world.button(BTN_LEFT, false);
+    world.pump();
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.iter()
+            .any(|(priority, name, text)| *priority == Priority::Notice
+                && *name == COMPOSITOR_OVERVIEW_HELD.name
+                && text.starts_with(
+                    "what was given as the overview opened was dropped, never handed on: the keyboard went to another first"
+                )),
+        "{said:?}"
+    );
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.iter().all(|line| !line.starts_with("button ")),
+        "{beneath:?}"
+    );
+}
+
+/// Verifies: R21.7, M22.751. Technique: state-transition (the component's
+/// window gone while a press and keys are held for it). Oracle:
+/// specification (the input each client heard, and the entry said).
+///
+/// A press and keys held for an opening whose component's picture came
+/// but no frame has read yet are dropped as the component's window goes --
+/// never handed on to whoever has the keyboard or the pointer then -- and
+/// said as a warning; the press's release, let go after, reaches no one.
+#[test]
+fn a_press_held_as_the_component_s_window_goes_reaches_no_one() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (mut guest, overview) = component_with_a_dock(world, false);
+    // Its picture committed, no frame let come to read it: the session's
+    // stepped clock is not moved.
+    world.as_guest(&mut guest, |world| {
+        let buffer = world.buffer(320, 240, 0x0000_0000);
+        overview.surface.attach(Some(&buffer), 0, 0);
+        overview.surface.damage_buffer(0, 0, 320, 240);
+        overview.surface.commit();
+        world.pump();
+    });
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    world.point(100.0, 220.0);
+    world.button(BTN_LEFT, true);
+    world.tap(LETTER_F);
+    world.session.take_said();
+    world.told.take_heard();
+    world.as_guest(&mut guest, |world| {
+        overview.toplevel.destroy();
+        overview.xdg_surface.destroy();
+        overview.surface.destroy();
+        world.pump();
+    });
+    world.button(BTN_LEFT, false);
+    world.pump();
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            COMPOSITOR_OVERVIEW_HELD.name,
+            "what was given as the overview opened was dropped, never handed on: its component's window went"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    let beneath = world.told.take_heard();
+    assert!(!heard_input(&beneath), "{beneath:?}");
+}
+
+/// Verifies: R21.7, M22.751. Technique: boundary-value (a press the event
+/// that fills the 512 held, and a press after it). Oracle: specification
+/// (the input each client heard, the overview's state, and the entry
+/// said).
+///
+/// A press that fills the room held for an opening whose component's
+/// picture came but no frame read yet -- a client of the keyboard's own
+/// typing on no one's behalf before it -- is dropped with all that was
+/// held, and said; neither it nor a press made after it, while the picture
+/// is still unread and nothing more is held, reaches the window behind or
+/// the overview's own press, which would leave it: the overview stays,
+/// and the component, read at last, hears none of it.
+#[test]
+fn a_press_past_what_is_held_reaches_neither_the_window_behind_nor_leaves_the_overview() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (mut guest, overview) = component_with_a_dock(world, false);
+    // Its picture committed, no frame let come to read it: the session's
+    // stepped clock is not moved.
+    world.as_guest(&mut guest, |world| {
+        let buffer = world.buffer(320, 240, 0x0000_0000);
+        overview.surface.attach(Some(&buffer), 0, 0);
+        overview.surface.damage_buffer(0, 0, 320, 240);
+        overview.surface.commit();
+        world.pump();
+    });
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    world.told.take_heard();
+    world.session.take_said();
+    // 255 taps and a key held down, 511 events: the press after them, on
+    // the dock, is the 512th, which fills the room held.
+    for _ in 0..255 {
+        world.tap(LETTER_F);
+    }
+    world.key(LETTER_I, true);
+    world.point(100.0, 220.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            COMPOSITOR_OVERVIEW_HELD.name,
+            "what was given as the overview opened was dropped, never handed on: more was given \
+             than is held"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    // Over the window behind, where the component takes no input, while
+    // its picture is still unread.
+    world.point(150.0, 110.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.key(LETTER_I, false);
+    world.pump();
+    assert!(world.session.desktop().is_overview_shown());
+    let beneath = world.told.take_heard();
+    assert!(!heard_input(&beneath), "{beneath:?}");
+    world.until_session(|session| !session.desktop().is_damaged(), "a frame drawn");
+    assert!(overview_component_drawn(world));
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert!(!heard_input(&heard), "{heard:?}");
+}
+
+/// Verifies: R21.7, M22.751. Technique: state-transition (a button held
+/// across Super). Oracle: specification (the input each client heard).
+///
+/// A button pressed over a window before Super is let go there: its
+/// release, given while the opening awaits its component, is that
+/// window's -- the press's grab holds --, and none of it is held for the
+/// component or handed to it once it shows.
+#[test]
+fn a_button_pressed_before_super_is_let_go_where_it_was_pressed() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (mut guest, overview) = component_with_a_dock(world, false);
+    world.point(150.0, 110.0);
+    world.button(BTN_LEFT, true);
+    world.pump();
+    world.told.take_heard();
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    world.button(BTN_LEFT, false);
+    world.pump();
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.contains(&format!("button {BTN_LEFT} released")),
+        "{beneath:?}"
+    );
+    world.as_guest(&mut guest, |world| {
+        world.show(&overview.surface, 320, 240, 0x0000_0000);
+    });
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert!(
+        heard.iter().all(|line| !line.starts_with("button ")),
+        "{heard:?}"
+    );
+}
+
+/// Verifies: R21.7, R20.6, M22.738. Technique: state-transition (a press
+/// on the dock while the passage moves). Oracle: specification (the input
+/// each client heard).
+///
+/// A press on the dock while the overview comes in goes to the dock where
+/// it comes to rest -- the component's surface at its place at rest, the
+/// point taken there -- never to a place the moving picture only passes,
+/// nor to the window behind, and the overview stays (the coordinator,
+/// 2026-12-29: a held click "is judged against where the thing comes to
+/// rest"; with dockmotion's band, which takes no pointer's motion while it
+/// moves, the press alone is so judged).
+#[test]
+fn a_press_on_the_dock_on_its_way_in_goes_to_where_it_comes_to_rest() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    let (mut guest, overview) = component_with_a_dock(world, true);
+    world.tap(KEY_LEFTMETA);
+    world.until_session(
+        |session| session.desktop().overview_progress() > 0.0,
+        "the passage under way",
+    );
+    assert!(world.session.desktop().overview_progress() < 1.0);
+    world.told.take_heard();
+    world.point(100.0, 220.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let overview_id = overview.surface.id().protocol_id();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "button 272 released"),
+            "the click on the dock",
+        );
+        world.told.take_heard()
+    });
+    let pointed: Vec<&str> = heard
+        .iter()
+        .filter(|line| line.starts_with("pointer enter ") || line.starts_with("button "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        pointed,
+        [
+            format!("pointer enter {overview_id} 100 220").as_str(),
+            "button 272 pressed",
+            "button 272 released",
+        ],
+        "{heard:?}"
+    );
+    assert!(world.session.desktop().is_overview_shown());
+    world.pump();
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.iter().all(|line| !line.starts_with("button ")),
+        "{beneath:?}"
+    );
+}
+
+/// Verifies: R21.7, R22.29, M22.738. Technique: state-transition (drawn
+/// unseen, at rest, opened). Oracle: specification (the buffers released,
+/// the frames asked for, the entries said).
+///
+/// The component's picture drawn unseen is read as it comes, in the frame
+/// its commit asked for -- its buffer released, as a picture shown is --,
+/// and nothing more at rest: no frame is asked for while it draws nothing.
+/// The opening finds it read, and holds nothing for it: nothing is said of
+/// what was held.
+#[test]
+fn the_component_s_picture_drawn_unseen_is_read_as_it_comes() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (mut guest, _overview) = component_with_a_dock(world, true);
+    assert!(!world.session.desktop().is_overview_shown());
+    let released = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.released
+    });
+    assert!(released >= 1, "its buffer read and released: {released}");
+    world.pump();
+    assert!(!world.session.desktop().is_damaged());
+    world.session.take_said();
+    world.tap(KEY_LEFTMETA);
+    world.pump();
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.contains(&(
+            Priority::Debug,
+            COMPOSITOR_OVERVIEW_OPENED.name,
+            "the overview opened with its component's picture ready".to_owned()
+        )),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.name),
+        "{said:?}"
+    );
+}
+
+/// How often [`unrested_until`] pumps at the most: a client's request, the
+/// session's answer and the client's reading of it take one pump each.
+const UNRESTED_PUMPS: usize = 8;
+
+/// Pumps, never resting, until `done` holds of what the world's client
+/// heard: the session's stepped clock stays where it is, so no frame comes
+/// meanwhile; panics naming `what` where it never holds.
+fn unrested_until(world: &mut World, done: impl Fn(&[String]) -> bool, what: &str) {
+    for _ in 0..UNRESTED_PUMPS {
+        world.pump();
+        if done(&world.told.heard) {
+            return;
+        }
+    }
+    panic!("{what} never came: {:?}", world.told.heard);
+}
+
+/// What the tests' input method heard, gathered into `heard` until
+/// `wanted` is among it, waited for on its channel: its thread answers
+/// what the session sent it.
+fn method_heard_until(
+    method: &Running,
+    heard: &mut Vec<input_method::Told>,
+    wanted: &input_method::Told,
+) {
+    while !heard.contains(wanted) {
+        let next = method
+            .told
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|_| panic!("the input method never heard {wanted:?}: {heard:?}"));
+        heard.push(next);
+    }
+}
+
+/// Verifies: R21.7, M22.751. Technique: scenario (an input method serving
+/// the component's field as the frame that reads its picture hands on what
+/// was held). Oracle: specification (the keys the input method's grab
+/// heard, those the component heard back from it, and the entry said).
+///
+/// Keys typed as the overview opens, held until a frame reads its
+/// component's picture, go -- where an input method serves the component's
+/// field by then -- to the input method's grab, every one in the order
+/// typed, and come back to the field through its virtual keyboard in that
+/// order; the entry counts them as the input method's (the brief
+/// firstoverviewclick, Do 3). Where the field is not served yet as that
+/// frame comes, they go to the component itself, in order: the wait for
+/// the input method's activation is focusbyinput's to make.
+#[test]
+fn what_is_typed_as_the_overview_opens_goes_through_the_input_method_serving_its_field_in_order() {
+    let said = typed_through_the_input_method(0);
+    assert!(
+        said.contains(&(
+            Priority::Debug,
+            COMPOSITOR_OVERVIEW_HELD.name,
+            "what was given as the overview opened, before a frame read its component's \
+             picture, is handed on: keys to the input method's grab"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+}
+
+/// Verifies: R21.7, M22.751. Technique: boundary-value (the keys held
+/// twice the input method's answer bound before they are handed on).
+/// Oracle: specification (the keys the input method's grab heard, those
+/// the component heard back, and the entries said).
+///
+/// Keys held for the overview's component longer than the input method's
+/// answer bound ([`INPUT_METHOD_ANSWER_BOUND_US`]) are handed to it as any
+/// key typed then: the bound counts from the hand-on, not from when they
+/// were typed (foldtrainx's review finding 1, 2026-12-30), so the input
+/// method, answering at once, is judged neither late nor passed over, and
+/// the keys reach the field through it, in order.
+#[test]
+fn keys_held_past_the_input_method_s_bound_are_handed_to_it_as_typed_now() {
+    let said = typed_through_the_input_method(2 * INPUT_METHOD_ANSWER_BOUND_US);
+    assert!(
+        said.iter()
+            .all(|(_, name, _)| *name != COMPOSITOR_INPUT_METHOD_LATE.name
+                && *name != COMPOSITOR_INPUT_METHOD_PASSED_OVER.name),
+        "{said:?}"
+    );
+}
+
+/// [`LETTERS`] typed after Super while the overview awaits its component,
+/// the component's picture committed and its field enabled -- the tests'
+/// input method activated for it and holding the keyboard -- before any
+/// frame reads the picture, the session's clock moved to `aside_us` after
+/// the typing, then that frame: the keys the input method's grab heard are the
+/// letters, in order, and the component heard them back in order; what
+/// the session said from the frame on.
+fn typed_through_the_input_method(aside_us: i64) -> Vec<(Priority, &'static str, String)> {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (method, mut guest, overview, input) = method_and_a_component_with_a_field(world);
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    for code in LETTERS {
+        world.tap(code);
+    }
+    let typed_us = world.now_us();
+    world.as_guest(&mut guest, |world| {
+        let buffer = world.buffer(320, 240, 0x0000_0000);
+        overview.surface.attach(Some(&buffer), 0, 0);
+        overview.surface.damage_buffer(0, 0, 320, 240);
+        overview.surface.commit();
+        unrested_until(
+            world,
+            |heard| heard.iter().any(|line| line.starts_with("text enter ")),
+            "the text input's enter",
+        );
+        input.enable();
+        input.set_content_type(ContentHint::NONE, ContentPurpose::Normal);
+        input.set_surrounding_text(common::wire("Stra"), 4, 4);
+        input.commit();
+        world.pump();
+    });
+    let mut heard = Vec::new();
+    method_heard_until(&method, &mut heard, &input_method::Told::Activated);
+    // A second exchange with the input method: what it asked as it was
+    // activated, its grab, was sent before it read this.
+    world.as_guest(&mut guest, |world| {
+        input.set_surrounding_text(common::wire("Str"), 3, 3);
+        input.commit();
+        world.pump();
+    });
+    method_heard_until(
+        &method,
+        &mut heard,
+        &input_method::Told::Surrounding("Str".to_owned()),
+    );
+    // The keys held `aside_us` from their typing when the frame that reads
+    // the picture comes: moved before it, the clock would let a frame read
+    // the picture before the field was enabled.
+    world.reach(typed_us + aside_us);
+    world.session.take_said();
+    world.until_session(|session| !session.desktop().is_damaged(), "a frame drawn");
+    assert!(overview_component_drawn(world));
+    let mut said = common::named(world.session.take_said());
+    let last = input_method::Told::Key(LETTERS[2], false);
+    method_heard_until(&method, &mut heard, &last);
+    let typed: Vec<input_method::Told> = LETTERS
+        .iter()
+        .flat_map(|&code| {
+            [
+                input_method::Told::Key(code, true),
+                input_method::Told::Key(code, false),
+            ]
+        })
+        .collect();
+    let grabbed: Vec<input_method::Told> = heard
+        .into_iter()
+        .filter(|told| matches!(told, input_method::Told::Key(..)))
+        .collect();
+    assert_eq!(grabbed, typed);
+    typed_back_in_order(world, &mut guest, overview.surface.id().protocol_id());
+    said.extend(common::named(world.session.take_said()));
+    said
+}
+
+/// The tests' input method, holding the keyboard while a field takes text,
+/// and an application's window shown; and the overview's component
+/// connected, its window configured and its search field's text input
+/// made, not yet drawn -- as the shell's is between its start and its
+/// first frame --: the input method, the component, its window and its
+/// field's text input.
+fn method_and_a_component_with_a_field(
+    world: &mut World,
+) -> (Running, Guest, Window, ZwpTextInputV3) {
+    let (near, far) = UnixStream::pair().expect("a socket pair");
+    world
+        .session
+        .insert_shell_client(near, HandedRole::InputMethod, None)
+        .expect("the input method served");
+    let method = input_method::started(far, Deactivated::KeepsGrab);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let mut guest = world.shell(ShellRole::Overview);
+    let (overview, input) = world.as_guest(&mut guest, |world| {
+        let (seat, _keyboard, _pointer) = world.seat();
+        let overview = world.window();
+        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", 1);
+        let input = manager.get_text_input(&seat, &world.handle(), ());
+        world.pump();
+        (overview, input)
+    });
+    (method, guest, overview, input)
+}
+
+/// The keys [`LETTERS`] -- each pressed and released --, typed back by the
+/// input method, heard by the component `guest` in that order once the
+/// keyboard entered its surface `overview_id`.
+fn typed_back_in_order(world: &mut World, guest: &mut Guest, overview_id: u32) {
+    let back = world.as_guest(guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "key 32 released"),
+            "the keys typed back",
+        );
+        world.told.take_heard()
+    });
+    let entered = back
+        .iter()
+        .position(|line| *line == format!("keyboard enter {overview_id} []"))
+        .unwrap_or_else(|| panic!("no keyboard enter: {back:?}"));
+    let keys: Vec<&str> = back[entered..]
+        .iter()
+        .filter(|line| line.starts_with("key "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "key 30 pressed",
+            "key 30 released",
+            "key 31 pressed",
+            "key 31 released",
+            "key 32 pressed",
+            "key 32 released"
+        ],
+        "{back:?}"
+    );
+}
+
+/// Linux's codes of the keys A, S and D, which the property types.
+const LETTERS: [u32; 3] = [30, 31, 32];
+
+/// A turn of [`within_the_bound_what_is_given_is_handed_on_once_in_order_and_to_no_stranger`].
+#[derive(Debug, Clone, Copy)]
+enum Given {
+    /// The letter of this code pressed where it is up, let go where it is
+    /// down.
+    Key(u32),
+    /// The left button pressed -- on the dock, or over the application
+    /// where the component takes no input -- where it is up, let go where
+    /// it is down.
+    Button(bool),
+    /// The session's frames run.
+    Frame,
+    /// The component draws its first picture.
+    Reveal,
+    /// The overview left by Super: the keyboard goes back to the windows.
+    Leave,
+    /// The wait's bound passes.
+    Bound,
+}
+
+/// The turns drawn: keys and buttons more often than anything else.
+fn given() -> impl proptest::strategy::Strategy<Value = Given> {
+    use proptest::prelude::{Just, Strategy as _, prop_oneof};
+    prop_oneof![
+        4 => prop_oneof![Just(LETTERS[0]), Just(LETTERS[1]), Just(LETTERS[2])].prop_map(Given::Key),
+        3 => proptest::bool::ANY.prop_map(Given::Button),
+        2 => Just(Given::Frame),
+        1 => Just(Given::Reveal),
+        1 => Just(Given::Leave),
+        1 => Just(Given::Bound),
+    ]
+}
+
+/// What became of what was held for the opening.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    /// Still held.
+    Holding,
+    /// Handed on to the component, its picture read.
+    Handed,
+    /// Dropped: the overview left, or the bound passed.
+    Dropped,
+}
+
+/// Plays `turns` from Super pressed while the component is awaited, until
+/// what was held is handed on or dropped -- the bound passed at the end
+/// where neither came --; then lets go of all still down; and judges what
+/// the component and the application heard.
+fn play_given(turns: &[Given]) {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (mut guest, overview, _application) = awaited_with_a_dock(world);
+    let mut outcome = Outcome::Holding;
+    let mut down: Vec<u32> = Vec::new();
+    // The button held down, and whether on the dock.
+    let mut button: Option<bool> = None;
+    // What the component is to hear of what was held, in order.
+    let mut expected: Vec<String> = Vec::new();
+    for turn in turns {
+        if outcome != Outcome::Holding {
+            break;
+        }
+        match *turn {
+            Given::Key(code) => {
+                let pressed = !down.contains(&code);
+                if pressed {
+                    down.push(code);
+                } else {
+                    down.retain(|held| *held != code);
+                }
+                world.key(code, pressed);
+                expected.push(format!(
+                    "key {code} {}",
+                    if pressed { "pressed" } else { "released" }
+                ));
+            }
+            Given::Button(on_dock) => {
+                if let Some(on) = button.take() {
+                    world.button(BTN_LEFT, false);
+                    if on {
+                        expected.push("button 272 released".to_owned());
+                    }
+                } else {
+                    let (x, y) = if on_dock {
+                        (100.0, 220.0)
+                    } else {
+                        (100.0, 100.0)
+                    };
+                    world.point(x, y);
+                    world.button(BTN_LEFT, true);
+                    button = Some(on_dock);
+                    if on_dock {
+                        expected.push("button 272 pressed".to_owned());
+                    }
+                }
+            }
+            Given::Frame => world.pump(),
+            Given::Reveal => {
+                world.as_guest(&mut guest, |world| {
+                    world.show(&overview.surface, 320, 240, 0x0000_0000);
+                });
+                world.pump();
+                outcome = Outcome::Handed;
+            }
+            Given::Leave => {
+                world.tap(KEY_LEFTMETA);
+                outcome = Outcome::Dropped;
+            }
+            Given::Bound => {
+                let now = world.now_us();
+                world
+                    .session
+                    .advance(now + OVERVIEW_AWAITED_US)
+                    .expect("a turn of the loop");
+                outcome = Outcome::Dropped;
+            }
+        }
+    }
+    if outcome == Outcome::Holding {
+        let now = world.now_us();
+        world
+            .session
+            .advance(now + OVERVIEW_AWAITED_US)
+            .expect("a turn of the loop");
+        outcome = Outcome::Dropped;
+    }
+    // All let go: a key or a press handed on hears its release where its
+    // client has the keyboard or the grab; one dropped, nobody.
+    for code in down {
+        world.key(code, false);
+        if outcome == Outcome::Handed {
+            expected.push(format!("key {code} released"));
+        }
+    }
+    if let Some(on) = button {
+        world.button(BTN_LEFT, false);
+        if on && outcome == Outcome::Handed {
+            expected.push("button 272 released".to_owned());
+        }
+    }
+    judge_given(world, &mut guest, outcome, &expected, turns);
+}
+
+/// Judges what the component of `guest` heard -- `expected`, where what
+/// was held was handed on, else no key and no button -- and that the
+/// application beneath heard no key and no button, after `turns`.
+fn judge_given(
+    world: &mut World,
+    guest: &mut Guest,
+    outcome: Outcome,
+    expected: &[String],
+    turns: &[Given],
+) {
+    world.pump();
+    let heard = world.as_guest(guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    let input: Vec<String> = heard
+        .into_iter()
+        .filter(|line| line.starts_with("key ") || line.starts_with("button "))
+        .collect();
+    if outcome == Outcome::Handed {
+        assert_eq!(input, expected, "{turns:?}");
+    } else {
+        assert!(input.is_empty(), "{turns:?}: {input:?}");
+    }
+    let beneath = world.told.take_heard();
+    assert!(!heard_input(&beneath), "{turns:?}: {beneath:?}");
+}
+
+/// Verifies: R21.7, M22.751. Technique: state-transition -- the case the
+/// property below found on 2026-12-30. Oracle: specification (what the
+/// component heard).
+///
+/// A press on the dock and its release, then a press where the component
+/// takes none, held as the overview opens and handed on as its picture is
+/// read: the component hears the first press and its release, and the
+/// second press's release, let go after, reaches no one -- the first
+/// press's hand-on does not let the second's be heard.
+#[test]
+fn a_release_whose_press_reached_no_one_reaches_no_one_after_a_press_handed_on() {
+    play_given(&[
+        Given::Button(true),
+        Given::Button(true),
+        Given::Button(false),
+        Given::Key(LETTERS[2]),
+        Given::Reveal,
+        Given::Key(LETTERS[1]),
+        Given::Frame,
+    ]);
+}
+
+proptest::proptest! {
+    // Each case builds a whole session with the overview's component and
+    // an application, drawn and pumped: 12 keep it among the window tests'
+    // durations, as the held keys' own property does.
+    #![proptest_config(atomos_testkit::properties::with_cases(12))]
+
+    /// Verifies: R21.7, M22.738. Technique: property. Oracle: invariant.
+    ///
+    /// Over random orders of keys and presses -- on the dock and where the
+    /// component takes none --, frames, the component's first picture, the
+    /// overview left and the wait's bound passed, from Super pressed while
+    /// the component is awaited: within the bound, its picture read, the
+    /// component hears every key and every press on its dock given
+    /// meanwhile once, in the order given, and the releases still to come;
+    /// the keyboard another's first or the bound passed, it hears none of
+    /// them; and the application beneath -- a stranger to what was given
+    /// for the overview -- hears no key and no button of it, ever (the
+    /// coordinator, 2026-12-29: "nothing lost within the bound, nothing
+    /// twice, nothing to a stranger").
+    #[test]
+    fn within_the_bound_what_is_given_is_handed_on_once_in_order_and_to_no_stranger(
+        turns in proptest::collection::vec(given(), 1..12),
+    ) {
+        play_given(&turns);
+    }
 }

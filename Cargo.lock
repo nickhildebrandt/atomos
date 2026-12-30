@@ -2170,6 +2170,7 @@ dependencies = [
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-frametrace",
  "atomos-hardware",

@@ -44,6 +44,7 @@ use atomos_wayland_server::{ClientId, ObjectId};
 
 use super::outputs::centred;
 use super::prompt::takes_pointer;
+use super::ready::Typed;
 use super::responsiveness::Awaited;
 use super::window::{Mode, Side, Snap};
 use super::{Changed, Desktop, Placed, Press};
@@ -776,9 +777,31 @@ impl Desktop {
     }
 
     /// The button `button` pressed or released at `time`, Super held or
-    /// not (`logo`).
+    /// not (`logo`): told to what is under the pointer as it is now -- the
+    /// surface found again where what is under it changed since it was
+    /// last looked for, as the overview opening under a pointer that rests
+    /// --, and held for the overview's component from the opening until a
+    /// frame read its picture (`ready`), where it went to no one as it was
+    /// made; a release held only where its press is.
     pub fn press(&mut self, time: u32, button: u32, pressed: bool, logo: bool) {
         self.use_pointer();
+        self.repick_if_stale(time);
+        if self.hold_typed(Typed::Button {
+            time,
+            button,
+            pressed,
+            at: (self.pointer.x, self.pointer.y),
+        }) {
+            if pressed {
+                self.pointer.buttons.push(button);
+                self.pointer.swallowed.push(button);
+            } else {
+                self.pointer.buttons.retain(|held| *held != button);
+                self.pointer.swallowed.retain(|held| *held != button);
+                self.released_all(time);
+            }
+            return;
+        }
         if !pressed && self.pointer.buttons.iter().all(|held| *held == button) {
             // The last button let go drops the drag going on, if one does,
             // where it is: the pointer's focus then the surface under it.
@@ -814,6 +837,17 @@ impl Desktop {
                 return;
             }
         }
+        self.button_to_focus(time, button, pressed);
+        if !pressed {
+            self.released_all(time);
+        }
+    }
+
+    /// The button `button` pressed or released at `time`, told to the
+    /// surface with the pointer's focus; a press is the last its client
+    /// was told of, which it may move or resize its window by, or ask an
+    /// activation token for.
+    pub(super) fn button_to_focus(&mut self, time: u32, button: u32, pressed: bool) {
         if let Some(serial) = self.seat.pointer_button(time, button, pressed)
             && pressed
             && let Some(client) = self
@@ -830,9 +864,50 @@ impl Desktop {
                 button: true,
             });
         }
-        if !pressed {
-            self.released_all(time);
+    }
+
+    /// The press of `button` at `time`, made at `at` while an opening of
+    /// the overview awaited its component and held for it, handed on now
+    /// that it shows (`ready`): to the component's surface under `at`,
+    /// which holds the pointer's focus and its implicit grab until the
+    /// button is let go -- whose release, where it is still to come,
+    /// reaches it then. Whether one was there: a press where none of its
+    /// surfaces is reaches no one, nor does its release.
+    pub(super) fn press_on_overview_component(
+        &mut self,
+        time: u32,
+        button: u32,
+        (x, y): (f64, f64),
+    ) -> bool {
+        let Some(component) = self.overview_surface() else {
+            return false;
+        };
+        // A button held since before the opening keeps its grab where it
+        // was pressed, and its release goes there: a press handed on now
+        // would take the grab from under it.
+        if self
+            .pointer
+            .implicit
+            .as_ref()
+            .is_some_and(|grabbed| root_of(grabbed) != component)
+        {
+            return false;
         }
+        let Some((surface, at_x, at_y)) = self
+            .pick(x, y)
+            .filter(|(surface, ..)| root_of(surface) == component)
+        else {
+            return false;
+        };
+        self.seat
+            .set_pointer_focus(Some((&surface, at_x, at_y)), time);
+        self.pointer.focus = Some((surface.clone(), at_x, at_y));
+        self.pointer.implicit = Some(surface);
+        self.pointer.swallowed.retain(|held| *held != button);
+        self.button_to_focus(time, button, true);
+        // Its surface's image, until it sets its own: the theme's.
+        self.show(Shown::Theme);
+        true
     }
 
     /// The button `button` pressed, or let go while another is held, as a
@@ -929,9 +1004,15 @@ impl Desktop {
     /// What the first of the buttons pressed does before its client hears
     /// of it; whether the press is the compositor's alone.
     fn first_press(&mut self, button: u32, logo: bool) -> bool {
-        if self.awaits_overview_component() {
-            // The overview asked for and not yet seen (`ready`): the press
-            // is the compositor's, and nothing beneath hears of it.
+        let unseen = self.awaits_overview_component()
+            || (self.management.overview.shown && self.overview_unread() == Some(true));
+        if unseen && !self.is_prompting() && !self.lock.is_engaged() {
+            // The overview asked for and its component's picture not yet
+            // seen -- awaited, or come and read by no frame yet --, and
+            // what is given no longer held for it -- dropped as more was
+            // given than is held (`ready`): the press is the compositor's,
+            // and nothing beneath hears of it, nor does the overview's own
+            // press leave it.
             return true;
         }
         let picked = self.pick(self.pointer.x, self.pointer.y);
@@ -986,7 +1067,7 @@ impl Desktop {
 
     /// Once no button is held: the implicit grab and a move end, and the
     /// pointer's focus is what is under it.
-    fn released_all(&mut self, time: u32) {
+    pub(super) fn released_all(&mut self, time: u32) {
         if self.pointer.buttons.is_empty() {
             self.pointer.implicit = None;
             // A grab ends with its window: one held names a window shown.

@@ -470,6 +470,7 @@ mod tests {
                     cycles: Some(10),
                     seconds: None,
                     samples: Some(300),
+                    app: None,
                 },
                 within: Some(Duration::from_secs(3_600)),
             })
