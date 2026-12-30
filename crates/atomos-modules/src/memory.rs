@@ -41,11 +41,12 @@
 //! login still holds a fifth, none of it in swap, and each account a quarter
 //! -- its logins and its own service manager together -- but each account the
 //! seat session runs its programs as, which holds what every login together
-//! may, protected as they are: laid, once the account is made, as its id
-//! names its slice, by the module of the session's block (`held_step`,
-//! `held`). The services that must survive -- logind, the journal, the
-//! network, the clock and the consoles -- are each guaranteed what they run
-//! in ([`atomos_config::memory`], measurement 0193).
+//! may, protected as they are: laid, once the accounts' composer has made
+//! the account, as its id names its slice, by the module of the session's
+//! block (`held_step`, `held`). The services that must survive -- logind,
+//! the journal, the network, the clock and the consoles -- are each
+//! guaranteed what they run in ([`atomos_config::memory`], measurement
+//! 0193).
 
 use std::fmt::Write as _;
 
@@ -58,6 +59,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_objects::Name;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Amount, Bounded, Protection};
@@ -371,35 +373,43 @@ fn session_drop_in(uid: u32) -> String {
 /// `shares` ([`held`]).
 ///
 /// A step of its own, and the session's module's, not this module's: the
-/// account's slice is named by its id, which the image has once the account
-/// is made, and this module's step comes before the packages that come
-/// before every account.
+/// account's slice is named by its id, which the image has once the
+/// accounts' composer has made the account, and this module's step comes
+/// before the packages that come before the composer.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for an account's name the vocabulary refuses:
+/// no account the composer makes.
 pub(crate) fn held_step(
     module: ModuleId,
     (account, uid): (&str, u32),
     seat: SeatSession<'_>,
     shares: Shares,
-) -> Step {
+) -> Result<Step, Error> {
     let step = Step::new(
         module,
         format!("Hold {account}'s account to what the logins of a seat session may hold"),
         crate::limits::WRITES,
-    )
-    .reads(Place::path(crate::account::PASSWD))
-    .writes(Place::path(held_drop_in(uid)))
-    .declared(seat.block(), seat.declared())
-    .with(PART.0, PART.1)
-    .with(ACCOUNT, account.to_owned())
-    .with(UID, uid.to_string())
-    .with(SHARES, shares.to_string());
+    );
+    // The account's id, read once the composer has made it.
+    let name = Name::read(account).map_err(Error::vocabulary(module, "the seat account's name"))?;
+    let step = step
+        .reading_account(&name)
+        .writes(Place::path(held_drop_in(uid)))
+        .declared(seat.block(), seat.declared())
+        .with(PART.0, PART.1)
+        .with(ACCOUNT, account.to_owned())
+        .with(UID, uid.to_string())
+        .with(SHARES, shares.to_string());
     // A desktop session's person runs the shell's parts in their session
     // slice, which is held with the account.
-    match seat {
+    Ok(match seat {
         SeatSession::Desktop(_) => step
             .writes(Place::path(session_drop_in(uid)))
             .with(SESSION.0, SESSION.1),
         SeatSession::Kiosk(_) => step,
-    }
+    })
 }
 
 /// Whether `step` is a [`held_step`].
@@ -423,11 +433,11 @@ pub(crate) fn held(build: &mut Build<'_>, module: ModuleId, step: &Step) -> Resu
                 .to_owned(),
         });
     };
-    let uid = crate::account::uid(build.image, account).ok_or_else(|| Error::Unsupported {
+    let uid = crate::account::uid(build.image, account)?.ok_or_else(|| Error::Unsupported {
         module,
         problem: format!(
-            "a seat session for {account:?}, and the image has no such account: the account \
-             is made before its bound"
+            "a seat session for {account:?}, and the image has no such account: the accounts' \
+             composer makes it before its bound"
         ),
     })?;
     if uid != planned {

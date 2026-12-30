@@ -41,7 +41,7 @@ impl Module for Caller {
             path("/etc/caller.conf"),
             Content::Lines(vec![Value::text(line)]),
         )?;
-        let account: AccountRef = system_account(out, name("caller"))?;
+        let account: AccountRef = system_account(&mut out.accounts(), &name("caller"))?;
         assert_eq!(file.path(), &path("/etc/caller.conf"));
         assert_eq!(account.name(), &name("caller"));
         Ok(())
@@ -63,7 +63,9 @@ fn composed(bases: Vec<Base>) -> Result<String, String> {
     )
     .and_then(|registry| registry.with_bases(bases))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let instances = registry.instances(|id| id == CALLER);
+    // The account module beside it, which declares the accounts' owner
+    // the account contributes to.
+    let instances = registry.instances(|id| id == CALLER || id == atomos_modules::account::ID);
     compose(&registry, &instances, &config, &Facts::default())
         .map(|finished| finished.canonical())
         .map_err(|error| atomos_error::said(&error))
@@ -82,11 +84,13 @@ fn a_base_module_s_constructor_declares_its_standard_through_its_own_frame() {
             atomos_modules::account::base(),
             atomos_modules::systemfile::base()
         ]),
-        Ok("atomos-catalogue\ndeclarations 2\n\
-            (account caller system allocated () /usr/sbin/nologin ())\t\
+        Ok("atomos-catalogue\ndeclarations 3\n\
+            (account caller system allocated () /usr/sbin/nologin () no)\t\
             (caller/caller account/caller)\n\
             (file /etc/caller.conf (lines (hello)) 0644 (owner root root) no)\t\
-            (caller/caller system-file/system-file)\nexpectations 0\n"
+            (caller/caller system-file/system-file)\n\
+            (owns accounts (/etc/group /etc/gshadow /etc/passwd /etc/shadow) \
+            (map (kept (list))))\t(account/account)\nexpectations 0\n"
             .to_owned())
     );
 }
@@ -174,11 +178,12 @@ fn a_system_file_is_refused_where_systemd_reads_units_and_drop_ins() {
 /// decides stays in the base module; Q-099).
 ///
 /// The registry every build asks gives each kind of the tree's plain
-/// entries to the system files' base module and each of systemd's units to
-/// the unit module's, whose constructors alone declare them, and no other
+/// entries to the system files' base module, each of systemd's units to
+/// the unit module's and the accounts' kinds to the account module's
+/// (roadmap M3.207), whose constructors alone declare them, and no other
 /// kind to a base module.
 #[test]
-fn the_registry_gives_the_unit_and_tree_kinds_to_their_base_modules_alone() {
+fn the_registry_gives_the_unit_tree_and_account_kinds_to_their_base_modules_alone() {
     let registry =
         atomos_modules::registry().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for kind in atomos_composition::ResourceKind::EVERY {
@@ -189,6 +194,9 @@ fn the_registry_gives_the_unit_and_tree_kinds_to_their_base_modules_alone() {
             atomos_composition::ResourceKind::Unit
             | atomos_composition::ResourceKind::DropIn
             | atomos_composition::ResourceKind::Enablement => Some(atomos_modules::systemd::ID),
+            atomos_composition::ResourceKind::Account
+            | atomos_composition::ResourceKind::Group
+            | atomos_composition::ResourceKind::Owns => Some(atomos_modules::account::ID),
             _ => None,
         };
         assert_eq!(registry.owner(kind), owner, "{}", kind.word());
