@@ -7,20 +7,24 @@
 //! must lie for it to be slower -- and which time it judges, the
 //! processor's or the clock's.
 //!
-//! A slowdown on purpose is accepted for one release beside the row's own
-//! shift, which stands: `accepted: +<n> % for <commit>`, the release
-//! before named in full, by the owner's grant for processor time
-//! (C-BUDGETS-2). The bench judges by the row's own shift first, and by
-//! the accepted one where that alone would fail it and its `--base` is the
-//! commit named -- said as accepted then, so that a release shows where a
-//! grant was needed; with no `--base`, by its own alone. Once `main` has moved
-//! on, the acceptance is spent, and the bench refuses to run until it is
-//! taken out, so that nothing lingers.
+//! A slowdown decided on purpose is the row's cell, beside the row's own
+//! shift, which stands: `accepted: +<n> % by <decision> for <row> until
+//! <day>` (`atomos_conformance::budgets::Accepted`, C-BUDGETS-2). The
+//! bench judges by the row's own shift first, and by the accepted one
+//! where that alone would fail it, said as accepted then with its
+//! decision, so that a release shows where a trade was needed. The cell
+//! accepts the release's step once: once the release before -- the
+//! `--before` checkout -- holds its trade, it is spent; past its last day
+//! it lapses; either is said, and a scenario it would be needed for fails.
+//! A release before whose table, or a row of it, does not read holds no
+//! cell (`atomos_conformance::budgets::Before`, the counts stage's rule
+//! too), said once.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use atomos_conformance::budgets::{self, Gate, Instrument, Unit};
+use atomos_conformance::Day;
+use atomos_conformance::budgets::{self, Before, Gate, Instrument, Standing, Unit};
 
 /// What a scenario is judged by.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,22 +33,36 @@ pub struct Bounded {
     pub least: f64,
     /// Whether it judges the processor's time; else the clock's.
     pub processor: bool,
-    /// The grant and the reason, where the shift is one accepted for this
-    /// release before.
+    /// Its row's cell, where it has one: the decided trade beside the
+    /// row's own shift.
     pub accepted: Option<Accepted>,
 }
 
-/// A shift accepted for one release.
+/// A row's cell, as the bench judges by it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Accepted {
     /// The least relative change its verdict counts, looser than the
     /// row's own: `0.10` for `+10 %`.
     pub least: f64,
-    /// What justifies it: the owner's grant, `Q-<n>`, or the measurement
-    /// record the change brought for a wall time.
-    pub justified: String,
-    /// Why.
+    /// The cell as the table writes it: `accepted: +10 % by Q-900 for
+    /// M0.1 until 2027-01-12`, its decision its justification.
+    pub cell: String,
+    /// Why, as its row says.
     pub reason: String,
+    /// Why it accepts nothing, where it does not: the release before
+    /// holds its trade already, or its last day has passed.
+    pub idle: Option<String>,
+}
+
+/// What the bench judges by: each scenario's bound, by its name, and what
+/// of the release before's table holds no cell, said once.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Bounds {
+    /// Each scenario's bound, by its name.
+    pub scenarios: BTreeMap<String, Bounded>,
+    /// What of the release before's table holds no cell, where some of it
+    /// does not ([`Before`]).
+    pub before: Option<String>,
 }
 
 /// Why the table does not give the bench its bounds.
@@ -63,36 +81,30 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
-    /// A shift accepted for a release before that is no longer `main`.
-    #[error(
-        "{}:{line} accepts a shift for the release before {written}, and it is now {base}: it was \
-         for that release alone, and is spent -- take the acceptance out of the row",
-        path.display()
-    )]
-    Spent {
-        /// The table.
-        path: PathBuf,
-        /// Its line, from 1.
-        line: usize,
-        /// The release before it was written against.
-        written: String,
-        /// The release before now.
-        base: String,
-    },
 }
 
-/// The bound of every scenario the table at `path` holds a row of its A/B
-/// regression for, by the scenario's name: its own shift, or the one it
-/// accepts for the release before `base` where that is named.
+/// The bound of every scenario the candidate's table at `path` holds a
+/// row of its A/B regression for, by the scenario's name, judged on
+/// `today`: its own shift, and its cell, spent where the release before's
+/// table at `before` holds its trade, lapsed past its last day. A release
+/// before without the table, or whose table or a row of it the candidate's
+/// reader refuses, holds no cell there, said once ([`Before`]).
 ///
 /// # Errors
 ///
-/// [`Error`]: the table unread, a row of it out of its form, or a shift
-/// accepted for another release before than `base`.
-pub fn read(path: &Path, base: Option<&str>) -> Result<BTreeMap<String, Bounded>, Error> {
+/// [`Error`]: the candidate's table unread or a row of it out of its form,
+/// or the release before's there and unread.
+pub fn read(path: &Path, before: &Path, today: Day) -> Result<Bounds, Error> {
     let text =
         std::fs::read_to_string(path).map_err(|error| Error::Unread(path.to_owned(), error))?;
-    let mut bounds = BTreeMap::new();
+    let earlier = match std::fs::read_to_string(before) {
+        Ok(text) => Before::read(Some(&text), "the release before"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Before::read(None, "the release before")
+        }
+        Err(error) => return Err(Error::Unread(before.to_owned(), error)),
+    };
+    let mut scenarios = BTreeMap::new();
     for row in budgets::read(&text) {
         let budget = row.map_err(|wrong| Error::Line {
             path: path.to_owned(),
@@ -104,57 +116,90 @@ pub fn read(path: &Path, base: Option<&str>) -> Result<BTreeMap<String, Bounded>
         else {
             continue;
         };
-        let mut bounded = Bounded {
-            least: own,
-            processor: budget.unit == Unit::ProcessorSeconds,
-            accepted: None,
-        };
-        if let (Some(accepted), Some(base)) = (&budget.accepted, base) {
-            // An A/B regression's cell names its release (the table's
-            // reader holds it).
-            let written = accepted.base.clone().unwrap_or_default();
-            if !written.eq_ignore_ascii_case(base) {
-                return Err(Error::Spent {
-                    path: path.to_owned(),
-                    line: budget.line,
-                    written,
-                    base: base.to_owned(),
-                });
-            }
-            bounded.accepted = Some(Accepted {
-                least: accepted.shift.shift().unwrap_or(own),
-                justified: budget.granted.as_ref().map_or_else(
-                    || format!("measurement {}", budget.measurement),
-                    |grant| format!("the owner's grant {grant}"),
-                ),
-                reason: budget.why.clone(),
+        let accepted = budget
+            .standing(earlier.rows.get(&budget.id), today)
+            .map(|standing| {
+                let (cell, idle) = match standing {
+                    Standing::Holds(cell) => (cell, None),
+                    Standing::Spent(cell) => (
+                        cell,
+                        Some(format!(
+                            "it is spent: the release before, {}, holds its trade already -- \
+                             take it out of the row",
+                            before.display()
+                        )),
+                    ),
+                    Standing::Lapsed(cell) => (
+                        cell,
+                        Some(format!(
+                            "its last day has passed, it is {today}: {}",
+                            budgets::RENEWED
+                        )),
+                    ),
+                };
+                Accepted {
+                    least: cell.bound.shift().unwrap_or(own),
+                    cell: cell.to_string(),
+                    reason: budget.why.clone(),
+                    idle,
+                }
             });
-        }
-        bounds.insert(scenario.clone(), bounded);
+        scenarios.insert(
+            scenario.clone(),
+            Bounded {
+                least: own,
+                processor: budget.unit == Unit::ProcessorSeconds,
+                accepted,
+            },
+        );
     }
-    Ok(bounds)
+    Ok(Bounds {
+        scenarios,
+        before: earlier.said,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Bounded, Error, read};
+    use super::{Bounded, Day, Error, read};
 
-    /// A commit named in full, as `git rev-parse` names `main`.
-    const BASE: &str = "0123456789abcdef0123456789abcdef01234567";
+    /// A cell's decision, roadmap row and last day after its bound.
+    const CELL: &str = " by Q-900 for M0.1 until 2027-01-12";
 
-    /// The table holding `rows`, read for the release before `base`.
-    fn listed(rows: &str, base: Option<&str>) -> Result<Vec<(String, Bounded)>, Error> {
+    /// The cell's last day, which the tests judge on unless they say.
+    fn day() -> Day {
+        Day::written("2027-01-12").expect("a day")
+    }
+
+    /// Each scenario's bound, and what of the release before holds no
+    /// cell.
+    type Listed = (Vec<(String, Bounded)>, Option<String>);
+
+    /// What the bench reads of the candidate's table holding `rows`
+    /// against the release before's holding `before`, where it has a
+    /// table, on `today`: each scenario's bound, and what of the release
+    /// before holds no cell.
+    fn listed(rows: &str, before: Option<&str>, today: Day) -> Result<Listed, Error> {
         let root = tempfile::tempdir().expect("a directory");
-        let path = root.path().join("budgets.tsv");
-        std::fs::write(
-            &path,
-            format!(
-                "# the head\n# kind: data\n# columns:\t{}\n{rows}",
-                atomos_conformance::budgets::COLUMNS.join("\t")
-            ),
-        )
-        .expect("written");
-        read(&path, base).map(|bounds| bounds.into_iter().collect())
+        let table = |name: &str, rows: &str| {
+            let path = root.path().join(name);
+            std::fs::write(
+                &path,
+                format!(
+                    "# the head\n# kind: data\n# columns:\t{}\n{rows}",
+                    atomos_conformance::budgets::COLUMNS.join("\t")
+                ),
+            )
+            .expect("written");
+            path
+        };
+        let path = table("budgets.tsv", rows);
+        let before = before.map_or_else(
+            || root.path().join("none.tsv"),
+            |rows| table("before.tsv", rows),
+        );
+        read(&path, &before, today)
+            .map(|bounds| (bounds.scenarios.into_iter().collect(), bounds.before))
     }
 
     /// The lobby's cold build held to `bound`, in `unit`, with `more`
@@ -180,7 +225,7 @@ mod tests {
             lobby("+3 %", "processor-seconds", ""),
             lobby("+10 %", "wall-seconds", "").replace("lobby-cold", "lobby-warm"),
         );
-        let bounds = listed(&rows, None).expect("read");
+        let (bounds, _) = listed(&rows, None, day()).expect("read");
         assert_eq!(
             bounds,
             [
@@ -205,64 +250,144 @@ mod tests {
     }
 
     #[test]
-    fn a_shift_for_this_release_is_accepted_and_one_for_another_is_refused() {
-        // Technique: state transition of `main` -- the release a row was
-        // written against, a later one, none named -- and a row out of
-        // its form, and a table that is not there. Oracle: the acceptance
-        // holds for its release alone, the row's own shift otherwise
-        // (C-BUDGETS-2, docs/ci.md), each refusal naming the table, its
-        // line and its fault.
+    fn a_cell_holds_for_its_release_and_is_spent_once_the_release_before_holds_it() {
+        // Technique: state transition of the release before -- without a
+        // table, without the cell, with another trade, with the same, with
+        // a row its reader refuses, with a table of other columns -- and
+        // boundary values of the cell's last day. Oracle: the cell accepts
+        // its release's step once and until its day, the row's own shift
+        // standing beside it (C-BUDGETS-2, docs/ci.md); a release before
+        // that does not read holds no cell, said once (the coordinator's
+        // ruling on acceptedlist's review, finding 2).
         let accepted = lobby(
             "+3 %",
             "processor-seconds",
-            &format!("accepted: +15 % for {BASE}\tgranted: Q-900\t"),
+            &format!("accepted: +15 %{CELL}\t"),
         );
-        let bounds = listed(&accepted, Some(BASE)).expect("read");
-        let [(scenario, bound)] = bounds.as_slice() else {
-            panic!("{bounds:?}");
+        let idle = |before: Option<&str>, today: Day| {
+            let (bounds, said) = listed(&accepted, before, today).expect("read");
+            let [(scenario, bound)] = <&[_; 1]>::try_from(bounds.as_slice()).expect("one scenario");
+            assert_eq!(scenario, "lobby-cold");
+            // The row's own shift stands, and the accepted one beside it.
+            assert!((bound.least - 0.03).abs() < f64::EPSILON);
+            let given = bound.accepted.clone().expect("accepted");
+            assert!((given.least - 0.15).abs() < f64::EPSILON);
+            assert_eq!(
+                (given.cell.as_str(), given.reason.as_str()),
+                (&format!("accepted: +15 %{CELL}") as &str, "the kiosk grows")
+            );
+            (given.idle, said)
         };
-        assert_eq!(scenario, "lobby-cold");
-        // The row's own shift stands, and the accepted one beside it.
-        assert!((bound.least - 0.03).abs() < f64::EPSILON);
-        let given = bound.accepted.as_ref().expect("accepted");
-        assert!((given.least - 0.15).abs() < f64::EPSILON);
+        let plain = lobby("+3 %", "processor-seconds", "");
+        // Another trade before: a tighter bound by another decision.
+        let other = lobby(
+            "+3 %",
+            "processor-seconds",
+            "accepted: +10 % by Q-901 for M0.1 until 2027-01-12\t",
+        );
         assert_eq!(
-            (given.justified.as_str(), given.reason.as_str()),
-            ("the owner's grant Q-900", "the kiosk grows")
+            idle(None, day()),
+            (
+                None,
+                Some(
+                    "the release before holds no ci/budgets.tsv: no cell is spent by it".to_owned()
+                )
+            )
+        );
+        for before in [&plain, &other] {
+            assert_eq!(idle(Some(before), day()), (None, None));
+        }
+        // Past its last day it accepts nothing, said with what to do.
+        let (lapsed, _) = idle(Some(&plain), day().plus(1));
+        assert_eq!(
+            lapsed,
+            Some(format!(
+                "its last day has passed, it is 2027-01-13: {}",
+                atomos_conformance::budgets::RENEWED
+            ))
+        );
+        // The release before holds its trade -- the same cell, one of
+        // another day, another decision alone: its step was released.
+        let later = lobby(
+            "+3 %",
+            "processor-seconds",
+            "accepted: +15 % by Q-900 for M0.1 until 2027-02-01\t",
+        );
+        let redecided = lobby(
+            "+3 %",
+            "processor-seconds",
+            "accepted: +15 % by Q-901 for M0.1 until 2027-01-12\t",
+        );
+        for before in [&accepted, &later, &redecided] {
+            let (spent, said) = idle(Some(before), day());
+            let spent = spent.expect("spent");
+            assert!(
+                spent.starts_with("it is spent: the release before, ")
+                    && spent
+                        .ends_with("before.tsv, holds its trade already -- take it out of the row"),
+                "{spent}"
+            );
+            assert_eq!(said, None);
+        }
+        // A release before whose row, or whose whole table, the
+        // candidate's reader refuses holds no cell there: the cell holds,
+        // said once with the fault.
+        let (held, said) = idle(Some(&lobby("+3", "processor-seconds", "")), day());
+        let said = said.expect("said");
+        assert!(
+            held.is_none()
+                && said.starts_with(
+                    "the candidate's reader refuses 1 of the rows of the release before's \
+                     ci/budgets.tsv, the first at line 4: bench-lobby-cold: `+3` is no bound"
+                )
+                && said.ends_with("they hold no cell, and no cell of theirs is spent"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_table_out_of_its_form_or_unread_is_refused_naming_it() {
+        // Technique: fault injection -- a row out of its form, a table that
+        // is not there, a release before's table that is there and cannot
+        // be read. Oracle: each refusal names the table, its line and its
+        // fault.
+        let accepted = lobby(
+            "+3 %",
+            "processor-seconds",
+            &format!("accepted: +15 %{CELL}\t"),
         );
         let said = |refused: Error| atomos_error::said(&refused);
-        let spent = said(listed(&accepted, Some(&"f".repeat(40))).expect_err("spent"));
-        assert!(
-            spent.contains("budgets.tsv:4 accepts a shift for the release before 0123")
-                && spent.contains("it is now ffff")
-                && spent.contains("take the acceptance out of the row"),
-            "{spent}"
-        );
-        // A wall time's acceptance stands on the measurement the change
-        // brought, said in its place of a grant.
-        let walled = lobby(
-            "+3 %",
-            "wall-seconds",
-            &format!("accepted: +15 % for {BASE}\t"),
-        );
-        let walled = listed(&walled, Some(BASE)).expect("read");
-        assert!(
-            matches!(walled.as_slice(), [(_, Bounded { accepted: Some(given), processor: false, .. })] if given.justified == "measurement 0191"),
-            "{walled:?}"
-        );
-        // No release before named: the row's own shift.
-        let own = listed(&accepted, None).expect("read");
-        assert!(
-            matches!(own.as_slice(), [(_, Bounded { least, accepted: None, .. })] if (least - 0.03).abs() < f64::EPSILON),
-            "{own:?}"
-        );
-        let wrong = said(listed(&lobby("+3", "processor-seconds", ""), None).expect_err("wrong"));
+        let wrong =
+            said(listed(&lobby("+3", "processor-seconds", ""), None, day()).expect_err("wrong"));
         assert!(
             wrong.contains("budgets.tsv:4: bench-lobby-cold: `+3` is no bound"),
             "{wrong}"
         );
-        let missing =
-            said(read(std::path::Path::new("/nonexistent/budgets.tsv"), None).expect_err("unread"));
+        let missing = said(
+            read(
+                std::path::Path::new("/nonexistent/budgets.tsv"),
+                std::path::Path::new("/nonexistent/before.tsv"),
+                day(),
+            )
+            .expect_err("unread"),
+        );
         assert!(missing.contains("could not be read"), "{missing}");
+        // A release before's table that is there and cannot be read: a
+        // directory in its place.
+        let root = tempfile::tempdir().expect("a directory");
+        let path = root.path().join("budgets.tsv");
+        std::fs::write(
+            &path,
+            format!(
+                "# kind: data\n# columns:\t{}\n{accepted}",
+                atomos_conformance::budgets::COLUMNS.join("\t")
+            ),
+        )
+        .expect("written");
+        let unread = said(read(&path, root.path(), day()).expect_err("a directory"));
+        assert!(
+            unread.starts_with(&format!("{} could not be read", root.path().display())),
+            "{unread}"
+        );
     }
 }

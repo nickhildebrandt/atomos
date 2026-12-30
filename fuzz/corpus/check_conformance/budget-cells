@@ -1,0 +1,5 @@
+# The budgets.
+# kind: data
+# columns:	id	quantity	unit	scope	class	bound	noise	instrument	measurement	rule	breaker	[accepted:]	[follows:]	[inputs:]	why
+stage-one	stage 1	processor-seconds	stage:commit	cpu-gate	<= 230	spreads	crates/atomos-ci/src/times.rs::said	0220	STD-BUILD-09	crates/atomos-ci/src/times.rs::a	accepted: <= 240 by D-20261229-0100 for M0.213 until 2027-01-12	measured
+bench-x	the build	processor-seconds	scenario:x	ab-regression	+3 %	the interval	bench:x	0191	STD-BUILD-01	crates/a/src/lib.rs::fails	accepted: +10 % by Q-900 for M0.1 until 2027-02-30	granted: Q-900	minutes
