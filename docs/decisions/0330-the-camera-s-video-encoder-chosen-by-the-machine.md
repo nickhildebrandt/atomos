@@ -66,6 +66,19 @@ specification](../desktop/ports/camera.md) ·
 > (WebM). So the Camera's and the shell's recording wait for the
 > renderer's first block, mediarender1 (roadmap M22.639).
 
+> **Held 2026-12-30, until roadmap M22.753 closes** (the coordinator's
+> rulings of 2026-12-30, 01:3x and 05:40, block cameraclaims): the card
+> records no video while the crash its encoder met on the test laptop is
+> unexplained -- fed through one VA display, `vah264lpenc` took the
+> Camera down 30 ms after its first surfaces, and readied before it was
+> in the pipeline it was handed no frame and every first video was lost.
+> The hold is a fault being mended, not a change of the owner's order
+> "the card first", which stands: the card's rows are out of the
+> Camera's choice and its preferences alike by one constant,
+> `atomos_camera::pipeline::CARD_RECORDS`, and the processor records
+> meanwhile, at its load. M22.753's closing step deletes the constant and
+> its dead branches, and this hold with it.
+
 ## Context
 
 Until this block the Camera recorded VP9 by libvpx on the processor, or
