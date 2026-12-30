@@ -112,6 +112,30 @@ pub fn set_capabilities(sets: CapabilitySets) -> Result<(), Errno> {
     ])
 }
 
+/// `capset(2)`: the thread's effective set made `effective`, its permitted
+/// and inheritable sets left as they are -- the one way atomos raises a
+/// capability for the steps that need it and lowers it again, so that a
+/// program holding one permitted reads what others send it with none
+/// effective (decision 0139 as amended, D-20261227-1526-6). A thread whose
+/// effective set already is `effective` is left alone, with no
+/// `capset(2)`.
+///
+/// # Errors
+///
+/// [`Errno::PERM`] for a capability asked that the permitted set does not
+/// hold, before the kernel is asked, as capset(2) itself would answer;
+/// otherwise what the kernel answered.
+pub fn set_effective_capabilities(effective: CapabilitySet) -> Result<(), Errno> {
+    let held = capabilities()?;
+    if !held.permitted.contains(effective) {
+        return Err(Errno::PERM);
+    }
+    if held.effective == effective {
+        return Ok(());
+    }
+    set_capabilities(CapabilitySets { effective, ..held })
+}
+
 /// `prctl(PR_CAPBSET_DROP)`: one capability taken out of the bounding set,
 /// so that no program this process executes regains it.
 ///

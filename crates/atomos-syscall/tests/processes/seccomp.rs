@@ -43,7 +43,7 @@ pub(crate) const PARTS: &[Part] = &[
 ];
 
 /// A filter that answers `matched` for `call` and lets every other run.
-fn answering(call: &str, matched: Action) -> Result<[Instruction; 4], String> {
+pub(crate) fn answering(call: &str, matched: Action) -> Result<[Instruction; 4], String> {
     let call = call.parse::<SystemCall>().map_err(|error| said(&error))?;
     Ok([
         Instruction::load_system_call(),

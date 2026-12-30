@@ -8,14 +8,17 @@
 
 use atomos_error::said;
 use atomos_syscall::process::{getegid, geteuid, getpid};
+use atomos_syscall::seccomp::{Action, seccomp_set_mode_filter};
 use atomos_syscall::thread::{
     CapabilitySet, CapabilitySets, capabilities, gettid, give_up_capabilities, no_new_privs,
-    remove_capability_from_bounding_set, set_capabilities, set_name, set_no_new_privs, setgroups,
+    remove_capability_from_bounding_set, set_capabilities, set_effective_capabilities, set_name,
+    set_no_new_privs, setgroups,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::Failed;
 
+use crate::seccomp::answering;
 use crate::{Part, Start, Test, check, ran, wire};
 
 /// The topic's tests.
@@ -29,6 +32,18 @@ pub(crate) const TESTS: &[Test] = &[
         body: capabilities_are_taken_out_and_never_put_back,
     },
     Test {
+        name: "the_effective_set_is_emptied_and_raised_again_within_the_permitted_one",
+        body: the_effective_set_is_emptied_and_raised_again_within_the_permitted_one,
+    },
+    Test {
+        name: "a_capability_not_permitted_is_refused_effective_and_nothing_changes",
+        body: a_capability_not_permitted_is_refused_effective_and_nothing_changes,
+    },
+    Test {
+        name: "an_effective_set_already_as_asked_is_left_without_a_capset",
+        body: an_effective_set_already_as_asked_is_left_without_a_capset,
+    },
+    Test {
         name: "the_bounding_set_loses_one_capability_at_a_time",
         body: the_bounding_set_loses_one_capability_at_a_time,
     },
@@ -39,6 +54,10 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "capabilities_given_up_without_setpcap_leave_the_bounding_set",
         body: capabilities_given_up_without_setpcap_leave_the_bounding_set,
+    },
+    Test {
+        name: "capabilities_given_up_by_a_thread_that_holds_none_make_no_capset",
+        body: capabilities_given_up_by_a_thread_that_holds_none_make_no_capset,
     },
     Test {
         name: "no_new_privileges_once_set_stays_set",
@@ -69,6 +88,18 @@ pub(crate) const PARTS: &[Part] = &[
         run: capabilities_taken,
     },
     Part {
+        name: "effective_lowered_and_raised",
+        run: effective_lowered_and_raised,
+    },
+    Part {
+        name: "effective_not_permitted",
+        run: effective_not_permitted,
+    },
+    Part {
+        name: "effective_unchanged",
+        run: effective_unchanged,
+    },
+    Part {
         name: "bounding_set_lowered",
         run: bounding_set_lowered,
     },
@@ -79,6 +110,10 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "given_up_without_setpcap",
         run: given_up_without_setpcap,
+    },
+    Part {
+        name: "given_up_holding_none",
+        run: given_up_holding_none,
     },
     Part {
         name: "no_new_privs_set",
@@ -208,6 +243,114 @@ fn capabilities_taken() -> Result<(), String> {
     check(back == Err(Errno::PERM), || format!("put back: {back:?}"))
 }
 
+/// The effective set made `effective` by the one way,
+/// [`set_effective_capabilities`]; why not, where it was not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests of set_effective_capabilities, each in a child of its own (ci/owners.tsv)"
+)]
+fn made_effective(effective: CapabilitySet) -> Result<(), Errno> {
+    set_effective_capabilities(effective)
+}
+
+/// Verifies: REQ-PERM-292. Technique: state-transition. Oracle: specification.
+///
+/// Every capability of a user namespace effective, none, then one raised
+/// again: capget(2) -- the effective set as asked each time, the permitted
+/// and inheritable sets as they were -- and capabilities(7): a capability
+/// the permitted set holds may be made effective again.
+fn the_effective_set_is_emptied_and_raised_again_within_the_permitted_one() -> Result<(), Failed> {
+    ran("effective_lowered_and_raised", Start::bare())?.passed()
+}
+
+fn effective_lowered_and_raised() -> Result<(), String> {
+    in_namespaces()?;
+    let before = capabilities_held()?;
+    check(before.permitted.contains(CapabilitySet::SYS_ADMIN), || {
+        format!("permitted before: {before:?}")
+    })?;
+    for effective in [CapabilitySet::empty(), CapabilitySet::SYS_ADMIN] {
+        made_effective(effective).map_err(|error| format!("{effective:?}: {}", said(&error)))?;
+        let now = capabilities_held()?;
+        check(
+            now == CapabilitySets {
+                effective,
+                ..before
+            },
+            || format!("{effective:?} asked, {now:?} held, {before:?} before"),
+        )?;
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-292. Technique: boundary. Oracle: specification.
+///
+/// A capability just out of the permitted set, asked beside one in it:
+/// capabilities(7) and capset(2) -- only a capability of the permitted set
+/// is made effective, `EPERM` otherwise -- and capget(2): the sets as they
+/// were after the refusal.
+fn a_capability_not_permitted_is_refused_effective_and_nothing_changes() -> Result<(), Failed> {
+    ran("effective_not_permitted", Start::bare())?.passed()
+}
+
+fn effective_not_permitted() -> Result<(), String> {
+    in_namespaces()?;
+    let held = capabilities_held()?;
+    set_capabilities(CapabilitySets {
+        effective: CapabilitySet::empty(),
+        permitted: held.permitted - CapabilitySet::BPF,
+        inheritable: held.inheritable,
+    })
+    .map_err(|error| format!("CAP_BPF taken out: {}", said(&error)))?;
+    let before = capabilities_held()?;
+    let asked = made_effective(CapabilitySet::SYS_ADMIN | CapabilitySet::BPF);
+    check(asked == Err(Errno::PERM), || {
+        format!("CAP_BPF asked, not permitted: {asked:?}")
+    })?;
+    let after = capabilities_held()?;
+    check(after == before, || format!("{after:?}, not {before:?}"))
+}
+
+/// Verifies: REQ-PERM-292. Technique: state-transition. Oracle: specification.
+///
+/// A filter that answers `capset(2)` with `ENOSYS`, then the effective set
+/// asked as it is, beyond the permitted set, and otherwise: seccomp(2) --
+/// the filter answers every `capset` made -- so the set asked as it is
+/// answers success with no call made, a set beyond the permitted one
+/// `EPERM` with no call made either, where the kernel asked would have
+/// given the filter's `ENOSYS`, and a set asked otherwise the filter's
+/// `ENOSYS`, the call made.
+fn an_effective_set_already_as_asked_is_left_without_a_capset() -> Result<(), Failed> {
+    ran("effective_unchanged", Start::bare())?.passed()
+}
+
+fn effective_unchanged() -> Result<(), String> {
+    in_namespaces()?;
+    let every = capabilities_held()?;
+    set_capabilities(CapabilitySets {
+        effective: every.effective - CapabilitySet::BPF,
+        permitted: every.permitted - CapabilitySet::BPF,
+        inheritable: every.inheritable,
+    })
+    .map_err(|error| format!("CAP_BPF taken out: {}", said(&error)))?;
+    let held = capabilities_held()?;
+    set_no_new_privs(true).map_err(|error| format!("no_new_privs: {}", said(&error)))?;
+    seccomp_set_mode_filter(&answering("capset", Action::Unsupported)?)
+        .map_err(|error| format!("the filter: {}", said(&error)))?;
+    let unchanged = made_effective(held.effective);
+    check(unchanged == Ok(()), || {
+        format!("{:?} asked as held: {unchanged:?}", held.effective)
+    })?;
+    let beyond = made_effective(CapabilitySet::SYS_ADMIN | CapabilitySet::BPF);
+    check(beyond == Err(Errno::PERM), || {
+        format!("CAP_BPF asked, not permitted, before the kernel is asked: {beyond:?}")
+    })?;
+    let changed = made_effective(CapabilitySet::SYS_ADMIN);
+    check(changed == Err(Errno::NOSYS), || {
+        format!("CAP_SYS_ADMIN alone asked: {changed:?}")
+    })
+}
+
 /// Technique: boundary (one capability, two, none) and state transition
 /// (with `CAP_SETPCAP`, then without any); oracle: prctl(2)'s
 /// `PR_CAPBSET_DROP` -- `EPERM` without `CAP_SETPCAP` -- proc(5)'s `CapBnd`
@@ -296,6 +439,42 @@ fn given_up_without_setpcap() -> Result<(), String> {
     check(after == before, || {
         format!("bounds {after:?}, not {before:?}")
     })
+}
+
+/// Verifies: REQ-PERM-292. Technique: state-transition. Oracle: specification.
+///
+/// Every set emptied, whatever the process was started with (a build
+/// machine's unit may give an inheritable capability), then a filter that
+/// answers `capset(2)` with `ENOSYS`: every capability given up by a
+/// thread that holds none answers success with no call made -- the
+/// function's contract, which a unit that refuses `@privileged` relies on
+/// -- where a call made would have given the filter's `ENOSYS`.
+fn capabilities_given_up_by_a_thread_that_holds_none_make_no_capset() -> Result<(), Failed> {
+    ran("given_up_holding_none", Start::bare())?.passed()
+}
+
+fn given_up_holding_none() -> Result<(), String> {
+    let none = CapabilitySet::empty();
+    set_capabilities(CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    })
+    .map_err(|error| format!("every set emptied: {}", said(&error)))?;
+    set_no_new_privs(true).map_err(|error| format!("no_new_privs: {}", said(&error)))?;
+    seccomp_set_mode_filter(&answering("capset", Action::Unsupported)?)
+        .map_err(|error| format!("the filter: {}", said(&error)))?;
+    let given_up = give_up_capabilities();
+    check(given_up == Ok(()), || {
+        format!("given up, holding none: {given_up:?}")
+    })?;
+    // The filter answers a call made: the sets set as they are.
+    let set = set_capabilities(CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    });
+    check(set == Err(Errno::NOSYS), || format!("set as held: {set:?}"))
 }
 
 /// Technique: state transition (clear, set, asked clear again); oracle:

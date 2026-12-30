@@ -7,16 +7,32 @@
 //! home was granted, the capabilities shed and the group's events relayed
 //! for as long as the person's service keeps the connection.
 //!
-//! **Nothing is held after the grant.** The group is made and marked while
-//! the service holds `CAP_SYS_ADMIN`; before a byte of the feed is read
-//! from the peer, the service gives up every capability -- effective,
-//! permitted, inheritable, and so the ambient set -- and sets
-//! `no_new_privs`, so that no program it could execute regains one: the
-//! bounding set's work, which itself would need `CAP_SETPCAP`. The relay
-//! runs as a process that may do nothing its user may not, for as long as
-//! a session lasts -- which is why its unit runs it as a user of its own,
-//! never root, the capability given as an ambient one (M22.48). The
-//! service has one thread: the sets are its.
+//! **Nothing of the peer is read with a capability effective.** The service's
+//! first act, before the connection is read, empties its effective set and
+//! keeps `CAP_SYS_ADMIN` permitted
+//! ([`atomos_syscall::thread::set_effective_capabilities`]): every call of the
+//! peer's -- the service interface's, asked in a loop until the deadline, and
+//! the grant's with its descriptor -- is read and parsed, its home judged and
+//! the mount table read, by a process that may do nothing its user may not. The
+//! capability is raised for one step alone, the group's creation and all its
+//! marks ([`raised`]), and lowered again on every way that step ends, its
+//! errors among them; a raise the thread is refused answers [`Refusal::Kernel`]
+//! with `EPERM`, as a refused mark does, and a lowering refused ends the
+//! service as [`Error::Lowered`]. The step takes the events it marks as an
+//! argument: a mask a later `Grant` names (the drive's, its own per consumer)
+//! is read with nothing effective, as every other parameter, and marked inside
+//! the same step, refused the same way. [`Scope::Directory`] raises nothing:
+//! any user may make its marks (coretech-r75; D-20261227-1526-6).
+//!
+//! **Nothing is held after the grant.** Once the reply is sent, and before
+//! a byte of the feed is read from the peer, the service gives up every
+//! capability -- effective, permitted, inheritable, and so the ambient set
+//! -- and sets `no_new_privs`, so that no program it could execute regains
+//! one: the bounding set's work, which itself would need `CAP_SETPCAP`.
+//! The relay runs as a process that may do nothing its user may not, for
+//! as long as a session lasts -- which is why its unit runs it as a user of
+//! its own, never root, the capability given as an ambient one (M22.48).
+//! The service has one thread: the sets are its.
 //!
 //! **The relay** passes on each read of the group as a frame -- its length
 //! in four bytes, little-endian, then the events, each one's process
@@ -44,7 +60,8 @@ use atomos_search_feed_interface::{
     ASK, BATCH, DEFINITION, EVENTS, GRANT, INTERFACE, LIMIT, PATIENCE, READS, REPORTS, frame,
 };
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
+use atomos_syscall::fs::fanotify::{self, EventFlags, InitFlags, MarkFlags};
+use atomos_syscall::thread::CapabilitySet;
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled, Received};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -52,6 +69,10 @@ use atomos_varlink::service::{Failure, Info};
 
 use crate::Error;
 use crate::grant::{self, Dataset};
+
+/// The one capability the service holds: what a mark of a whole file
+/// system takes, raised for the group's creation and its marks alone.
+const MARKING: CapabilitySet = CapabilitySet::SYS_ADMIN;
 
 /// What a group marks of the home and of each dataset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,10 +93,11 @@ pub enum Scope {
 ///
 /// # Errors
 ///
-/// [`Error`]: the exchange failed, the peer called what is not answered,
-/// the table could not be read, the home was refused, the capabilities
-/// could not be shed, or the events could not be passed on. Each was said
-/// to the peer where it could be.
+/// [`Error`]: the capabilities could not be lowered, before the peer was read
+/// or after the marks, the exchange failed, the peer called what is not
+/// answered, the table could not be read, the home was refused, the
+/// capabilities could not be shed, or the events could not be passed on. Each
+/// was said to the peer where it could be.
 pub fn serve(
     stream: UnixStream,
     table: impl FnOnce() -> Result<Vec<Mount>, atomos_mounts::Error>,
@@ -92,6 +114,9 @@ fn served(
     scope: Scope,
     patience: Duration,
 ) -> Result<(), Error> {
+    // Nothing of the peer is read with a capability effective: the one the
+    // marks take stays permitted, raised for them alone.
+    effective(CapabilitySet::empty()).map_err(Error::Lowered)?;
     // One deadline for all that comes before the grant: a peer that keeps
     // asking what the service is keeps no privileged process.
     let deadline = Instant::now() + patience;
@@ -178,25 +203,109 @@ fn granting(
     let home = descriptors.remove(0);
     let mounts = table().map_err(|error| (Refusal::MountsUnreadable, Error::Mounts(error)))?;
     let datasets = grant::granted(peer.uid(), &home, &mounts).map_err(refused)?;
-    let group = marked(&home, &datasets, scope).map_err(|errno| refused(Refusal::Kernel(errno)))?;
+    let group = marked(&home, &datasets, scope, EVENTS).map_err(unmarked)?;
     Ok((group, datasets))
 }
 
-/// A notification group marking `home` and each of `datasets` by `scope`.
-fn marked(home: &OwnedFd, datasets: &[Dataset], scope: Scope) -> Result<OwnedFd, Errno> {
-    let group = fanotify::init(InitFlags::NONBLOCK | REPORTS)?;
-    let (flags, events) = match scope {
-        Scope::FileSystem => (MarkFlags::ADD | MarkFlags::FILESYSTEM, EVENTS),
-        Scope::Directory => (
-            MarkFlags::ADD,
-            EVENTS | fanotify::EventFlags::EVENT_ON_CHILD,
+/// What a group not made or not marked answers the peer, and the error it
+/// is: the kernel's refusal of the raise or of a call of the step, or the
+/// capability not lowered after it, which the peer hears as the kernel's
+/// refusal too -- that is what it is to them -- while the service ends by
+/// its own name for it.
+fn unmarked(raising: Raising) -> (Refusal, Error) {
+    match raising {
+        Raising::Refused(errno) => (
+            Refusal::Kernel(errno),
+            Error::Refused(Refusal::Kernel(errno)),
         ),
-    };
+        Raising::Unlowered(errno) => (Refusal::Kernel(errno), Error::Lowered(errno)),
+    }
+}
+
+/// A notification group marking `home` and each of `datasets` for
+/// `events` by `scope`: under [`Scope::FileSystem`] made and marked with
+/// [`MARKING`] effective for that step alone ([`raised`]).
+fn marked(
+    home: &OwnedFd,
+    datasets: &[Dataset],
+    scope: Scope,
+    events: EventFlags,
+) -> Result<OwnedFd, Raising> {
+    match scope {
+        Scope::FileSystem => raised(MARKING, || {
+            grouped(
+                home,
+                datasets,
+                MarkFlags::ADD | MarkFlags::FILESYSTEM,
+                events,
+            )
+        }),
+        Scope::Directory => grouped(
+            home,
+            datasets,
+            MarkFlags::ADD,
+            events | EventFlags::EVENT_ON_CHILD,
+        )
+        .map_err(Raising::Refused),
+    }
+}
+
+/// A notification group made, marking `home` and each of `datasets` for
+/// `events` by `flags`.
+fn grouped(
+    home: &OwnedFd,
+    datasets: &[Dataset],
+    flags: MarkFlags,
+    events: EventFlags,
+) -> Result<OwnedFd, Errno> {
+    let group = fanotify::init(InitFlags::NONBLOCK | REPORTS)?;
     fanotify::mark(&group, flags, events, home)?;
     for dataset in datasets {
         fanotify::mark(&group, flags, events, &dataset.root)?;
     }
     Ok(group)
+}
+
+/// Why a step made with a capability raised ([`raised`]) gave nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Raising {
+    /// The kernel refused the raise -- `EPERM` where the thread does not
+    /// hold the capability permitted -- or a call of the step.
+    Refused(Errno),
+    /// The capability could not be lowered again after the step.
+    Unlowered(Errno),
+}
+
+/// What `step` gives, made with `capability` alone effective: raised
+/// before it -- and `step` not made where the raise is refused -- and
+/// lowered again however `step` ends, its errors and early returns all
+/// coming back here: the service's one way to make a capability
+/// effective. A lowering refused is the error, whatever `step` gave: the
+/// service ends rather than go on with a capability effective. The
+/// service's `step` makes system calls alone, none of which panics.
+///
+/// # Errors
+///
+/// [`Raising`]: the raise or a call of `step` refused, or the capability
+/// not lowered after it.
+pub fn raised<T>(
+    capability: CapabilitySet,
+    step: impl FnOnce() -> Result<T, Errno>,
+) -> Result<T, Raising> {
+    effective(capability).map_err(Raising::Refused)?;
+    let made = step();
+    effective(CapabilitySet::empty()).map_err(Raising::Unlowered)?;
+    made.map_err(Raising::Refused)
+}
+
+/// The thread's effective set made `set`, what it permits kept: emptied
+/// before the peer is read, and raised and lowered around the marks alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the search feed reads its peer with no capability effective and raises CAP_SYS_ADMIN for its marks alone (ci/owners.tsv)"
+)]
+fn effective(set: CapabilitySet) -> Result<(), Errno> {
+    atomos_syscall::thread::set_effective_capabilities(set)
 }
 
 /// `no_new_privs` set, and the thread's capabilities given up --
@@ -357,14 +466,79 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_json::Map;
+    use atomos_search_feed_interface::refusal::Refusal;
     use atomos_search_feed_interface::{LIMIT, PATIENCE};
+    use atomos_syscall::thread::CapabilitySet;
+    use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection;
     use atomos_varlink::message::Call;
 
-    use super::{Scope, served};
+    use super::{MARKING, Raising, Scope, raised, served, unmarked};
     use crate::Error;
+
+    /// Verifies: REQ-PERM-292. Technique: partition. Oracle: specification.
+    ///
+    /// A capability the thread may not raise, and none asked, on a thread
+    /// of its own, which gives up what it holds: capabilities(7) -- a
+    /// capability the permitted set does not hold is never made effective
+    /// -- and the guard's contract: the step is not made where the raise is
+    /// refused, and its own error is what it gives where it is made.
+    #[test]
+    fn a_raise_the_thread_is_not_permitted_is_refused_before_the_step_and_a_step_s_error_is_its_own()
+     {
+        std::thread::spawn(|| {
+            atomos_syscall::thread::give_up_capabilities().expect("every capability given up");
+            let made = std::cell::Cell::new(false);
+            let step = || {
+                made.set(true);
+                Ok(())
+            };
+            let refused = raised(MARKING, step);
+            assert_eq!(refused, Err(Raising::Refused(Errno::PERM)));
+            assert!(
+                !made.get(),
+                "the step was made though its capability was refused"
+            );
+            // The same step, its capability one the thread holds -- none:
+            // made.
+            assert_eq!(raised(CapabilitySet::empty(), step), Ok(()));
+            assert!(
+                made.get(),
+                "the step was not made though nothing was refused"
+            );
+            let failed = raised(CapabilitySet::empty(), || Err::<(), _>(Errno::NOENT));
+            assert_eq!(failed, Err(Raising::Refused(Errno::NOENT)));
+            let held = atomos_syscall::thread::capabilities().expect("the capabilities");
+            assert!(held.effective.is_empty(), "{held:?}");
+        })
+        .join()
+        .expect("the thread ran");
+    }
+
+    /// Verifies: REQ-PERM-292. Technique: partition. Oracle: specification.
+    ///
+    /// Each way a raised step gives nothing: the peer hears the kernel's
+    /// refusal for both, and the service ends by the kernel's refusal of
+    /// the marks or by the capability not lowered.
+    #[test]
+    fn a_step_refused_is_the_kernel_s_refusal_and_a_lowering_refused_the_service_s_own() {
+        let refused = unmarked(Raising::Refused(Errno::PERM));
+        assert_eq!(refused.0, Refusal::Kernel(Errno::PERM));
+        assert!(
+            matches!(refused.1, Error::Refused(Refusal::Kernel(Errno::PERM))),
+            "{:?}",
+            refused.1
+        );
+        let unlowered = unmarked(Raising::Unlowered(Errno::NOSYS));
+        assert_eq!(unlowered.0, Refusal::Kernel(Errno::NOSYS));
+        assert!(
+            matches!(unlowered.1, Error::Lowered(Errno::NOSYS)),
+            "{:?}",
+            unlowered.1
+        );
+    }
 
     /// Technique: boundary, a peer that keeps the connection busy past its
     /// patience (CONTRIBUTING.md §5d rule 38). Oracle: specification, the
