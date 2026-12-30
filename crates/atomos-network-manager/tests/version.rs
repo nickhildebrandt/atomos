@@ -37,7 +37,8 @@ fn the_program_takes_no_other_argument() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-network-manager: it takes no argument but engine and --version, and was given run\n"
+        "<3>[network-manager-arguments-unknown] it takes no argument but engine and --version, \
+         and was given run\n"
     );
 }
 
@@ -51,7 +52,8 @@ fn an_engine_started_without_its_connection_ends_at_once() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-network-manager engine: an engine is started by systemd with its one connection, and was handed another count\n"
+        "<3>[network-manager-engine-connection-unhanded] an engine is started by systemd with \
+         its one connection, and was handed another count\n"
     );
 }
 
@@ -66,8 +68,8 @@ fn the_program_serves_the_plan_the_image_holds_and_says_where_it_is_not() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-network-manager: the network plan /etc/atomos/network-plan.json cannot be \
-         read: No such file or directory (os error 2)\n"
+        "<3>[network-manager-plan-unread] the network plan /etc/atomos/network-plan.json cannot \
+         be read: No such file or directory (os error 2)\n"
     );
 }
 
@@ -94,7 +96,7 @@ fn an_engine_handed_its_connection_as_systemd_hands_it_ends_with_it() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-network-manager engine: the connection ended before a call\n"
+        "<3>[network-manager-engine-unserved] the connection ended before a call\n"
     );
 }
 
@@ -118,10 +120,10 @@ fn a_hand_over_it_cannot_take_is_said_and_it_serves_on() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<4>atomos-network-manager: what systemd handed it could not be taken, and what it \
-         keeps is not known: the descriptors systemd handed in could not be taken: descriptor 3 \
-         is not open\n\
-         <3>atomos-network-manager: the network plan /etc/atomos/network-plan.json cannot be \
-         read: No such file or directory (os error 2)\n"
+        "<4>[network-manager-handed-untaken] what systemd handed it could not be taken, and what \
+         it keeps is not known: the descriptors systemd handed in could not be taken: descriptor \
+         3 is not open\n\
+         <3>[network-manager-plan-unread] the network plan /etc/atomos/network-plan.json cannot \
+         be read: No such file or directory (os error 2)\n"
     );
 }

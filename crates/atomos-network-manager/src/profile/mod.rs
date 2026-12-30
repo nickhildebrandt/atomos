@@ -103,8 +103,9 @@ pub enum Error {
 /// Why the plan leaves a profile to nobody (T0).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
-    /// The plan declares the wireless network.
-    #[error("the plan declares the wireless network {ssid}: it is joined as the plan says")]
+    /// The plan declares the wireless network. Said without its SSID, which
+    /// no line of the journal carries.
+    #[error("the plan declares the profile's wireless network: it is joined as the plan says")]
     DeclaredNetwork {
         /// Its SSID, as the plan names it.
         ssid: String,

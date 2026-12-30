@@ -29,6 +29,8 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{PROFILE_JOINED_BY_ITSELF, PROFILE_LEFT_WITH_CARD};
 use atomos_network_manager::profile::layer::{
     Change, Key, Layer, Refusal, Retained, RetainedCheckpoint, RetainedJoin, Stored, automatic,
     stored,
@@ -129,7 +131,7 @@ fn without_a_desktop_session_every_change_is_refused_and_no_card_is_joined() {
          joins networks of their own on it"
     );
     let cards = BTreeMap::from([(name("enx0"), wired_card(true))]);
-    assert_eq!(layer.autoconnect(&cards), [] as [String; 0]);
+    assert_eq!(layer.autoconnect(&cards), []);
     assert!(layer.joined().is_empty());
 }
 
@@ -309,10 +311,13 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     cards.insert(name("enx0"), wired_card(true));
     assert_eq!(
         layer.autoconnect(&cards),
-        [
+        [(
+            Priority::Notice,
+            &PROFILE_JOINED_BY_ITSELF,
             "the card enx0 has a carrier, and the profile \"enx0\" of everyone is joined on it by \
-          itself"
-        ]
+             itself"
+                .to_owned()
+        )]
     );
     let made_for = automatic(&name("enx0"));
     assert_eq!(made_for.owner, Owner::Everyone);
@@ -321,7 +326,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     assert!(layer.made(&made_for.key()));
     assert_eq!(layer.kept().count(), 1, "kept nowhere");
     // Said once: joined, nothing more to say.
-    assert_eq!(layer.autoconnect(&cards), [] as [String; 0]);
+    assert_eq!(layer.autoconnect(&cards), []);
     // A kept profile of the second card's that joins by itself is joined
     // in place of one made for it.
     made(&mut layer, Change::Keep(wired_dock("enx1")));
@@ -335,8 +340,16 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     assert_eq!(
         gone,
         [
-            "the card enx0 is gone, and what was joined on it is left",
-            "the card enx1 is gone, and what was joined on it is left"
+            (
+                Priority::Notice,
+                &PROFILE_LEFT_WITH_CARD,
+                "the card enx0 is gone, and what was joined on it is left".to_owned()
+            ),
+            (
+                Priority::Notice,
+                &PROFILE_LEFT_WITH_CARD,
+                "the card enx1 is gone, and what was joined on it is left".to_owned()
+            )
         ]
     );
     assert!(layer.joined().is_empty());
@@ -353,10 +366,13 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     );
     assert_eq!(
         layer.autoconnect(&cards),
-        [
+        [(
+            Priority::Notice,
+            &PROFILE_JOINED_BY_ITSELF,
             "the card enx1 has a carrier, and the profile \"Dock\" of uid 1000 is joined on it by \
-          itself"
-        ]
+             itself"
+                .to_owned()
+        )]
     );
     assert_eq!(layer.joined_on(&name("enx0")), None);
 }
@@ -432,9 +448,9 @@ fn a_radio_s_carrier_joins_no_wired_profile() {
     let mut layer = seated_layer([wireless_home(), wired_dock("wlp2s0")]);
     made(&mut layer, join(&wireless_home(), "wlp2s0"));
     let cards = BTreeMap::from([(name("wlp2s0"), wireless_card(true))]);
-    assert_eq!(layer.autoconnect(&cards), [] as [String; 0]);
+    assert_eq!(layer.autoconnect(&cards), []);
     made(&mut layer, Change::Leave(name("wlp2s0")));
-    assert_eq!(layer.autoconnect(&cards), [] as [String; 0]);
+    assert_eq!(layer.autoconnect(&cards), []);
     assert_eq!(layer.joined_on(&name("wlp2s0")), None);
     assert!(
         !layer

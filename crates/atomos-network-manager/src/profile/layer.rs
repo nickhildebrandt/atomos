@@ -37,6 +37,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{PROFILE_JOINED_BY_ITSELF, PROFILE_LEFT_WITH_CARD};
 use atomos_network_plan::{InterfaceName, Plan};
 use serde::{Deserialize, Serialize};
 
@@ -392,9 +394,12 @@ impl Layer {
     /// and nothing joined on it joined by the first kept wired
     /// profile of the card's that joins by itself, or else by a profile
     /// made for it; and what is joined on a card the kernel no longer has
-    /// left, a profile made for it taken away with it. What changed, in
-    /// words, each change once.
-    pub fn autoconnect(&mut self, cards: &BTreeMap<InterfaceName, Card>) -> Vec<String> {
+    /// left, a profile made for it taken away with it. What changed, each
+    /// change once, as the journal is to hear it: at `notice`.
+    pub fn autoconnect(
+        &mut self,
+        cards: &BTreeMap<InterfaceName, Card>,
+    ) -> Vec<atomos_journal::Said> {
         let mut said = Vec::new();
         if !self.seated {
             return said;
@@ -415,8 +420,10 @@ impl Layer {
             .map(|(link, _)| link.clone())
             .collect();
         for link in gone {
-            said.push(format!(
-                "the card {link} is gone, and what was joined on it is left"
+            said.push((
+                Priority::Notice,
+                &PROFILE_LEFT_WITH_CARD,
+                format!("the card {link} is gone, and what was joined on it is left"),
             ));
             self.apply(Change::Leave(link));
         }
@@ -447,8 +454,10 @@ impl Layer {
                 self.made.insert(key.clone());
                 key
             };
-            said.push(format!(
-                "the card {card} has a carrier, and {key} is joined on it by itself"
+            said.push((
+                Priority::Notice,
+                &PROFILE_JOINED_BY_ITSELF,
+                format!("the card {card} has a carrier, and {key} is joined on it by itself"),
             ));
             self.joined.insert(card.clone(), key);
         }

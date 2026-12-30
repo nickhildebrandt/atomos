@@ -547,7 +547,7 @@ fn a_card_that_refuses_an_address_or_has_no_permanent_one_is_left_unused() {
     assert_eq!(atomos_error::said(&refused), said);
     assert_eq!(
         String::from_utf8(journal).unwrap(),
-        format!("<3>atomos-network-manager: {said}\n")
+        format!("<3>[network-manager-card-address-not-private] {said}\n")
     );
     assert_eq!(supplicant.asked_of("Scan"), Vec::<Vec<Value>>::new());
     // Refused at once where the access point is known, or once a scan
@@ -587,7 +587,7 @@ fn a_card_that_refuses_an_address_or_has_no_permanent_one_is_left_unused() {
     assert!(
         String::from_utf8(journal)
             .unwrap()
-            .contains("the card wlan0 cannot keep its address private")
+            .contains("<3>[network-manager-card-address-not-private] the card wlan0 cannot keep")
     );
     let unused = "the card wlan0 was left unused, as its address cannot be kept private";
     let mut journal = Vec::new();
@@ -1544,7 +1544,10 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
     });
     assert!(!reports.iter().any(joined), "{reports:?}");
     assert!(
-        journal.contains("<4>atomos-network-manager: a signal of wpa_supplicant's was passed over: the signal ScanDone does not carry what its API says"),
+        journal.contains(
+            "<4>[network-manager-supplicant-signal-passed-over] a signal of wpa_supplicant's was \
+             passed over: the signal ScanDone does not carry what its API says\n"
+        ),
         "{journal}"
     );
 }

@@ -432,7 +432,7 @@ fn what_the_plan_declares_is_left_to_nobody() {
     }
     assert_eq!(
         admit(&declared, &plan).unwrap_err().to_string(),
-        "the plan declares the wireless network office: it is joined as the plan says"
+        "the plan declares the profile's wireless network: it is joined as the plan says"
     );
 }
 

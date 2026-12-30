@@ -14,8 +14,9 @@ use std::os::fd::AsFd as _;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::message::power::POWER_ARGUMENTS_REFUSED;
 use atomos_journal::notify::Systemd;
-use atomos_power::program::{Kernel, Pace, Places, say, serve};
+use atomos_power::program::{Kernel, Pace, Places, serve};
 use atomos_syscall_process::process::Signal;
 
 fn main() -> ExitCode {
@@ -29,11 +30,10 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {
-        say(
-            journal,
+        atomos_journal::say(
             Priority::Error,
+            &POWER_ARGUMENTS_REFUSED,
             format!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
         std::io::stdin().as_fd().try_clone_to_owned(),
         &mut Systemd::of_the_process(),
         Kernel::open(),
-        journal,
+        &mut atomos_journal::Process,
         Pace::MACHINE,
         &[Signal::TERM],
     ))

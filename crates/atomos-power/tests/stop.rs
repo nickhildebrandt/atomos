@@ -81,7 +81,7 @@ fn a_stop_signal_ends_the_service_in_order_and_is_said() {
     assert_eq!(code, 0, "{journal}");
     assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
     assert!(
-        journal.ends_with("<5>atomos-power: stopping, as SIGTERM asked\n"),
+        journal.ends_with("<5>[power-stopping] stopping, as SIGTERM asked\n"),
         "{journal}"
     );
 }

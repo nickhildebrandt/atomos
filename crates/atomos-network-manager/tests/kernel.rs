@@ -20,6 +20,8 @@ use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::Family;
+use atomos_journal::Priority;
+use atomos_journal::message::network_manager::CARD_EVENT_UNREADABLE;
 use atomos_journal::notify::Told;
 use atomos_json::Value;
 use atomos_netlink::route::{Congestion, KernelKind, KernelLink, KernelRoute, Observed, UNICAST};
@@ -1251,8 +1253,8 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
             assert_eq!(served, 1);
             assert_eq!(
                 String::from_utf8(journal).expect("words"),
-                "<3>atomos-network-manager: the kernel cannot be reached: the netlink socket \
-                 failed: Too many open files (os error 24)\n"
+                "<3>[network-manager-kernel-unreachable] the kernel cannot be reached: the \
+                 netlink socket failed: Too many open files (os error 24)\n"
             );
         },
     );
@@ -1332,8 +1334,8 @@ fn a_service_without_the_firewall_s_policy_table_brings_no_link_up() {
                 served_once(),
                 (
                     1,
-                    "<2>atomos-network-manager: the firewall's table inet atomos is not loaded: \
-                     no link is brought up\n"
+                    "<2>[network-manager-unprotected] the firewall's table inet atomos is not \
+                     loaded: no link is brought up\n"
                         .to_owned()
                 )
             );
@@ -1343,8 +1345,8 @@ fn a_service_without_the_firewall_s_policy_table_brings_no_link_up() {
                 served_once(),
                 (
                     1,
-                    "<2>atomos-network-manager: the firewall's table inet atomos is dormant: no \
-                     link is brought up\n"
+                    "<2>[network-manager-unprotected] the firewall's table inet atomos is \
+                     dormant: no link is brought up\n"
                         .to_owned()
                 )
             );
@@ -1374,8 +1376,8 @@ fn a_service_that_cannot_read_the_firewall_s_tables_brings_no_link_up() {
                 served_once(),
                 (
                     1,
-                    "<2>atomos-network-manager: the firewall's table inet atomos cannot be read, \
-                     and no link is brought up: the kernel refused the firewall's tables: \
+                    "<2>[network-manager-unprotected] the firewall's table inet atomos cannot be \
+                     read, and no link is brought up: the kernel refused the firewall's tables: \
                      Operation not permitted (os error 1)\n"
                         .to_owned()
                 )
@@ -1434,9 +1436,9 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         assert_eq!(
             journal
                 .matches(
-                    "<4>atomos-network-manager: the kernel has no bbr among its TCP congestion \
-                     controls (reno cubic): the ways out's default routes keep the kernel's \
-                     default\n"
+                    "<4>[network-manager-congestion-control-missing] the kernel has no bbr \
+                     among its TCP congestion controls (reno cubic): the ways out's default \
+                     routes keep the kernel's default\n"
                 )
                 .count(),
             1,
@@ -1444,14 +1446,14 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         );
         let line = |words: &str| {
             journal
-                .find(&format!("<6>atomos-network-manager: {words}\n"))
+                .find(&format!("<6>[network-manager-write-applied] {words}\n"))
                 .unwrap_or_else(|| panic!("{words} not said: {journal}"))
         };
         // The card the firmware left up goes down first: its bond is not
         // there yet, and it waits for it down.
         assert_eq!(
             journal.lines().find(|said| said.starts_with("<6>")),
-            Some("<6>atomos-network-manager: setting lan_a down"),
+            Some("<6>[network-manager-write-applied] setting lan_a down"),
             "{journal}"
         );
         assert!(line("making the bond lan") < line("making lan_a a member of lan"));
@@ -1491,7 +1493,7 @@ impl Waiting for Plugging {
         self.announcements.wait(watched, longest)
     }
 
-    fn notes(&mut self) -> Vec<String> {
+    fn notes(&mut self) -> Vec<atomos_journal::Said> {
         self.announcements.notes()
     }
 
@@ -1572,11 +1574,13 @@ fn a_message_of_udev_s_that_cannot_be_read_is_warned_of_once_and_looked_again_fo
             assert_eq!(
                 notes,
                 [
-                    vec![
+                    vec![(
+                        Priority::Warning,
+                        &CARD_EVENT_UNREADABLE,
                         "a message of udev's of the cards cannot be read, so the links are read \
                          again: field 4 of an event gives a key again"
-                            .to_owned()
-                    ],
+                            .to_owned(),
+                    )],
                     Vec::new(),
                 ]
             );
@@ -1638,7 +1642,7 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                 "{journal}"
             );
             assert!(
-                journal.contains("<5>atomos-network-manager: the card lab_port came\n"),
+                journal.contains("<5>[network-manager-card-came] the card lab_port came\n"),
                 "{journal}"
             );
             let found = links();
@@ -1745,8 +1749,9 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             assert_eq!((keeping.took, keeping.drawn), (None, 1));
             assert!(
                 journal.starts_with(
-                    "<4>atomos-network-manager: the model kept across the restart is not taken \
-                     up: it is no JSON of a kept model's form, from line 1, column 1\n"
+                    "<4>[network-manager-model-not-taken-up] the model kept across the restart \
+                     is not taken up: it is no JSON of a kept model's form, from line 1, column \
+                     1\n"
                 ),
                 "{journal}"
             );
@@ -1759,8 +1764,8 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             let (journal, keeping) = served_at(places, &mut told, handed, 2);
             assert!(
                 journal.starts_with(&format!(
-                    "<6>atomos-network-manager: the model kept across the restart is taken up \
-                     at generation {generation} of lineage {}\n",
+                    "<6>[network-manager-model-taken-up] the model kept across the restart is \
+                     taken up at generation {generation} of lineage {}\n",
                     lineage(7)
                 )),
                 "{journal}"
@@ -1782,8 +1787,8 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             let (journal, keeping) = served_at(places, &mut told, handed, 1);
             assert!(
                 journal.contains(&format!(
-                    "<4>atomos-network-manager: another model kept across the restart was \
-                     refused, so the one taken up goes on under the new lineage {}\n",
+                    "<4>[network-manager-model-beside-refused] another model kept across the \
+                     restart was refused, so the one taken up goes on under the new lineage {}\n",
                     lineage(1)
                 )),
                 "{journal}"
@@ -1923,15 +1928,16 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
             let (journal, keeping) = served_at(places, &mut told, Vec::new(), 2);
             assert!(
                 journal.contains(
-                    "<4>atomos-network-manager: the profile's file 1000-00.json is not taken: the \
-                     profile is not one: it is no JSON of a profile's form, from line 1, column 1"
+                    "<4>[network-manager-profile-file-unread] the profile's file 1000-00.json is \
+                     not taken: the profile is not one: it is no JSON of a profile's form, from \
+                     line 1, column 1"
                 ),
                 "{journal}"
             );
             assert!(
                 journal.contains(
-                    "<4>atomos-network-manager: the profile \"Dock\" of uid 1000 is not taken: \
-                     the plan declares the link uplink: what is on it is the plan's\n"
+                    "<4>[network-manager-profile-refused] the profile \"Dock\" of uid 1000 is not \
+                     taken: the plan declares the link uplink: what is on it is the plan's\n"
                 ),
                 "{journal}"
             );
@@ -2026,17 +2032,17 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             let (journal, keeping) = served_at(places, &mut told, handed, 1);
             assert!(
                 journal.contains(
-                    "<5>atomos-network-manager: the checkpoint 3 was open as the service \
-                     stopped, and is rolled back: the links are joined as before it, the \
-                     profiles are as their directory keeps them\n"
+                    "<5>[network-manager-checkpoint-rolled-back-at-start] the checkpoint 3 was \
+                     open as the service stopped, and is rolled back: the links are joined as \
+                     before it, the profiles are as their directory keeps them\n"
                 ),
                 "{journal}"
             );
             assert!(
                 journal.contains(&format!(
-                    "<3>atomos-network-manager: the persons' profiles cannot be read, and none \
-                     is taken: the profiles' directory {} failed: No such file or directory (os \
-                     error 2)\n",
+                    "<3>[network-manager-profiles-unread] the persons' profiles cannot be read, \
+                     and none is taken: the profiles' directory {} failed: No such file or \
+                     directory (os error 2)\n",
                     profiles.display()
                 )),
                 "{journal}"

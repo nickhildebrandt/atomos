@@ -43,7 +43,7 @@ fn the_program_takes_no_other_argument() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-power: it takes no argument but --version, and was given run\n"
+        "<3>[power-arguments-refused] it takes no argument but --version, and was given run\n"
     );
 }
 
@@ -88,8 +88,8 @@ fn its_end(mut child: std::process::Child) -> (Option<i32>, String) {
 }
 
 /// The line every start says first, on a machine without knobs.
-const FOUND: &str = "<6>atomos-power: 0 frequency policies (no driver), 0 processors with a bias, \
-                     a platform profile none; it offers no profile\n";
+const FOUND: &str = "<6>[power-machine-found] 0 frequency policies (no driver), 0 processors \
+                     with a bias, a platform profile none; it offers no profile\n";
 
 /// Requirement: the program serves the socket systemd hands it as its
 /// standard input (`StandardInput=socket`, roadmap M12.50), and ends with
@@ -103,9 +103,9 @@ fn the_program_says_where_systemd_handed_it_no_socket() {
     assert_eq!(
         said,
         format!(
-            "{FOUND}<3>atomos-power: systemd's socket /run/atomos-power/de.ts13.atomos.Power was not \
-             handed as the standard input: what it is could not be asked: Socket operation on \
-             non-socket (os error 88)\n"
+            "{FOUND}<3>[power-socket-refused] systemd's socket \
+             /run/atomos-power/de.ts13.atomos.Power was not handed as the standard input: what it \
+             is could not be asked: Socket operation on non-socket (os error 88)\n"
         )
     );
 }
@@ -145,6 +145,6 @@ fn the_program_serves_the_socket_it_is_handed_and_ends_at_sigterm() {
     assert_eq!(status, Some(0), "{said}");
     assert_eq!(
         said,
-        format!("{FOUND}<5>atomos-power: stopping, as SIGTERM asked\n")
+        format!("{FOUND}<5>[power-stopping] stopping, as SIGTERM asked\n")
     );
 }

@@ -49,6 +49,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use atomos_error::said;
 use atomos_event_loop::RegistrationToken;
 use atomos_journal::Priority;
+use atomos_journal::message::power::{
+    POWER_CALL_REFUSED, POWER_CHANGE_REFUSED, POWER_CONNECTION_ENDED, POWER_CONNECTION_UNSERVED,
+};
 use atomos_json::Map;
 use atomos_serving::{Caps, Conversation, HighWater, Place, Queued, Turn};
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
@@ -233,7 +236,7 @@ struct Round<'a> {
     served: Served,
     /// The holds a choice ended, by their calls.
     ended: Vec<u64>,
-    notes: &'a mut Vec<(Priority, String)>,
+    notes: &'a mut Vec<atomos_journal::Said>,
 }
 
 /// What came on connection `id`, read, and each call it may make now
@@ -255,6 +258,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
                 Ok(incoming) => dispatch(id, caller, incoming, round),
                 Err(failure) if call.oneway => round.notes.push((
                     Priority::Notice,
+                    &POWER_CALL_REFUSED,
                     format!(
                         "a call of uid {} was refused: {}",
                         caller.peer.user().uid(),
@@ -296,6 +300,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
         {
             round.notes.push((
                 Priority::Info,
+                &POWER_CHANGE_REFUSED,
                 format!(
                     "a change of uid {} was refused: {}",
                     caller.peer.user().uid(),
@@ -363,8 +368,9 @@ pub struct Server {
     first: u64,
     /// The state last sent to the subscribers.
     published: Option<State>,
-    /// What happened that the journal is to hear.
-    notes: Vec<(Priority, String)>,
+    /// What happened that the journal is to hear, each line with its
+    /// message.
+    notes: Vec<atomos_journal::Said>,
     /// The sources of the connections ended, which the loop is to remove.
     left: Vec<RegistrationToken>,
 }
@@ -392,9 +398,10 @@ impl Server {
             u64,
         ) -> Result<RegistrationToken, atomos_event_loop::Error>,
     ) {
-        let admitted = self.admitted(held, insert);
-        self.notes
-            .extend(admitted.err().map(|error| (Priority::Error, said(&error))));
+        if let Err(error) = self.admitted(held, insert) {
+            self.notes
+                .push((Priority::Error, &POWER_CONNECTION_UNSERVED, said(&error)));
+        }
     }
 
     /// [`admit`](Self::admit), which may fail.
@@ -453,8 +460,9 @@ impl Server {
         }
     }
 
-    /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+    /// What happened that the journal is to hear since the last call, each
+    /// line with its message.
+    pub fn notes(&mut self) -> Vec<atomos_journal::Said> {
         std::mem::take(&mut self.notes)
     }
 
@@ -588,6 +596,7 @@ impl Server {
             if let Some(Some(why)) = ended.get(&id) {
                 self.notes.push((
                     Priority::Notice,
+                    &POWER_CONNECTION_ENDED,
                     format!(
                         "a connection of uid {} was ended: {why}",
                         caller.peer.user().uid()

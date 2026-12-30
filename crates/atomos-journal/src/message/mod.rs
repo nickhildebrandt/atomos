@@ -59,12 +59,14 @@ pub mod keyring;
 pub mod location;
 pub mod login;
 pub mod microphones;
+pub mod network_manager;
 pub mod node;
 pub mod node_health;
 pub mod notifications;
 pub mod polkit_agent;
 pub mod pools;
 pub mod portal;
+pub mod power;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
@@ -230,6 +232,10 @@ pub static PROGRAMS: &[Program] = &[
         messages: login::MESSAGES,
     },
     Program {
+        name: "atomos-network-manager",
+        messages: network_manager::MESSAGES,
+    },
+    Program {
         name: "atomos-node",
         messages: node::MESSAGES,
     },
@@ -252,6 +258,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-portal",
         messages: portal::MESSAGES,
+    },
+    Program {
+        name: "atomos-power",
+        messages: power::MESSAGES,
     },
     Program {
         name: "atomos-printd",

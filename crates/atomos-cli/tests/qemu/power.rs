@@ -11,10 +11,12 @@
 //! M22.73), asked of systemd's own manager over the system bus from the
 //! service's confinement (decision 0327).
 
+use atomos_journal::message::power::POWER_STOPPING;
 use atomos_test_world::answer::{Answer, Verdict};
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::entries;
 use crate::acceptance::realtime::a_seated_desktop;
 use crate::acceptance::session_scope::a_kiosk_to_log_in_to;
 use crate::common::shown_property;
@@ -122,6 +124,18 @@ fn in_the_agent_layer_under_the_base_s_floor(as_root: &dyn Fn(&str) -> String) {
     );
 }
 
+/// The entries of the service's run `invocation`, asked by `as_root`, as
+/// journalctl writes them with the fields that tell their message: a test
+/// finds its stop by its message's identity -- on the run's stream, the name
+/// at the head of its words (`atomos_journal::identity`) -- never by its
+/// words.
+fn entries_of_the_run(as_root: &dyn Fn(&str) -> String, invocation: &str) -> String {
+    as_root(&entries::command(
+        &format!("-b -u atomos-power.service --invocation={invocation}"),
+        &[],
+    ))
+}
+
 /// The power service of a booted machine, asked by `as_root` -- a command
 /// run by root on it -- and by `as_caller`, a command run there by a user
 /// of no privilege: listening on systemd's socket and running since boot,
@@ -219,11 +233,10 @@ fn answered_stopped_and_started_again(
             // handled.
             assert_eq!(shown_property(&stopped, "ExecMainCode"), "1", "{stopped}");
             assert_eq!(shown_property(&stopped, "ExecMainStatus"), "0", "{stopped}");
+            let stop = entries_of_the_run(as_root, &first);
             assert!(
-                journal
-                    .lines()
-                    .any(|line| line == "atomos-power: stopping, as SIGTERM asked"),
-                "{journal}"
+                !entries::instances(&stop, &[&POWER_STOPPING]).is_empty(),
+                "{stop}"
             );
             assert!(
                 !journal

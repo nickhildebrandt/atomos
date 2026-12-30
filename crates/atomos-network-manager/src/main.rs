@@ -17,9 +17,12 @@
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    ARGUMENTS_UNKNOWN, ENGINE_CONNECTION_UNHANDED, HANDED_UNTAKEN,
+};
 use atomos_journal::notify::{Systemd, inherited};
 use atomos_network_manager::engine::{serve, slot};
-use atomos_network_manager::program::{Places, say};
+use atomos_network_manager::program::Places;
 use atomos_network_manager::snapshot::Store;
 
 fn main() -> ExitCode {
@@ -45,10 +48,10 @@ fn main() -> ExitCode {
     // known ([`Store::at`]), and that is said.
     let handed = inherited(taken, names.as_deref())
         .inspect_err(|error| {
-            say(
-                &mut atomos_journal::Process,
+            atomos_journal::say(
                 Priority::Warning,
-                format!(
+                &HANDED_UNTAKEN,
+                format_args!(
                     "what systemd handed it could not be taken, and what it keeps is not known: {}",
                     atomos_error::said(error)
                 ),
@@ -59,10 +62,10 @@ fn main() -> ExitCode {
         [] => reconciler(handed),
         [command] if command == "engine" => engine(handed),
         _ => {
-            say(
-                &mut atomos_journal::Process,
+            atomos_journal::say(
                 Priority::Error,
-                format!(
+                &ARGUMENTS_UNKNOWN,
+                format_args!(
                     "it takes no argument but engine and --version, and was given {}",
                     arguments.join(" ")
                 ),
@@ -94,9 +97,9 @@ fn engine(handed: Option<Vec<(String, std::os::fd::OwnedFd)>>) -> ExitCode {
     let mut journal = atomos_journal::Process;
     let mut handed = handed.unwrap_or_default().into_iter();
     let (Some((_, connection)), None) = (handed.next(), handed.next()) else {
-        serve::say(
-            &mut journal,
+        atomos_journal::say(
             Priority::Error,
+            &ENGINE_CONNECTION_UNHANDED,
             "an engine is started by systemd with its one connection, and was handed another count",
         );
         return ExitCode::from(2);

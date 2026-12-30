@@ -44,10 +44,12 @@ use std::time::Duration;
 use atomos_cryptography::derive::Underived;
 use atomos_cryptography::random::Unavailable;
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    CARD_ADDRESS_NOT_PRIVATE, SUPPLICANT_SIGNAL_PASSED_OVER,
+};
 use atomos_secret::Bytes;
 use atomos_syscall::time::{self, ClockId};
 
-use crate::program::say;
 use crate::supplicant::event::Event;
 use crate::supplicant::network::Passphrase;
 use crate::supplicant::properties::{Bss, Interface};
@@ -250,9 +252,9 @@ impl Driver {
         let mut reports = std::mem::take(&mut self.pending);
         match heard {
             None => {}
-            Some(Err(error)) => say(
-                journal,
+            Some(Err(error)) => journal.say(
                 Priority::Warning,
+                &SUPPLICANT_SIGNAL_PASSED_OVER,
                 format_args!(
                     "a signal of wpa_supplicant's was passed over: {}",
                     atomos_error::said(&error)
@@ -411,10 +413,10 @@ impl Driver {
                         card: self.card.clone(),
                         source: refused,
                     };
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Error,
-                        format_args!("{}", atomos_error::said(&error)),
+                        &CARD_ADDRESS_NOT_PRIVATE,
+                        atomos_error::said(&error),
                     );
                     return Err(error);
                 }

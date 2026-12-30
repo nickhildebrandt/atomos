@@ -24,6 +24,13 @@ use std::time::{Duration, Instant};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::system_calls::AllowList;
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    ENGINE_CONNECTION_FAILED, ENGINE_CONNECTION_MISPLACED, ENGINE_CONNECTION_UNPLACED,
+    ENGINE_FRAME_REFUSED, ENGINE_NEIGHBOURS_OVERFLOWED, ENGINE_REPLIES_UNREAD,
+    ENGINE_SECOND_MESSAGE, ENGINE_SERVING, ENGINE_SLOT_UNPLACED, ENGINE_SLOT_UNREAD,
+    ENGINE_UNCONFINABLE, ENGINE_UNSERVED, ENGINE_WAIT_FAILED,
+};
+use atomos_network_plan::InterfaceName;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{self, RecvFlags};
 use atomos_syscall::time::Timespec;
@@ -53,19 +60,6 @@ pub const UNSENT: usize = 256 * 1024;
 /// keeps it from answering. Twice the table's [`MOST`], so that every
 /// neighbour of a full table told at once is read in one turn.
 pub const FRAMES_A_TURN: usize = 2 * MOST;
-
-/// Says `text` to `journal` at `priority`, as an engine: the one place an
-/// engine writes a line (§5d rule 27).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: &str) {
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-network-manager engine: {text}"),
-    ));
-}
 
 /// Why an engine has no call to serve.
 #[derive(Debug, thiserror::Error)]
@@ -137,10 +131,10 @@ pub fn placed(
     match placed {
         Ok(connection) => served(connection, journal),
         Err(errno) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                &format!(
+                &ENGINE_CONNECTION_UNPLACED,
+                format_args!(
                     "the connection could not be put at descriptor {slot}: {}",
                     atomos_error::said(&errno)
                 ),
@@ -157,10 +151,10 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
     // The filter lets the engine send on [`CONNECTION`] alone: a connection
     // at another number could carry no reply.
     if connection.as_raw_fd() != CONNECTION {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
-            &format!(
+            &ENGINE_CONNECTION_MISPLACED,
+            format_args!(
                 "the connection is at descriptor {}, not at {CONNECTION}",
                 connection.as_raw_fd()
             ),
@@ -176,7 +170,11 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
         Ok(called) => called,
         Err(unserved) => {
             let _ = connection.flush();
-            say(journal, Priority::Error, &atomos_error::said(&unserved));
+            journal.say(
+                Priority::Error,
+                &ENGINE_UNSERVED,
+                atomos_error::said(&unserved),
+            );
             return 1;
         }
     };
@@ -193,14 +191,13 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
                 );
                 connection.send(&interface::refused(&reason).json(), Vec::new());
                 let _ = connection.flush();
-                say(journal, Priority::Error, &reason);
+                journal.say(Priority::Error, &ENGINE_SLOT_UNPLACED, reason);
                 return 1;
             }
         }
     }
-    let serving = format!("serving {} confined", serve.link);
     listed(allow_list(), journal).map_or(1, |list| {
-        confined(&list, &serving, &mut connection, &slots, journal)
+        confined(&list, &serve.link, &mut connection, &slots, journal)
     })
 }
 
@@ -209,7 +206,7 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
 /// link unconfined.
 fn confined(
     list: &AllowList,
-    serving: &str,
+    link: &InterfaceName,
     connection: &mut Connection,
     slots: &BTreeMap<Slot, OwnedFd>,
     journal: &mut dyn atomos_journal::Journal,
@@ -218,7 +215,11 @@ fn confined(
         limits: LIMITS,
         system_calls: list,
     });
-    say(journal, Priority::Info, serving);
+    journal.say(
+        Priority::Info,
+        &ENGINE_SERVING,
+        format_args!("serving {link} confined"),
+    );
     let mut engine = Engine {
         neighbours: Neighbours::default(),
         refused: Vec::new(),
@@ -233,8 +234,14 @@ fn listed(
     list: Result<AllowList, confinement::Error>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Option<AllowList> {
-    list.map_err(|error| say(journal, Priority::Critical, &atomos_error::said(&error)))
-        .ok()
+    list.map_err(|error| {
+        journal.say(
+            Priority::Critical,
+            &ENGINE_UNCONFINABLE,
+            atomos_error::said(&error),
+        );
+    })
+    .ok()
 }
 
 /// What a flush of the connection left -- how much is still unsent, or why
@@ -246,13 +253,20 @@ fn sent(
     flushed: Result<usize, atomos_varlink::connection::Error>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> ControlFlow<u8> {
-    let why = match flushed {
+    match flushed {
         Ok(queued) if queued <= UNSENT => return ControlFlow::Continue(()),
         Err(error) if ended_by_the_reconciler(&error) => return ControlFlow::Break(0),
-        Ok(_) => "the reconciler reads no more of what the engine answers".to_owned(),
-        Err(error) => atomos_error::said(&error),
-    };
-    say(journal, Priority::Error, &why);
+        Ok(_) => journal.say(
+            Priority::Error,
+            &ENGINE_REPLIES_UNREAD,
+            "the reconciler reads no more of what the engine answers",
+        ),
+        Err(error) => journal.say(
+            Priority::Error,
+            &ENGINE_CONNECTION_FAILED,
+            atomos_error::said(&error),
+        ),
+    }
     ControlFlow::Break(1)
 }
 
@@ -275,10 +289,10 @@ fn waited(
     match answered {
         Ok(_) | Err(Errno::INTR) => ControlFlow::Continue(()),
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                &format!("waiting failed: {}", atomos_error::said(&error)),
+                &ENGINE_WAIT_FAILED,
+                format_args!("waiting failed: {}", atomos_error::said(&error)),
             );
             ControlFlow::Break(1)
         }
@@ -304,16 +318,21 @@ fn from_reconciler(
     filled: Result<Filled, atomos_varlink::connection::Error>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> ControlFlow<u8> {
-    let why = match filled {
+    match filled {
         Ok(Filled::Waiting) => return ControlFlow::Continue(()),
         Ok(Filled::Ended) => return ControlFlow::Break(0),
         Err(error) if ended_by_the_reconciler(&error) => return ControlFlow::Break(0),
-        Ok(Filled::Read) => {
-            "the reconciler sent a second message on a connection of one call".to_owned()
-        }
-        Err(error) => atomos_error::said(&error),
-    };
-    say(journal, Priority::Error, &why);
+        Ok(Filled::Read) => journal.say(
+            Priority::Error,
+            &ENGINE_SECOND_MESSAGE,
+            "the reconciler sent a second message on a connection of one call",
+        ),
+        Err(error) => journal.say(
+            Priority::Error,
+            &ENGINE_CONNECTION_FAILED,
+            atomos_error::said(&error),
+        ),
+    }
     ControlFlow::Break(1)
 }
 
@@ -325,10 +344,10 @@ fn unread(error: Errno, slot: Slot, journal: &mut dyn atomos_journal::Journal) -
         Errno::INTR => true,
         Errno::AGAIN => false,
         _ => {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
-                &format!(
+                &ENGINE_SLOT_UNREAD,
+                format_args!(
                     "the slot {slot} could not be read: {}",
                     atomos_error::said(&error)
                 ),
@@ -434,10 +453,10 @@ impl Engine {
                     let passed_over = self.neighbours.overflowed();
                     changes.extend(self.neighbours.heard(frame.heard, Instant::now()));
                     if passed_over == 0 && self.neighbours.overflowed() == 1 {
-                        say(
-                            journal,
+                        journal.say(
                             Priority::Notice,
-                            &format!(
+                            &ENGINE_NEIGHBOURS_OVERFLOWED,
+                            format_args!(
                                 "the link has more than {MOST} neighbours: the frames of one more are passed over until one leaves"
                             ),
                         );
@@ -458,10 +477,10 @@ impl Engine {
             return;
         }
         self.refused.push((kind, 1));
-        say(
-            journal,
+        journal.say(
             Priority::Notice,
-            &format!(
+            &ENGINE_FRAME_REFUSED,
+            format_args!(
                 "a neighbour's frame is refused, as each of its kind will be: {}",
                 atomos_error::said(refusal)
             ),
@@ -518,8 +537,9 @@ mod tests {
         assert_eq!(status, 1);
         assert!(!served, "nothing served off its slot");
         assert!(
-            journal.contains(&format!(
-                "the connection could not be put at descriptor {slot}"
+            journal.starts_with(&format!(
+                "<3>[network-manager-engine-connection-unplaced] the connection could not be put \
+                 at descriptor {slot}: "
             )),
             "{journal}"
         );
@@ -642,7 +662,7 @@ mod tests {
         assert!(list.is_none());
         assert!(
             why.starts_with(
-                "<2>atomos-network-manager engine: the engine's restrictions were refused"
+                "<2>[network-manager-engine-unconfinable] the engine's restrictions were refused"
             ),
             "{why}"
         );
@@ -657,13 +677,23 @@ mod tests {
         );
         let (code, why) = said(|journal| sent(Ok(UNSENT + 1), journal));
         assert_eq!(code, ControlFlow::Break(1));
-        assert!(why.contains("reads no more"), "{why}");
+        assert_eq!(
+            why,
+            "<3>[network-manager-engine-replies-unread] the reconciler reads no more of what \
+             the engine answers\n"
+        );
         let (code, why) = said(|journal| sent(Err(Error::EndedInMessage), journal));
         assert_eq!(code, ControlFlow::Break(1));
-        assert!(why.starts_with("<3>"), "{why}");
+        assert!(
+            why.starts_with("<3>[network-manager-engine-connection-failed] "),
+            "{why}"
+        );
         let (code, why) = said(|journal| sent(Err(Error::Socket(Errno::NOBUFS)), journal));
         assert_eq!(code, ControlFlow::Break(1));
-        assert!(why.starts_with("<3>"), "{why}");
+        assert!(
+            why.starts_with("<3>[network-manager-engine-connection-failed] "),
+            "{why}"
+        );
     }
 
     /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
@@ -708,7 +738,10 @@ mod tests {
         );
         let (code, why) = said(|journal| waited(Err(Errno::NOMEM), journal));
         assert_eq!(code, ControlFlow::Break(1));
-        assert!(why.contains("waiting failed"), "{why}");
+        assert!(
+            why.starts_with("<3>[network-manager-engine-wait-failed] waiting failed: "),
+            "{why}"
+        );
     }
 
     /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
@@ -724,10 +757,17 @@ mod tests {
         );
         let (code, why) = said(|journal| from_reconciler(Ok(Filled::Read), journal));
         assert_eq!(code, ControlFlow::Break(1));
-        assert!(why.contains("second message"), "{why}");
+        assert_eq!(
+            why,
+            "<3>[network-manager-engine-second-message] the reconciler sent a second message \
+             on a connection of one call\n"
+        );
         let (code, why) = said(|journal| from_reconciler(Err(Error::EndedInMessage), journal));
         assert_eq!(code, ControlFlow::Break(1));
-        assert!(why.starts_with("<3>"), "{why}");
+        assert!(
+            why.starts_with("<3>[network-manager-engine-connection-failed] "),
+            "{why}"
+        );
     }
 
     /// Verifies: REQ-NET-11. Technique: partition. Oracle: specification.
@@ -745,7 +785,7 @@ mod tests {
         assert!(!again);
         assert!(
             why.starts_with(
-                "<5>atomos-network-manager engine: the slot neighbours could not be read"
+                "<5>[network-manager-engine-slot-unread] the slot neighbours could not be read"
             ),
             "{why}"
         );

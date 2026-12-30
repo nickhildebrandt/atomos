@@ -6,10 +6,14 @@
 //! every half of its watchdog's time, and how the network stands
 //! (research atomos-network-manager, sections 4.5 and 4.11).
 //!
-//! What it says goes to the journal, each line with its priority, and each
-//! state once, when it starts: a write the kernel took, at `info`; one it
-//! refused, and a look at the kernel that failed, at `err`; a conflict, at
-//! `warning`; what waits for a link, and what is not there, at `notice`.
+//! What it says goes to the journal, each line with its priority and its
+//! message of the journal's catalogue
+//! (`atomos_journal::message::network_manager`) -- a line made in another
+//! part, the socket's or the engines', with the message that part chose
+//! --, and each state once, when it starts: a write the kernel took, at
+//! `info`; one it refused, and a look at the kernel that failed, at `err`;
+//! a conflict, at `warning`; what waits for a link, and what is not there,
+//! at `notice`.
 //!
 //! **A change by hand is said, never undone** (the owner's decisions
 //! D-20261223-0423-2 and D-20261223-0659-5, [`crate::departure`]): what
@@ -81,13 +85,22 @@
 //! deadlines.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fmt::Display;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    ACCOUNTS_SHARE_UID, CARD_CAME, CARD_EVENT_UNREADABLE, CARD_MISSING, CARD_MISSING_SERVED,
+    CHECKPOINT_ROLLED_BACK_AT_START, CONFLICT, CONGESTION_CONTROL_MISSING,
+    CONGESTION_CONTROLS_UNREAD, COUNTRY_NOT_HELD, COUNTRY_UNNAMED, DEPARTURE_BEGUN,
+    DEPARTURE_ENDED, FINDING_ENDED, KERNEL_UNREACHABLE, KERNEL_UNREADABLE, LINEAGE_NUMBERED,
+    LINEAGE_UNDRAWN, MODEL_BESIDE_REFUSED, MODEL_NOT_TAKEN_UP, MODEL_TAKEN_UP, MODEL_UNKEPT,
+    NOT_THERE, OFFLOAD_KEPT, PLAN_REFUSED, PLAN_UNREAD, PROFILE_FILE_UNREAD, PROFILE_REFUSED,
+    PROFILE_UNSTORED, PROFILES_UNREAD, RADIOS_UNSWITCHED, SOCKET_UNBOUND, UNPROTECTED, UNWAITABLE,
+    WAITING, WRITE_APPLIED, WRITE_REFUSED,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_json::{Map, Value};
 use atomos_netlink::route::Congestion;
@@ -158,10 +171,10 @@ pub trait Waiting {
     /// The links the kernel announced administratively down since the
     /// last call, by index.
     fn downs(&mut self) -> BTreeSet<u32>;
-    /// What the waits since the last call found to warn of, in words: a
-    /// message of root's on udev's group that could not be read, each
-    /// refusal once.
-    fn notes(&mut self) -> Vec<String>;
+    /// What the waits since the last call found to warn of, each line
+    /// with its priority and message: a message of root's on udev's group
+    /// that could not be read, each refusal once.
+    fn notes(&mut self) -> Vec<atomos_journal::Said>;
 
     /// The monotonic time now.
     fn now(&self) -> Instant;
@@ -221,7 +234,7 @@ pub fn is_card_change(heard: &Heard<'_>) -> bool {
 #[derive(Debug, Default)]
 pub struct CardEvents {
     refused: HashSet<Refusal>,
-    notes: Vec<String>,
+    notes: Vec<atomos_journal::Said>,
 }
 
 impl CardEvents {
@@ -231,9 +244,14 @@ impl CardEvents {
         if let Heard::Refused(refusal) = heard
             && self.refused.insert(*refusal)
         {
-            self.notes.push(format!(
-                "a message of udev's of the cards cannot be read, so the links are read again: {}",
-                said(refusal)
+            self.notes.push((
+                Priority::Warning,
+                &CARD_EVENT_UNREADABLE,
+                format!(
+                    "a message of udev's of the cards cannot be read, so the links are read \
+                     again: {}",
+                    said(refusal)
+                ),
             ));
         }
         is_card_change(heard)
@@ -252,8 +270,8 @@ impl CardEvents {
         Ok(changed)
     }
 
-    /// What was noted since the last call.
-    pub fn notes(&mut self) -> Vec<String> {
+    /// What was noted since the last call, each line at `warning`.
+    pub fn notes(&mut self) -> Vec<atomos_journal::Said> {
         std::mem::take(&mut self.notes)
     }
 }
@@ -267,7 +285,7 @@ impl Waiting for Announcements {
         Ok(announced || changed)
     }
 
-    fn notes(&mut self) -> Vec<String> {
+    fn notes(&mut self) -> Vec<atomos_journal::Said> {
         self.heard.notes()
     }
 
@@ -284,21 +302,6 @@ impl Waiting for Announcements {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs())
     }
-}
-
-/// Says `text` to `journal` at `priority`: the one place the program writes
-/// a line (§5d rule 27).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: impl Display) {
-    // A journal that cannot be written to has nobody to tell.
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-network-manager: {text}"),
-    ));
 }
 
 /// What the last passes said, so that each state is said once, when it
@@ -319,7 +322,7 @@ impl Said {
     /// What `pass` did and found, said where it is new.
     fn pass(&mut self, pass: &Pass, journal: &mut dyn atomos_journal::Journal) {
         for action in &pass.applied {
-            say(journal, Priority::Info, action);
+            journal.say(Priority::Info, &WRITE_APPLIED, action);
         }
         let refused = pass
             .failed
@@ -327,7 +330,7 @@ impl Said {
             .map(|(_, error)| said(error))
             .collect::<BTreeSet<_>>();
         for words in refused.difference(&self.refused) {
-            say(journal, Priority::Error, words);
+            journal.say(Priority::Error, &WRITE_REFUSED, words);
         }
         self.refused = refused;
         let conflicts = pass
@@ -336,7 +339,7 @@ impl Said {
             .map(ToString::to_string)
             .collect::<BTreeSet<_>>();
         for words in conflicts.difference(&self.conflicts) {
-            say(journal, Priority::Warning, words);
+            journal.say(Priority::Warning, &CONFLICT, words);
         }
         self.conflicts = conflicts;
         let waiting = pass
@@ -345,12 +348,12 @@ impl Said {
             .map(ToString::to_string)
             .collect::<BTreeSet<_>>();
         for words in waiting.difference(&self.waiting) {
-            say(journal, Priority::Notice, format!("waiting for {words}"));
+            journal.say(Priority::Notice, &WAITING, format!("waiting for {words}"));
         }
         self.waiting = waiting;
         let absent = pass.absent.iter().cloned().collect::<BTreeSet<_>>();
         for words in absent.difference(&self.absent) {
-            say(journal, Priority::Notice, format!("not there: {words}"));
+            journal.say(Priority::Notice, &NOT_THERE, format!("not there: {words}"));
         }
         self.absent = absent;
         let findings = pass
@@ -363,30 +366,32 @@ impl Said {
                 // What a driver keeps of an offload or a radio's block
                 // weakens what was asked of it; the regulatory domain is the
                 // kernel's word.
-                let priority = match finding {
-                    Finding::Offload { .. } | Finding::Radios { .. } => Priority::Warning,
-                    Finding::Country { .. } | Finding::Uncountried { .. } => Priority::Notice,
+                let (priority, message) = match finding {
+                    Finding::Offload { .. } => (Priority::Warning, &OFFLOAD_KEPT),
+                    Finding::Radios { .. } => (Priority::Warning, &RADIOS_UNSWITCHED),
+                    Finding::Country { .. } => (Priority::Notice, &COUNTRY_NOT_HELD),
+                    Finding::Uncountried { .. } => (Priority::Notice, &COUNTRY_UNNAMED),
                 };
-                say(journal, priority, words);
+                journal.say(priority, message, words);
             }
         }
         // One that ended is said to have ended, as a departure is: the
         // regulatory core that took a country after the pass that asked.
         for words in &self.findings {
             if !findings.contains_key(words) {
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &FINDING_ENDED,
                     format!("no longer found: {words}"),
                 );
             }
         }
         self.findings = findings.into_keys().collect();
         for departure in &pass.begun {
-            say(journal, Priority::Warning, departure);
+            journal.say(Priority::Warning, &DEPARTURE_BEGUN, departure);
         }
         for ended in &pass.ended {
-            say(journal, Priority::Notice, ended);
+            journal.say(Priority::Notice, &DEPARTURE_ENDED, ended);
         }
         self.departures = pass.departures.len();
     }
@@ -404,9 +409,9 @@ impl Said {
                 continue;
             }
             if card.served {
-                say(
-                    journal,
+                journal.say(
                     Priority::Critical,
+                    &CARD_MISSING_SERVED,
                     format!(
                         "the card {} is not there, and a network the machine serves is on it: \
                          the hardware brought no card of that name",
@@ -414,15 +419,19 @@ impl Said {
                     ),
                 );
             } else {
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &CARD_MISSING,
                     format!("not there: the card {}", card.name),
                 );
             }
         }
         for name in self.missing.difference(&names) {
-            say(journal, Priority::Notice, format!("the card {name} came"));
+            journal.say(
+                Priority::Notice,
+                &CARD_CAME,
+                format!("the card {name} came"),
+            );
         }
         self.missing = names;
     }
@@ -550,9 +559,9 @@ fn stored(profiles: &Profiles, writes: &[Stored], journal: &mut dyn atomos_journ
             Stored::Forget(key) => (profiles.remove(key.owner, &key.name), key.clone()),
         };
         if let Err(error) = done {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &PROFILE_UNSTORED,
                 format!(
                     "{what} is held, but cannot be kept in its directory past the service's \
                      end: {}",
@@ -593,8 +602,8 @@ fn hosted(
     transactions: &mut Transactions,
     journal: &mut dyn atomos_journal::Journal,
 ) {
-    for (priority, words) in heard.said {
-        say(journal, priority, words);
+    for (priority, message, words) in heard.said {
+        journal.say(priority, message, words);
     }
     transactions.told(heard.facts);
 }
@@ -647,9 +656,9 @@ impl Looping {
                 } else {
                     String::new()
                 };
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &KERNEL_UNREADABLE,
                     format!(
                         "the kernel could not be read{count}: {}",
                         atomos_error::said(&error)
@@ -675,11 +684,8 @@ impl Looping {
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
-        for words in &advanced.said {
-            say(journal, Priority::Warning, words);
-        }
-        for words in &advanced.told {
-            say(journal, Priority::Notice, words);
+        for (priority, message, words) in advanced.said.iter().chain(&advanced.told) {
+            journal.say(*priority, message, words);
         }
         // Written before a call is answered: what a person was told is
         // kept is what the directory holds.
@@ -691,9 +697,9 @@ impl Looping {
         if (advanced.retained || advanced.deltas.iter().any(kept_changes))
             && let Err(error) = around.keeper.keep(&Kept::of(model, retained).json())
         {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &MODEL_UNKEPT,
                 format!(
                     "the model of generation {} could not be kept for a restart: {}",
                     model.generation,
@@ -890,8 +896,8 @@ pub fn run(
         looping.steered = !steered.facts.is_empty();
         hosted(steered, transactions, journal);
         around.server.flush();
-        for (priority, words) in around.server.notes() {
-            say(journal, priority, words);
+        for (priority, message, words) in around.server.notes() {
+            journal.say(priority, message, words);
         }
         round += 1;
         if rounds.is_some_and(|rounds| round >= rounds) {
@@ -900,21 +906,22 @@ pub fn run(
         if let Err(error) = looping.wait(transactions, around) {
             return unwaited("the kernel's announcements", &error, journal);
         }
-        for words in around.waiting.notes() {
-            say(journal, Priority::Warning, words);
+        for (priority, message, words) in around.waiting.notes() {
+            journal.say(priority, message, words);
         }
     }
 }
 
 /// The loop's end, as `what` cannot be waited for, by `error`: said, and 1.
+#[track_caller]
 fn unwaited(
     what: &str,
     error: &dyn std::error::Error,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    say(
-        journal,
+    journal.say(
         Priority::Error,
+        &UNWAITABLE,
         format!(
             "{what} cannot be waited for, and the network is no longer kept: {}",
             said(error)
@@ -1001,9 +1008,9 @@ pub fn congestion_controls(
         Ok(listed) => listed,
         Err(_) if !ways_out => return BTreeSet::new(),
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &CONGESTION_CONTROLS_UNREAD,
                 format!(
                     "the kernel's TCP congestion controls {} cannot be read: {}; no route names \
                      one",
@@ -1019,9 +1026,9 @@ pub fn congestion_controls(
         .filter_map(Congestion::named)
         .collect();
     if ways_out && !found.contains(&WAY_OUT_CONGESTION) {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &CONGESTION_CONTROL_MISSING,
             format!(
                 "the kernel has no {WAY_OUT_CONGESTION} among its TCP congestion controls ({}): \
                  the ways out's default routes keep the kernel's default",
@@ -1042,9 +1049,9 @@ fn plan_at(
     let written = match std::fs::read(path) {
         Ok(written) => written,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PLAN_UNREAD,
                 format!(
                     "the network plan {} cannot be read: {}",
                     path.display(),
@@ -1061,7 +1068,7 @@ fn plan_at(
             hex::encode(atomos_cryptography::digest::content(&written)),
         )),
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &PLAN_REFUSED, said(&error));
             None
         }
     }
@@ -1075,17 +1082,20 @@ fn next_lineage(
     keeper: &mut dyn Keeper,
     journal: &mut dyn atomos_journal::Journal,
 ) -> String {
-    keeper.lineage().unwrap_or_else(|error| {
-        say(
-            journal,
-            Priority::Error,
-            format!(
-                "no new lineage can be drawn, so the one after {lineage} is taken: {}",
-                atomos_error::said(&error)
-            ),
-        );
-        lineage_after(lineage)
-    })
+    match keeper.lineage() {
+        Ok(drawn) => drawn,
+        Err(error) => {
+            journal.say(
+                Priority::Error,
+                &LINEAGE_NUMBERED,
+                format!(
+                    "no new lineage can be drawn, so the one after {lineage} is taken: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            lineage_after(lineage)
+        }
+    }
 }
 
 /// The model to start from, its layers and what it retains of the
@@ -1099,9 +1109,9 @@ fn started(
 ) -> Option<(Model, Layers, Retained)> {
     let taken = match snapshot::taken_up(inherited) {
         Ok(Some(taken)) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                &MODEL_TAKEN_UP,
                 format!(
                     "the model kept across the restart is taken up at generation {} of lineage {}",
                     taken.model.generation, taken.model.lineage
@@ -1113,9 +1123,9 @@ fn started(
                 // The one refused may have been newer: what subscribers saw
                 // may be lost, and they must read this as a break.
                 model.lineage = next_lineage(&model.lineage, keeper, journal);
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &MODEL_BESIDE_REFUSED,
                     format!(
                         "another model kept across the restart was refused, so the one taken up \
                          goes on under the new lineage {}",
@@ -1127,9 +1137,9 @@ fn started(
         }
         Ok(None) => None,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &MODEL_NOT_TAKEN_UP,
                 format!(
                     "the model kept across the restart is not taken up: {}",
                     said(&error)
@@ -1151,9 +1161,9 @@ fn started(
             Retained::default(),
         )),
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &LINEAGE_UNDRAWN,
                 format!("no lineage can be drawn for the model: {}", said(&error)),
             );
             None
@@ -1188,9 +1198,9 @@ pub fn serve(
     let (mut announcements, requests, families) = match sockets {
         Ok(sockets) => sockets,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &KERNEL_UNREACHABLE,
                 format!("the kernel cannot be reached: {}", said(&error)),
             );
             return 1;
@@ -1203,9 +1213,9 @@ pub fn serve(
     let passwd = std::fs::read_to_string(places.passwd).unwrap_or_default();
     let scopes = Scopes::of(&passwd, ACCOUNTS);
     for (uid, accounts) in scopes.shared() {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &ACCOUNTS_SHARE_UID,
             format!(
                 "the accounts {} share uid {uid}: none of them is granted its scope",
                 accounts.join(", ")
@@ -1215,9 +1225,9 @@ pub fn serve(
     let mut server = match bound(&places, scopes, digest) {
         Ok(server) => server,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &SOCKET_UNBOUND,
                 format!(
                     "the model's socket {} cannot be bound: {}",
                     places.socket.display(),
@@ -1244,7 +1254,7 @@ pub fn serve(
     let protected = match protection() {
         Ok(protected) => protected,
         Err(unprotected) => {
-            say(journal, Priority::Critical, said(&unprotected));
+            journal.say(Priority::Critical, &UNPROTECTED, said(&unprotected));
             return 1;
         }
     };
@@ -1307,9 +1317,9 @@ fn profiles_at(
     let kept = match store.list() {
         Ok(kept) => kept,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PROFILES_UNREAD,
                 format!(
                     "the persons' profiles cannot be read, and none is taken: {}",
                     said(&error)
@@ -1325,15 +1335,15 @@ fn profiles_at(
             // declare the profile's network or card.
             Ok(profile) => match profile::admit(&profile, plan) {
                 Ok(()) => profiles.push(profile),
-                Err(refusal) => say(
-                    journal,
+                Err(refusal) => journal.say(
                     Priority::Warning,
+                    &PROFILE_REFUSED,
                     format!("{} is not taken: {}", profile.key(), said(&refusal)),
                 ),
             },
-            Err(error) => say(
-                journal,
+            Err(error) => journal.say(
                 Priority::Warning,
+                &PROFILE_FILE_UNREAD,
                 format!(
                     "the profile's file {} is not taken: {}",
                     file.file,
@@ -1344,9 +1354,9 @@ fn profiles_at(
     }
     let mut layer = Layer::new(true, profiles);
     if let Some(number) = layer.take_up(retained, plan) {
-        say(
-            journal,
+        journal.say(
             Priority::Notice,
+            &CHECKPOINT_ROLLED_BACK_AT_START,
             format!(
                 "the checkpoint {number} was open as the service stopped, and is rolled back: \
                  the links are joined as before it, the profiles are as their directory keeps \
@@ -1359,8 +1369,79 @@ fn profiles_at(
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::{Priority, Recording};
+    use atomos_network_plan::Country;
+
     use super::Said;
+    use crate::intended::Offload;
     use crate::reconciler::{Finding, Pass};
+    use crate::wifi::rfkill;
+
+    /// Requirement: each kind of finding is said by a message of its own,
+    /// at its weight, and its end by the one message of a finding's end.
+    /// Technique: equivalence -- one finding of each kind, then none.
+    #[test]
+    fn each_kind_of_finding_is_said_by_its_own_message_and_its_end_by_one() {
+        let found = Pass {
+            findings: vec![
+                Finding::Offload {
+                    link: "uplink".to_owned(),
+                    offload: Offload::GroList,
+                    on: false,
+                    changeable: false,
+                },
+                Finding::Country {
+                    asked: Country::try_from("XX".to_owned()).unwrap(),
+                    holds: "00".to_owned(),
+                },
+                Finding::Radios {
+                    kind: rfkill::Kind::Wlan,
+                    blocked: true,
+                },
+                Finding::Uncountried {
+                    holds: "00".to_owned(),
+                },
+            ],
+            ..Pass::default()
+        };
+        let mut said = Said::default();
+        let mut recording = Recording::default();
+        said.pass(&found, &mut recording);
+        said.pass(&Pass::default(), &mut recording);
+        // In the order of their words: the driver's, the kernel's, the
+        // plan's, the soft block's.
+        assert_eq!(
+            recording.said(),
+            [
+                "network-manager-offload-kept",
+                "network-manager-country-not-held",
+                "network-manager-country-unnamed",
+                "network-manager-radios-unswitched",
+                "network-manager-finding-ended",
+                "network-manager-finding-ended",
+                "network-manager-finding-ended",
+                "network-manager-finding-ended",
+            ]
+        );
+        let priorities: Vec<Priority> = recording
+            .entries
+            .iter()
+            .map(|entry| entry.priority)
+            .collect();
+        assert_eq!(
+            priorities,
+            [
+                Priority::Warning,
+                Priority::Notice,
+                Priority::Notice,
+                Priority::Warning,
+                Priority::Notice,
+                Priority::Notice,
+                Priority::Notice,
+                Priority::Notice,
+            ]
+        );
+    }
 
     #[test]
     fn a_finding_is_said_as_it_begins_and_as_it_ends_once_each() {
@@ -1380,7 +1461,7 @@ mod tests {
                      (00 is the world's, the most restrictive)";
         assert_eq!(
             journal
-                .matches(&format!("<5>atomos-network-manager: {words}\n"))
+                .matches(&format!("<5>[network-manager-country-unnamed] {words}\n"))
                 .count(),
             1,
             "{journal}"
@@ -1388,7 +1469,7 @@ mod tests {
         assert_eq!(
             journal
                 .matches(&format!(
-                    "<5>atomos-network-manager: no longer found: {words}\n"
+                    "<5>[network-manager-finding-ended] no longer found: {words}\n"
                 ))
                 .count(),
             1,

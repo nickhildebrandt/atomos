@@ -40,6 +40,9 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    CALL_REFUSED, CONNECTION_ENDED, CONNECTION_REFUSED, CONNECTION_UNTAKEN,
+};
 use atomos_json::{Map, Value, json};
 use atomos_network_plan::{InterfaceName, Plan};
 use atomos_serving::accepting::{Accepted, Accepting, Polled};
@@ -190,8 +193,9 @@ pub struct Server {
     acknowledged: Option<u64>,
     /// The latest generation each uid was sent since the start.
     seen: BTreeMap<u32, u64>,
-    /// What happened that the journal is to hear.
-    notes: Vec<(Priority, String)>,
+    /// What happened that the journal is to hear, each line with its
+    /// priority and message.
+    notes: Vec<atomos_journal::Said>,
     /// The machine's root, under which the image's ruleset is read.
     root: PathBuf,
     /// The SHA-256 of the plan the service read, in hexadecimal.
@@ -466,7 +470,7 @@ struct Round<'a> {
     digest: Option<&'a str>,
     connections: Vec<support::Connection>,
     acknowledged: &'a mut Option<u64>,
-    notes: &'a mut Vec<(Priority, String)>,
+    notes: &'a mut Vec<atomos_journal::Said>,
     asked: Vec<Asked>,
 }
 
@@ -490,6 +494,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
                 Err(failure) if call.oneway => {
                     round.notes.push((
                         Priority::Notice,
+                        &CALL_REFUSED,
                         format!("a call of {} was refused: {}", caller.who, said(&failure)),
                     ));
                 }
@@ -684,8 +689,10 @@ impl Server {
         self.acknowledged
     }
 
-    /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+    /// What happened that the journal is to hear, since the last call: each
+    /// line with its priority and message, those of the socket's accepting
+    /// with atomos-serving's.
+    pub fn notes(&mut self) -> Vec<atomos_journal::Said> {
         std::mem::take(&mut self.notes)
     }
 
@@ -745,13 +752,12 @@ impl Server {
         for accepted in self.polled.taken()? {
             match accepted {
                 Accepted::Connection(stream) => self.held(stream),
-                // Noted by its words, as the server's every note is.
-                Accepted::Resumed((priority, _, line))
+                // Noted with its message, as the server's every note is.
+                Accepted::Resumed(said)
                 | Accepted::Refused {
-                    said: Some((priority, _, line)),
-                    ..
+                    said: Some(said), ..
                 }
-                | Accepted::Shut((priority, _, line)) => self.notes.push((priority, line)),
+                | Accepted::Shut(said) => self.notes.push(said),
                 Accepted::Refused { said: None, .. } => {}
             }
         }
@@ -773,7 +779,8 @@ impl Server {
         let (admitted, connection) = match taken {
             Ok(taken) => taken,
             Err(error) => {
-                self.notes.push((Priority::Error, said(&error)));
+                self.notes
+                    .push((Priority::Error, &CONNECTION_UNTAKEN, said(&error)));
                 return;
             }
         };
@@ -787,6 +794,7 @@ impl Server {
         if let Some(most) = full(&held, (uid, listed)) {
             self.notes.push((
                 Priority::Warning,
+                &CONNECTION_REFUSED,
                 format!("a connection of {who} was ended at once: it holds {most} already"),
             ));
             return;
@@ -907,6 +915,7 @@ impl Server {
             if let Some(Some(why)) = ended.get(&id) {
                 self.notes.push((
                     Priority::Notice,
+                    &CONNECTION_ENDED,
                     format!("the connection of {} was ended: {why}", caller.who),
                 ));
             }

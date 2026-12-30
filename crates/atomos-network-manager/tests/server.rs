@@ -27,6 +27,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::message::network_manager::{
+    CALL_REFUSED, CONNECTION_ENDED, CONNECTION_REFUSED,
+};
 use atomos_json::{Value, json};
 use atomos_network_manager::control::{
     DESCRIPTION, ElementRequest, Fact, LONGEST, MOST, REFUSED, RESYNC_REQUIRED, TOO_MANY,
@@ -1162,6 +1166,7 @@ fn a_one_way_call_is_never_answered() {
         socket.server.notes(),
         [(
             Priority::Notice,
+            &CALL_REFUSED,
             "a call of tester was refused: org.varlink.service.MethodNotFound \
              (de.ts13.atomos.NetworkManager.Nothing)"
                 .to_owned()
@@ -1195,6 +1200,7 @@ fn a_one_way_call_is_never_answered() {
         socket.server.notes(),
         [(
             Priority::Notice,
+            &CALL_REFUSED,
             "a call of tester was refused: org.varlink.service.InvalidParameter (more)".to_owned()
         )]
     );
@@ -1216,7 +1222,7 @@ fn a_one_way_call_is_never_answered() {
 }
 
 /// The notes of `socket` after a round, once `stream` sent `bytes`.
-fn ended_by(bytes: &[u8]) -> Vec<(Priority, String)> {
+fn ended_by(bytes: &[u8]) -> Vec<atomos_journal::Said> {
     let mut socket = Socket::of(EVERYTHING);
     let mut stream = socket.stream();
     stream.write_all(bytes).expect("sent");
@@ -1231,6 +1237,7 @@ fn a_connection_that_breaks_the_protocol_is_ended_and_said() {
         ended_by(b"{\"parameters\":{}}\0"),
         [(
             Priority::Notice,
+            &CONNECTION_ENDED,
             "the connection of tester was ended: a reply came where calls are answered".to_owned()
         )]
     );
@@ -1238,6 +1245,7 @@ fn a_connection_that_breaks_the_protocol_is_ended_and_said() {
         ended_by(&vec![b'x'; 20_000]),
         [(
             Priority::Notice,
+            &CONNECTION_ENDED,
             "the connection of tester was ended: a message is longer than the 16384 bytes the \
              connection takes"
                 .to_owned()
@@ -1254,6 +1262,7 @@ fn a_connection_that_breaks_the_protocol_is_ended_and_said() {
         socket.server.notes(),
         [(
             Priority::Notice,
+            &CONNECTION_ENDED,
             "the connection of tester was ended: descriptors came where none are taken".to_owned()
         )]
     );
@@ -1275,6 +1284,7 @@ fn an_account_of_the_table_holds_so_many_connections_at_most() {
         socket.server.notes(),
         [(
             Priority::Warning,
+            &CONNECTION_REFUSED,
             format!("a connection of tester was ended at once: it holds {PER_ACCOUNT} already")
         )]
     );
@@ -1308,6 +1318,7 @@ fn the_uids_without_a_row_hold_so_many_connections_together_at_most() {
         socket.server.notes(),
         [(
             Priority::Warning,
+            &CONNECTION_REFUSED,
             format!("a connection of uid {uid} was ended at once: it holds {CONNECTIONS} already")
         )]
     );
@@ -1373,6 +1384,7 @@ fn a_connection_whose_socket_fails_is_ended_and_said() {
         socket.server.notes(),
         [(
             Priority::Notice,
+            &CONNECTION_ENDED,
             "the connection of tester was ended: the connection's socket failed: Broken pipe \
              (os error 32)"
                 .to_owned()
@@ -1547,6 +1559,7 @@ fn a_connection_that_cannot_be_taken_is_said() {
         socket.server.notes(),
         [(
             Priority::Error,
+            &CONNECTION_NOT_ACCEPTED,
             format!(
                 "{name}: a connection could not be accepted, 1 time(s) in a row: Too many open \
                  files (os error 24); asked again in 10 ms"
@@ -1562,6 +1575,7 @@ fn a_connection_that_cannot_be_taken_is_said() {
         socket.server.notes(),
         [(
             Priority::Info,
+            &ACCEPTING_AGAIN,
             format!("{name}: accepting again, after 1 failure(s) in a row")
         )]
     );
@@ -1840,6 +1854,7 @@ fn a_caller_that_asks_and_never_reads_is_ended_before_it_is_held_without_bound()
         socket.server.notes(),
         [(
             Priority::Notice,
+            &CONNECTION_ENDED,
             format!(
                 "the connection of tester was ended: more than {} bytes were sent ahead of \
                  their answers",

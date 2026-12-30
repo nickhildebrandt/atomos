@@ -73,17 +73,18 @@
 //! profile it stands for, as power-profiles-daemon takes it. A setting that did not read back as written is written again,
 //! after a second, then twice as long each time, up to an hour.
 //!
-//! What it says goes to the journal, each line with its priority: what
-//! the machine offers, once; each row written, at `info`, and each value
-//! the hardware did not take, at `warning`; the low battery's hold placed,
-//! at `notice`, and ended, at `info`; the empty battery's hold, at `crit`,
-//! and called off, at `notice`; the power-off asked, at `crit`, once a
-//! hold, and asked again while the battery stays empty, each answer said
-//! once for as long as it stays the same: taken, at `info`, refused, at
-//! `crit`, and none from the bus, at `emerg`.
+//! What it says goes to the journal, each line with its priority and its
+//! message of the journal's catalogue ([`atomos_journal::message::power`]),
+//! chosen where the line is made: what the machine offers, once; each row
+//! written, at `info`, and each value the hardware did not take, at
+//! `warning`; the low battery's hold placed, at `notice`, and ended, at
+//! `info`; the empty battery's hold, at `crit`, and called off, at
+//! `notice`; the power-off asked, at `crit`, once a hold, and asked again
+//! while the battery stays empty, each answer said once for as long as it
+//! stays the same: taken, at `info`, refused, at `crit`, and none from the
+//! bus, at `emerg`.
 
 use std::convert::Infallible;
-use std::fmt::Display;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
 use std::os::fd::OwnedFd;
@@ -93,6 +94,17 @@ use std::time::Duration;
 use atomos_error::said;
 use atomos_event_loop::{Generic, Interest, LoopHandle, PostAction, Readiness};
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::power::{
+    POWER_EMPTY_BATTERY_HELD, POWER_EMPTY_BATTERY_HELD_AFTER_WAKE, POWER_FAILED,
+    POWER_KERNEL_UNREACHABLE, POWER_LOW_BATTERY_HELD, POWER_LOW_BATTERY_RELEASED,
+    POWER_MACHINE_FOUND, POWER_OWN_SETTINGS_BACK, POWER_PLATFORM_SWITCH_FOLLOWED,
+    POWER_PLATFORM_SWITCH_REFUSED, POWER_PLATFORM_SWITCH_UNMATCHED, POWER_PLATFORM_UNWATCHED,
+    POWER_POWEROFF_ASKED_NO_MORE, POWER_POWEROFF_CALLED_OFF, POWER_POWEROFF_NOW,
+    POWER_POWEROFF_REFUSED, POWER_POWEROFF_TAKEN, POWER_POWEROFF_UNANSWERED, POWER_PROFILE_UNKEPT,
+    POWER_PROFILE_UNKNOWN, POWER_PROFILE_UNREADABLE, POWER_ROW_WRITTEN, POWER_SERVING_NOT_STARTED,
+    POWER_SETTING_UNMET, POWER_SOCKET_REFUSED, POWER_STOPPING, POWER_SUPPLY_UNREAD,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_serving::{Ended, Served, Serving};
 use atomos_syscall::net::Waiting as Blocking;
@@ -322,30 +334,15 @@ fn of_a_supply(heard: &Heard<'_>) -> Result<bool, Error> {
     }
 }
 
-/// Says `text` to `journal` at `priority`: the one place the program writes
-/// a line (§5d rule 27).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: impl Display) {
-    // A journal that cannot be written to has nobody to tell.
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-power: {text}"),
-    ));
-}
-
 /// The profile kept at `file`; none where none is, or what is there names
 /// none, said.
 fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Profile> {
     match std::fs::read_to_string(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &POWER_PROFILE_UNREADABLE,
                 format!(
                     "the profile chosen last could not be read from {}, and balanced is taken: {}",
                     file.display(),
@@ -354,21 +351,21 @@ fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<
             );
             None
         }
-        Ok(text) => text
-            .trim()
-            .parse()
-            .map_err(|error| {
-                say(
-                    journal,
+        Ok(text) => match text.trim().parse() {
+            Ok(profile) => Some(profile),
+            Err(error) => {
+                journal.say(
                     Priority::Warning,
+                    &POWER_PROFILE_UNKNOWN,
                     format!(
                         "{} names no profile, and balanced is taken: {}",
                         file.display(),
                         said(&error)
                     ),
                 );
-            })
-            .ok(),
+                None
+            }
+        },
     }
 }
 
@@ -388,7 +385,7 @@ fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
 fn supplied(sysfs: &Path, journal: &mut dyn atomos_journal::Journal) -> Supply {
     let (sources, unread) = supply::listed(sysfs);
     for unread in unread {
-        say(journal, Priority::Warning, said(&unread));
+        journal.say(Priority::Warning, &POWER_SUPPLY_UNREAD, said(&unread));
     }
     Supply::of(&sources)
 }
@@ -436,9 +433,9 @@ impl Platform {
 fn found(places: &Places, journal: &mut dyn atomos_journal::Journal) -> Machine {
     let machine = Machine::found(&places.sysfs);
     let offered = row::offered(&machine);
-    say(
-        journal,
+    journal.say(
         Priority::Info,
+        &POWER_MACHINE_FOUND,
         format!(
             "{} frequency policies ({}), {} processors with a bias, a platform profile {}; it offers {}",
             machine.policies.len(),
@@ -468,14 +465,14 @@ fn found(places: &Places, journal: &mut dyn atomos_journal::Journal) -> Machine 
 /// The low battery's hold, placed or ended, said.
 fn turned(turn: Turn, supply: Supply, journal: &mut dyn atomos_journal::Journal) {
     match turn {
-        Turn::Placed => say(
-            journal,
+        Turn::Placed => journal.say(
             Priority::Notice,
+            &POWER_LOW_BATTERY_HELD,
             format!("{supply}: power-saver is held until the machine is on mains"),
         ),
-        Turn::Ended => say(
-            journal,
+        Turn::Ended => journal.say(
             Priority::Info,
+            &POWER_LOW_BATTERY_RELEASED,
             "on mains again: the low battery's hold of power-saver ended",
         ),
         Turn::None => {}
@@ -507,11 +504,12 @@ fn seconds(length: Duration) -> String {
 }
 
 /// What the journal is told of the empty battery's `turn`, the machine
-/// read as `supply` and an empty battery held `hold`.
-fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priority, String)> {
+/// read as `supply` and an empty battery held `hold`, with its message.
+fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<atomos_journal::Said> {
     match turn {
         critical::Turn::Held => Some((
             Priority::Critical,
+            &POWER_EMPTY_BATTERY_HELD,
             format!(
                 "{supply}: the battery is empty, and the machine is powered off in {} unless \
                  power is connected",
@@ -520,6 +518,7 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
         )),
         critical::Turn::Woke => Some((
             Priority::Critical,
+            &POWER_EMPTY_BATTERY_HELD_AFTER_WAKE,
             format!(
                 "{supply}: awake again, the battery still empty, and the machine is powered off \
                  in {} unless power is connected",
@@ -528,10 +527,12 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
         )),
         critical::Turn::CalledOff { asked: false } => Some((
             Priority::Notice,
+            &POWER_POWEROFF_CALLED_OFF,
             format!("{supply}: the power-off is called off"),
         )),
         critical::Turn::CalledOff { asked: true } => Some((
             Priority::Notice,
+            &POWER_POWEROFF_ASKED_NO_MORE,
             format!(
                 "{supply}: the power-off is called off and asked no more; one systemd has begun \
                  goes on"
@@ -657,44 +658,51 @@ impl Service {
     /// it is another than the last.
     fn emptied(&mut self, supply: Supply, now: Moment, journal: &mut dyn atomos_journal::Journal) {
         let turn = self.critical.read(supply, now);
-        if let Some((priority, text)) = told(turn, supply, self.critical.hold()) {
+        if let Some((priority, message, text)) = told(turn, supply, self.critical.hold()) {
             self.answered = None;
-            say(journal, priority, text);
+            journal.say(priority, message, text);
         }
         if !self.critical.due(now) {
             return;
         }
         if matches!(self.critical.phase(), critical::Phase::Held { .. }) {
-            say(
-                journal,
+            journal.say(
                 Priority::Critical,
+                &POWER_POWEROFF_NOW,
                 format!("{supply}, the battery empty: the machine is powered off now"),
             );
         }
-        let (priority, answer) = match poweroff::power_off(&self.places.manager, self.pace.answer) {
+        let asked = poweroff::power_off(&self.places.manager, self.pace.answer);
+        let (priority, message, answer) = match asked {
             Ok(job) => (
                 Priority::Info,
+                &POWER_POWEROFF_TAKEN,
                 format!("systemd took the power-off as {job}"),
             ),
             // The bus hangs: no orderly power-off while it does, said at
             // once at the highest priority.
-            Err(error) => (
-                if matches!(error, poweroff::Error::Unanswered { .. }) {
-                    Priority::Emergency
+            Err(error) => {
+                let unanswered = matches!(error, poweroff::Error::Unanswered { .. });
+                let (priority, message) = if unanswered {
+                    (Priority::Emergency, &POWER_POWEROFF_UNANSWERED)
                 } else {
-                    Priority::Critical
-                },
-                format!(
-                    "the machine could not be powered off, and is asked again in {} while the \
-                     battery stays empty: {}",
-                    seconds(self.critical.again()),
-                    said(&error)
-                ),
-            ),
+                    (Priority::Critical, &POWER_POWEROFF_REFUSED)
+                };
+                (
+                    priority,
+                    message,
+                    format!(
+                        "the machine could not be powered off, and is asked again in {} while \
+                         the battery stays empty: {}",
+                        seconds(self.critical.again()),
+                        said(&error)
+                    ),
+                )
+            }
         };
         self.critical.asked(moment());
         if self.answered.as_ref() != Some(&answer) {
-            say(journal, priority, &answer);
+            journal.say(priority, message, &answer);
             self.answered = Some(answer);
         }
     }
@@ -708,9 +716,9 @@ impl Service {
             return;
         };
         let Some(profile) = row::followed(&choice) else {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                &POWER_PLATFORM_SWITCH_UNMATCHED,
                 format!(
                     "the firmware switched its platform profile to {choice}, which no power profile stands for"
                 ),
@@ -724,17 +732,17 @@ impl Service {
             Ok(ended) => {
                 server.ended(&ended);
                 self.chose = true;
-                say(
-                    journal,
+                journal.say(
                     Priority::Info,
+                    &POWER_PLATFORM_SWITCH_FOLLOWED,
                     format!(
                         "the firmware switched its platform profile to {choice}: {profile} is chosen"
                     ),
                 );
             }
-            Err(refused) => say(
-                journal,
+            Err(refused) => journal.say(
                 Priority::Info,
+                &POWER_PLATFORM_SWITCH_REFUSED,
                 format!(
                     "the firmware switched its platform profile to {choice}, and {}",
                     said(&refused)
@@ -752,9 +760,9 @@ impl Service {
         if std::mem::take(&mut self.chose) && self.kept != Some(chosen) {
             self.kept = Some(chosen);
             if let Err(error) = remember(&self.places.remembered, chosen) {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &POWER_PROFILE_UNKEPT,
                     format!(
                         "the profile chosen, {chosen}, could not be kept at {}: {}",
                         self.places.remembered.display(),
@@ -765,14 +773,16 @@ impl Service {
         }
         let supply = self.policy.supply();
         let active = self.policy.active();
-        let (row, what) = if self.acting() {
+        let (row, message, what) = if self.acting() {
             (
                 row::row(&self.machine, active, supply.on_battery()),
+                &POWER_ROW_WRITTEN,
                 format!("{active} is in force, {supply}"),
             )
         } else if self.written.is_some() {
             (
                 self.own.clone(),
+                &POWER_OWN_SETTINGS_BACK,
                 "on mains, nothing kept or held: the machine's own settings are back".to_owned(),
             )
         } else {
@@ -785,14 +795,22 @@ impl Service {
                 .as_ref()
                 .is_none_or(|written| written.row != row)
         {
-            self.write(row, &what, journal);
+            self.write(row, message, &what, journal);
         }
     }
 
-    /// `row` written and said -- written again, said only where other
-    /// settings than the last time did not read back -- and the next write
-    /// again set where one did not.
-    fn write(&mut self, row: Vec<Setting>, what: &str, journal: &mut dyn atomos_journal::Journal) {
+    /// `row` written and said, an instance of `message` whose text begins
+    /// with `what` -- written again, said only where other settings than the
+    /// last time did not read back -- and the next write again set where one
+    /// did not. It says both its lines from its own place, so that each is
+    /// held to a limit of its own.
+    fn write(
+        &mut self,
+        row: Vec<Setting>,
+        message: &'static Message,
+        what: &str,
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
         let applied = row::apply(&self.places.sysfs, &row);
         // The service's own write is no switch of the firmware's.
         if let Some(platform) = &mut self.platform {
@@ -808,9 +826,9 @@ impl Service {
         let missed = unmet(&applied);
         let again = self.written.as_ref().filter(|written| written.row == row);
         if again.is_none_or(|written| unmet(&written.applied) != missed) {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                message,
                 format!(
                     "{what}: {} of {} settings read back as written",
                     applied.len() - missed.len(),
@@ -818,7 +836,7 @@ impl Service {
                 ),
             );
             for unmet in applied.iter().filter(|applied| !applied.met()) {
-                say(journal, Priority::Warning, unmet);
+                journal.say(Priority::Warning, &POWER_SETTING_UNMET, unmet);
             }
         }
         let waited = match (again, self.retry) {
@@ -859,8 +877,9 @@ struct Power {
     /// What the socket said, each line with its message of the journal's
     /// catalogue.
     accepting: Vec<atomos_journal::Said>,
-    /// What else came to say since the last round.
-    said: Vec<(Priority, String)>,
+    /// What else came to say since the last round, each line with its
+    /// message.
+    said: Vec<atomos_journal::Said>,
     /// Why the service cannot go on, once something said so.
     failed: Option<Error>,
 }
@@ -894,11 +913,11 @@ impl Power {
             .chose;
         service.enforce(journal);
         server.publish(&service.state());
-        for (priority, message, line) in self.accepting.drain(..) {
+        let lines = (self.accepting.drain(..))
+            .chain(self.said.drain(..))
+            .chain(server.notes());
+        for (priority, message, line) in lines {
             journal.say(priority, message, line);
-        }
-        for (priority, note) in self.said.drain(..).chain(server.notes()) {
-            say(journal, priority, note);
         }
         // A hold whose connection failed as its replies were sent ends,
         // and the next round decides again at once.
@@ -951,7 +970,7 @@ pub fn serve(
     let kernel = match kernel {
         Ok(kernel) => kernel,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &POWER_KERNEL_UNREACHABLE, said(&error));
             return 1;
         }
     };
@@ -961,14 +980,18 @@ pub fn serve(
     let listener = match handed {
         Ok(listener) => listener,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &POWER_SOCKET_REFUSED, said(&error));
             return 1;
         }
     };
     let serving = match serving {
         Ok(serving) => serving,
         Err(error) => {
-            say(journal, Priority::Error, said(&Error::Loop(error)));
+            journal.say(
+                Priority::Error,
+                &POWER_SERVING_NOT_STARTED,
+                said(&Error::Loop(error)),
+            );
             return 1;
         }
     };
@@ -983,15 +1006,15 @@ pub fn serve(
     };
     match served(&mut power, serving, listener, supervisor, journal) {
         Ok(signal) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
+                &POWER_STOPPING,
                 format!("stopping, as {signal} asked"),
             );
             0
         }
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &POWER_FAILED, said(&error));
             1
         }
     }
@@ -1059,6 +1082,7 @@ fn served(
         power.said.extend(watched.err().map(|error| {
             (
                 Priority::Warning,
+                &POWER_PLATFORM_UNWATCHED,
                 format!(
                     "the firmware's platform profile cannot be waited for, and is read at each \
                      wakeup alone: {}",
@@ -1089,6 +1113,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::Priority;
+    use atomos_journal::message::power::POWER_EMPTY_BATTERY_HELD_AFTER_WAKE;
     use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard, Refusal};
 
     use super::{Error, Kernel, of_a_supply, told};
@@ -1138,6 +1163,7 @@ mod tests {
             told(Turn::Woke, empty, HOLD),
             Some((
                 Priority::Critical,
+                &POWER_EMPTY_BATTERY_HELD_AFTER_WAKE,
                 "on battery, the battery at 1 %: awake again, the battery still empty, and the \
                  machine is powered off in 20 s unless power is connected"
                     .to_owned()

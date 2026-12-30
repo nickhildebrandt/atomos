@@ -376,18 +376,18 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
     // profile epoll refuses to wait for, as no kernel's attribute: said once.
     assert!(
         journal.starts_with(
-            "<6>atomos-power: 4 frequency policies (intel_pstate), 4 processors with a bias, a \
-             platform profile of low-power, balanced, performance; it offers power-saver, \
-             balanced, performance\n<4>atomos-power: the firmware's platform profile cannot be \
-             waited for, and is read at each wakeup alone: the kernel refused the event loop's \
-             epoll_ctl: Operation not permitted (os error 1)\n<6>atomos-power: performance is in \
-             force, on mains, the battery at 64 %, charging: 13 of 13 settings read back as \
-             written\n"
+            "<6>[power-machine-found] 4 frequency policies (intel_pstate), 4 processors with a \
+             bias, a platform profile of low-power, balanced, performance; it offers power-saver, \
+             balanced, performance\n<4>[power-platform-unwatched] the firmware's platform profile \
+             cannot be waited for, and is read at each wakeup alone: the kernel refused the event \
+             loop's epoll_ctl: Operation not permitted (os error 1)\n<6>[power-row-written] \
+             performance is in force, on mains, the battery at 64 %, charging: 13 of 13 settings \
+             read back as written\n"
         ),
         "{journal}"
     );
     assert!(
-        journal.ends_with("<3>atomos-power: the kernel's announcements ended\n"),
+        journal.ends_with("<3>[power-failed] the kernel's announcements ended\n"),
         "{journal}"
     );
 }
@@ -522,14 +522,15 @@ fn the_low_battery_holds_power_saver_until_the_machine_is_on_mains() {
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(
-            "<5>atomos-power: on battery, the battery at 20 %: power-saver is held until the \
-             machine is on mains\n"
+            "<5>[power-low-battery-held] on battery, the battery at 20 %: power-saver is held \
+             until the machine is on mains\n"
         ),
         "{journal}"
     );
     assert!(
         journal.contains(
-            "<6>atomos-power: on mains again: the low battery's hold of power-saver ended\n"
+            "<6>[power-low-battery-released] on mains again: the low battery's hold of power-saver \
+             ended\n"
         ),
         "{journal}"
     );
@@ -669,8 +670,8 @@ fn the_person_s_session_from_afar_and_a_job_of_cron_s_are_refused_a_change() {
     if user != 0 {
         // Said with why: from afar, and of the system's.
         let refused = format!(
-            "a change of uid {user} was refused: process {} of user {user} is admitted by none \
-             of the rules: not user 0; ",
+            "<6>[power-change-refused] a change of uid {user} was refused: process {} of user \
+             {user} is admitted by none of the rules: not user 0; ",
             std::process::id()
         );
         for why in [
@@ -753,8 +754,9 @@ fn the_person_in_front_of_any_seat_changes_and_one_behind_at_either_does_not() {
     if user != 0 {
         // Said with why: nobody of the person's in front.
         let refused = format!(
-            "a change of uid {user} was refused: process {} of user {user} is admitted by none \
-             of the rules: not user 0; no session of user {user}'s is in front of a seat",
+            "<6>[power-change-refused] a change of uid {user} was refused: process {} of user \
+             {user} is admitted by none of the rules: not user 0; no session of user {user}'s is \
+             in front of a seat",
             std::process::id()
         );
         assert!(journal.contains(&refused), "{journal}");
@@ -833,10 +835,10 @@ fn a_setting_the_hardware_does_not_take_is_said_and_carried() {
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(
-            "<6>atomos-power: power-saver is in force, on mains, the battery at 64 %, charging: \
-             11 of 13 settings read back as written\n<4>atomos-power: \
-             devices/system/cpu/cpufreq/policy0/energy_performance_preference was set to power \
-             and reads \n<4>atomos-power: firmware/acpi/platform_profile could not be set to \
+            "<6>[power-row-written] power-saver is in force, on mains, the battery at 64 %, \
+             charging: 11 of 13 settings read back as written\n<4>[power-setting-unmet] \
+             devices/system/cpu/cpufreq/policy0/energy_performance_preference was set to power and \
+             reads \n<4>[power-setting-unmet] firmware/acpi/platform_profile could not be set to \
              low-power: Is a directory (os error 21)\n"
         ),
         "{journal}"
@@ -862,17 +864,18 @@ fn a_kept_profile_that_cannot_be_read_or_kept_is_said() {
         &call("SetProfile", &json!({"profile": "power-saver"}), false),
     );
     let (_, journal) = service.stopped();
-    let lines: Vec<&str> = journal.lines().collect();
     assert!(
-        lines.iter().any(|line| line
-            .starts_with("<4>atomos-power: the profile chosen last could not be read from ")
-            && line
-                .ends_with("state/profile, and balanced is taken: Is a directory (os error 21)")),
+        said_between(
+            &journal,
+            "<4>[power-profile-unreadable] the profile chosen last could not be read from ",
+            "state/profile, and balanced is taken: Is a directory (os error 21)"
+        ),
         "{journal}"
     );
+    let lines: Vec<&str> = journal.lines().collect();
     assert!(
         lines.iter().any(|line| line.starts_with(
-            "<4>atomos-power: the profile chosen, power-saver, could not be kept at "
+            "<4>[power-profile-unkept] the profile chosen, power-saver, could not be kept at "
         )),
         "{journal}"
     );
@@ -890,9 +893,11 @@ fn a_kept_profile_of_no_name_is_said_and_balanced_taken() {
     assert_eq!(preference(&service.sysfs()), "balance_performance");
     let (_, journal) = service.stopped();
     assert!(
-        journal.contains(
+        said_between(
+            &journal,
+            "<4>[power-profile-unknown] ",
             "state/profile names no profile, and balanced is taken: \"turbo\" is no power \
-             profile: power-saver, balanced or performance\n"
+             profile: power-saver, balanced or performance"
         ),
         "{journal}"
     );
@@ -914,7 +919,8 @@ fn a_supply_that_cannot_be_read_is_said_and_passed_over() {
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(
-            "<4>atomos-power: the power supply odd could not be understood: line 1 is no KEY=value\n"
+            "<4>[power-supply-unread] the power supply odd could not be understood: line 1 is no \
+             KEY=value\n"
         ),
         "{journal}"
     );
@@ -966,11 +972,19 @@ fn calls_the_interface_refuses_are_answered_or_said() {
     assert!(wrong.receive(Timeout::Answer.duration()).is_err());
     let (_, journal) = service.stopped();
     assert!(
-        journal.contains("was refused: org.varlink.service.InvalidParameter (profile)\n"),
+        said_between(
+            &journal,
+            "<5>[power-call-refused] a call of uid ",
+            "was refused: org.varlink.service.InvalidParameter (profile)"
+        ),
         "{journal}"
     );
     assert!(
-        journal.contains("was ended: it sent a reply where calls are answered\n"),
+        said_between(
+            &journal,
+            "<5>[power-connection-ended] a connection of uid ",
+            "was ended: it sent a reply where calls are answered"
+        ),
         "{journal}"
     );
 }
@@ -1043,7 +1057,11 @@ fn a_subscriber_too_far_behind_is_cut_off() {
     drop(holders);
     let (_, journal) = service.stopped();
     assert!(
-        journal.contains("was ended: its subscriber was more than 65536 bytes behind\n"),
+        said_between(
+            &journal,
+            "<5>[power-connection-ended] a connection of uid ",
+            "was ended: its subscriber was more than 65536 bytes behind"
+        ),
         "{journal}"
     );
 }
@@ -1079,7 +1097,11 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
     assert_eq!(seen, [json!("performance"), json!("balanced")]);
     let (_, journal) = service.stopped();
     assert!(
-        journal.contains("was ended: the connection's socket failed: Broken pipe (os error 32)\n"),
+        said_between(
+            &journal,
+            "<5>[power-connection-ended] a connection of uid ",
+            "was ended: the connection's socket failed: Broken pipe (os error 32)"
+        ),
         "{journal}"
     );
 }
@@ -1149,7 +1171,7 @@ fn the_service_serves_the_socket_systemd_hands_it_and_nothing_else() {
         assert_eq!(code, 1, "{journal}");
         assert!(
             journal.ends_with(&format!(
-                "<3>atomos-power: systemd's socket {SOCKET} {said}\n"
+                "<3>[power-socket-refused] systemd's socket {SOCKET} {said}\n"
             )),
             "{journal}"
         );
@@ -1183,8 +1205,8 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
     let journal = String::from_utf8_lossy(&journal);
     assert!(
         journal.ends_with(
-            "<3>atomos-power: the kernel's announcements of power supplies could not be listened \
-             to: Permission denied (os error 13)\n"
+            "<3>[power-kernel-unreachable] the kernel's announcements of power supplies could not \
+             be listened to: Permission denied (os error 13)\n"
         ),
         "{journal}"
     );
@@ -1243,7 +1265,7 @@ fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
     let journal = String::from_utf8_lossy(&journal);
     assert!(
         journal.ends_with(
-            "<3>atomos-power: the kernel's announcements could not be waited for: Socket \
+            "<3>[power-failed] the kernel's announcements could not be waited for: Socket \
              operation on non-socket (os error 88)\n"
         ),
         "{journal}"
@@ -1315,8 +1337,8 @@ fn a_machine_without_a_battery_keeps_its_defaults_until_someone_acts() {
     assert_eq!(code, 1);
     assert!(
         journal.contains(
-            "<6>atomos-power: on mains, nothing kept or held: the machine's own settings are back: 3 \
-             of 3 settings read back as written\n"
+            "<6>[power-own-settings-back] on mains, nothing kept or held: the machine's own \
+             settings are back: 3 of 3 settings read back as written\n"
         ),
         "{journal}"
     );
@@ -1452,8 +1474,8 @@ fn on_mains_again_with_nothing_kept_or_held_the_machine_s_own_settings_are_back(
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(
-            "<6>atomos-power: on mains, nothing kept or held: the machine's own settings are back: 13 \
-             of 13 settings read back as written\n"
+            "<6>[power-own-settings-back] on mains, nothing kept or held: the machine's own \
+             settings are back: 13 of 13 settings read back as written\n"
         ),
         "{journal}"
     );
@@ -1504,8 +1526,8 @@ fn a_machine_started_on_a_low_battery_saves_at_once_and_says_so_once() {
     assert_eq!(
         journal
             .matches(
-                "<5>atomos-power: on battery, the battery at 10 %: power-saver is held until \
-                 the machine is on mains\n"
+                "<5>[power-low-battery-held] on battery, the battery at 10 %: power-saver is held \
+                 until the machine is on mains\n"
             )
             .count(),
         1,
@@ -1572,15 +1594,15 @@ fn the_firmware_s_switch_of_its_platform_profile_is_followed_as_a_choice() {
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(
-            "<6>atomos-power: the firmware switched its platform profile to low-power: \
-             power-saver is chosen\n"
+            "<6>[power-platform-switch-followed] the firmware switched its platform profile to \
+             low-power: power-saver is chosen\n"
         ),
         "{journal}"
     );
     assert!(
         journal.contains(
-            "<6>atomos-power: the firmware switched its platform profile to custom, which no \
-             power profile stands for\n"
+            "<6>[power-platform-switch-unmatched] the firmware switched its platform profile to \
+             custom, which no power profile stands for\n"
         ),
         "{journal}"
     );
@@ -1612,8 +1634,8 @@ fn a_firmware_switch_to_a_profile_not_offered_is_said_and_not_followed() {
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(
-            "<6>atomos-power: the firmware switched its platform profile to performance, and \
-             this machine offers no performance profile\n"
+            "<6>[power-platform-switch-refused] the firmware switched its platform profile to \
+             performance, and this machine offers no performance profile\n"
         ),
         "{journal}"
     );
@@ -1755,7 +1777,8 @@ fn a_connection_whose_process_ended_reads_and_changes_nothing() {
         // Said, with why: the process is gone, or names no process now.
         assert!(
             journal.contains(&format!(
-                "a change of uid {user} was refused: the process that connected"
+                "<6>[power-change-refused] a change of uid {user} was refused: the process that \
+                 connected"
             )),
             "{journal}"
         );
@@ -1784,6 +1807,15 @@ fn laptop_draining(energy: u64) -> impl FnOnce(&Path) {
     }
 }
 
+/// Whether `journal` has a line that begins with `head` -- its priority, its
+/// message's name and the words before what the test cannot know, a uid or
+/// a directory -- and ends with `tail`.
+fn said_between(journal: &str, head: &str, tail: &str) -> bool {
+    journal
+        .lines()
+        .any(|line| line.starts_with(head) && line.ends_with(tail))
+}
+
 /// Where `line` stands in `journal`, which must say it.
 fn said_at(journal: &str, line: &str) -> usize {
     journal
@@ -1794,16 +1826,16 @@ fn said_at(journal: &str, line: &str) -> usize {
 /// What the service says as it holds a battery at `percent`, held `hold`.
 fn held_line(percent: u8, hold: &str) -> String {
     format!(
-        "<2>atomos-power: on battery, the battery at {percent} %: the battery is empty, and the \
-         machine is powered off in {hold} unless power is connected\n"
+        "<2>[power-empty-battery-held] on battery, the battery at {percent} %: the battery is \
+         empty, and the machine is powered off in {hold} unless power is connected\n"
     )
 }
 
 /// What the service says as it powers a battery at `percent` off.
 fn now_line(percent: u8) -> String {
     format!(
-        "<2>atomos-power: on battery, the battery at {percent} %, the battery empty: the machine \
-         is powered off now\n"
+        "<2>[power-poweroff-now] on battery, the battery at {percent} %, the battery empty: the \
+         machine is powered off now\n"
     )
 }
 
@@ -1854,7 +1886,7 @@ fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
     let now = said_at(&journal, &now_line(1));
     let took = said_at(
         &journal,
-        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+        &format!("<6>[power-poweroff-taken] systemd took the power-off as {JOB}\n"),
     );
     assert!(held < now && now < took, "{journal}");
 }
@@ -1886,7 +1918,8 @@ fn power_connected_within_the_hold_calls_it_off() {
     );
     let off = said_at(
         &journal,
-        "<5>atomos-power: on mains, the battery at 1 %, charging: the power-off is called off\n",
+        "<5>[power-poweroff-called-off] on mains, the battery at 1 %, charging: the power-off is \
+         called off\n",
     );
     assert!(held < off, "{journal}");
 }
@@ -1914,7 +1947,8 @@ fn power_connected_unannounced_is_read_as_the_hold_ends() {
     let (_, journal) = service.stopped();
     said_at(
         &journal,
-        "<5>atomos-power: on mains, the battery at 1 %, charging: the power-off is called off\n",
+        "<5>[power-poweroff-called-off] on mains, the battery at 1 %, charging: the power-off is \
+         called off\n",
     );
 }
 
@@ -1940,7 +1974,8 @@ fn a_reading_that_flaps_is_called_off_and_held_anew() {
     let first = said_at(&journal, &held_line(1, &hold));
     let off = said_at(
         &journal,
-        "<5>atomos-power: on battery, the battery at 3 %: the power-off is called off\n",
+        "<5>[power-poweroff-called-off] on battery, the battery at 3 %: the power-off is called \
+         off\n",
     );
     let again = journal.rfind(&held_line(1, &hold)).unwrap_or_default();
     assert!(first < off && off < again, "{journal}");
@@ -1966,20 +2001,20 @@ fn a_refused_power_off_is_asked_again_and_each_refusal_said_once() {
     let refused = said_at(
         &journal,
         &format!(
-            "<2>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
-             while the battery stays empty: systemd's manager did not start poweroff.target: \
-             the call was refused as {REFUSAL}: refused by the test\n"
+            "<2>[power-poweroff-refused] the machine could not be powered off, and is asked again \
+             in 0.025 s while the battery stays empty: systemd's manager did not start \
+             poweroff.target: the call was refused as {REFUSAL}: refused by the test\n"
         ),
     );
     let garbled = said_at(
         &journal,
-        "<2>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
-         while the battery stays empty: systemd's manager answered the start of poweroff.target \
-         with no job\n",
+        "<2>[power-poweroff-refused] the machine could not be powered off, and is asked again in \
+         0.025 s while the battery stays empty: systemd's manager answered the start of \
+         poweroff.target with no job\n",
     );
     let took = said_at(
         &journal,
-        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+        &format!("<6>[power-poweroff-taken] systemd took the power-off as {JOB}\n"),
     );
     assert!(refused < garbled && garbled < took, "{journal}");
     assert_eq!(
@@ -1990,7 +2025,11 @@ fn a_refused_power_off_is_asked_again_and_each_refusal_said_once() {
     // Said once, before the first ask: each ask again is said by its answer
     // alone, and the same answer once.
     assert_eq!(journal.matches(&now_line(1)).count(), 1, "{journal}");
-    assert_eq!(journal.matches("systemd took").count(), 1, "{journal}");
+    assert_eq!(
+        journal.matches("[power-poweroff-taken]").count(),
+        1,
+        "{journal}"
+    );
 }
 
 /// The service on the laptop draining at 1 %, held for nought and asked
@@ -2015,8 +2054,8 @@ fn a_job_cancelled_is_asked_again_while_the_battery_stays_empty() {
     // Taken, then cancelled -- `systemctl cancel` -- and the next ask a job
     // of its own; a job under way named again is said once.
     let journal = asked_again(&[Answer::Job, Answer::Job, Answer::Next], 3);
-    let took = format!("<6>atomos-power: systemd took the power-off as {JOB}\n");
-    let next = format!("<6>atomos-power: systemd took the power-off as {NEXT}\n");
+    let took = format!("<6>[power-poweroff-taken] systemd took the power-off as {JOB}\n");
+    let next = format!("<6>[power-poweroff-taken] systemd took the power-off as {NEXT}\n");
     assert!(
         said_at(&journal, &took) < said_at(&journal, &next),
         "{journal}"
@@ -2031,7 +2070,7 @@ fn a_job_that_failed_is_asked_again_and_what_the_manager_answers_said() {
     // Taken, the job failed -- a unit it stops would not stop -- and the
     // manager refuses the next ask for a while, then takes one again.
     let journal = asked_again(&[Answer::Job, Answer::Refused, Answer::Job], 3);
-    let took = format!("<6>atomos-power: systemd took the power-off as {JOB}\n");
+    let took = format!("<6>[power-poweroff-taken] systemd took the power-off as {JOB}\n");
     let first = said_at(&journal, &took);
     let refused = said_at(&journal, &format!("as {REFUSAL}: refused by the test\n"));
     let again = journal.rfind(&took).unwrap_or_default();
@@ -2063,12 +2102,12 @@ fn power_connected_after_systemd_was_asked_ends_the_warning_and_the_asking() {
     let (_, journal) = service.stopped();
     let took = said_at(
         &journal,
-        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+        &format!("<6>[power-poweroff-taken] systemd took the power-off as {JOB}\n"),
     );
     let off = said_at(
         &journal,
-        "<5>atomos-power: on mains, the battery at 1 %, charging: the power-off is called off and \
-         asked no more; one systemd has begun goes on\n",
+        "<5>[power-poweroff-asked-no-more] on mains, the battery at 1 %, charging: the power-off \
+         is called off and asked no more; one systemd has begun goes on\n",
     );
     assert!(took < off, "{journal}");
 }
@@ -2140,7 +2179,7 @@ fn a_manager_that_cannot_be_reached_is_said_with_its_address() {
     assert_eq!(code, 1, "{journal}");
     said_at(
         &journal,
-        "<2>atomos-power: the machine could not be powered off, and is asked again in ",
+        "<2>[power-poweroff-refused] the machine could not be powered off, and is asked again in ",
     );
     said_at(
         &journal,
@@ -2173,9 +2212,9 @@ fn silenced(bus: String) -> Service {
 /// [`SILENT`], at the journal's highest priority.
 fn unanswered_line(bus: &str) -> String {
     format!(
-        "<0>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
-         while the battery stays empty: systemd's manager did not answer on the bus at {bus} \
-         within 0.15 s\n"
+        "<0>[power-poweroff-unanswered] the machine could not be powered off, and is asked again \
+         in 0.025 s while the battery stays empty: systemd's manager did not answer on the bus at \
+         {bus} within 0.15 s\n"
     )
 }
 
@@ -2204,7 +2243,7 @@ fn a_silent_bus_is_said_at_once_at_the_highest_priority_and_asked_again() {
     // Said once, at the first silence: each try again with the same answer
     // is said no more.
     assert_eq!(journal.matches(&unanswered).count(), 1, "{journal}");
-    assert!(!journal.contains("systemd took"), "{journal}");
+    assert!(!journal.contains("[power-poweroff-taken]"), "{journal}");
 }
 
 /// Requirement: as the test before, the second half of condition 1 --
@@ -2225,7 +2264,7 @@ fn a_bus_that_answers_again_takes_the_power_off_asked_again() {
     let unanswered = said_at(&journal, &unanswered_line(&bus));
     let took = said_at(
         &journal,
-        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+        &format!("<6>[power-poweroff-taken] systemd took the power-off as {JOB}\n"),
     );
     assert!(unanswered < took, "{journal}");
 }

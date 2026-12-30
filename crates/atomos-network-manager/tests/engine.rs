@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
+use atomos_journal::message::network_manager::ENGINE_ENDED;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
 use atomos_network_manager::control::Fact;
@@ -675,10 +676,16 @@ fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
     let status = child.wait().expect("the engine ended");
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(0), "{status:?}: {said}");
-    assert!(said.contains("serving a0 confined"), "{said}");
+    assert!(
+        said.contains("<6>[network-manager-engine-serving] serving a0 confined\n"),
+        "{said}"
+    );
     assert_eq!(
-        said.matches("is refused, as each of its kind will be: the TLV")
-            .count(),
+        said.matches(
+            "<5>[network-manager-engine-frame-refused] a neighbour's frame is refused, as each \
+             of its kind will be: the TLV"
+        )
+        .count(),
         1,
         "{said}"
     );
@@ -766,8 +773,11 @@ fn a_link_of_more_neighbours_than_the_table_holds_is_said_once() {
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(0), "{status:?}: {said}");
     assert_eq!(
-        said.matches("<5>atomos-network-manager engine: the link has more than 32 neighbours")
-            .count(),
+        said.matches(
+            "<5>[network-manager-engine-neighbours-overflowed] the link has more than 32 \
+             neighbours"
+        )
+        .count(),
         1,
         "{said}"
     );
@@ -789,7 +799,10 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
     let status = child.wait().expect("ended");
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(1), "{status:?}: {said}");
-    assert!(said.contains("second message"), "{said}");
+    assert!(
+        said.contains("<3>[network-manager-engine-second-message] "),
+        "{said}"
+    );
 }
 
 /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
@@ -812,12 +825,27 @@ fn an_engine_ends_without_a_call_it_can_serve() {
     let (mut connection, mut child) = engine_connected(directory.path());
     connection.send(&facts_reply(), Vec::new());
     assert!(connection.flush().expect("sent"));
-    assert!(ended(&mut child).contains("a reply came where the reconciler's call was awaited"));
+    let said = ended(&mut child);
+    assert!(
+        said.contains(
+            "<3>[network-manager-engine-unserved] a reply came where the reconciler's call was \
+             awaited\n"
+        ),
+        "{said}"
+    );
     let (connection, mut child) = engine_connected(directory.path());
     drop(connection);
-    assert!(ended(&mut child).contains("the connection ended before a call"));
+    let said = ended(&mut child);
+    assert!(
+        said.contains("<3>[network-manager-engine-unserved] the connection ended before a call\n"),
+        "{said}"
+    );
     let (_connection, mut child) = engine_connected(directory.path());
-    assert!(ended(&mut child).contains("no call came within 10s"));
+    let said = ended(&mut child);
+    assert!(
+        said.contains("<3>[network-manager-engine-unserved] no call came within 10s\n"),
+        "{said}"
+    );
     let (mut connection, mut child) = engine_connected_with(directory.path(), Some(12));
     connection.send(
         &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
@@ -826,7 +854,14 @@ fn an_engine_ends_without_a_call_it_can_serve() {
     assert!(connection.flush().expect("sent"));
     let refused = reply(&mut connection);
     assert_eq!(refused.error.as_deref(), Some(REFUSED), "{refused:?}");
-    assert!(ended(&mut child).contains("the socket of slot neighbours cannot be placed"));
+    let said = ended(&mut child);
+    assert!(
+        said.contains(
+            "<3>[network-manager-engine-slot-unplaced] the socket of slot neighbours cannot be \
+             placed: "
+        ),
+        "{said}"
+    );
 }
 
 /// A reply, which no reconciler sends an engine.
@@ -1001,7 +1036,10 @@ fn an_engine_holding_its_most_stays_below_half_its_address_space() {
     };
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(1), "{status:?}: {said}");
-    assert!(said.contains("reads no more"), "{said}");
+    assert!(
+        said.contains("<3>[network-manager-engine-replies-unread] the reconciler reads no more"),
+        "{said}"
+    );
     println!(
         "the engine's address space at its peak: {} KiB; its longest reply {longest} bytes; \
          {rounds} rounds until it ended",
@@ -1185,7 +1223,10 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
     let status = first.wait().expect("the engine ended");
     let said = engine_said(&mut first);
     assert_eq!(status.code(), Some(0), "{status:?}: {said}");
-    assert!(said.contains("serving a0 confined"), "{said}");
+    assert!(
+        said.contains("<6>[network-manager-engine-serving] serving a0 confined\n"),
+        "{said}"
+    );
     assert!(
         !said.contains("refused"),
         "the filter let a frame through: {said}"
@@ -1201,7 +1242,7 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
         !heard.said.is_empty() && !heard.facts.is_empty()
     });
     assert!(
-        ended.said[0].1.starts_with("the engine of a0 ended"),
+        *ended.said[0].1 == ENGINE_ENDED && ended.said[0].2.starts_with("the engine of a0 ended"),
         "{ended:?}"
     );
     assert!(

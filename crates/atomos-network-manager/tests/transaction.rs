@@ -21,6 +21,8 @@ use std::os::fd::BorrowedFd;
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::Prefix;
+use atomos_journal::Priority;
+use atomos_journal::message::network_manager::FIREWALL_UNACKNOWLEDGED;
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Facts, Hardware, Lease, Served, awaited};
@@ -383,7 +385,12 @@ fn tightening_is_published_and_waited_for_before_anything_comes_up() {
         bench.passed += due - now;
         let advanced = bench.advance(None, Some(CauseKind::Kernel));
         assert_eq!(advanced.said.len(), 1, "{:?}", advanced.said);
-        waits.push(advanced.said[0].clone());
+        let (priority, message, words) = advanced.said[0].clone();
+        assert_eq!(
+            (priority, message),
+            (Priority::Warning, &FIREWALL_UNACKNOWLEDGED)
+        );
+        waits.push(words);
         assert!(!bench.holds("203.0.113.10/24"));
     }
     assert_eq!(
@@ -546,9 +553,13 @@ fn loosening_comes_last_and_its_call_waits_for_the_firewall_s_writer() {
     let advanced = bench.advance(None, None);
     assert_eq!(
         advanced.said,
-        [format!(
-            "the firewall's writer has not acknowledged generation {loosened} within 5s: the \
-             firewall stays tighter than intended until it does"
+        [(
+            Priority::Warning,
+            &FIREWALL_UNACKNOWLEDGED,
+            format!(
+                "the firewall's writer has not acknowledged generation {loosened} within 5s: the \
+                 firewall stays tighter than intended until it does"
+            )
         )]
     );
     assert_eq!(advanced.answered, Vec::<(u64, u64)>::new());

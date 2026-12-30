@@ -808,7 +808,7 @@ pub(crate) struct Heard {
     /// Whether no announcement ever comes.
     pub(crate) quiet: bool,
     /// What the next wait finds to warn of.
-    pub(crate) notes: Vec<String>,
+    pub(crate) notes: Vec<atomos_journal::Said>,
     /// The clock's start.
     pub(crate) started: Instant,
     /// The time passed since.
@@ -855,7 +855,7 @@ impl Waiting for Heard {
         std::mem::take(&mut self.downs)
     }
 
-    fn notes(&mut self) -> Vec<String> {
+    fn notes(&mut self) -> Vec<atomos_journal::Said> {
         std::mem::take(&mut self.notes)
     }
 

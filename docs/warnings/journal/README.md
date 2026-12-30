@@ -423,6 +423,72 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-session-started`](#login-session-started) | `atomos-login` | A person's session is started |
 | [`login-step-missing`](#login-step-missing) | `atomos-login` | An authentication given up: PAM's next step did not come |
 | [`login-session-not-started`](#login-session-not-started) | `atomos-login` | A person's session could not be started |
+| [`network-manager-write-applied`](#network-manager-write-applied) | `atomos-network-manager` | The network manager changed the kernel's network as the plan says |
+| [`network-manager-write-refused`](#network-manager-write-refused) | `atomos-network-manager` | The kernel refused a write of the network manager |
+| [`network-manager-conflict`](#network-manager-conflict) | `atomos-network-manager` | What the network plan intends conflicts with what the kernel holds |
+| [`network-manager-waiting`](#network-manager-waiting) | `atomos-network-manager` | Part of the network plan waits for a link |
+| [`network-manager-not-there`](#network-manager-not-there) | `atomos-network-manager` | Part of the network plan is not there to be made |
+| [`network-manager-offload-kept`](#network-manager-offload-kept) | `atomos-network-manager` | A link's driver keeps an offload other than the plan asks |
+| [`network-manager-radios-unswitched`](#network-manager-radios-unswitched) | `atomos-network-manager` | A kind of radio stays blocked or let go against what was asked |
+| [`network-manager-country-not-held`](#network-manager-country-not-held) | `atomos-network-manager` | The kernel does not hold the regulatory domain the plan names |
+| [`network-manager-country-unnamed`](#network-manager-country-unnamed) | `atomos-network-manager` | The network plan names no country for the radios |
+| [`network-manager-finding-ended`](#network-manager-finding-ended) | `atomos-network-manager` | What the kernel could not hold as planned is no longer found |
+| [`network-manager-departure-begun`](#network-manager-departure-begun) | `atomos-network-manager` | The network departs from the plan by another's hand |
+| [`network-manager-departure-ended`](#network-manager-departure-ended) | `atomos-network-manager` | The network no longer departs from the plan |
+| [`network-manager-card-missing-served`](#network-manager-card-missing-served) | `atomos-network-manager` | A card that carries a network the machine serves is not there |
+| [`network-manager-card-missing`](#network-manager-card-missing) | `atomos-network-manager` | A card the network plan declares is not there |
+| [`network-manager-card-came`](#network-manager-card-came) | `atomos-network-manager` | A card the network plan declares came |
+| [`network-manager-profile-unstored`](#network-manager-profile-unstored) | `atomos-network-manager` | A person's network profile could not be kept in its directory |
+| [`network-manager-engine-ended`](#network-manager-engine-ended) | `atomos-network-manager` | A link's engine ended, and is started again |
+| [`network-manager-engine-serves-again`](#network-manager-engine-serves-again) | `atomos-network-manager` | A link's engine serves again |
+| [`network-manager-kernel-unreadable`](#network-manager-kernel-unreadable) | `atomos-network-manager` | The network manager could not read the kernel's network |
+| [`network-manager-firewall-unacknowledged`](#network-manager-firewall-unacknowledged) | `atomos-network-manager` | The firewall's writer has not acknowledged a change in time |
+| [`network-manager-checkpoint-confirmed`](#network-manager-checkpoint-confirmed) | `atomos-network-manager` | A checkpoint of the network profiles was confirmed |
+| [`network-manager-checkpoint-rolled-back`](#network-manager-checkpoint-rolled-back) | `atomos-network-manager` | A checkpoint of the network profiles was rolled back |
+| [`network-manager-profile-left-with-card`](#network-manager-profile-left-with-card) | `atomos-network-manager` | A card left, and what was joined on it is left |
+| [`network-manager-profile-joined-by-itself`](#network-manager-profile-joined-by-itself) | `atomos-network-manager` | A card with a carrier had a profile joined by itself |
+| [`network-manager-model-unkept`](#network-manager-model-unkept) | `atomos-network-manager` | The network manager's model could not be kept for a restart |
+| [`network-manager-lineage-numbered`](#network-manager-lineage-numbered) | `atomos-network-manager` | No new lineage could be drawn for the network manager's model |
+| [`network-manager-call-refused`](#network-manager-call-refused) | `atomos-network-manager` | A call to the network manager that wants no reply was refused |
+| [`network-manager-connection-untaken`](#network-manager-connection-untaken) | `atomos-network-manager` | A connection to the network manager could not be taken |
+| [`network-manager-connection-refused`](#network-manager-connection-refused) | `atomos-network-manager` | A connection to the network manager was refused, as its account holds its most |
+| [`network-manager-connection-ended`](#network-manager-connection-ended) | `atomos-network-manager` | The network manager ended a connection |
+| [`network-manager-card-event-unreadable`](#network-manager-card-event-unreadable) | `atomos-network-manager` | An event of udev's about the network cards could not be read |
+| [`network-manager-unwaitable`](#network-manager-unwaitable) | `atomos-network-manager` | The network manager could not wait, and ended |
+| [`network-manager-congestion-controls-unread`](#network-manager-congestion-controls-unread) | `atomos-network-manager` | The kernel's TCP congestion controls could not be read |
+| [`network-manager-congestion-control-missing`](#network-manager-congestion-control-missing) | `atomos-network-manager` | The kernel lacks the TCP congestion control of the ways out |
+| [`network-manager-plan-unread`](#network-manager-plan-unread) | `atomos-network-manager` | The network plan could not be read |
+| [`network-manager-plan-refused`](#network-manager-plan-refused) | `atomos-network-manager` | The network plan was refused |
+| [`network-manager-model-taken-up`](#network-manager-model-taken-up) | `atomos-network-manager` | The network manager took up the model it kept across its restart |
+| [`network-manager-model-beside-refused`](#network-manager-model-beside-refused) | `atomos-network-manager` | A model kept across the restart was refused beside the one taken up |
+| [`network-manager-model-not-taken-up`](#network-manager-model-not-taken-up) | `atomos-network-manager` | The network manager did not take up the model it kept |
+| [`network-manager-lineage-undrawn`](#network-manager-lineage-undrawn) | `atomos-network-manager` | The network manager could not draw a lineage, and did not start |
+| [`network-manager-kernel-unreachable`](#network-manager-kernel-unreachable) | `atomos-network-manager` | The network manager could not reach the kernel, and did not start |
+| [`network-manager-accounts-share-uid`](#network-manager-accounts-share-uid) | `atomos-network-manager` | Accounts the network manager grants a scope share a uid |
+| [`network-manager-socket-unbound`](#network-manager-socket-unbound) | `atomos-network-manager` | The network manager's socket could not be bound, and it did not start |
+| [`network-manager-unprotected`](#network-manager-unprotected) | `atomos-network-manager` | The firewall's policy is not loaded, and the network manager brings no link up |
+| [`network-manager-profiles-unread`](#network-manager-profiles-unread) | `atomos-network-manager` | The persons' network profiles could not be read |
+| [`network-manager-profile-refused`](#network-manager-profile-refused) | `atomos-network-manager` | A person's network profile is not taken, as the plan declares what it joins |
+| [`network-manager-profile-file-unread`](#network-manager-profile-file-unread) | `atomos-network-manager` | A person's network profile's file could not be read |
+| [`network-manager-checkpoint-rolled-back-at-start`](#network-manager-checkpoint-rolled-back-at-start) | `atomos-network-manager` | A checkpoint open as the network manager stopped was rolled back |
+| [`network-manager-handed-untaken`](#network-manager-handed-untaken) | `atomos-network-manager` | What systemd handed the network manager could not be taken |
+| [`network-manager-arguments-unknown`](#network-manager-arguments-unknown) | `atomos-network-manager` | The network manager was started in no mode it has |
+| [`network-manager-engine-connection-unhanded`](#network-manager-engine-connection-unhanded) | `atomos-network-manager` | A link's engine was started without its one connection |
+| [`network-manager-engine-connection-unplaced`](#network-manager-engine-connection-unplaced) | `atomos-network-manager` | A link's engine could not hold its connection where it serves it |
+| [`network-manager-engine-connection-misplaced`](#network-manager-engine-connection-misplaced) | `atomos-network-manager` | A link's engine was handed its connection at another descriptor |
+| [`network-manager-engine-unserved`](#network-manager-engine-unserved) | `atomos-network-manager` | A link's engine had no call it could serve |
+| [`network-manager-engine-slot-unplaced`](#network-manager-engine-slot-unplaced) | `atomos-network-manager` | A link's engine could not place a socket it was handed |
+| [`network-manager-engine-serving`](#network-manager-engine-serving) | `atomos-network-manager` | A link's engine serves its link, confined |
+| [`network-manager-engine-unconfinable`](#network-manager-engine-unconfinable) | `atomos-network-manager` | A link's engine could not be confined, and does not run |
+| [`network-manager-engine-replies-unread`](#network-manager-engine-replies-unread) | `atomos-network-manager` | A link's engine ended as its answers were no longer read |
+| [`network-manager-engine-connection-failed`](#network-manager-engine-connection-failed) | `atomos-network-manager` | A link's engine lost its connection to the network manager |
+| [`network-manager-engine-second-message`](#network-manager-engine-second-message) | `atomos-network-manager` | A link's engine was sent a second message, and ended |
+| [`network-manager-engine-wait-failed`](#network-manager-engine-wait-failed) | `atomos-network-manager` | A link's engine could not wait for its link |
+| [`network-manager-engine-slot-unread`](#network-manager-engine-slot-unread) | `atomos-network-manager` | A link's engine could not read one of its link's sockets |
+| [`network-manager-engine-neighbours-overflowed`](#network-manager-engine-neighbours-overflowed) | `atomos-network-manager` | A link has more neighbours than its engine holds |
+| [`network-manager-engine-frame-refused`](#network-manager-engine-frame-refused) | `atomos-network-manager` | A link's engine refused a neighbour's frame |
+| [`network-manager-supplicant-signal-passed-over`](#network-manager-supplicant-signal-passed-over) | `atomos-network-manager` | A signal of wpa_supplicant's was passed over |
+| [`network-manager-card-address-not-private`](#network-manager-card-address-not-private) | `atomos-network-manager` | A Wi-Fi card cannot keep its address private, and is left unused |
 | [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
 | [`memory-error-counts-read-again`](#memory-error-counts-read-again) | `atomos-node-health` | A memory controller's error counts can be read again |
@@ -498,6 +564,38 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`portal-trash-caller-unknown`](#portal-trash-caller-unknown) | `atomos-portal` | A file was not trashed, as the caller could not be told |
 | [`portal-file-trashed`](#portal-file-trashed) | `atomos-portal` | A file was moved to the trash |
 | [`portal-file-not-trashed`](#portal-file-not-trashed) | `atomos-portal` | A file an app asked to be trashed was not |
+| [`power-arguments-refused`](#power-arguments-refused) | `atomos-power` | The power service was started with arguments it does not take |
+| [`power-machine-found`](#power-machine-found) | `atomos-power` | The power service found what the machine offers |
+| [`power-profile-unreadable`](#power-profile-unreadable) | `atomos-power` | The power profile chosen last could not be read |
+| [`power-profile-unknown`](#power-profile-unknown) | `atomos-power` | The power profile kept names no profile |
+| [`power-profile-unkept`](#power-profile-unkept) | `atomos-power` | The power profile chosen could not be kept |
+| [`power-supply-unread`](#power-supply-unread) | `atomos-power` | A power supply could not be read |
+| [`power-low-battery-held`](#power-low-battery-held) | `atomos-power` | Power-saver is held while the battery is low |
+| [`power-low-battery-released`](#power-low-battery-released) | `atomos-power` | The low battery's hold of power-saver ended |
+| [`power-empty-battery-held`](#power-empty-battery-held) | `atomos-power` | The battery is empty and the machine is powered off soon |
+| [`power-empty-battery-held-after-wake`](#power-empty-battery-held-after-wake) | `atomos-power` | The machine woke with an empty battery and is powered off soon |
+| [`power-poweroff-called-off`](#power-poweroff-called-off) | `atomos-power` | The empty battery's power-off was called off |
+| [`power-poweroff-asked-no-more`](#power-poweroff-asked-no-more) | `atomos-power` | The empty battery's power-off is asked no more |
+| [`power-poweroff-now`](#power-poweroff-now) | `atomos-power` | The battery is empty and the machine is powered off now |
+| [`power-poweroff-taken`](#power-poweroff-taken) | `atomos-power` | systemd took the empty battery's power-off |
+| [`power-poweroff-refused`](#power-poweroff-refused) | `atomos-power` | The machine could not be powered off at an empty battery |
+| [`power-poweroff-unanswered`](#power-poweroff-unanswered) | `atomos-power` | The system bus does not answer the empty battery's power-off |
+| [`power-platform-switch-unmatched`](#power-platform-switch-unmatched) | `atomos-power` | The firmware switched to a platform profile of no power profile |
+| [`power-platform-switch-followed`](#power-platform-switch-followed) | `atomos-power` | The firmware's switch of its platform profile was followed |
+| [`power-platform-switch-refused`](#power-platform-switch-refused) | `atomos-power` | The firmware's switch of its platform profile was not followed |
+| [`power-platform-unwatched`](#power-platform-unwatched) | `atomos-power` | The firmware's platform profile cannot be waited for |
+| [`power-row-written`](#power-row-written) | `atomos-power` | A power profile's settings were written |
+| [`power-own-settings-back`](#power-own-settings-back) | `atomos-power` | The machine's own power settings were written back |
+| [`power-setting-unmet`](#power-setting-unmet) | `atomos-power` | A power setting did not read back as written |
+| [`power-call-refused`](#power-call-refused) | `atomos-power` | A call on the power service's socket was refused |
+| [`power-change-refused`](#power-change-refused) | `atomos-power` | A change of the power profile was refused |
+| [`power-connection-unserved`](#power-connection-unserved) | `atomos-power` | A connection to the power service could not be served |
+| [`power-connection-ended`](#power-connection-ended) | `atomos-power` | The power service ended a connection |
+| [`power-kernel-unreachable`](#power-kernel-unreachable) | `atomos-power` | The power service could not listen to the kernel |
+| [`power-socket-refused`](#power-socket-refused) | `atomos-power` | The power service could not take its socket |
+| [`power-serving-not-started`](#power-serving-not-started) | `atomos-power` | The power service's loop could not be made |
+| [`power-failed`](#power-failed) | `atomos-power` | The power service cannot go on |
+| [`power-stopping`](#power-stopping) | `atomos-power` | The power service stops, as it was asked |
 | [`print-service-not-started`](#print-service-not-started) | `atomos-printd` | The print service could not start |
 | [`print-socket-lost`](#print-socket-lost) | `atomos-printd` | The print service lost its socket |
 | [`print-connection-turned-away`](#print-connection-turned-away) | `atomos-printd` | A connection to the print service was turned away |
@@ -5874,6 +5972,798 @@ The greeter asked for the session of the person it authenticated, and systemd di
 
 Read the entries of systemd and of the person's session unit about it, mend what they name, and log in again.
 
+## network-manager-write-applied
+
+**The network manager changed the kernel's network as the plan says.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d3b607c6c7e1b4b652a684570101ec1f`
+
+### What it says
+
+atomos-network-manager wrote one change to the kernel's links, addresses, routes, rules, offloads, regulatory domain or radio switches, to bring them to what the network plan and the facts it learnt intend, and the kernel took it. The entry says the write, such as making a bond or adding an address to a link.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-write-refused
+
+**The kernel refused a write of the network manager.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cb8fdd4f1b95968e8b707d93133f358c`
+
+### What it says
+
+atomos-network-manager asked the kernel for a change the network plan intends, and the kernel refused it: what depends on it is not made, and the pass is made again after a second, then ever later, a minute at most. Said once while the refusal lasts; the entry says the write and what the kernel said.
+
+### What to do
+
+See what the kernel said: a link of the plan's name of another kind, an address another holds, a module not loaded. Where the plan asks what the machine cannot do, mend the plan.
+
+## network-manager-conflict
+
+**What the network plan intends conflicts with what the kernel holds.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=26aeef583d6ebfe4771e124b73e9d133`
+
+### What it says
+
+The kernel holds something another made where the network plan intends something of its own: a link of the plan's name of another kind, a route or a rule under the same key, an address at another length, or an address another node of the network holds too. The network manager leaves it as it is and does not make what the plan intends there. Said once while it lasts; the entry says what conflicts.
+
+### What to do
+
+Take away what another made, or mend the plan so that it intends something else; the network manager makes what the plan intends once the place is free.
+
+## network-manager-waiting
+
+**Part of the network plan waits for a link.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2f5787581b1ba99f06d09e894e295408`
+
+### What it says
+
+Something the network plan intends -- an address, a route, a member of a bond or bridge -- waits for the link it is on to be there as intended, and is made once it is. Said once while it waits; the entry says what waits and for what.
+
+### What to do
+
+Nothing, where the link comes by itself. Where it never does, see the entries said of that link.
+
+## network-manager-not-there
+
+**Part of the network plan is not there to be made.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4dbac42fb68e97b1834aa5556311a636`
+
+### What it says
+
+Something the network plan intends cannot be written, as the link it is on is not there. Every other part of the plan is made all the same, and this one once its link comes. Said once while it is not there; the entry says what.
+
+### What to do
+
+See whether the link is to come: a card plugged in later, a link another program makes.
+
+## network-manager-offload-kept
+
+**A link's driver keeps an offload other than the plan asks.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b497362d417d437b9d5244596b269cb`
+
+### What it says
+
+The network plan asks for an offload of a link's card on or off, and the card's driver cannot change it, or kept it as it was though it said it can. The network manager does not ask again; what was asked of the offload is weakened, and nothing else is kept from being ready. Said once while it lasts; the entry names the link and the offload.
+
+### What to do
+
+Where the offload matters, use a card whose driver changes it, or mend the plan to ask what the driver does.
+
+## network-manager-radios-unswitched
+
+**A kind of radio stays blocked or let go against what was asked.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5ca848800d0ec167a518419d4d738cfc`
+
+### What it says
+
+The network manager asked the kernel's radio switches (rfkill) to block the radios of a kind by software, or let them go, and their soft block stays as it was: a driver refused it. It is not asked again. Said once while it lasts; the entry says the radios and their block.
+
+### What to do
+
+See the driver of the radio's card; a radio that cannot be blocked by software is blocked by its hardware switch, where it has one.
+
+## network-manager-country-not-held
+
+**The kernel does not hold the regulatory domain the plan names.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2f905abdfc99296eaefcf839771d61c5`
+
+### What it says
+
+The network manager asked the kernel for the regulatory domain of the country the network plan names, and the kernel holds another so far: its regulatory core takes a country in its own time, and one its database lacks, never. It is not asked again while the plan names it. The entry says the country asked for and the one held.
+
+### What to do
+
+Nothing, where an entry that it is no longer found follows. Where it lasts, see whether the kernel's regulatory database has the country.
+
+## network-manager-country-unnamed
+
+**The network plan names no country for the radios.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08d28c7633723b5789c1d2abdcec8e66`
+
+### What it says
+
+The machine has the kernel's wireless core, and the network plan names no country: the kernel's regulatory domain is left as it is, which is the world's, the most restrictive, unless something else set it. The entry says the domain the kernel holds.
+
+### What to do
+
+Name the machine's country in the network plan, so that its radios use what the country allows.
+
+## network-manager-finding-ended
+
+**What the kernel could not hold as planned is no longer found.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=15612640c2282bf30bacd5c5a1b1dbf9`
+
+### What it says
+
+Something said before as what the kernel cannot hold as the plan has it -- an offload, the radios' block, the regulatory domain -- is no longer found: the kernel holds it as planned now, or the plan no longer asks it. The entry repeats what was said as it began.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-departure-begun
+
+**The network departs from the plan by another's hand.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1ca16a2f83b4b6f8cb2b044c079ad604`
+
+### What it says
+
+Something the kernel held as the network plan has it was changed by another than the network manager -- by hand, or by another program. The network manager leaves it as it is and does not write it again until the service starts again; it keeps nothing from being ready. The entry says what departs, how, and what waits with it.
+
+### What to do
+
+Where the change was meant for a while, nothing. Otherwise undo it, or restart atomos-network-manager.service, which writes the plan again.
+
+## network-manager-departure-ended
+
+**The network no longer departs from the plan.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3b2e7e91f7ab5a041ac1fdb86e830343`
+
+### What it says
+
+A departure from the network plan by another's hand ended: the kernel holds it as planned again, the plan no longer holds it, or the kernel object it was on is gone and what takes its place is written as planned. The entry says which.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-card-missing-served
+
+**A card that carries a network the machine serves is not there.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5975a360078550b2e0528fb13c7ef9fc`
+
+### What it says
+
+The network plan declares a card by its name, and a network the machine serves is on it, and the hardware brought no card of that name: what the machine serves there is not served. Every other link is made as declared; the card is made as declared once it comes. The entry names the card.
+
+### What to do
+
+See whether the card is plugged in and its driver loaded, and whether the plan names it as the kernel does.
+
+## network-manager-card-missing
+
+**A card the network plan declares is not there.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=03b46926155ea9a7c4ee7f083fe912dd`
+
+### What it says
+
+The network plan declares a card by its name, and the hardware brought no card of that name. No network the machine serves is on it; every other link is made as declared, and the card is made as declared once it comes. The entry names the card.
+
+### What to do
+
+Nothing, where the card is plugged in at times. Otherwise see whether its driver is loaded and the plan names it as the kernel does.
+
+## network-manager-card-came
+
+**A card the network plan declares came.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cf27f7b8214db48ff70aa9a2a5042670`
+
+### What it says
+
+A card said not to be there before came, and is made as the network plan declares it. The entry names the card.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-profile-unstored
+
+**A person's network profile could not be kept in its directory.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d76fc6e9162c62f61de48832a09164e8`
+
+### What it says
+
+A person's network profile was changed, and its file in the profiles' directory could not be written or taken away: the change holds while the service runs, and is lost as it stops. The entry names the profile by the name its person gave it and its owner, and says what failed.
+
+### What to do
+
+See the directory /var/lib/atomos-network-manager/profiles and the disk it is on; the person makes the change again once it can be kept.
+
+## network-manager-engine-ended
+
+**A link's engine ended, and is started again.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=30adec26bdd3bb7668a31f87ce7fb8b9`
+
+### What it says
+
+The engine that reads a link's neighbours ended, refused its call, broke its interface or could not be started; what it told of the link's neighbours is gone. Another is started after a second, then ever later, half a minute at most. Said once for a run of ends; the entry names the link and says why.
+
+### What to do
+
+Nothing, where an entry that it serves again follows. Where it does not, see the entries of atomos-network-manager-engine@.service at the same time.
+
+## network-manager-engine-serves-again
+
+**A link's engine serves again.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3c6f57093d2b8abc6b351d40c480dbf8`
+
+### What it says
+
+The engine of a link that had ended answered its call: the link's neighbours are read again. The entry names the link.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-kernel-unreadable
+
+**The network manager could not read the kernel's network.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=106f5056e6656fca597693b0f14cfa69`
+
+### What it says
+
+A pass of atomos-network-manager could not read the kernel's links, addresses, routes or rules, or the kernel refused a look: nothing is written on a look that failed, and the pass is made again after a second, then ever later, a minute at most. The entry says why, and counts the answers that could not be read since the start.
+
+### What to do
+
+Nothing, where it passes. Where it recurs, see what the kernel said, and report it to atomos with the entries.
+
+## network-manager-firewall-unacknowledged
+
+**The firewall's writer has not acknowledged a change in time.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=46a3c93930f35a2fa9d5fad2eef07af3`
+
+### What it says
+
+The network manager publishes a change of the enforcement to the firewall's writer, and waits for it to acknowledge the generation that carries it. It has not, in time: where the change tightens, nothing is loosened and nothing new goes up until it does, and the wait is made again, ever longer; where it loosens, the firewall stays tighter than intended. The entry says the generation and the wait.
+
+### What to do
+
+See whether the firewall's writer runs, and its entries at the same time.
+
+## network-manager-checkpoint-confirmed
+
+**A checkpoint of the network profiles was confirmed.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5c91efa2251bf5c6a0892d057c15efb`
+
+### What it says
+
+A person confirmed the checkpoint they took before changing the network's profiles: what changed under it is kept. The entry says the checkpoint's number.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-checkpoint-rolled-back
+
+**A checkpoint of the network profiles was rolled back.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c86ef064781e5d80358a480e0f7b52aa`
+
+### What it says
+
+The checkpoint taken before a change of the network's profiles was rolled back, as asked or as its time ran out unconfirmed: the profiles and what is joined are as they were before it. The entry says the checkpoint's number and why.
+
+### What to do
+
+Nothing, where it was asked. Where its time ran out, the change it guarded may have cut the person off: see what it was before making it again.
+
+## network-manager-profile-left-with-card
+
+**A card left, and what was joined on it is left.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8c44b35946a5f7206321855aca6c14ee`
+
+### What it says
+
+A card the network plan does not declare, with a wired profile joined on it, is gone: the profile is left. The entry names the card.
+
+### What to do
+
+Nothing needs doing; it is joined again when the card comes back with a carrier.
+
+## network-manager-profile-joined-by-itself
+
+**A card with a carrier had a profile joined by itself.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f284468c3da2a45214fcf037b24a936b`
+
+### What it says
+
+A card the network plan does not declare has a carrier and nothing joined on it, and a wired profile that joins it by itself -- a person's, or one made for the card -- is joined on it. The entry names the card, and the profile by the name its person gave it and its owner.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-model-unkept
+
+**The network manager's model could not be kept for a restart.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45337fd7d40d909798e2dcfdfaf9ba1b`
+
+### What it says
+
+atomos-network-manager keeps its model -- the leases learnt, the enforcement asked for -- in systemd's file descriptor store, so that a restart takes it up, and could not keep the last generation: a restart would take up an older one. The model goes on under a new lineage, so that its subscribers read a break. The entry says the generation and what failed.
+
+### What to do
+
+See what systemd said of the unit's file descriptor store at the same time.
+
+## network-manager-lineage-numbered
+
+**No new lineage could be drawn for the network manager's model.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=030dcbbd002e82bc7f77baf420a35ad0`
+
+### What it says
+
+The network manager draws a random lineage for its model where what a restart takes up may be behind what subscribers saw, and could not draw one: the one numbered after the old is taken, which subscribers read as a break all the same. The entry says the old lineage and what failed.
+
+### What to do
+
+See whether the kernel's random numbers are available, and report it to atomos with the entry where it recurs.
+
+## network-manager-call-refused
+
+**A call to the network manager that wants no reply was refused.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a50fc80ee29df790c1a881b757214a7d`
+
+### What it says
+
+A caller of the network manager's socket made a call that asks for no reply, and it was refused: it names no method of the interface, or a parameter the method does not take. The caller is told nothing. The entry names the caller's account and the refusal.
+
+### What to do
+
+The caller and the network manager are of different builds, or the caller's program is at fault: see which program runs as that account.
+
+## network-manager-connection-untaken
+
+**A connection to the network manager could not be taken.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c5f64a8e899d36d682cffc97cc69b51d`
+
+### What it says
+
+A connection to the network manager's socket was accepted, and could not be held: who connected could not be told, or the table of who may call does not admit them. It was ended at once. The entry says why.
+
+### What to do
+
+Where a program of atomos's was refused, the image and its table are of different builds: install the machine's image again.
+
+## network-manager-connection-refused
+
+**A connection to the network manager was refused, as its account holds its most.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=463aae9939d2e5291ecd13b9372be117`
+
+### What it says
+
+An account holds so many connections to the network manager's socket at most, and the accounts without a row of its table so many together; one more came and was ended at once. The entry names the account and its bound.
+
+### What to do
+
+See which program of that account opens connections without ending them.
+
+## network-manager-connection-ended
+
+**The network manager ended a connection.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=29dafda4c0d353d8c9386542fda698b6`
+
+### What it says
+
+A connection to the network manager's socket failed, or its caller sent what the interface does not take -- a reply, a message too long, descriptors, too much ahead of its answers --, and it was ended. The entry names the caller's account and says why.
+
+### What to do
+
+Nothing, where the caller went away. Where it recurs, the caller's program is at fault: see which runs as that account.
+
+## network-manager-card-event-unreadable
+
+**An event of udev's about the network cards could not be read.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e8b7ef402a7ae554bc2518cf03e31553`
+
+### What it says
+
+The network manager hears udev's events of the network cards, and one of root's could not be read: udev's form departs from what the reader takes. As it may have been a card's, the kernel's links are read again. Said once for each kind of refusal; the entry says it.
+
+### What to do
+
+udev and the network manager are of different builds: install the machine's image again, and report it to atomos with the entry where it recurs.
+
+## network-manager-unwaitable
+
+**The network manager could not wait, and ended.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3c3fc61b80ad2d8bdb2cb7a8e1838ac0`
+
+### What it says
+
+atomos-network-manager waits for the kernel's announcements and its socket's connections together, and one of them could not be waited for: it ended, and the network is no longer kept until it is started again. The entry says which and why.
+
+### What to do
+
+Restart atomos-network-manager.service where systemd does not. Where it recurs, report it to atomos with the entry.
+
+## network-manager-congestion-controls-unread
+
+**The kernel's TCP congestion controls could not be read.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a05dcd7c539b900e61c218e3341664f5`
+
+### What it says
+
+The network plan has a way out, whose default routes name a TCP congestion control, and the kernel's list of those it has could not be read: no route names one, and the ways out keep the kernel's default. The entry names the file and what failed.
+
+### What to do
+
+Nothing needs doing for the network to work; the ways out's traffic flows at the kernel's default. See why the kernel's file cannot be read.
+
+## network-manager-congestion-control-missing
+
+**The kernel lacks the TCP congestion control of the ways out.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b2d5f17e0593686e8b15f7eeb9047871`
+
+### What it says
+
+The network plan has a way out, whose default routes use a TCP congestion control the kernel has not among those it has, built in or loaded: the default routes keep the kernel's default. The entry names the control and those the kernel has.
+
+### What to do
+
+The image and its kernel are of different builds, or the control's module was not loaded before the service: install the machine's image again.
+
+## network-manager-plan-unread
+
+**The network plan could not be read.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b72136169422d80440521a58f1706eb`
+
+### What it says
+
+atomos-network-manager reads the machine's network plan as it starts, and could not read its file: it did not start, and the network is not kept. The entry names the file and what failed.
+
+### What to do
+
+The plan is the image's: install the machine's image again, or see what keeps the file from being read.
+
+## network-manager-plan-refused
+
+**The network plan was refused.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7be082d86afb983a91cec3b06365dcbe`
+
+### What it says
+
+atomos-network-manager read the machine's network plan as it started, and refused it: it is no plan of the form the service takes, or its links cannot be made in any order. It did not start, and the network is not kept. The entry says why.
+
+### What to do
+
+The plan is the image's: the image and the program are of different builds, or the plan was changed by hand. Install the machine's image again.
+
+## network-manager-model-taken-up
+
+**The network manager took up the model it kept across its restart.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f4ff81f2af12e6f0fe9c1c67db6b3ac`
+
+### What it says
+
+atomos-network-manager started again and took up the model it kept in systemd's file descriptor store: the leases learnt and the enforcement asked for go on. The entry says its generation and lineage.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-model-beside-refused
+
+**A model kept across the restart was refused beside the one taken up.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ac2548cd24f1a8561f660bc780b521a1`
+
+### What it says
+
+atomos-network-manager took up a model kept across its restart, and refused another kept beside it, which may have been newer: what subscribers saw may be lost, so the model goes on under a new lineage, which they read as a break. The entry says the new lineage.
+
+### What to do
+
+Nothing, where it passes. Where it recurs, report it to atomos with the entries of the service's start.
+
+## network-manager-model-not-taken-up
+
+**The network manager did not take up the model it kept.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cfb49cb0df86c3abc364ca7ba8ac0d6d`
+
+### What it says
+
+atomos-network-manager started again and could not take up the model it kept across its restart: it starts from an empty model of a new lineage, and learns its leases again. The entry says why.
+
+### What to do
+
+Nothing, where the network comes back as the plan says. Where it recurs, report it to atomos with the entry.
+
+## network-manager-lineage-undrawn
+
+**The network manager could not draw a lineage, and did not start.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fdda15e067e8e4a91a78af9a34d56dc8`
+
+### What it says
+
+atomos-network-manager draws a random lineage for a model it starts afresh, and could not: it did not start, and the network is not kept. The entry says what failed.
+
+### What to do
+
+See whether the kernel's random numbers are available, and report it to atomos with the entry.
+
+## network-manager-kernel-unreachable
+
+**The network manager could not reach the kernel, and did not start.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4ec9f4349d26d819f3550f3f144d6f79`
+
+### What it says
+
+atomos-network-manager opens its netlink sockets to the kernel, udev's group of the cards' events and the radio switches as it starts, and one could not be opened: it did not start, and the network is not kept. The entry says which and why.
+
+### What to do
+
+See the unit's limits on descriptors and its capabilities, and report it to atomos with the entry.
+
+## network-manager-accounts-share-uid
+
+**Accounts the network manager grants a scope share a uid.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9819a24c442410b23ae7b6a823d71136`
+
+### What it says
+
+The network manager grants each account of its table its scope by the account's uid, and found accounts of the table that share one in /etc/passwd: none of them is granted its scope. The entry names the accounts and the uid.
+
+### What to do
+
+The accounts are the image's: install the machine's image again, and see who added an account under that uid.
+
+## network-manager-socket-unbound
+
+**The network manager's socket could not be bound, and it did not start.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=23c790d89d53ab8d1cfe3467fa5c34f2`
+
+### What it says
+
+atomos-network-manager binds the socket its callers reach it on as it starts, and could not: it did not start, and the network is not kept. The entry names the socket and what failed.
+
+### What to do
+
+See the service's runtime directory, and whether another process holds the socket.
+
+## network-manager-unprotected
+
+**The firewall's policy is not loaded, and the network manager brings no link up.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2d9619a58baad67f13dbf8c7fe65f49c`
+
+### What it says
+
+atomos-network-manager brings a link up only where the firewall's policy table protects it, and found the table not loaded, dormant, or unreadable before its first write: it did not start, and no link is brought up. The entry says which.
+
+### What to do
+
+See why the firewall's policy was not loaded before the network manager started: the entries of the firewall's writer at the same time.
+
+## network-manager-profiles-unread
+
+**The persons' network profiles could not be read.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7728aff8374e1505659f661568ba6179`
+
+### What it says
+
+atomos-network-manager reads the persons' network profiles from their directory as it starts, and could not list it: no profile is taken, and the persons' own networks are not joined. The entry says what failed.
+
+### What to do
+
+See the directory /var/lib/atomos-network-manager/profiles and the disk it is on, and restart the service once it reads.
+
+## network-manager-profile-refused
+
+**A person's network profile is not taken, as the plan declares what it joins.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bc8fc764c0e3133ed6a78eab3e292380`
+
+### What it says
+
+A profile kept in the persons' directory joins what the network plan declares -- a link, a wireless network, or a tunnel's address in a network of the plan's --, which the plan's alone is: it is not taken. The entry names the profile by the name its person gave it and its owner, and says what the plan declares, never a wireless network's name.
+
+### What to do
+
+Nothing, where the plan took the network over on purpose; the person's profile may be forgotten.
+
+## network-manager-profile-file-unread
+
+**A person's network profile's file could not be read.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6316a17afdb70bb832d75addfd8050f6`
+
+### What it says
+
+A file in the persons' profiles' directory could not be read, or holds no profile: it is not taken, and stays as it is. The entry names the file and says why, never what it holds.
+
+### What to do
+
+See the file; where it holds nothing of worth, take it away, and the person keeps the profile again.
+
+## network-manager-checkpoint-rolled-back-at-start
+
+**A checkpoint open as the network manager stopped was rolled back.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7e271c217809af3051f138c4202dfc0b`
+
+### What it says
+
+A person had taken a checkpoint before changing the network's profiles, and the service stopped before it was confirmed: it is rolled back as the service starts, the links joined as before it and the profiles as their directory keeps them. The entry says the checkpoint's number.
+
+### What to do
+
+Nothing needs doing; the person makes the change again where it was meant.
+
+## network-manager-handed-untaken
+
+**What systemd handed the network manager could not be taken.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e25d305519b4f6c263e75bc38ce81287`
+
+### What it says
+
+atomos-network-manager could not take the descriptors systemd handed it at its start: the model of the network it kept across a restart, or a link's engine's connection. What it keeps is then not known: the reconciler goes on to serve the plan without what it kept, and an engine has no connection to serve. The entry says what the system said.
+
+### What to do
+
+Nothing, where the service goes on and its links stand as the plan says. Where it recurs, see the unit atomos-network-manager.service and what its file descriptor store holds.
+
+## network-manager-arguments-unknown
+
+**The network manager was started in no mode it has.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e057b638eb8305627f8f82d8da866a1b`
+
+### What it says
+
+atomos-network-manager takes no argument as the reconciler, `engine` as a link's engine and `--version`, and was given others; it did nothing. The entry says the arguments it was given.
+
+### What to do
+
+Start it as the entry says. Where a unit of atomos's started it so, the image and the program are of different builds: install the machine's image again.
+
+## network-manager-engine-connection-unhanded
+
+**A link's engine was started without its one connection.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45d9da2b7b22712d597aaa5401b0e7ba`
+
+### What it says
+
+A link's engine is started by systemd for each connection the network manager makes to the engines' socket, that connection handed to it as its one descriptor. This one was handed none, or more than one, and ended at once without serving a link.
+
+### What to do
+
+Nothing, where it was started by hand; an engine runs only as systemd starts it. Where atomos-network-manager-engine@.service started it, the unit and its socket are of different builds: install the machine's image again.
+
+## network-manager-engine-connection-unplaced
+
+**A link's engine could not hold its connection where it serves it.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=807d258073f16fa9808114695c82d436`
+
+### What it says
+
+A link's engine serves its connection at the one descriptor its filter of system calls lets it send on, the number systemd handed it at, and could not put the connection back there. It ended without serving its link; the network manager starts another. The entry says the descriptor and what the system said.
+
+### What to do
+
+Where it recurs, see the entries of atomos-network-manager before it, and report it to atomos with them.
+
+## network-manager-engine-connection-misplaced
+
+**A link's engine was handed its connection at another descriptor.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa0cfad07f6d359d8a2c74f285799431`
+
+### What it says
+
+A link's engine serves its connection only at the descriptor its filter of system calls lets it send on, and its connection stood at another: a reply there could not be sent. It ended without serving its link. The entry says both descriptors.
+
+### What to do
+
+Nothing, where it was started by hand. Where systemd started it, the engine's unit and its program are of different builds: install the machine's image again.
+
+## network-manager-engine-unserved
+
+**A link's engine had no call it could serve.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8c89b6ada8fd142966afd3b4a65b9a4a`
+
+### What it says
+
+A link's engine waits for the network manager's one call, which names the link it serves, and had none it could serve: a reply came in its place, the call was refused and the manager told why, none came in time, or the connection ended or failed first. It ended without reading its link. The entry says which.
+
+### What to do
+
+Nothing, where the network manager was stopped or restarted meanwhile: it starts another engine for each link it serves. Where it recurs, see the entries of atomos-network-manager at the same time.
+
+## network-manager-engine-slot-unplaced
+
+**A link's engine could not place a socket it was handed.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d3ee19793cd857360f897227a36b9e8`
+
+### What it says
+
+The network manager hands a link's engine the link's sockets beside its call, each for a slot at the descriptor the engine's filter knows, and one could not be put there. The engine told the manager it refuses the call, and ended without reading its link. The entry says the slot and what the system said, such as too many files open.
+
+### What to do
+
+Where it recurs, see the limits of atomos-network-manager-engine@.service on descriptors, and report it to atomos with the entry.
+
+## network-manager-engine-serving
+
+**A link's engine serves its link, confined.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8a19fe2f9bcc92007d06b608c5e206e4`
+
+### What it says
+
+A link's engine took the network manager's call, laid its every layer of confinement -- its limits and its filter of system calls -- and reads its link from here on: the neighbours the link's switches announce. The entry names the link.
+
+### What to do
+
+Nothing needs doing.
+
+## network-manager-engine-unconfinable
+
+**A link's engine could not be confined, and does not run.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=591a2df66946cb38fd49af4b8ad9819b`
+
+### What it says
+
+A link's engine reads frames anyone on its link can send, and runs only within its filter of system calls; the filter could not be made, so it ended before it read its link, and the link's neighbours are not known. The entry says why: the list does not read, it names a call the kernel does not know, or its restrictions were refused.
+
+### What to do
+
+The program and the kernel are of different builds: install the machine's image again, and report it to atomos with the entry where it recurs.
+
+## network-manager-engine-replies-unread
+
+**A link's engine ended as its answers were no longer read.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=91d23a4a22936fa3bac56c6c323d5686`
+
+### What it says
+
+A link's engine holds what it has not yet sent the network manager up to a bound, and more was waiting: the manager no longer reads it. The engine ended, so that a flood of frames on its link cannot make it hold ever more; the manager starts another.
+
+### What to do
+
+Where it recurs, see whether atomos-network-manager is busy or stopped at the same time, and report it to atomos with its entries.
+
+## network-manager-engine-connection-failed
+
+**A link's engine lost its connection to the network manager.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=367bfe99a638f902415939873d77f860`
+
+### What it says
+
+The connection between a link's engine and the network manager failed while the engine sent or read, other than by the manager's ending it. The engine ended; the manager starts another. The entry says what failed.
+
+### What to do
+
+Where it recurs, report it to atomos with the entries of atomos-network-manager at the same time.
+
+## network-manager-engine-second-message
+
+**A link's engine was sent a second message, and ended.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=50618ae5914ddba538a6771722d91c4b`
+
+### What it says
+
+A link's engine answers one call on its connection, for as long as the connection lasts, and was sent another message on it, which it does not read. It ended; the network manager starts another.
+
+### What to do
+
+The network manager and its engines are of different builds: install the machine's image again.
+
+## network-manager-engine-wait-failed
+
+**A link's engine could not wait for its link.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=876daaeab0a73ebd760234c9ceec6058`
+
+### What it says
+
+A link's engine waits on its connection and its link's sockets together, and the wait failed. It ended; the network manager starts another. The entry says what the system said, such as no memory.
+
+### What to do
+
+Where it recurs, see the machine's memory, and report it to atomos with the entry.
+
+## network-manager-engine-slot-unread
+
+**A link's engine could not read one of its link's sockets.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=178fb1f1c9186cc38ce396b3954c5a82`
+
+### What it says
+
+A link's engine read a socket of its link and the system answered with an error, such as a card that went down, which answers so once. The engine goes on, and reads the socket again once it holds a frame. The entry says the slot and what the system said.
+
+### What to do
+
+Nothing, where the link went down meanwhile. Where it recurs while the link is up, report it to atomos with the entry.
+
+## network-manager-engine-neighbours-overflowed
+
+**A link has more neighbours than its engine holds.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9634fbfaae5dad6abd1bcc8f563e2d96`
+
+### What it says
+
+A link's engine holds a bounded count of neighbours, the stations that announce themselves by LLDP on its link, and one more spoke: its frames are passed over until a neighbour held leaves, so it is not shown. Said once for each engine; the entry says the bound.
+
+### What to do
+
+Nothing, where the link is a shared segment with many stations. Where it should have few, someone on the link sends frames of many made-up neighbours: see what is plugged into it.
+
+## network-manager-engine-frame-refused
+
+**A link's engine refused a neighbour's frame.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bd94d8676a22865a5fae5faa236d6671`
+
+### What it says
+
+A link's engine read an LLDP frame on its link that breaks IEEE 802.1AB, and passed it over: it tells nothing of the frame's sender. Said for the first frame of each kind of fault an engine refuses, the later ones counted; the entry says the fault and, where it has one, the byte of the frame it lies at.
+
+### What to do
+
+Nothing, where the fault is one switch's on the link; see its firmware. Many kinds at once hint at someone sending made-up frames on the link.
+
+## network-manager-supplicant-signal-passed-over
+
+**A signal of wpa_supplicant's was passed over.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2a8d6c763e910b290e2ce3283bc2b6dc`
+
+### What it says
+
+The network manager drives each Wi-Fi card through wpa_supplicant on the system bus, and read a signal of it that does not carry what its interface says; it passed the signal over and goes on. The entry names the signal and what it lacks, never a network's name.
+
+### What to do
+
+wpa_supplicant and the network manager are of different builds: install the machine's image again. Where it recurs, report it to atomos with the entry.
+
+## network-manager-card-address-not-private
+
+**A Wi-Fi card cannot keep its address private, and is left unused.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=226f134bad4eb8980289ed1ed4660012`
+
+### What it says
+
+The network manager gives each Wi-Fi card a random address to scan from and an address of each network's own to join it, so that the card's permanent address is never seen. The card refused the address twice, so it would scan or join under an address that tells who it is: it is left unused, and scans and joins nothing. The entry names the card and what the kernel said.
+
+### What to do
+
+See whether the card's driver lets its address be set; where it does not, use another card.
+
 ## isolation-leak
 
 **A device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ddde7bb8294af65ab4d6ee38578b1b48`
@@ -6775,6 +7665,390 @@ The app the entry names handed the portal a file to move to the trash, and it wa
 ### What to do
 
 Where the trash is on another file system, delete the file instead, or move it to that disk's own trash. Otherwise read the reason: a file the app may not write is not the app's to trash.
+
+## power-arguments-refused
+
+**The power service was started with arguments it does not take.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=35a1828d8830cfbba9ad23392b73a6df`
+
+### What it says
+
+atomos-power takes no argument but --version, and was started with others; it did nothing and ended. The entry says the arguments it was given.
+
+### What to do
+
+Start it without arguments, as its unit does. Where the unit of atomos's started it so, the image and the program are of different builds: install the machine's image again.
+
+## power-machine-found
+
+**The power service found what the machine offers.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2d4cfbebd4479646c02872fe5ad13282`
+
+### What it says
+
+At its start the power service read the machine's knobs: the entry says how many frequency policies it has and their driver, how many processors take an energy bias, the platform profile's choices where the firmware has one, and the power profiles the machine offers -- only those whose row changes something.
+
+### What to do
+
+Nothing. A machine that offers fewer profiles than expected lacks the knobs, or their driver: see the kernel's drivers for its processor and firmware.
+
+## power-profile-unreadable
+
+**The power profile chosen last could not be read.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d07c1a257c03e7c841315f08f0eae9a9`
+
+### What it says
+
+The file under /var/lib/atomos-power that keeps the profile the person chose last could not be read, and the service takes balanced instead. The entry says the file and what the system said.
+
+### What to do
+
+See why the file cannot be read -- its permissions, the state directory's disk -- and choose the profile again, which writes it anew.
+
+## power-profile-unknown
+
+**The power profile kept names no profile.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=30dd3e240e919c06dff76b1bd792f68a`
+
+### What it says
+
+The file under /var/lib/atomos-power that keeps the profile the person chose last was read but names none of power-saver, balanced and performance, and the service takes balanced instead. The entry says the file and what it could not take.
+
+### What to do
+
+Choose the profile again, which writes the file anew; nothing but the service writes it.
+
+## power-profile-unkept
+
+**The power profile chosen could not be kept.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=30a8fdabc39d5c094e6b3749e558da93`
+
+### What it says
+
+A person chose a power profile, which is in force, but the service could not write it to the file under /var/lib/atomos-power that keeps it across restarts and boots. The entry says the profile, the file and what the system said.
+
+### What to do
+
+See why the state directory cannot be written -- a full or read-only disk -- and choose the profile again once it can.
+
+## power-supply-unread
+
+**A power supply could not be read.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=eb4acc636820f7f1879e926310032a9c`
+
+### What it says
+
+The service reads every power supply the kernel lists under /sys/class/power_supply to tell mains from battery and the battery's charge, and passed one over: its file could not be read or not understood. The entry names the supply and why. The service decides without it.
+
+### What to do
+
+Where it is the machine's battery or mains adapter, see its driver in the kernel's log; a supply of a peripheral can be left as it is.
+
+## power-low-battery-held
+
+**Power-saver is held while the battery is low.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=74ff91199805b4e42e2329844e088518`
+
+### What it says
+
+The machine runs on its battery at 20 % or less, and the service holds power-saver until it runs on mains again; a person's choice meanwhile is obeyed. The entry says the supply as it was read.
+
+### What to do
+
+Connect power, or nothing: the hold ends by itself on mains.
+
+## power-low-battery-released
+
+**The low battery's hold of power-saver ended.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fa3e9de7f9223e86f49780965268cbb5`
+
+### What it says
+
+The machine runs on mains again, and the hold of power-saver the low battery placed ended: the profile chosen or held is in force again.
+
+### What to do
+
+Nothing.
+
+## power-empty-battery-held
+
+**The battery is empty and the machine is powered off soon.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=34ea6492180d09ddc9de2765fd6d7189`
+
+### What it says
+
+The machine runs on its battery at 2 % or less, and the service powers it off once that has lasted the hold the entry says, counted while the machine is awake, unless power is connected first. The entry says the supply as it was read and the hold.
+
+### What to do
+
+Connect power at once, or save the work: the power-off is orderly, but what is not saved is lost.
+
+## power-empty-battery-held-after-wake
+
+**The machine woke with an empty battery and is powered off soon.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1bf53f9dd0e8291a9cbb0e14cac4112c`
+
+### What it says
+
+The machine woke from a sleep while the empty battery's hold ran, the battery still at 2 % or less: the hold begins again, counted awake, and the machine is powered off once it has lasted the hold the entry says unless power is connected first. The entry says the supply as it was read and the hold.
+
+### What to do
+
+Connect power at once, or save the work: the power-off is orderly, but what is not saved is lost.
+
+## power-poweroff-called-off
+
+**The empty battery's power-off was called off.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0d925ef0fd1afd69db7cab9b30477254`
+
+### What it says
+
+During the empty battery's hold, power was connected or the battery read more than empty, and the machine is not powered off. The entry says the supply as it was read.
+
+### What to do
+
+Nothing; where the battery reads empty and then not in turn, see its health.
+
+## power-poweroff-asked-no-more
+
+**The empty battery's power-off is asked no more.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4735a11692d87b84c6785776b68b4c4d`
+
+### What it says
+
+The power-off had been asked of systemd when power was connected or the battery read more than empty: the service asks it no more, but a power-off systemd has begun goes on. The entry says the supply as it was read.
+
+### What to do
+
+Nothing; start the machine again once it is off.
+
+## power-poweroff-now
+
+**The battery is empty and the machine is powered off now.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ebdc870b17702079051a562d3a0a67b1`
+
+### What it says
+
+The empty battery's hold is over without power connected, and the service asks systemd to power the machine off, whether anyone is signed in or not. The entry says the supply as it was read.
+
+### What to do
+
+Connect power before starting the machine again.
+
+## power-poweroff-taken
+
+**systemd took the empty battery's power-off.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c0960343e30faa37103561f998ebfa5d`
+
+### What it says
+
+systemd's manager started poweroff.target at the service's call over the system bus. The entry says the job it started, by its object's path.
+
+### What to do
+
+Nothing.
+
+## power-poweroff-refused
+
+**The machine could not be powered off at an empty battery.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2c9d6bee0c1053d2c7b25c6c5c01c103`
+
+### What it says
+
+The service asked systemd's manager over the system bus to power the machine off, and the bus could not be reached, the manager did not start poweroff.target or answered with no job. It asks again after the pause the entry says while the battery stays empty; the same answer again is not said again. The entry says what failed.
+
+### What to do
+
+Connect power at once. Then see the system bus and systemd's journal for why the power-off was refused.
+
+## power-poweroff-unanswered
+
+**The system bus does not answer the empty battery's power-off.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=565f45ace591fb2494806446785849a9`
+
+### What it says
+
+The service asked systemd's manager over the system bus to power the machine off, and the bus or the manager did not answer within the call's own bound: while it hangs no orderly power-off comes, and the battery runs out. It asks again after the pause the entry says while the battery stays empty. The entry says the bus's address and the bound.
+
+### What to do
+
+Connect power at once, or save the work and shut the machine down by hand. Then see why the system bus hangs.
+
+## power-platform-switch-unmatched
+
+**The firmware switched to a platform profile of no power profile.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a89f8edabbe6478b39370da52d423e8c`
+
+### What it says
+
+The firmware switched its platform profile, as a maker's key does, to a choice that none of power-saver, balanced and performance stands for: the profile in force stays. The entry says the choice.
+
+### What to do
+
+Nothing; a power profile chosen sets the firmware's platform profile to its own again.
+
+## power-platform-switch-followed
+
+**The firmware's switch of its platform profile was followed.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=312618fc7379ec6cbcc2df801be20046`
+
+### What it says
+
+The firmware switched its platform profile, as a maker's key does, and the service takes it as the person's choice of the power profile it stands for, as power-profiles-daemon does: every hold ends. The entry says the firmware's choice and the profile chosen.
+
+### What to do
+
+Nothing.
+
+## power-platform-switch-refused
+
+**The firmware's switch of its platform profile was not followed.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dc05d15079681be01b98f30510b684c5`
+
+### What it says
+
+The firmware switched its platform profile, as a maker's key does, to a choice that stands for a power profile the machine does not offer: the profile in force stays. The entry says the choice and why it was refused.
+
+### What to do
+
+Nothing.
+
+## power-platform-unwatched
+
+**The firmware's platform profile cannot be waited for.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8aec6f5a03b27537b571c1106be48b5a`
+
+### What it says
+
+The kernel marks the platform profile's file when the firmware switches it, and the service could not wait for that mark: it reads the file at each wakeup alone, so that a switch is followed late. The entry says what the kernel said.
+
+### What to do
+
+Nothing at once: a switch is followed at the next wakeup. See the firmware's driver in the kernel's log.
+
+## power-row-written
+
+**A power profile's settings were written.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0771c3fe4c0d448b0463026fbf7fd76a`
+
+### What it says
+
+The service wrote the row of the profile in force to the machine's knobs -- frequency governor, energy preference and bias, boost, lowest frequency, platform profile -- and read each back. The entry says the profile, the supply and how many settings read back as written; each that did not follows as an entry of its own. It is said again only where other settings than the last time did not read back.
+
+### What to do
+
+Nothing where every setting read back.
+
+## power-own-settings-back
+
+**The machine's own power settings were written back.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=18257f3dc78933d3e42d32830596f597`
+
+### What it says
+
+The machine runs on mains, no profile is kept and no program holds one: the service wrote back the settings the machine had at its start, the kernel's and the firmware's defaults, and read each back. The entry says how many settings read back as written; each that did not follows as an entry of its own.
+
+### What to do
+
+Nothing where every setting read back.
+
+## power-setting-unmet
+
+**A power setting did not read back as written.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=707d9fe5e3fbb4e840b69aa68ecdfa1c`
+
+### What it says
+
+The service wrote a setting of the row in force and the hardware did not take it: it could not be written, or reads another value. The entry names the setting's file under /sys, the value written, and what it reads or what the system said. The service writes it again after a second, then twice as long each time, up to an hour.
+
+### What to do
+
+Where it stays, see the kernel's log for the knob's driver; the service's state lists the setting as unmet meanwhile.
+
+## power-call-refused
+
+**A call on the power service's socket was refused.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7f7987bb7c8ff98b9a706ea6fc225f02`
+
+### What it says
+
+A caller sent a call that wants no reply, and the service could not take it: an unknown method or a parameter it does not understand. A call that wants a reply is told why instead. The entry says the caller's uid and why.
+
+### What to do
+
+See which program of that user calls the service, and whether it was built for another version of its interface.
+
+## power-change-refused
+
+**A change of the power profile was refused.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=51ed026b85fab542fa0d1fa36b0e5911`
+
+### What it says
+
+A caller asked to choose or hold a power profile, and is neither root nor the person in front of the machine, in the foreground session of a seat: it may read the state, and not change it. The entry says the caller's uid and why it was refused.
+
+### What to do
+
+Nothing, where the caller was not to change it; otherwise change it from the session at the machine.
+
+## power-connection-unserved
+
+**A connection to the power service could not be served.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f2201911dd71f623ca571ca4de187e93`
+
+### What it says
+
+A connection was accepted on the service's socket and could not be served: it could not be waited for, or the kernel could not say who made it. It is closed. The entry says why.
+
+### What to do
+
+Where it recurs, see whether the service ran out of descriptors.
+
+## power-connection-ended
+
+**The power service ended a connection.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0807434aa5e9126bbe14917d676ece87`
+
+### What it says
+
+The service ended a connection to its socket: its peer sent what is no call, its socket failed, or as a subscriber it fell more than the queue's bound behind. A hold the connection placed ends with it. The entry says the caller's uid and why.
+
+### What to do
+
+See which program of that user calls the service; a subscriber cut off may subscribe again.
+
+## power-kernel-unreachable
+
+**The power service could not listen to the kernel.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=95e9440635dc269c465f40528aa79f73`
+
+### What it says
+
+The service could not listen to the kernel's announcements of power supplies or make a timer of the boot clock, and ends with failure; the boot's row is written all the same. The entry says what the kernel said.
+
+### What to do
+
+See the unit's confinement and the kernel's log; systemd starts the service again.
+
+## power-socket-refused
+
+**The power service could not take its socket.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bac6881e168f9c5511dc54c780134738`
+
+### What it says
+
+systemd hands the service its socket as its standard input, and what it was handed could not be taken or is no Unix stream socket that listens. It ends with failure; the boot's row is written all the same. The entry says what it was handed.
+
+### What to do
+
+Start the service by its socket unit, atomos-power.socket, as the image does; never by hand.
+
+## power-serving-not-started
+
+**The power service's loop could not be made.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6a8fbaab4b6163ca20b565a8ce60acad`
+
+### What it says
+
+The service could not make the loop it serves its socket and waits on the kernel by, and ends with failure; the boot's row is written all the same. The entry says what the system said.
+
+### What to do
+
+See the kernel's log and the unit's confinement; systemd starts the service again.
+
+## power-failed
+
+**The power service cannot go on.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=756a77782cfe5fafc1ed8543d092fe8c`
+
+### What it says
+
+While it served, the kernel's announcements ended or failed, its socket failed or its loop did, and the service ends with failure. The entry says what failed.
+
+### What to do
+
+Nothing at once: systemd starts the service again. Where it recurs, see the kernel's log.
+
+## power-stopping
+
+**The power service stops, as it was asked.** · Said by `atomos-power` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3ae5247904eeabbe396523cf1a4125e`
+
+### What it says
+
+The power service was asked to stop by the signal the entry names, as systemd sends it when the unit is stopped or the machine shuts down, and stops cleanly. Its socket stays with systemd, and the next call starts it again.
+
+### What to do
+
+Nothing.
 
 ## print-service-not-started
 

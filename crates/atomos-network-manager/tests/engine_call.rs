@@ -532,7 +532,8 @@ fn an_engine_whose_connection_is_off_its_number_ends_before_it_reads() {
     let said = String::from_utf8(journal).unwrap();
     assert!(
         said.contains(&format!(
-            "the connection is at descriptor {number}, not at {CONNECTION}"
+            "<3>[network-manager-engine-connection-misplaced] the connection is at descriptor \
+             {number}, not at {CONNECTION}\n"
         )),
         "{said}"
     );

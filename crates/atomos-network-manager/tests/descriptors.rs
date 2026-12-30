@@ -67,7 +67,7 @@ impl Waiting for Polling {
         BTreeSet::new()
     }
 
-    fn notes(&mut self) -> Vec<String> {
+    fn notes(&mut self) -> Vec<atomos_journal::Said> {
         Vec::new()
     }
 
@@ -128,7 +128,7 @@ fn a_socket_out_of_descriptors_rests_out_of_the_loop_s_wait_and_takes_the_freed_
     // Said at the error level at the first, second and fourth failure.
     let refused = |times: u32, pause: u32| {
         format!(
-            "<3>atomos-network-manager: {socket}: a connection could not be accepted, {times} \
+            "<3>[connection-not-accepted] {socket}: a connection could not be accepted, {times} \
              time(s) in a row: Too many open files (os error 24); asked again in {pause} ms"
         )
     };
@@ -153,7 +153,7 @@ fn a_socket_out_of_descriptors_rests_out_of_the_loop_s_wait_and_takes_the_freed_
     assert_eq!(
         said,
         [format!(
-            "<6>atomos-network-manager: {socket}: accepting again, after 4 failure(s) in a row"
+            "<6>[accepting-again] {socket}: accepting again, after 4 failure(s) in a row"
         )]
     );
     assert_eq!(around.server.watched().len(), 2, "the client is held");

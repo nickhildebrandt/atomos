@@ -66,6 +66,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::Prefix;
+use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    CHECKPOINT_CONFIRMED, CHECKPOINT_ROLLED_BACK, FIREWALL_UNACKNOWLEDGED,
+};
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan};
 
@@ -273,11 +277,12 @@ pub struct Advanced {
     pub answered: Vec<(u64, u64)>,
     /// The pass made, where one was.
     pub pass: Option<Pass>,
-    /// What the journal is to hear, as a warning.
-    pub said: Vec<String>,
-    /// What the journal is to hear, as a notice: what persons' profiles
-    /// came to.
-    pub told: Vec<String>,
+    /// What the journal is to hear of the firewall's writer, each line with
+    /// its priority and message: a warning.
+    pub said: Vec<atomos_journal::Said>,
+    /// What the journal is to hear of persons' profiles, each line with its
+    /// priority and message: what they came to, a notice.
+    pub told: Vec<atomos_journal::Said>,
     /// The writes of the profiles' directory the advance asks for, in
     /// order.
     pub stored: Vec<Stored>,
@@ -330,8 +335,8 @@ pub struct Transactions {
     checkpoints: u64,
     /// The writes of the profiles' directory still to be handed on.
     stored: Vec<Stored>,
-    /// What the journal is still to hear, as a notice.
-    told: Vec<String>,
+    /// What the journal is still to hear of persons' profiles.
+    told: Vec<atomos_journal::Said>,
     /// What a restart keeps of the profiles, as last handed on.
     retained: layer::Retained,
 }
@@ -583,8 +588,10 @@ impl Transactions {
         let checkpoint = self.open_checkpoint(number, Some(uid))?;
         self.stored
             .extend(stored(&checkpoint.before, &self.admitted.profiles));
-        self.told.push(format!(
-            "the checkpoint {number} is confirmed, and what changed under it is kept"
+        self.told.push((
+            Priority::Notice,
+            &CHECKPOINT_CONFIRMED,
+            format!("the checkpoint {number} is confirmed, and what changed under it is kept"),
         ));
         Ok(())
     }
@@ -602,8 +609,11 @@ impl Transactions {
         if let Some(open) = &mut self.open {
             open.changes.clear();
         }
-        self.told
-            .push(format!("the checkpoint {number} is rolled back: {why}"));
+        self.told.push((
+            Priority::Notice,
+            &CHECKPOINT_ROLLED_BACK,
+            format!("the checkpoint {number} is rolled back: {why}"),
+        ));
         Ok(())
     }
 
@@ -1407,15 +1417,19 @@ impl Transactions {
             if acknowledged >= Some(barrier.generation) {
                 self.barrier = None;
             } else if now >= barrier.deadline {
-                advanced.said.push(format!(
-                    "the firewall's writer has not acknowledged generation {} within {:?}: {}",
-                    barrier.generation,
-                    barrier.wait,
-                    if barrier.tightening {
-                        "nothing is loosened and nothing new goes up until it does"
-                    } else {
-                        "the firewall stays tighter than intended until it does"
-                    }
+                advanced.said.push((
+                    Priority::Warning,
+                    &FIREWALL_UNACKNOWLEDGED,
+                    format!(
+                        "the firewall's writer has not acknowledged generation {} within {:?}: {}",
+                        barrier.generation,
+                        barrier.wait,
+                        if barrier.tightening {
+                            "nothing is loosened and nothing new goes up until it does"
+                        } else {
+                            "the firewall stays tighter than intended until it does"
+                        }
+                    ),
                 ));
                 if barrier.tightening {
                     barrier.wait = (barrier.wait * 2).min(LAST_BARRIER);
