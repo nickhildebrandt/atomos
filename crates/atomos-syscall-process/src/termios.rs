@@ -17,6 +17,15 @@ bitflags! {
     pub struct LocalModes: u32 {
         /// `ECHO`: what is typed is shown.
         const ECHO = libc::ECHO;
+        /// `ICANON`: what is typed is handed on a line at a time, edited
+        /// by the line's own keys until its end.
+        const ICANON = libc::ICANON;
+        /// `ISIG`: Ctrl+C, Ctrl+\ and Ctrl+Z send their signals rather
+        /// than their bytes.
+        const ISIG = libc::ISIG;
+        /// `IEXTEN`: the implementation's own input keys, Ctrl+V among
+        /// them, act rather than being handed on.
+        const IEXTEN = libc::IEXTEN;
 
         // The settings a terminal hands back keep every bit it set.
         const _ = !0;
@@ -32,14 +41,72 @@ bitflags! {
         /// `IXOFF`: the terminal sends Ctrl+S and Ctrl+Q when its input
         /// fills and empties.
         const IXOFF = libc::IXOFF;
+        /// `ICRNL`: a carriage return typed is handed on as a line feed.
+        const ICRNL = libc::ICRNL;
+        /// `INLCR`: a line feed typed is handed on as a carriage return.
+        const INLCR = libc::INLCR;
+        /// `IGNCR`: a carriage return typed is dropped.
+        const IGNCR = libc::IGNCR;
+        /// `ISTRIP`: the eighth bit of each byte typed is cleared.
+        const ISTRIP = libc::ISTRIP;
 
         // The settings a terminal hands back keep every bit it set.
         const _ = !0;
     }
 }
 
+bitflags! {
+    /// `c_oflag`'s bits: how the terminal treats what is written to it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct OutputModes: u32 {
+        /// `OPOST`: what is written is processed -- a line feed made a
+        /// carriage return and a line feed, among others -- rather than
+        /// sent as it is.
+        const OPOST = libc::OPOST;
+
+        // The settings a terminal hands back keep every bit it set.
+        const _ = !0;
+    }
+}
+
+bitflags! {
+    /// `c_cflag`'s bits: the line's own settings.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct ControlModes: u32 {
+        /// `CS8`: eight bits a character.
+        const CS8 = libc::CS8;
+        /// `CREAD`: the line's receiver on.
+        const CREAD = libc::CREAD;
+        /// `CLOCAL`: the modem's lines ignored -- a line with no carrier
+        /// is opened and read all the same.
+        const CLOCAL = libc::CLOCAL;
+
+        // The settings a terminal hands back keep every bit it set.
+        const _ = !0;
+    }
+}
+
+/// A serial line's speed, both ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Speed {
+    /// 9,600 baud: the kernel's own speed for a serial console it is told
+    /// no other.
+    Baud9600,
+}
+
+impl Speed {
+    /// The speed as `c_cflag`'s `CBAUD` bits and `c_ispeed` and `c_ospeed`
+    /// say it.
+    const fn bits(self) -> libc::speed_t {
+        match self {
+            Self::Baud9600 => libc::B9600,
+        }
+    }
+}
+
 /// A terminal's settings, `struct termios`, as [`tcgetattr`] read them:
-/// set again whole by [`tcsetattr`], with only the local modes changed.
+/// set again whole by [`tcsetattr`], with only the modes and the speed
+/// changed.
 #[derive(Debug, Clone, Copy)]
 pub struct Termios {
     raw: libc::termios,
@@ -70,6 +137,54 @@ impl Termios {
     #[must_use]
     pub fn with_input_modes(mut self, modes: InputModes) -> Self {
         self.raw.c_iflag = modes.bits();
+        self
+    }
+
+    /// The output modes: whether what is written is processed.
+    #[must_use]
+    pub fn output_modes(&self) -> OutputModes {
+        OutputModes::from_bits_retain(self.raw.c_oflag)
+    }
+
+    /// The same settings with `modes` as the output modes.
+    #[must_use]
+    pub fn with_output_modes(mut self, modes: OutputModes) -> Self {
+        self.raw.c_oflag = modes.bits();
+        self
+    }
+
+    /// The control modes: the line's character size and receiver, among
+    /// others, and its speed's bits.
+    #[must_use]
+    pub fn control_modes(&self) -> ControlModes {
+        ControlModes::from_bits_retain(self.raw.c_cflag)
+    }
+
+    /// The same settings with `modes` as the control modes, the speed's
+    /// bits among them as `modes` has them.
+    #[must_use]
+    pub fn with_control_modes(mut self, modes: ControlModes) -> Self {
+        self.raw.c_cflag = modes.bits();
+        self
+    }
+
+    /// The line's speed, where it is one [`Speed`] names, both ways.
+    #[must_use]
+    pub fn speed(&self) -> Option<Speed> {
+        let bits = self.raw.c_cflag & libc::CBAUD;
+        [Speed::Baud9600]
+            .into_iter()
+            .find(|speed| speed.bits() == bits)
+    }
+
+    /// The same settings at `speed` both ways, as `cfsetspeed(3)` sets it:
+    /// `c_cflag`'s `CBAUD` bits, and the input and output speeds beside
+    /// them.
+    #[must_use]
+    pub fn with_speed(mut self, speed: Speed) -> Self {
+        self.raw.c_cflag = (self.raw.c_cflag & !libc::CBAUD) | speed.bits();
+        self.raw.c_ispeed = speed.bits();
+        self.raw.c_ospeed = speed.bits();
         self
     }
 }
@@ -134,7 +249,7 @@ pub fn tcgetwinsize(terminal: impl AsFd) -> Result<Winsize, Errno> {
 mod tests {
     use std::os::fd::{AsRawFd as _, OwnedFd};
 
-    use super::{InputModes, LocalModes, OptionalActions};
+    use super::{ControlModes, InputModes, LocalModes, OptionalActions, OutputModes, Speed};
     use crate::Errno;
 
     /// A pseudo-terminal's two ends: the side a program reads as its
@@ -188,6 +303,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_line_is_set_to_its_speed_and_its_output_sent_as_written() {
+        let (side, _controller) = terminal();
+        let was = super::tcgetattr(&side).expect("a terminal");
+        // A pseudo-terminal starts at 38,400 baud, which no Speed names.
+        assert_eq!(was.speed(), None);
+        assert!(was.output_modes().contains(OutputModes::OPOST));
+        let line = was
+            .with_output_modes(was.output_modes() - OutputModes::OPOST)
+            .with_control_modes(
+                was.control_modes()
+                    | ControlModes::CS8
+                    | ControlModes::CREAD
+                    | ControlModes::CLOCAL,
+            )
+            .with_speed(Speed::Baud9600);
+        super::tcsetattr(&side, OptionalActions::Flush, &line).expect("set");
+        let read = super::tcgetattr(&side).expect("read");
+        assert_eq!(read.speed(), Some(Speed::Baud9600));
+        assert!(!read.output_modes().contains(OutputModes::OPOST));
+        assert!(
+            read.control_modes()
+                .contains(ControlModes::CS8 | ControlModes::CREAD | ControlModes::CLOCAL)
+        );
+    }
+
     /// `TIOCGWINSZ` writes a terminal's size into a `struct winsize`, and a
     /// file that is no terminal is refused for every terminal request.
     ///
@@ -236,5 +377,7 @@ mod tests {
         assert_eq!(InputModes::IXON.bits(), linux_raw_sys::general::IXON);
         assert_eq!(InputModes::IXOFF.bits(), linux_raw_sys::general::IXOFF);
         assert_eq!(LocalModes::ECHO.bits(), linux_raw_sys::general::ECHO);
+        assert_eq!(OutputModes::OPOST.bits(), linux_raw_sys::general::OPOST);
+        assert_eq!(ControlModes::CLOCAL.bits(), linux_raw_sys::general::CLOCAL);
     }
 }

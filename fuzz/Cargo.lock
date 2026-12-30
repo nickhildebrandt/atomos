@@ -1344,6 +1344,7 @@ dependencies = [
  "atomos-system-settings-model",
  "atomos-systemd-client",
  "atomos-template",
+ "atomos-terminal-input",
  "atomos-terminal-text",
  "atomos-test-world",
  "atomos-testd",
@@ -3193,6 +3194,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terminal-input"
+version = "0.1.0"
+dependencies = [
+ "atomos-secret",
+ "atomos-terminal-text",
+]
+
+[[package]]
 name = "atomos-terminal-text"
 version = "0.1.0"
 
@@ -3292,6 +3301,7 @@ dependencies = [
  "atomos-dns",
  "atomos-elf",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-http",
  "atomos-image",
  "atomos-intake",
