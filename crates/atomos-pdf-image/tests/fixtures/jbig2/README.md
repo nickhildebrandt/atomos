@@ -12,6 +12,8 @@ abc33a272, as `atomos-jbig2`'s `tests/fixtures/` carries them; its
 | Streams | From | Picture |
 | --- | --- | --- |
 | `symbol_global.globals`, `symbol_global.page` | `symbol_global.jbig2`: a symbol dictionary in the globals, a text region on the page | `honeycomb.pbm`, 163 by 109 |
+| `generic_template0.page` | `generic_template0.jbig2`: a generic region of template 0 on a page, no globals (its file header dropped, the rest as it is) | none: the tests compare a cut stream's decode with the whole's |
+| `halftone_grid_of_21_million_cells_off_its_region.globals`, `halftone_grid_of_21_million_cells_off_its_region.page` | archreview r82's AFL run (atomos's own, as `atomos-jbig2`'s `tests/fixtures/embedded/` carries it): a pattern dictionary in the globals, a halftone region on a page of 155 by 101 whose grid of 1,179,682 by 18 cells lies off the region | none: the test holds the decode's size and that it is whole |
 | `halftone_global.globals`, `halftone_global.page` | `halftone_global.jbig2`: a pattern dictionary in the globals, a halftone region on the page | `maze.pbm`, 155 by 101 |
 
 The pictures are upstream's references (`honeycomb.png`, `maze.png`)

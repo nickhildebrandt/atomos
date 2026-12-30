@@ -21,7 +21,7 @@
 //!
 //! Checksums: none.
 
-use atomos_budget::{Budget, Held, Limits, Resource};
+use atomos_budget::{Budget, Limits, Resource, Stored};
 use atomos_pdf_syntax::postscript::{Lexer, Token};
 
 /// The most bytes a string decodes to for each byte it is written in: an
@@ -33,7 +33,7 @@ const MOST_BYTES_A_BYTE: u64 = 4;
 const SHARES: u64 = 32;
 
 /// The strings decoded so far, each holding its bytes of the budget.
-type Decoded = Vec<Held<Vec<u8>>>;
+type Decoded = Vec<Stored<Vec<u8>>>;
 
 /// A length as the budget counts it.
 fn counted(length: usize) -> u64 {

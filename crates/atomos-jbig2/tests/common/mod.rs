@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `hayro-jbig2`: `hayro-jbig2/tests/main.rs`; the reference pictures
-//! read by the png crate, the budget, the packed page unpacked and the segments
-//! written by hand are atomos's own.
+//! read by the png crate, the budget, the packed page unpacked, the segments
+//! written by hand and the files' segments read are atomos's own.
 //!
 //! What the crate's integration tests share: the streams and reference
 //! pictures of `fixtures/`, the comparison of a decoded page with its
-//! reference, and a writer of segments for the streams a test states
-//! itself.
+//! reference, a writer of segments for the streams a test states
+//! itself, and a reader of a file's segments.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
@@ -32,6 +32,18 @@ pub(crate) fn stream(name: &str) -> Vec<u8> {
     let path = fixtures().join("streams").join(format!("{name}.jbig2"));
     std::fs::read(&path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
+}
+
+/// The page and the globals of the embedded stream `name`, as a PDF
+/// image and its `/JBIG2Globals` hold them: `fixtures/embedded/<name>.page`
+/// and `<name>.globals`.
+pub(crate) fn embedded_stream(name: &str) -> (Vec<u8>, Vec<u8>) {
+    let read = |kind: &str| {
+        let path = fixtures().join("embedded").join(format!("{name}.{kind}"));
+        std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
+    };
+    (read("page"), read("globals"))
 }
 
 /// The reference picture `fixtures/references/<name>.png`, each pixel
@@ -143,7 +155,7 @@ pub(crate) fn decode(stream: &str, page: &Page<'_>, budget: &Budget) -> Picture 
 pub(crate) fn check_picture(stream: &str, expected: &Picture) {
     let data = self::stream(stream);
     let budget = unlimited();
-    let file = File::new(&data, &budget)
+    let file = File::read(&data, &budget)
         .unwrap_or_else(|error| panic!("{stream}: the file reads: {}", atomos_error::said(&error)));
     let page = file
         .page(0)
@@ -169,7 +181,7 @@ pub(crate) fn check_all(cases: &[(&str, &str)]) {
 pub(crate) fn check_pages(stream: &str, references: &[&str]) {
     let data = self::stream(stream);
     let budget = unlimited();
-    let file = File::new(&data, &budget)
+    let file = File::read(&data, &budget)
         .unwrap_or_else(|error| panic!("{stream}: the file reads: {}", atomos_error::said(&error)));
     assert_eq!(
         file.page_count(),
@@ -193,7 +205,7 @@ pub(crate) fn check_pages(stream: &str, references: &[&str]) {
 /// Reads the file `data` and decodes each of its pages with `budget`:
 /// the first refusal, or the pages.
 pub(crate) fn decode_file(data: &[u8], budget: &Budget) -> Result<Vec<PageBitmap>, Error> {
-    let file = File::new(data, budget)?;
+    let file = File::read(data, budget)?;
     file.pages().map(|page| page.decode(budget)).collect()
 }
 
@@ -237,48 +249,171 @@ pub(crate) fn region_information(width: u32, height: u32) -> Vec<u8> {
     data
 }
 
-/// A sequential file (T.88 Annex D.1) split as a PDF holds it (Annex
+/// A JBIG2 file (T.88 Annex D.1 or D.2) split as a PDF holds it (Annex
 /// D.3): the segments of no page, for `/JBIG2Globals`, and the others,
-/// for the image's stream. Only the short forms of the headers that the
-/// fixtures use are read.
+/// for the image's stream, in file order.
 pub(crate) fn split(file: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    assert_eq!(file[8] & 0x03, 0x01, "a sequential file with a page count");
-    let mut position = 13;
     let mut globals = Vec::new();
     let mut page = Vec::new();
-
-    while position < file.len() {
-        let start = position;
-        let number = u32::from_be_bytes(file[position..position + 4].try_into().expect("4 bytes"));
-        let flags = file[position + 4];
-        let count = usize::from(file[position + 5] >> 5);
-        assert!(count < 5, "a short count of referred segments");
-        let referred_size = match number {
-            0..=256 => 1,
-            257..=65_536 => 2,
-            _ => 4,
-        };
-        position += 6 + count * referred_size;
-        let page_association = if flags & 0x40 == 0 {
-            position += 1;
-            u32::from(file[position - 1])
+    for segment in segments(file) {
+        let into = if segment.page == 0 {
+            &mut globals
         } else {
-            position += 4;
-            u32::from_be_bytes(file[position - 4..position].try_into().expect("4 bytes"))
+            &mut page
         };
-        let length = u32::from_be_bytes(file[position..position + 4].try_into().expect("4 bytes"));
-        assert_ne!(length, u32::MAX, "a known data length");
-        position += 4 + usize::try_from(length).expect("a length fits");
+        into.extend_from_slice(&segment.header);
+        into.extend_from_slice(&segment.data);
+    }
+    (globals, page)
+}
 
-        let bytes = &file[start..position];
-        if page_association == 0 {
-            globals.extend_from_slice(bytes);
+/// A segment of a JBIG2 file (T.88 7.2): its header's bytes, its data's,
+/// its type and the page it belongs to.
+#[derive(Debug)]
+pub(crate) struct Segment {
+    /// The header, its data length stated.
+    pub(crate) header: Vec<u8>,
+    /// The data.
+    pub(crate) data: Vec<u8>,
+    /// The type (T.88 7.3).
+    pub(crate) kind: u8,
+    /// The page association: 0 for none.
+    pub(crate) page: u32,
+}
+
+/// The segment types of the generic regions, intermediate, immediate and
+/// immediate lossless (T.88 7.3), whose data's end a reader finds where
+/// their length is unknown (T.88 7.2.7).
+const GENERIC_REGIONS: [u8; 3] = [
+    INTERMEDIATE_GENERIC_REGION,
+    IMMEDIATE_GENERIC_REGION,
+    IMMEDIATE_LOSSLESS_GENERIC_REGION,
+];
+
+/// A big-endian word of `bytes` at `at`, where it has one.
+fn word(bytes: &[u8], at: usize) -> Option<u32> {
+    let word = bytes.get(at..at.checked_add(4)?)?;
+    Some(u32::from_be_bytes([word[0], word[1], word[2], word[3]]))
+}
+
+/// The header of the segment at `at` of `file`: where it ends, its type
+/// and page, and its data length; none where the file ends inside it.
+fn segment_header(file: &[u8], at: usize) -> Option<(usize, u8, u32, u32)> {
+    let number = word(file, at)?;
+    let flags = *file.get(at + 4)?;
+    let mut place = at + 5;
+    // T.88 7.2.4: three bits of count, or 7 and a count of 29 bits with a
+    // retention bit for the segment and for each it refers to.
+    let referred = if file.get(place)? >> 5 == 7 {
+        let count = word(file, place)? & 0x1FFF_FFFF;
+        place += 4 + usize::try_from(count + 1).ok()?.div_ceil(8);
+        count
+    } else {
+        let count = u32::from(file.get(place)? >> 5);
+        place += 1;
+        count
+    };
+    // T.88 7.2.5: each number in the fewest bytes the segment's own number
+    // allows.
+    let size = match number {
+        0..=256 => 1,
+        257..=65_536 => 2,
+        _ => 4,
+    };
+    place = place.checked_add(size * usize::try_from(referred).ok()?)?;
+    let page = if flags & 0x40 == 0 {
+        place += 1;
+        u32::from(*file.get(place - 1)?)
+    } else {
+        place += 4;
+        word(file, place - 4)?
+    };
+    Some((place, flags & 0x3F, page, word(file, place)?))
+}
+
+/// The length of an immediate generic region's data of unknown length at
+/// `at` (T.88 7.2.7): its region's information and flags, then its coded
+/// data to the end marker -- `FF AC` arithmetic, `00 00` MMR -- and the
+/// row count after it; the rest of the file where it has no end marker.
+fn unknown_length(file: &[u8], at: usize) -> usize {
+    let rest = file.len().saturating_sub(at);
+    let Some(&flags) = file.get(at + 17) else {
+        return rest;
+    };
+    let mmr = flags & 1 != 0;
+    let template = (flags >> 1) & 3;
+    let pixels = match (mmr, template, flags & 0x10 != 0) {
+        (true, _, _) => 0,
+        (false, 0, true) => 24,
+        (false, 0, false) => 8,
+        _ => 2,
+    };
+    let start = (at + 18 + pixels).min(file.len());
+    let marker: &[u8] = if mmr { &[0, 0] } else { &[0xFF, 0xAC] };
+    file[start..]
+        .windows(2)
+        .position(|window| window == marker)
+        .map_or(rest, |end| (start + end + 2 + 4 - at).min(rest))
+}
+
+/// The segments of the JBIG2 file `file` (T.88 Annex D.1 and D.2), in
+/// file order, an unknown data length found and stated, and a segment the
+/// file ends inside cut where it ends.
+pub(crate) fn segments(file: &[u8]) -> Vec<Segment> {
+    // T.88 D.4: the identifier, the flags -- bit 0 sequential, bit 1 the
+    // number of pages unknown -- and the number of pages where it is known.
+    let flags = file[8];
+    let mut at = if flags & 2 == 0 { 13 } else { 9 };
+    let sequential = flags & 1 != 0;
+    let mut headers = Vec::new();
+    let mut segments = Vec::new();
+    let data = |from: usize, length: usize| {
+        &file[from.min(file.len())..from.saturating_add(length).min(file.len())]
+    };
+    while let Some((end, kind, page, length)) = segment_header(file, at) {
+        let data_at = end + 4;
+        if sequential {
+            // T.88 7.2.7 leaves the length unknown for an immediate generic
+            // region alone; the crate reads it of an intermediate one too.
+            let length = if length == u32::MAX && GENERIC_REGIONS.contains(&kind) {
+                unknown_length(file, data_at)
+            } else if length == u32::MAX {
+                file.len().saturating_sub(data_at)
+            } else {
+                usize::try_from(length).expect("a length fits")
+            };
+            segments.push(stated(&file[at..end], data(data_at, length), kind, page));
+            at = data_at.saturating_add(length);
         } else {
-            page.extend_from_slice(bytes);
+            headers.push((at, end, kind, page, length));
+            at = data_at;
+        }
+        if kind == END_OF_FILE {
+            break;
         }
     }
+    for (header, end, kind, page, length) in headers {
+        let length = usize::try_from(length).expect("a length fits");
+        segments.push(stated(&file[header..end], data(at, length), kind, page));
+        at = at.saturating_add(length);
+    }
+    segments
+}
 
-    (globals, page)
+/// A segment of `header`, whose data length is to be stated, and `data`.
+fn stated(header: &[u8], data: &[u8], kind: u8, page: u32) -> Segment {
+    let mut header = header.to_vec();
+    header.extend_from_slice(
+        &u32::try_from(data.len())
+            .expect("a length fits")
+            .to_be_bytes(),
+    );
+    Segment {
+        header,
+        data: data.to_vec(),
+        kind,
+        page,
+    }
 }
 
 /// Template 0's adaptive pixels at their nominal places (section
@@ -345,6 +480,8 @@ pub(crate) fn decode_embedded(data: &[u8]) -> Result<PageBitmap, Error> {
 pub(crate) const PAGE_INFORMATION: u8 = 48;
 /// The segment type of an end-of-page segment.
 pub(crate) const END_OF_PAGE: u8 = 49;
+/// The segment type of an end-of-file segment (T.88 7.4.11).
+pub(crate) const END_OF_FILE: u8 = 51;
 /// The segment type of a symbol dictionary.
 pub(crate) const SYMBOL_DICTIONARY: u8 = 0;
 /// The segment type of a pattern dictionary.
@@ -359,6 +496,8 @@ pub(crate) const INTERMEDIATE_HALFTONE_REGION: u8 = 20;
 pub(crate) const INTERMEDIATE_GENERIC_REGION: u8 = 36;
 /// The segment type of an immediate generic region.
 pub(crate) const IMMEDIATE_GENERIC_REGION: u8 = 38;
+/// The segment type of an immediate lossless generic region.
+pub(crate) const IMMEDIATE_LOSSLESS_GENERIC_REGION: u8 = 39;
 /// The segment type of an intermediate generic refinement region.
 pub(crate) const INTERMEDIATE_REFINEMENT_REGION: u8 = 40;
 /// The segment type of an immediate generic refinement region.
