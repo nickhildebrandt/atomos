@@ -2349,6 +2349,7 @@ dependencies = [
  "atomos-objects",
  "atomos-programs",
  "atomos-recipe",
+ "atomos-ruleset",
  "atomos-unit-file",
  "thiserror",
 ]

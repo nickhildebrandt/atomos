@@ -22,6 +22,7 @@ pub mod migration;
 pub mod module;
 pub mod packages;
 pub mod preset;
+pub mod proofs;
 pub mod recipes;
 pub mod registry;
 pub mod room;
