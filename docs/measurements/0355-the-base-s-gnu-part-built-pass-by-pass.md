@@ -1,6 +1,10 @@
 # 0355 -- the base's GNU part built pass by pass
 
 **Date:** 2026-12-24
+**Superseded 2026-12-29** by [measurement 0508](0508-glibc-by-debian-stable-s-gcc.md)
+(the owner, D-20261227-0946): no GCC and no binutils are built; glibc is
+built natively by the build environment's GCC. This record stays as the
+history of the cross build it measured.
 **Question:** Which of toolchainboot's ten passes does the base line need
 to make glibc 2.44 and GCC 16.2.0's runtime libraries from their own
 sources alone, in the Debian stable build environment, started by the

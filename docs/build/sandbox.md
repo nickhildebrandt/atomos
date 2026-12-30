@@ -411,10 +411,9 @@ warden -- and lays what the plan builds from where the plan names it:
                     line, laid over it its link inputs and theirs, each at
                     the paths it was built for, with their programs and
                     ELF files noexec
-  /releases         the recipe's release and those beside it:
-                    read-only and noexec, each by its file's name; a
-                    kernel's configuration and module certificate by
-                    their SHA-256
+  /releases         read-only and noexec: the recipe's release by its
+                    file's name; a kernel's configuration and module
+                    certificate by their SHA-256
   /crates           the crates a cargo build compiles, unpacked as
                     cargo's directory source reads them: read-only
   /inputs/<recipe>  each run input's artefact, read-only, executable
@@ -422,10 +421,9 @@ warden -- and lays what the plan builds from where the plan names it:
   /sysroot          for an image's recipe, the toolchain's root it is
                     compiled and linked against: read-only, noexec, and
                     laid over it the recipe's link inputs and theirs
-  /tools /sysroot   a toolchain pass's places, as the pass before left them:
-                    writable, read back
   /source /build /tmp                   writable, empty
-  /destination /debug /effective        writable, empty, read back
+  /destination /debug /effective        writable, empty, read back --
+                    or, carried, as the toolchain's pass before left them
 ```
 
 A tree may also be laid *over* another rather than at a place of its own
@@ -506,7 +504,7 @@ program could read of the machine it runs on, and what it reads instead
 | The memory | 32 GiB, half of it free, no swap | `sysinfo(2)` answered by the listener; `/proc/meminfo` a file of the sandbox's own |
 | procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's; where the kernel lays memory out and how many bits of it are random, and what it refuses of links, named pipes and files in a directory others may write -- acts-r9, 2026-12-30 07:42) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
 | The account | id 0, `root`, of a passwd(5) and group(5) of that one account, its home `/tmp/home`, empty | the account's files bound over the root's; the home made empty in the build's own `/tmp` before the first program |
-| The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/tools/bin:/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
+| The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
 | The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system is held to the room of the step the recipe is built for, as a run's upper layer is (Q-308, above): its bytes and its files, besides what the recipe's sources take -- each its bytes in whole pages, and a file -- and a mebibyte and 32 files for the sandbox's own places, never the build machine's disk; a room more than the build machine has free as the build starts is refused before anything is laid, and a build that writes past its room fails, saying it filled it |
 | The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower lowers the pair to its own, soft and hard, which the description says: a machine is never refused for its settings (acts-r9, 2026-12-30 07:42) |
 

@@ -13,21 +13,20 @@
 //!                     line, laid over it its `link` inputs and theirs, each
 //!                     at the paths it was built for, nothing of them run
 //!                     (`atomos_recipe::key::closure`)
-//!   /releases         the recipe's release and those beside it:
-//!                     read-only, each by its file's name; a kernel's
-//!                     configuration and module certificate by their
-//!                     SHA-256 (`atomos_recipe_runner::handed`)
+//!   /releases         read-only: the recipe's release by its file's
+//!                     name; a kernel's configuration and module
+//!                     certificate by their SHA-256
+//!                     (`atomos_recipe_runner::handed`)
 //!   /crates           the crates a cargo build compiles, unpacked as
 //!                     cargo's directory source reads them: read-only
 //!   /inputs/<recipe>  each `run` input's artefact, read-only, executable
 //!   /opt/llvm, ...    the compilers, read-only, executable
 //!   /source /build /tmp                   writable, empty
-//!   /destination /debug /effective        writable, empty: read back
-//!   /tools /sysroot   a toolchain pass's, as the pass before left them:
-//!                     writable, read back; for an image's recipe,
-//!                     /sysroot is the toolchain's root it is compiled
-//!                     against, a linked input: read-only, noexec, and
-//!                     laid over it its `link` inputs and theirs
+//!   /destination /debug /effective        writable, empty: read back --
+//!                     or, carried, as the pass before left them
+//!   /sysroot          for an image's recipe, the toolchain's root it is
+//!                     compiled against, a linked input: read-only, noexec,
+//!                     and laid over it its `link` inputs and theirs
 //! ```
 //!
 //! A tree may be laid *over* another rather than at a place of its own
@@ -64,7 +63,7 @@
 //! the programs' own: its programs through the sandbox's one door for a
 //! program ([`super::started`]), every other step in its own code. What
 //! comes back -- the destination, the debug information, the effective
-//! switches, a pass's places -- is read inside, where the namespace's root
+//! switches -- is read inside, where the namespace's root
 //! reads what a program closed to its owner, and handed back through the
 //! pipe every sandbox hands its result through.
 
@@ -135,8 +134,9 @@ pub enum Access {
     Linked,
     /// Read-only, its programs run: a `run` input, a compiler.
     Run,
-    /// Writable, read back: a toolchain pass's place, as the pass before
-    /// it left it.
+    /// Writable, read back: a place every plan reads back -- the
+    /// destination, the debug information -- as the toolchain's pass
+    /// before left it.
     Carried,
     /// Laid over what is at its place already -- the build environment at
     /// `/`, or the tree laid read-only at its place, the last where more
@@ -163,7 +163,7 @@ impl Access {
 /// A tree laid at a place of a build's root.
 #[derive(Debug, Clone, Copy)]
 pub struct Laid<'a> {
-    /// Where: `/inputs/zlib-rs`, `/opt/llvm`, `/tools`.
+    /// Where: `/inputs/zlib-rs`, `/opt/llvm`, `/destination`.
     pub path: &'a str,
     /// What.
     pub tree: &'a Rootfs,
@@ -191,7 +191,8 @@ pub struct Realisation<'a> {
     pub certificate: Option<atomos_recipe::value::Sha256>,
     /// The crates a cargo build compiles.
     pub crates: &'a [Crate<'a>],
-    /// The trees laid: the inputs, the compilers, a pass's carried places.
+    /// The trees laid: the inputs, the compilers, and the destination and
+    /// the debug information a toolchain pass carries on.
     pub laid: &'a [Laid<'a>],
     /// The run's job server, bound at [`atomos_recipe_runner::JOBSERVER`]:
     /// every program of the build takes its jobs from it, on the token the
@@ -209,8 +210,6 @@ pub struct Realised {
     /// The effective switches, as the plan's hold step kept them; none for a
     /// plan whose build has no record.
     pub effective: Option<Vec<u8>>,
-    /// Each carried place, by its path, as the plan left it.
-    pub carried: BTreeMap<String, Rootfs>,
 }
 
 /// What the programs' process is handed besides its shape: the plan's
@@ -422,22 +421,6 @@ fn layers_with_those_over(
     Ok(layers)
 }
 
-/// The one component of a carried place's path: `/tools` is `tools`.
-fn component(path: &str) -> Option<&str> {
-    let name = path.strip_prefix('/')?;
-    (!name.is_empty() && !name.contains('/') && name != "." && name != "..").then_some(name)
-}
-
-/// Every place read back, by its path, each once: the three every plan
-/// has, and each other carried place.
-fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
-    READ_BACK.into_iter().chain(
-        laid.iter()
-            .filter(|each| each.access == Access::Carried && !READ_BACK.contains(&each.path))
-            .map(|each| each.path),
-    )
-}
-
 /// Where a plan's trees stand, as [`laid`] wrote them: the root's layers
 /// and each tree laid read-only.
 #[derive(Debug)]
@@ -452,16 +435,17 @@ pub(super) struct Laying {
 /// Lay `realisation` down in `work`'s [`PLACE`], as the builder: each
 /// read-only tree where it stands in `standing` -- written out now where it
 /// does not yet, every mode as it says, and never into another -- the
-/// releases, and the writable places empty, but a carried one, which holds
-/// what it carries. The places to mount on are made in the plan's own
-/// upper layer once it is mounted ([`mount`]), never in a tree that stands.
+/// releases, and the writable places empty, but one carried, which holds
+/// what the pass before left there. The places to mount on are made in the
+/// plan's own upper layer once it is mounted ([`mount`]), never in a tree
+/// that stands.
 ///
 /// # Errors
 ///
-/// What could not be written, naming it; a carried place of more than one
-/// component, or one of the places every plan has, which a build cannot
-/// be handed; a tree laid over another that holds a path the other holds,
-/// or laid over nothing.
+/// What could not be written, naming it; a tree carried to a place that is
+/// not one every plan reads back ([`READ_BACK`]), which nothing would read
+/// back; a tree laid over another that holds a path the other holds, or
+/// laid over nothing.
 pub(super) fn laid(
     work: &Path,
     standing: &mut Standing,
@@ -499,9 +483,9 @@ pub(super) fn laid(
     let mut named = std::collections::BTreeSet::new();
     for release in realisation.releases {
         let name = recipe::one_name(release.file)?;
-        // Two releases of one name -- a release beside the recipe's own
-        // named as it is -- are refused rather than one unpacked as the
-        // other; and each is made anew, never over another.
+        // Two releases of one name -- a crate named as the recipe's own
+        // release -- are refused rather than one taken as the other; and
+        // each is made anew, never over another.
         if !named.insert(name) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
@@ -520,17 +504,23 @@ pub(super) fn laid(
     for directory in SCRATCH {
         std::fs::create_dir(place.join(directory.trim_start_matches('/')))?;
     }
+    if let Some(elsewhere) = (realisation.laid.iter())
+        .find(|each| each.access == Access::Carried && !READ_BACK.contains(&each.path))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "{} cannot be carried: only the places every plan reads back are, {}",
+                elsewhere.path,
+                READ_BACK.join(", ")
+            ),
+        ));
+    }
     let kept = place.join(KEPT);
     std::fs::create_dir(&kept)?;
-    for path in read_back(realisation.laid) {
-        let name = component(path)
-            .filter(|name| !SCRATCH.contains(&path) && path != RELEASES && !name.is_empty());
-        let Some(name) = name else {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("{path} cannot be carried: a carried place is one directory of the root"),
-            ));
-        };
+    for path in READ_BACK {
+        // Each one directory of the root, named by its one component.
+        let name = path.trim_start_matches('/');
         let on_disk = kept.join(name);
         let carried = (realisation.laid.iter())
             .find(|each| each.access == Access::Carried && each.path == path);
@@ -844,9 +834,9 @@ fn overlaid(
 
 /// What came back, `kept`, as the places it holds: each place's tree by its
 /// path, every path below it relative to it.
-pub(super) fn places(kept: Rootfs, laid: &[Laid<'_>]) -> Result<Realised, Error> {
-    // Every name at the top of `kept` is a place read back: `laid` made no
-    // other.
+pub(super) fn places(kept: Rootfs) -> Result<Realised, Error> {
+    // Every name at the top of `kept` is a place read back: [`laid`] made
+    // no other.
     let mut places = kept.into_places().map_err(|crossing| Error::Unavailable {
         why: format!(
             "/{} is a hard link to /{}, in another place of the build",
@@ -854,8 +844,8 @@ pub(super) fn places(kept: Rootfs, laid: &[Laid<'_>]) -> Result<Realised, Error>
         ),
     })?;
     let mut tree = |path: &str| -> Rootfs {
-        component(path)
-            .and_then(|name| places.remove(name))
+        places
+            .remove(path.trim_start_matches('/'))
             .unwrap_or_default()
     };
     let destination = tree(DESTINATION);
@@ -866,19 +856,10 @@ pub(super) fn places(kept: Rootfs, laid: &[Laid<'_>]) -> Result<Realised, Error>
         .unwrap_or_default()
         .trim_start_matches('/');
     let effective = effective.read(&format!("/{switches}")).map(<[u8]>::to_vec);
-    let mut carried = BTreeMap::new();
-    // A carried place every plan reads back -- a pass's destination -- is
-    // read back as that place, once.
-    for each in (laid.iter())
-        .filter(|each| each.access == Access::Carried && !READ_BACK.contains(&each.path))
-    {
-        carried.insert(each.path.to_owned(), tree(each.path));
-    }
     Ok(Realised {
         destination,
         debug,
         effective,
-        carried,
     })
 }
 
@@ -947,7 +928,7 @@ impl super::Sandbox {
         removed?;
         let described =
             super::description::written_at(&self.work.join(super::hermetic::DESCRIPTION))?;
-        let realised = places(kept_of(&self.work, &gone, left)?, realisation.laid)?;
+        let realised = places(kept_of(&self.work, &gone, left)?)?;
         Ok((realised, described))
     }
 
@@ -1091,7 +1072,7 @@ mod tests {
             }
             kept
         };
-        let realised = places(kept(None), &[]).unwrap();
+        let realised = places(kept(None)).unwrap();
         let linked: Vec<&Content> = (realised.destination.entries().values())
             .map(|entry| &entry.content)
             .filter(|content| matches!(content, Content::HardLink(_)))
@@ -1102,7 +1083,7 @@ mod tests {
             "the link names its file below the place, as the place's own tree does"
         );
 
-        let refused = places(kept(Some("/debug/usr/bin/zstd.debug")), &[]).unwrap_err();
+        let refused = places(kept(Some("/debug/usr/bin/zstd.debug"))).unwrap_err();
         assert_eq!(
             atomos_error::said(&refused),
             "the sandbox could not be set up: /debug/usr/bin/zstd.debug is a hard link to \
@@ -1111,7 +1092,7 @@ mod tests {
     }
 
     #[test]
-    fn two_releases_of_one_name_and_a_deep_carried_place_are_refused() {
+    fn two_releases_of_one_name_and_a_place_carried_elsewhere_are_refused() {
         let root = Rootfs::new();
         let plan = plan_of_nothing();
         let releases = [
@@ -1139,21 +1120,22 @@ mod tests {
         );
 
         let tools = Rootfs::new();
-        let deep = [Laid {
-            path: "/tools/bin",
+        let elsewhere = [Laid {
+            path: "/tools",
             tree: &tools,
             access: Access::Carried,
         }];
         let refused = laid(
-            &work.path().join("deep"),
+            &work.path().join("elsewhere"),
             &mut Standing::default(),
-            &realisation_of(&root, &plan, (&releases[..1], &deep), &pool),
+            &realisation_of(&root, &plan, (&releases[..1], &elsewhere), &pool),
         )
         .unwrap_err();
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
         assert_eq!(
             refused.to_string(),
-            "/tools/bin cannot be carried: a carried place is one directory of the root"
+            "/tools cannot be carried: only the places every plan reads back are, /destination, \
+             /debug, /effective"
         );
     }
 

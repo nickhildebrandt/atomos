@@ -427,7 +427,6 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
     };
     let compilers = Compilers {
         clang: [1; 32],
-        gcc: [2; 32],
         rust: Some([3; 32]),
     };
     let inputs = built_inputs(recipe);
@@ -887,10 +886,12 @@ fn a_build_is_held_to_what_its_plan_says() {
 
 /// Requirement: Clang builds a recipe by default; GCC only where the
 /// project prefers it, the recipe saying why (D-20261224-0014,
-/// D-20261224-0016). Technique: the line's recipes, and one of them with
-/// GCC written in, for a reason of two kinds. Oracle: the plan's `CC` and
-/// `CXX`, the kernel's make line, and the key: the compiler is in it, its
-/// reason is not.
+/// D-20261224-0016), GCC the build environment's (D-20261227-0946).
+/// Technique: the line's recipes, and one of them with GCC written in, for
+/// a reason of two kinds. Oracle: the plan's `CC` and `CXX`, the kernel's
+/// make line, and the key: the compiler is in it -- by the plan, and of
+/// Clang by its release's identity, of GCC by the environment it is a
+/// package of -- its reason is not.
 #[test]
 fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     for name in ["k3s", "openssl", "util-linux", "zlib-rs"] {
@@ -1830,7 +1831,6 @@ fn kind_of(step: &Step) -> &'static str {
         Step::Run { .. } => "run",
         Step::Capture { .. } => "capture",
         Step::Hold { .. } => "hold",
-        Step::Unpack { .. } => "unpack",
         Step::Remove { .. } => "remove",
         Step::Accepts { .. } => "accepts",
         Step::Create { .. } => "create",
@@ -1862,7 +1862,7 @@ enum Either {
 }
 
 impl Item {
-    /// The item a word of the table writes: `run`, `run?`, `unpack*`,
+    /// The item a word of the table writes: `run`, `run?`, `create*`,
     /// `run+`, `(create* run)?`.
     fn written(word: &str) -> Self {
         let (body, times) = match word.chars().last() {

@@ -1,6 +1,6 @@
 == the proof of glibc, laid over the root: nothing
 -- compiled, in the build environment
-environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment PATH=/opt/llvm/bin:/usr/bin
 write /build/formatting.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -1387,7 +1387,7 @@ run in /build: /programs/loader-c
 effective switches: no record is read
 == the proof of mpfr, laid over the root: gmp, mpfr
 -- compiled, in the build environment
-environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment PATH=/opt/llvm/bin:/usr/bin
 write /build/format.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -1874,7 +1874,7 @@ run in /build: /programs/rounding-c
 effective switches: no record is read
 == the proof of openssl, laid over the root: openssl
 -- compiled, in the build environment
-environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment PATH=/opt/llvm/bin:/usr/bin
 write /build/algorithms.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -3039,7 +3039,7 @@ run in /build: /programs/handshake-c
 effective switches: no record is read
 == the proof of clang, laid over the root: nothing
 -- compiled, in the build environment
-environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment PATH=/opt/llvm/bin:/usr/bin
 write /build/handed.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
