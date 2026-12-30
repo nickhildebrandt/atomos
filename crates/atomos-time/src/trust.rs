@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The time the machine trusts (decision 0207): the one rule by which the
-//! status record's clock keeps time, and the time whatever destroys by the
-//! clock may take -- `atomos-time trusted`, which the backup's thinning asks
-//! (the coordinator's ruling of 2026-12-27 on coretech-r22).
+//! clock the time service says ([`Synchronisation`]) keeps time, and the
+//! time whatever destroys by the clock may take -- `atomos-time trusted`,
+//! which the backup's thinning asks (the coordinator's ruling of
+//! 2026-12-27 on coretech-r22).
 //!
-//! - **A clock that keeps time** ([`keeping`]): the record says it is
+//! - **A clock that keeps time** ([`keeping`]): the time service says it is
 //!   synchronised, below stratum 16, its root delay and dispersion known;
-//!   it was written no longer than [`STALE_AFTER`] ago and no further than
+//!   it was taken no longer than [`STALE_AFTER`] ago and no further than
 //!   [`AHEAD_AT_MOST`] ahead; and its root distance -- half the root delay
 //!   and the root dispersion grown by [`PHI`] for each second since -- is
 //!   within [`MAXDIST`]. `atomos-time serve` answers with such a clock
@@ -19,18 +20,20 @@
 //!   limit, [`MOST_FREQUENCY`] of it, and [`AHEAD_AT_MOST`]. Once the clock
 //!   is set in a boot the steerer slews it alone ([`crate::steering`]), so a
 //!   wall clock further ahead was stepped by something else: a person, a
-//!   program with `CAP_SYS_TIME`, a fault. The synchroniser keeps both, the
-//!   last trusted moment and whether the clock jumped, in the record
-//!   ([`carried`]); a jump is never taken back within the boot, and the
-//!   next boot, whose record begins anew, judges anew -- a machine that was
-//!   off for weeks has jumped nowhere.
+//!   program with `CAP_SYS_TIME`, a fault. The synchroniser says both, the
+//!   last trusted moment and whether the clock jumped, with what it knows
+//!   of the clock ([`carried`]), and leaves them in its runtime directory
+//!   for a process of its own started again in the boot ([`memory`],
+//!   [`remembered`]); a jump is never taken back within the boot, and the
+//!   next boot, whose runtime directory begins empty, judges anew -- a
+//!   machine that was off for weeks has jumped nowhere.
 //! - **A clock that was set back** ([`behind_steering`]): the wall clock
 //!   fell behind the time since this boot's last trusted moment by more
 //!   than steering moves it. Its time would date and age by a moment before
 //!   the true one, so none is trusted, and the last trusted moment stays
 //!   where it was: the steerer slews and never steps it back again.
 //! - **The trusted time** ([`judged`]): the clock's own time, where the
-//!   record's clock keeps time now and this boot trusted it before; said
+//!   time service's clock keeps time now and this boot trusted it before; said
 //!   as jumped, with that time, where it jumped; none where it was set
 //!   back.
 
@@ -38,36 +41,38 @@ use std::time::Duration;
 
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
-use atomos_time_record::{BootMoment, Status};
+use atomos_time_interface::{BootMoment, Standing, Synchronisation};
 
 use crate::steering::MOST_FREQUENCY;
 use crate::synchronise::LAST_RETRY;
 
-/// How old a record may be and still be trusted: twice the longest
-/// `synchronise` waits between two records ([`LAST_RETRY`]), so that a live
-/// synchroniser is never taken for a dead one, while one that died is
+/// How old a synchronisation may be and still be served and trusted: twice
+/// the longest `synchronise` waits between two rounds ([`LAST_RETRY`]),
+/// each of which publishes a new one of a synchronised clock, so that a
+/// live synchroniser is never taken for a dead one, while one that hangs is
 /// found within 35 minutes -- the root dispersion said meanwhile grew by
 /// [`PHI`] for every second of it, 31 ms at the most.
 pub const STALE_AFTER: Duration = Duration::from_secs(2 * LAST_RETRY.as_secs());
 
-/// How far ahead of now a record's moment may lie and still be trusted. A
-/// record is dated by the clock it is read against, so it lies ahead only
-/// where that clock was set back after it was written: by a correction of
-/// some hundred milliseconds, which the next record dates anew, or by more
-/// -- a clock set back an hour -- where the record says nothing of now and,
-/// were it trusted, would never grow older than [`STALE_AFTER`].
+/// How far ahead of now a synchronisation's moment may lie and still be
+/// served and trusted. It is dated by the clock it is read against, so it
+/// lies ahead only where that clock was set back after it was taken: by a
+/// correction of some hundred milliseconds, which the next dates anew, or
+/// by more -- a clock set back an hour -- where it says nothing of now and,
+/// were it served, would never grow older than [`STALE_AFTER`].
 pub const AHEAD_AT_MOST: Duration = Duration::from_secs(1);
 
 /// RFC 5905's frequency tolerance, PHI: 15 parts per million, by which the
-/// root dispersion grows each second after the record's moment -- as the
-/// synchroniser grows it from its estimate to the record
+/// root dispersion grows each second after the synchronisation's moment --
+/// as the synchroniser grows it from its estimate to what it publishes
 /// ([`atomos_ntp::system::PHI`]).
 pub const PHI: Duration = atomos_ntp::system::PHI;
 
 /// The root distance -- half the root delay and the root dispersion -- past
 /// which a clock is no clock to follow: RFC 5905's MAXDIST, 1 s (section
 /// 7.2), the bound its clients select under, and the maximum error under
-/// which `atomos-time wait` calls the clock set.
+/// which `atomos-time wait` calls the clock set. A clock further off is
+/// answered with the alarm, and trusted with no time.
 pub const MAXDIST: Duration = Duration::from_secs(1);
 
 /// Nanoseconds in a second.
@@ -119,25 +124,25 @@ const _: () = {
     assert!(SLEWED_ONE_IN > 0);
 };
 
-/// A record's clock as it keeps time at a moment.
+/// The time service's clock as it keeps time at a moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Keeping {
     /// Its root delay, in nanoseconds.
     pub root_delay: i64,
     /// Its root dispersion grown by [`PHI`] to the moment, in nanoseconds.
     pub root_dispersion: i64,
-    /// When the record was written, in nanoseconds since 1970.
+    /// When the synchronisation was taken, in nanoseconds since 1970.
     pub updated: i64,
 }
 
-/// How the clock `status` records keeps time at `now`, nanoseconds since
+/// How the clock `status` says keeps time at `now`, nanoseconds since
 /// 1970 -- where it does: synchronised, below stratum 16, its root delay
-/// and dispersion known, recorded no longer than [`STALE_AFTER`] ago and no
+/// and dispersion known, taken no longer than [`STALE_AFTER`] ago and no
 /// further than [`AHEAD_AT_MOST`] ahead, and its root distance at `now`
-/// within [`MAXDIST`] (a record a little ahead of `now`, as a clock set back
-/// by a correction finds one, grows by none).
+/// within [`MAXDIST`] (one a little ahead of `now`, as a clock set back by
+/// a correction finds it, grows by none).
 #[must_use]
-pub fn keeping(status: &Status, now: i64) -> Option<Keeping> {
+pub fn keeping(status: &Synchronisation, now: i64) -> Option<Keeping> {
     let (stale, ahead, farthest, phi) = (
         STALE_NANOSECONDS,
         AHEAD_NANOSECONDS,
@@ -149,7 +154,7 @@ pub fn keeping(status: &Status, now: i64) -> Option<Keeping> {
     let since = now.saturating_sub(updated);
     let dispersion = root_dispersion.saturating_add(since.max(0).saturating_mul(phi) / NANOSECONDS);
     let distance = (root_delay / 2).saturating_add(dispersion);
-    (status.synchronised
+    (status.standing == Standing::Synchronised
         && status.stratum < 16
         && (-ahead..=stale).contains(&since)
         && distance <= farthest)
@@ -175,7 +180,7 @@ pub fn steered_at_most(elapsed: i64) -> i64 {
 /// to `to`, in nanoseconds, where it is further than the time service's own
 /// steering moves it ([`steered_at_most`]): the clock jumped. Nothing where
 /// it is within, behind, or where `to` was read before `from` -- of no boot
-/// `from` was read in, which a record of this boot's never is.
+/// `from` was read in, which a moment of this boot's never is.
 #[must_use]
 pub fn ahead_of_steering(from: BootMoment, to: BootMoment) -> Option<i64> {
     let elapsed = to.boottime.checked_sub(from.boottime)?;
@@ -197,14 +202,14 @@ pub fn behind_steering(from: BootMoment, to: BootMoment) -> Option<i64> {
 }
 
 /// This boot's last trusted moment and whether its clock jumped, as the
-/// record of `status` written at `reading` carries them, the record before
+/// synchronisation `status` taken at `reading` carries them, the one before
 /// it having carried `previous`: jumped where it had, or where the clock
 /// ran ahead of steering since the last trusted moment; and the last
 /// trusted moment `reading` where the clock keeps time at it and has not
 /// jumped -- else the one before, kept.
 #[must_use]
 pub fn carried(
-    status: &Status,
+    status: &Synchronisation,
     previous: (Option<BootMoment>, bool),
     reading: BootMoment,
 ) -> (Option<BootMoment>, bool) {
@@ -262,10 +267,11 @@ pub enum Trusted {
 /// Why no time is trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Untrusted {
-    /// The record's clock keeps no time now: not synchronised, its record
-    /// stale or ahead, or too far off.
+    /// The time service's clock keeps no time now: not synchronised, what
+    /// it says stale or ahead, or too far off.
     NotKept,
-    /// It keeps time, but the record holds no trusted moment of this boot.
+    /// It keeps time, but the time service holds no trusted moment of this
+    /// boot.
     NeverTrusted,
     /// The wall clock fell behind this boot's last trusted moment further
     /// than steering moves it ([`behind_steering`]): set back, it would
@@ -285,14 +291,15 @@ impl std::fmt::Display for Untrusted {
     }
 }
 
-/// The time trusted at `reading`, by the record `status`: [`Trusted::Now`]
+/// The time trusted at `reading`, by the synchronisation `status`:
+/// [`Trusted::Now`]
 /// where its clock keeps time at it ([`keeping`]), this boot trusted it
-/// before and it has not jumped since; [`Trusted::Jumped`] where the record
-/// says the boot's clock jumped, or the clock ran ahead of steering since
-/// the record's last trusted moment ([`ahead_of_steering`]); none where it
+/// before and it has not jumped since; [`Trusted::Jumped`] where it says
+/// the boot's clock jumped, or the clock ran ahead of steering since its
+/// last trusted moment ([`ahead_of_steering`]); none where it
 /// fell behind steering since ([`behind_steering`]).
 #[must_use]
-pub fn judged(status: &Status, reading: BootMoment) -> Trusted {
+pub fn judged(status: &Synchronisation, reading: BootMoment) -> Trusted {
     if keeping(status, reading.realtime).is_none() {
         return Trusted::Untrusted(Untrusted::NotKept);
     }
@@ -313,16 +320,68 @@ pub fn judged(status: &Status, reading: BootMoment) -> Trusted {
     }
 }
 
+/// The file in the synchronising process's runtime directory that keeps
+/// this boot's last trusted moment and whether its clock jumped -- for a
+/// process of its own started again in the boot alone, which takes them up
+/// so that it forgets no jump; every other program learns them through the
+/// interface. The runtime directory is the boot's: the next begins without.
+pub const REMEMBERED: &str = "trusted";
+
+/// `trusted` and `jumped` as [`REMEMBERED`] keeps them: one line, the
+/// moment's wall clock and boot's clock in nanoseconds or `-`, then `yes`
+/// or `no`.
+#[must_use]
+pub fn memory(trusted: Option<BootMoment>, jumped: bool) -> String {
+    let jumped = if jumped { "yes" } else { "no" };
+    match trusted {
+        Some(moment) => format!("{} {} {jumped}\n", moment.realtime, moment.boottime),
+        None => format!("- {jumped}\n"),
+    }
+}
+
+/// What `text`, kept as [`memory`] writes it, remembers as the clocks read
+/// `now`: nothing where it is no such line, or its trusted moment was read
+/// later in the boot than now -- which no moment of this boot's was -- or
+/// the boot's clock is not read.
+#[must_use]
+pub fn remembered(text: &str, now: Option<BootMoment>) -> (Option<BootMoment>, bool) {
+    let jumped = |word: &str| match word {
+        "yes" => Some(true),
+        "no" => Some(false),
+        _ => None,
+    };
+    let Some(line) = text.strip_suffix('\n') else {
+        return (None, false);
+    };
+    let words: Vec<&str> = line.split(' ').collect();
+    let read = match words.as_slice() {
+        ["-", said] => jumped(said).map(|jumped| (None, jumped)),
+        [realtime, boottime, said] => realtime
+            .parse()
+            .ok()
+            .zip(boottime.parse().ok())
+            .zip(jumped(said))
+            .map(|((realtime, boottime), jumped)| {
+                (Some(BootMoment { realtime, boottime }), jumped)
+            }),
+        _ => None,
+    };
+    read.filter(|(trusted, _)| {
+        trusted.is_none_or(|trusted| now.is_some_and(|now| trusted.boottime <= now.boottime))
+    })
+    .unwrap_or((None, false))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use atomos_time_record::{BootMoment, Status};
+    use atomos_time_interface::{BootMoment, Standing, Synchronisation};
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
         AHEAD_AT_MOST, NANOSECONDS, STALE_AFTER, Trusted, Untrusted, ahead_of_steering,
-        behind_steering, carried, judged, keeping, read, steered_at_most,
+        behind_steering, carried, judged, keeping, memory, read, remembered, steered_at_most,
     };
     use super::{
         AHEAD_NANOSECONDS, MAXDIST, MAXDIST_NANOSECONDS, PHI, PHI_NANOSECONDS, SLEWED_ONE_IN,
@@ -349,17 +408,17 @@ mod tests {
         }
     }
 
-    /// A record of a clock that keeps time, written at `reading`, which
+    /// A synchronisation of a clock that keeps time, taken at `reading`, which
     /// trusted it at the first trusted moment.
-    fn kept(reading: BootMoment) -> Status {
-        Status {
-            synchronised: true,
+    fn kept(reading: BootMoment) -> Synchronisation {
+        Synchronisation {
+            standing: Standing::Synchronised,
             stratum: 2,
             root_delay: Some(12_000_000),
             root_dispersion: Some(3_000_000),
             updated: Some(reading.realtime),
             trusted: Some(after(0, 0)),
-            ..Status::default()
+            ..Synchronisation::default()
         }
     }
 
@@ -488,13 +547,13 @@ mod tests {
             boottime: 90 * NANOSECONDS,
             ..weeks
         };
-        let record = Status {
+        let record = Synchronisation {
             trusted: None,
             ..kept(first)
         };
         let (trusted, jumped) = carried(&record, (None, false), first);
         assert_eq!((trusted, jumped), (Some(first), false));
-        let record = Status {
+        let record = Synchronisation {
             trusted,
             jumped,
             ..record
@@ -514,8 +573,8 @@ mod tests {
             (Some(hour), false)
         );
         // One that keeps none: the last moment kept, no jump.
-        let unsynchronised = Status {
-            synchronised: false,
+        let unsynchronised = Synchronisation {
+            standing: Standing::Holdover,
             ..kept(hour)
         };
         assert_eq!(
@@ -534,8 +593,8 @@ mod tests {
         // And where it keeps none: jumped all the same, as the clock is.
         assert_eq!(
             carried(
-                &Status {
-                    synchronised: false,
+                &Synchronisation {
+                    standing: Standing::Holdover,
                     ..kept(jump)
                 },
                 (Some(start), false),
@@ -564,7 +623,7 @@ mod tests {
     #[test]
     fn the_time_is_trusted_where_the_record_keeps_it_and_the_boot_trusted_it_without_a_jump() {
         let day = after(DAY, 0);
-        let record = Status {
+        let record = Synchronisation {
             trusted: Some(after(DAY - NANOSECONDS, 0)),
             ..kept(day)
         };
@@ -572,23 +631,23 @@ mod tests {
         // The rule `atomos-time serve` answers by: each way a record keeps
         // no time is no trusted time.
         for untrusted in [
-            Status {
-                synchronised: false,
+            Synchronisation {
+                standing: Standing::Holdover,
                 ..record.clone()
             },
-            Status {
+            Synchronisation {
                 stratum: 16,
                 ..record.clone()
             },
-            Status {
+            Synchronisation {
                 root_delay: None,
                 ..record.clone()
             },
-            Status {
+            Synchronisation {
                 root_dispersion: Some(2 * NANOSECONDS),
                 ..record.clone()
             },
-            Status {
+            Synchronisation {
                 updated: None,
                 ..record.clone()
             },
@@ -601,7 +660,7 @@ mod tests {
         }
         // The record missing stands for nothing kept: no record, no time.
         assert_eq!(
-            judged(&Status::default(), day),
+            judged(&Synchronisation::default(), day),
             Trusted::Untrusted(Untrusted::NotKept)
         );
         // Stale: written longer ago than a live synchroniser writes.
@@ -627,7 +686,7 @@ mod tests {
         // never taken for one that does.
         assert_eq!(
             judged(
-                &Status {
+                &Synchronisation {
                     trusted: None,
                     ..record.clone()
                 },
@@ -671,14 +730,14 @@ mod tests {
         // Set back in a boot that jumped before: none, never a jumped time
         // from a clock behind.
         let now = after(elapsed, -most - 1);
-        let record = Status {
+        let record = Synchronisation {
             jumped: true,
             ..kept(now)
         };
         assert_eq!(judged(&record, now), Trusted::Untrusted(Untrusted::SetBack));
         // The record says the boot jumped: jumped, now within steering.
         let now = after(elapsed, 0);
-        let record = Status {
+        let record = Synchronisation {
             jumped: true,
             ..kept(now)
         };
@@ -721,6 +780,54 @@ mod tests {
         assert!(first.realtime > TRUSTED_AT);
     }
 
+    /// Verifies: M10.54, decision 0207. Technique: equivalence classes. Oracle: the
+    /// ruling's answer (i), a jump held for the boot.
+    #[test]
+    fn what_the_runtime_directory_keeps_of_this_boot_is_remembered_and_nothing_else() {
+        let now = after(DAY, 0);
+        let earlier = after(DAY - 3600 * NANOSECONDS, 0);
+        // Kept and read back, a jump with it.
+        for jumped in [false, true] {
+            assert_eq!(
+                remembered(&memory(Some(earlier), jumped), Some(now)),
+                (Some(earlier), jumped)
+            );
+            assert_eq!(remembered(&memory(None, jumped), Some(now)), (None, jumped));
+        }
+        assert_eq!(
+            memory(Some(earlier), true),
+            format!("{} {} yes\n", earlier.realtime, earlier.boottime)
+        );
+        assert_eq!(memory(None, false), "- no\n");
+        // Its trusted moment read later in the boot than now: of no boot of
+        // this one's, forgotten -- and so where the boot's clock is unread.
+        let before = BootMoment {
+            boottime: earlier.boottime - 1,
+            ..now
+        };
+        assert_eq!(
+            remembered(&memory(Some(earlier), true), Some(before)),
+            (None, false)
+        );
+        assert_eq!(
+            remembered(&memory(Some(earlier), true), None),
+            (None, false)
+        );
+        // What is no such line is forgotten.
+        for text in [
+            "",
+            "- yes",
+            "- maybe\n",
+            "1 yes\n",
+            "x 2 no\n",
+            "1 x no\n",
+            "1 2 3 no\n",
+            "1 2 no\n\n",
+        ] {
+            assert_eq!(remembered(text, Some(now)), (None, false), "{text:?}");
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -731,7 +838,7 @@ mod tests {
         ) {
             // The one rule: what is kept is what `atomos-time serve`
             // answers with, a stratum and a reference of the record's.
-            let record = Status {
+            let record = Synchronisation {
                 root_delay: Some(delay),
                 root_dispersion: Some(dispersion),
                 ..kept(after(0, 0))
@@ -756,7 +863,7 @@ mod tests {
                 off += stepped;
                 let reading = after(elapsed, off);
                 memory = carried(&kept(reading), memory, reading);
-                let record = Status {
+                let record = Synchronisation {
                     trusted: memory.0,
                     jumped: memory.1,
                     ..kept(reading)

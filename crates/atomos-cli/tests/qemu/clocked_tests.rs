@@ -32,10 +32,14 @@ const AFTER_THE_PAUSE: Watched = Watched {
     within: 13_500,
 };
 
-/// A status of the time service's, the hypervisor `offset` from the
-/// machine's clock, in nanoseconds.
+/// A status of the time service's, as `atomos-time status` prints it
+/// (`atomos_time_interface::Synchronisation::written`), the hypervisor
+/// `offset` from the machine's clock, in nanoseconds.
 fn status(offset: i64) -> String {
-    format!("synchronised yes\noffset {offset}\nsource hypervisor kvm agreeing {offset} 261\n")
+    format!(
+        "# atomos-time status (decision 0207)\nclock synchronised\noffset {offset}\nsource \
+         hypervisor kvm agreeing {offset} 261\n"
+    )
 }
 
 #[test]
@@ -106,7 +110,11 @@ fn the_wait_fails_at_its_bound_where_the_offset_is_never_slewed_away() {
 #[test]
 #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
 fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
-    slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
+    slewed_away(
+        || "# atomos-time status (decision 0207)\nclock unset\n".to_owned(),
+        3,
+        || (),
+    );
 }
 
 /// An instance of the feed, as [`super::the_feed_asked`] has the
