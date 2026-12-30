@@ -79,6 +79,97 @@ pub const TIME_SERVERS: [&str; 6] = [
     "ntppool4.time.nl",
 ];
 
+/// What atomos recommends for `keyboard`, as a file writes it: the
+/// schema registry's recommendation (`Field::recommend`).
+pub(crate) fn recommended_keyboard() -> String {
+    KEYBOARD.to_owned()
+}
+
+/// What atomos recommends for `locale`.
+pub(crate) fn recommended_locale() -> String {
+    LOCALE.to_owned()
+}
+
+/// What atomos recommends for `target`.
+pub(crate) fn recommended_target() -> String {
+    Target::Installation.word().to_owned()
+}
+
+/// What atomos recommends for `sleep`.
+pub(crate) fn recommended_sleep() -> String {
+    Sleep::Allowed.word().to_owned()
+}
+
+/// What atomos recommends for `file_cache`.
+pub(crate) fn recommended_file_cache() -> String {
+    format!("{FILE_CACHE}%")
+}
+
+/// What atomos recommends for `retention.personal_detail`.
+pub(crate) fn recommended_personal_detail() -> String {
+    format!("{}d", Class::PersonalDetail.recommended())
+}
+
+/// What atomos recommends for `retention.security_evidence`.
+pub(crate) fn recommended_security_evidence() -> String {
+    format!("{}d", Class::SecurityEvidence.recommended())
+}
+
+/// What atomos recommends for `retention.anonymous_aggregates`.
+pub(crate) fn recommended_anonymous_aggregates() -> String {
+    format!("{}d", Class::AnonymousAggregates.recommended())
+}
+
+/// What atomos recommends for `time.servers`.
+pub(crate) fn recommended_time_servers() -> String {
+    format!("[{}]", TIME_SERVERS.join(", "))
+}
+
+/// What atomos recommends for a project's `language` ([`LANGUAGE`]).
+pub(crate) fn recommended_language() -> String {
+    LANGUAGE.to_owned()
+}
+
+/// What atomos recommends for `location.lookup`.
+pub(crate) fn recommended_lookup() -> String {
+    crate::schema::location::Lookup::RECOMMENDED
+        .word()
+        .to_owned()
+}
+
+/// What atomos recommends for `backup.every`.
+pub(crate) fn recommended_backup_every() -> String {
+    format!("{}d", crate::schema::backup::EVERY_DAYS)
+}
+
+/// What atomos recommends for `backup.keep`.
+pub(crate) fn recommended_backup_keep() -> String {
+    format!("{}d", crate::schema::backup::KEEP_DAYS)
+}
+
+/// What atomos recommends for `proprietary`: everything proprietary taken
+/// (D2, rung 2), as [`proprietary`] proposes it.
+const PROPRIETARY: bool = true;
+
+/// What atomos recommends for `proprietary`, as a file writes it.
+pub(crate) fn recommended_proprietary() -> String {
+    PROPRIETARY.to_string()
+}
+
+/// What atomos recommends for a person's `shell`.
+pub(crate) fn recommended_shell() -> String {
+    SHELL.to_owned()
+}
+
+/// What atomos recommends for a peer's `tunnel`, as [`tunnels`] proposes
+/// it: the project's networks alone.
+const TUNNEL: Tunnel = Tunnel::Split;
+
+/// What atomos recommends for a peer's `tunnel`, as a file writes it.
+pub(crate) fn recommended_tunnel() -> String {
+    TUNNEL.word().to_owned()
+}
+
 /// One choice a file does not write where it applies.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
@@ -165,6 +256,10 @@ pub enum Fill {
     Tunnel(usize, usize, Tunnel),
     /// The project's `plane`: the machine's name.
     Plane(String),
+    /// The `advertised_on` of the cluster of the project's site of that
+    /// index: a network its members share, which nothing recommends --
+    /// asked once every machine is assembled (`project::cluster`).
+    ClusterNetwork(usize, String),
     /// A choice of an entry or a workload ([`crate::workload::choices`]).
     Platform(crate::workload::choices::Fill),
 }
@@ -343,11 +438,14 @@ pub struct Settled {
 
 /// The choices of `project`, read from `project_path`, and of each machine
 /// `read` of it -- its entry, its file's path and the file read -- each
-/// where it applies: written, or every one missing refused at once.
+/// where it applies: written, or every one missing refused at once -- a
+/// site's cluster's `advertised_on` among them, of the networks its
+/// members, every one read, are to share at fixed addresses.
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] where a choice is written where it does not apply --
+/// [`Error::Invalid`] at a cluster member's address that its assembly
+/// refuses, or where a choice is written where it does not apply --
 /// `sleep` on a machine that provides something, `file_cache` without a
 /// pool, `state` in `holds` on a machine of one pool or on two, `threats`
 /// where no machine resolves upstream or forwards -- or where a site's
@@ -362,7 +460,10 @@ pub fn settle(
         .iter()
         .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
         .collect();
-    let (backup, machines, missing) = gathered(project, project_path, &files)?;
+    let (backup, machines, mut missing) = gathered(project, project_path, &files)?;
+    // A site's cluster's network, asked of every member's addresses as they
+    // are to be put: with the others, all at once (S-CLASS-7).
+    crate::project::cluster_network_unwritten(project, project_path, read, &mut missing)?;
     let all: Option<Vec<Chosen>> = machines.into_iter().collect();
     match all {
         Some(machines) if missing.is_empty() => Ok(Settled { machines, backup }),
@@ -1192,10 +1293,11 @@ fn proprietary(project: &Project, path: &str, missing: &mut Vec<Missing>) {
         field: "proprietary".to_owned(),
         after: project.ends,
         replaces: None,
-        text: "proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: \
-               proprietary-left-out"
-            .to_owned(),
-        recommended: Some("true".to_owned()),
+        text: format!(
+            "proprietary: {PROPRIETARY}  # microcode, non-free firmware, patent-pool codecs; \
+             false: proprietary-left-out"
+        ),
+        recommended: Some(recommended_proprietary()),
         why: "whether the project's images take what is not free is its own consent to give: \
               true takes the processors' microcode -- their vendors' security fixes -- the \
               firmware without which most wireless, graphics and audio hardware does not start, \
@@ -1204,8 +1306,8 @@ fn proprietary(project: &Project, path: &str, missing: &mut Vec<Missing>) {
               H.265 decoders Debian builds into Mesa, which a graphics card needs -- a \
               weakening acknowledged as proprietary-left-out"
             .to_owned(),
-        command: "atomos project set proprietary=true".to_owned(),
-        fill: Fill::Proprietary(true),
+        command: format!("atomos project set proprietary={PROPRIETARY}"),
+        fill: Fill::Proprietary(PROPRIETARY),
     });
 }
 
@@ -1593,21 +1695,24 @@ fn tunnels(project: &Project, path: &str, missing: &mut Vec<Missing>) {
                 after: peer.name.defined.line(),
                 replaces: None,
                 text: format!(
-                    "{}tunnel: split  # only the project's networks through the tunnel; full \
+                    "{}tunnel: {}  # only the project's networks through the tunnel; full \
                      sends everything",
-                    indent_of(&peer.name)
+                    indent_of(&peer.name),
+                    TUNNEL.word()
                 ),
-                recommended: Some("split".to_owned()),
+                recommended: Some(recommended_tunnel()),
                 why: format!(
                     "what {} sends through the tunnel: the project's networks alone, and the \
                      rest of its traffic its own way; `full` sends everything home",
                     peer.name.value
                 ),
                 command: format!(
-                    "atomos network set {} wireguard.peers.{}.tunnel=split",
-                    network.name.value, peer.name.value
+                    "atomos network set {} wireguard.peers.{}.tunnel={}",
+                    network.name.value,
+                    peer.name.value,
+                    TUNNEL.word()
                 ),
-                fill: Fill::Tunnel(network_index, index, Tunnel::Split),
+                fill: Fill::Tunnel(network_index, index, TUNNEL),
             });
         }
     }

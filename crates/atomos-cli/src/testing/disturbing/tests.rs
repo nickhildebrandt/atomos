@@ -1027,7 +1027,7 @@ fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not
             ("layers:lower".to_owned(), "layers:-".to_owned()),
             (
                 "ports:api".to_owned(),
-                "atomos.project.yaml: sites.cluster.network:9".to_owned(),
+                "atomos.project.yaml: sites.cluster.advertised_on:9".to_owned(),
             ),
             (
                 "ports:clusters".to_owned(),
@@ -1047,7 +1047,7 @@ fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not
              TESTD failed hardening:vm.overcommit_memory [atomos.project.yaml: sites.cluster:3]\t0\n\
              TESTD elsewhere k3s:ready [atomos.project.yaml: sites.cluster:3]\t{THE_CLUSTER_AWAY}\n\
              TESTD elsewhere layers:lower [layers:-]\t{THE_CLUSTER_AWAY}\n\
-             TESTD probed failed ports:api [atomos.project.yaml: sites.cluster.network:9]\tclosed\n\
+             TESTD probed failed ports:api [atomos.project.yaml: sites.cluster.advertised_on:9]\tclosed\n\
              TESTD probed failed ports:clusters [atomos.project.yaml: sites.clusters:4]\tclosed\n"
     );
     // A field that only begins as the cluster's is another's; the
@@ -1660,7 +1660,7 @@ fn held_by_a_member() -> Held {
              TESTD ok dns:asks/lan [networks.role:4]\n\
              TESTD ok k3s:ready [atomos.project.yaml: sites.cluster:3]\n\
              TESTD summary 4 answered, 0 failed, 0 elsewhere, 0 unbuilt\n",
-        "TESTD probed ok ports:api [atomos.project.yaml: sites.cluster.network:9]\n\
+        "TESTD probed ok ports:api [atomos.project.yaml: sites.cluster.advertised_on:9]\n\
              TESTD probed summary 1 answered, 0 failed\n",
         "",
     )
@@ -1709,9 +1709,9 @@ fn alone_and_back_answering<'a>(done: &'a Done, again: &str) -> (Restarted<'a>, 
         within: Vec::new(),
     };
     let prober = Scripted::saying(&[
-        "TESTD probed failed ports:api [atomos.project.yaml: sites.cluster.network:9]\tclosed\n\
+        "TESTD probed failed ports:api [atomos.project.yaml: sites.cluster.advertised_on:9]\tclosed\n\
              TESTD probed summary 0 answered, 1 failed\n",
-        "TESTD probed ok ports:api [atomos.project.yaml: sites.cluster.network:9]\n\
+        "TESTD probed ok ports:api [atomos.project.yaml: sites.cluster.advertised_on:9]\n\
              TESTD probed summary 1 answered, 0 failed\n",
     ]);
     (image, prober)

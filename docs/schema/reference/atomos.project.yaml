@@ -197,10 +197,11 @@ sites:
       # a pool and a vault opened at boot, a router as any other. The first
       # named founds the cluster. Required.
       machines: [node]
-      # The network the members speak on. Written only where they share
-      # several at fixed addresses, as node does; default: the one network
-      # they share.
-      network: lan
+      # The network the members know each other by -- Kubernetes's
+      # advertise address. A choice where they share several networks at
+      # fixed addresses, as node does, refused unwritten there with nothing
+      # recommended; refused written where they share one, which is it.
+      advertised_on: lan
   - name: vaduz
     timezone: Europe/Zurich
     country: LI
@@ -648,10 +649,6 @@ workloads:
         # a choice where both keep data that is backed up, refused written
         # elsewhere. `together` is recommended.
         restore: apart
-    # Whether the application keeps access rules of its own -- its users,
-    # its roles -- which a restore of it brings back with its data.
-    # Default: assumed that it does, the conservative answer.
-    own_access: false
     # The endpoint it serves its own metrics at, on its pods (roadmap
     # M5.167). Default: none.
     metrics:
