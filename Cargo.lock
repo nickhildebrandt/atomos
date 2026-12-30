@@ -945,6 +945,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-unit-file",
  "hex",
  "proptest",
@@ -5268,6 +5269,9 @@ dependencies = [
 [[package]]
 name = "atomos-text-location"
 version = "0.1.0"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "atomos-textdomain"

@@ -40,7 +40,6 @@ impl Mode {
     pub fn new(mode: u16) -> Result<Self, Invalid> {
         if mode > 0o7777 {
             return Err(Invalid {
-                text: format!("{mode:o}"),
                 what: "mode",
                 why: "it has a bit beyond 07777",
             });
@@ -62,7 +61,6 @@ impl Mode {
     pub fn read(text: &str) -> Result<Self, Invalid> {
         if text.len() != 4 || !text.bytes().all(|byte| (b'0'..=b'7').contains(&byte)) {
             return Err(Invalid {
-                text: text.to_owned(),
                 what: "mode",
                 why: "it is not four octal digits",
             });
@@ -175,7 +173,6 @@ impl Structured {
         };
         if nesting > Self::NESTING {
             return Err(Invalid {
-                text: format!("{nesting} levels"),
                 what: "structured value",
                 why: "its lists and maps nest deeper than 20",
             });
@@ -647,8 +644,8 @@ mod tests {
         // Boundary and partition. Oracle: chmod(2)'s permission bits.
         assert_eq!(Mode::new(0o7777).map(Mode::bits), Ok(0o7777));
         assert_eq!(
-            Mode::new(0o10000).map_err(|error| (error.text, error.why)),
-            Err(("10000".to_owned(), "it has a bit beyond 07777"))
+            Mode::new(0o10000).map_err(|error| error.why),
+            Err("it has a bit beyond 07777")
         );
         for (text, bits) in [("0644", 0o644), ("0000", 0), ("7777", 0o7777)] {
             let mode =
@@ -666,9 +663,10 @@ mod tests {
         }
     }
 
-    /// The value a term's reader reads from `text`, or why it refuses it.
+    /// The value a term's reader reads from `text`, or its refusal as it
+    /// says it: the place, the path and why.
     fn refusal<T: DeserializeOwned>(text: &str) -> Result<T, String> {
-        term::read(text).map_err(|error| error.why)
+        term::read(text).map_err(|error| atomos_error::said(&error))
     }
 
     /// A reader's refusal of a text, the value read dropped.
@@ -686,60 +684,75 @@ mod tests {
         let reads = "path, listing, absence, object, project, contributions, pin, tree, \
                      closure, source-date";
         let cases: [(&str, Refusal, &str); 11] = [
-            ("(pid a)", of::<Piece>, "pid is none of the words uid, gid"),
+            (
+                "(pid a)",
+                of::<Piece>,
+                "line 1, column 1: a word that is none of the words uid, gid",
+            ),
             (
                 "(float 1)",
                 of::<Structured>,
-                "float is none of the words text, integer, boolean, list, map",
+                "line 1, column 1: a word that is none of the words text, integer, boolean, list, \
+                 map",
             ),
             (
                 "(list (float 1))",
                 of::<Structured>,
-                "float is none of the words text, integer, boolean, list, map",
+                "line 1, column 7, at list[0]: a word that is none of the words text, integer, \
+                 boolean, list, map",
             ),
             (
                 "(map (a (float 1)))",
                 of::<Structured>,
-                "float is none of the words text, integer, boolean, list, map",
+                "line 1, column 9, at map[0].value: a word that is none of the words text, \
+                 integer, boolean, list, map",
             ),
             (
                 "yaml",
                 of::<Format>,
-                "yaml is none of the words json, key-value",
+                "line 1, column 1: a word that is none of the words json, key-value",
             ),
             (
                 "(blob a)",
                 of::<Content>,
-                "blob is none of the words lines, structured, template, project, download",
+                "line 1, column 1: a word that is none of the words lines, structured, template, \
+                 project, download",
             ),
             (
                 "(started-by a)",
                 of::<Start>,
-                "started-by is none of the words wanted-by, required-by, alias, masked",
+                "line 1, column 1: a word that is none of the words wanted-by, required-by, \
+                 alias, masked",
             ),
             (
                 "auto",
                 of::<Identifier>,
-                "auto is none of the words allocated, fixed",
+                "line 1, column 1: a word that is none of the words allocated, fixed",
             ),
             (
                 "unload",
                 of::<Setting>,
-                "unload is none of the words load, options, block",
+                "line 1, column 1: a word that is none of the words load, options, block",
             ),
             (
                 "(file /x)",
                 of::<Output>,
-                "file is none of the words path, subtree",
+                "line 1, column 1: a word that is none of the words path, subtree",
             ),
-            ("/x", of::<Output>, "/x is none of the words path, subtree"),
+            (
+                "/x",
+                of::<Output>,
+                "line 1, column 1: a word that is none of the words path, subtree",
+            ),
         ];
         for (text, refusal, why) in cases {
             assert_eq!(refusal(text), Err(why.to_owned()), "{text}");
         }
         assert_eq!(
             of::<Read>("(file /x)"),
-            Err(format!("file is none of the words {reads}"))
+            Err(format!(
+                "line 1, column 1: a word that is none of the words {reads}"
+            ))
         );
     }
 
@@ -753,57 +766,58 @@ mod tests {
             (
                 "(gid a b)",
                 of::<Piece>,
-                "(gid a b) has too many fields".to_owned(),
+                "line 1, column 8: too many fields: 3, where 2 written".to_owned(),
             ),
             (
                 "(gid)",
                 of::<Piece>,
-                format!("its length is 1, not that of {piece}"),
+                format!("line 1, column 1: its length is 1, not that of {piece}"),
             ),
             (
                 "()",
                 of::<Piece>,
-                format!("its length is 0, not that of {piece}"),
+                format!("line 1, column 1: its length is 0, not that of {piece}"),
             ),
             (
                 "(text a b)",
                 of::<Structured>,
-                "(text a b) has too many fields".to_owned(),
+                "line 1, column 9, at text: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(project a b)",
                 of::<Content>,
-                "(project a b) has too many fields".to_owned(),
+                "line 1, column 12, at project: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(alias a b)",
                 of::<Start>,
-                "(alias a b) has too many fields".to_owned(),
+                "line 1, column 10, at alias: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(fixed 1 2)",
                 of::<Identifier>,
-                "(fixed 1 2) has too many fields".to_owned(),
+                "line 1, column 10, at fixed: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(options a b)",
                 of::<Setting>,
-                "(options a b) has too many fields".to_owned(),
+                "line 1, column 12, at options: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(subtree /x /y)",
                 of::<Output>,
-                "(subtree /x /y) has too many fields".to_owned(),
+                "line 1, column 13, at subtree: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(pin a b)",
                 of::<Read>,
-                "(pin a b) has too many fields".to_owned(),
+                "line 1, column 8, at pin: too many fields: 2, where 1 written".to_owned(),
             ),
             (
                 "(link /a x no)",
                 of::<crate::Resource>,
-                "\"x\" is no absolute path in its one spelling: it does not start with /"
+                "line 1, column 10, at link.target: the text is no absolute path in its one \
+                 spelling: it does not start with /"
                     .to_owned(),
             ),
         ];
@@ -817,7 +831,8 @@ mod tests {
                 ")".repeat(Structured::NESTING + 1)
             )),
             Err(
-                "\"21 levels\" is no structured value: its lists and maps nest deeper than 20"
+                "line 1, column 1: the value is no structured value: its lists and maps nest \
+                 deeper than 20"
                     .to_owned()
             )
         );
@@ -887,7 +902,8 @@ mod tests {
         assert_eq!(
             refusal::<Piece>("\"a\\\\\""),
             Err(
-                "\"a\\\\\" is no line: it ends in a backslash, which joins it to the next line"
+                "line 1, column 1: the value is no line: it ends in a backslash, which joins it \
+                 to the next line"
                     .to_owned()
             )
         );

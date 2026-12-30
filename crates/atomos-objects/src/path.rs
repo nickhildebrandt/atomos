@@ -11,12 +11,12 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreePath(String);
 
-/// Why a text is no [`TreePath`].
+/// Why a text is no [`TreePath`]: what is wrong with it, never the text,
+/// which may be a secret written in the wrong place (C-SECRET-1): the
+/// reader that read it says where.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{text}\" is no absolute path in its one spelling: {why}")]
+#[error("the text is no absolute path in its one spelling: {why}")]
 pub struct Unspelled {
-    /// The text.
-    pub text: String,
     /// What is wrong with it.
     pub why: &'static str,
 }
@@ -29,10 +29,7 @@ impl TreePath {
     /// [`Unspelled`] for a text that is not absolute, has an empty, `.` or
     /// `..` component or a trailing `/`, or holds a control character.
     pub fn read(text: &str) -> Result<Self, Unspelled> {
-        let refused = |why| Unspelled {
-            text: text.to_owned(),
-            why,
-        };
+        let refused = |why| Unspelled { why };
         let Some(rest) = text.strip_prefix('/') else {
             return Err(refused("it does not start with /"));
         };
@@ -192,7 +189,6 @@ mod tests {
         assert_eq!(
             NormalPath::read("lib/x"),
             Err(Unspelled {
-                text: "lib/x".to_owned(),
                 why: "it does not start with /"
             })
         );
@@ -262,18 +258,12 @@ mod tests {
             ("/a\tb", "it holds a control character"),
         ];
         for (text, why) in cases {
-            assert_eq!(
-                TreePath::read(text),
-                Err(Unspelled {
-                    text: text.to_owned(),
-                    why
-                })
-            );
+            assert_eq!(TreePath::read(text), Err(Unspelled { why }), "{text:?}");
         }
         assert_eq!(
             TreePath::read("x").map_err(|error| error.to_string()),
             Err(
-                "\"x\" is no absolute path in its one spelling: it does not start with /"
+                "the text is no absolute path in its one spelling: it does not start with /"
                     .to_owned()
             )
         );

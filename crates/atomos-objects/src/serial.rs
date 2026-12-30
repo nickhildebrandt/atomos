@@ -172,14 +172,14 @@ mod tests {
         let said = refused::<Name>("\"a b\"");
         assert!(
             said.starts_with(
-                "\"a b\" is no name: it holds a character other than a letter, a digit"
+                "the value is no name: it holds a character other than a letter, a digit"
             ),
             "{said}"
         );
         let said = refused::<TreePath>("\"etc\"");
         assert!(
             said.starts_with(
-                "\"etc\" is no absolute path in its one spelling: it does not start with /"
+                "the text is no absolute path in its one spelling: it does not start with /"
             ),
             "{said}"
         );
