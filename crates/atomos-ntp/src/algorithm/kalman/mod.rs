@@ -66,6 +66,8 @@ pub(crate) struct SourceSnapshot<Index: Copy> {
     leap_indicator: NtpLeapIndicator,
     /// When it was last measured.
     last_update: NtpTimestamp,
+    /// Whether its filter is still starting, before its eighth sample.
+    starting: bool,
 }
 
 impl<Index: Copy> SourceSnapshot<Index> {
@@ -298,6 +300,25 @@ impl KalmanClockController {
             .is_some_and(|&(_, lapsed)| lapsed)
     }
 
+    /// Whether `snapshot` may be selected now: every source but the
+    /// hypervisor's clock still starting, while the clock is not set and
+    /// servers are written -- a quorum to meet. Until then it is taken from
+    /// its eighth reading, seven seconds after its first, so that servers
+    /// answering in that time take the boot's one step before the host's
+    /// clock is taken; once it is made the hypervisor's clock is taken at
+    /// its next reading, and a majority of operators that agree elsewhere
+    /// outvotes it from then on as before (decision 0207).
+    /// Once the clock is set -- a keeper started again in the boot -- every
+    /// offset is slewed whoever gives it, and where no server is written
+    /// nothing is waited for: it is taken at its first reading (decision
+    /// 0153, as amended 2026-12-29).
+    fn taken(&self, snapshot: &SourceSnapshot<SourceId>) -> bool {
+        let servers = self.synchronisation.agreeing_operators
+            + self.synchronisation.agreeing_unattributed
+            > 0;
+        !(snapshot.starting && snapshot.origin == Origin::Hypervisor && !self.set && servers)
+    }
+
     /// Whether `snapshot` says a time, at the moment `time` of this clock,
     /// inside its certificate's window -- always, for a source whose
     /// certificate was judged by a clock that is set.
@@ -363,6 +384,7 @@ impl KalmanClockController {
             .filter(|(_, usable)| *usable)
             .filter_map(|(snapshot, _)| *snapshot)
             .filter(|snapshot| self.within_its_certificate(snapshot, time))
+            .filter(|snapshot| self.taken(snapshot))
             .collect();
         // In a fixed order, so that the merge and its rounding do not
         // follow the map's.
@@ -391,6 +413,13 @@ impl KalmanClockController {
         let offset_uncertainty = combined.estimate.offset_variance().sqrt();
         let beyond =
             offset_delta.abs() > offset_uncertainty * self.algorithm.steer_offset_threshold;
+        // A starting filter's estimate has no frequency and follows no
+        // change of it (`KalmanSourceController::handle_message`): while a
+        // slew runs, an estimate one is part of would undo the slew's
+        // frequency at every reading, so it leaves the frequency as it is.
+        // A slew lasts eight seconds at least (`slew_minimum_duration`).
+        let steers =
+            self.desired_frequency == 0.0 || !selection.iter().any(|chosen| chosen.starting);
         let mut update = if !self.set && beyond {
             // Not set since the boot: the whole offset is stepped, however
             // small, so that the clock first reported synchronised is right
@@ -412,6 +441,7 @@ impl KalmanClockController {
             )
         } else if frequency_delta.abs()
             > frequency_uncertainty * self.algorithm.steer_frequency_threshold
+            && steers
         {
             self.steer_frequency(
                 frequency_delta
@@ -584,6 +614,7 @@ pub(super) mod tests {
             source_delay: NtpDuration::ZERO,
             leap_indicator: NtpLeapIndicator::NoWarning,
             last_update: NtpTimestamp::default(),
+            starting: false,
         }
     }
 
