@@ -1435,6 +1435,30 @@ fn a_record_is_placed_in_the_run_or_beside_the_profile_and_old_ones_are_swept() 
 }
 
 #[test]
+fn a_kept_transcript_is_read_back_as_it_was_packed() {
+    // Technique: round trip through the kit's own packing (the encoder
+    // `transcribed` packs with); error guessing: a file that is no gzip.
+    // Oracle: the text packed.
+    use std::io::Write as _;
+
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let file = directory.path().join("1-router.gz");
+    let mut packed = atomos_archive_encoder::Encoder::new(
+        atomos_archive_encoder::Encoding::Gzip(atomos_archive_methods::Gzip(9)),
+        Vec::new(),
+    )
+    .expect("an encoder");
+    packed.write_all(b"TESTD round 1\n").expect("packed");
+    std::fs::write(&file, packed.finish().expect("finished")).expect("written");
+    assert_eq!(
+        super::kept_transcript(&file).expect("read back"),
+        "TESTD round 1\n"
+    );
+    std::fs::write(&file, b"TESTD round 1\n").expect("written");
+    assert!(super::kept_transcript(&file).is_err(), "no gzip, read");
+}
+
+#[test]
 fn a_test_begun_is_recorded_where_its_program_and_run_place_it() {
     // Technique: example, the entry the workspace takes. Oracle: the
     // place `placed` gives this program in this environment.
@@ -1444,6 +1468,11 @@ fn a_test_begun_is_recorded_where_its_program_and_run_place_it() {
     end(true).expect("kept");
     let program = std::env::current_exe().expect("this program");
     let (record, _) = placed(std::env::var_os(super::RECORDS), &program, test).expect("placed");
+    assert_eq!(
+        super::kept_at(test).expect("placed"),
+        record,
+        "read back where kept"
+    );
     assert!(record.join("timeline.json").is_file());
     // A workspace without a console: said so, never silently.
     assert_eq!(
