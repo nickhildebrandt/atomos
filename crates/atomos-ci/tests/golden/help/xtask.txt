@@ -924,7 +924,10 @@ commit stage alone with the message it hands over.
       --record=RUN            run a test of this run again, as its stage ran it
                               (with --only)
       --only=TEST             run the one test named alone
-      --program=KIND/NAME     the test's program, where its name is in several
+      --job=JOB               the job whose log names the test, STAGE/NAME,
+                              where the run's logs name it in several
+      --program=KIND/NAME     the test's program, where its name is in several:
+                              its target as KIND/NAME, or its file
       --times=COUNT           run it again COUNT times, one after the other
                               (default: 1)
       --first                 answer first: check the crates the change

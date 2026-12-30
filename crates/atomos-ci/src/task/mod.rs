@@ -66,6 +66,7 @@
 mod claims;
 mod error;
 mod readiness;
+mod repeated;
 
 pub mod manual;
 pub mod standard;
@@ -97,7 +98,9 @@ use crate::run::{self, Done, Outcome, Setting};
 use crate::snapshot::{self, Snapshots};
 use crate::times::{self, STAGES};
 use crate::tools;
+use crate::verdict::program::Failed;
 use readiness::{Readiness, environment_of, handed_the_run, ready};
+use repeated::said_with_its_command;
 
 pub use self::error::Error;
 pub(crate) use atomos_task_grammar::grammar;
@@ -602,9 +605,10 @@ fn bound_of(
     })
 }
 
-/// What `test --record` asks: the run, the test, its program where named,
-/// and how often -- or [`Misused::Recorded`] where a stage is named beside
-/// it, which the tree cannot refuse as it refuses a run's flags.
+/// What `test --record` asks: the run, the test, its job and its program
+/// where named, and how often -- or [`Misused::Recorded`] where a stage is
+/// named beside it, which the tree cannot refuse as it refuses a run's
+/// flags.
 fn rerun_of(
     invocation: &Invocation,
 ) -> Result<Result<crate::verdict::rerun::Asked, Misused>, Misread> {
@@ -615,6 +619,7 @@ fn rerun_of(
     Ok(Ok(crate::verdict::rerun::Asked {
         run: required(invocation, &grammar::RECORD)?,
         test: required(invocation, &grammar::ONLY)?,
+        job: optional(invocation, &grammar::JOB_FLAG)?,
         program: optional(invocation, &grammar::PROGRAM_FLAG)?,
         times: times.get(),
     }))
@@ -1176,11 +1181,9 @@ fn once(
 ) -> Result<(ExitCode, Option<Weighed>), Error> {
     // Stage 1's bound, read before any job where a whole commit tier is
     // held to it: never a run found unweighable at its end.
-    let bound = if plan.whole && plan.tier == Tier::Commit {
-        Some(stage_one(root)?)
-    } else {
-        None
-    };
+    let bound = (plan.whole && plan.tier == Tier::Commit)
+        .then(|| stage_one(root))
+        .transpose()?;
     // The change's base, worked out once ([`based`]).
     let change = ChangeBase::asked(root);
     let Readiness::Ready(sysroot) = ready(plan, root, change.handed(), output)? else {
@@ -1253,6 +1256,8 @@ fn once(
         }),
     ));
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
+    // What reaches the run's tree from the shell that started it, read here.
+    let repeat_via = inputs::repeat_via(std::env::var(inputs::REPEAT_VIA).ok());
     // The machine's load a core as the run starts, kept with its end's
     // beside a whole run's processor time, which rises with it.
     let (opened_under, began) = (times::load_now(), std::time::Instant::now());
@@ -1272,6 +1277,7 @@ fn once(
         opening: &opening,
         record: record.as_deref(),
         sysroot: sysroot.as_ref(),
+        repeat_via: repeat_via.as_deref(),
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
@@ -1657,8 +1663,11 @@ fn summarised(
 /// The summary of the run of `plan` that came to `done`: a row each job,
 /// then a section of the checks that did not run and one of the tests in
 /// quarantine that failed sometimes, each beside its stage -- and those two
-/// lists, which the run's exit reads -- and the tests `left` out by the
-/// owner's decision, for days, which change no job's outcome.
+/// lists, which the run's exit reads -- the tests `left` out by the
+/// owner's decision, for days, which change no job's outcome, the failed
+/// tests that are the base's red, the test programs the run never started,
+/// and every failed test with the one command that repeats it
+/// ([`crate::verdict::rerun::Repeater::repeated`]).
 fn summary_of(
     plan: &Plan,
     done: &[Done],
@@ -1741,28 +1750,53 @@ fn summary_of(
         ),
         &not_started,
     );
+    let failed: Vec<(Stage, &Failed)> = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .flat_map(|(job, done)| done.failed.iter().map(move |failed| (job.stage, failed)))
+        .collect();
+    if !failed.is_empty() {
+        summary.section(format!(
+            "{} failed test(s), each with the one command that repeats it as its stage ran it, \
+             while the run's build directory keeps the run and the build that failed",
+            failed.len()
+        ));
+        for (stage, failed) in failed {
+            said_with_its_command(&mut summary, stage, failed);
+        }
+    }
     (summary, skipped, quarantined)
 }
 
 /// What the run says of each job of `plan` that failed in `done`, every
 /// one of them -- a run that kept going may have several -- with where its
-/// log is and how to run it alone.
+/// log is and how to run it alone, and after it each test whose failure
+/// failed it with the command that repeats it, on a line of its own: what
+/// the summary says of them again, as the run's last words, beside the job
+/// they failed.
 fn failures_of(plan: &Plan, done: &[Done], directory: &Path) -> Vec<String> {
     plan.jobs
         .iter()
         .zip(done)
         .filter_map(|(job, done)| {
             done.outcome.failure().map(|why| {
-                format!(
+                std::iter::once(format!(
                     "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone \
                      with: cargo xtask {} {}",
                     job.id(),
                     directory.display(),
                     grammar::TEST.name,
                     job.stage
+                ))
+                .chain(
+                    done.failed
+                        .iter()
+                        .map(|failed| format!("{}: {failed}", job.id())),
                 )
             })
         })
+        .flatten()
         .collect()
 }
 
@@ -2248,7 +2282,7 @@ pub(crate) fn target_directory(root: &Path) -> PathBuf {
 /// directory is beneath, could not be read; [`Error::Unpruned`]: a run
 /// before could not be removed.
 pub(crate) fn run_directory(root: &Path, output: &Output) -> Result<PathBuf, Error> {
-    let runs = std::path::absolute(target_directory(root).join("ci")).map_err(Error::Unplaced)?;
+    let runs = std::path::absolute(run::runs(root)).map_err(Error::Unplaced)?;
     let name = run::Name::now();
     let records_before = name
         .seconds()

@@ -266,7 +266,7 @@ fn the_driver_tells_its_jobs_their_run_s_directory_by_the_name_the_tests_read() 
 }
 
 /// The plan of `asked` on a machine of 4 cores and 8 GiB.
-fn planned(asked: &Asked) -> plan::Plan {
+pub(super) fn planned(asked: &Asked) -> plan::Plan {
     plan::plan(
         asked,
         &Machine {
@@ -342,7 +342,7 @@ fn a_run_s_bound_is_its_jobs_deadlines_together() {
 
 /// A job that ran three minutes, and spent ten seconds of the
 /// processor, as `outcome` says.
-fn done(outcome: Outcome) -> Done {
+pub(super) fn done(outcome: Outcome) -> Done {
     Done {
         outcome,
         ran: Some((SystemTime::now(), Duration::from_mins(3))),
@@ -350,6 +350,7 @@ fn done(outcome: Outcome) -> Done {
         work: None,
         foreign: Vec::new(),
         not_started: Vec::new(),
+        failed: Vec::new(),
     }
 }
 
@@ -397,6 +398,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         work: None,
         foreign: Vec::new(),
         not_started: Vec::new(),
+        failed: Vec::new(),
     };
     ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));

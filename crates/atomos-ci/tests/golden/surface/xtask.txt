@@ -148,12 +148,14 @@ cargo xtask test  exits 0 1 2 3 4 129 130 143
     --commits=RANGE
     --record=RUN
     --only=TEST
+    --job=JOB
     --program=KIND/NAME
     --times=COUNT (number)  default 1
     --first
     --after-landing
     --record requires --only
     --only requires --record
+    --job requires --record
     --program requires --record
     --times requires --record
     --record conflicts with --dry-run
