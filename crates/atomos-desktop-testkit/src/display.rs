@@ -100,6 +100,10 @@ pub const SYSTEM_DATA: &str = "/usr/share";
 /// own browser or file manager.
 pub const HIDDEN_DATA: [&str; 1] = ["applications"];
 
+/// The home and the XDG base directories a process that draws on the
+/// display is given, in [`Display`]'s `files`.
+const FILES: [&str; 5] = ["home", "config", "data", "cache", "state"];
+
 /// The name of the display's Wayland socket in its runtime directory.
 const SOCKET: &str = "wayland-atomos";
 
@@ -167,13 +171,18 @@ pub enum Error {
 /// A running headless display and its session bus.
 ///
 /// The fields are dropped in the order they are declared: the compositor
-/// and the bus before the directory the compositor writes in.
+/// and the bus before the directories the compositor and the apps write in.
 #[derive(Debug)]
 pub struct Display {
     compositor: Running,
     bus: Bus,
     runtime: TempDir,
     profile: Profile,
+    /// The home and the XDG base directories of a process that draws on
+    /// the display: in the temporary directory, never in the shallow
+    /// runtime one, which lies in `/dev/shm` -- a mount GIO keeps no trash
+    /// on, unless the home lies on it.
+    files: TempDir,
 }
 
 /// A program the harness started, killed and reaped when it is dropped --
@@ -222,8 +231,13 @@ impl Display {
         // Base Directory Specification requires of a runtime directory,
         // which Weston warns of otherwise.
         let runtime = atomos_testkit::shallow::directory("display").map_err(Error::Directory)?;
-        for directory in ["home", "config", "data", "cache", "state", "fontconfig"] {
-            std::fs::create_dir(runtime.path().join(directory)).map_err(Error::Directory)?;
+        std::fs::create_dir(runtime.path().join("fontconfig")).map_err(Error::Directory)?;
+        let files = tempfile::Builder::new()
+            .prefix("atomos-display-")
+            .tempdir()
+            .map_err(Error::Directory)?;
+        for directory in FILES {
+            std::fs::create_dir(files.path().join(directory)).map_err(Error::Directory)?;
         }
         // The locale is the C library's C.UTF-8 in everything but its
         // name, whose messages category is all a locale of messages needs.
@@ -264,6 +278,7 @@ impl Display {
             bus: Bus::configured("display-bus", Configuration::session().monitored()),
             runtime,
             profile,
+            files,
         };
         let deadline = Instant::now() + Timeout::Start.duration();
         let socket = display.runtime.path().join(SOCKET);
@@ -273,7 +288,7 @@ impl Display {
     }
 
     /// Ends the display: the compositor killed and reaped and the bus
-    /// stopped, then the runtime directory taken away whole.
+    /// stopped, then the runtime directory and the files' taken away whole.
     ///
     /// # Errors
     ///
@@ -285,10 +300,12 @@ impl Display {
             bus,
             runtime,
             profile: _,
+            files,
         } = self;
         drop(compositor);
         drop(bus);
-        removed(runtime)
+        let runtime = removed(runtime);
+        removed(files).and(runtime)
     }
 
     /// The system's data directory as a test's process sees it: every entry
@@ -306,6 +323,7 @@ impl Display {
     pub fn environment(&self) -> Vec<(OsString, OsString)> {
         let runtime = self.runtime.path();
         let under = |name: &str| runtime.join(name).into_os_string();
+        let file = |name: &str| self.files.path().join(name).into_os_string();
         [
             ("XDG_RUNTIME_DIR", runtime.as_os_str().to_owned()),
             ("WAYLAND_DISPLAY", SOCKET.into()),
@@ -335,11 +353,11 @@ impl Display {
             ("LANG", "C.UTF-8".into()),
             ("LC_MESSAGES", LOCALE.into()),
             ("LOCPATH", under("locale")),
-            ("HOME", under("home")),
-            ("XDG_CONFIG_HOME", under("config")),
-            ("XDG_DATA_HOME", under("data")),
-            ("XDG_CACHE_HOME", under("cache")),
-            ("XDG_STATE_HOME", under("state")),
+            ("HOME", file("home")),
+            ("XDG_CONFIG_HOME", file("config")),
+            ("XDG_DATA_HOME", file("data")),
+            ("XDG_CACHE_HOME", file("cache")),
+            ("XDG_STATE_HOME", file("state")),
             ("XDG_DATA_DIRS", self.data().into_os_string()),
             ("XDG_CONFIG_DIRS", "/etc/xdg".into()),
             ("FONTCONFIG_FILE", under("fonts.conf")),

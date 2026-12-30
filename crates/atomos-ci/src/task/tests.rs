@@ -1475,11 +1475,13 @@ fn a_misused_command_line_is_named() {
     let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
     assert_eq!(
         said(&["--tier"]),
-        Err("--tier names no tier (expected commit, feature or release)".to_owned())
+        Err("--tier names no tier (expected commit, feature, after-landing or release)".to_owned())
     );
     assert_eq!(
         said(&["--tier", "nightly"]),
-        Err("unknown tier: nightly (expected commit, feature or release)".to_owned())
+        Err(
+            "unknown tier: nightly (expected commit, feature, after-landing or release)".to_owned()
+        )
     );
     assert_eq!(said(&["--fast"]), Err("unknown option: --fast".to_owned()));
     assert_eq!(

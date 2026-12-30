@@ -147,8 +147,8 @@ fn a_landing_judges_the_change_s_own_lines_covered_or_granted_and_nothing_else()
     );
     assert_eq!(
         notes(&said)[0],
-        "crates/a/src/y.rs has 1 uncovered lines, the list allows 7: the change touches it; lower \
-         it by ATOMOS_COVERAGE_GAPS=write after the daily run (decision 0358)"
+        "crates/a/src/y.rs has 1 uncovered lines, the list allows 7: the change touches it; the \
+         after-landing tier's run lowers it after the landing (decision 0358)"
     );
     // A line the run does not measure -- a comment, a file of no crate's
     // source -- is no line to cover.
@@ -201,7 +201,7 @@ fn a_landing_judges_the_change_s_own_lines_covered_or_granted_and_nothing_else()
 /// timing among them), and one it does not touch. Oracle: specification
 /// -- decision 0358: a change is judged by what was measured of it; a gap
 /// row stops no landing, and one it touches is said, to be lowered after
-/// the daily run.
+/// the after-landing tier's run.
 #[test]
 fn a_landing_says_the_rows_it_touches_and_names_what_no_measure_held() {
     let run = measurement(&[(X, &[(1, true), (2, false)]), (Y, &[(1, false)])]);
@@ -248,7 +248,7 @@ fn a_landing_says_the_rows_it_touches_and_names_what_no_measure_held() {
     let said = judged_in(&run, &lists, Ran::Host, &own(&[(X, &[1])]), &files);
     assert_eq!(failures(&said), Vec::<&str>::new());
     let lower = "crates/a/src/x.rs has 1 uncovered lines, the list allows 3: the change touches \
-                 it; lower it by ATOMOS_COVERAGE_GAPS=write after the daily run (decision 0358)";
+                 it; the after-landing tier's run lowers it after the landing (decision 0358)";
     assert_eq!(notes(&said)[0], lower);
     // Where it varies, or the machines ran too: nothing to lower here.
     for (varies, ran) in [(true, Ran::Host), (false, Ran::Machines)] {
@@ -1330,5 +1330,153 @@ fn the_driver_refuses_what_it_cannot_judge() {
     assert_eq!(
         super::answered(Ok(Vec::new()), &output),
         std::process::ExitCode::SUCCESS
+    );
+}
+
+/// Verifies: decision 0358 point 2 as the `after-landing` tier runs it (the study
+/// landingdesign's tier P). Technique: state transition over a repository's
+/// list -- a row above its measure, a row at it, a row of a file covered
+/// whole, a row of a file the measure did not name, a file short and on
+/// no list -- and boundary of the run's directory (none, a change's scope).
+/// Oracle: specification -- a row only falls, to the measure; a loss is
+/// failed with its file named and never written; the checkout is not
+/// written, the lowered list lies in the run's directory.
+#[test]
+fn the_after_landing_tier_lowers_the_gaps_into_its_run_and_fails_a_loss() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (made, base, exports) = repository(directory.path());
+    let run = directory.path().join("run");
+    std::fs::create_dir(&run).expect("the run's directory");
+    let header = "# kind: exceptions\n# columns:\tpath\t#lines\t[varies:]\t[open:]\n";
+    let listed =
+        format!("{header}crates/a/src/core.rs\t1\ncrates/a/src/gone.rs\t4\ncrates/a/src/x.rs\t5\n");
+    std::fs::write(made.join("ci/coverage-gaps.tsv"), &listed).expect("written");
+    let lowering = |run: Option<String>, scope: &'static str| {
+        let base = base.clone();
+        move |name: &str| match name {
+            super::SCOPE => Some(scope.to_owned()),
+            crate::base::VARIABLE => Some(base.clone()),
+            super::WRITE => Some("lower".to_owned()),
+            crate::inputs::RUN => run.clone(),
+            _ => None,
+        }
+    };
+    let said = super::judged_here(
+        &exports,
+        "host",
+        &made,
+        &lowering(Some(run.display().to_string()), "whole"),
+    )
+    .expect("judged");
+    // The committed list is judged: the row of a file gone fails, as
+    // before; the row above its measure is said.
+    assert!(
+        failures(&said)
+            .contains(&"the gap crates/a/src/gone.rs is no file the run measured: take it out"),
+        "{said:?}"
+    );
+    let lowered = std::fs::read_to_string(run.join(super::LOWERED)).expect("lowered");
+    assert!(
+        lowered.ends_with("crates/a/src/gone.rs\t4\ncrates/a/src/x.rs\t2\n"),
+        "{lowered}"
+    );
+    assert!(
+        notes(&said).iter().any(|note| note.starts_with(
+            "the gaps lowered from this measure, 10 lines allowed before and 6 after, written to"
+        )),
+        "{said:?}"
+    );
+    // Nothing written into the checkout.
+    assert_eq!(
+        std::fs::read_to_string(made.join("ci/coverage-gaps.tsv")).expect("read"),
+        listed
+    );
+    // A loss: the file short of more lines than its row allows fails,
+    // named, and its row is not raised.
+    let short = format!("{header}crates/a/src/x.rs\t1\n");
+    std::fs::write(made.join("ci/coverage-gaps.tsv"), &short).expect("written");
+    let lost = super::judged_here(
+        &exports,
+        "host",
+        &made,
+        &lowering(Some(run.display().to_string()), "whole"),
+    )
+    .expect("judged");
+    assert!(
+        failures(&lost)
+            .iter()
+            .any(|said| said.starts_with("crates/a/src/x.rs has 2 uncovered lines, 1 allowed")),
+        "{lost:?}"
+    );
+    let lowered = std::fs::read_to_string(run.join(super::LOWERED)).expect("lowered");
+    assert!(lowered.ends_with("crates/a/src/x.rs\t1\n"), "{lowered}");
+    // Refused: no run's directory, or a change's scope.
+    for (run, scope) in [(None, "whole"), (Some(run.display().to_string()), "change")] {
+        let refused = super::judged_here(&exports, "host", &made, &lowering(run, scope))
+            .expect_err("refused");
+        assert!(
+            atomos_error::said(&refused).starts_with("the gaps are lowered from a whole measure"),
+            "{refused:?}"
+        );
+    }
+    // A run's directory that is a file: the lowered list cannot be written.
+    let file = directory.path().join("a file");
+    std::fs::write(&file, "").expect("written");
+    let unwritten = super::judged_here(
+        &exports,
+        "host",
+        &made,
+        &lowering(Some(file.display().to_string()), "whole"),
+    )
+    .expect_err("unwritten");
+    assert!(
+        atomos_error::said(&unwritten).contains("a file"),
+        "{unwritten:?}"
+    );
+}
+
+/// Verifies: decision 0358 point 2. Technique: equivalence partitions of a
+/// row against its measure (above, at, below -- a loss --, covered whole,
+/// unmeasured, varying) and of a file on no list. Oracle: specification --
+/// a row only ever falls; nothing is added.
+#[test]
+fn a_lowered_list_only_ever_falls() {
+    let gap = |lines: u64, varies: bool| Gap {
+        lines,
+        varies,
+        kept: if varies {
+            vec!["varies: its timing".to_owned()]
+        } else {
+            Vec::new()
+        },
+    };
+    let lists = Lists {
+        gaps: BTreeMap::from([
+            (X.to_owned(), gap(5, false)),
+            (Y.to_owned(), gap(3, false)),
+            ("crates/a/src/z.rs".to_owned(), gap(2, false)),
+            ("crates/a/src/w.rs".to_owned(), gap(4, false)),
+            ("crates/a/src/v.rs".to_owned(), gap(1, true)),
+        ]),
+        ..Lists::default()
+    };
+    let uncovered = BTreeMap::from([
+        (X.to_owned(), 2),
+        (Y.to_owned(), 3),
+        ("crates/a/src/z.rs".to_owned(), 7),
+        ("crates/a/src/w.rs".to_owned(), 0),
+        ("crates/a/src/v.rs".to_owned(), 0),
+        ("crates/a/src/new.rs".to_owned(), 9),
+    ]);
+    let text = super::lowered_gaps(&uncovered, &lists);
+    let rows: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(
+        rows,
+        [
+            "crates/a/src/v.rs\t1\tvaries: its timing",
+            "crates/a/src/x.rs\t2",
+            "crates/a/src/y.rs\t3",
+            "crates/a/src/z.rs\t2"
+        ]
     );
 }

@@ -18,6 +18,7 @@ cargo xtask setup --for package  # ... only what the stages named need
 cargo xtask first-answer         # a change's first answer: its crates checked, their tests the nearest first
 cargo xtask ci                   # stage 1, the commit tier
 cargo xtask ci --tier feature    # stage 2, a finished block
+cargo xtask ci --tier after-landing     # after a landing, on develop: what no single change decides
 cargo xtask ci --tier release    # stage 3, everything
 cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
@@ -39,6 +40,9 @@ cargo xtask generate             # every file ci/generated.tsv names written aga
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
 cargo xtask generate --settled   # every generator run twice: the second run writes nothing, or fails naming what it wrote
 cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what was measured
+cargo xtask after-landing run <repository> <record> <spool> <target> [<attention>]  # the after-landing tier on develop's newest move, its record kept
+cargo xtask after-landing bisect <repository> <record> <spool> <target> [<attention>]  # each red the tier queued, bisected, its revert prepared
+cargo xtask ci bisect <test> <good> <bad> <repository> <record> <target>  # the one bisect engine: a red's culprit over the landed batches
 cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
@@ -381,11 +385,12 @@ check in a new directory ends that check, and the stage is then kept in no
 history. A second directory is never given only to spare a wait: that
 would be a second build of everything. Each job that runs tests runs them
 in places of its own: a temporary directory and a home below the run's
-temporary directory, removed as it ends, its toolchain and crate registry
-where the run keeps them -- the affected tests and coverage run the same
-tests at once, and must not meet in a socket, a lock or a configuration
-file a test chose. One job always runs, so one larger than the machine
-runs alone.
+temporary directory, and a directory under `/dev/shm` its tests make
+their shallow ones in (`ATOMOS_TEST_SHALLOW`, "The temporary directory"
+below), removed as it ends, its toolchain and crate registry where the run
+keeps them -- the affected tests and coverage run the same tests at once,
+and must not meet in a socket, a lock or a configuration file a test
+chose. One job always runs, so one larger than the machine runs alone.
 
 **Supervision.** Every program the CI starts is started by one module,
 `atomos_ci::process` (CONTRIBUTING §15.15): in a process group of its own,
@@ -497,8 +502,26 @@ a gate, the release lane and a run by hand judge alike.
 
 **The temporary directory.** The run's temporary directory is the
 caller's `TMPDIR`, or `/tmp`; the run says it as it starts, with the file
-system it lies on (`the run's temporary files: /tmp, on tmpfs`), and hands
-it to every job as `TMPDIR`. A test that makes its files there holds on
+system it lies on (`the run's temporary files: /tmp, on tmpfs`), and its
+own programs make their files there, and so does a job that runs no
+tests. **Each test job's** is one of its own in it, `cXXXXXX/t`, ten bytes
+deeper, beside its home -- said once as the run starts (`each test job's
+temporary files and home: a directory of its own in /tmp, on tmpfs, ...`)
+-- never in the checkout, where Git and Cargo, asked in a directory a test
+made there, would find the checkout's repository and workspace above it,
+and removed as the job's outcome is final, however it ended: passed,
+failed, killed at its deadline or with the run. Beside it each test job
+has a directory of its own under `/dev/shm`, handed as
+`ATOMOS_TEST_SHALLOW` and removed alike -- its owner's to list and any
+user's to pass, as a test whose parties run as other users needs -- in
+which its tests make their shallow directories for a socket reached by
+its path (`atomos_testkit::shallow`, CONTRIBUTING §5d rule 31,
+archreview-r104 R104-4): an address holds 107 bytes, and the run's
+temporary directory lies as deep as the host lays it. A program a stage
+starts that binds its own sockets in its temporary directory is handed a
+shallow one: the doc build's Chromium (`ci/manual-layout.py`) keeps its
+profile and its `TMPDIR` in `ATOMOS_TEST_SHALLOW`'s directory where the
+job has one, and in `/dev/shm` itself where it has none. A test that makes its files in its temporary directory holds on
 every file system the product runs on -- an answer two file systems give
 differently is read by one function with both in its table -- and a red
 found on one file system is placed by the note.
@@ -763,11 +786,11 @@ judged; a row of a file it touches, short by fewer lines than it allows,
 is said, never failed -- unless a test reaches the file by its timing
 (`varies:`), when it is not said at all: what the host's tests measured of
 a file at a landing is no whole count, and a row lowered by it would fail
-the daily run as a loss where a machine's line or a test's timing was
+the after-landing tier's run as a loss where a machine's line or a test's timing was
 missing. A source of the change no program held is named; a measure that
 names no file at all fails. A change that deletes or narrows a test so
 loses the lines it no longer reaches unseen at its landing: they are no
-lines of its own, and the daily run finds them, a day later. In the
+lines of its own, and the after-landing tier's run finds them after the landing. In the
 release tier, and where the stage is named alone, the scope is the whole
 tree, as before: each file's uncovered lines held to its row, a loss
 failing with its file named, a row short by fewer said -- a gain is no
@@ -901,16 +924,16 @@ stages, in execution order, and the tiers that run them:
   unsafe       commit feature release
   deps         commit feature release
   secrets      commit feature release
-  docs         commit feature release
+  docs         commit feature after-landing release
   contract     feature release
   clippy       feature release
-  docbuild     feature release
-  replay       feature release
+  docbuild     feature after-landing release
+  replay       feature after-landing release
   models       release
-  affected     feature
+  affected     feature after-landing
   mechanism    release
-  coverage     feature release
-  flakes       feature release
+  coverage     feature after-landing release
+  flakes       feature after-landing release
   fuzz         none: the router's VM runs it, by its name
   effect       release
   package      release
@@ -2379,10 +2402,14 @@ ATOMOS_PACKAGE_WORK: where the package stage checks the release's Debian package
   set for a machine whose build directory has no room for the package's check
 ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/legacy.sh (default: 256)
   set for a machine given more time, or less, for the property tests
+ATOMOS_PROPTEST_KEPT: the directory a property test keeps a case it finds in, at its test's file's path below it -- a run of the driver names its own directory's kept-cases over it, for every program its jobs start (default: beside the test)
+  set for a person's run of the tests outside the driver, whose found cases are to stay out of the checkout
 ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
   set for a machine whose test programs contend with other runs
 ATOMOS_TEST_STEPS_COMPARED: the effect stage's tests keep each image step's result as their own and hold it to the first one the run kept under the same key, in the directory named, rather than share their steps in one the stage makes
   set for the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)
+ATOMOS_TEST_SHALLOW: the directory a test's shallow directory -- for a socket reached by its path -- is made in -- a run of the driver names one of each test job's own under /dev/shm over it, removed at the job's end (default: /dev/shm)
+  set for a person's run of the tests outside the driver, whose sockets are to lie in a directory of its own
 ```
 
 ## Folding a batch
@@ -2936,10 +2963,11 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
-| Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| After-landing tier | `cargo xtask after-landing run <repository> <record> <spool> <target> <attention>`: the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask after-landing overdue`) | on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again | `cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first | a VM of the landing pool, at the lowest priority (the queue's runs first) |
+| After-landing bisect | `cargo xtask after-landing bisect <repository> <record> <spool> <target> <attention>`: each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
-| Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
-| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
+| Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
@@ -2989,7 +3017,7 @@ every tree's reader counted it as no release):
   tree than the one that installed it fails at the verifier even where
   the record of the code matches.
 
-A job that runs a stage -- fuzzing, mutation, the whole coverage -- is run
+A job that runs a stage -- fuzzing, mutation, the sanitizers -- is run
 by the table's command, `cargo xtask schedule run <job>`, never by the
 stage's own `cargo xtask ci <stage>`, which installs nothing. It runs in
 its checkout and first installs, as the person and never as root, what the
@@ -3012,28 +3040,118 @@ lacks, and runs nothing, and it never builds with another toolchain. The
 router's fuzzing stopped for five days in December 2026 because its loop
 built with rustup's default release instead of the pin.
 
-The daily `coverage` job (decision 0358) runs in a checkout of its own on
-the release VM, its unit's working directory, brought to the newest
-`develop` before each run -- `git fetch origin develop` and `git checkout
---detach FETCH_HEAD`, its unit's `ExecStartPre=` -- so that it judges what
-landed, never a tree a lane left. A red run is reported by its unit's
-`OnFailure=` to the coordinator with the files it names, each given an
-owner who mends it within the day; the rows a run says short by fewer
-are lowered by the coordinator, who writes the list from its measure
-(`ATOMOS_COVERAGE_GAPS=write`) and lands it. The
-checkout, the steps before the run and the report are the coordinator's
-to install: `cargo xtask schedule install` writes the gate machines' jobs
-alone.
+The `after-landing` tier (the study landingdesign's tier P; decision 0358
+point 2's whole-tree coverage placed in it) runs
+on each move of `develop`, coalesced, one run at a time, at the landing
+pool's lowest priority: `cargo xtask after-landing run` takes every move
+the landing wrote into its spool -- a file a move, its top on the first
+line and each block's `<lane>\t<commit> <commit>...` after it, every
+commit by its full hash -- a line after the top that is no such row
+refuses the run, said with its file and line, and the move stays in the
+spool --, written under a name that starts with a dot and renamed into
+place once whole (a name with a dot is not taken) -- into
+develop's record's list of batches, and judges the newest `develop` in a
+fresh tree of it, removed after. The crates are fetched once, `--locked`,
+and every stage then runs offline, so that a download that fails is said
+as the run's cause and judges nothing; a run in which no stage started is
+`unjudged`, never red, exits 75, and the next start judges the same
+`develop` again. Its range begins after the tree the last judging run
+judged (`ATOMOS_AFFECTED_BASE`): the docs whole, every corpus replayed,
+the tests and the flakes' rounds of the crates the range changed, and the
+whole tree's coverage, a loss failed with its file named and said with the
+lanes whose commits touched it, a day to mend it and its log; the gaps it
+measured fewer are lowered into the run's directory
+(`ATOMOS_COVERAGE_GAPS=lower`, `coverage-gaps.tsv`), never into its
+checkout, and the coordinator lands that list.
 
-The daily `budgets-judged` job runs on the release VM as the coverage job
-does, in a checkout of `develop` of its own brought to the newest `develop`
-before each run, so that a budget that landed is red there once its day
-has passed without a run of stage 3's `budgets` step that judged it; it
-reads the history the stage-3
+Its wall is 90 minutes. Where the range puts every crate in scope -- a
+change to the testkit, or to what every crate reads -- the tests are judged
+once, by the coverage stage's instrumented run, whose verdict names each
+failed test as the `affected` stage's would, and `affected` says so and
+runs nothing; the plain run of every crate's tests is the release tier's,
+stage 3's nightly run,
+and the property tests, which coverage leaves out, run there. Measured on
+2026-12-29 (atomos-build2, 48 cores): a run of every crate with `affected`
+took 8,564 s -- `affected` 58 min 32 s beside coverage's 49 min 33 s, the
+flakes' rounds 31 min 13 s after them -- and coverage alone 19 min 43 s on
+the same tree (atomos-build19); the run is measured again with `affected`
+left out (roadmap M0.602). A run past its wall is `cut` (exit 124): its
+driver's log is kept whole under the runner's target directory and named
+in the attention file, the jobs that ended are recorded, and its tree is
+never where the next range begins, so the next run judges that range
+again.
+
+The unit -- started by the spool's `DirectoryNotEmpty=` path unit, which
+starts it again after a run while a move waits, and by a timer of its own
+every hour, so that an unjudged run is run again with no move to start it
+-- the clone, the spool, the record and the attention file are the
+coordinator's to install; `cargo xtask after-landing overdue <record>
+<spool> [<attention>]` says a move no judging run started after within
+three hours of its taking, whatever order the batches' rows are in, and
+one still in the spool that no run took (exit 4).
+
+**develop's record** is a directory of tables
+(`atomos_ci::after_landing::record`), each read and written by its form
+alone (`atomos_tsv::Form`), its columns declared in its header: a line that
+is no row of its form, or a column that does not read, refuses the record,
+the file and line named, for the duty to mend -- nothing is read past it
+or written over it. `tests.tsv` -- `tree test outcome signature seconds
+level when host`, every test a run ran, by the lists' one identity
+`<crate>/<kind>/<target>/<test>`, its failure's signature in 0358's normal
+form, every job of the run as `job:<stage>/<name>` with its outcome, and
+each stage, step and test program the machine's history timed with the
+level it was judged by -- `events.tsv`, each level that moved by the
+judge's own rule read both ways (`slower`, or `gain`), once, with the
+trees of the last run at the old level and the first at the new,
+`runs.tsv` (`passed`, `failed`, `cut`, `unjudged`) and `batches.tsv`. The
+rows of the tests, the events and the runs are kept 14 days; the batches
+and the reverts whole.
+
+**A red new since the run before** -- a test, or a job, that passed on the
+tree the last judging run judged and is red now, its worst outcome of
+every job that ran it -- is queued in the record's `bisects/` directory,
+three a run, each further one said for the duty: a test by its name; a
+job of the docs, the doc build or a corpus's replay as its stage; a job
+whose log says a crate could not be compiled as the workspace's build. A
+job whose log names failed tests is looked for by their own bisects; a
+coverage red, and a program that ended naming no test, are said for the
+duty with the log's path. The bisect's own unit, `cargo xtask
+after-landing bisect`, takes each queued red one after another, the
+oldest first, below the judging run's priority, and none while a move
+waits in the spool (exit 75, its timer starts it again), so that a move is
+judged first; each bisect within four hours. The one bisect engine is
+also `cargo xtask ci bisect <test> <good> <bad> <repository> <record>
+<target>`: the red end run as many times as its predicate proves by --
+five for a test (one that does not fail each time is chance, never
+bisected), once each way for a build, the docs or a replay, which are
+functions of the tree -- the green end run again (failing there now, the
+red is the world's, mended forward, never reverted), the batches halved by
+their tops, then the batch's commits, each probe in a fresh tree of its
+commit, a commit that cannot be judged passed over and named with the
+culprit -- a batch whose top cannot be judged searched with the red batch,
+commit by commit; the culprit proven by every run red with it and green
+without it on the one machine, and by holding one commit, or commits of
+one block. The unit prepares the culprit's revert as a commit on the red
+tree, kept under `refs/after-landing/reverts/<commit>` -- never a branch:
+QA alone moves one -- and writes it into the record's `reverts.tsv` for
+the queue's head, at most four a day, or else proposed to the duty, who
+never reverts unproven work; either way said at once in the attention
+file for QA and the coordinator. A `develop` that does not descend from
+the tree the red passed on -- refolded since -- is said, and nothing
+bisected. The command says its finding and prepares and writes nothing: a
+person's or another lane's bisect proposes, and only the unit's writes
+for the queue.
+
+The daily `budgets-judged` job runs on the release VM in a checkout of
+`develop` of its own brought to the newest `develop` before each run
+(`git fetch origin develop`, `git checkout --detach FETCH_HEAD`), so
+that a budget that landed is red there once its day has passed without a
+run of stage 3's `budgets` step that judged it; it reads the history the
+stage-3
 runs keep on that machine -- `$XDG_STATE_HOME/atomos-ci/<machine>/`, or
 the directory their `ATOMOS_CI_HISTORY` names, which its unit then names
 too. Its unit, the checkout and the report of a red run are the
-coordinator's to install, as the coverage job's are.
+coordinator's to install.
 
 The release lane's steps (decision 0115) are jobs of the same definition,
 so that the table says them with the rest. They run by units of their own

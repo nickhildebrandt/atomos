@@ -33,7 +33,7 @@ fn golden(name: &str) -> PathBuf {
 
 #[test]
 fn each_tier_is_planned_to_the_machine_it_runs_on() {
-    for tier in [Tier::Commit, Tier::Feature, Tier::Release] {
+    for tier in Tier::ALL {
         let asked = Asked {
             tier: Some(tier),
             ..Asked::default()
@@ -84,7 +84,7 @@ fn the_page_shows_the_stages_and_the_caller_s_variables_as_the_driver_lists_them
         .and_then(|page| with_list(&page, "The caller's variables", &inputs::listed()))
         .expect("docs/ci.md has a text block under \"The stages\" and \"The caller's variables\"");
     atomos_testkit::golden::held(PAGE, written);
-    assert!(listed.contains("  replay       feature release\n"));
+    assert!(listed.contains("  replay       feature after-landing release\n"));
     assert_eq!(
         with_list("## Another\n```text\nx```\n", "The stages", "y"),
         None
