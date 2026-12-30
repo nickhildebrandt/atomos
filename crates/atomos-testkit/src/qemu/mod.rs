@@ -53,10 +53,11 @@ use atomos_qemu::machine::{
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_test_workspaces::WORKSPACES;
 
 use monitors::MonitorBus;
 use unheard::cut_short;
-use workspaces::{WORKSPACES, workspace_in};
+use workspaces::workspace_in;
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
 pub use power_cut::{Mark, Moment, Reached, Step};
@@ -1673,12 +1674,16 @@ pub fn plain(said: &str) -> String {
 /// 16). So the name is made of what tells tests apart (`named_for`): the
 /// checkout, and the source file that asks, the test program and the test's
 /// own name within it -- the test harness's, which names the thread it runs
-/// each test on so. And the directory is locked (`flock(2)`, exclusive) for
-/// as long as the test holds it: a second claim of it while it is held --
-/// the same test run twice at once, or a test that takes its workspace
-/// twice -- is refused, never shared. A test with several machines gives
-/// each a [`Workspace::directory`] of it. Called directly, never through a
-/// function value: the file that asks is the caller's line's.
+/// each test on so. It lies in a directory of the user's own,
+/// `atomos-qemu-<user ID>`, mode 700, which nobody else may enter: two
+/// users testing one checkout on one machine, who name each test alike,
+/// never meet in one workspace (2026-12-25). And the directory is locked
+/// (`flock(2)`, exclusive) for as long as the test holds it: a second
+/// claim of it while it is held -- the same test run twice at once, or a
+/// test that takes its workspace twice -- is refused, never shared. A test
+/// with several machines gives each a [`Workspace::directory`] of it.
+/// Called directly, never through a function value: the file that asks is
+/// the caller's line's.
 ///
 /// Its name is digits; the file beside it, `<directory>.test`, says whose
 /// it is -- the file that asked and the test -- and is taken away with it
@@ -1688,7 +1693,8 @@ pub fn plain(said: &str) -> String {
 /// # Panics
 ///
 /// If it is called on a thread that is no test's own, if another holds the
-/// directory or another user owns it, or if it cannot be made, locked or
+/// directory or another user owns it, if the user's directory of
+/// workspaces is not theirs alone, or if it cannot be made, locked or
 /// emptied.
 #[must_use]
 #[track_caller]

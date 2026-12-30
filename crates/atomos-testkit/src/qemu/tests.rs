@@ -16,8 +16,8 @@ use atomos_qemu::machine::{
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
+use atomos_test_workspaces::{CHECKOUT, named_for, users};
 
-use super::workspaces::named_for;
 use super::{
     Firmware, Machine, PoweredOn, Said, Served, Transcript, asked, bench, beside, booted_from,
     card, connected, credential, deeper_than_an_address, described, emulated, enclosing, esp,
@@ -30,7 +30,7 @@ use super::{
 /// call from this file could not tell from the line inside it. Included
 /// rather than a module file, which, declared inside this module, would
 /// lie in a directory named for it, `qemu/tests/`.
-mod called {
+pub(super) mod called {
     include!("called.rs");
 }
 
@@ -433,7 +433,7 @@ fn a_directory_deeper_than_an_address_is_made_below_wherever_it_is_asked_for() {
 fn machines_on_one_wire_are_started_in_the_deepest_directory_around_their_own() {
     // Each machine in a directory of the test's workspace: the wire in
     // the workspace, the test's own.
-    let workspace = Path::new("/var/tmp/atomos-qemu-0a1b2c-0123456789ab");
+    let workspace = Path::new("/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab");
     let (router, client) = (workspace.join("router"), workspace.join("client"));
     let (router, client) = (router.as_path(), client.as_path());
     assert_eq!(enclosing(&[router, client]), workspace);
@@ -1616,7 +1616,7 @@ fn golden(case: &str, machine: &atomos_qemu::machine::Machine) {
 fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
     // Each as the acceptance tests compose one of the harness's parts,
     // in a directory of a workspace named as the harness names one.
-    let at = |name: &str| Path::new("/var/tmp/atomos-qemu-0a1b2c-0123456789ab").join(name);
+    let at = |name: &str| Path::new("/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab").join(name);
     // A router on its wires: a way out through this host with ssh
     // forwarded, a wire bound to a slot, credentials by their values --
     // one with a comma -- and a line to its daemon.
@@ -2108,119 +2108,10 @@ fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said(
     super::workspaces::emptied(&path);
 }
 
-/// Whether `name` is six hexadecimal digits, a `-` and twelve.
-fn shaped(name: &str) -> bool {
-    name.split_once('-').is_some_and(|(checkout, test)| {
-        [(checkout, 6), (test, 12)].iter().all(|(digits, length)| {
-            digits.len() == *length
-                && digits
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-    })
-}
-
-#[test]
-fn a_test_s_directory_is_named_for_its_checkout_its_file_its_program_and_its_test() {
-    const GATE: &str = "/home/someone/atomos-gate/crates/atomos-testkit";
-    const BLOCK: &str = "/home/someone/atomos/crates/atomos-testkit";
-    const FILE: &str = "crates/atomos-cli/tests/qemu.rs";
-    const JOURNAL: &str =
-        "a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald";
-    let gate = named_for(GATE, FILE, "qemu", JOURNAL);
-    assert!(shaped(&gate), "{gate}");
-    assert!(!shaped("0a1b2c"), "no identity");
-    assert!(!shaped("0a1b2C-0123456789ab"), "upper case");
-    assert_eq!(
-        gate,
-        named_for(GATE, FILE, "qemu", JOURNAL),
-        "one checkout, one name, run after run"
-    );
-    let block = named_for(BLOCK, FILE, "qemu", JOURNAL);
-    assert_ne!(gate[..6], block[..6], "two checkouts, two prefixes");
-    assert_eq!(gate[6..], block[6..], "and one test, one identity");
-    // The case of 2026-12-22: the journal's pool test and the host key's,
-    // in a module of the same program, once both "built-sealed".
-    let key = named_for(
-        GATE,
-        "crates/atomos-cli/tests/qemu/sealed.rs",
-        "qemu",
-        "sealed::a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
-    );
-    assert_eq!(gate[..6], key[..6], "one checkout's");
-    assert_ne!(gate, key);
-    // Two packages' test programs of one name -- atomos-cli's and the
-    // test kit's `tests/qemu.rs` -- each with a test of one name: told
-    // apart by the file that asks.
-    assert_ne!(
-        gate,
-        named_for(GATE, "crates/atomos-testkit/tests/qemu.rs", "qemu", JOURNAL)
-    );
-    // One file in two programs, as a module of each.
-    assert_ne!(gate, named_for(GATE, FILE, "acceptance", JOURNAL));
-    // Told apart by its parts, never by where one ends.
-    assert_ne!(
-        named_for(GATE, FILE, "qemu", "x_test"),
-        named_for(GATE, FILE, "qemux", "_test")
-    );
-}
-
-/// A test's directory is named by FNV-1a 64 of its parts, a NUL after
-/// each: the low 24 bits of the checkout's, the low 48 of the test's.
-///
-/// Verifies: REQ-CI-6091
-/// Technique: known answer.
-/// Oracle: FNV-1a 64 as the IETF draft draft-eastlake-fnv specifies it,
-/// computed apart from the workspace over the bytes
-/// `<checkout>\0` and `<file>\0qemu\0<test>\0`.
-#[test]
-fn a_test_s_directory_is_named_by_fnv_1a_of_its_parts() {
-    assert_eq!(
-        named_for(
-            "/home/someone/atomos-gate/crates/atomos-testkit",
-            "crates/atomos-cli/tests/qemu.rs",
-            "qemu",
-            "a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald",
-        ),
-        "5cdfb4-bc16226e0d82"
-    );
-}
-
-proptest::proptest! {
-    #![proptest_config(crate::properties::configuration())]
-    // Property: a name's first six digits are the checkout's alone, and
-    // its last twelve differ wherever the file, the program or the test
-    // does -- two tests of a checkout share no directory. Programs as
-    // Cargo names a test program's crate, tests as the harness names
-    // them (paths of identifiers).
-    #[test]
-    fn a_test_s_directory_s_name_is_its_checkout_s_and_its_test_s_alone(
-        checkout in "/[a-z/-]{1,40}",
-        callers in proptest::collection::btree_set("[a-z/-]{1,20}\\.rs", 2),
-        programs in proptest::collection::btree_set("[a-z_][a-z0-9_]{0,12}", 2),
-        tests in proptest::collection::btree_set(
-            "[a-z_][a-z0-9_]{0,20}(::[a-z_][a-z0-9_]{0,20}){0,3}",
-            2,
-        ),
-    ) {
-        let mut names = std::collections::BTreeSet::new();
-        for caller in &callers {
-            for program in &programs {
-                for test in &tests {
-                    let name = named_for(&checkout, caller, program, test);
-                    proptest::prop_assert!(shaped(&name), "{}", name);
-                    proptest::prop_assert_eq!(
-                        &name[..6],
-                        &named_for(&checkout, "", "", "")[..6],
-                        "{}",
-                        name
-                    );
-                    names.insert(name);
-                }
-            }
-        }
-        proptest::prop_assert_eq!(names.len(), 8, "{:?}", names);
-    }
+/// The directory of this process's user's workspaces in `under`, as
+/// [`users`] names it; the workspaces' own tests' too.
+pub(super) fn own(under: &Path) -> std::path::PathBuf {
+    users(under, atomos_syscall::process::geteuid().as_raw())
 }
 
 #[test]
@@ -2231,14 +2122,11 @@ fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
     let at = called::under_var_tmp();
     assert_eq!(
         *at,
-        *Path::new("/var/tmp").join(format!(
-            "atomos-qemu-{}",
-            named_for(
-                super::workspaces::CHECKOUT,
-                called::FILE,
-                "atomos_testkit",
-                "qemu::tests::a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks"
-            )
+        *own(Path::new("/var/tmp")).join(named_for(
+            CHECKOUT,
+            called::FILE,
+            "atomos_testkit",
+            "qemu::tests::a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks"
         ))
     );
     let path = at.to_path_buf();
@@ -2259,16 +2147,13 @@ fn a_workspace_is_named_for_the_file_that_asks_for_it() {
         ))
     );
     assert_eq!(
-        at.strip_prefix(under.path()).ok(),
-        Some(Path::new(&format!(
-            "atomos-qemu-{}",
-            named_for(
-                super::workspaces::CHECKOUT,
-                called::FILE,
-                "atomos_testkit",
-                "qemu::tests::a_workspace_is_named_for_the_file_that_asks_for_it"
-            )
-        )))
+        *at,
+        *own(under.path()).join(named_for(
+            CHECKOUT,
+            called::FILE,
+            "atomos_testkit",
+            "qemu::tests::a_workspace_is_named_for_the_file_that_asks_for_it"
+        ))
     );
 }
 
@@ -2276,13 +2161,14 @@ fn a_workspace_is_named_for_the_file_that_asks_for_it() {
 fn the_file_beside_a_workspace_is_made_anew_never_written_through_a_link() {
     let test = "qemu::tests::the_file_beside_a_workspace_is_made_anew_never_written_through_a_link";
     let under = tempfile::tempdir().expect("a directory of the test's own");
-    let name = format!(
-        "atomos-qemu-{}",
-        named_for(super::workspaces::CHECKOUT, file!(), "atomos_testkit", test)
-    );
-    let beside = under.path().join(format!("{name}.test"));
-    // A link another left at the predictable name, to a file of the
-    // tester's: never written through.
+    let name = named_for(CHECKOUT, file!(), "atomos_testkit", test);
+    let own = own(under.path());
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&own)
+        .expect("the user's directory");
+    let beside = own.join(format!("{name}.test"));
+    // A link left at the predictable name, to a file of the tester's:
+    // never written through.
     let theirs = under.path().join("theirs");
     std::fs::write(&theirs, "theirs").expect("written");
     std::os::unix::fs::symlink(&theirs, &beside).expect("a link");
@@ -2321,12 +2207,9 @@ fn a_test_s_workspace_is_named_for_it_and_held_by_it_alone() {
 
     let at = super::workspaces::workspace_in(under.path());
     assert_eq!(
-        at.strip_prefix(under.path()).ok(),
-        Some(Path::new(&format!(
-            "atomos-qemu-{}",
-            named_for(super::workspaces::CHECKOUT, file!(), "atomos_testkit", test)
-        ))),
-        "named for the checkout, this file, the test program's crate and this test"
+        *at,
+        *own(under.path()).join(named_for(CHECKOUT, file!(), "atomos_testkit", test)),
+        "named for the user, the checkout, this file, the test program's crate and this test"
     );
     // Beside it, whose it is, which its digits do not say.
     let named = at.with_extension("test");
@@ -2436,7 +2319,10 @@ fn a_workspace_is_taken_on_its_test_s_own_thread_in_a_directory_alone() {
         .downcast_ref::<String>()
         .map_or_default(String::clone);
     assert!(said.contains("could not be made for the test"), "{said}");
-    assert!(said.contains("a-file/atomos-qemu-"), "{said}");
+    assert!(
+        said.contains(&format!("{}", own(&file).display())),
+        "{said}"
+    );
 }
 
 #[test]
