@@ -44,6 +44,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`step-found`](#step-found) | `atomos` | A step's result was found by its key |
 | [`step-ran`](#step-ran) | `atomos` | A step was run |
 | [`step-changed`](#step-changed) | `atomos` | What a step changed |
+| [`step-awaited`](#step-awaited) | `atomos` | A step another test of the run holds is waited for |
+| [`step-not-held`](#step-not-held) | `atomos` | A step could not be held in the run's share |
 | [`program-left-running`](#program-left-running) | `atomos` | A program left a process running |
 | [`tree-brought-up-to-date`](#tree-brought-up-to-date) | `atomos` | The tree on disk was brought up to date |
 | [`upper-layer-held`](#upper-layer-held) | `atomos` | How much of their room a step's programs used |
@@ -1442,6 +1444,30 @@ A step that ran: its key, how many paths of the tree it changed, and whether the
 ### What to do
 
 Nothing; a result not kept is said once more, among the build's warnings.
+
+## step-awaited
+
+**A step another test of the run holds is waited for.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53cebda5f3954b04aff7ae1a44ad9b22`
+
+### What it says
+
+The build is one of a run of tests that share their steps, and another test of the run holds this step's key while it runs the step: this build waits for the result it keeps rather than running the step twice.
+
+### What to do
+
+Nothing.
+
+## step-not-held
+
+**A step could not be held in the run's share.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=71a6f30e557242279d97acd1ec3419f1`
+
+### What it says
+
+A build of a run of tests that share their steps holds each step's key in the run's share, so that another test of the run waits for its result. It could not hold this one -- the line says why --, so another test of the run may run the step too.
+
+### What to do
+
+Nothing for the result, which is the same either way; the step only costs a second run.
 
 ## program-left-running
 

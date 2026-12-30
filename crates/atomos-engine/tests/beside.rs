@@ -426,8 +426,8 @@ fn a_step_taken_whose_result_is_kept_is_restored_in_its_turn() {
         .keep(
             &plan.steps[1].key,
             &tree,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("ab", "a module"),
         )
         .expect("kept");
     let budget = Budget {
