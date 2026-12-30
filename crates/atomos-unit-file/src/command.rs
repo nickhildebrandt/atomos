@@ -3,12 +3,63 @@
 //! A command line of a unit, the value of `ExecStart=` and its family
 //! (systemd.service(5), "Command lines"), as systemd reads it: its words,
 //! unquoted and their escapes decoded as `extract_first_word(EXTRACT_UNQUOTE
-//! | EXTRACT_CUNESCAPE)` takes them (systemd.syntax(7), "Quoting"), and the
-//! prefixes of a command's first word. What a word's specifiers and
-//! variables stand for is the unit's and the machine's, its caller's to
-//! say.
+//! | EXTRACT_CUNESCAPE)` takes them (systemd.syntax(7), "Quoting"), the
+//! prefixes of a command's first word, and its commands as
+//! `config_parse_exec` parts them ([`commands`]): each word's specifiers
+//! resolved by the unit's table ([`crate::specifier`]) and its variables
+//! expanded as the service manager expands them (`replace_env_argv`). What
+//! only the machine decides -- a variable, a specifier the unit does not
+//! determine -- is never guessed: it stands as [`UNKNOWN`] in the word, and
+//! a program that holds it is refused ([`Error::FilledIn`]).
+//!
+//! ```
+//! use atomos_unit_file::command::commands;
+//! use atomos_unit_file::specifier::Unit;
+//!
+//! let unit = Unit {
+//!     name: Some("a@b.service".to_owned()),
+//!     system: true,
+//! };
+//! let read = commands("-/usr/bin/a --instance=%i ; @/usr/bin/c c d", &unit)?;
+//! assert_eq!(read[0].prefixes, "-");
+//! assert_eq!(read[0].words, ["/usr/bin/a", "--instance=b"]);
+//! assert_eq!(read[1].words, ["/usr/bin/c", "d"]);
+//! # Ok::<(), atomos_unit_file::command::Error>(())
+//! ```
 
 use crate::read::BLANKS;
+use crate::specifier::{self, UNKNOWN, Unit};
+
+/// Why a command line is not read as the words its programs receive: what
+/// systemd refuses, warns of, or reads otherwise than written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A program only the machine determines.
+    #[error("only the machine determines the program {word:?}")]
+    FilledIn {
+        /// The word, as the line writes it.
+        word: String,
+    },
+    /// A word systemd reads otherwise than written: a quote not closed, an
+    /// escape it does not decode.
+    #[error(transparent)]
+    Word(#[from] Unread),
+    /// A specifier systemd does not know.
+    #[error(transparent)]
+    Specifier(#[from] specifier::Unknown),
+}
+
+/// One command of a unit's command line: its prefixes and the words the
+/// service manager hands the program, the program first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    /// Its prefixes, each once, as systemd takes them ([`prefixes`]): `-`,
+    /// `@`, `:`, `|`, `+` and `!`.
+    pub prefixes: String,
+    /// Its words: the program, then its arguments -- for `@` without the
+    /// process's own name, which is no argument.
+    pub words: Vec<String>,
+}
 
 /// Why a word of a command line is not read as written: what systemd
 /// warns of and reads otherwise.
@@ -94,6 +145,108 @@ pub fn word(rest: &mut &str) -> Result<Option<String>, Unread> {
         });
     }
     Ok(Some(text_of(&word)))
+}
+
+/// The commands of a unit's command line `value`, an `Exec*=` value of
+/// `unit`'s, as systemd reads them (`config_parse_exec`, systemd.service(5)
+/// "Command lines"): words split and decoded ([`word`]), a lone `;` between
+/// two commands, `\;` a word `;`; each command's prefixes taken off its
+/// first word ([`prefixes`]); each word's specifiers resolved by the unit's
+/// table ([`Unit::specifier`]), and a word a variable fills in known for one
+/// only the machine fills in ([`UNKNOWN`]), but under `:`, which hands every
+/// `$` on as written.
+///
+/// # Errors
+///
+/// Why systemd does not read it as written: an escape it does not decode,
+/// a quote not closed, a specifier it does not know, a program only the
+/// machine determines.
+pub fn commands(value: &str, unit: &Unit) -> Result<Vec<Command>, Error> {
+    let table = |letter| unit.specifier(letter);
+    let mut out = Vec::new();
+    let mut rest = value;
+    while let Some(first) = word(&mut rest)? {
+        if first == ";" {
+            continue;
+        }
+        let taken = prefixes(&first).to_owned();
+        let program = specifier::specified(&first[taken.len()..], table)?;
+        if program.contains(UNKNOWN) {
+            return Err(Error::FilledIn { word: first });
+        }
+        let mut words = vec![program];
+        loop {
+            let left = rest.trim_start_matches(BLANKS);
+            if let Some(after) = left.strip_prefix(';')
+                && (after.is_empty() || after.starts_with(BLANKS))
+            {
+                rest = after;
+                break;
+            }
+            if let Some(after) = left.strip_prefix("\\;")
+                && (after.is_empty() || after.starts_with(BLANKS))
+            {
+                words.push(";".to_owned());
+                rest = after;
+                continue;
+            }
+            let Some(next) = word(&mut rest)? else {
+                break;
+            };
+            let next = specifier::specified(&next, table)?;
+            words.push(if taken.contains(':') {
+                next
+            } else {
+                substituted(&next)
+            });
+        }
+        // `@` hands the process a name of its own, the second word, which
+        // is no argument -- but for one a variable fills in, which may be
+        // several words, the rest of them arguments: kept, for whatever it
+        // may hand a wrapper.
+        if taken.contains('@') && words.get(1).is_some_and(|name| !name.contains(UNKNOWN)) {
+            words.remove(1);
+        }
+        out.push(Command {
+            prefixes: taken,
+            words,
+        });
+    }
+    Ok(out)
+}
+
+/// `word` as the service manager hands it to the program, its variables
+/// expanded (`replace_env_argv`): a word that is a variable whole (`$NAME`)
+/// or holds one (`${NAME}`) only the machine fills in ([`UNKNOWN`]); `$$`
+/// a `$`.
+fn substituted(word: &str) -> String {
+    let a_name = |name: &str| {
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    };
+    if word.strip_prefix('$').is_some_and(a_name) {
+        return UNKNOWN.to_string();
+    }
+    let mut expanded = String::new();
+    let mut characters = word.chars();
+    while let Some(character) = characters.next() {
+        if character != '$' {
+            expanded.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('{') => return UNKNOWN.to_string(),
+            Some(other) if other != '$' => {
+                expanded.push('$');
+                expanded.push(other);
+            }
+            // `$$` is a `$`, and so is one that ends the word.
+            _ => expanded.push('$'),
+        }
+    }
+    expanded
 }
 
 /// The bytes the escape after a backslash stands for, the backslash taken,
@@ -206,9 +359,35 @@ const fn a_character(code: u32) -> bool {
 #[cfg(test)]
 mod tests {
     //! The words and prefixes of a command line, each escape class of
-    //! systemd.syntax(7) and each prefix rule of systemd.service(5).
+    //! systemd.syntax(7) and each prefix rule of systemd.service(5), and
+    //! its commands, specifiers and variables as systemd reads them.
 
-    use super::{Unread, prefixes, word};
+    use super::{Error, Unread, commands, prefixes, word};
+    use crate::specifier::{UNKNOWN, Unit};
+
+    /// The commands systemd reads of the value `value` of `unit`'s, each
+    /// its prefixes and its words.
+    fn read(value: &str, unit: &Unit) -> Result<Vec<(String, Vec<String>)>, Error> {
+        commands(value, unit).map(|commands| {
+            commands
+                .into_iter()
+                .map(|command| (command.prefixes, command.words))
+                .collect()
+        })
+    }
+
+    /// `words`, owned.
+    fn owned(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// The unit named `name`, the system's or a person's.
+    fn unit(name: Option<&str>, system: bool) -> Unit {
+        Unit {
+            name: name.map(str::to_owned),
+            system,
+        }
+    }
 
     /// The words of a unit's command line `line`, or why systemd does not
     /// read it as written.
@@ -307,6 +486,169 @@ mod tests {
             ("", ""),
         ] {
             assert_eq!(prefixes(first), taken, "{first}");
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-7. Technique: partition -- commands parted by a
+    /// lone `;`, `\;` a word, and each prefix with its limits. Oracle:
+    /// specification (systemd.service(5) "Command lines", and
+    /// `config_parse_exec`'s reading of the prefixes).
+    #[test]
+    fn a_unit_s_commands_are_parted_and_prefixed_as_systemd_reads_them() {
+        let template = unit(Some("a-b@.service"), true);
+        assert_eq!(
+            read("-+/x a ; @/y name b ; ; /z \\; c", &template),
+            Ok(vec![
+                ("-+".to_owned(), owned(&["/x", "a"])),
+                ("@".to_owned(), owned(&["/y", "b"])),
+                (String::new(), owned(&["/z", ";", "c"])),
+            ])
+        );
+        // Each prefix once, `+` never after `!`, `!` twice at most.
+        for (value, prefixes, program) in [
+            ("--/x", "-", "-/x"),
+            ("!+/x", "!", "+/x"),
+            ("!!!/x", "!!", "!/x"),
+            ("+!/x", "+", "!/x"),
+            ("@-:|/x", "@-:|", "/x"),
+        ] {
+            assert_eq!(
+                read(value, &template),
+                Ok(vec![(prefixes.to_owned(), owned(&[program]))]),
+                "{value}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-7. Technique: partition -- each specifier the
+    /// unit's name or the system's directories determine, each only the
+    /// machine does, a variable whole, in braces, in a word and escaped,
+    /// and `:`. Oracle: specification (systemd.unit(5) "Specifiers",
+    /// systemd.service(5) "Command lines").
+    #[test]
+    fn a_unit_s_specifiers_and_variables_are_the_unit_s_or_the_machine_s() {
+        let template = unit(Some("a-b@.service"), true);
+        let instance = unit(Some("a-b@c.service"), true);
+        let every = unit(None, true);
+        let person = unit(Some("a.service"), false);
+        assert_eq!(
+            read("/x %n %N %p %j %t %S %C %L %E %h %T %V %%", &instance),
+            Ok(vec![(
+                String::new(),
+                owned(&[
+                    "/x",
+                    "a-b@c.service",
+                    "a-b@c",
+                    "a-b",
+                    "b",
+                    "/run",
+                    "/var/lib",
+                    "/var/cache",
+                    "/var/log",
+                    "/etc",
+                    "/root",
+                    "/tmp",
+                    "/var/tmp",
+                    "%",
+                ])
+            )])
+        );
+        let unknown = UNKNOWN.to_string();
+        let plain = |words: Vec<String>| Ok(vec![(String::new(), words)]);
+        assert_eq!(
+            read("/x %i %H", &template),
+            plain(vec!["/x".to_owned(), unknown.clone(), unknown.clone()])
+        );
+        assert_eq!(read("/x %i", &instance), plain(owned(&["/x", "c"])));
+        assert_eq!(
+            read("/x %n", &every),
+            plain(vec!["/x".to_owned(), unknown.clone()])
+        );
+        assert_eq!(
+            read("/x %h %t", &person),
+            plain(vec!["/x".to_owned(), unknown.clone(), unknown.clone()])
+        );
+        assert_eq!(
+            read("/x $A ${B} a$C $$D", &template),
+            plain(vec![
+                "/x".to_owned(),
+                unknown.clone(),
+                unknown,
+                "a$C".to_owned(),
+                "$D".to_owned()
+            ])
+        );
+        assert_eq!(
+            read(":/x $A", &template),
+            Ok(vec![(":".to_owned(), owned(&["/x", "$A"]))])
+        );
+        assert_eq!(
+            read("%n/x", &every),
+            Err(Error::FilledIn {
+                word: "%n/x".to_owned()
+            })
+        );
+        for value in ["%i/x", "/x %z", "/x %", "%H"] {
+            assert!(read(value, &template).is_err(), "{value}");
+        }
+    }
+
+    /// `word` written as a unit's command line writes it so that systemd
+    /// hands it on as it is: in double quotes, each backslash, quote,
+    /// newline and carriage return escaped, each `%` and `$` doubled.
+    fn written(word: &str) -> String {
+        let mut out = String::from("\"");
+        for character in word.chars() {
+            match character {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '%' => out.push_str("%%"),
+                '$' => out.push_str("$$"),
+                other => out.push(other),
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-IMAGE-7. Technique: property, over any words but
+        /// a NUL, written quoted and escaped. Oracle: invariant -- systemd
+        /// hands on, of a command line written so, the words written.
+        #[test]
+        fn any_words_written_as_a_command_line_are_read_back(
+            program in "/[a-z/]{1,12}",
+            arguments in proptest::collection::vec("[^\\x00]{0,12}", 0..6),
+        ) {
+            let line = std::iter::once(program.clone())
+                .chain(arguments.iter().map(|word| written(word)))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let mut words = vec![program];
+            words.extend(arguments);
+            proptest::prop_assert_eq!(
+                read(&line, &unit(None, true)),
+                Ok(vec![(String::new(), words)])
+            );
+        }
+
+        /// Verifies: REQ-IMAGE-7. Technique: property, over any text.
+        /// Oracle: invariant -- the reader answers or refuses, never
+        /// panics, and every command it reads has its program first.
+        #[test]
+        fn any_text_is_read_or_refused(text in "\\PC{0,64}|[ -~\\t\\n\\r\\\\;\"'%$]{0,64}") {
+            for answer in [
+                commands(&text, &unit(Some("a@b.service"), true)),
+                commands(&text, &unit(None, false)),
+            ] {
+                for command in answer.into_iter().flatten() {
+                    proptest::prop_assert!(!command.words.is_empty(), "{text:?}");
+                }
+            }
         }
     }
 }

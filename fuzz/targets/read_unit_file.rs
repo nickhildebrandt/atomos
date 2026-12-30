@@ -11,7 +11,12 @@
 //!   text can say it, reads back to the same sections and assignments;
 //! - each value read as a command line ends in words or a refusal, its
 //!   first word's prefixes the longest run systemd.service(5)'s rule
-//!   allows, as a second statement of the rule counts them.
+//!   allows, as a second statement of the rule counts them;
+//! - each value read as a command line's commands, for a system unit of a
+//!   template's instance and for a unit whose name is not known -- its
+//!   specifiers resolved by the unit's table and its variables expanded --,
+//!   ends in commands or a refusal, and every command read has its program
+//!   first.
 //!
 //! Checksums: none.
 
@@ -34,6 +39,16 @@ fn exercise(data: &[u8]) {
     let Ok(file) = UnitFile::read(&text) else {
         return;
     };
+    let units = [
+        atomos_unit_file::specifier::Unit {
+            name: Some("atomos-fuzz@instance.service".to_owned()),
+            system: true,
+        },
+        atomos_unit_file::specifier::Unit {
+            name: None,
+            system: false,
+        },
+    ];
     let mut unit = Unit::new();
     for section in file.sections() {
         let mut part = Part::new(section.name.clone());
@@ -50,6 +65,12 @@ fn exercise(data: &[u8]) {
                 }
             }
             while let Ok(Some(_)) = command::word(&mut rest) {}
+            for of in &units {
+                let read = command::commands(&assignment.value, of);
+                for command in read.into_iter().flatten() {
+                    assert!(!command.words.is_empty(), "a command without its program");
+                }
+            }
         }
         unit.push(part);
     }

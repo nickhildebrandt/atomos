@@ -1354,13 +1354,13 @@ pub fn every_ending_program_keeps_its_unit(image: &Rootfs) -> Result<(), Carries
 }
 
 /// The program of each command `unit` runs, by the key that runs it, as
-/// systemd reads its lines ([`crate::units::reader::unit_commands`]): an empty
+/// systemd reads its lines ([`atomos_unit_file::command::commands`]): an empty
 /// assignment takes back each command of its key before it, a command a
 /// shell runs (`|`) is the shell's, and a line systemd does not read as
 /// written names no program here.
 fn ran(unit: &Loaded) -> Vec<(String, String)> {
     let at = unit.path.trim_start_matches('/');
-    let of = crate::units::reader::Unit::of(at, at);
+    let of = crate::units::reader::unit_of(at, at);
     let mut out: Vec<(String, String)> = Vec::new();
     for key in crate::units::STARTS {
         for value in unit.service.assigned(key) {
@@ -1370,7 +1370,7 @@ fn ran(unit: &Loaded) -> Vec<(String, String)> {
             }
             // The assignment's value, read already by the one reader of unit
             // files: its commands, none of a value systemd does not read.
-            let programs = crate::units::reader::unit_commands(value, &of)
+            let programs = atomos_unit_file::command::commands(value, &of)
                 .into_iter()
                 .flatten()
                 .filter(|command| !command.prefixes.contains('|'))
