@@ -1,0 +1,30 @@
+[package]
+name = "atomos-test-workspaces"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Where a QEMU test's workspace lies, said once: a directory of each user's own under /var/tmp and in it the test's name, digits of its checkout and of the test, for the harness that makes it and the CI's command that tells a script where a checkout's lie; test tooling, in no image"
+
+[package.metadata.atomos]
+domain = "tools"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The digits a checkout and a test are named by: the workspace's one
+# FNV-1a (roadmap M0.296), a leaf.
+atomos-checksum = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Two users, any checkouts, any tests: the names held apart (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

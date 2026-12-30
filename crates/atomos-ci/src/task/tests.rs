@@ -12,8 +12,8 @@ use atomos_output::Output;
 
 use super::{
     Command, Error, Misused, NO_BUS, drivers_unheld, failures_of, how, outcome_said, read_command,
-    read_setup, setup_failures, summarised, summary_of, unnamed_said, unread_by_either, whole,
-    withheld_into, withhold,
+    read_setup, read_workspaces, setup_failures, summarised, summary_of, unnamed_said,
+    unread_by_either, whole, withheld_into, withhold,
 };
 use crate::fix::{Chosen, fixed};
 use crate::machine::Machine;
@@ -194,6 +194,61 @@ fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
     assert_eq!(
         format!("{ended:?}"),
         format!("{:?}", std::process::ExitCode::SUCCESS)
+    );
+}
+
+/// Verifies: REQ-CI-6120. Technique: partition -- one user ID, none, two,
+/// a word that is no number, a signed one, and one past a user ID's 32
+/// bits. Oracle: specification -- the user's directory and this checkout's
+/// prefix the harness makes its workspaces by, and the usage error and its
+/// status otherwise.
+#[test]
+fn the_workspaces_task_says_the_user_s_directory_and_the_checkout_s_prefix() {
+    let said = read_workspaces(&["1044".to_owned()]).expect("one user ID");
+    assert_eq!(
+        said,
+        format!(
+            "/var/tmp/atomos-qemu-1044\t{}\n",
+            atomos_test_workspaces::checkout_prefix(atomos_test_workspaces::CHECKOUT)
+        )
+    );
+    for misused in [
+        vec![],
+        vec!["1044", "1045"],
+        vec!["lane44"],
+        vec!["-1"],
+        vec!["+1044"],
+        vec!["4294967296"],
+    ] {
+        let misused: Vec<String> = misused.into_iter().map(str::to_owned).collect();
+        assert_eq!(
+            read_workspaces(&misused),
+            Err(Misused::Workspaces(misused.clone()))
+        );
+    }
+    let (output, kept) = Output::kept(false);
+    let task = |arguments: &[&str]| {
+        super::dispatch(
+            ["xtask", "workspaces"]
+                .iter()
+                .chain(arguments)
+                .map(super::OsString::from)
+                .collect(),
+            &output,
+        )
+    };
+    assert_eq!(task(&["0"]), std::process::ExitCode::SUCCESS);
+    assert!(
+        kept.answered().starts_with("/var/tmp/atomos-qemu-0\t"),
+        "{}",
+        kept.answered()
+    );
+    assert_eq!(task(&[]), std::process::ExitCode::from(super::USAGE));
+    assert!(
+        kept.status()
+            .starts_with("error: workspaces takes one user ID, a number, not []\n"),
+        "{}",
+        kept.status()
     );
 }
 
