@@ -23,7 +23,7 @@ use atomos_pdf_syntax::object::{Object, ObjectIdentifier};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
 
-use common::{Writer, codes, one_page, open, syntax_of};
+use common::{Writer, codes, one_page, open, said, syntax_of};
 
 fn identifier(number: u32, generation: i32) -> ObjectIdentifier {
     ObjectIdentifier::new(number, generation)
@@ -36,18 +36,6 @@ fn unindexed(body: impl FnOnce(&mut Writer)) -> Vec<u8> {
     body(&mut writer);
     writer.raw(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
     writer.finish()
-}
-
-/// Where and of which object the document said `code`, each time.
-fn said(document: &Document, code: Code) -> Vec<(Option<ObjectIdentifier>, Option<u64>)> {
-    document
-        .context()
-        .diagnostics()
-        .kept()
-        .into_iter()
-        .filter(|diagnostic| diagnostic.code == code)
-        .map(|diagnostic| (diagnostic.object, diagnostic.offset))
-        .collect()
 }
 
 /// `offset` as a diagnostic says it.
@@ -222,12 +210,14 @@ fn the_trailer_is_the_latest_whose_root_has_a_page_tree() {
     );
 }
 
-/// Verifies: REQ-PDF-8. Technique: error guessing (an encrypted file
+/// Verifies: REQ-PDF-220. Technique: error guessing (an encrypted file
 /// whose trailer is followed by a planted one without `/Encrypt`, and
 /// whose trailer is damaged past reading its `/Root`). Oracle:
-/// specification of REQ-PDF-8 (a document any trailer of which names
-/// `/Encrypt` is refused by its handler, whichever trailer the repair
-/// would choose).
+/// specification of REQ-PDF-220 and the encryption module's one rule (a
+/// document any trailer of which names an encryption dictionary is
+/// encrypted with it, whichever trailer the repair would choose; these
+/// dictionaries lack the entries a key is derived from, so the document is
+/// refused by its handler).
 #[test]
 fn a_trailer_naming_encrypt_refuses_the_repaired_document() {
     let mut writer = Writer::new("1.7");
@@ -317,8 +307,8 @@ fn an_entry_pointing_at_the_wrong_object_is_mended_by_the_scan() {
 /// judges whether a lexer that closes arrays at `>>` is worth its risk);
 /// `poppler-742-0` has no catalogue at all, which is
 /// refused (its pages are drawn by Poppler alone; the consensus gate,
-/// M22.194, judges it); `encrypted-attachment.pdf` is refused by its
-/// handler (M22.189).
+/// M22.194, judges it); `encrypted-attachment.pdf` encrypts its embedded
+/// file alone and opens without a password (M22.189).
 #[test]
 fn strand_c_s_damaged_files_open_as_far_as_they_allow() {
     let fixture = |name: &str| {
@@ -344,10 +334,8 @@ fn strand_c_s_damaged_files_open_as_far_as_they_allow() {
         open(&fixture("poppler-742-0-fuzzed")).err(),
         Some(Error::NoCatalogue)
     );
-    assert_eq!(
-        open(&fixture("encrypted-attachment")).err(),
-        Some(Error::Encrypted(SecurityHandler::Standard))
-    );
+    // Its strings and streams are plain: it opens without a password.
+    assert!(open(&fixture("encrypted-attachment")).is_ok());
 }
 
 /// Verifies: REQ-PDF-2. Technique: boundary value analysis (a stream

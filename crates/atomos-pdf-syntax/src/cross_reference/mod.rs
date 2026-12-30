@@ -2,8 +2,8 @@
 //
 // From hayro-syntax's `xref` at upstream commit abc33a272 by Laurenz
 // Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the revisions, the diagnostics, the budget and the refusal of encryption
-// are atomos's own.
+// the revisions, the diagnostics, the budget and the decision of whether a
+// document is encrypted are atomos's own.
 
 //! A file's cross-reference data (ISO 32000-2 section 7.5): where each object is,
 //! the trailer, the revisions, and the one repair when the data is wrong.
@@ -44,6 +44,7 @@ pub(crate) mod section;
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use atomos_budget::{EntryKind, Exhausted, Held, Key, Stop};
@@ -51,15 +52,17 @@ use atomos_budget::{EntryKind, Exhausted, Held, Key, Stop};
 use crate::context::Context;
 use crate::data::Bytes;
 use crate::diagnostic::{Code, Diagnostic};
-use crate::error::{Error, SecurityHandler};
+use crate::encryption::{self, Named, Security, Unlock};
+use crate::error::Error;
 use crate::held::{HeldVec, Tally};
-use crate::object::keys::{ENCRYPT, FILTER, FIRST, KIDS, N, PAGES, ROOT, TYPE};
+use crate::object::keys::{ENCRYPT, FIRST, ID, KIDS, N, PAGES, ROOT, TYPE};
 use crate::object::{
-    Dictionary, FromObject, Name, Object, ObjectIdentifier, Origin, Stream, Watch,
+    Array, Dictionary, FromObject, MaybeReference, Name, Object, ObjectIdentifier, Origin, Stream,
+    String, Watch,
 };
 use crate::reader::Reader;
 use crate::scan::last_occurrence;
-use repair::{Position, Scan};
+use repair::{Position, Scan, names_header};
 
 pub use revision::Revision;
 
@@ -375,6 +378,15 @@ pub struct CrossReference {
     trailer_offset: Option<usize>,
     root: ObjectIdentifier,
     revisions: Vec<Revision>,
+    /// The key and the crypt filters of an encrypted document, decided
+    /// when it was opened, before any object stream was decoded; none for
+    /// a plain one.
+    security: Option<Arc<Security>>,
+    /// Whether the encryption is being decided: while it is, an object is
+    /// read only where the table in force puts it at an offset of the
+    /// file, so that no object stream is decoded, kept or stored, and no
+    /// repair is made, before the key that decrypts them is known.
+    deciding: AtomicBool,
 }
 
 impl std::fmt::Debug for CrossReference {
@@ -389,21 +401,26 @@ impl std::fmt::Debug for CrossReference {
 
 impl CrossReference {
     /// Reads the cross-reference data of `data`, repairing it when it
-    /// cannot be read.
-    pub(crate) fn new(data: Bytes, context: Context) -> Result<Self, Error> {
+    /// cannot be read, and opens an encrypted document with `unlock`.
+    pub(crate) fn new(data: Bytes, context: Context, unlock: Unlock<'_>) -> Result<Self, Error> {
         let mut cross_reference = Self::empty(data, context);
-        if !cross_reference.read_chain() {
-            cross_reference.rebuild()?;
+        if cross_reference.read_chain() {
+            let trailers: Vec<usize> = cross_reference
+                .revisions
+                .iter()
+                .filter_map(|revision| usize::try_from(revision.trailer_offset?).ok())
+                .collect();
+            cross_reference.unlock(&trailers, unlock)?;
+        } else {
+            cross_reference.rebuild(unlock)?;
         }
         cross_reference
             .context
             .budget()
             .check()
             .map_err(Error::Stopped)?;
-        cross_reference.refuse_encryption()?;
         if !cross_reference.is_repaired() && !cross_reference.has_page_tree() {
-            cross_reference.rebuild()?;
-            cross_reference.refuse_encryption()?;
+            cross_reference.rebuild(unlock)?;
         }
         if cross_reference.catalogue_dictionary().is_none() {
             // A structure the budget left unread is refused by the budget.
@@ -428,7 +445,113 @@ impl CrossReference {
             trailer_offset: None,
             root: ObjectIdentifier::new(0, 0),
             revisions: Vec::new(),
+            security: None,
+            deciding: AtomicBool::new(false),
         }
+    }
+
+    /// Decides whether the document is encrypted by the trailers at
+    /// `trailers`, oldest first, by the encryption module's one rule, and
+    /// opens it with `unlock` where it is: before any object stream is
+    /// decoded, so that every one is decrypted.
+    fn unlock(&mut self, trailers: &[usize], unlock: Unlock<'_>) -> Result<(), Error> {
+        // A decision made before -- the chain's, where the repair decides
+        // again over the scan's trailers -- reads nothing of this one: an
+        // encryption dictionary is read plain, never under an earlier key.
+        self.security = None;
+        self.deciding.store(true, Ordering::Release);
+        let opened = self.opened(trailers, unlock);
+        self.deciding.store(false, Ordering::Release);
+        self.security = opened?.map(Arc::new);
+        Ok(())
+    }
+
+    /// The security the trailers at `trailers` name, opened with
+    /// `unlock`; none for a plain document.
+    fn opened(&self, trailers: &[usize], unlock: Unlock<'_>) -> Result<Option<Security>, Error> {
+        let named = trailers
+            .iter()
+            .rev()
+            .filter_map(|offset| self.trailer_at(*offset))
+            .filter_map(|trailer| self.named_encryption(&trailer));
+        let Some((dictionary, identifier)) = encryption::decide(named, &self.context)? else {
+            return Ok(None);
+        };
+        let identifier = identifier.as_ref().map_or(&[][..], String::as_bytes);
+        encryption::open(&dictionary, identifier, unlock, &self.context).map(Some)
+    }
+
+    /// What `trailer`'s `/Encrypt` resolves to, and the first string of
+    /// its `/ID`; none where it has no `/Encrypt`, and something other than
+    /// a dictionary where it has one that does not read. A reference is
+    /// resolved to an object at an offset of the file alone: an encryption
+    /// dictionary is never a member of an object stream (section 7.5.7),
+    /// and reading one would decode a stream before its key is known.
+    /// Where the table in force has no entry, or one that does not hold the
+    /// object, the file is scanned for it, as the repair would find it, so
+    /// that the chain and the repair decide alike. A reference to no object
+    /// of the file is null (section 7.3.10); one whose number has a header
+    /// in the file, but no object there that reads -- cut short, or more
+    /// than the budget allows -- is no reference to an undefined object,
+    /// and something other than a dictionary.
+    fn named_encryption<'a>(&'a self, trailer: &Dictionary<'a>) -> Option<Named<'a>> {
+        let Some(read) = trailer.value(ENCRYPT) else {
+            return trailer.contains_key(ENCRYPT).then_some(Named::Other);
+        };
+        let value = match read {
+            MaybeReference::Indirect(reference) => {
+                let found = match self.current().entry(reference) {
+                    Some(Entry::Compressed { .. }) => return Some(Named::Other),
+                    Some(Entry::Uncompressed(offset)) => self
+                        .object_at(reference, offset)
+                        .or_else(|| self.scanned(reference)),
+                    None => self.scanned(reference),
+                };
+                if found.is_none() && names_header(self.data.as_ref(), reference.number) {
+                    return Some(Named::Other);
+                }
+                found
+            }
+            MaybeReference::Direct(object) => Some(object),
+        };
+        let identifier = trailer
+            .get::<Array<'_>>(ID)
+            .and_then(|identifiers| identifiers.iter::<String<'_>>().next());
+        Some(match value {
+            Some(Object::Dictionary(dictionary)) => Named::Dictionary(dictionary, identifier),
+            Some(Object::Null(_)) | None => Named::Null,
+            Some(_) => Named::Other,
+        })
+    }
+
+    /// The object `identifier` where a scan of the file finds its latest
+    /// occurrence, said as an entry the table got wrong; none where the
+    /// table in force is the scan's already, or the file holds no such
+    /// object.
+    fn scanned(&self, identifier: ObjectIdentifier) -> Option<Object<'_>> {
+        if self.rebuilt {
+            return None;
+        }
+        let offset = Scan::new(self.data.as_ref(), &self.context).occurrence(identifier)?;
+        self.context
+            .record(Diagnostic::new(Code::EntryOffsetWrong).of(identifier));
+        self.object_at(identifier, offset)
+    }
+
+    /// The object `identifier` where its header stands at `offset`, read
+    /// there alone.
+    fn object_at(&self, identifier: ObjectIdentifier, offset: usize) -> Option<Object<'_>> {
+        let mut reader = Reader::new_with(self.data.as_ref(), offset);
+        reader.skip_white_spaces_and_comments();
+        (ObjectIdentifier::read_header(&mut reader) == Some(identifier)).then_some(())?;
+        reader.skip_white_spaces_and_comments();
+        Object::read_indirect(&mut reader, self.origin_of(identifier))
+    }
+
+    /// The key and the crypt filters of an encrypted document, once it was
+    /// opened; none for a plain one.
+    pub(crate) fn security(&self) -> Option<&Security> {
+        self.security.as_deref()
     }
 
     /// Reads the chain `startxref` starts; whether it held a trailer with a
@@ -473,26 +596,22 @@ impl CrossReference {
         read(&self.table).unwrap_or_else(|_| read(self.repair()).unwrap_or(false))
     }
 
-    /// Rebuilds the table by a scan, and chooses the trailer and the root.
-    fn rebuild(&mut self) -> Result<(), Error> {
+    /// Rebuilds the table by a scan, opens an encrypted document with
+    /// `unlock`, and chooses the trailer and the root.
+    fn rebuild(&mut self, unlock: Unlock<'_>) -> Result<(), Error> {
         self.context
             .record(Diagnostic::new(Code::CrossReferenceRebuilt));
         let scan = Scan::new(self.data.as_ref(), &self.context);
         self.context.budget().check().map_err(Error::Stopped)?;
+        // The trailers the scan found decide the encryption, newest first,
+        // read through the scan's direct objects alone: the repair may
+        // choose another trailer, or none, but the objects were written
+        // encrypted, and every object stream is decoded with the key.
+        self.repaired = OnceLock::from(scan.direct_table(&self.context));
+        self.rebuilt = true;
+        self.unlock(&scan.trailers, unlock)?;
         let (table, contested) = self.repaired_table(&scan);
         self.repaired = OnceLock::from(table);
-        self.rebuilt = true;
-        // Any trailer the scan found that names `/Encrypt` refuses the
-        // document, the latest first: the repair may choose another
-        // trailer, or none, but the objects were written encrypted.
-        if let Some(handler) = scan
-            .trailers
-            .iter()
-            .rev()
-            .find_map(|offset| encryption(&self.trailer_at(*offset)?))
-        {
-            return Err(Error::Encrypted(handler));
-        }
         if self.revisions.is_empty() {
             self.revisions = revision::from_markers(self.data.as_ref(), &self.context);
         }
@@ -515,6 +634,7 @@ impl CrossReference {
         let mut direct = Self::empty(self.data.clone(), self.context.clone());
         direct.repaired = OnceLock::from(scan.direct_table(&self.context));
         direct.rebuilt = true;
+        direct.security.clone_from(&self.security);
         // Each object stream is read once, at its chosen occurrence; an
         // identifier whose chosen occurrence is no stream adds no member,
         // and nor does a stream of a generation other than 0, which no
@@ -616,6 +736,7 @@ impl CrossReference {
             cross_reference: self,
             identifier: Some(identifier),
             object_stream_depth: 0,
+            plain: false,
             watch: None,
         };
         Dictionary::read(&mut reader, origin)
@@ -624,15 +745,6 @@ impl CrossReference {
     fn trailer_root(&self, offset: usize) -> Option<(ObjectIdentifier, Dictionary<'_>)> {
         let root = self.trailer_at(offset)?.reference(ROOT)?;
         Some((root, self.get::<Dictionary<'_>>(root)?))
-    }
-
-    /// Refuses a document whose trailer in force has an `/Encrypt`
-    /// dictionary.
-    fn refuse_encryption(&self) -> Result<(), Error> {
-        match self.trailer().as_ref().and_then(encryption) {
-            Some(handler) => Err(Error::Encrypted(handler)),
-            None => Ok(()),
-        }
     }
 
     /// The object `identifier`, read as `T`; `None` when the file has no
@@ -649,6 +761,7 @@ impl CrossReference {
             cross_reference: self,
             identifier: Some(identifier),
             object_stream_depth: 0,
+            plain: false,
             watch: None,
         }
     }
@@ -772,6 +885,16 @@ impl CrossReference {
             self.stopped(stop, identifier, watch);
             return None;
         }
+        if self.deciding.load(Ordering::Acquire) {
+            let table = self.current();
+            return match table.entry(identifier) {
+                Some(Entry::Uncompressed(_)) => self
+                    .load_from(table, identifier, object_stream_depth, read, within, watch)
+                    .ok()
+                    .flatten(),
+                Some(Entry::Compressed { .. }) | None => None,
+            };
+        }
         if !self.rebuilt {
             match self.load_from(
                 &self.table,
@@ -857,6 +980,7 @@ impl CrossReference {
             cross_reference: self,
             identifier: Some(identifier),
             object_stream_depth,
+            plain: matches!(entry, Entry::Compressed { .. }),
             watch,
         };
         match entry {
@@ -985,35 +1109,11 @@ impl CrossReference {
     }
 }
 
-/// The security handler `trailer`'s `/Encrypt` names, where it has one.
-fn encryption(trailer: &Dictionary<'_>) -> Option<SecurityHandler> {
-    if !trailer.contains_key(ENCRYPT) {
-        return None;
-    }
-    Some(
-        trailer
-            .get::<Dictionary<'_>>(ENCRYPT)
-            .and_then(|encrypt| encrypt.get::<Name<'_>>(FILTER))
-            .map_or(SecurityHandler::Other, |name| security_handler(&name)),
-    )
-}
-
 /// Whether a catalogue's `/Pages` is a page tree's root.
 fn has_page_tree(root: &Dictionary<'_>) -> bool {
     root.get::<Dictionary<'_>>(PAGES).is_some_and(|pages| {
         pages.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES) || pages.contains_key(KIDS)
     })
-}
-
-/// The handler a `/Filter` of an `/Encrypt` dictionary names.
-fn security_handler(name: &[u8]) -> SecurityHandler {
-    match name {
-        b"Standard" => SecurityHandler::Standard,
-        b"Adobe.PubSec" | b"adbe.pkcs7.s3" | b"adbe.pkcs7.s4" | b"adbe.pkcs7.s5" => {
-            SecurityHandler::PublicKey
-        }
-        _ => SecurityHandler::Other,
-    }
 }
 
 /// The offset the last `startxref` names.
@@ -1036,6 +1136,7 @@ mod tests {
     use crate::cross_reference::{CrossReference, ObjectStream, Table};
     use crate::data::Bytes;
     use crate::diagnostic::Code;
+    use crate::encryption::Unlock;
     use crate::object::{ObjectIdentifier, String};
 
     /// Verifies: REQ-PDF-9. Technique: fault injection (a table whose
@@ -1143,6 +1244,7 @@ mod tests {
         let cross_reference = CrossReference::new(
             Bytes::from(object_streams(sizes)),
             Context::new(budget.clone(), Limits::DEFAULT),
+            Unlock::Empty,
         )
         .expect("a file");
         // Opening keeps nothing of the object streams the repair read.

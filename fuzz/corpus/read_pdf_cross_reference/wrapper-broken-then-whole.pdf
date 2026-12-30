@@ -1,0 +1,37 @@
+%PDF-2.0
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AF [<< /AFRelationship /Source >> 6 0 R 4 0 R] >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>
+endobj
+4 0 obj
+<< /Type /Filespec /AFRelationship /EncryptedPayload /UF (sealed.pdf) /EF << /F 5 0 R >> /EP << /Type /EncryptedPayload /Subtype /MicrosoftIRMServices /Version (2) >> >>
+endobj
+5 0 obj
+<< /Type /EmbeddedFile /Subtype /application#2Fpdf /Length 38 >>
+stream
+%PDF-2.0 sealed by a filter of its own
+endstream
+endobj
+6 0 obj
+<< /AFRelationship /EncryptedPayload /F (old.pdf) /EF << /F 2 0 R >> /EP << /Subtype /AcmeSeal >> >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000169 00000 n 
+0000000240 00000 n 
+0000000425 00000 n 
+0000000561 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+677
+%%EOF

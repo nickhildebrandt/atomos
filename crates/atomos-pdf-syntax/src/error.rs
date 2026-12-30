@@ -28,6 +28,26 @@ impl std::fmt::Display for SecurityHandler {
     }
 }
 
+/// Why an encrypted document stayed closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Locked {
+    /// The empty password does not open it: a person's is needed.
+    #[error("a password opens it")]
+    PasswordNeeded,
+    /// The password given is neither the owner's nor a user's.
+    #[error("the password given does not open it")]
+    PasswordRefused,
+    /// A password derived the key, but `/Perms` does not hold the
+    /// dictionary's permissions: the dictionary was changed after it was
+    /// encrypted (ISO 32000-2 Algorithm 13), and nothing is decrypted.
+    #[error("its permissions were changed after it was encrypted, so it is not opened")]
+    PermissionsForged,
+    /// It is encrypted to recipients' certificates: a recipient's private
+    /// key opens its seed, not a password.
+    #[error("it is encrypted to its recipients' certificates, and a recipient's key opens it")]
+    RecipientNeeded,
+}
+
 /// Why a document could not be opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -35,11 +55,16 @@ pub enum Error {
     /// document catalogue.
     #[error("the file holds no document catalogue, not even after a scan of its objects")]
     NoCatalogue,
-    /// The document is encrypted; its handler is not built yet.
-    #[error(
-        "the document is encrypted with {0}, and atomos reads no encrypted document yet: its security handlers are not built"
-    )]
+    /// The document is encrypted in a form atomos does not read: a
+    /// handler, a revision or a crypt filter ISO 32000-2 and ISO/TS 32003
+    /// do not define, a version, revision and crypt filters that do not
+    /// go together, entries shorter than the revision writes them, or an
+    /// `/Encrypt` that is neither a dictionary nor null.
+    #[error("the document is encrypted with {0}, in a form atomos does not read")]
     Encrypted(SecurityHandler),
+    /// The document is encrypted, and what was given does not open it.
+    #[error("the document is encrypted, and {0}")]
+    Locked(Locked),
     /// The budget or the request stopped the work before the document's
     /// structure was read.
     #[error("the document's structure was not read")]

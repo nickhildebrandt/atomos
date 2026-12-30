@@ -158,9 +158,11 @@ impl Cipher {
 
     /// The cipher of the name `algorithm`, as [`Self::aes_256_gcm_siv`]
     /// says: the crate's own and no caller's -- for its tests of other
-    /// ciphers' contexts, and for `quic::HeaderProtection`'s two fetches of
+    /// ciphers' contexts, for `quic::HeaderProtection`'s two fetches of
     /// AES-ECB, the one-block mask of QUIC's header protection (RFC 9001
-    /// section 5.4.3), which nothing else reaches.
+    /// section 5.4.3), and for [`crate::pdf`]'s AES-256 on one block, PDF's
+    /// `/Perms` (ISO 32000-2 Algorithms 10 and 13), which nothing else
+    /// reaches.
     pub(crate) fn fetch(algorithm: &CStr) -> Result<Self, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2: initialised above. OS-3: no library context (null):

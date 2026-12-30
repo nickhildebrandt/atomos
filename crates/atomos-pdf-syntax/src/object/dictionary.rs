@@ -41,8 +41,8 @@ use crate::context::Context;
 use crate::diagnostic::Code;
 use crate::held::HeldVec;
 use crate::object::keys::{
-    BITS_PER_COMPONENT, BPC, COLORSPACE, CS, D, DECODE, DECODE_PARMS, DP, F, FILTER, H, HEIGHT, I,
-    IM, IMAGE_MASK, INTERPOLATE, L, LENGTH, W, WIDTH,
+    BITS_PER_COMPONENT, BPC, COLORSPACE, CONTENTS, CS, D, DECODE, DECODE_PARMS, DOC_TIME_STAMP, DP,
+    F, FILTER, H, HEIGHT, I, IM, IMAGE_MASK, INTERPOLATE, L, LENGTH, SIG, TYPE, W, WIDTH,
 };
 use crate::object::name::read_text;
 use crate::object::{
@@ -147,7 +147,8 @@ impl<'a> Dictionary<'a> {
     /// The value of `key`, its reference left unresolved.
     #[must_use]
     pub fn value(&self, key: impl AsRef<[u8]>) -> Option<MaybeReference<'a>> {
-        self.read_at(self.offset(key.as_ref())?)
+        let key = key.as_ref();
+        self.read_at(key, self.offset(key)?)
     }
 
     /// The keys, in no particular order.
@@ -185,7 +186,7 @@ impl<'a> Dictionary<'a> {
             })
             .filter_map(move |index| {
                 let (name, offset) = offsets.get(index)?;
-                Some((name.clone(), self.read_at(*offset)?))
+                Some((name.clone(), self.read_at(name.as_ref(), *offset)?))
             })
     }
 
@@ -273,8 +274,26 @@ impl<'a> Dictionary<'a> {
         }))))
     }
 
-    fn read_at(&self, offset: usize) -> Option<MaybeReference<'a>> {
-        MaybeReference::read(&mut Reader::new(self.data().get(offset..)?), self.origin())
+    /// The value of `key`, which starts at `offset`: a signature's
+    /// `/Contents` read as it stands in the file, every other value through
+    /// the dictionary's origin.
+    fn read_at(&self, key: &[u8], offset: usize) -> Option<MaybeReference<'a>> {
+        let origin = if key == CONTENTS && self.is_signature() {
+            self.origin().plain()
+        } else {
+            self.origin()
+        };
+        MaybeReference::read(&mut Reader::new(self.data().get(offset..)?), origin)
+    }
+
+    /// Whether the dictionary is a signature's (`/Type /Sig`) or a
+    /// document timestamp's (`/Type /DocTimeStamp`), whose `/Contents` is
+    /// never encrypted (ISO 32000-2 section 7.6.2): the signed bytes'
+    /// digest is computed over the file as it stands, `/Contents` left
+    /// out, and the signature in it is checked as written.
+    fn is_signature(&self) -> bool {
+        self.get::<Name<'_>>(TYPE)
+            .is_some_and(|kind| kind.as_ref() == SIG || kind.as_ref() == DOC_TIME_STAMP)
     }
 
     fn offsets(&self) -> &[(Name<'a>, usize)] {

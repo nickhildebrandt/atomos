@@ -122,6 +122,9 @@ pub enum Purpose {
     /// every algorithm in common use, RSA-PSS and P-521 included, and
     /// atomos signs with its own standard alone ([`Purpose::Signature`]).
     ForeignSignatures,
+    /// PDF's security handlers: the key derivations and ciphers a document
+    /// names, read; AES-256 written (D-20261223-0640).
+    PdfSecurityHandlers,
 }
 
 /// Where the code stands against a row.
@@ -226,6 +229,9 @@ pub enum Profile {
     SshSignatures(&'static SshProfile),
     /// [`crate::certificate::Certificate::verifies`]'s floor.
     ForeignSignatures(&'static ForeignSignatureProfile),
+    /// [`crate::pdf`]'s: PDF's security handlers, read as a document names
+    /// them, written with AES-256 alone.
+    Pdf,
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -245,6 +251,16 @@ const CHAP_PRIMARY: &str = "CHAP with MD5, for its response alone";
 const CHAP_PARAMETERS: &str = "MD5 over the identifier, the secret and the challenge, as \
      RFC 1994 fixes it, from OpenSSL; PAP only where the configuration acknowledges it; \
      MS-CHAP and EAP refused";
+
+/// PDF's security handlers' row's algorithm: what [`Profile::Pdf`] says.
+const PDF_PRIMARY: &str = "AES-256 written, revision 6 or ISO/TS 32003's AES-256-GCM; every \
+     older handler read alone";
+
+/// PDF's security handlers' row's parameters: what [`Profile::Pdf`] says.
+const PDF_PARAMETERS: &str = "revision 6's keys by ISO 32000-2's Algorithm 2.B (SHA-256, SHA-384 \
+     and SHA-512 rounds, a random 256-bit file key, /Perms checked); read alone: RC4 of 40 to \
+     128 bits from OpenSSL's legacy provider, AES-128, revisions 2 to 4's MD5 key derivations, \
+     revision 5's one SHA-256, the public-key handlers' SHA-1 over the seed and recipients";
 
 /// The protocol checksums' row's parameters: what [`Profile::Checksum`]
 /// says.
@@ -294,6 +310,7 @@ impl Profile {
                 link.group
             ),
             Self::QuicPackets(_) => QUIC_PACKETS_PRIMARY.to_owned(),
+            Self::Pdf => PDF_PRIMARY.to_owned(),
             Self::Checksum => {
                 let words: Vec<&str> = crate::digest::Checksum::ALL
                     .into_iter()
@@ -398,6 +415,7 @@ impl Profile {
                     curves.join(", ")
                 ))
             }
+            Self::Pdf => Some(PDF_PARAMETERS.to_owned()),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -1165,6 +1183,9 @@ pub enum Exception {
     Ex8,
     /// SHA-256 where a format fixes it.
     Ex9,
+    /// PDF's security handlers: the ciphers and key derivations a document
+    /// names.
+    Ex10,
 }
 
 /// One standing exception's row.
@@ -1184,7 +1205,7 @@ pub struct ExceptionRow {
 
 impl Exception {
     /// Every standing exception, in the standard's order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Ex1,
         Self::Ex2,
         Self::Ex3,
@@ -1195,6 +1216,7 @@ impl Exception {
         Self::Ex7,
         Self::Ex8,
         Self::Ex9,
+        Self::Ex10,
     ];
 
     /// Its identifier, as the standard and the CI lists write it: `EX-1`.
@@ -1211,6 +1233,7 @@ impl Exception {
             Self::Ex7 => "EX-7",
             Self::Ex8 => "EX-8",
             Self::Ex9 => "EX-9",
+            Self::Ex10 => "EX-10",
         }
     }
 
@@ -1223,7 +1246,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -1260,6 +1283,7 @@ impl Purpose {
         Self::QuicPacketProtection,
         Self::ProtocolChecksum,
         Self::ForeignSignatures,
+        Self::PdfSecurityHandlers,
     ];
 
     /// Its row.
@@ -1271,7 +1295,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 36] = [
+const PURPOSES: [Row; 37] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -1737,10 +1761,23 @@ const PURPOSES: [Row; 36] = [
         exception: Some(Exception::Ex5),
         status: Status::Held(Profile::ForeignSignatures(&FOREIGN_SIGNATURES)),
     },
+    Row {
+        purpose: Purpose::PdfSecurityHandlers,
+        primary: PDF_PRIMARY,
+        parameters: PDF_PARAMETERS,
+        sources: &[
+            "ISO 32000-2",
+            "ISO/TS 32003",
+            "D-20261223-0640",
+            "decision 0254",
+        ],
+        exception: Some(Exception::Ex10),
+        status: Status::Held(Profile::Pdf),
+    },
 ];
 
 /// The standing exceptions (section 3.8), in [`Exception::ALL`]'s order.
-const EXCEPTIONS: [ExceptionRow; 10] = [
+const EXCEPTIONS: [ExceptionRow; 11] = [
     ExceptionRow {
         exception: Exception::Ex1,
         place: "Secure Boot's PK, KEK and db; Authenticode of the UKI and systemd-boot; kernel \
@@ -1829,6 +1866,19 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         algorithm: "SHA-256",
         constraint: "the formats",
         ends: "the formats move",
+    },
+    ExceptionRow {
+        exception: Exception::Ex10,
+        place: "PDF's security handlers, in atomos-cryptography's pdf module and the binding's \
+                pdf module alone: documents encrypted with RC4 or AES-128, revisions 2 to 5's \
+                MD5, SHA-1 and SHA-256 key derivations, read; nothing older than AES-256 \
+                written",
+        algorithm: "as the document names it: RC4 40 to 128 bits from OpenSSL's legacy \
+                    provider in a library context of its own, AES-128-CBC, MD5, SHA-1; \
+                    AES-256-CBC and AES-256-GCM written",
+        constraint: "ISO 32000-2 section 7.6 and the documents written under its older \
+                     revisions; the owner's grant D-20261223-0640",
+        ends: "never by itself",
     },
 ];
 

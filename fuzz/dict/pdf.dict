@@ -1,8 +1,9 @@
 # The words of PDF's syntax (ISO 32000-2 section 7), for a campaign on
 # read_pdf_objects, read_pdf_cross_reference, read_pdf_object_stream,
-# read_pdf_revisions or decode_pdf_filter (fuzz/README.md): AFL finds a
-# keyword, a key that steers the reading or a filter's name slowly byte by
-# byte.
+# read_pdf_revisions, decode_pdf_filter or read_pdf_encryption
+# (fuzz/README.md): AFL finds a keyword, a key that steers the reading, a
+# filter's name, an encryption dictionary's or an unencrypted wrapper's
+# slowly byte by byte.
 header="%PDF-1.7"
 header_short="%PDF-"
 end_of_file="%%EOF"
@@ -72,6 +73,36 @@ pages="/Pages"
 page="/Page"
 catalogue="/Catalog"
 encrypt="/Encrypt"
+standard="/Standard"
+public_key="/Adobe.PubSec"
+version="/V"
+revision="/R"
+owner="/O"
+user="/U"
+owner_key="/OE"
+user_key="/UE"
+permissions="/P"
+permissions_sealed="/Perms"
+crypt_filters="/CF"
+crypt_method="/CFM"
+stream_filter="/StmF"
+string_filter="/StrF"
+embedded_file_filter="/EFF"
+encrypt_metadata="/EncryptMetadata"
+recipients="/Recipients"
+identity="/Identity"
+rc4="/V2"
+aes_128="/AESV2"
+aes_256="/AESV3"
+aes_gcm="/AESV4"
+identifier="/ID"
+associated_files="/AF"
+relationship="/AFRelationship"
+encrypted_payload="/EncryptedPayload"
+payload_dictionary="/EP"
+collection="/Collection"
+embedded_files="/EF"
+unicode_file_name="/UF"
 filter_abbreviated="/F"
 parameters_abbreviated="/DP"
 ascii_hex="/ASCIIHexDecode"

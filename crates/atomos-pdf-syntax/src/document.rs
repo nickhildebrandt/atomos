@@ -2,20 +2,24 @@
 //
 // From hayro-syntax's `pdf` at upstream commit abc33a272 by Laurenz
 // Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the context, the page index and the refusal of encryption are atomos's
-// own.
+// the context, the page index, the opening of an encrypted document and
+// the wrapper's report are atomos's own.
 
 //! A document: its cross-reference data, its pages and its version.
+
+use atomos_cryptography::pdf::FileKey;
 
 use crate::context::Context;
 use crate::cross_reference::{CrossReference, Revision};
 use crate::data::Bytes;
 use crate::diagnostic::{Code, Diagnostic};
+use crate::encryption::{Handler, Permissions, Unlock};
 use crate::error::Error;
 use crate::object::Name;
 use crate::object::keys::VERSION;
 use crate::page::{Page, PageIndex};
 use crate::reader::Reader;
+use crate::wrapper::{self, Wrapper};
 
 /// A version of PDF a file declares (section 7.5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -83,14 +87,32 @@ pub struct Document {
 }
 
 impl Document {
-    /// Reads the document `data` holds, with `context`.
+    /// Reads the document `data` holds, with `context`; an encrypted one
+    /// with the empty password, which opens every document encrypted
+    /// without a user's password.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::read_unlocked`]'s.
+    pub fn read(data: impl Into<Bytes>, context: Context) -> Result<Self, Error> {
+        Self::read_unlocked(data, context, Unlock::Empty)
+    }
+
+    /// Reads the document `data` holds, with `context`; an encrypted one
+    /// opened with `unlock`: a person's password, or a recipient's seed.
     ///
     /// # Errors
     ///
     /// [`Error::NoCatalogue`] when not even a scan finds a catalogue,
-    /// [`Error::Encrypted`] for an encrypted document, and
-    /// [`Error::Stopped`] when the budget or the request stopped the work.
-    pub fn read(data: impl Into<Bytes>, context: Context) -> Result<Self, Error> {
+    /// [`Error::Locked`] for an encrypted document `unlock` does not open,
+    /// [`Error::Encrypted`] for one encrypted in a form atomos does not
+    /// read, and [`Error::Stopped`] when the budget or the request stopped
+    /// the work.
+    pub fn read_unlocked(
+        data: impl Into<Bytes>,
+        context: Context,
+        unlock: Unlock<'_>,
+    ) -> Result<Self, Error> {
         let data = data.into();
         let header = match read_header(data.as_ref()) {
             Header::Declared(version) => version,
@@ -103,7 +125,7 @@ impl Document {
                 Version::Pdf10
             }
         };
-        let mut cross_reference = CrossReference::new(data, context)?;
+        let mut cross_reference = CrossReference::new(data, context, unlock)?;
         let version =
             catalogue_version(&cross_reference).map_or(header, |catalogue| catalogue.max(header));
         let pages = PageIndex::new(&cross_reference);
@@ -124,6 +146,38 @@ impl Document {
     #[must_use]
     pub fn version(&self) -> Version {
         self.version
+    }
+
+    /// The security handler an encrypted document was opened with, and
+    /// what it grants the person who opened it; none for a plain document.
+    #[must_use]
+    pub fn encryption(&self) -> Option<(Handler, Permissions)> {
+        self.cross_reference
+            .security()
+            .map(|security| (security.handler(), security.permissions()))
+    }
+
+    /// The file key an encrypted document was opened with: the key an
+    /// incremental save of a revision 6 or 7 document (AES-256) encrypts
+    /// its new strings and streams under while its protection stays as it
+    /// is. A changed password never reuses it
+    /// ([`encryption::protect`](crate::encryption::protect) draws a new
+    /// one). Its bytes never leave `atomos-cryptography`; an older
+    /// handler's key encrypts nothing there. None for a plain document and
+    /// for one that opened without a key.
+    #[must_use]
+    pub fn file_key(&self) -> Option<&FileKey> {
+        self.cross_reference.security()?.key()
+    }
+
+    /// What the document carries as an unencrypted wrapper (section
+    /// 7.6.7): whether it is a portable collection, and the encrypted
+    /// payload its catalogue's `/AF` names, its filter and its embedded
+    /// file; none where it names no payload that reads (see
+    /// [`wrapper`]). Read anew at each call.
+    #[must_use]
+    pub fn wrapper(&self) -> Option<Wrapper> {
+        wrapper::read(&self.cross_reference)
     }
 
     /// The cross-reference data, through which every object is read.

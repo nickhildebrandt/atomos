@@ -156,6 +156,8 @@ EVP_CIPHER_CTX_get_block_size
 EVP_CIPHER_CTX_get_iv_length
 EVP_CIPHER_CTX_get_key_length
 EVP_CIPHER_CTX_new
+EVP_CIPHER_CTX_set_key_length
+EVP_CIPHER_CTX_set_padding
 EVP_CIPHER_fetch
 EVP_CIPHER_free
 EVP_CIPHER_get_block_size
@@ -315,6 +317,8 @@ OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn
 OSSL_FUNC_SSL_QUIC_TLS_got_transport_params_fn
 OSSL_FUNC_SSL_QUIC_TLS_yield_secret_fn
 OSSL_LIB_CTX
+OSSL_LIB_CTX_free
+OSSL_LIB_CTX_new
 OSSL_PARAM
 OSSL_PARAM_BLD
 OSSL_PARAM_BLD_free
@@ -331,6 +335,9 @@ OSSL_PARAM_construct_uint
 OSSL_PARAM_construct_utf8_string
 OSSL_PARAM_free
 OSSL_PARAM_locate_const
+OSSL_PROVIDER
+OSSL_PROVIDER_load
+OSSL_PROVIDER_unload
 OSSL_RECORD_PROTECTION_LEVEL_APPLICATION
 OSSL_RECORD_PROTECTION_LEVEL_HANDSHAKE
 # A test alone calls the next: the pool's limit read back (`thread`).
@@ -589,6 +596,7 @@ ossl_init_settings_st
 ossl_lib_ctx_st
 ossl_param_bld_st
 ossl_param_st
+ossl_provider_st
 otherName_st
 pem_password_cb
 point_conversion_form_t

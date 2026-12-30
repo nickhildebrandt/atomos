@@ -51,10 +51,13 @@ use core::ops::Deref;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Exhausted};
+use atomos_secret::{Buffer, Bytes};
 
+use crate::diagnostic::Code;
+use crate::encryption::{CryptFilter, DECRYPTION_ROOM, Security};
 use crate::filter::ascii_hex::decode_hex_digit;
 use crate::held::{HeldVec, shared};
-use crate::object::Origin;
+use crate::object::{ObjectIdentifier, Origin};
 use crate::reader::Reader;
 use crate::trivia::is_white_space_character;
 
@@ -103,14 +106,49 @@ impl<'a> String<'a> {
         } else {
             read_hex(reader.span(skip_hex)?, budget)?.and_then(Value::owned)
         };
-        match value {
-            Ok(value) => Some(Self { value, origin }),
+        let value = match value {
+            Ok(value) => value,
             Err(exhausted) => {
                 origin.refused(exhausted);
-                None
+                return None;
             }
-        }
+        };
+        let value = match origin.encrypted_object() {
+            Some((security, object)) => decrypted(&value, security, object, origin)?,
+            None => value,
+        };
+        Some(Self { value, origin })
     }
+}
+
+/// `value`, a string of the encrypted document's object `object`, as the
+/// document's string filter decrypts it: as it is under `/Identity`, its
+/// plaintext held of the document's budget under a cipher, and none where
+/// it does not decrypt or the budget refuses its room -- each said.
+fn decrypted<'a>(
+    value: &Value<'a>,
+    security: &Security,
+    object: ObjectIdentifier,
+    origin: Origin<'a>,
+) -> Option<Value<'a>> {
+    let filter = security.string_filter(object);
+    if filter == CryptFilter::Identity {
+        return Some(value.clone());
+    }
+    let sealed = value.bytes();
+    let mut plain = HeldVec::new(origin.budget()?);
+    let room = sealed.len() + DECRYPTION_ROOM;
+    // The room refused, or the plaintext's own share: either is the
+    // budget's refusal, said once.
+    let held = plain
+        .writing(room, |out| security.decrypt(filter, object, sealed, out))
+        .map(|ran| ran.ok().map(|()| plain))
+        .and_then(|plain| plain.map(Value::owned).transpose());
+    let Some(value) = held.map_err(|exhausted| origin.refused(exhausted)).ok()? else {
+        origin.record(Code::DecryptionFailed);
+        return None;
+    };
+    Some(value)
 }
 
 impl Deref for String<'_> {
@@ -168,6 +206,37 @@ impl Display for String<'_> {
     }
 }
 
+/// `text` in `PDFDocEncoding` (Annex D), each character as the code the
+/// encoding gives it; none where a character has none: a password of the
+/// standard security handler's revisions 2 to 4, which read it so. The
+/// encoding gives one byte a character, so the password is written in
+/// place into secret memory of its characters' count, made at once and
+/// never grown (decision 0156): no byte of it stands outside
+/// `atomos-secret`, and the memory is wiped when it goes -- on a character
+/// the encoding has no code for, too.
+pub(crate) fn pdf_doc_encoded(text: &str) -> Option<Bytes> {
+    let count = text.chars().count();
+    let mut encoded = Buffer::with_capacity(count);
+    encoded.resize(count);
+    for (into, character) in encoded.expose_secret_mut().iter_mut().zip(text.chars()) {
+        *into = pdf_doc_code(character)?;
+    }
+    Some(Bytes::from(encoded))
+}
+
+/// The code `PDFDocEncoding` gives `character`, if any: every one of the
+/// 256 codes is looked at, whichever matches, so that how long it takes
+/// says nothing of the character -- a password's.
+fn pdf_doc_code(character: char) -> Option<u8> {
+    let mut found = None;
+    for (code, &decoded) in (0..=u8::MAX).zip(pdf_doc_encoding::PDF_DOC_ENCODING.iter()) {
+        if decoded == Some(character) {
+            found = Some(code);
+        }
+    }
+    found
+}
+
 /// Moves over a string, literal where it opens with `(`, hexadecimal
 /// otherwise.
 pub(super) fn skip(reader: &mut Reader<'_>) -> Option<()> {
@@ -186,6 +255,14 @@ enum Value<'a> {
 }
 
 impl Value<'_> {
+    /// The bytes.
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(value) => value,
+            Self::Owned(value) => value,
+        }
+    }
+
     /// Decoded bytes, shared by the string's clones.
     fn owned(bytes: HeldVec<u8>) -> Result<Self, Exhausted> {
         Ok(Self::Owned(shared(bytes)?))
@@ -301,4 +378,42 @@ fn read_octal(reader: &mut Reader<'_>, first: u8) -> u8 {
         code = code.wrapping_mul(8).wrapping_add(digit.wrapping_sub(b'0'));
     }
     code
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_secret::Bytes;
+
+    use super::pdf_doc_encoded;
+
+    /// The encoder's type, held at compile time: a function handing out a
+    /// plain `Vec<u8>` would not coerce to it, so the password cannot leave
+    /// `atomos-secret` without this line failing to compile.
+    const ENCODER: fn(&str) -> Option<Bytes> = pdf_doc_encoded;
+
+    /// Verifies: REQ-PDF-219. Technique: known answers and equivalence
+    /// partitioning (ASCII, characters of `PDFDocEncoding`'s upper half, one
+    /// it has no code for, the empty password). Oracle: ISO 32000-2
+    /// Annex D, Table D.2: one byte a character, U+00E4 0xE4, U+20AC 0xA0, U+2014
+    /// 0x84; and decision 0156: the result is the secret type, a box of
+    /// the password's character count.
+    #[test]
+    fn a_password_is_encoded_into_a_secret_box_of_its_character_count() {
+        let encoded = ENCODER("p\u{e4}ss\u{20ac}\u{2014}").expect("encodable");
+        assert_eq!(
+            encoded.expose_secret().len(),
+            "p\u{e4}ss\u{20ac}\u{2014}".chars().count()
+        );
+        assert_eq!(
+            encoded.expose_secret(),
+            &[b'p', 0xe4, b's', b's', 0xa0, 0x84][..]
+        );
+        assert_eq!(
+            pdf_doc_encoded("user").expect("ASCII").expose_secret(),
+            b"user"
+        );
+        assert_eq!(pdf_doc_encoded("").expect("empty").expose_secret(), b"");
+        assert!(pdf_doc_encoded("\u{4e00}").is_none());
+        assert!(pdf_doc_encoded("ok\u{4e00}").is_none());
+    }
 }

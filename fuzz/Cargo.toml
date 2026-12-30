@@ -870,7 +870,8 @@ netlink-packet-route = { version = "0.34.0", default-features = false }
 # (`read_tpm_key`); and a digest read written back as SigV4 writes it
 # (`read_s3_signature`); and a chunk's signed anew (`decode_s3_chunked`);
 # and a root hash and a salt written as the line says them
-# (`read_verity_parameters`), as the workspace takes it.
+# (`read_verity_parameters`); and an encrypted PDF's title written as a
+# hexadecimal string (`read_pdf_encryption`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration
@@ -897,7 +898,8 @@ atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
 # functions and its strings decoded (`read_pdf_objects`,
 # `read_pdf_cross_reference`, `read_pdf_object_stream`, `read_pdf_revisions`,
 # `decode_pdf_filter`, `read_postscript_tokens`, `decode_postscript_strings`),
-# and the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
+# an encrypted document opened and decrypted (`read_pdf_encryption`), and
+# the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
 # The display list and its rasteriser, and the resampler its images go
@@ -2897,6 +2899,10 @@ path = "targets/read_pdf_revisions.rs"
 [[bin]]
 name = "decode_pdf_filter"
 path = "targets/decode_pdf_filter.rs"
+
+[[bin]]
+name = "read_pdf_encryption"
+path = "targets/read_pdf_encryption.rs"
 
 [[bin]]
 name = "read_pdf_lab_manifest"

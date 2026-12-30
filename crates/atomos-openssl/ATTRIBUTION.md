@@ -86,6 +86,7 @@ The modules left out whole are under [Not taken](#not-taken); the build
 script is left out too. `raw::secret_service`, the Secret Service's fixed
 group and cipher (decision 0242), is atomos's own, written over
 `EVP_PKEY_fromdata` and the crate's `derive` and `symm`, not taken from `dh`.
+`raw::pdf`, PDF's security handlers' primitives (decision 0254 section 4), is atomos's own as well, over the crate's `symm`, `cipher_ctx` and `cipher`.
 `raw::pem`, one PEM block of a label of the caller's over OpenSSL's generic
 `PEM_write_bio` and `PEM_read_bio` (RFC 10073's composite public key, which
 OpenSSL has no type of), is atomos's own too: rust-openssl reaches PEM only
@@ -541,6 +542,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `foreign-types-shared:src/lib.rs` -> `src/raw/foreign.rs` -- the owner and borrowed-form traits
 - own -> `src/raw/ffi.rs`
 - own -> `src/raw/header_macros.rs`
+- own -> `src/raw/pdf.rs` -- PDF's security handlers' primitives, purpose-bound (decision 0254 section 4, the policy's EX-10): AES-CBC and AES-256's one block over the crate's `symm` and `cipher_ctx`, RC4 from the legacy provider in a library context of its own; rust-openssl has no such module
 - own -> `src/raw/pem.rs` -- one PEM block of a label of the caller's over OpenSSL's generic `PEM_write_bio` and `PEM_read_bio`; rust-openssl reaches PEM only through each type's own functions
 - own -> `src/raw/quic/mod.rs` -- QUIC's TLS handshake through OpenSSL 3.5's interface for third-party QUIC stacks and the header protection's mask; rust-openssl has no such layer
 - own -> `src/raw/quic/tests.rs` -- its tests

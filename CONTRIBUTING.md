@@ -1210,6 +1210,19 @@ The owner's rule (2026-10-18), and not one to argue with:
   as draft-ietf-hpke-pq-05 and draft-irtf-cfrg-hybrid-kems write them,
   held to their published vectors; it goes when OpenSSL's own HPKE offers
   the suite.
+  PDF's security handlers are a format's key derivations a document
+  dictates, by the owner's grant (2026-12-23, D-20261223-0640; decision
+  0254 §4; roadmap M22.189): ISO 32000-2's Algorithms 1 to 13 and ISO/TS
+  32003's AES-GCM, in `atomos-cryptography`'s `pdf` module alone, every
+  primitive OpenSSL's -- MD5, SHA-1, SHA-2, AES-CBC and AES-GCM, and RC4
+  from OpenSSL's legacy provider in a library context of that module's
+  own, through `atomos-openssl`'s purpose-bound `pdf` module (the policy's
+  EX-10). The old ciphers are for reading alone: atomos encrypts with
+  AES-256 (revision 6), or AES-GCM where its readers have it; a document
+  saved under an old cipher is written with the modern one, said before
+  it is saved in one sentence; a document saved without a change to its
+  file is not touched. No RC4 of atomos's own, and no RC2-40 PKCS#12 file
+  imported (archreview-r32 R32-8).
 - **As strong as possible**, where that breaks nothing that must work. The
   strengths are [decided](docs/planning/decided.md#certificates-and-acme) and
   change only by a decision.
@@ -1949,7 +1962,7 @@ can test.
 | `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
-| `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
+| `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates, and an encrypted document opened by its security handler (M22.189) |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
 | `atomos-trusted-list` | The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant |
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
@@ -3255,12 +3268,14 @@ inherited from the workspace, each by the crate it is:
   API's preview of an act and the publish of a configuration decide by
   one code, and a store -- the one in memory, PostgreSQL's -- only keeps
   what a decision made.
-- `atomos-pdf-syntax` depends on nothing of this project but
-  `atomos-budget`, which every decode and table reserves its bytes from
-  before it allocates. It reads a PDF file's syntax from bytes it is
-  handed and does no input or output and no cryptography (decision
-  0254): an encrypted document is refused by name until the security
-  handlers of `atomos-cryptography` exist (M22.189).
+- `atomos-pdf-syntax` depends on `atomos-budget`, which every decode
+  and table reserves its bytes from before it allocates, and, for an
+  encrypted document (M22.189), on `atomos-cryptography`, whose PDF
+  module derives every key and decrypts every string and stream,
+  `atomos-password-policy`, whose SASLprep prepares a password, and
+  `atomos-secret`, which holds it. It reads a PDF file's syntax from bytes
+  it is handed, does no input or output, and chooses no cryptography of
+  its own (decision 0254 section 4).
 - `atomos-unbound-control` depends on `atomos-dns` alone, whose names a
   command carries (decision 0313). It speaks Unbound's control protocol
   over a local socket with the standard library's and does nothing else --

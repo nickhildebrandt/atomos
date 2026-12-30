@@ -48,9 +48,10 @@ use std::fmt::{Debug, Display, Formatter};
 
 use crate::context::Context;
 use crate::diagnostic::Code;
+use crate::encryption::{CryptFilter, DECRYPTION_ROOM};
 use crate::filter::{self, Decoded, Filter, ImageCodec, Place};
 use crate::held::HeldVec;
-use crate::object::keys::{DECODE_PARMS, F, FILTER, LENGTH};
+use crate::object::keys::{DECODE_PARMS, F, FILTER, IDENTITY, LENGTH, NAME};
 use crate::object::{Array, Dictionary, Name, Object, ObjectIdentifier, Watch};
 use crate::reader::Reader;
 use crate::scan::first_occurrence;
@@ -159,7 +160,37 @@ impl<'a> Stream<'a> {
         if watch.stopped() {
             return Decoded::undecoded(self.data, context, place);
         }
-        filter::decode_chain(self.data, &filters, codec, context, place)
+        let Some((security, object)) = self.dictionary.origin().encrypted_object() else {
+            return filter::decode_chain(self.data, &filters, codec, context, place);
+        };
+        // A `/Crypt` filter names its crypt filter in its parameters'
+        // `/Name`, `/Identity` where it names none (section 7.4.10).
+        let named = filters
+            .iter()
+            .find(|(filter, _)| *filter == Filter::Crypt)
+            .map(|(_, parameters)| {
+                parameters
+                    .get::<Name<'_>>(NAME)
+                    .map_or_else(|| IDENTITY.to_vec(), |name| name.to_vec())
+            });
+        let (crypt, mixed) = security.stream_filter(&self.dictionary, named.as_deref());
+        if mixed {
+            context.record(place.diagnostic(Code::EncryptionMixed));
+        }
+        if crypt == CryptFilter::Identity {
+            return filter::decode_chain(self.data, &filters, codec, context, place);
+        }
+        let mut plain = HeldVec::new(context.budget());
+        match plain.writing(self.data.len() + DECRYPTION_ROOM, |out| {
+            security.decrypt(crypt, object, self.data, out)
+        }) {
+            Ok(Ok(())) => filter::decode_chain(&plain, &filters, codec, context, place),
+            Ok(Err(_)) => {
+                context.record(place.diagnostic(Code::DecryptionFailed));
+                Decoded::undecoded(&[], context, place)
+            }
+            Err(exhausted) => Decoded::refused(exhausted, context, place),
+        }
     }
 
     /// The stream whose dictionary `dictionary` was read, `reader` after the

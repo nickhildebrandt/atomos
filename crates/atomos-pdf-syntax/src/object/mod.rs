@@ -111,6 +111,7 @@ pub(crate) use crate::object::origin::{BYTES_A_WORK_UNIT, Origin, Watch};
 pub use crate::object::rectangle::Rectangle;
 pub use crate::object::reference::MaybeReference;
 pub use crate::object::stream::Stream;
+pub(crate) use crate::object::string::pdf_doc_encoded;
 pub use crate::object::string::{String, Text};
 
 /// The object at the start of `bytes`, after any white space and comments

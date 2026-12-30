@@ -2,9 +2,13 @@
 
 //! CHAP's response (RFC 1994 section 4.1): MD5 over the identifier, the
 //! shared secret and the challenge, as the access concentrator of a PPPoE
-//! line dictates it -- the one place atomos's code computes MD5, for this
-//! and for nothing else ([`policy::Purpose::PppAuthentication`], standing
-//! exception EX-5; the owner's A-7 of 2026-12-18).
+//! line dictates it ([`policy::Purpose::PppAuthentication`], standing
+//! exception EX-5; the owner's A-7 of 2026-12-18). atomos's code computes
+//! MD5 in four places, each for the format that fixes it and for nothing
+//! else: this response; dpkg's `md5sums` lists
+//! ([`crate::digest::md5_listed`]); S3's `ETag` and `Content-MD5`
+//! ([`crate::digest::Checksum::Md5`], EX-5); and the key derivations of
+//! PDF's security handlers of revisions 2 to 4 ([`crate::pdf`], EX-10).
 //!
 //! MD5 is broken for collisions, and CHAP does not rest on them: what an
 //! eavesdropper holds after a session is a challenge and its digest, which

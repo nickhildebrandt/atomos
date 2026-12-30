@@ -3387,9 +3387,12 @@ name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-cryptography",
  "atomos-oci",
  "atomos-output",
+ "atomos-password-policy",
  "atomos-pdf-lab",
+ "atomos-secret",
  "atomos-testkit",
  "brotli-decompressor",
  "flate2",

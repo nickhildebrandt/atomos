@@ -69,6 +69,7 @@ pub mod mac;
 pub mod nts;
 pub mod object;
 pub mod password;
+pub mod pdf;
 pub mod policy;
 pub mod public_key;
 pub mod quic;

@@ -43,7 +43,7 @@ use raw::{bio, ossl_param, util};
 pub use raw::init;
 pub use raw::{
     asn1, base64, bn, cipher, cipher_ctx, derive, ec, ecdsa, error, ex_data, hash, kdf, md, memcmp,
-    nid, pem, pkcs5, pkey, pkey_ctx, quic, rand, rsa, secret_service, sha, sign, ssl, stack,
+    nid, pdf, pem, pkcs5, pkey, pkey_ctx, quic, rand, rsa, secret_service, sha, sign, ssl, stack,
     string, symm, thread, tpm_credential, x509,
 };
 

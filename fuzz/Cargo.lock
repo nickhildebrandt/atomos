@@ -2209,6 +2209,9 @@ name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-cryptography",
+ "atomos-password-policy",
+ "atomos-secret",
  "brotli-decompressor",
  "flate2",
  "memchr",

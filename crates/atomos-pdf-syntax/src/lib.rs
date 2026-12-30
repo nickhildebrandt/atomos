@@ -12,10 +12,15 @@
 //!   file with the offset each ends at, and the one repair.
 //! - [`filter`]: the stream filters of section 7.4 and `BrotliDecode`, each decode
 //!   budgeted before it allocates; the image filters handed to a codec.
+//! - [`encryption`]: the security handlers of section 7.6 and ISO/TS 32003,
+//!   which open an encrypted document and decrypt its strings and streams
+//!   as they are read.
 //! - [`page`]: the page tree, walked once into an index that borrows
 //!   nothing.
 //! - [`postscript`]: the PostScript lexer that `CMap` files and Type 4
 //!   functions share.
+//! - [`wrapper`]: the unencrypted wrapper document of section 7.6.7, its
+//!   encrypted payload reported for a viewer to offer.
 //! - [`diagnostic`] and [`Error`]: what the syntax tolerated, and why it
 //!   refused.
 //!
@@ -27,9 +32,11 @@
 //! which every decode and every walk draws on before it allocates or
 //! repeats, and its limits on nesting and chains.
 //!
-//! An encrypted document is refused, naming its security handler, as long
-//! as atomos's security handlers are not built; the upstream code's own
-//! ports of AES, MD5, RC4 and SHA-2 are not taken (CONTRIBUTING section 4).
+//! An encrypted document is opened with a password or a recipient's seed
+//! ([`encryption::Unlock`]); every key is derived and every byte
+//! decrypted by `atomos-cryptography`'s PDF module on OpenSSL's primitives
+//! (the policy's EX-10), the upstream code's own ports of AES, MD5, RC4
+//! and SHA-2 not taken (CONTRIBUTING section 4).
 //!
 //! [revisions]: cross_reference::Revision
 
@@ -47,13 +54,15 @@ pub mod context;
 pub mod cross_reference;
 pub mod diagnostic;
 pub mod document;
+pub mod encryption;
 pub mod filter;
 pub mod object;
 pub mod page;
 pub mod postscript;
+pub mod wrapper;
 
 pub use data::Bytes;
-pub use error::{Error, SecurityHandler};
+pub use error::{Error, Locked, SecurityHandler};
 
 /// The types a pool of threads shares when it reads one document, each
 /// `Send` and `Sync`: the document and its cross-reference data, which
@@ -86,3 +95,4 @@ const _: Shared<object::Dictionary<'static>> = Shared(core::marker::PhantomData)
 const _: Shared<object::Array<'static>> = Shared(core::marker::PhantomData);
 const _: Shared<object::Stream<'static>> = Shared(core::marker::PhantomData);
 const _: Shared<page::Page<'static>> = Shared(core::marker::PhantomData);
+const _: Shared<wrapper::Wrapper> = Shared(core::marker::PhantomData);
