@@ -313,37 +313,33 @@ pub enum Drawn {
 
 /// The renderer the session's compositor last named in `exported`, its
 /// unit's entries of one boot as `journalctl --output=export` writes them
-/// with [`FIELDS`]: of the last entry that is an instance of one of the
+/// with [`FIELDS`], read by the format's one reader
+/// ([`atomos_journal_export::entries`]): of the last entry that is an instance of one of the
 /// compositor's two messages that name it -- found by its `MESSAGE_ID`,
 /// never by its prose (decision 0256) -- the renderer and the node its
 /// fields name and how it drew, `softpipe on /dev/dri/card1, in software`;
 /// [`UNKNOWN`] where no such entry names both. Nothing is guessed.
 #[must_use]
 pub fn renderer(exported: &str) -> String {
-    let field = |entry: &str, name: &str| {
-        entry
-            .lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
-            .map(str::to_owned)
-    };
+    let entries = atomos_journal_export::entries(exported.as_bytes());
     // The last entry of either message, then its fields: an entry that
     // lacks one names nothing, and no earlier entry is taken for it.
-    exported
-        .split("\n\n")
-        .filter_map(|entry| {
-            let how = match field(entry, "MESSAGE_ID")?.as_str() {
+    entries
+        .iter()
+        .rev()
+        .find_map(|entry| {
+            let how = match entry.text("MESSAGE_ID")? {
                 DRAWS_ON_THE_GPU => ON_THE_GPU,
                 DRAWS_IN_SOFTWARE => IN_SOFTWARE,
                 _ => return None,
             };
             Some((entry, how))
         })
-        .last()
         .and_then(|(entry, how)| {
             Some(format!(
                 "{} on {}{how}",
-                field(entry, RENDERER_FIELD)?,
-                field(entry, NODE_FIELD)?
+                entry.text(RENDERER_FIELD)?,
+                entry.text(NODE_FIELD)?
             ))
         })
         .unwrap_or_else(|| UNKNOWN.to_owned())
@@ -556,9 +552,9 @@ mod tests {
     /// Verifies: a row names what drew the frames, never a guess.
     /// Technique: equivalence classes of the session's entries -- a GPU's
     /// driver, a software rasteriser, the last of several, an entry of
-    /// another message after a known one, a last one lacking a field after
-    /// a whole one, one with no identity, none; oracle: the compositor's own
-    /// fields, or `unknown`.
+    /// another message after a known one, a last one lacking either field
+    /// after a whole one, one with no identity, none; oracle: the
+    /// compositor's own fields, or `unknown`.
     #[test]
     fn the_renderer_is_the_compositor_s_last_word_or_unknown() {
         assert_eq!(
@@ -580,6 +576,14 @@ mod tests {
             )),
             UNKNOWN,
             "the last entry lacks its node: it names nothing, and the GPU's before it is no guess"
+        );
+        assert_eq!(
+            renderer(&format!(
+                "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                 ATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
+            )),
+            UNKNOWN,
+            "the last entry lacks its renderer: it names nothing either"
         );
         assert_eq!(
             renderer(
