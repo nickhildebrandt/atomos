@@ -100,16 +100,29 @@ pool all the same, and a test laptop offered a new key after a reboot
 (2026-12-21). A key that changes at every boot spends the one warning a
 person would otherwise act on, which is the second truth above.
 
-**Where nothing opens it**, the machine stays reachable, as Q-049 asked: a TPM
-that is another's, a Secure Boot state that changed, or a machine with no TPM
-at all opens nothing, and the machine makes a key for the boot, says so on its
-console -- the opening or the sealing unit failed, with its reason -- and the
-claim `ssh:host_key_sealed` fails. A machine whose TPM is another's seals the
-new key in place of the old, which it sets aside on the ESP as
-`EFI/atomos/ssh/host.old` for a key that did not open for a passing reason --
-the first one replaced, never written over; one without a TPM leaves the
-sealed key as it was, for the TPM's return. A change of db or dbx changes
-PCR 7 and so the key, until M8.20 seals it again before the update's reboot.
+**Where nothing opens it**, the machine keeps its identity and offers no SSH
+(roadmap M4.276, D-20261223-0423-2; Q-049's reachability before consistency
+is superseded with network boot gone): a TPM that is another's or cleared, a
+Secure Boot state that changed, a damaged or planted file, or a machine with
+no TPM at all opens nothing, and the start makes no key in its place and
+changes nothing on the ESP. It says one finding on its console and in the
+journal -- the cause it can read, the kept key's public half from the
+record beside it, that this start offers no SSH, and the next step that
+cause names -- and the claim `ssh:host_key_sealed` fails. Where the state
+can come back, the step brings it back and the next start serves the key
+again; where it cannot -- a db or dbx update, a TPM cleared or gone -- the
+step is installing anew, until the person's act of 06-setupacts takes a new
+key without that, never rolling dbx back. **A key is made once**, at an
+installation's first start, and never silently (the owner, 2026-12-30;
+D-20261227-1526-11): every disk atomos installs carries the installation's
+mark on its ESP, which the sealing takes away once the key is put, and a
+start makes a key only where it finds no sealed key and that mark -- said
+with its public half. A start that finds a key gone and no mark -- the key
+taken off the ESP, the ESP damaged -- makes none, offers no SSH and says so
+with the key the record names and the way back, the machine's own key put
+back ([the ssh module](../modules/ssh.md#a-key-is-made-once)). A change of db or dbx changes PCR 7 and so leaves the
+key unopened at every start, until M8.20 seals it again before the update's
+reboot ([the ssh module](../modules/ssh.md#a-key-that-does-not-open)).
 
 ## The other things that want the vault at runtime
 
