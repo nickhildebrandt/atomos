@@ -6,7 +6,11 @@
 //! The engine reads an image's units with it, the module kit a unit's
 //! `[Install]`, the modules check what they write by it and the repository's
 //! rules read a unit's sections by it; the modules write every unit through
-//! its typed form ([`written::Unit`]).
+//! its typed form ([`written::Unit`]). A command line's words, prefixes and
+//! commands are read by it too ([`command`]), and a word's specifiers
+//! resolved as a step of their own ([`specifier`]): a value is kept as
+//! written, and resolved only by what reads it (the coretech-r65 K15
+//! ruling: one format, one crate).
 //!
 //! ```
 //! use atomos_unit_file::UnitFile;
@@ -47,6 +51,7 @@
 
 pub mod command;
 mod read;
+pub mod specifier;
 pub mod written;
 
 pub use read::{
