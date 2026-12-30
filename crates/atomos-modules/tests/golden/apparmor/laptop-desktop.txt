@@ -679,10 +679,9 @@ profile "atomos-ssh-host-key-open" {
   /usr/bin/rm mr,
   /usr/bin/systemd-creds mr,
   /usr/lib/atomos/atomos-init mr,
-  # ReadWritePaths=/etc/ssh
-  /etc/ssh rwkl,
-  /etc/ssh/ rwkl,
-  /etc/ssh/** rwkl,
+  # RuntimeDirectory=atomos-ssh-host-key
+  /run/atomos-ssh-host-key/ rwkl,
+  /run/atomos-ssh-host-key/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -723,10 +722,10 @@ profile "atomos-ssh-host-key-seal" {
   # RuntimeDirectory=atomos-ssh-host-key-seal
   /run/atomos-ssh-host-key-seal/ rwkl,
   /run/atomos-ssh-host-key-seal/** rwkl,
-  # ReadWritePaths=/etc/ssh /efi/EFI/ATOMOS/ssh
-  /etc/ssh rwkl,
-  /etc/ssh/ rwkl,
-  /etc/ssh/** rwkl,
+  # ReadWritePaths=/run/atomos-ssh-host-key /efi/EFI/ATOMOS/ssh
+  /run/atomos-ssh-host-key rwkl,
+  /run/atomos-ssh-host-key/ rwkl,
+  /run/atomos-ssh-host-key/** rwkl,
   /efi/EFI/ATOMOS/ssh rwkl,
   /efi/EFI/ATOMOS/ssh/ rwkl,
   /efi/EFI/ATOMOS/ssh/** rwkl,
