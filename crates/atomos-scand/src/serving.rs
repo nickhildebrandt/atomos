@@ -331,7 +331,7 @@ pub fn serve<D: Discovery + 'static>(
                 }
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
+                    reason = "exhaustion backoff: a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                               memory it wanted comes back when something is closed, which no event says"
                 )]
                 std::thread::sleep(pause);
