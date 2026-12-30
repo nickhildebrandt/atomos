@@ -8,7 +8,7 @@
 //! `journalctl --follow` over SSH, never read again on a timer.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
@@ -55,9 +55,11 @@ const THE_COMPOSITOR_S: &[&str] = &[
     "ATOMOS_VISIBLE",
 ];
 
-/// One entry of the journal, as `journalctl --output=export` writes it: its
-/// fields by their names, a field that is not text -- journald's own
-/// `_SELINUX_CONTEXT` ends in a newline -- read lossily.
+/// One entry of the journal, as `journalctl --output=export` writes it,
+/// read as it comes by the one reader of the format
+/// ([`atomos_journal_export::followed`]): its fields by their names, a
+/// value that is not text -- journald's own `_SELINUX_CONTEXT` ends in a
+/// newline -- read lossily.
 type Entry = BTreeMap<String, String>;
 
 /// The entries of [`APP_DID_NOT_ANSWER`] and [`MAIN_LOOP_DID_NOT_ANSWER`]
@@ -95,21 +97,18 @@ impl HangJournal {
         let output = ssh.stdout.take().expect("its output");
         let (send, entries) = mpsc::channel();
         std::thread::spawn(move || {
-            let mut output = BufReader::new(output);
-            let mut entry = Entry::new();
-            while let Some(line) = exported_line(&mut output) {
-                if line.is_empty() {
-                    if send.send(std::mem::take(&mut entry)).is_err() {
-                        return;
-                    }
-                    continue;
-                }
-                let line = String::from_utf8_lossy(&line).into_owned();
-                if let Some((field, value)) = line.split_once('=') {
-                    entry.insert(field.to_owned(), value.to_owned());
-                } else if let Some(value) = binary_value(&mut output) {
-                    entry.insert(line, value);
-                } else {
+            for read in atomos_journal_export::followed::entries(BufReader::new(output)) {
+                let entry = read
+                    .fields
+                    .into_iter()
+                    .map(|field| {
+                        (
+                            String::from_utf8_lossy(&field.name).into_owned(),
+                            String::from_utf8_lossy(&field.value).into_owned(),
+                        )
+                    })
+                    .collect();
+                if send.send(entry).is_err() {
                     return;
                 }
             }
@@ -151,25 +150,6 @@ impl Drop for HangJournal {
         let _ = self.ssh.kill();
         let _ = self.ssh.wait();
     }
-}
-
-/// The next line of `export`, without its newline; `None` at its end.
-fn exported_line(export: &mut impl BufRead) -> Option<Vec<u8>> {
-    let mut line = Vec::new();
-    let read = export.read_until(b'\n', &mut line).ok()?;
-    (read > 0 && line.pop() == Some(b'\n')).then_some(line)
-}
-
-/// The value of a field that is not text, read from `export` after its
-/// name's line: its size, eight bytes little-endian, its bytes and a
-/// newline (systemd's journal export format); `None` where it is cut off.
-fn binary_value(export: &mut impl Read) -> Option<String> {
-    let mut size = [0; 8];
-    export.read_exact(&mut size).ok()?;
-    let size = usize::try_from(u64::from_le_bytes(size)).ok()?;
-    let mut value = vec![0; size.checked_add(1)?];
-    export.read_exact(&mut value).ok()?;
-    (value.pop() == Some(b'\n')).then(|| String::from_utf8_lossy(&value).into_owned())
 }
 
 /// Whether `word` names a system call of the machine's table, or none --

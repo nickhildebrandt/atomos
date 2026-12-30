@@ -79,9 +79,8 @@
 //! ([`last_start`]). A cut is said ([`Unhanded`]), never read as a journal
 //! in which nothing went wrong.
 
+use atomos_journal_export::Exported;
 use atomos_test_world::{JOURNAL_COPIED, JOURNAL_HANDED};
-
-use crate::export::{self, Field};
 
 /// systemd's `SD_MESSAGE_UNIT_STARTING`: a job begins to start a unit
 /// ("Starting ...").
@@ -242,10 +241,10 @@ impl std::fmt::Display for Found {
 /// boot's entries in the order handed over -- in the order of its boots.
 #[must_use]
 pub fn stops(export: &[u8]) -> Vec<Stop> {
-    let entries = export::entries(export);
-    let mut boots: Vec<(&str, Vec<&[Field]>)> = Vec::new();
+    let entries = atomos_journal_export::forwarded(export);
+    let mut boots: Vec<(&str, Vec<&Exported>)> = Vec::new();
     for entry in &entries {
-        let Some(boot) = export::text(entry, "_BOOT_ID") else {
+        let Some(boot) = entry.text("_BOOT_ID") else {
             continue;
         };
         match boots.iter_mut().find(|(seen, _)| *seen == boot) {
@@ -283,21 +282,24 @@ struct Said<'a> {
 
 /// `entry` as [`Said`], where systemd itself (process 1) said it: none
 /// where a field's name stands in it twice -- an entry a stop cut short
-/// read together with the next start's first ([`export::entries`]), whose
-/// job is of neither.
-fn said(entry: &[Field]) -> Option<Said<'_>> {
-    let names: std::collections::BTreeSet<&[u8]> =
-        entry.iter().map(|field| field.name.as_slice()).collect();
-    (names.len() == entry.len() && export::text(entry, "_PID") == Some("1")).then(|| Said {
-        message: export::text(entry, "MESSAGE_ID"),
-        unit: export::text(entry, "UNIT"),
-        job: export::text(entry, "JOB_ID").and_then(|job| job.parse().ok()),
-        kind: export::text(entry, "JOB_TYPE"),
-        result: export::text(entry, JOB_RESULT),
-        unit_result: export::text(entry, "UNIT_RESULT"),
-        exit_code: export::text(entry, "EXIT_CODE"),
-        exit_status: export::text(entry, "EXIT_STATUS"),
-        since_the_boot: export::since_the_boot(entry),
+/// read together with the next start's first
+/// ([`atomos_journal_export::forwarded`]), whose job is of neither.
+fn said(entry: &Exported) -> Option<Said<'_>> {
+    let names: std::collections::BTreeSet<&[u8]> = entry
+        .fields
+        .iter()
+        .map(|field| field.name.as_slice())
+        .collect();
+    (names.len() == entry.fields.len() && entry.text("_PID") == Some("1")).then(|| Said {
+        message: entry.text("MESSAGE_ID"),
+        unit: entry.text("UNIT"),
+        job: entry.text("JOB_ID").and_then(|job| job.parse().ok()),
+        kind: entry.text("JOB_TYPE"),
+        result: entry.text(JOB_RESULT),
+        unit_result: entry.text("UNIT_RESULT"),
+        exit_code: entry.text("EXIT_CODE"),
+        exit_status: entry.text("EXIT_STATUS"),
+        since_the_boot: entry.since_the_boot(),
     })
 }
 
@@ -514,19 +516,16 @@ pub fn every_stop_handed_over(own: &[u8], console: &str) -> Result<(), Unhanded>
 /// ([`every_stop_handed_over`]), the journal holding entries of the start
 /// after them as well and of no other, and no more entries cut short than
 /// one a start -- an entry the start's end cut, read with the next start's
-/// first ([`export::entries`]).
+/// first ([`atomos_journal_export::forwarded`]).
 ///
 /// # Errors
 ///
 /// [`Unhanded`], naming what the journal lacks.
-pub fn last_start(own: &[u8], console: &str) -> Result<Vec<Vec<Field>>, Unhanded> {
+pub fn last_start(own: &[u8], console: &str) -> Result<Vec<Exported>, Unhanded> {
     every_stop_handed_over(own, console)?;
-    let entries = export::entries(own);
+    let entries = atomos_journal_export::forwarded(own);
     let mut boots: Vec<String> = Vec::new();
-    for boot in entries
-        .iter()
-        .filter_map(|entry| export::text(entry, "_BOOT_ID"))
-    {
+    for boot in entries.iter().filter_map(|entry| entry.text("_BOOT_ID")) {
         if !boots.iter().any(|seen| seen == boot) {
             boots.push(boot.to_owned());
         }
@@ -537,11 +536,7 @@ pub fn last_start(own: &[u8], console: &str) -> Result<Vec<Vec<Field>>, Unhanded
     }
     let unaddressed = entries
         .iter()
-        .filter(|entry| {
-            entry
-                .last()
-                .is_none_or(|field| [field.name.as_slice(), b"="].concat() != export::MONOTONIC)
-        })
+        .filter(|entry| !entry.addressed_last())
         .count();
     if unaddressed > starts {
         return Err(Unhanded::Unaddressed {
@@ -552,7 +547,7 @@ pub fn last_start(own: &[u8], console: &str) -> Result<Vec<Vec<Field>>, Unhanded
     let last = boots.pop();
     Ok(entries
         .into_iter()
-        .filter(|entry| export::text(entry, "_BOOT_ID") == last.as_deref())
+        .filter(|entry| entry.text("_BOOT_ID") == last.as_deref())
         .collect())
 }
 
@@ -1227,7 +1222,6 @@ mod tests {
     /// first two ended by a restart each.
     mod handed_over {
         use super::{JOURNAL_HANDED, UNIT_STARTED, UNIT_STOPPING, entry, job, stopped};
-        use crate::export;
         use crate::stops::{Unhanded, every_stop_handed_over, last_start};
 
         /// What the console of a machine shows of its two restarts.
@@ -1267,12 +1261,9 @@ mod tests {
             assert_eq!(last.len(), 2);
             assert!(
                 last.iter()
-                    .all(|entry| export::text(entry, "_BOOT_ID") == Some("b3"))
+                    .all(|entry| entry.text("_BOOT_ID") == Some("b3"))
             );
-            assert_eq!(
-                export::text(&last[1], "_SYSTEMD_UNIT"),
-                Some("atomos-testd.service")
-            );
+            assert_eq!(last[1].text("_SYSTEMD_UNIT"), Some("atomos-testd.service"));
             // One entry a start cut short at the start's end, as the next
             // start's first may be read with it, is a cut where a start ends.
             let cut_once = [
