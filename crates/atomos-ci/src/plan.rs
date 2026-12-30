@@ -109,6 +109,12 @@ pub struct Asked {
 /// ([`crate::inputs`]).
 pub const GAPS_WRITTEN: &[(&str, &str)] = &[("ATOMOS_COVERAGE_GAPS", "write")];
 
+/// What the coverage job of the `after-landing` tier is handed by the driver
+/// itself: the gaps lowered from its whole measure into the run's
+/// directory, never into the checkout ([`crate::coverage::LOWERED`],
+/// decision 0358 point 2).
+pub const GAPS_LOWERED: &[(&str, &str)] = &[("ATOMOS_COVERAGE_GAPS", "lower")];
+
 /// What a job does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Work {
@@ -1019,7 +1025,15 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         } else {
             Vec::new()
         };
-        jobs.extend(jobs_of(*stage, tier, machine, arguments, &why));
+        let mut planned = jobs_of(*stage, tier, machine, arguments, &why);
+        // After a landing the whole tree's coverage lowers the gaps from
+        // its measure, into the run's directory (decision 0358 point 2).
+        if tier == Tier::AfterLanding && *stage == Stage::Coverage {
+            for job in &mut planned {
+                job.handed = GAPS_LOWERED;
+            }
+        }
+        jobs.extend(planned);
     }
     Plan {
         tier,
@@ -1450,7 +1464,7 @@ mod tests {
                 .jobs
                 .iter()
                 .find(|job| job.id() == "contract/suites");
-            if tier == Tier::Commit {
+            if !Stage::Contract.runs_in(tier) {
                 assert!(suites.is_none());
                 continue;
             }
@@ -2060,14 +2074,23 @@ mod tests {
             list.contains("  commit       commit feature release\n"),
             "{list}"
         );
-        assert!(list.contains("  affected     feature\n"), "{list}");
+        assert!(
+            list.contains("  affected     feature after-landing\n"),
+            "{list}"
+        );
         assert!(
             list.contains("  fuzz         none: the router's VM runs it, by its name\n"),
             "{list}"
         );
-        assert!(list.contains("  flakes       feature release\n"), "{list}");
+        assert!(
+            list.contains("  flakes       feature after-landing release\n"),
+            "{list}"
+        );
         assert!(list.contains("  measurements release\n"), "{list}");
-        assert!(list.contains("  replay       feature release\n"), "{list}");
+        assert!(
+            list.contains("  replay       feature after-landing release\n"),
+            "{list}"
+        );
         assert!(list.contains("  bench        release\n"), "{list}");
         assert_eq!(list.lines().count(), 1 + Stage::ALL.len());
     }

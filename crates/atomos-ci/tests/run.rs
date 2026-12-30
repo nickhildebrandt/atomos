@@ -26,7 +26,8 @@ use atomos_testkit::timeout::Timeout;
 
 /// The stages, each one of `ci/legacy.sh`'s: told to keep a case, any
 /// adds one to a file of a property test's kept cases, as a failing
-/// property does, and fails; told to leave nothing readable, any puts a
+/// property does, and fails -- in the checkout, or, told so, in the run's
+/// directory the driver names (`ATOMOS_PROPTEST_KEPT`); told to leave nothing readable, any puts a
 /// file where the crates were, and passes; told to hang for some seconds,
 /// any starts a child deaf to SIGTERM that sleeps twice as long, says its
 /// group, sleeps those seconds and passes; `contract` fails where asked,
@@ -49,6 +50,11 @@ echo "== $stage"
 if [ -n "$ATOMOS_FIXTURE_KEEP" ]; then
     mkdir -p crates/a/tests
     echo "$ATOMOS_FIXTURE_KEEP" >> crates/a/tests/search.proptest-regressions
+    exit 1
+fi
+if [ -n "$ATOMOS_FIXTURE_KEEP_RUN" ]; then
+    mkdir -p "$ATOMOS_PROPTEST_KEPT/crates/a/tests"
+    echo "$ATOMOS_FIXTURE_KEEP_RUN" >> "$ATOMOS_PROPTEST_KEPT/crates/a/tests/search.proptest-regressions"
     exit 1
 fi
 if [ -n "$ATOMOS_FIXTURE_UNREAD" ]; then
@@ -314,6 +320,45 @@ fn a_case_a_failing_property_kept_is_named_in_the_run_s_record() {
         kept[0]["at"].as_f64().is_some_and(|at| at > 0.0),
         "{events}"
     );
+}
+
+/// Verifies: archreview-r104 R104-4 (ii) and §5d rule 51 -- a case a
+/// failing property keeps in the run's own directory is named in the run's
+/// record as the checkout's file's, and the checkout is not written.
+/// Technique: state transition (a run whose test keeps a case). Oracle:
+/// the run's events, and the checkout's files.
+#[test]
+fn a_case_kept_in_the_run_s_directory_is_named_and_the_checkout_left_alone() {
+    let (_directory, root, run) = fixture();
+    let added = "cc 0b # shrinks to x = 2";
+    let environment = [
+        ("ATOMOS_FIXTURE_KEEP_RUN".to_owned(), added.to_owned()),
+        (
+            atomos_ci::inputs::KEPT_CASES.to_owned(),
+            run.join(atomos_ci::kept_cases::KEPT).display().to_string(),
+        ),
+    ];
+    let done = ran(&root, &run, &[Stage::Contract], &environment, false).expect("ran");
+    assert_eq!(outcomes(&done.done), ["failed"]);
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+    let kept: Vec<atomos_json::Value> = events
+        .lines()
+        .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
+        .filter(|event: &atomos_json::Value| event["event"] == "kept")
+        .collect();
+    assert_eq!(kept.len(), 1, "{events}");
+    assert_eq!(
+        kept[0]["file"],
+        "crates/a/tests/search.proptest-regressions"
+    );
+    assert_eq!(kept[0]["cases"], atomos_json::json!([added]), "{events}");
+    let mut checkout: Vec<String> = std::fs::read_dir(&root)
+        .expect("read")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    checkout.sort();
+    assert_eq!(checkout, ["ci"]);
 }
 
 /// Verifies: REQ-CI-593 (§5d rule 51). Technique: error guessing (the

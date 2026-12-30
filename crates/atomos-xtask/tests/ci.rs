@@ -1447,7 +1447,8 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
             "ATOMOS_CI_TREE",
             "ATOMOS_FIXTURE_DIRTY",
             "ATOMOS_FIXTURE_REVISION",
-            "ATOMOS_PROPTEST_CASES"
+            "ATOMOS_PROPTEST_CASES",
+            "ATOMOS_PROPTEST_KEPT"
         ],
         "{all}"
     );
