@@ -52,6 +52,7 @@
       "id": "0b8c4c56-2a9e-4d1f-9b3e-6f7a8c9d0e1f",
       "title": "Shopping list",
       "uri": null,
+      "stamp": null,
       "stashed": 1765000000,
       "remnant": true
     },
@@ -59,6 +60,7 @@
       "id": "11111111-2222-4333-8444-555555555555",
       "title": null,
       "uri": "sftp://host/a%20b",
+      "stamp": "\"5f3a-1c\" 4096",
       "stashed": -1,
       "remnant": false
     }

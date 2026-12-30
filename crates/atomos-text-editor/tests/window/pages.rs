@@ -225,10 +225,10 @@ impl Drop for Withheld {
 }
 
 /// What a future gives, once it ended.
-type Slot<T> = Rc<RefCell<Option<T>>>;
+pub(super) type Slot<T> = Rc<RefCell<Option<T>>>;
 
 /// Starts `future` on the main loop.
-fn started<T: 'static>(future: impl Future<Output = T> + 'static) -> Slot<T> {
+pub(super) fn started<T: 'static>(future: impl Future<Output = T> + 'static) -> Slot<T> {
     let slot: Slot<T> = Rc::new(RefCell::new(None));
     let given = slot.clone();
     glib::spawn_future_local(async move {
@@ -239,7 +239,7 @@ fn started<T: 'static>(future: impl Future<Output = T> + 'static) -> Slot<T> {
 }
 
 /// What the future of `slot` gave, once it ended.
-fn ended_slot<T>(what: &str, slot: &Slot<T>) -> T {
+pub(super) fn ended_slot<T>(what: &str, slot: &Slot<T>) -> T {
     until(what, || slot.borrow().is_some());
     slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
 }
@@ -254,7 +254,7 @@ pub(super) fn added(window: &Window, document: &Document) -> Page {
 }
 
 /// The info bar's stack of states.
-fn info_stack(page: &Page) -> adw::ViewStack {
+pub(super) fn info_stack(page: &Page) -> adw::ViewStack {
     of_type::<adw::ViewStack>(page)
         .into_iter()
         .find(|stack| stack.child_by_name("failed").is_some())
@@ -276,7 +276,7 @@ pub(super) fn info_shown(page: &Page) -> Option<String> {
 }
 
 /// The button of the info bar's shown state that activates `action`.
-fn info_button(page: &Page, action: &str) -> gtk::Button {
+pub(super) fn info_button(page: &Page, action: &str) -> gtk::Button {
     let shown = info_stack(page)
         .visible_child()
         .unwrap_or_else(|| panic!("the info bar shows nothing"));
@@ -287,13 +287,13 @@ fn info_button(page: &Page, action: &str) -> gtk::Button {
 }
 
 /// Presses `button` as a person does.
-fn press_button(button: &gtk::Button) {
+pub(super) fn press_button(button: &gtk::Button) {
     button.emit_clicked();
     drained();
 }
 
 /// The alert shown over `window`.
-fn page_alert(window: &Window) -> adw::AlertDialog {
+pub(super) fn page_alert(window: &Window) -> adw::AlertDialog {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window
         .visible_dialog()
@@ -739,7 +739,7 @@ fn restored_draft() {
     let drafts = scratch.path().join("drafts");
     let id = draft_of(&drafts, "kept words\n");
     let window = window();
-    let document = Document::restored(&drafts, &id, None);
+    let document = Document::restored(&drafts, &id, None, None);
     let page = added(&window, &document);
     loaded(&document);
     assert!(document.was_restored());
@@ -756,6 +756,7 @@ fn restored_draft() {
         &drafts,
         &gone,
         Some(&gio::File::for_path(scratch.path().join("gone.txt"))),
+        None,
     );
     loaded(&orphan);
     assert!(orphan.was_restored());
@@ -775,7 +776,12 @@ fn restored_discarded() {
     std::fs::write(&path, "on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let id = draft_of(&drafts, "draft text\n");
     let window = window();
-    let document = Document::restored(&drafts, &id, Some(&gio::File::for_path(&path)));
+    let document = Document::restored(
+        &drafts,
+        &id,
+        Some(&gio::File::for_path(&path)),
+        crate::file_stamp(&path),
+    );
     let page = added(&window, &document);
     loaded(&document);
     assert_eq!(info_shown(&page).as_deref(), Some("restored-file"));
@@ -816,7 +822,12 @@ fn restored_saved() {
     std::fs::write(&path, "on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let id = draft_of(&drafts, "draft text\n");
     let window = window();
-    let document = Document::restored(&drafts, &id, Some(&gio::File::for_path(&path)));
+    let document = Document::restored(
+        &drafts,
+        &id,
+        Some(&gio::File::for_path(&path)),
+        crate::file_stamp(&path),
+    );
     let page = added(&window, &document);
     loaded(&document);
     press_button(&info_button(&page, "page.save"));
@@ -912,16 +923,20 @@ fn unsaved_restored() {
 }
 
 /// Text typed while the file is written may be missing from it: the
-/// document stays modified and its draft due, the draft not deleted.
+/// document stays modified and its draft due, the draft not deleted. The
+/// save names the file, so that it asks nothing before it writes and the
+/// typing falls in the write (text typed while a save that names no file
+/// asks it is written, see `overwrite::typed_while_asked`).
 fn typed_during_save() {
     let scratch = scratch();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "typed.txt", b"before\n");
     let document = page.document();
     document.insert_at_cursor("saved ");
+    let own = gio::File::for_path(scratch.path().join("typed.txt"));
     let saving = started({
         let document = document.clone();
-        async move { document.save(None).await }
+        async move { document.save(Some(&own)).await }
     });
     let typing = started({
         let document = document.clone();
@@ -997,14 +1012,14 @@ fn save_as_waits() {
 }
 
 /// Starts a save as of `page`.
-fn saving_as(page: &Page) -> Slot<bool> {
+pub(super) fn saving_as(page: &Page) -> Slot<bool> {
     let page = page.clone();
     started(async move { page.save_as().await })
 }
 
 /// GTK's file chooser over `window`, which the file dialog shows without
 /// a portal.
-fn file_chooser(window: &Window) -> gtk::Window {
+pub(super) fn file_chooser(window: &Window) -> gtk::Window {
     let found = || {
         gtk::Window::list_toplevels()
             .into_iter()
@@ -1038,7 +1053,7 @@ fn choose_in_dialog(chooser: &gtk::Window, label: &str) {
 }
 
 /// Presses the button of `root` labelled `label`.
-fn press(root: &impl IsA<gtk::Widget>, label: &str) {
+pub(super) fn press(root: &impl IsA<gtk::Widget>, label: &str) {
     press_button(
         &of_type::<gtk::Button>(root)
             .into_iter()

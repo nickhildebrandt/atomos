@@ -88,7 +88,13 @@ msgstr "Afaylu ibeddel ɣef uḍebsi"
 msgid "The file has been changed by another program."
 msgstr "Afaylu-a yettubeddel s usnas-nniḍen."
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
+msgstr ""
+
+msgid "Save a _Copy"
 msgstr ""
 
 msgid "Document Restored"

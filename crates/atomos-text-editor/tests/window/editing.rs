@@ -27,7 +27,7 @@ use atomos_text_editor_model::settings::Source;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
+    activate, bytes, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
     scratch, text_of, until, window,
 };
 
@@ -192,11 +192,6 @@ fn begun(document: &Document) -> Rc<Cell<u32>> {
         }
     });
     count
-}
-
-/// The bytes of the file at `path`.
-fn bytes(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Requirement: M12.22, Shift+Ctrl+D duplicates the cursor's line below
@@ -635,7 +630,7 @@ fn configured_page() {
 const PAUSE_SECONDS: u32 = 1;
 
 /// Turns autosave on or off, its pause [`PAUSE_SECONDS`].
-fn autosave(on: bool) -> gio::Settings {
+pub(super) fn autosave(on: bool) -> gio::Settings {
     let settings = fresh_settings();
     settings
         .set_boolean(setting::AUTOSAVE, on)
@@ -1074,7 +1069,12 @@ fn autosave_not_over_restored() {
     let id = pages::draft_of(&drafts, "draft text\n");
     let window = window();
     autosave(true);
-    let document = Document::restored(&drafts, &id, Some(&gio::File::for_path(&path)));
+    let document = Document::restored(
+        &drafts,
+        &id,
+        Some(&gio::File::for_path(&path)),
+        crate::file_stamp(&path),
+    );
     let page = pages::added(&window, &document);
     pages::loaded(&document);
     assert!(document.was_restored());

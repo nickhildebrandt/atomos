@@ -276,7 +276,7 @@ fn save_unchecking(heading: Message, title: &str) {
 }
 
 /// The alert dialog of `heading` shown anywhere, once it is shown.
-fn alert_headed(heading: Message) -> adw::AlertDialog {
+pub(super) fn alert_headed(heading: Message) -> adw::AlertDialog {
     let heading = translated(heading);
     let shown = || {
         gtk::Window::list_toplevels()
@@ -291,7 +291,7 @@ fn alert_headed(heading: Message) -> adw::AlertDialog {
 
 /// Answers an alert dialog as a person does, by its button `label`, which
 /// a person can press only where it takes input.
-fn respond_with(dialog: &adw::AlertDialog, label: Label) {
+pub(super) fn respond_with(dialog: &adw::AlertDialog, label: Label) {
     let label = translated(label.message());
     let button = all::<gtk::Button>(dialog)
         .into_iter()
@@ -2623,7 +2623,12 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
     std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
     let id = glib::uuid_string_random().to_string();
     std::fs::write(drafts.join(&id), text).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let document = Document::restored(drafts, &id, file);
+    // The file as the person left it: its restored changes are no other
+    // program's.
+    let stamp = file
+        .and_then(gio::prelude::FileExt::path)
+        .and_then(|path| crate::file_stamp(&path));
+    let document = Document::restored(drafts, &id, file, stamp);
     let page = Page::new(&document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
