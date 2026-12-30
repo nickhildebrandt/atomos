@@ -81,6 +81,17 @@
 //!   machines end too. Such a wait is no longer the test's to be spared,
 //!   though ([`Ledger::waits_on_others`]): the runner counts it against the
 //!   tests' deadlines, so that it ends.
+//!
+//! A request that waits within its test's declaration for the test's other
+//! reservations to end ([`Ledger::held_back`]) waits only where they may
+//! end before it is up. Where those it would have to outlast were asked
+//! beside it ([`Beside::Held`]), they stand until it is up, and nothing
+//! ever moves: it is refused at once ([`Refusal::Within`]), saying what its
+//! test declared, what the test's machines hold and what it asks. Where
+//! enough of them were asked apart ([`Beside::Apart`]), they end without it
+//! -- unless the worlds that hold them stand at once with it, which the
+//! ledger cannot know --, and it waits, its wait bounded by the run
+//! ([`Ledger::within_declarations`]), which then refuses it saying the same.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -166,6 +177,21 @@ pub enum Refusal {
         /// counted for a request asking apart.
         reserved: u64,
     },
+    /// A machine's request waits within its test's declaration for the
+    /// test's other reservations to end ([`Ledger::held_back`]), and those
+    /// it would have to outlast were asked beside it ([`Beside::Held`]):
+    /// they end only once it is up, and it never fits. Or, `ending`, enough
+    /// of them were asked apart ([`Beside::Apart`]) for it to fit once they
+    /// end, and it waited its bound for them all the same (the runner of
+    /// [`super`]).
+    Within {
+        /// What its test declared, in mebibytes.
+        declared: u64,
+        /// What its test's machines hold, in mebibytes.
+        held: u64,
+        /// Whether what of that was asked apart leaves it room once ended.
+        ending: bool,
+    },
 }
 
 /// What a test's other reservations do while a request of it waits, as
@@ -198,8 +224,9 @@ pub struct Ledger {
     room: u64,
     /// The running tests.
     held: BTreeMap<Account, Held>,
-    /// The granted reservations: their account and their mebibytes.
-    granted: BTreeMap<Ticket, (Account, u64)>,
+    /// The granted reservations: their account, their mebibytes and what
+    /// they were asked beside.
+    granted: BTreeMap<Ticket, (Account, u64, Beside)>,
     /// The granted declarations: their account.
     declarations: BTreeMap<Ticket, Account>,
     /// The requests waiting, the oldest first.
@@ -368,11 +395,14 @@ impl Ledger {
     /// the room, or its test declared its machines and it would take them
     /// past the declaration: beside what they hold and ask for already, or,
     /// asking apart, alone -- such a request waits within the declaration
-    /// for its test's other reservations to end, as they do without it.
+    /// for its test's other reservations to end, as they do without it,
+    /// and is refused where those it would have to outlast stand beside it
+    /// ([`Refusal::Within`]).
     ///
     /// # Errors
     ///
-    /// [`Refusal::Unrun`], [`Refusal::Larger`] and [`Refusal::Past`].
+    /// [`Refusal::Unrun`], [`Refusal::Larger`], [`Refusal::Past`] and
+    /// [`Refusal::Within`].
     pub fn ask(
         &mut self,
         account: Account,
@@ -394,13 +424,17 @@ impl Ledger {
         if mebibytes > self.room {
             return Err(Refusal::Larger { room: self.room });
         }
-        self.waiting.push_back(Request {
+        let request = Request {
             ticket,
             account,
             mebibytes,
             beside,
             declares: false,
-        });
+        };
+        if let Some(refusal @ Refusal::Within { ending: false, .. }) = self.within(request) {
+            return Err(refusal);
+        }
+        self.waiting.push_back(request);
         Ok(())
     }
 
@@ -492,6 +526,46 @@ impl Ledger {
             })
     }
 
+    /// What `request` is refused for where it waits within its test's
+    /// declaration ([`Ledger::held_back`]): what the test declared, what its
+    /// machines hold, and whether what of that was asked apart
+    /// ([`Beside::Apart`]) leaves it room once ended -- what was asked
+    /// beside it stands until it is up. None where it is not held back.
+    fn within(&self, request: Request) -> Option<Refusal> {
+        let held = self.held.get(&request.account)?;
+        let declared = held.declared.filter(|_| self.held_back(request))?;
+        let standing = self
+            .granted
+            .values()
+            .filter(|(account, _, beside)| *account == request.account && *beside == Beside::Held)
+            .map(|(_, mebibytes, _)| *mebibytes)
+            .fold(0, u64::saturating_add);
+        Some(Refusal::Within {
+            declared,
+            held: held.reserved,
+            ending: standing.saturating_add(request.mebibytes) <= declared,
+        })
+    }
+
+    /// The requests waiting within their test's declaration
+    /// ([`Ledger::held_back`]), the oldest first, each with its test's
+    /// account, what it asks for, in mebibytes, and what it is refused for
+    /// ([`Refusal::Within`]):
+    /// the run refuses one that never fits at once, and one whose wait may
+    /// end -- enough of what it waits for was asked apart -- once it has
+    /// waited its bound, since the ledger cannot know whether the worlds
+    /// that hold it end before it is up.
+    #[must_use]
+    pub fn within_declarations(&self) -> Vec<(Ticket, Account, u64, Refusal)> {
+        self.waiting
+            .iter()
+            .filter_map(|request| {
+                let refusal = self.within(*request)?;
+                Some((request.ticket, request.account, request.mebibytes, refusal))
+            })
+            .collect()
+    }
+
     /// What a test of `held` holds once `request` of it is granted: its
     /// declaration, or one more machine's reservation.
     fn granting(held: Held, request: Request) -> Held {
@@ -549,8 +623,10 @@ impl Ledger {
             if request.declares {
                 self.declarations.insert(request.ticket, request.account);
             } else {
-                self.granted
-                    .insert(request.ticket, (request.account, request.mebibytes));
+                self.granted.insert(
+                    request.ticket,
+                    (request.account, request.mebibytes, request.beside),
+                );
             }
             self.held
                 .insert(request.account, Self::granting(held, request));
@@ -654,7 +730,7 @@ impl Ledger {
     /// test counted at its reservations from then on (`Ledger::forgone`).
     /// A declaration given back leaves its test's machines undeclared.
     pub fn release(&mut self, ticket: Ticket) {
-        if let Some((account, mebibytes)) = self.granted.remove(&ticket)
+        if let Some((account, mebibytes, _)) = self.granted.remove(&ticket)
             && let Some(held) = self.held.get_mut(&account)
         {
             held.reserved = held.reserved.saturating_sub(mebibytes);
@@ -678,7 +754,7 @@ impl Ledger {
     /// taken away. The most it had reserved at once, in mebibytes.
     pub fn end(&mut self, account: Account) -> u64 {
         self.waiting.retain(|request| request.account != account);
-        self.granted.retain(|_, (owner, _)| *owner != account);
+        self.granted.retain(|_, (owner, _, _)| *owner != account);
         self.declarations.retain(|_, owner| *owner != account);
         self.held.remove(&account).map_or(0, |held| held.most)
     }
@@ -725,7 +801,7 @@ mod tests {
         ledger
             .granted
             .values()
-            .map(|(_, mebibytes)| mebibytes)
+            .map(|(_, mebibytes, _)| mebibytes)
             .sum()
     }
 
@@ -1588,8 +1664,8 @@ mod tests {
     /// What `ledger` is to answer a machine of `mebibytes` `account` asks
     /// for, its test's other reservations doing as `beside` says: refused
     /// for a test not running, past its declaration with what it reserved
-    /// and asks already -- alone where it asks apart --, and larger than
-    /// the room.
+    /// and asks already -- alone where it asks apart --, larger than the
+    /// room, and waiting within its declaration for what stands beside it.
     fn an_ask_s_answer(
         ledger: &Ledger,
         account: usize,
@@ -1610,6 +1686,23 @@ mod tests {
         }
         if mebibytes > ledger.room {
             return Err(Refusal::Larger { room: ledger.room });
+        }
+        // One that would wait within the declaration for what was asked
+        // beside it -- which stands until it is up -- is refused at once.
+        if let Some(declared) = held.declared {
+            let standing: u64 = ledger
+                .granted
+                .values()
+                .filter(|(owner, _, beside)| *owner == account && *beside == Held)
+                .map(|(_, mebibytes, _)| mebibytes)
+                .sum();
+            if held.reserved + mebibytes > declared && standing + mebibytes > declared {
+                return Err(Refusal::Within {
+                    declared,
+                    held: held.reserved,
+                    ending: false,
+                });
+            }
         }
         Ok(())
     }
