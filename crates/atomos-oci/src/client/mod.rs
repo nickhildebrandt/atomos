@@ -39,6 +39,7 @@
 
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_http_agent::Failure;
 use atomos_http_agent::policy::REGISTRY;
 use atomos_secret::{Bytes, SecretString};
@@ -194,15 +195,17 @@ impl std::fmt::Debug for Client {
 }
 
 impl Client {
-    /// Start talking about one repository.
+    /// Start talking about one repository, the registry's chain judged as
+    /// `checked` says: the program's revocation source, made once in its
+    /// `main`.
     #[must_use]
-    pub fn new(reference: &Reference) -> Self {
+    pub fn new(reference: &Reference, checked: Checked) -> Self {
         Self {
             // Over OpenSSL, with the machine's own trust store, not a bundle
             // compiled into this binary: a vendored list ages on its own
             // schedule; the operator's store is what they maintain and what
             // every other tool on the machine already honours (Q-237).
-            https: atomos_https::Client::new(REGISTRY),
+            https: atomos_https::Client::new(REGISTRY, checked),
             registry: reference.registry.clone(),
             repository: reference.repository.clone(),
             token: None,
@@ -626,10 +629,17 @@ mod tests {
 
     use std::time::Duration;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_http_agent::{Came, Failure, Given, Late, Step, Unread};
 
     use super::{Client, Error, body_budget, detail_of, failure, unreceived, whole};
     use crate::reference::Reference;
+
+    /// Nothing judged by revocation: the registries of these tests are of
+    /// their own world, under a root no list names.
+    fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
+    }
 
     /// A registry's token address over plain HTTP is refused before
     /// anything is sent -- no connection is made at all: a token sent in the
@@ -637,7 +647,7 @@ mod tests {
     #[test]
     fn a_registry_s_token_address_is_asked_over_https_alone() {
         let reference = Reference::read("localhost:9/library/x:latest").expect("named");
-        let refused = Client::new(&reference)
+        let refused = Client::new(&reference, unchecked())
             .token_at("http://127.0.0.1:9/token", "the realm")
             .expect_err("plain HTTP");
         assert!(
@@ -888,10 +898,11 @@ mod tests {
                 let reference =
                     Reference::read(&format!("localhost:{}/library/x:latest", self.port()))
                         .expect("named");
-                let mut client = Client::new(&reference);
+                let mut client = Client::new(&reference, super::unchecked());
                 client.https = atomos_https::Client::trusting_only(
                     atomos_http_agent::policy::REGISTRY,
                     &self.pem,
+                    super::unchecked(),
                 )
                 .expect("a client trusting the registry's key");
                 client

@@ -15,11 +15,15 @@ use std::os::fd::AsFd as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_exchange_rates::fetch::Fetcher;
 use atomos_exchange_rates::program;
 use atomos_journal::Priority;
-use atomos_journal::message::exchange_rates::EXCHANGE_RATES_STARTED_WRONGLY;
+use atomos_journal::message::exchange_rates::{
+    EXCHANGE_RATES_NOT_FETCHED, EXCHANGE_RATES_STARTED_WRONGLY,
+};
 use atomos_journal::notify::{Systemd, last_words};
+use atomos_revocation::machine::Machine;
 
 /// What the program is asked, where it is asked anything else.
 const USAGE: &str = "usage: atomos-exchange-rates fetch | answer (its units run it: the timer \
@@ -36,9 +40,24 @@ fn main() -> ExitCode {
     // goes by its stream, which keeps its unit (decision 0256 §1); its
     // journal alone hears the stop, which no service manager waits for.
     let status = last_words(&mut Systemd::default(), || match arguments.as_slice() {
-        [run] if run == "fetch" => {
-            program::fetch(cache, &Fetcher::ecb(), jiff::Timestamp::now(), &mut journal)
-        }
+        // The machine's revocation source made once, for the one run that
+        // asks over TLS: its own thread renews it while the run lasts.
+        [run] if run == "fetch" => match Machine::open() {
+            Ok(machine) => program::fetch(
+                cache,
+                &Fetcher::ecb(Checked::By(machine)),
+                jiff::Timestamp::now(),
+                &mut journal,
+            ),
+            Err(unopened) => {
+                atomos_journal::say(
+                    Priority::Error,
+                    &EXCHANGE_RATES_NOT_FETCHED,
+                    format!("{}; the rates held stay", atomos_error::said(&unopened)),
+                );
+                1
+            }
+        },
         [run] if run == "answer" => program::answer(
             cache,
             std::io::stdin().as_fd().try_clone_to_owned(),

@@ -16,6 +16,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_oci::client::Client;
 use atomos_oci::digest::Digest;
@@ -64,7 +65,9 @@ pub struct Resolved {
 }
 
 /// Ask what a reference names, and fetch -- or find kept -- every document
-/// on the way to the image's manifest.
+/// on the way to the image's manifest, the registry's chain judged as
+/// `checked` says: the program's revocation source, made once in its
+/// `main`.
 ///
 /// # Errors
 ///
@@ -73,10 +76,11 @@ pub fn resolve(
     written: &str,
     cache: &Cache,
     unkept: &mut Vec<Unstored>,
+    checked: Checked,
 ) -> Result<Resolved, Error> {
     let reference = Reference::read(written)?;
     let remembered = cache.token_source(&reference.registry, &reference.repository);
-    let mut client = Client::new(&reference);
+    let mut client = Client::new(&reference, checked);
     if let Some(address) = remembered.clone() {
         client = client.tokens_from(address);
     }

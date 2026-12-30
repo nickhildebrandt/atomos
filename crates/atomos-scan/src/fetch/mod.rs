@@ -818,6 +818,8 @@ fn named(domain: &str, fields: &[&[u8]]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+
     use super::arrival::Unreceived;
     use super::{Error, Keeper, joined, known_key, latest_key, named, reduced, references};
     use crate::feeds::{Addresses, Feed, Kept};
@@ -856,7 +858,10 @@ mod tests {
         let keeper = Keeper::open(
             directory.path(),
             &atomos_cache::usage::Usage::new(),
-            atomos_https::Client::new(atomos_http_agent::policy::SCAN),
+            atomos_https::Client::new(
+                atomos_http_agent::policy::SCAN,
+                Checked::Not(Unchecked::TestAuthority),
+            ),
             Addresses::default(),
         )
         .expect("a keeper");

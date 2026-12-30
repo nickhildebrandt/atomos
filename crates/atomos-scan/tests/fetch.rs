@@ -19,7 +19,8 @@ use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
 use atomos_testkit::published::{Document, Heard, Published, YEARS};
 
 use common::{
-    addresses, client, crates, fixture, gzipped, keeper, packages, published, sha256, tagged, usage,
+    addresses, client, crates, fixture, gzipped, keeper, packages, published, sha256, tagged,
+    unchecked, usage,
 };
 
 /// What was heard of `path`.
@@ -1054,7 +1055,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let plain = Keeper::open(
         directory.path(),
         &usage(),
-        atomos_https::Client::new(atomos_http_agent::policy::SCAN).reaching(plain),
+        atomos_https::Client::new(atomos_http_agent::policy::SCAN, unchecked()).reaching(plain),
         Addresses {
             kev: plain.to_owned(),
             ..Addresses::default()
@@ -1074,7 +1075,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let unnamed = Keeper::open(
         directory.path(),
         &usage(),
-        atomos_https::Client::new(atomos_http_agent::policy::SCAN),
+        atomos_https::Client::new(atomos_http_agent::policy::SCAN, unchecked()),
         Addresses {
             kev: "https://localhost:1/kev.json".to_owned(),
             ..Addresses::default()
@@ -1099,7 +1100,7 @@ fn a_directory_that_cannot_be_a_store_is_said_to() {
     let refused = Keeper::open(
         &file,
         &usage(),
-        atomos_https::Client::new(atomos_http_agent::policy::SCAN),
+        atomos_https::Client::new(atomos_http_agent::policy::SCAN, unchecked()),
         Addresses::default(),
     )
     .expect_err("no store");

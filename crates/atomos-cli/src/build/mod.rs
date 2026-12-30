@@ -15,6 +15,7 @@ use anyhow::{Context as _, Error};
 use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::actions::Seat;
+use atomos_engine::build::prepare;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
 use atomos_modulekit::module::Asking;
@@ -503,14 +504,13 @@ fn ready(
     // The lock list's pins and identities are facts a module declares from
     // (roadmap M3.137), so the plan is derived with them.
     let locking = crate::lock::locking(taking.as_ref(), &config.name.value.to_string());
-    let planning = Asking::new(config, proofs);
+    // The invocation's one fetch scheduler, which every build of it shares.
+    let (plan, fetcher) = (Asking::new(config, proofs), crate::fetching::shared()?);
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
-        atomos_engine::build::prepare(&planning, &registry, &sources, made, locking.as_ref())
+        prepare(&plan, &registry, &sources, made, locking.as_ref(), fetcher)
             .with_context(|| format!("{display}: working out what to build"))
     })?;
-    // The invocation's one fetch scheduler, which every build of it shares.
     let prepared = as_recorded(prepared, record, (&display, &read), route)?
-        .fetching(crate::fetching::shared()?)
         .reaching(crate::fetching::reaching()?);
     Ok(Ready {
         display,

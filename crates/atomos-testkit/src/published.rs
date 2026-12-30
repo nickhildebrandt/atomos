@@ -821,6 +821,7 @@ mod tests {
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{Client, Server, Uninterrupted};
     use atomos_http::{Head as _, Limits};
     use atomos_secret::SecretString;
@@ -981,7 +982,11 @@ mod tests {
         let _ = plain.read_to_end(&mut Vec::new());
         // TLS, and nothing asked: the client's half closed, and its end
         // waited for, the publisher's.
-        let client = Client::trusting_only(published.pem().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            published.pem().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a port");
         let mut tls = client
             .connect(

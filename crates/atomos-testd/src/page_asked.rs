@@ -18,6 +18,7 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_error::said;
 use atomos_http_agent::Bound;
 use atomos_http_agent::policy::ASKED_PAGES;
@@ -46,10 +47,12 @@ pub(crate) struct Question {
 
 /// `ask-https <host> <port> <target> <seconds> <status> <text> <turned>`:
 /// whether the page is answered as the test asks, by the machine's own
-/// client, trusting the machine's store.
+/// client, trusting the machine's store. The page is the test's own
+/// world's, which no revocation list names: nothing is judged by one
+/// ([`Unchecked::TestAuthority`]).
 pub(crate) fn verb(arguments: &[String]) -> ExitCode {
     ended(asked(arguments, |url| {
-        atomos_https::Client::new(ASKED_PAGES).reaching(url)
+        atomos_https::Client::new(ASKED_PAGES, Checked::Not(Unchecked::TestAuthority)).reaching(url)
     }))
 }
 
@@ -189,6 +192,7 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use atomos_cryptography::tls::Server;
+    use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
     use atomos_http_agent::policy::ASKED_PAGES;
     use atomos_testkit::http::{self, Answer, Asked, Cut, Greeting, Origin, Settings};
 
@@ -393,9 +397,14 @@ mod tests {
                 turned,
             ]);
             asked(&arguments, |url| {
-                atomos_https::Client::trusting_only(ASKED_PAGES, &authority)
-                    .expect("a client of the world's roots")
-                    .reaching(url)
+                atomos_https::Client::trusting_only(
+                    ASKED_PAGES,
+                    &authority,
+                    Authority::Project,
+                    Checked::Not(Unchecked::TestAuthority),
+                )
+                .expect("a client of the world's roots")
+                .reaching(url)
             })
         };
         // The passer: answered with the status, holding the text.

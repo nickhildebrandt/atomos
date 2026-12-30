@@ -1026,7 +1026,7 @@ mod tests {
         let (code, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             synchronise(
                 &context,
-                (Ok(client()), stopped(), unrouted()),
+                (Ok(client()), None, stopped(), unrouted()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             )
@@ -1212,7 +1212,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (Ok(client()), Err(Errno::MFILE), unrouted()),
+                (Ok(client()), None, Err(Errno::MFILE), unrouted()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             ),

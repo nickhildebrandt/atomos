@@ -20,6 +20,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The revocation judgement its TLS client is handed (decision 0415): the
+# machine's source, made once in its `main`.
+atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The codings the ECB's answer is taken in, named by the one table of
@@ -38,6 +41,9 @@ atomos-json = { workspace = true }
 # Its interface's name, its socket's and its error's, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The machine's revocation source, made once in its `main` and renewed on
+# a thread of its own while a fetch lasts (decision 0415).
+atomos-revocation = { workspace = true }
 # The waits on a connection in poll(2) (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number those waits fail with (decision 0200), and the
