@@ -534,7 +534,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M22.10, M22.81, M22.82, M22.83: Screen capture, screen cast, privileged compositor interfaces
 - M22.11, M22.109: Lock screen and its guarantees
 - M22.13: Polkit agent, screenshot/recording UI, on-screen keyboard
-- M22.14, M22.88, M22.89, M22.90, M22.151: Input methods and compose key
+- M22.14, M22.88, M22.151: Text input and compose key (M22.89 and M22.90 dropped 2026-12-28, M22.714)
 - M22.15: Kiosk mode
 - M22.16: Login daemon, PAM, password policy
 - M22.17: Greeter (login screen)

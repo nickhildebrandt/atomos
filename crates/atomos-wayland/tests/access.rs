@@ -18,10 +18,8 @@ use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard
 use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
-use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
-use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_server::Display;
 use atomos_wayland_server::protocol::ProtocolError;
 
@@ -32,14 +30,9 @@ use common::client::Heard;
 const INVALID_OBJECT: u32 = 0;
 
 /// Each privileged global this crate serves, by its privilege.
-const SERVED: [(Privilege, &str); 7] = [
+const SERVED: [(Privilege, &str); 5] = [
     (Privilege::SessionLock, "ext_session_lock_manager_v1"),
     (Privilege::SecurityContext, "wp_security_context_manager_v1"),
-    (Privilege::InputMethod, "zwp_input_method_manager_v2"),
-    (
-        Privilege::VirtualKeyboard,
-        "zwp_virtual_keyboard_manager_v1",
-    ),
     (Privilege::Shell, "atomos_desktop_shell_v1"),
     (Privilege::DataControl, "ext_data_control_manager_v1"),
     (Privilege::ClipboardHistory, "atomos_clipboard_history_v1"),
@@ -93,7 +86,6 @@ fn names() -> Vec<(&'static str, u32)> {
         ShellRole::Panel,
         ShellRole::Lock,
         ShellRole::Launcher,
-        ShellRole::InputMethod,
         ShellRole::ClipboardHistory,
     ]
     .into_iter()
@@ -170,26 +162,13 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
                         (),
                     );
                 }
-                "atomos_clipboard_history_v1" => {
+                _ => {
                     let _ = world.registry.bind::<AtomosClipboardHistoryV1, (), Heard>(
                         *name,
                         1,
                         &queue,
                         (),
                     );
-                }
-                "zwp_input_method_manager_v2" => {
-                    let _ = world.registry.bind::<ZwpInputMethodManagerV2, (), Heard>(
-                        *name,
-                        1,
-                        &queue,
-                        (),
-                    );
-                }
-                _ => {
-                    let _ = world
-                        .registry
-                        .bind::<ZwpVirtualKeyboardManagerV1, (), Heard>(*name, 1, &queue, ());
                 }
             }
             if allowed.contains(interface) {
@@ -209,8 +188,6 @@ const fn global_of(privilege: Privilege) -> &'static str {
     match privilege {
         Privilege::SessionLock => "ext_session_lock_manager_v1",
         Privilege::SecurityContext => "wp_security_context_manager_v1",
-        Privilege::InputMethod => "zwp_input_method_manager_v2",
-        Privilege::VirtualKeyboard => "zwp_virtual_keyboard_manager_v1",
         Privilege::Shell => "atomos_desktop_shell_v1",
         Privilege::DataControl => "ext_data_control_manager_v1",
         Privilege::ClipboardHistory => "atomos_clipboard_history_v1",

@@ -48,6 +48,7 @@ use atomos_wayland_server::Resource;
 use super::ready::Typed;
 use super::responsiveness::Awaited;
 use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber, activation};
+use crate::input::composition::Composed;
 use crate::input::keyboard::Resolution;
 use crate::input::milliseconds;
 
@@ -142,6 +143,20 @@ pub enum Group {
     /// The program of a window of no app ([`super::Window::program`]):
     /// the windows of one process.
     Program(u32),
+}
+
+/// `resolution` as the composer made it `composed`: what the client is
+/// told of a key.
+fn resolved(resolution: &Resolution, composed: Composed) -> ResolvedKey {
+    ResolvedKey {
+        keysym: resolution.keysym.raw(),
+        latin_keysym: resolution.latin_keysym.raw(),
+        modifiers: resolution.modifiers,
+        consumed: resolution.consumed,
+        handling: composed.handling,
+        text: composed.text,
+        composing: composed.composing,
+    }
 }
 
 impl Desktop {
@@ -410,10 +425,8 @@ impl Desktop {
     }
 
     /// The key `code` pressed or released at `time_us`, meaning
-    /// `resolution`, told to the input method uncomposed where it takes
-    /// keys, else
-    /// composed by the seat's composer to the client with the keyboard's
-    /// focus.
+    /// `resolution`, composed by the seat's composer and told to the client
+    /// with the keyboard's focus.
     pub fn key(&mut self, time_us: i64, code: u32, pressed: bool, resolution: &Resolution) {
         // A key typed while an opening of the overview awaits its
         // component is held with what it means (`ready`): copied only
@@ -429,20 +442,26 @@ impl Desktop {
         {
             return;
         }
-        if !self.key_to_input_method(time_us, code, pressed, resolution) {
-            self.type_to_client(milliseconds(time_us), code, pressed, resolution);
-        }
+        self.type_to_client(milliseconds(time_us), code, pressed, resolution);
     }
 
-    /// The key `code` pressed or released at `time`, meaning `resolved`,
-    /// told to the client with the keyboard's focus.
-    pub(super) fn key_to_client(
+    /// The key `code` pressed or released at `time`, meaning `resolution`,
+    /// composed by the seat's composer and told to the client with the
+    /// focus.
+    pub(super) fn type_to_client(
         &mut self,
         time: u32,
         code: u32,
         pressed: bool,
-        resolved: &ResolvedKey,
+        resolution: &Resolution,
     ) {
+        let composed = self.text_composer.key(code, pressed, resolution);
+        self.key_to_client(time, code, pressed, &resolved(resolution, composed));
+    }
+
+    /// The key `code` pressed or released at `time`, meaning `resolved`,
+    /// told to the client with the keyboard's focus.
+    fn key_to_client(&mut self, time: u32, code: u32, pressed: bool, resolved: &ResolvedKey) {
         let client = self
             .seat
             .keyboard_focus()
@@ -464,8 +483,8 @@ impl Desktop {
         }
     }
 
-    /// The modifiers as they are now, told to the input method where it
-    /// takes keys, else to the client with the focus, where they changed.
+    /// The modifiers as they are now, told to the client with the focus
+    /// where they changed.
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
         if self.hold_typed(Typed::Modifiers(modifiers)) {
             return;
@@ -473,13 +492,23 @@ impl Desktop {
         self.modifiers_changed(modifiers);
     }
 
+    /// Takes the modifiers the keyboard holds now, told to the client with
+    /// the focus. A composition pending ends with the layout it was begun
+    /// in.
+    pub(super) fn modifiers_changed(&mut self, modifiers: Modifiers) {
+        let layout_changed = modifiers.group != self.modifiers.group;
+        self.modifiers = modifiers;
+        if layout_changed && self.text_composer.reset() {
+            self.seat.set_composing("");
+        }
+        self.seat.set_modifiers(modifiers);
+    }
+
     /// Forgets the keys held, whose releases will not come: the session's
-    /// keyboards were taken away. The input method is told the keys it took
-    /// went up.
+    /// keyboards were taken away.
     pub fn forget_keys(&mut self) {
         self.seat.forget_keys();
         self.text_composer.forget_keys();
-        self.input_method_keys_lost();
     }
 
     /// The window of the surface `window` stopped being shown, or went: it
@@ -571,10 +600,19 @@ impl Desktop {
         };
         let (afresh, handed) = self.typed_follows_the_keyboard(overview, target.as_ref());
         self.give_keyboard_from_prompt(target.as_ref(), prompting, afresh);
-        self.text_focus_moved();
+        self.text_input_focus_moved();
         if let Some(held) = handed {
             self.hand_on_typed(&held);
         }
+    }
+
+    /// The text inputs' focus moved with the keyboard's: each field of the
+    /// surface the focus left is told it left, each of the surface it went
+    /// to that it entered (decision 0303, item 7, reads the one enabled
+    /// there).
+    fn text_input_focus_moved(&self) {
+        self.text_input
+            .set_focus(self.seat.keyboard_focus().as_ref());
     }
 
     /// The index in the stack of the window of the surface `window`.

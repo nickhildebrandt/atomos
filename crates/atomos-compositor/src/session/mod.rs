@@ -1068,15 +1068,14 @@ impl<S: Screen> Session<S> {
     /// Serves a client of `role` on `stream`, as [`Session::accept`] serves
     /// one whose process the grant judged a component's or the greeter's
     /// ([`shell::grant`]): the way a test serves a component of the shell,
-    /// the greeter, or the input method, its connection. It
-    /// sees the privileged globals its role is given (desktop-quality
-    /// SE-17), and no other client ever can. A program may hold more than
-    /// one such connection. Its `process`, a pidfd of the program, is what
-    /// the desktop ends it through where it stops answering
-    /// (`desktop::liveness`). The protected dialog is never served so: its
-    /// role comes only with a live question's cookie, from the login daemon
-    /// ([`Session::attend_questions`]), so `role` is one the compositor
-    /// hands ([`HandedRole`]).
+    /// or the greeter, its connection. It sees the privileged globals its
+    /// role is given (desktop-quality SE-17), and no other client ever can.
+    /// A program may hold more than one such connection. Its `process`, a
+    /// pidfd of the program, is what the desktop ends it through where it
+    /// stops answering (`desktop::liveness`). The protected dialog is never
+    /// served so: its role comes only with a live question's cookie, from
+    /// the login daemon ([`Session::attend_questions`]), so `role` is one
+    /// the compositor hands ([`HandedRole`]).
     ///
     /// # Errors
     ///
@@ -1399,7 +1398,6 @@ impl<S: Screen> Session<S> {
             Event::Motion { time_us, .. } | Event::Position { time_us, .. } => Some(*time_us),
             _ => None,
         };
-        self.desktop.input_us = now_us;
         if let Some(request) = self.input.handle(event, &mut self.desktop) {
             self.request(request, now_us);
         }
@@ -1809,12 +1807,6 @@ impl<S: Screen> Session<S> {
         self.clients.await_room(&self.desktop.shell_waiting());
     }
 
-    /// When the input method's watchdog is due (one of [`Self::deadline`]'s).
-    #[must_use]
-    pub fn input_method_deadline(&self) -> Option<i64> {
-        self.desktop.input_method_deadline()
-    }
-
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
     /// global gone, the switcher's list shown, a window asked to close
@@ -1850,7 +1842,6 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.answer_deadline())
             .chain(self.desktop.pacing_deadline())
             .chain(self.desktop.record_deadline())
-            .chain(self.desktop.input_method_deadline())
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
@@ -1933,8 +1924,7 @@ impl<S: Screen> Session<S> {
     /// Does what is due at `now_us`, once the loop read every client: the
     /// answers owed for a quarter second recorded, and the clients whose
     /// ping reached its bound marked, a component of the shell among them
-    /// ended, the presses an input method left unanswered past its bound
-    /// sent on -- so that no client is recorded or marked whose answer only
+    /// ended -- so that no client is recorded or marked whose answer only
     /// waited to be read --; then commits the frames held for their blanks
     /// whose points have come, follows logind's answer where a switch it
     /// accepted was not said made in time ([`SWITCH_WAIT_US`]), the
@@ -1952,7 +1942,6 @@ impl<S: Screen> Session<S> {
     /// left the bus.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.expire_pings(now_us);
-        self.desktop.expire_input_method(now_us);
         self.step(now_us)
     }
 

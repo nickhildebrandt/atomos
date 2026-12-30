@@ -236,17 +236,10 @@ impl SeatState {
         locked(&self.inner).keyboard.surface.clone()
     }
 
-    /// The keymap every keyboard is handed: what an input method's keyboard
-    /// grab is handed too, and a virtual keyboard's is held to.
+    /// The keymap every keyboard is handed.
     #[must_use]
     pub fn keymap(&self) -> Arc<KeymapFile> {
         Arc::clone(&locked(&self.inner).keymap)
-    }
-
-    /// How keys repeat.
-    #[must_use]
-    pub fn repeat(&self) -> Repeat {
-        locked(&self.inner).repeat
     }
 
     fn next_serial(&self) -> Serial {
