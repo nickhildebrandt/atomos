@@ -198,7 +198,7 @@ fuzz target `decode_jbig2`.
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` `test_segment_header_example_2` -> `src/segment.rs` `the_second_example_header_reads_as_the_specification_says`
 - `hayro-jbig2:hayro-jbig2/src/memory.rs` `segment_memory_is_released` -> `tests/budget.rs` `memory_streams_decode_or_are_refused_within_their_bytes` -- a list's bytes given back when it is dropped (atomos-budget's `held` `a_list_holds_its_capacity_and_refuses_past_its_budget`, the one list type), a region's once it is on the page
 - `hayro-jbig2:hayro-jbig2/src/memory.rs` `retained_memory_is_kept` -> `tests/budget.rs` `memory_streams_decode_or_are_refused_within_their_bytes` -- intermediate regions and a dictionary in the globals kept while they live
-- `hayro-jbig2:hayro-jbig2/src/memory.rs` `released_memory_can_be_charged_again` -- not ported here: atomos-budget's `held` `a_list_holds_its_capacity_and_refuses_past_its_budget` holds it for the one list type every codec takes, `atomos_budget::HeldVec`
+- `hayro-jbig2:hayro-jbig2/src/memory.rs` `released_memory_can_be_charged_again` -- not ported: atomos-budget's `held` `a_list_holds_its_capacity_and_refuses_past_its_budget` holds it for the one list type every codec takes, `atomos_budget::HeldVec`
 - `hayro-jbig2:tests/pdfs/load/conflicting_huffman_codes.jb2` -- not ported: a reproducer of a fault of the decoder, which upstream's load harness decodes whole; roadmap M22.402 brings it in as a named test and a seed of `decode_jbig2`
 - `hayro-jbig2:tests/pdfs/load/custom_huffman_table_oob.jb2` -- not ported: a reproducer of a fault of the decoder, which upstream's load harness decodes whole; roadmap M22.402 brings it in as a named test and a seed of `decode_jbig2`
 - `hayro-jbig2:tests/pdfs/load/generic_refinement_decoding_overflow.jb2` -- not ported: a reproducer of a fault of the decoder, which upstream's load harness decodes whole; roadmap M22.402 brings it in as a named test and a seed of `decode_jbig2`
@@ -222,7 +222,7 @@ fuzz target `decode_jbig2`.
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `DecodeError` -> `src/error.rs` `Error`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `DecodeError::Cancelled` -> `src/error.rs` `Error::Stopped` -- with `DecodeError::MemoryLimitExceeded`, the budget's stop
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `DecodeError::MemoryLimitExceeded` -> `src/error.rs` `Error::Stopped` -- with `DecodeError::Cancelled`, the budget's stop
-- `hayro-jbig2:hayro-jbig2/src/error.rs` `DecodeError::Unsupported` -> `src/error.rs` `Error::ColourExtension` -- the one unsupported feature the lenient decode refuses
+- `hayro-jbig2:hayro-jbig2/src/error.rs` `DecodeError::Unsupported` -> `src/error.rs` `Error::UnsupportedColourExtension` -- the one unsupported feature the lenient decode refuses
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `ParseError::UnexpectedEof` -> `src/error.rs` `Error::Truncated`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `FormatError::InvalidHeader` -> `src/error.rs` `Error::NotAFile`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `FormatError::ReservedBits` -> `src/error.rs` `Error::ReservedBits`
@@ -246,11 +246,11 @@ fuzz target `decode_jbig2`.
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `SymbolError::OutOfRange` -> `src/error.rs` `Error::SymbolOutOfRange`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `SymbolError::Invalid` -> `src/error.rs` `Error::SymbolDictionary`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `SymbolError::InvalidStripDelta` -> `src/error.rs` `Error::StripDelta`
-- `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::BitmapDimension` -> `src/error.rs` `Error::BitmapSize`
-- `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::GridDimension` -> `src/error.rs` `Error::GridSize`
+- `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::BitmapDimension` -> `src/error.rs` `Error::BitmapTooLarge`
+- `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::GridDimension` -> `src/error.rs` `Error::GridTooLarge`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::PlacementCoordinate` -> `src/error.rs` `Error::Placement`
 - `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::Index` -> `src/error.rs` `Error::Index`
-- `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::SymbolCount` -> `src/error.rs` `Error::SymbolCount`
+- `hayro-jbig2:hayro-jbig2/src/error.rs` `OverflowError::SymbolCount` -> `src/error.rs` `Error::MoreSymbolsThanStated`
 - `hayro-jbig2:hayro-jbig2/src/file.rs` `parse_file` -> `src/file.rs` `read`
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` `parse_segment_header` -> `src/segment.rs` `read_header`
 - `hayro-jbig2:hayro-jbig2/src/segment.rs` `parse_segment_data` -> `src/segment.rs` `read_data`
