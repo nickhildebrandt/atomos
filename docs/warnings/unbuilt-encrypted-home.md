@@ -22,7 +22,8 @@ image's own home there, not the dataset's. The dataset's top stays as ZFS
 made it, `root:root 0755`. The person cannot write in their own home, and
 their Secret Service, which keeps its store under `~/.local/share`, fails as
 their session starts. Their applications then keep no secret. The home's
-claim, `storage:home<home>`, says so on the booted machine.
+claims, `storage:owner<home>`, `storage:group<home>` and
+`storage:mode<home>`, say so on the booted machine.
 
 Giving the home to its person after the pool's key is roadmap M6.39's open
 item. Until it is built, a home there works for nobody, which is a decision
