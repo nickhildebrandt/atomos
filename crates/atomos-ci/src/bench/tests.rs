@@ -213,9 +213,14 @@ impl Planted {
 }
 
 /// The bench run as a person runs it: its status, and the files it
-/// wrote, by name.
+/// wrote, by name -- the candidate's instructions, where they are counted,
+/// at its row's bound, which holds them and follows them; 1 where the
+/// candidate plants no row.
 fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
-    let (status, file, _) = benched_counting(asked, 1);
+    let count =
+        super::instructions::bound(&asked.candidate.join(atomos_conformance::budgets::LIST))
+            .unwrap_or(1);
+    let (status, file, _) = benched_counting(asked, count);
     (status, file)
 }
 
