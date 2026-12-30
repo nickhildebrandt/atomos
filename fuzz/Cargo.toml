@@ -614,9 +614,10 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
 # `hold_zfs_answers`), and a leak search and a list of open descriptors
 # memcheck answers, as what a program keeps of repeated work is judged by
-# them (`read_leak_search`, `read_open_descriptors`); and the oracle a
-# refusal is held to, that it says nothing it read (`read_canonical_json`,
-# `read_yaml`).
+# them (`read_leak_search`, `read_open_descriptors`); what a test
+# machine's probe hands over on its port (`read_probe_pieces`); and the
+# oracle a refusal is held to, that it says nothing it read
+# (`read_canonical_json`, `read_yaml`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
@@ -1831,6 +1832,10 @@ path = "targets/read_leak_search.rs"
 [[bin]]
 name = "read_open_descriptors"
 path = "targets/read_open_descriptors.rs"
+
+[[bin]]
+name = "read_probe_pieces"
+path = "targets/read_probe_pieces.rs"
 
 [[bin]]
 name = "read_threat_feeds"
