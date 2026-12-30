@@ -12,8 +12,10 @@
 //! flag, so that §2 holds (measurement 0182). A target is installed by
 //! `cargo xtask setup --for sanitizers` (`rustup target add`), and by a
 //! setup for every stage alike; what holds is that no tier runs the stage,
-//! so that nothing is built for either target but by it, and no release is
-//! built for a target but `x86_64-unknown-linux-gnu`.
+//! so that nothing is linked or run for either target but by it, and no
+//! release is built for a target but `x86_64-unknown-linux-gnu`. Stage 2
+//! checks what the jobs build for both, compiled to its metadata alone,
+//! where a change touches what such a build is made by ([`checked`]).
 //!
 //! A job a sanitizer, each in its own work:
 //!
@@ -64,6 +66,7 @@
 //! until the registry of rules lands): decision 0259 §10, class T -- the
 //! tests and the fuzz targets run under a sanitizer as tests.
 
+pub mod checked;
 pub mod report;
 pub mod selection;
 
@@ -649,14 +652,7 @@ fn units(
     let mut units = Vec::new();
     let build = setting.root.join(BUILD);
     units.push(planted(sanitizer, setting, directory, &build, log, bounds)?);
-    let metadata = crate::deps::metadata::asked(
-        &setting.root,
-        "the workspace",
-        &Setting::within(setting.cargo.clone(), &setting.root),
-        Some(HOST),
-    )
-    .map_err(|error| Stopped::Failed(atomos_error::said(&error)))?;
-    let crates = selection::crates(&metadata, &atomos_conformance::exception_crates());
+    let crates = crates_of(setting)?;
     let tested = selection::tested(sanitizer, &crates);
     let _ = writeln!(
         log,
@@ -697,6 +693,23 @@ fn units(
         units.extend(fuzzed(sanitizer, setting, directory, &build, log, bounds)?);
     }
     Ok(units)
+}
+
+/// The crates of the workspace at `setting`'s root as the decision table
+/// reads them: cargo's graph for the host's triple ([`HOST`]), and the
+/// crates that hold a granted exception.
+fn crates_of(setting: &Setting) -> Result<Vec<selection::Crate>, Stopped> {
+    let metadata = crate::deps::metadata::asked(
+        &setting.root,
+        "the workspace",
+        &Setting::within(setting.cargo.clone(), &setting.root),
+        Some(HOST),
+    )
+    .map_err(|error| Stopped::Failed(atomos_error::said(&error)))?;
+    Ok(selection::crates(
+        &metadata,
+        &atomos_conformance::exception_crates(),
+    ))
 }
 
 /// The planted crate written into `build`, the test of `sanitizer`'s

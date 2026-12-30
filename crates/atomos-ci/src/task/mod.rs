@@ -1882,6 +1882,19 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             log,
             crate::sanitizers::BOUNDS,
         ),
+        // Each sanitizer's own target, checked where the change since the
+        // base the run was given touches what its build is made by.
+        Work::SanitizerTargets => crate::sanitizers::checked::run(
+            root,
+            log,
+            base,
+            &|sanitizer| crate::sanitizers::Setting::of(sanitizer, root, None),
+            &crate::candidate::builds(
+                root,
+                std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+            )
+            .join(crate::sanitizers::BUILD),
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

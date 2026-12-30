@@ -27,6 +27,9 @@ use crate::process::Program;
 use crate::snapshot::adopted::Given;
 use crate::snapshot::{self, Kind, Places, toolchain};
 
+/// The hours of a day: a schedule of every so many runs once a day.
+const DAY_HOURS: u8 = 24;
+
 /// When a job runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Schedule {
@@ -58,12 +61,18 @@ impl Schedule {
         }
     }
 
-    /// systemd's `OnCalendar=`, where the schedule is one of times.
+    /// systemd's `OnCalendar=`, where the schedule is one of times, in the
+    /// form systemd itself normalises it to (`systemd.time(7)`): every day
+    /// at midnight for a day's hours -- an hour repeated every 24 hours,
+    /// `00/24`, is refused by systemd 257, so that a timer written so never
+    /// starts --, from midnight every `hours` hours within the day for
+    /// fewer.
     #[must_use]
     pub fn calendar(self) -> Option<String> {
         match self {
             Self::Continuous | Self::Upon(_) => None,
-            Self::Every { hours } => Some(format!("00/{hours}:00")),
+            Self::Every { hours: DAY_HOURS } => Some("*-*-* 00:00:00".to_owned()),
+            Self::Every { hours } => Some(format!("*-*-* 00/{hours}:00:00")),
         }
     }
 
@@ -231,7 +240,7 @@ pub const SANITIZERS: Job = Job {
 pub const BUDGETS_JUDGED: Job = Job {
     name: "budgets-judged",
     title: "Budgets judged",
-    does: "finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read",
+    does: "finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it",
     work: Work::Judged,
     schedule: Schedule::Every { hours: 24 },
     needs: "the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install",
@@ -1385,7 +1394,12 @@ mod tests {
         }
         assert_eq!(
             Schedule::Every { hours: 6 }.calendar().as_deref(),
-            Some("00/6:00")
+            Some("*-*-* 00/6:00:00")
+        );
+        // A day's: systemd 257 refuses an hour repeated every 24 hours.
+        assert_eq!(
+            Schedule::Every { hours: 24 }.calendar().as_deref(),
+            Some("*-*-* 00:00:00")
         );
         assert_eq!(
             Schedule::Every { hours: 6 }.cron().as_deref(),
@@ -1393,6 +1407,73 @@ mod tests {
         );
         assert_eq!(Schedule::Continuous.calendar(), None);
         assert_eq!(Schedule::Continuous.cron(), None);
+    }
+
+    /// Verifies: REQ-CI-15. Technique: equivalence partitioning over
+    /// the schedules of times -- every job's, and every number of hours
+    /// that divides the day, the day itself among them. Oracle: systemd's
+    /// own reading of a calendar (`systemd-analyze calendar`, systemd 257)
+    /// -- it reads each, normalises it to itself, and its next two starts
+    /// lie that many hours apart -- Debian's, pinned (decision 0077), as
+    /// the machines that run the timers have it.
+    #[test]
+    #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+    fn every_schedule_of_times_is_a_calendar_systemd_starts_every_so_many_hours() {
+        let jobs = JOBS.iter().filter_map(|job| match job.schedule {
+            Schedule::Every { hours } => Some(hours),
+            Schedule::Continuous | Schedule::Upon(_) => None,
+        });
+        let dividing = (1..=24).filter(|hours| 24 % hours == 0);
+        for hours in jobs.chain(dividing) {
+            let calendar = Schedule::Every { hours }
+                .calendar()
+                .expect("a schedule of times");
+            let said = atomos_testkit::run::pinned("systemd-analyze")
+                .args(["calendar", "--iterations=2", &calendar])
+                .env("TZ", "UTC")
+                .env("LC_ALL", "C")
+                .output()
+                .expect("systemd-analyze asked");
+            let text = String::from_utf8_lossy(&said.stdout);
+            assert!(
+                said.status.success(),
+                "{calendar}: {}",
+                String::from_utf8_lossy(&said.stderr)
+            );
+            assert!(
+                text.lines()
+                    .any(|line| line.trim() == format!("Normalized form: {calendar}")),
+                "{calendar}: {text}"
+            );
+            // "    Next elapse: Wed 2026-12-30 00:00:00 UTC", then
+            // "   Iteration #2: Wed 2026-12-30 06:00:00 UTC".
+            let starts: Vec<jiff::civil::DateTime> = text
+                .lines()
+                .filter_map(|line| {
+                    let (label, when) = line.trim().split_once(": ")?;
+                    ["Next elapse", "Iteration #2"]
+                        .contains(&label)
+                        .then_some(when)
+                })
+                .map(|when| {
+                    let civil = when
+                        .split_once(' ')
+                        .and_then(|(_, rest)| rest.strip_suffix(" UTC"))
+                        .unwrap_or_else(|| panic!("{calendar}: {when}"));
+                    civil
+                        .parse()
+                        .unwrap_or_else(|_| panic!("{calendar}: {civil}"))
+                })
+                .collect();
+            let [first, second] = starts[..] else {
+                panic!("{calendar}: two starts: {text}");
+            };
+            assert_eq!(
+                first.duration_until(second),
+                jiff::SignedDuration::from_hours(i64::from(hours)),
+                "{calendar}: {text}"
+            );
+        }
     }
 
     #[test]
@@ -1424,7 +1505,7 @@ mod tests {
         );
         let timer = timer(job).expect("a timer");
         assert!(
-            timer.contains("\nOnCalendar=00/6:00\n")
+            timer.contains("\nOnCalendar=*-*-* 00/6:00:00\n")
                 && timer.contains("\nPersistent=true\n")
                 && !timer.contains('@'),
             "{timer}"
@@ -1449,7 +1530,7 @@ mod tests {
         assert!(table.contains(
             "| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes"
         ));
-        assert!(table.contains("every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`)"));
+        assert!(table.contains("every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`)"));
     }
 
     /// Verifies: REQ-CI-16. Technique: equivalence partitioning over the
@@ -1769,6 +1850,7 @@ mod tests {
             age: std::time::Duration::from_hours(1),
             tree: "t".to_owned(),
             judged: 4,
+            waiting: Vec::new(),
         };
         assert!(super::budgets_judged(Ok(last), &output).is_ok());
         let reds = vec![

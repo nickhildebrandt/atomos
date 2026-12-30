@@ -94,11 +94,12 @@ case " $FIXTURE_KEEPS " in *" $stage "*)
     # its directory made at the mask the job runs with where it is not yet.
     mkdir -p "$ATOMOS_CI_HISTORY" && printf '1\tcommit\ta\t1.0\tok\t%s\n' "$stage" >> "$ATOMOS_CI_HISTORY/acceptance-commit.tsv" ;;
 esac
-if [ "$stage" = clippy ] && [ -n "$FIXTURE_FAIL_AFTER" ]; then
-    # Failed once the file named is there, within a minute: 3000 looks of
-    # 20 ms, and 3 where it never came.
+if [ "$stage" = clippy ] && [ -n "$FIXTURE_FAIL_AFTER$FIXTURE_FAIL_AFTER_ENDED" ]; then
+    # Failed once the file named is there or the run's events say the job
+    # named ended, within a minute: 3000 looks of 20 ms, 3 where it never came.
     for _ in $(seq 3000); do
-        [ -e "$FIXTURE_FAIL_AFTER" ] && { echo "  FAIL  clippy: as the test asked"; exit 1; }
+        { [ -e "$FIXTURE_FAIL_AFTER" ] || grep -qsF "{\"event\":\"ended\",\"job\":\"$FIXTURE_FAIL_AFTER_ENDED\"" \
+            "$ATOMOS_CI_RUN/events.jsonl"; } && { echo "  FAIL  clippy: as the test asked"; exit 1; }
         sleep 0.02
     done
     exit 3
@@ -703,6 +704,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "plan.txt",
         "events.jsonl",
         "clippy-wayland-panics.log",
+        "clippy-sanitizer-targets.log",
         "clippy-legacy.log",
         "contract-legacy.log",
         "contract-cryptography.log",
@@ -711,20 +713,20 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(run.join(file).is_file(), "{file}");
     }
-    // Six jobs, each started and ended: clippy's two -- the compositor's
-    // protocol code held to no reachable panic, and the shell script's
-    // checks -- and the contract stage's four -- the shell script's checks,
+    // Seven jobs, each started and ended: clippy's three -- the compositor's
+    // protocol code held to no reachable panic, the sanitizers' targets'
+    // check, the script's -- and the contract stage's four -- the script's,
     // the cryptography audit, the test targets' suites and the tests on
     // their way out -- between the run's opening and its closing, and the
     // status it exited with last. The fixture's list is empty: no line
     // says a test left out.
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 15, "{events}");
+    assert_eq!(events.lines().count(), 17, "{events}");
     let lines: Vec<&str> = events.lines().collect();
     assert!(
         lines[0].starts_with(r#"{"event":"opened","#)
-            && lines[13].starts_with(r#"{"event":"closed","#)
-            && lines[14] == r#"{"event":"exited","status":0}"#,
+            && lines[15].starts_with(r#"{"event":"closed","#)
+            && lines[16] == r#"{"event":"exited","status":0}"#,
         "{events}"
     );
     assert!(!events.contains(r#""event":"left out""#), "{events}");
@@ -1559,7 +1561,8 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_by_no_gate(
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    fixture.told(&[("FAIL", "clippy")]);
+    // Failed after the stage's own job ended: one cancelled keeps no stage.
+    fixture.told(&[("FAIL_AFTER_ENDED", "clippy/sanitizer-targets")]);
     let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();

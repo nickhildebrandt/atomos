@@ -22,8 +22,40 @@
 rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
 rustdocflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
 
+# The sanitizers' targets (CONTRIBUTING §2): the same machine and C library,
+# the standard library built with AddressSanitizer or ThreadSanitizer. Each is
+# given the target's settings above, the very same -- the one reader of this
+# file refuses any other -- so that the sanitizers build the workspace as the
+# target does, and atomos-hardware, which refuses a build for less than the
+# baseline, builds for them too.
+[target.x86_64-unknown-linux-gnuasan]
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
+rustdocflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
+
+[target.x86_64-unknown-linux-gnutsan]
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
+rustdocflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
+
+# tss-esapi-sys 0.6.0's build script parses the triple with target-lexicon
+# 0.12, which knows neither sanitizer's target, and panics; all it does is to
+# find Debian's four libraries of the TPM Software Stack by pkg-config. Cargo
+# takes them from here instead and runs no build script of the package (the
+# Cargo Book, "Overriding build scripts"); tss-esapi reads the major release
+# of the version. Debian 13's libtss2-dev is 4.1.3 (ci/tools.tsv). Goes with
+# tss-esapi (roadmap M3.309, the block tssbinding), whose binding has no
+# build script.
+[target.x86_64-unknown-linux-gnuasan.tss2-esys]
+rustc-link-lib = ["tss2-sys", "tss2-esys", "tss2-tctildr", "tss2-mu"]
+version = "4.1.3"
+
+[target.x86_64-unknown-linux-gnutsan.tss2-esys]
+rustc-link-lib = ["tss2-sys", "tss2-esys", "tss2-tctildr", "tss2-mu"]
+version = "4.1.3"
+
 [env]
 CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
+CFLAGS_x86_64_unknown_linux_gnuasan = "-march=x86-64-v3"
+CFLAGS_x86_64_unknown_linux_gnutsan = "-march=x86-64-v3"
 # atomos's sysroot (atomos-sysroot, roadmap M24.8): the libraries atomos
 # builds itself, which a program links against there and nowhere else --
 # laid by `cargo xtask setup`, held to its pins by every build script that

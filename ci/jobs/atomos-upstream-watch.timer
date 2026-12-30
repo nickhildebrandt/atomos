@@ -5,7 +5,7 @@
 Description=Watch the upstreams atomos follows (decision 0125)
 
 [Timer]
-OnCalendar=00/24:00
+OnCalendar=*-*-* 00:00:00
 RandomizedDelaySec=15min
 Persistent=true
 

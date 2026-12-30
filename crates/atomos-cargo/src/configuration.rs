@@ -48,7 +48,27 @@
 //!   of another name is refused: one named for an external subcommand --
 //!   `deny`, `audit`, `machete` -- takes its place, so that `cargo deny`
 //!   would run whatever it says; and its words are cargo's command line,
-//!   where a `--config` says anything a configuration could.
+//!   where a `--config` says anything a configuration could;
+//! - the same three settings for each of the sanitizers' targets
+//!   ([`SANITIZER_TARGETS`], CONTRIBUTING §2): `[target.<triple>]
+//!   rustflags` and `rustdocflags`, `[env] CFLAGS_<triple>`, each the
+//!   very value the target's own is given -- a sanitizer's target builds
+//!   the workspace as the target does, for the same processor, which
+//!   `atomos-hardware` refuses to be built without, and nothing beside it.
+//!   A target's settings are given whole or not at all: one of them that
+//!   differs, or is missing beside the others, is refused
+//!   ([`Malformed::Unlike`]), so that the sanitizers' builds never drift
+//!   from the target's;
+//! - `[target.<sanitizer's triple>.tss2-esys]`, the one package whose
+//!   build script cannot build for a sanitizer's target:
+//!   `tss-esapi-sys` 0.6.0 parses the triple with `target-lexicon` 0.12,
+//!   which knows neither, and panics. Its `rustc-link-lib`, the four
+//!   libraries of Debian's TPM Software Stack ([`TSS2_LIBRARIES`]), and the
+//!   `version` it would have found, from which `tss-esapi`'s own script
+//!   reads the major release -- Cargo's override of a package's `links`
+//!   ("The `links` Manifest Key", the Cargo Book), under which Cargo runs
+//!   no build script of it at all. It goes with `tss-esapi` (roadmap
+//!   M3.309, the block tssbinding), whose binding has no build script.
 //!
 //! The repository's rules (`atomos-conformance`) hold the processor named
 //! to atomos's baseline (`atomos_hardware::level::BASELINE`, decision
@@ -95,6 +115,46 @@ use std::path::Path;
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
 
+/// The target every program of the workspace is built for.
+const TARGET: &str = "x86_64-unknown-linux-gnu";
+
+/// AddressSanitizer's target: the standard library built with it,
+/// distributed with the pinned stable release (CONTRIBUTING §2, Q-642).
+pub const ADDRESS_SANITIZER: &str = "x86_64-unknown-linux-gnuasan";
+
+/// ThreadSanitizer's target, beside AddressSanitizer's.
+pub const THREAD_SANITIZER: &str = "x86_64-unknown-linux-gnutsan";
+
+/// The sanitizers' targets, which the file gives the target's own
+/// settings, each the same.
+pub const SANITIZER_TARGETS: [&str; 2] = [ADDRESS_SANITIZER, THREAD_SANITIZER];
+
+/// Every target the file gives settings, the target first, each with the
+/// variable of the flags the `cc` crate compiles C for it with
+/// (`CFLAGS_<triple>`, its dashes underscores).
+const TARGETS: [(&str, &str); 3] = [
+    (TARGET, CFLAGS),
+    (ADDRESS_SANITIZER, "CFLAGS_x86_64_unknown_linux_gnuasan"),
+    (THREAD_SANITIZER, "CFLAGS_x86_64_unknown_linux_gnutsan"),
+];
+
+/// The package whose `links` a sanitizer's target overrides: Debian's TPM
+/// Software Stack's ESAPI, which `tss-esapi-sys` links, and whose build
+/// script cannot build for either target.
+const TSS2: &str = "tss2-esys";
+
+/// The libraries `tss-esapi-sys`'s build script would have found, by
+/// pkg-config, in its order: the system API, the ESAPI, the TCTIs' loader
+/// and the marshalling.
+pub const TSS2_LIBRARIES: [&str; 4] = ["tss2-sys", "tss2-esys", "tss2-tctildr", "tss2-mu"];
+
+/// The key of the libraries an override of `links` names.
+const LINK_LIBRARIES: &str = "rustc-link-lib";
+
+/// The key of the version an override of `links` hands the packages that
+/// depend on it (`DEP_TSS2_ESYS_VERSION`).
+const VERSION: &str = "version";
+
 /// The table of the variables cargo gives what it runs.
 const ENV_TABLE: &str = "[env]";
 
@@ -137,9 +197,9 @@ const SYSROOT: (&str, &str) = (
 const SYSROOT_BENEATH: &str = "target/sysroot";
 
 /// Every variable the file's `[env]` may name, which cargo gives every
-/// program it runs ([`Settings::environment`]): the C compiler's flags and
-/// the sysroot.
-pub const ENVIRONMENT: [&str; 2] = [CFLAGS, SYSROOT.0];
+/// program it runs ([`Settings::environment`]): the C compiler's flags,
+/// for the target and for each sanitizer's, and the sysroot.
+pub const ENVIRONMENT: [&str; 4] = [TARGETS[0].1, TARGETS[1].1, TARGETS[2].1, SYSROOT.0];
 
 /// The codegen settings a `-C` is read with: those that choose the
 /// processor, of which only the baseline's `target-cpu` is passed on.
@@ -192,6 +252,12 @@ pub struct Settings {
     /// Where the sysroot lies beneath the workspace, where the file names
     /// it (its `[env]` key `ATOMOS_SYSROOT`).
     pub sysroot: Option<&'static str>,
+    /// The sanitizers' targets the file gives the target's settings, each
+    /// the same, in the order of [`SANITIZER_TARGETS`].
+    pub sanitizers: Vec<&'static str>,
+    /// The sanitizers' targets the file overrides `tss2-esys`'s `links`
+    /// for, each with the version it hands on, in the order of the file.
+    pub tss2: Vec<(&'static str, String)>,
 }
 
 /// Why a `.cargo/config.toml` is refused: each says the line, counting
@@ -203,8 +269,11 @@ pub enum Malformed {
         "line {line}, {text:?}, is no setting of Cargo's configuration the repository uses: only \
          [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the processor \
          and compress the debug sections, and [env] CFLAGS_x86_64_unknown_linux_gnu, which \
-         chooses the processor, and [alias] xtask, each as the repository writes it; anything \
-         else could take a crate from elsewhere or run a program unread"
+         chooses the processor, the same for each sanitizer's target, \
+         x86_64-unknown-linux-gnuasan and x86_64-unknown-linux-gnutsan, with \
+         [target.<its triple>.tss2-esys] rustc-link-lib and version, and [alias] xtask, each as \
+         the repository writes it; anything else could take a crate from elsewhere or run a \
+         program unread"
     )]
     Unpassed {
         /// The line.
@@ -261,6 +330,39 @@ pub enum Malformed {
     /// A table or a setting said a second time.
     #[error("line {0} says again what an earlier line said")]
     Twice(usize),
+    /// A sanitizer's target given a setting other than the target's own,
+    /// or none of one the target is given, or one the target is not.
+    #[error(
+        "line {line}: {target} is given other {setting} than x86_64-unknown-linux-gnu, or not \
+         the same of them: a sanitizer's target builds the workspace as the target does -- for \
+         the same processor, with the same compression and the same C flags -- so it is given \
+         each of the target's settings, the very same, or none at all"
+    )]
+    Unlike {
+        /// The line that names the target, its table's or its variable's,
+        /// where the setting is not there, or the setting's own.
+        line: usize,
+        /// The sanitizer's target.
+        target: &'static str,
+        /// The setting, as the file names it.
+        setting: &'static str,
+    },
+    /// An override of `tss2-esys`'s `links` that lacks one of its two
+    /// settings.
+    #[error(
+        "line {line}: [target.{target}.tss2-esys] gives no {setting}: cargo runs no build script \
+         where a table overrides it, so the table gives both -- rustc-link-lib, the TPM's four \
+         libraries, without which they are not linked, and version, which tss-esapi's build \
+         script reads"
+    )]
+    Unlinked {
+        /// The line of the table's heading.
+        line: usize,
+        /// The sanitizer's target.
+        target: &'static str,
+        /// The setting it lacks, as the file names it.
+        setting: &'static str,
+    },
 }
 
 /// The table a line is in.
@@ -268,12 +370,86 @@ pub enum Malformed {
 enum Table {
     /// None yet: the top of the file.
     Top,
-    /// The target's.
-    Target,
+    /// A target's, by its place in [`TARGETS`].
+    Target(usize),
+    /// The override of `tss2-esys`'s `links` for a sanitizer's target, by
+    /// its place in [`TARGETS`].
+    Linked(usize),
     /// The variables'.
     Env,
     /// The aliases'.
     Alias,
+}
+
+/// What the file gives one target, each setting with the line that says
+/// it.
+#[derive(Debug, Clone, Default)]
+struct Given {
+    /// The first line that names the target: its table's, or its C flags'.
+    named: Option<usize>,
+    /// rustc's flags.
+    rustflags: Option<(usize, Vec<String>)>,
+    /// rustdoc's flags.
+    rustdocflags: Option<(usize, Vec<String>)>,
+    /// The C compiler's flags.
+    cflags: Option<(usize, String)>,
+    /// The line of the heading of its override of `tss2-esys`'s `links`,
+    /// with whether the override gives the libraries and the version.
+    linked: Option<(usize, bool, bool)>,
+}
+
+impl Given {
+    /// The target's table or variable named at `line`, where nothing named
+    /// it before.
+    fn name(&mut self, line: usize) {
+        self.named.get_or_insert(line);
+    }
+
+    /// The setting its override of `tss2-esys`'s `links` lacks, with the
+    /// line of the override's heading, where it has one.
+    fn unlinked(&self) -> Option<(usize, &'static str)> {
+        match self.linked? {
+            (line, false, _) => Some((line, LINK_LIBRARIES)),
+            (line, true, false) => Some((line, VERSION)),
+            (_, true, true) => None,
+        }
+    }
+
+    /// The first of its settings that is not `target`'s own -- of another
+    /// value, or there where the target's is not, or not there where the
+    /// target's is -- by the name the file says it with and the line that
+    /// says it, or that names the target where it is not there.
+    fn unlike(&self, target: &Self, cflags: &'static str) -> Option<(usize, &'static str)> {
+        /// A setting's value, without its line.
+        fn value<T>(setting: Option<&(usize, T)>) -> Option<&T> {
+            setting.map(|(_, value)| value)
+        }
+        /// The line that says a setting of the target's -- or, where it is
+        /// not there, the one that names the target -- where its value is
+        /// not the target's.
+        fn differs<T: PartialEq>(
+            own: Option<&(usize, T)>,
+            theirs: Option<&(usize, T)>,
+            named: usize,
+        ) -> Option<usize> {
+            (value(own) != value(theirs)).then(|| own.map_or(named, |(line, _)| *line))
+        }
+        let named = self.named.unwrap_or_default();
+        differs(self.rustflags.as_ref(), target.rustflags.as_ref(), named)
+            .map(|line| (line, "rustflags"))
+            .or_else(|| {
+                differs(
+                    self.rustdocflags.as_ref(),
+                    target.rustdocflags.as_ref(),
+                    named,
+                )
+                .map(|line| (line, RUSTDOCFLAGS))
+            })
+            .or_else(|| {
+                differs(self.cflags.as_ref(), target.cflags.as_ref(), named)
+                    .map(|line| (line, cflags))
+            })
+    }
 }
 
 /// What `text`, a `.cargo/config.toml`, gives the compile: the settings
@@ -283,15 +459,65 @@ enum Table {
 ///
 /// [`Malformed`]: a line that is no comment, no table this reads, and no
 /// setting of it; a flag that chooses more than the processor; a table or
-/// a setting said twice; and held to [`Processor::Baseline`], a processor
+/// a setting said twice; a sanitizer's target given other settings than
+/// the target ([`Malformed::Unlike`]); an override of `tss2-esys`'s `links`
+/// without its libraries or its version ([`Malformed::Unlinked`]); and
+/// held to [`Processor::Baseline`], a processor
 /// other than the baseline, a target feature, no processor named for rustc
 /// or C, or rustdoc's flags that name none. A file without rustdoc's flags
 /// is read: the image programs' build runs no rustdoc, and the workspace's
 /// own file is held to name them by its rule (C-PROCESSOR-1).
 pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
+    let (mut settings, given) = lines(text, processor)?;
+    let [target, sanitizers @ ..] = &given;
+    for ((name, cflags), sanitizer) in TARGETS.iter().skip(1).zip(sanitizers) {
+        if let Some((line, setting)) = sanitizer.unlinked() {
+            return Err(Malformed::Unlinked {
+                line,
+                target: name,
+                setting,
+            });
+        }
+        if sanitizer.named.is_none() {
+            continue;
+        }
+        if let Some((line, setting)) = sanitizer.unlike(target, cflags) {
+            return Err(Malformed::Unlike {
+                line,
+                target: name,
+                setting,
+            });
+        }
+        settings.sanitizers.push(*name);
+    }
+    let flags = |given: &Option<(usize, Vec<String>)>| {
+        given
+            .as_ref()
+            .map_or_else(Vec::new, |(_, flags)| flags.clone())
+    };
+    settings.rustflags = flags(&target.rustflags);
+    settings.rustdocflags = flags(&target.rustdocflags);
+    settings.cflags = target.cflags.as_ref().map(|(_, flags)| flags.clone());
+    if let Processor::Baseline(baseline) = processor {
+        held_to_baseline(&settings, target.rustdocflags.is_some(), baseline)?;
+    }
+    Ok(settings)
+}
+
+/// Every line of `text` read, each setting held to `processor` by its form:
+/// the settings of the target's own table and variables beside the
+/// sysroot's and the overrides, and what each target is given, by its
+/// place in [`TARGETS`].
+///
+/// # Errors
+///
+/// [`Malformed`]: a line that is no comment, no table this reads and no
+/// setting of it, a flag out of its form, a table or a setting said twice.
+fn lines(text: &str, processor: Processor) -> Result<(Settings, [Given; 3]), Malformed> {
     let mut settings = Settings::default();
+    let mut given: [Given; 3] = Default::default();
     let mut table = Table::Top;
-    let mut seen: Vec<&str> = Vec::new();
+    let mut seen: Vec<(Table, &str)> = Vec::new();
     for (at, line) in text.lines().enumerate() {
         let number = at + 1;
         let unpassed = || Malformed::Unpassed {
@@ -301,43 +527,69 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let said = match (table, line.split_once(" = ")) {
-            (_, None) if line == TARGET_TABLE => {
-                table = Table::Target;
-                line
+        let setting = line.split_once(" = ");
+        let cflags = setting
+            .and_then(|(name, _)| TARGETS.iter().position(|(_, variable)| *variable == name));
+        let said = match (table, setting, cflags) {
+            (_, None, _) => {
+                table = heading(line).ok_or_else(unpassed)?;
+                headed(table, number, &mut given);
+                (Table::Top, line)
             }
-            (_, None) if line == ENV_TABLE => {
-                table = Table::Env;
-                line
+            (Table::Alias, Some((XTASK, value)), _)
+                if basic_string(value) == Some(XTASK_COMMAND) =>
+            {
+                (table, XTASK)
             }
-            (_, None) if line == ALIAS_TABLE => {
-                table = Table::Alias;
-                line
+            (Table::Target(index), Some(("rustflags", value)), _) => {
+                let flags = strings(value).ok_or_else(unpassed)?;
+                rustflags(&flags, number, processor)?;
+                of(&mut given, index).rustflags = Some((number, flags));
+                (table, "rustflags")
             }
-            (Table::Alias, Some((XTASK, value))) if basic_string(value) == Some(XTASK_COMMAND) => {
-                XTASK
+            (Table::Target(index), Some((RUSTDOCFLAGS, value)), _) => {
+                let flags = strings(value).ok_or_else(unpassed)?;
+                rustflags(&flags, number, processor)?;
+                of(&mut given, index).rustdocflags = Some((number, flags));
+                (table, RUSTDOCFLAGS)
             }
-            (Table::Target, Some(("rustflags", value))) => {
-                settings.rustflags = strings(value).ok_or_else(unpassed)?;
-                rustflags(&settings.rustflags, number, processor)?;
-                "rustflags"
+            (Table::Linked(index), Some((LINK_LIBRARIES, value)), _)
+                if strings(value).is_some_and(|libraries| libraries == TSS2_LIBRARIES) =>
+            {
+                let target = of(&mut given, index);
+                target.linked = target
+                    .linked
+                    .map(|(line, _, version)| (line, true, version));
+                (table, LINK_LIBRARIES)
             }
-            (Table::Target, Some((RUSTDOCFLAGS, value))) => {
-                settings.rustdocflags = strings(value).ok_or_else(unpassed)?;
-                rustflags(&settings.rustdocflags, number, processor)?;
-                RUSTDOCFLAGS
+            (Table::Linked(index), Some((VERSION, value)), _) => {
+                let version = basic_string(value)
+                    .filter(|version| is_version(version))
+                    .ok_or_else(unpassed)?;
+                settings.tss2.extend(
+                    TARGETS
+                        .get(index)
+                        .map(|(target, _)| (*target, version.to_owned())),
+                );
+                let target = of(&mut given, index);
+                target.linked = target
+                    .linked
+                    .map(|(line, libraries, _)| (line, libraries, true));
+                (table, VERSION)
             }
-            (Table::Env, Some((name, value))) if (name, value) == SYSROOT => {
+            (Table::Env, Some((name, value)), _) if (name, value) == SYSROOT => {
                 settings.sysroot = Some(SYSROOT_BENEATH);
-                SYSROOT.0
+                (table, SYSROOT.0)
             }
-            (Table::Env, Some((CFLAGS, value))) => {
+            (Table::Env, Some((name, value)), Some(index)) => {
                 let flags = basic_string(value).ok_or_else(unpassed)?;
                 for flag in flags.split(' ') {
                     held(flag, &C_FLAGS, number, processor)?;
                 }
-                settings.cflags = Some(flags.to_owned());
-                CFLAGS
+                let target = of(&mut given, index);
+                target.name(number);
+                target.cflags = Some((number, flags.to_owned()));
+                (table, name)
             }
             _ => return Err(unpassed()),
         };
@@ -346,9 +598,43 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
         }
         seen.push(said);
     }
-    let Processor::Baseline(baseline) = processor else {
-        return Ok(settings);
-    };
+    Ok((settings, given))
+}
+
+/// What each target is `given` told of the table `table` whose heading is
+/// at line `number`: a target's names it, and an override of `tss2-esys`'s
+/// `links` begins, giving nothing yet.
+fn headed(table: Table, number: usize, given: &mut [Given; 3]) {
+    match table {
+        Table::Target(index) => of(given, index).name(number),
+        Table::Linked(index) => of(given, index).linked = Some((number, false, false)),
+        Table::Top | Table::Env | Table::Alias => {}
+    }
+}
+
+/// What the file gives the target at `index` of [`TARGETS`]: every index
+/// this reader makes is a target's place in that list -- the target's,
+/// AddressSanitizer's or ThreadSanitizer's --, so none is out of it.
+fn of(given: &mut [Given; 3], index: usize) -> &mut Given {
+    let [target, address, thread] = given;
+    match index {
+        0 => target,
+        1 => address,
+        _ => thread,
+    }
+}
+
+/// `settings` held to the baseline `baseline`: rustc's and C's flags
+/// name it, and rustdoc's where the file gives them (`rustdoc`).
+///
+/// # Errors
+///
+/// [`Malformed::NoProcessor`], naming the first compiler told none.
+fn held_to_baseline(
+    settings: &Settings,
+    rustdoc: bool,
+    baseline: &'static str,
+) -> Result<(), Malformed> {
     if !settings
         .rustflags
         .iter()
@@ -372,7 +658,7 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
             baseline,
         });
     }
-    if seen.contains(&RUSTDOCFLAGS)
+    if rustdoc
         && !settings
             .rustdocflags
             .iter()
@@ -384,7 +670,35 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
             baseline,
         });
     }
-    Ok(settings)
+    Ok(())
+}
+
+/// The table `line` heads, where it is one this reader reads: a target's,
+/// the override of `tss2-esys`'s `links` for a sanitizer's target, the
+/// variables' or the aliases'.
+fn heading(line: &str) -> Option<Table> {
+    match line {
+        ENV_TABLE => return Some(Table::Env),
+        ALIAS_TABLE => return Some(Table::Alias),
+        _ => {}
+    }
+    let inner = line.strip_prefix("[target.")?.strip_suffix(']')?;
+    let linked = inner
+        .strip_suffix(TSS2)
+        .and_then(|triple| triple.strip_suffix('.'));
+    let index = |triple: &str| TARGETS.iter().position(|(target, _)| *target == triple);
+    match linked {
+        Some(triple) => index(triple).filter(|index| *index > 0).map(Table::Linked),
+        None => index(inner).map(Table::Target),
+    }
+}
+
+/// Whether `version` is a release's version as pkg-config says it:
+/// numbers, a dot between each two.
+fn is_version(version: &str) -> bool {
+    version
+        .split('.')
+        .all(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// This reader's own source, as a program was built from it: the one
@@ -409,15 +723,21 @@ impl Settings {
     /// The variables cargo gives every program it runs in the workspace at
     /// `workspace` -- the directory that holds the file's `.cargo/` -- as
     /// the file's `[env]` names them and cargo resolves them: the C
-    /// compiler's flags as written, and the sysroot beneath the workspace.
-    /// cargo gives each only where the environment it runs in has none of
-    /// that name (`[env]`'s `force`, which the file sets for none): which
-    /// of them a program is given is so its caller's to say.
+    /// compiler's flags as written, the target's and each sanitizer's
+    /// target's the file gives them -- the same --, and the sysroot beneath
+    /// the workspace. cargo gives each only where the environment it runs
+    /// in has none of that name (`[env]`'s `force`, which the file sets
+    /// for none): which of them a program is given is so its caller's to
+    /// say.
     #[must_use]
     pub fn environment(&self, workspace: &Path) -> Vec<(&'static str, OsString)> {
         let mut given = Vec::new();
         if let Some(cflags) = &self.cflags {
-            given.push((CFLAGS, OsString::from(cflags)));
+            for (target, variable) in TARGETS {
+                if target == TARGET || self.sanitizers.contains(&target) {
+                    given.push((variable, OsString::from(cflags)));
+                }
+            }
         }
         if let Some(beneath) = self.sysroot {
             given.push((SYSROOT.0, workspace.join(beneath).into_os_string()));
@@ -426,7 +746,9 @@ impl Settings {
     }
 
     /// cargo's home's `config.toml`: crates.io answered from `crates`, a
-    /// directory of them, nothing fetched, and these settings.
+    /// directory of them, nothing fetched, and these settings -- the
+    /// target's: the sanitizers' targets are left out, for which no build
+    /// that runs cargo from `/` builds.
     #[must_use]
     pub fn written(&self, crates: &str) -> String {
         use std::fmt::Write as _;
@@ -535,7 +857,10 @@ pub fn strings(value: &str) -> Option<Vec<String>> {
 mod tests {
     use atomos_hardware::level::BASELINE;
 
-    use super::{COMPRESSED_DEBUG_SECTIONS, Malformed, Processor, Settings, XTASK_COMMAND};
+    use super::{
+        ADDRESS_SANITIZER, COMPRESSED_DEBUG_SECTIONS, LINK_LIBRARIES, Malformed, Processor,
+        SANITIZER_TARGETS, Settings, THREAD_SANITIZER, VERSION, XTASK_COMMAND,
+    };
 
     /// `text` with each `BASELINE` the baseline's name, so that the tests
     /// hold whichever level it is.
@@ -574,6 +899,14 @@ mod tests {
         );
         assert_eq!(settings.rustdocflags, settings.rustflags);
         assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
+        assert_eq!(settings.sanitizers, SANITIZER_TARGETS);
+        assert_eq!(
+            settings.tss2,
+            [
+                (ADDRESS_SANITIZER, "4.1.3".to_owned()),
+                (THREAD_SANITIZER, "4.1.3".to_owned())
+            ]
+        );
         assert_eq!(
             settings.written("/cargo/registry/src/index"),
             on_the_baseline(
@@ -680,6 +1013,14 @@ mod tests {
                     std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
                 ),
                 (
+                    "CFLAGS_x86_64_unknown_linux_gnuasan",
+                    std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
+                ),
+                (
+                    "CFLAGS_x86_64_unknown_linux_gnutsan",
+                    std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
+                ),
+                (
                     "ATOMOS_SYSROOT",
                     std::ffi::OsString::from("/w/atomos/target/sysroot")
                 ),
@@ -699,6 +1040,343 @@ mod tests {
             .collect();
         assert_eq!(names, super::ENVIRONMENT);
         assert_eq!(Settings::default().environment(workspace), []);
+    }
+
+    /// The target's settings as the tests of the sanitizers' targets give
+    /// them, `BASELINE` its name: rustc's and rustdoc's flags, and C's.
+    /// A reading of a file: the build's, held to the baseline, or the deps
+    /// stage's.
+    type Reading = fn(&str) -> Result<Settings, Malformed>;
+
+    const TARGET_S: &str = "[target.x86_64-unknown-linux-gnu]\n\
+                            rustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+                            rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+                            [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n";
+
+    /// Verifies: REQ-DEP-2, REQ-CI-6198. Technique: equivalence
+    /// partitioning over a sanitizer's target's settings -- each the
+    /// target's, for both and for one alone -- in both readings. Oracle:
+    /// specification (CONTRIBUTING §2) -- the target's settings, the very
+    /// same, read and named, and its C flags given as cargo gives them.
+    #[test]
+    fn a_sanitizer_s_target_given_the_target_s_settings_whole_is_read() {
+        let target = on_the_baseline(TARGET_S);
+        // Both, before the target's own table, and their C flags after its.
+        let whole = given_whole();
+        let readings: [Reading; 2] = [read, keys];
+        for reading in readings {
+            let settings = reading(&whole).expect("it reads");
+            assert_eq!(settings.sanitizers, SANITIZER_TARGETS);
+            assert_eq!(
+                settings,
+                reading(&target)
+                    .map(|own| Settings {
+                        sanitizers: SANITIZER_TARGETS.to_vec(),
+                        ..own
+                    })
+                    .expect("the target's reads")
+            );
+            let variables: Vec<&str> = settings
+                .environment(std::path::Path::new("/w"))
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect();
+            assert_eq!(
+                variables,
+                [
+                    "CFLAGS_x86_64_unknown_linux_gnu",
+                    "CFLAGS_x86_64_unknown_linux_gnuasan",
+                    "CFLAGS_x86_64_unknown_linux_gnutsan"
+                ]
+            );
+        }
+        // One of them alone: named alone, and its C flags alone given.
+        let one = format!(
+            "{target}{}{}",
+            cflags(THREAD_SANITIZER),
+            on_the_baseline(&format!(
+                "[target.{THREAD_SANITIZER}]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+                 rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n"
+            ))
+        );
+        let settings = read(&one).expect("it reads");
+        assert_eq!(settings.sanitizers, [THREAD_SANITIZER]);
+        assert_eq!(settings.environment(std::path::Path::new("/w")).len(), 2);
+    }
+
+    /// The target's settings given each sanitizer's target, and their C
+    /// flags after the target's own: the whole of what the file gives them.
+    fn given_whole() -> String {
+        let given = |triple: &str| {
+            on_the_baseline(&format!(
+                "[target.{triple}]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+                 rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n"
+            ))
+        };
+        format!(
+            "{}{}{}{}{}",
+            given(ADDRESS_SANITIZER),
+            given(THREAD_SANITIZER),
+            on_the_baseline(TARGET_S),
+            cflags(ADDRESS_SANITIZER),
+            cflags(THREAD_SANITIZER)
+        )
+    }
+
+    /// The C flags of the target `triple`, on the baseline.
+    fn cflags(triple: &str) -> String {
+        on_the_baseline(&format!(
+            "CFLAGS_{} = \"-march=BASELINE\"\n",
+            triple.replace('-', "_")
+        ))
+    }
+
+    /// Verifies: REQ-DEP-2, REQ-CI-6198. Technique: equivalence
+    /// partitioning over a sanitizer's target's settings unlike the
+    /// target's -- one of another value, one missing beside the others, one
+    /// the target is not given, its C flags alone. Oracle: specification
+    /// (CONTRIBUTING §2) -- refused by the line that says it, or that names
+    /// the target where the setting is missing; the build's reading holds
+    /// the flags to the baseline first.
+    #[test]
+    fn a_sanitizer_s_target_unlike_the_target_is_refused_by_its_line() {
+        let whole = given_whole();
+        let target = on_the_baseline(TARGET_S);
+        // The table lines of `whole` are 1-3 (AddressSanitizer's), 4-6
+        // (ThreadSanitizer's), 7-9 (the target's), 10-11 the variables',
+        // 12 and 13 the sanitizers' C flags; of `c_alone` 6 the C flags.
+        let newer = whole.replacen(
+            &on_the_baseline("rustflags = [\"-C\", \"target-cpu=BASELINE\"]"),
+            "rustflags = [\"-C\", \"target-cpu=x86-64\"]",
+            1,
+        );
+        let without_rustdoc = whole.replacen(
+            &on_the_baseline("rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n"),
+            "",
+            2,
+        );
+        let other_c = whole.replace(
+            &cflags(THREAD_SANITIZER),
+            &on_the_baseline(
+                "CFLAGS_x86_64_unknown_linux_gnutsan = \"-march=BASELINE -mtune=generic\"\n",
+            ),
+        );
+        let no_c = whole.replace(&cflags(ADDRESS_SANITIZER), "");
+        let c_alone = format!("{target}{}", cflags(ADDRESS_SANITIZER));
+        let c_where_the_target_has_none =
+            "[env]\nCFLAGS_x86_64_unknown_linux_gnutsan = \"-mtune=generic\"\n".to_owned();
+        for (text, line, target, setting) in [
+            (&newer, 2, ADDRESS_SANITIZER, "rustflags"),
+            (&without_rustdoc, 1, ADDRESS_SANITIZER, "rustdocflags"),
+            (
+                &other_c,
+                13,
+                THREAD_SANITIZER,
+                "CFLAGS_x86_64_unknown_linux_gnutsan",
+            ),
+            (
+                &no_c,
+                1,
+                ADDRESS_SANITIZER,
+                "CFLAGS_x86_64_unknown_linux_gnuasan",
+            ),
+            (&c_alone, 6, ADDRESS_SANITIZER, "rustflags"),
+            (
+                &c_where_the_target_has_none,
+                2,
+                THREAD_SANITIZER,
+                "CFLAGS_x86_64_unknown_linux_gnutsan",
+            ),
+        ] {
+            let refused = keys(text).expect_err(text);
+            assert_eq!(
+                refused,
+                Malformed::Unlike {
+                    line,
+                    target,
+                    setting
+                },
+                "{text}"
+            );
+            assert!(
+                refused.to_string().starts_with(&format!(
+                    "line {line}: {target} is given other {setting} than x86_64-unknown-linux-gnu"
+                )),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        // The build's reading holds the flags to the baseline first, a
+        // sanitizer's as the target's.
+        assert!(
+            matches!(read(&newer), Err(Malformed::NotTheBaseline { line: 2, .. })),
+            "{:?}",
+            read(&newer)
+        );
+    }
+
+    /// Verifies: REQ-DEP-2, REQ-CI-6198. Technique: equivalence
+    /// partitioning over the override of a package's `links` -- the one
+    /// read, for each sanitizer's target; for the target, for another
+    /// package, with other libraries, another key, a version out of its
+    /// form, each said twice. Oracle: specification (the Cargo Book,
+    /// "Overriding build scripts") -- read, its version kept with its
+    /// target; every other refused by its line.
+    #[test]
+    fn the_tpm_s_libraries_are_given_a_sanitizer_s_target_in_place_of_their_build_script() {
+        let linked = |triple: &str, libraries: &str, version: &str| {
+            format!(
+                "[target.{triple}.tss2-esys]\nrustc-link-lib = [{libraries}]\nversion = \
+                 \"{version}\"\n"
+            )
+        };
+        let four = "\"tss2-sys\", \"tss2-esys\", \"tss2-tctildr\", \"tss2-mu\"";
+        let both = format!(
+            "{}{}",
+            linked(THREAD_SANITIZER, four, "4.1.3"),
+            linked(ADDRESS_SANITIZER, four, "10.0")
+        );
+        let readings: [Reading; 2] = [read, keys];
+        for reading in readings {
+            let settings =
+                reading(&format!("{}{both}", on_the_baseline(TARGET_S))).expect("it reads");
+            assert_eq!(
+                settings.tss2,
+                [
+                    (THREAD_SANITIZER, "4.1.3".to_owned()),
+                    (ADDRESS_SANITIZER, "10.0".to_owned())
+                ]
+            );
+            assert_eq!(settings.sanitizers, Vec::<&str>::new());
+        }
+        assert_eq!(
+            super::TSS2_LIBRARIES
+                .map(|library| format!("\"{library}\""))
+                .join(", "),
+            four
+        );
+        for (text, line) in [
+            (linked("x86_64-unknown-linux-gnu", four, "4.1.3"), 1),
+            (
+                linked(ADDRESS_SANITIZER, four, "4.1.3").replace("tss2-esys]", "openssl]"),
+                1,
+            ),
+            (linked(ADDRESS_SANITIZER, "\"tss2-esys\"", "4.1.3"), 2),
+            (
+                linked(ADDRESS_SANITIZER, &format!("{four}, \"crypto\""), "4.1.3"),
+                2,
+            ),
+            (linked(ADDRESS_SANITIZER, four, "4.1.3-1"), 3),
+            (linked(ADDRESS_SANITIZER, four, ""), 3),
+            (linked(ADDRESS_SANITIZER, four, "4..3"), 3),
+            (linked(ADDRESS_SANITIZER, four, "v4"), 3),
+            (
+                format!(
+                    "{}rustc-link-search = [\"/tmp\"]\n",
+                    linked(ADDRESS_SANITIZER, four, "4.1.3")
+                ),
+                4,
+            ),
+        ] {
+            let refused = keys(&text).expect_err(&text);
+            assert!(
+                matches!(&refused, Malformed::Unpassed { line: at, .. } if *at == line),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+        for (text, line) in [
+            (
+                format!(
+                    "{}version = \"4\"\n",
+                    linked(ADDRESS_SANITIZER, four, "4.1.3")
+                ),
+                4,
+            ),
+            (
+                format!(
+                    "{}rustc-link-lib = [{four}]\n",
+                    linked(ADDRESS_SANITIZER, four, "4.1.3")
+                ),
+                4,
+            ),
+            (
+                format!(
+                    "{}{}",
+                    linked(ADDRESS_SANITIZER, four, "4.1.3"),
+                    linked(ADDRESS_SANITIZER, four, "4.1.3")
+                ),
+                4,
+            ),
+        ] {
+            assert_eq!(keys(&text), Err(Malformed::Twice(line)), "{text}");
+        }
+    }
+
+    /// Verifies: REQ-DEP-2, REQ-CI-6198. Technique: equivalence
+    /// partitioning over an override of `tss2-esys`'s `links` -- without
+    /// its libraries, without its version, without either, and of one
+    /// sanitizer's target whole beside the other's lacking -- in both
+    /// readings. Oracle: specification (the Cargo Book, "Overriding build
+    /// scripts": cargo runs no build script where a table overrides it) --
+    /// refused by the line of the table's heading, naming the setting it
+    /// lacks.
+    #[test]
+    fn an_override_of_the_tpm_s_libraries_without_its_libraries_or_version_is_refused() {
+        let heading = |triple: &str| format!("[target.{triple}.tss2-esys]\n");
+        let libraries = "rustc-link-lib = [\"tss2-sys\", \"tss2-esys\", \"tss2-tctildr\", \
+                         \"tss2-mu\"]\n";
+        let version = "version = \"4.1.3\"\n";
+        let whole = format!("{}{libraries}{version}", heading(ADDRESS_SANITIZER));
+        let readings: [Reading; 2] = [read, keys];
+        for reading in readings {
+            for (text, line, target, setting) in [
+                (
+                    format!("{}{version}", heading(ADDRESS_SANITIZER)),
+                    1,
+                    ADDRESS_SANITIZER,
+                    LINK_LIBRARIES,
+                ),
+                (
+                    format!("{}{libraries}", heading(THREAD_SANITIZER)),
+                    1,
+                    THREAD_SANITIZER,
+                    VERSION,
+                ),
+                (
+                    heading(ADDRESS_SANITIZER),
+                    1,
+                    ADDRESS_SANITIZER,
+                    LINK_LIBRARIES,
+                ),
+                (
+                    format!("{whole}{}{version}", heading(THREAD_SANITIZER)),
+                    4,
+                    THREAD_SANITIZER,
+                    LINK_LIBRARIES,
+                ),
+            ] {
+                let text = format!("{}{text}", on_the_baseline(TARGET_S));
+                let line = line + TARGET_S.lines().count();
+                let refused = reading(&text).expect_err(&text);
+                assert_eq!(
+                    refused,
+                    Malformed::Unlinked {
+                        line,
+                        target,
+                        setting
+                    },
+                    "{text}"
+                );
+                assert!(
+                    refused.to_string().starts_with(&format!(
+                        "line {line}: [target.{target}.tss2-esys] gives no {setting}: "
+                    )),
+                    "{}",
+                    atomos_error::said(&refused)
+                );
+            }
+        }
     }
 
     /// Verifies: REQ-DEP-2, REQ-CI-6136. Technique: equivalence
@@ -1122,7 +1800,7 @@ mod tests {
                     rustflags: rustflags.into_iter().map(str::to_owned).collect(),
                     rustdocflags: Vec::new(),
                     cflags: cflags.map(str::to_owned),
-                    sysroot: None,
+                    ..Settings::default()
                 }),
                 "{text}"
             );
@@ -1347,6 +2025,8 @@ mod tests {
                     Malformed::Unpassed { line, .. }
                     | Malformed::Flag { line, .. }
                     | Malformed::NotTheBaseline { line, .. }
+                    | Malformed::Unlike { line, .. }
+                    | Malformed::Unlinked { line, .. }
                     | Malformed::Twice(line) => Some(*line),
                     Malformed::NoProcessor { .. } => None,
                 };

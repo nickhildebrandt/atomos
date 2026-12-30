@@ -861,6 +861,13 @@ failed first; a test with more than one budget counts by the worst of its
 rows, and the run must keep a row a budget --, a last run that ended more than a day before, no record,
 and a record that cannot be read, is of an older form, or ends more than
 an hour after the machine's clock (the hour a snapshot may be ahead). A
+budget the last run kept no row of is asked of the run's own tree: one
+that tree did not list yet -- a commit that landed after the run began
+added it -- waits for its first run, said with the time it is due by, a
+day after the commit that added it, as the next day's run is, and is red
+only after that; one the run's tree listed is red at once
+(assurance-r1 A1, 2026-12-29: two budgets that landed at 16:32 were
+named red by a run that began at 14:34 on an older tree). A
 stage 3 that skipped the step is found where a day passes without a run of
 it: one run within the day on an older tree passes, as the record says
 nothing of the trees stage 3 ran on without the step, until the release
@@ -2529,13 +2536,13 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
-| Whole coverage | `cargo xtask ci coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
-| Sanitizers | `cargo xtask ci sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
-| Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
-| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
-| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
-| Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Whole coverage | `cargo xtask ci coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| Sanitizers | `cargo xtask ci sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
+| Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
+| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
+| Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -2596,8 +2603,9 @@ alone.
 
 The daily `budgets-judged` job runs on the release VM as the coverage job
 does, in a checkout of `develop` of its own brought to the newest `develop`
-before each run, so that a budget that landed is red there until a run of
-stage 3's `budgets` step has judged it; it reads the history the stage-3
+before each run, so that a budget that landed is red there once its day
+has passed without a run of stage 3's `budgets` step that judged it; it
+reads the history the stage-3
 runs keep on that machine -- `$XDG_STATE_HOME/atomos-ci/<machine>/`, or
 the directory their `ATOMOS_CI_HISTORY` names, which its unit then names
 too. Its unit, the checkout and the report of a red run are the
@@ -3049,12 +3057,49 @@ the stage chooses, runs and judges is `atomos_ci::sanitizers`, and here.
 sanitizer, added by `cargo xtask setup --for sanitizers` -- `rustup target
 add`, as the person, into the toolchain the pin names -- and by a setup for
 every stage, which adds every stage's tools: a build VM or a laptop set up
-whole has them too. What holds is that no tier builds for them: every build
-is written to `target/sanitizers/` by the stage alone, which no tier runs,
-and no release is built for a target but `x86_64-unknown-linux-gnu`. A sanitizer's target is the host's machine and
-C library, so its builds take the host's libraries through pkg-config
-(`PKG_CONFIG_ALLOW_CROSS=1`, which pkg-config's crate asks of any target
-but the host's).
+whole has them too. What holds is that no tier links or runs anything for
+them: every build is written to `target/sanitizers/`, by the stage, which
+no tier runs, and by stage 2's check of it below, and no release is built
+for a target but `x86_64-unknown-linux-gnu`. A sanitizer's target is the
+host's machine and C library, so its builds take the host's libraries
+through pkg-config (`PKG_CONFIG_ALLOW_CROSS=1`, which pkg-config's crate
+asks of any target but the host's), and `.cargo/config.toml` gives each
+target the settings of `x86_64-unknown-linux-gnu`, the very same --
+the baseline processor, the debug sections' compression, the C flags --
+which its one reader (`atomos_cargo::configuration`) refuses to differ, so
+that `atomos-hardware`, which refuses a build for less than the baseline,
+builds for them too. One package's build script cannot build for either:
+`tss-esapi-sys` 0.6.0 parses the triple with `target-lexicon` 0.12, which
+knows neither; the file gives both targets its `links` override,
+`[target.<triple>.tss2-esys]` with Debian's four libraries of the TPM
+Software Stack and their version, under which Cargo runs no build script
+of it -- until `tss-esapi` leaves for atomos's own binding (roadmap
+M3.309), and the override with it.
+
+**Checked in stages 2 and 3.** The stage runs on the router's VM alone, so
+that a change that breaks its build would land green and fail the next
+day's run before it ran a test -- as two did, one past the other, until
+2026-12-29 (assurance-r1 A1, finding assurance-a1-2). The `clippy` stage's job
+`sanitizer-targets` (`atomos_ci::sanitizers::checked`) therefore reads the
+change since its base: where it touches a manifest or a build script
+wherever it stands, either lock, `.cargo/config.toml`,
+`rust-toolchain.toml` or `crates/atomos-conformance/src/unsafety.rs`, the
+list of the crates `unsafe` is allowed in, which decides which crates
+each job builds, it checks for each sanitizer's target the crates
+that sanitizer's job tests, their tests and examples among them (`cargo
+check --locked --tests --examples`, what `cargo test --no-run` builds),
+and for AddressSanitizer's the fuzz targets, in `target/sanitizers/` --
+every build script runs and every crate is compiled to its metadata;
+nothing is linked or run. It fails where cargo does, naming the target.
+A change that touches none of those files changes other Rust code alone, which
+both targets compile as the target does -- `.cargo/config.toml` gives
+them its very settings, held equal by its one reader -- and is said so.
+Measured on 2026-12-29 on a build VM of 64 processors loaded by other
+runs (atomos-build19, load 103 to 133): both targets from nothing in
+188 s -- AddressSanitizer's 69 crates and the fuzz targets in 142 s,
+ThreadSanitizer's 21 crates in 43 s -- and 18 s once built; each build
+is bounded at an hour, AddressSanitizer's check making two (its crates,
+then the fuzz targets).
 
 **What each runs.** A decision table over three conditions of a crate of
 the workspace (`atomos_ci::sanitizers::selection`):

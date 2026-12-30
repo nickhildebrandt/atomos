@@ -14,7 +14,9 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     // building the program that lays one (ruling 2). Technique: a
     // workspace that pins a component, and a cargo of the test's own that
     // says what it was asked and answers the check and the laying as told,
-    // and the clippy stage's job of its own, which compiles, as passed.
+    // and the clippy stage's job of its own, which compiles, as passed --
+    // and, unrecorded, the sanitizers' targets' check: a graph of no
+    // package, and their check passed.
     // Oracle: what it was asked, in its order, the exit status and what is
     // said.
     const CHECK: &str = "run --quiet --package atomos-sysroot-check\n";
@@ -24,7 +26,11 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     let asked = fixture.directory.path().join("asked");
     atomos_testkit::executable::write(
         &cargo,
-        "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
+        "#!/bin/sh\ncase \"$*\" in\n\
+         metadata*) echo '{\"packages\":[],\"workspace_members\":[],\"resolve\":{\"nodes\":[]}}'; \
+         exit 0 ;;\n\
+         check*) exit 0 ;;\nesac\n\
+         echo \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
          *atomos-sysroot-check) exit \"$FIXTURE_CHECKED\" ;;\n\
          clippy*) exit 0 ;;\n\
          *) exit \"$FIXTURE_LAID\" ;;\nesac\n",

@@ -171,8 +171,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
-| `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers | the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage |
-| `x86_64-unknown-linux-gnutsan` | the pin's | sanitizers | the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage |
+| `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers, clippy | the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds and runs for it, in no tier; the clippy stage checks for it what that stage builds, where a change touches what the build is made by (cargo check, nothing linked or run) |
+| `x86_64-unknown-linux-gnutsan` | the pin's | sanitizers, clippy | the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds and runs for it, in no tier; the clippy stage checks for it what that stage builds, where a change touches what the build is made by (cargo check, nothing linked or run) |
 
 ## Memory
 
