@@ -32,6 +32,41 @@ fn every_standing_exception_has_its_one_row_and_its_identifier() {
     assert_eq!(Exception::Ex3b.word(), "EX-3b");
 }
 
+/// Verifies: REQ-CRYPTO-39. Technique: exhaustive. Oracle: specification
+/// (the coordinator's ruling of 2026-12-30 on block oaepbinding's review:
+/// EX-3 is the TPM's own keys' alone, and its reason names why each size
+/// of a TPM's endorsement key is taken).
+///
+/// The one purpose that cites EX-3 is what lives inside a TPM; the
+/// exception's row names each key a TPM's maker certifies with the EK
+/// Credential Profile's template it comes from, and the OAEP by which an
+/// RSA key's credential is encrypted.
+#[test]
+fn the_tpm_s_exception_is_cited_by_the_tpm_s_own_keys_alone() {
+    let citing: Vec<Purpose> = Purpose::ALL
+        .into_iter()
+        .filter(|purpose| purpose.row().exception == Some(Exception::Ex3))
+        .collect();
+    assert_eq!(citing, [Purpose::Tpm]);
+    let row = Exception::Ex3.row();
+    for (key, template) in [
+        ("P-256", "L-2"),
+        ("RSA-2048", "L-1"),
+        ("P-384", "H-3"),
+        ("RSA-3072", "H-6"),
+        ("RSA-4096", "H-7"),
+    ] {
+        assert!(row.algorithm.contains(key), "{key}");
+        assert!(
+            row.constraint.contains(&format!("{key} ({template})")),
+            "{key}"
+        );
+        assert!(Purpose::Tpm.row().primary.contains(key), "{key}");
+    }
+    assert!(row.algorithm.contains("RSAES-OAEP"));
+    assert!(row.place.starts_with("keys inside a TPM"));
+}
+
 #[test]
 fn every_row_says_its_algorithm_its_parameters_a_source_and_where_the_code_stands() {
     for row in Purpose::ALL.map(Purpose::row) {

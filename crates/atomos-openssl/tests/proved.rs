@@ -96,10 +96,20 @@ fn every_algorithm_atomos_openssl_fetches_by_name_has_its_known_answer() {
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
         &mut read,
     );
-    let named: BTreeSet<&str> = read
+    let written: BTreeSet<&str> = read
         .values()
         .flat_map(|source| algorithms_named(source))
         .collect();
+    // The C strings of capitals the crate writes that name no algorithm:
+    // the label a TPM credential's seed is encrypted under (TPM 2.0 Part
+    // 1, Annex B.10.3), handed to OpenSSL as data. Each is written still.
+    let labels: BTreeSet<&str> = ["IDENTITY"].into();
+    assert!(
+        labels.is_subset(&written),
+        "a label no longer written: {:?}",
+        labels.difference(&written).collect::<Vec<_>>()
+    );
+    let named: BTreeSet<&str> = written.difference(&labels).copied().collect();
     let expected: BTreeSet<&str> = [
         "AES-256-GCM-SIV",
         "AES-128-SIV",

@@ -683,6 +683,141 @@ fn a_credential_for_the_low_range_key_is_opened_by_policy_a_made_or_kept() {
     );
 }
 
+/// Verifies: REQ-TPM-26. Technique: property. Oracle: relation (TPM 2.0
+/// Part 1, §24 and Annex B.10.3: the TPM decrypts the seed by its RSA
+/// endorsement key under OAEP of its name algorithm and the label
+/// `IDENTITY`, and opens the credential for the Name it was made for
+/// alone; the TPM decides). A TPM whose only certificate is L-1's (RSA
+/// 2048): its key, kept at `0x81010001` as its maker left it and then made
+/// from the template, opens a credential made without a TPM for any secret
+/// of one byte to a digest of SHA-256. Breaker: a credential made for
+/// another Name.
+#[test]
+#[ignore = "an oracle: needs swtpm, swtpm_setup, swtpm_localca and tpm2-tools, and the mechanism stage runs it"]
+fn a_credential_for_the_rsa_key_alone_certified_is_opened_kept_or_made() {
+    let directory = atomos_testkit::shallow::directory("tpm-credential-rsa").expect("a directory");
+    let mut machine = Bench::manufactured(directory.path());
+    // P-384's certificate taken away by the platform, which wrote it: the
+    // maker's L-1 certificate alone is left.
+    let p384 = format!("{:#x}", Template::EccP384.certificate_index());
+    machine
+        .emulator
+        .tool("tpm2_nvundefine", &["-C", "p", &p384]);
+    let (blob, area) = machine.attestation_key();
+    let name = area.name().expect("a Name");
+    let found = machine.endorsement();
+    assert_eq!(
+        found
+            .certificates
+            .iter()
+            .map(|certificate| certificate.template)
+            .collect::<Vec<_>>(),
+        [Template::Rsa2048]
+    );
+    assert!(found.certified);
+    assert_eq!(found.key.template(), Template::Rsa2048);
+    assert!(found.key.kept());
+    let endorsement = found.key.public().clone();
+    let machine = RefCell::new(machine);
+    let mut runner = TestRunner::new(atomos_testkit::properties::configuration());
+    runner
+        .run(&proptest::collection::vec(any::<u8>(), 1..=32), |secret| {
+            let made = credential::make(&endorsement, &name, &secret).expect("made");
+            let opened = activated(&mut machine.borrow_mut(), &blob, &made).expect("opened");
+            prop_assert_eq!(opened, secret);
+            Ok(())
+        })
+        .expect("every credential opened");
+    let mut machine = machine.into_inner();
+    // Made for another Name: the TPM refuses its integrity.
+    let mut other_name = name.clone();
+    other_name[2] ^= 1;
+    let made = credential::make(&endorsement, &other_name, b"a secret").expect("made");
+    assert!(matches!(
+        activated(&mut machine, &blob, &made),
+        Err(Error::Tpm(binding::Error::Refused {
+            command: "TPM2_ActivateCredential",
+            ..
+        }))
+    ));
+    // No longer kept: the key made from L-1's template each time, the same
+    // key, opens it too.
+    machine.emulator.tool(
+        "tpm2_evictcontrol",
+        &["-C", "o", "-c", &format!("{KEPT:#x}")],
+    );
+    let made_key = machine.endorsement().key;
+    assert!(!made_key.kept());
+    assert_eq!(made_key.public(), &endorsement);
+    let made = credential::make(made_key.public(), &name, &[3; 32]).expect("made");
+    assert_eq!(
+        activated(&mut machine, &blob, &made).expect("opened"),
+        [3; 32]
+    );
+}
+
+/// Verifies: REQ-TPM-26. Technique: partition. Oracle: relation (TPM 2.0
+/// Part 1, §24 and Annex B.10.3: the TPM decrypts the seed by its RSA
+/// endorsement key under OAEP of SHA-384, its name algorithm, and opens
+/// the credential, AES-256's, for the Name it was made for alone; the TPM
+/// decides). The high range's H-6 key (RSA 3072, SHA-384, AES-256,
+/// `userWithAuth` set), made in the endorsement hierarchy from the
+/// profile's template and kept at `0x81010001`, opens a credential of a
+/// digest's length of SHA-384 by the empty password. Breaker: a
+/// credential made for another Name.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_credential_for_the_high_range_rsa_key_is_opened_by_the_empty_password() {
+    let directory = atomos_testkit::shallow::directory("tpm-credential-h6").expect("a directory");
+    let mut machine = Bench::uncertified(directory.path());
+    let (blob, area) = machine.attestation_key();
+    let name = area.name().expect("a Name");
+    let template = Template::Rsa3072.public();
+    let policy = directory.path().join("policy-b");
+    std::fs::write(&policy, &template.policy).expect("written");
+    let context = directory.path().join("h6.ctx").display().to_string();
+    machine.emulator.tool(
+        "tpm2_createprimary",
+        &[
+            "-C",
+            "e",
+            "-g",
+            "sha384",
+            "-G",
+            "rsa3072:null:aes256cfb",
+            "-a",
+            &format!("{:#x}", template.attributes),
+            "-L",
+            &policy.display().to_string(),
+            "-c",
+            &context,
+        ],
+    );
+    machine.emulator.tool(
+        "tpm2_evictcontrol",
+        &["-C", "o", "-c", &context, &format!("{KEPT:#x}")],
+    );
+    machine.emulator.tool("tpm2_flushcontext", &["-t"]);
+    let key = machine.endorsement().key;
+    assert_eq!(key.template(), Template::Rsa3072);
+    assert!(key.kept());
+    let made = credential::make(key.public(), &name, &[6; 48]).expect("made");
+    assert_eq!(
+        activated(&mut machine, &blob, &made).expect("opened"),
+        [6; 48]
+    );
+    let mut other_name = name.clone();
+    other_name[2] ^= 1;
+    let made = credential::make(key.public(), &other_name, &[6; 48]).expect("made");
+    assert!(matches!(
+        activated(&mut machine, &blob, &made),
+        Err(Error::Tpm(binding::Error::Refused {
+            command: "TPM2_ActivateCredential",
+            ..
+        }))
+    ));
+}
+
 /// Verifies: REQ-TPM-27. Technique: partition. Oracle: specification (TPM
 /// 2.0 Part 3, §18.4: the quote's digest is the signing scheme's digest of
 /// the PCRs' values in the selection's order). Breakers: the attestation
