@@ -1155,8 +1155,9 @@ mod tests {
     /// [`LINTED`] and [`DECLARED`] hold, a crate's root and one file of its
     /// source, the protocols' generated code, the programs that write the
     /// journal, the unit module with its page and the unit writers it
-    /// excepts, an owner table of no rows with the entries it generates, and
-    /// a format table of no rows.
+    /// excepts, an owner table of no rows with the entries it generates, a
+    /// format table of no rows, and a formal model in its form, which
+    /// C-MODELS-1 reads.
     fn linted() -> Vec<(String, String)> {
         let none = atomos_conformance::owners::Table::default();
         [
@@ -1203,6 +1204,12 @@ mod tests {
             (
                 atomos_conformance::formats::TABLE,
                 "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n"
+                    .to_owned(),
+            ),
+            (
+                "models/link/m.pv",
+                "(* SPDX-License-Identifier: Apache-2.0 *)\n(* query accepting: reached *)\n\
+                 query event(Accepted).\nprocess 0\n"
                     .to_owned(),
             ),
             (

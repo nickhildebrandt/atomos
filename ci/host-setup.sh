@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # What needs root of what a machine needs to develop and test atomos, from
-# the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale, the
-# person's subordinate IDs, vhost-net, udmabuf, perf and the bound of the
-# data waiting to be written. `cargo xtask setup`
+# the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale,
+# ProVerif, the person's subordinate IDs, vhost-net, udmabuf, perf and the
+# bound of the data waiting to be written. `cargo xtask setup`
 # runs it where the machine lacks any of them, naming the rows it lacks --
 # of the stages `--for` names, or of every stage -- and installs the list's
 # cargo programs itself, as the person; run by hand, once, as root, it sets up
@@ -144,6 +144,51 @@ runuser -l "$who" -c \
 # style check is pinned to (decision 0073).
 if named vale; then
     bash "$(dirname "$0")/install-vale.sh" /usr/local
+fi
+
+# ProVerif, which proves the formal models in stage 3 (CONTRIBUTING section
+# 7) and which Debian does not package, built from its maker's source
+# release with Debian's OCaml (the row ocaml) at the version and SHA-256
+# pinned here -- the hash read from what was downloaded on 2026-12-24 and,
+# as the block linkmodels read it then, the one opam-repository's entry for
+# 2.05 gives -- and refused where a byte differs. No signature of the
+# maker's is checked: whether the maker publishes one is open (roadmap
+# M4.197). It is fetched, unpacked and built as the person, in a directory
+# of theirs that is removed after; root installs the one program it made.
+# The version is raised here, deliberately, with the hash and the row.
+if named proverif; then
+    proverif_version=2.05
+    proverif_sha256=4871f53c32ab4a04669a060c4886ba5d9080496963fb980a9a62d2c429ceabc4
+    proverif_url="https://bblanche.gitlabpages.inria.fr/proverif/proverif${proverif_version}.tar.gz"
+    proverif_said=$(/usr/local/bin/proverif -help 2>&1 || true)
+    case "$proverif_said" in
+        "Proverif ${proverif_version}."*)
+            echo "host-setup: proverif ${proverif_version} is in /usr/local/bin already"
+            ;;
+        *)
+            if ! command -v ocamlopt >/dev/null; then
+                echo "host-setup: ProVerif is built with OCaml, which this machine lacks: name the row of its compiler as well" >&2
+                exit 1
+            fi
+            proverif_scratch=$(runuser -u "$who" -- mktemp -d)
+            trap 'rm -r "$proverif_scratch"' EXIT
+            runuser -u "$who" -- curl --fail --silent --show-error --location --proto '=https' \
+                --tlsv1.2 --output "$proverif_scratch/proverif.tar.gz" "$proverif_url"
+            if ! echo "${proverif_sha256}  $proverif_scratch/proverif.tar.gz" | sha256sum --check --status; then
+                echo "host-setup: the archive at $proverif_url is not the one pinned here" \
+                    "(SHA-256 ${proverif_sha256}); nothing installed" >&2
+                exit 1
+            fi
+            runuser -u "$who" -- tar --extract --gzip --file "$proverif_scratch/proverif.tar.gz" \
+                --directory "$proverif_scratch"
+            (cd "$proverif_scratch/proverif${proverif_version}" && runuser -u "$who" -- ./build -nointeract)
+            install -D --mode 0755 "$proverif_scratch/proverif${proverif_version}/proverif" \
+                /usr/local/bin/proverif
+            rm -r "$proverif_scratch"
+            trap - EXIT
+            echo "host-setup: proverif ${proverif_version} installed in /usr/local/bin"
+            ;;
+    esac
 fi
 
 # The build sandbox maps a range of subordinate ids through newuidmap and
