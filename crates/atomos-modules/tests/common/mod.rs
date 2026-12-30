@@ -491,6 +491,49 @@ fn planned(
         .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)))
 }
 
+/// The stand-in image with the groups Debian's packages make as they are
+/// installed, which an example's accounts and a service's device words
+/// join -- `kvm` and `render`, `udev`'s, and `dialout`, `base-passwd`'s,
+/// among them: the stand-in carries no package, and a machine that joins
+/// one of these would otherwise not build in process at all.
+pub(crate) fn with_the_packages_groups() -> Rootfs {
+    let mut image = image();
+    for (path, line) in [("/etc/group", "x:{id}:"), ("/etc/gshadow", "*::")] {
+        let mut entry = image.entry(path).expect("the stand-in's").clone();
+        let atomos_modulekit::rootfs::Content::File(text) = &mut entry.content else {
+            panic!("{path} is a file");
+        };
+        for (at, name) in PACKAGES_GROUPS.iter().enumerate() {
+            if !String::from_utf8_lossy(text)
+                .lines()
+                .any(|known| known.starts_with(&format!("{name}:")))
+            {
+                let id = (900 + at).to_string();
+                text.extend(format!("{name}:{}\n", line.replace("{id}", &id)).bytes());
+            }
+        }
+        image.put(path, entry).expect("written");
+    }
+    image
+}
+
+/// The groups [`with_the_packages_groups`] adds: what `base-passwd`,
+/// `udev`, `systemd` and the desktop's packages make in a Debian image.
+const PACKAGES_GROUPS: &[&str] = &[
+    "kvm",
+    "render",
+    "input",
+    "netdev",
+    "plugdev",
+    "systemd-journal",
+    "lpadmin",
+    "scanner",
+    "bluetooth",
+    "sgx",
+    "tss",
+    "dialout",
+];
+
 /// [`example`], built on `image`: a stand-in a test made ready first.
 pub(crate) fn example_in(
     example: &str,

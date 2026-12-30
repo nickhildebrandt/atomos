@@ -81,8 +81,8 @@ use atomos_json::canonical;
 pub use document::{
     Acknowledgement, Answer, Bill, Breaker, Claim, Contact, Control, Design, Disordered, Document,
     EmergencyContacts, Factor, Finding, Instances, Machine, MachineClaims, MachineRisk, Part,
-    Parts, Reach, RiskAnalysis, SCHEMA, Scale, Severity, Site, SoftwareInventory, SystemContext,
-    TestEvidence, Tier,
+    Parts, Reach, RiskAnalysis, SCHEMA, Scale, ServiceExposure, Severity, Site, SoftwareInventory,
+    SystemContext, TestEvidence, Tier,
 };
 pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Text};
 pub use scalar::{
