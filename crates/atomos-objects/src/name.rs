@@ -16,12 +16,13 @@
 
 use std::fmt;
 
-/// Why a text is no value of one of the vocabulary's validated types.
+/// Why a text is no value of one of the vocabulary's validated types: what
+/// it was read as and what is wrong with it, never the text, which may be
+/// a secret written in the wrong place (C-SECRET-1, D-20261225-0413-6): the
+/// reader that read it says where.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text:?} is no {what}: {why}")]
+#[error("the value is no {what}: {why}")]
 pub struct Invalid {
-    /// The text, as it was given.
-    pub text: String,
     /// What it was read as: "unit name", "line".
     pub what: &'static str,
     /// What is wrong with it.
@@ -47,13 +48,9 @@ macro_rules! text_of {
     };
 }
 
-/// A refusal of `text` read as `what`.
-fn refusal<'t>(text: &'t str, what: &'static str) -> impl Fn(&'static str) -> Invalid + 't {
-    move |why| Invalid {
-        text: text.to_owned(),
-        what,
-        why,
-    }
+/// A refusal of a text read as `what`.
+fn refusal(what: &'static str) -> impl Fn(&'static str) -> Invalid {
+    move |why| Invalid { what, why }
 }
 
 /// Whether `character` ends or breaks a line in some reader: a control
@@ -85,7 +82,7 @@ impl Line {
     /// [`Invalid`] for a text longer than [`Line::MAXIMUM`], holding a
     /// character that breaks a line or ending in a backslash.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "line");
+        let refused = refusal("line");
         if text.len() > Self::MAXIMUM {
             return Err(refused("it is longer than 1 MiB"));
         }
@@ -126,7 +123,7 @@ impl Name {
     /// [`Invalid`] for an empty text, one longer than 255 bytes, one with a
     /// character outside the set, `.`, `..`, or one starting with `-`.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "name");
+        let refused = refusal("name");
         if text.is_empty() || text.len() > 255 {
             return Err(refused("it is empty or longer than 255 bytes"));
         }
@@ -187,7 +184,7 @@ impl Word {
     /// [`Invalid`] for an empty text, one longer than 2,048 bytes, or one
     /// holding anything but graphic ASCII other than `"`.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "word of the kernel's command line");
+        let refused = refusal("word of the kernel's command line");
         if text.is_empty() || text.len() > 2048 {
             return Err(refused("it is empty or longer than 2,048 bytes"));
         }
@@ -218,7 +215,7 @@ impl Variable {
     /// [`Invalid`] for a text that is not a POSIX name of at most 255
     /// bytes.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "variable name");
+        let refused = refusal("variable name");
         let mut bytes = text.bytes();
         let first = bytes.next();
         if text.len() > 255
@@ -278,7 +275,7 @@ fn identifier(text: &str, what: &'static str) -> Result<String, Invalid> {
         || !bytes.next().is_some_and(|byte| byte.is_ascii_alphabetic())
         || !bytes.all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
     {
-        return Err(refusal(text, what)(
+        return Err(refusal(what)(
             "it is not a letter followed by letters, digits, _ and -, up to 255 bytes",
         ));
     }
@@ -367,7 +364,7 @@ impl UnitName {
     /// empty prefix, a character outside systemd's set, or more than one
     /// `@`.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "unit name");
+        let refused = refusal("unit name");
         let suffixed = UnitType::EVERY.into_iter().any(|kind| {
             text.strip_suffix(kind.word())
                 .is_some_and(|rest| rest.ends_with('.'))
@@ -432,7 +429,7 @@ impl SysctlKey {
     /// [`Invalid`] for an empty key, one longer than 255 bytes, an empty
     /// component, a character outside the set, or a `-` first.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "sysctl key");
+        let refused = refusal("sysctl key");
         if text.starts_with('-') {
             return Err(refused(
                 "it starts with -, which sysctl.d(5) reads as ignoring a failure to set the key",
@@ -547,7 +544,7 @@ impl ModuleName {
     /// [`Invalid`] for an empty name, one longer than 55 bytes, or a
     /// character outside the set.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "kernel module name");
+        let refused = refusal("kernel module name");
         if text.is_empty() || text.len() > 55 {
             return Err(refused("it is empty or longer than 55 bytes"));
         }
@@ -583,7 +580,7 @@ impl BusName {
     /// [`Invalid`] for a text that is no well-known bus name.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         atomos_namespace::bus::well_known(text)
-            .map_err(|refused| refusal(text, "D-Bus name")(refused.said()))?;
+            .map_err(|refused| refusal("D-Bus name")(refused.said()))?;
         Ok(Self(text.to_owned()))
     }
 }
@@ -605,7 +602,7 @@ impl PackageName {
     /// [`Invalid`] for a text outside Debian Policy's characters.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         if !atomos_debian::name::allowed(text) {
-            return Err(refusal(text, "package name")(
+            return Err(refusal("package name")(
                 "it is not two or more lower-case letters, digits, +, - and ., starting with a letter or a digit",
             ));
         }
@@ -628,7 +625,7 @@ impl RecipeName {
     /// [`Invalid`] for a text outside the grammar of atomos's names.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         if !recipe_name(text) {
-            return Err(refusal(text, "recipe name")(
+            return Err(refusal("recipe name")(
                 "it is not lower-case letters, digits and single hyphens, beginning with a \
                  letter and ending in none of -, at most 64 characters",
             ));
@@ -668,7 +665,7 @@ impl RecipeVersion {
     /// [`Invalid`] for a text outside the grammar of a recipe's version.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         if !recipe_version(text) {
-            return Err(refusal(text, "recipe version")(
+            return Err(refusal("recipe version")(
                 "it is not ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
                  digit, at most 128 characters",
             ));
@@ -714,7 +711,7 @@ impl DeviceName {
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b"_.+@-".contains(&byte))
         {
-            return Err(refusal(text, "network device name")(
+            return Err(refusal("network device name")(
                 "it is not one to 15 letters, digits and _.+@-, nor . or ..",
             ));
         }
@@ -739,7 +736,7 @@ impl ProjectPath {
     /// [`Invalid`] for an absolute path, an empty, `.` or `..` component, a
     /// control character, or a path longer than 4,095 bytes.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "path in the project");
+        let refused = refusal("path in the project");
         if text.is_empty() || text.len() > 4095 || text.chars().any(breaks_a_line) {
             return Err(refused(
                 "it is empty, longer than 4,095 bytes or holds a control character",
@@ -776,7 +773,7 @@ impl HttpsUrl {
     /// credentials. Its `why` is static, so atomos-uri's own refusal is
     /// not said with it.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = refusal(text, "https URL");
+        let refused = refusal("https URL");
         if text.len() > 2048 {
             return Err(refused("it is longer than 2,048 bytes"));
         }
@@ -860,7 +857,6 @@ mod tests {
             assert_eq!(
                 Line::read(&text),
                 Err(Invalid {
-                    text: text.clone(),
                     what: "line",
                     why: "it holds a control character or a line separator"
                 }),
@@ -923,7 +919,11 @@ mod tests {
         }
         assert_eq!(
             Name::read("a b").map_err(|error| error.to_string()),
-            Err("\"a b\" is no name: it holds a character other than a letter, a digit, _, ., +, @ and -".to_owned())
+            Err(
+                "the value is no name: it holds a character other than a letter, a digit, _, ., \
+                 +, @ and -"
+                    .to_owned()
+            )
         );
     }
 

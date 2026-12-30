@@ -460,6 +460,7 @@ dependencies = [
  "atomos-graph",
  "atomos-kernel-modules",
  "atomos-objects",
+ "atomos-text-location",
  "atomos-unit-file",
  "hex",
  "serde",
@@ -3340,6 +3341,9 @@ dependencies = [
 [[package]]
 name = "atomos-text-location"
 version = "0.1.0"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "atomos-time"

@@ -150,27 +150,24 @@ pub enum Error {
 }
 
 /// What the writer refuses to write: what the reader would not read back
-/// as written.
+/// as written. It names the setting, never the value or the comment, which
+/// may hold a secret -- a passphrase pasted with a space at its end
+/// (C-SECRET-1, D-20261225-0413-6).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unwritable {
     /// A name or a value against the form.
     #[error(
-        "{name} {value:?} is no setting a line holds: a name of lower-case letters, digits and \
-         `_`, and a value that is not empty, holds no control character and begins and ends \
-         with no space"
+        "the setting {name} and its value are no setting a line holds: a name of lower-case \
+         letters, digits and `_`, and a value that is not empty, holds no control character and \
+         begins and ends with no space"
     )]
     Setting {
-        /// The name.
+        /// The name, as the program gives it.
         name: String,
-        /// The value.
-        value: String,
     },
     /// A comment that holds a control character.
-    #[error("{text:?} is no comment a line holds: it holds a control character")]
-    Comment {
-        /// The comment.
-        text: String,
-    },
+    #[error("a comment that holds a control character is no comment a line holds")]
+    Comment,
 }
 
 /// The settings `input` says, each line as the form says it.
@@ -292,9 +289,7 @@ impl Writer {
     /// [`Unwritable::Comment`] where `text` holds a control character.
     pub fn comment(&mut self, text: &str) -> Result<&mut Self, Unwritable> {
         if text.chars().any(char::is_control) {
-            return Err(Unwritable::Comment {
-                text: text.to_owned(),
-            });
+            return Err(Unwritable::Comment);
         }
         self.text.push_str("# ");
         self.text.push_str(text);
@@ -318,7 +313,6 @@ impl Writer {
         {
             return Err(Unwritable::Setting {
                 name: name.to_owned(),
-                value: value.to_owned(),
             });
         }
         self.text.push_str(name);
@@ -624,34 +618,37 @@ mod tests {
                 Writer::default().setting(name, value).map(|_| ()),
                 Err(Unwritable::Setting {
                     name: name.to_owned(),
-                    value: value.to_owned()
                 }),
                 "{name:?} {value:?}"
             );
         }
         assert_eq!(
             Writer::default().comment("a\nb 1").map(|_| ()),
-            Err(Unwritable::Comment {
-                text: "a\nb 1".to_owned()
-            })
+            Err(Unwritable::Comment)
         );
+        // Neither refusal says what it refused: a secret written where a
+        // value or a comment goes stays out of the message and its Debug.
+        let comment = Writer::default()
+            .comment("Q7COMMENT\n")
+            .map(|_| ())
+            .expect_err("refused");
         assert_eq!(
-            Unwritable::Comment {
-                text: "a\n".to_owned()
-            }
-            .to_string(),
-            "\"a\\n\" is no comment a line holds: it holds a control character"
+            comment.to_string(),
+            "a comment that holds a control character is no comment a line holds"
         );
+        let setting = Writer::default()
+            .setting("passphrase", "Q7SECRET ")
+            .map(|_| ())
+            .expect_err("refused");
         assert_eq!(
-            Unwritable::Setting {
-                name: "to".to_owned(),
-                value: "x\r".to_owned()
-            }
-            .to_string(),
-            "to \"x\\r\" is no setting a line holds: a name of lower-case letters, digits and \
-             `_`, and a value that is not empty, holds no control character and begins and ends \
-             with no space"
+            setting.to_string(),
+            "the setting passphrase and its value are no setting a line holds: a name of \
+             lower-case letters, digits and `_`, and a value that is not empty, holds no control \
+             character and begins and ends with no space"
         );
+        for said in [format!("{comment:?}"), format!("{setting:?}")] {
+            assert!(!said.contains("Q7"), "{said}");
+        }
     }
 
     proptest::proptest! {
