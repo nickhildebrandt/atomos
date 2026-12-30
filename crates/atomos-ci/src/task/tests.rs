@@ -11,8 +11,8 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, bound_of, drivers_unheld, failures_of, how, outcome_said,
-    read_command, read_setup, setup_failures, summarised, summary_of, unnamed_said,
+    Command, Error, Misused, NO_BUS, bound_of, drivers_unheld, failures_of, handed_base, how, lays,
+    outcome_said, read_command, read_setup, setup_failures, summarised, summary_of, unnamed_said,
     unread_by_either, whole, withheld_into, withhold,
 };
 use crate::fix::{Chosen, fixed};
@@ -1174,6 +1174,93 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
     );
 }
 
+/// Verifies: REQ-CI-6208. Technique: decision table over what a plan
+/// holds -- a stage that compiles, the binding job, neither -- and what
+/// the binding job will ask. Oracle: specification -- a run lays the
+/// sysroot before its jobs where a stage compiles against it, or where it
+/// holds the binding job and that job will ask the sysroot, which is
+/// asked only then; elsewhere it lays nothing.
+#[test]
+fn a_run_lays_the_sysroot_for_a_stage_that_compiles_and_for_a_binding_that_asks_it() {
+    let unasked = || -> bool { panic!("the binding job's need was asked") };
+    let commit = planned(&Asked {
+        tier: Some(Tier::Commit),
+        ..Asked::default()
+    });
+    assert!(
+        commit
+            .jobs
+            .iter()
+            .any(|job| job.id() == "deps/binding" && !job.stage.compiles()),
+        "stage 1 holds the binding job and compiles nothing"
+    );
+    assert!(lays(&commit, || true), "a binding that asks the sysroot");
+    assert!(!lays(&commit, || false), "a binding that asks nothing");
+    let deps = planned(&Asked {
+        stages: vec![Stage::Deps],
+        ..Asked::default()
+    });
+    assert!(lays(&deps, || true), "the deps stage named alone");
+    let format = planned(&Asked {
+        stages: vec![Stage::Format],
+        ..Asked::default()
+    });
+    assert!(!lays(&format, unasked), "no binding job, nothing compiles");
+    let clippy = planned(&Asked {
+        stages: vec![Stage::Clippy],
+        ..Asked::default()
+    });
+    assert!(lays(&clippy, unasked), "a stage that compiles");
+}
+
+/// Verifies: REQ-CI-6208. Technique: equivalence partitioning over how
+/// the base resolved. Oracle: specification -- the sysroot is laid for
+/// the base the binding job is handed: the commit the run resolved, or,
+/// where it resolved none, the caller's name, which the job resolves
+/// again.
+#[test]
+fn the_sysroot_is_laid_for_the_base_the_binding_job_is_handed() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    atomos_testkit::repository::made(root, &["-b", "develop"]);
+    let commit = |named: Option<&str>| {
+        let resolved = (named.map(str::to_owned), crate::base::resolved(root, named));
+        handed_base(&resolved).map(str::to_owned)
+    };
+    assert_eq!(
+        commit(None),
+        None,
+        "nothing before: the job resolves it again"
+    );
+    assert_eq!(
+        commit(Some("no-such-base")).as_deref(),
+        Some("no-such-base"),
+        "no base: the caller's, on which the job fails as the run did"
+    );
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=breaker",
+            "-c",
+            "user.email=",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "feat: a",
+        ],
+    );
+    let head = Some(git(root, &["rev-parse", "develop"]));
+    assert_eq!(
+        commit(Some("develop")),
+        head,
+        "the commit the name resolves to"
+    );
+}
+
 /// Verifies: REQ-BUILD-602. Technique: decision table over what setup
 /// did and whether a stage set up compiles. Oracle: specification -- a
 /// stage that compiles nothing is set up whole without a sysroot, which
@@ -1426,8 +1513,8 @@ fn every() -> Chosen {
     Chosen::Given(vec![".".to_owned()])
 }
 
-/// Git asked in `root`.
-fn git(root: &std::path::Path, arguments: &[&str]) {
+/// Git asked in `root`: what it answered, trimmed.
+fn git(root: &std::path::Path, arguments: &[&str]) -> String {
     let said = atomos_testkit::run::Run::new("git")
         .args(arguments)
         .current_dir(root)
@@ -1441,6 +1528,7 @@ fn git(root: &std::path::Path, arguments: &[&str]) {
         "{}",
         String::from_utf8_lossy(&said.stderr)
     );
+    String::from_utf8_lossy(&said.stdout).trim().to_owned()
 }
 
 /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.

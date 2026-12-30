@@ -6008,8 +6008,10 @@ C libraries -- each crate's `src/raw/ffi.rs` of its table -- to their one
 generator, `cargo xtask binding`, byte for byte wherever a binding's
 inputs, the generator's own code, its library's headers installed or the
 sysroot's pin of them changed (decision 0261). A library atomos builds
-itself is read from the project's sysroot, laid first where it is not its
-pins, its release and pin as `atomos-sysroot-check` answers them, and linked by
+itself is read from the project's sysroot -- which the driver lays before
+the run's jobs where it is not its pins and the job will read it, never the
+job inside its time (roadmap M0.690) --, its release and pin as
+`atomos-sysroot-check` answers them, and linked by
 the crate's build script alone; a Debian package's headers stay a row's
 source until the base's SDK lays that library's headers in the sysroot
 (decision 0039 as amended by decision 0300, roadmap M24.8).

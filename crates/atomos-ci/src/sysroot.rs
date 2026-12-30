@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! atomos's sysroot (`atomos-sysroot`, roadmap M24.8), laid before
-//! anything compiles against it: by every run of the pipeline whose stages
-//! compile, by `cargo xtask setup`, and by a release build that compiles --
-//! on every machine, with no step by hand.
+//! anything reads it: by every run of the pipeline whose stages compile
+//! against it, or whose binding job will ask it for a binding's headers
+//! ([`crate::binding::asks_the_sysroot`]) -- before the run's jobs, never
+//! inside one's time --, by `cargo xtask setup`, by `cargo xtask binding`
+//! and by a release build that compiles: on every machine, with no step by
+//! hand.
 //!
 //! The driver links nothing of the product, and no cryptography (§4): it
 //! starts programs. First the check, `atomos-sysroot-check`, a program
@@ -31,6 +34,13 @@ use crate::process::{self, Exit, Program};
 /// and of the crates it links where they are not yet built, then a read of
 /// every file of the sysroot.
 pub const CHECKED_WITHIN: Duration = Duration::from_mins(30);
+
+/// How long the laying of the sysroot may take: cargo's build of the
+/// program that links the build facility, then the facility's results laid,
+/// kept or built -- about five minutes on a build VM with them kept
+/// (2026-12-27), the rest for a component's build. Past it the laying is
+/// ended with its group and said, never waited for on.
+pub const LAYING_DEADLINE: Duration = Duration::from_mins(60);
 
 /// The status `atomos-sysroot-check` ends with where the sysroot is not
 /// its pins.
@@ -80,21 +90,45 @@ pub fn laying(root: &Path) -> Program {
     handed(root, &["sysroot", "lay"])
 }
 
-/// Whether the sysroot is its pins, as `checking` finds it, or else --
-/// unless `check`, which only looks -- once `laying` laid it, where the
-/// check ended with [`NOT_ITS_PINS`]: any other failure, cargo's build of
-/// the check among them, is no sysroot to lay. What the check said is
-/// relayed, but where the laying follows: the laying says what it lays,
-/// and why, in notes, and the check's refusal would be an error said of
-/// what is being mended.
+/// Whether the sysroot of the workspace at `root` is its pins, where the
+/// workspace has one ([`declared`]): as [`checking`] finds it, or else --
+/// unless `check`, which only looks -- once [`laying`] laid it within
+/// [`LAYING_DEADLINE`] ([`laid`]). The one way every command that needs
+/// the sysroot checks and lays it: the driver before a run's jobs, the
+/// setup, and `cargo xtask binding`.
 ///
 /// # Errors
 ///
-/// A program could not be run, or the check did not answer within
-/// [`CHECKED_WITHIN`].
+/// As [`laid`]'s.
+pub fn laid_in(root: &Path, check: bool, output: &Output) -> Result<bool, process::Error> {
+    if !declared(root) {
+        return Ok(true);
+    }
+    laid(
+        (&checking(root), &laying(root)),
+        check,
+        LAYING_DEADLINE,
+        output,
+    )
+}
+
+/// Whether the sysroot is its pins, as `checking` finds it, or else --
+/// unless `check`, which only looks -- once `laying` laid it within
+/// `within`, where the check ended with [`NOT_ITS_PINS`]: any other
+/// failure, cargo's build of the check among them, is no sysroot to lay.
+/// What the check said is relayed, but where the laying follows: the
+/// laying says what it lays, and why, in notes, and the check's refusal
+/// would be an error said of what is being mended.
+///
+/// # Errors
+///
+/// A program could not be run, the check did not answer within
+/// [`CHECKED_WITHIN`], or the laying ran past `within` and was ended with
+/// its group.
 pub fn laid(
     (checking, laying): (&Program, &Program),
     check: bool,
+    within: Duration,
     output: &Output,
 ) -> Result<bool, process::Error> {
     let checked = checking.output(CHECKED_WITHIN)?;
@@ -106,7 +140,7 @@ pub fn laid(
     if checked.exit.success() {
         return Ok(true);
     }
-    Ok(lays && laying.run_in_place()?.success())
+    Ok(lays && laying.run_in_place_within(within)?.success())
 }
 
 /// The word `atomos-sysroot-check` answers its components by
@@ -124,9 +158,12 @@ pub fn answering(root: &Path) -> Program {
 
 #[cfg(test)]
 mod tests {
-    use atomos_output::Output;
+    use std::time::Duration;
 
-    use super::{PINS, answering, checking, declared, laid, laying};
+    use atomos_output::Output;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{LAYING_DEADLINE, PINS, answering, checking, declared, laid, laid_in, laying};
     use crate::process::Program;
 
     /// Verifies: REQ-CI-6192. Technique: state-transition, fault-injection. Oracle: specification.
@@ -189,7 +226,7 @@ mod tests {
         ] {
             let _ = std::fs::remove_file(&mark);
             let (output, kept) = Output::kept(false);
-            let answer = laid((checked, &laying), check, &output).expect("run");
+            let answer = laid((checked, &laying), check, LAYING_DEADLINE, &output).expect("run");
             let case = format!("{} {check}", checked.said());
             assert_eq!(answer, whole, "{case}");
             assert_eq!(mark.exists(), lays, "{case}");
@@ -197,7 +234,13 @@ mod tests {
         }
         let failing = program("failing", "exit 1\n");
         assert_eq!(
-            laid((&checking(1), &failing), false, &Output::kept(false).0).ok(),
+            laid(
+                (&checking(1), &failing),
+                false,
+                LAYING_DEADLINE,
+                &Output::kept(false).0
+            )
+            .ok(),
             Some(false),
             "a laying that fails"
         );
@@ -205,10 +248,65 @@ mod tests {
             laid(
                 (&Program::new("/nonexistent/check"), &laying),
                 false,
+                LAYING_DEADLINE,
                 &Output::kept(false).0
             )
             .is_err()
         );
+    }
+
+    /// Verifies: REQ-CI-6192, REQ-CI-6208. Technique: fault injection, a
+    /// laying stood in for that hangs past its deadline. Oracle:
+    /// specification -- a laying is held to its deadline: ended there with
+    /// its group and said as having run past it, never waited for on, so
+    /// that no run, setup or task waits for a stalled build without end.
+    #[test]
+    fn a_laying_past_its_deadline_is_ended_and_said() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let program = |name: &str, script: &str| {
+            let path = scratch.path().join(name);
+            atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{script}"), 0o755);
+            Program::new(path)
+        };
+        let checking = program("checking", "exit 1\n");
+        let hanging = program(
+            "hanging",
+            &format!("sleep {}\n", Timeout::Answer.duration().as_secs()),
+        );
+        let started = std::time::Instant::now();
+        let error = laid(
+            (&checking, &hanging),
+            false,
+            Duration::from_millis(300),
+            &Output::kept(false).0,
+        )
+        .expect_err("held to its deadline");
+        assert!(
+            matches!(error, crate::process::Error::Overran { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let said = atomos_error::said(&error);
+        assert!(
+            said.ends_with("ran past its deadline of 0 s and was ended"),
+            "{said}"
+        );
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    /// Verifies: REQ-CI-6208. Technique: equivalence partitioning, a
+    /// workspace that pins no component. Oracle: specification -- one
+    /// without a sysroot has nothing to check or lay, and none is started.
+    #[test]
+    fn a_workspace_without_a_sysroot_is_neither_checked_nor_laid() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        assert_eq!(laid_in(directory.path(), false, &output).ok(), Some(true));
+        assert_eq!(kept.status(), "", "nothing started, nothing said");
     }
 
     #[test]

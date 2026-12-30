@@ -77,8 +77,14 @@ themselves:
   with the host's tools, for every stage that compiles; `cargo xtask setup
   --check` only checks it.
 - **`cargo xtask ci`** does the same before the first job of a stage that
-  compiles, on every machine, the gates' VMs among them. A sysroot that
-  cannot be laid starts no job.
+  compiles, and before a run whose `deps/binding` job will read it -- a
+  binding of the sysroot's whose inputs, pin or answering code changed
+  since the base --, on every machine, the gates' VMs among them: before
+  the run's clock starts, so that no job's time, and none of stage 1's
+  bound, holds the laying. The binding job itself lays nothing. A sysroot
+  that cannot be laid starts no job.
+- **`cargo xtask binding`** checks and lays it the same way before it
+  writes a binding of the sysroot's.
 - **`cargo xtask release build`**: a rebuild lays its checkout's own
   sysroot first, in the same surroundings, before it compiles. It never
   inherits the caller's `ATOMOS_SYSROOT`, so the commit's own pins decide.

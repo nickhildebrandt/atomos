@@ -1153,11 +1153,13 @@ fn unread_by_either(mut first: Vec<String>, again: Vec<String>) -> Vec<String> {
 /// Whether the jobs of `plan` may start in the workspace at `root`: every
 /// tool they need is there, from the list of the repository at `root`,
 /// every program the oracle groups run comes from a package the list
-/// brings, and atomos's sysroot is laid where one of them compiles against
-/// it -- each lack said on `output`, before any job: never a missing tool or
-/// a sysroot not laid found halfway through a run, and a machine set up
-/// from the list alone runs every group.
-fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
+/// brings, and atomos's sysroot is laid where one of them reads it
+/// ([`lays`]), the binding job judged against `base`, the base it is
+/// handed -- each lack said on `output`, before any job and so before the
+/// run's clock starts: never a missing tool or a sysroot not laid found
+/// halfway through a run, nor a laying spent inside a job's time, and a
+/// machine set up from the list alone runs every group.
+fn ready(plan: &Plan, root: &Path, base: Option<&str>, output: &Output) -> Result<bool, Error> {
     let listed = tools::read_file(&root.join(tools::LIST))?;
     let planned: Vec<Stage> = plan.jobs.iter().map(|job| job.stage).collect();
     let missing = tools::missing(root, &listed, &planned);
@@ -1170,10 +1172,12 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
         output.error(&oracle_tools::said(&undeclared));
         return Ok(false);
     }
-    // atomos's sysroot, before any job that compiles against it: checked by
-    // its own crate's program, and laid where it is not its pins, by the
-    // program that links the facility.
-    if planned.iter().any(|stage| stage.compiles()) && !laid(root, false, output)? {
+    // atomos's sysroot, before any job that reads it: checked by its own
+    // crate's program, and laid where it is not its pins, by the program
+    // that links the facility.
+    if lays(plan, || crate::binding::asks_the_sysroot(root, base))
+        && !crate::sysroot::laid_in(root, false, output)?
+    {
         output.error(
             "the sysroot is not laid, so the run starts no job: its check or its laying said why, \
              above",
@@ -1271,6 +1275,21 @@ fn work_of(plan: &Plan, root: &Path) -> deadline::Work {
     work
 }
 
+/// Whether a run of `plan` lays the sysroot before its jobs: where a
+/// planned stage compiles against it, or where the plan holds the binding
+/// job and `asked` says that job will ask it for a binding's headers
+/// ([`crate::binding::asks_the_sysroot`]) -- asked only then. The one
+/// place a run lays it, outside every job's time, which stage 1's bound
+/// holds: the binding job lays none.
+fn lays(plan: &Plan, asked: impl FnOnce() -> bool) -> bool {
+    plan.jobs.iter().any(|job| job.stage.compiles())
+        || (plan
+            .jobs
+            .iter()
+            .any(|job| matches!(job.work, plan::Work::Binding))
+            && asked())
+}
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
 /// hook's where `hook`: its status. A whole commit tier over stage 1's
 /// bound on a loaded machine counts only once the driver ran it again on
@@ -1336,12 +1355,12 @@ fn once(
 ) -> Result<(ExitCode, Option<Weighed>), Error> {
     // Stage 1's bound, read before any job where a whole commit tier is
     // held to it: never a run found unweighable at its end.
-    let bound = if plan.whole && plan.tier == Tier::Commit {
-        Some(stage_one(root)?)
-    } else {
-        None
-    };
-    if !ready(plan, root, output)? {
+    let bound = (plan.whole && plan.tier == Tier::Commit)
+        .then(|| stage_one(root))
+        .transpose()?;
+    // The base the sysroot is laid for and the jobs judge, resolved once.
+    let resolved = resolved_base(root);
+    if !ready(plan, root, handed_base(&resolved), output)? {
         return Ok((ExitCode::FAILURE, None));
     }
     // The snapshots the planned stages judge against, refreshed first in
@@ -1409,7 +1428,7 @@ fn once(
     // The change's base, said once and handed to the jobs that compare with
     // it, and what the run leaves out by ci/obsolete.tsv against it; the
     // run opens its events naming it (decision 0424 point 1).
-    let (left, base) = based(root, plan, output, &mut environment)?;
+    let (left, base) = based(root, plan, &resolved, output, &mut environment)?;
     let opening = opened(plan, &tree, &mut environment).based(base);
     environment.extend(snapshots.environment());
     // The index's files Cargo and the tools read, written out once for the
@@ -1601,9 +1620,9 @@ fn quieted(
 }
 
 /// The change's base in the repository at `root` -- the caller's
-/// `ATOMOS_AFFECTED_BASE` where it names one ([`base::resolved`]) -- its
-/// commit, in full, which the run's events open with (decision 0424 point
-/// 1), none where it names no commit. Where a job of `plan` compares with
+/// `ATOMOS_AFFECTED_BASE` where it names one, as [`resolved_base`]
+/// resolved it -- its commit, in full, which the run's events open with
+/// (decision 0424 point 1), none where it names no commit. Where a job of `plan` compares with
 /// it, it is said once, and its commit handed to the jobs in
 /// `environment`, so that each compares with the one said, however
 /// develop moves meanwhile; none where nothing is before, and none where
@@ -1618,18 +1637,17 @@ fn quieted(
 fn based(
     root: &Path,
     plan: &Plan,
+    (named, resolved): &Resolved,
     output: &Output,
     environment: &mut Vec<(String, String)>,
 ) -> Result<(Vec<atomos_conformance::obsolete::Left>, Option<String>), Error> {
-    let named = std::env::var(base::VARIABLE).ok();
-    let resolved = base::resolved(root, named.as_deref());
     let commit = resolved
         .as_ref()
         .ok()
         .and_then(base::Base::commit)
         .map(str::to_owned);
     let handed = if plan.jobs.iter().any(|job| job.compares(plan.tier)) {
-        match &resolved {
+        match resolved {
             Ok(base) => output.note(&format!("the change's base: {base}")),
             Err(baseless) => output.error(&baseless.reported()),
         }
@@ -1641,6 +1659,32 @@ fn based(
     environment.extend(handed.map(|commit| (base::VARIABLE.to_owned(), commit)));
     environment.extend(crate::obsolete::environment(&left));
     Ok((left, commit))
+}
+
+/// The base the caller named ([`base::VARIABLE`]), and what it resolves
+/// to ([`base::resolved`]).
+type Resolved = (Option<String>, Result<base::Base, base::Baseless>);
+
+/// The change's base as the caller named it in the repository at `root`,
+/// resolved once a run: the sysroot is laid for the commit the binding job
+/// is handed ([`ready`]) and the jobs judge that one ([`based`]), however
+/// develop moves meanwhile.
+fn resolved_base(root: &Path) -> Resolved {
+    let named = std::env::var(base::VARIABLE).ok();
+    let resolved = base::resolved(root, named.as_deref());
+    (named, resolved)
+}
+
+/// The base the binding job is handed, of `(named, resolved)`: the commit
+/// the caller's name resolved to, where it is one, as [`based`] hands it to
+/// every job that compares; the caller's name otherwise, which the job
+/// resolves again, as the run did.
+fn handed_base((named, resolved): &Resolved) -> Option<&str> {
+    resolved
+        .as_ref()
+        .ok()
+        .and_then(base::Base::commit)
+        .or(named.as_deref())
 }
 
 /// A file or directory of the repository at `path` that could not be
@@ -2730,36 +2774,14 @@ pub fn read_setup(arguments: &[String]) -> Result<(bool, Option<Vec<Stage>>), Mi
     Ok((check, stages))
 }
 
-/// Whether the sysroot of the workspace at `root` is its pins, where the
-/// workspace has one: as [`crate::sysroot::checking`] finds it, or else --
-/// unless `check`, which only looks -- once [`crate::sysroot::laying`] laid
-/// it, said as [`crate::sysroot::laid`] says it.
-///
-/// # Errors
-///
-/// [`Error::Program`]: cargo could not be started, or the check did not
-/// answer in time.
-fn laid(root: &Path, check: bool, output: &Output) -> Result<bool, Error> {
-    if !crate::sysroot::declared(root) {
-        return Ok(true);
-    }
-    Ok(crate::sysroot::laid(
-        (
-            &crate::sysroot::checking(root),
-            &crate::sysroot::laying(root),
-        ),
-        check,
-        output,
-    )?)
-}
-
 /// Why `cargo xtask setup` did not set up all it was asked: `failed`, the
 /// reasons of [`setup_failures`] -- the repository's merge drivers, the
 /// host's tools, a list that declares every tool --, then the sysroot not
 /// laid (`laid`), asked only where a stage set up `compiles` and nothing
-/// else failed: a stage that compiles nothing, such as stage 1's, never
-/// needs a sysroot, and one that compiles is refused without it. Empty
-/// where the setup is whole.
+/// else failed: a stage that compiles nothing, such as stage 1's, needs
+/// none set up -- where its binding job reads one, the run lays it
+/// ([`lays`]) --, and one that compiles is refused without it. Empty where
+/// the setup is whole.
 ///
 /// # Errors
 ///
@@ -2818,7 +2840,7 @@ fn setup(arguments: &[String], output: &Output) -> ExitCode {
             whole(
                 setup_failures(check, scoped, &drivers, &left, &undeclared),
                 compiles,
-                || laid(&root, check, output),
+                || Ok(crate::sysroot::laid_in(&root, check, output)?),
             )
         });
     match result {
