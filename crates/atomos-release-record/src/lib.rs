@@ -2,16 +2,17 @@
 
 //! What a release's one build attests and what its signature covers
 //! ([decision 0115](../../../docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
-//! as amended on 2026-12-24 and 2026-12-28, D-20261224-0010,
-//! D-20261227-1526-9; roadmap M2.14): the build's list of sums ([`sums`]),
-//! its in-toto statement ([`provenance`]), `CHECKS.txt` written from the
-//! two ([`checks`]), and the request and answer the owner carries between
-//! the publishing builder and his signing computer ([`exchange`]).
+//! as amended on 2026-12-24, 2026-12-28 and 2026-12-30, D-20261224-0010,
+//! D-20261227-1526-9, D-20261229-1147-8; roadmap M2.14): the build's list
+//! of sums ([`sums`]), its in-toto statement ([`provenance`]), `CHECKS.txt`
+//! written from the two ([`checks`]), the claims its tested run answered
+//! ([`claims`]), and the request and answer the owner carries between the
+//! publishing builder and his own computer, where he signs ([`exchange`]).
 //!
 //! One definition for all that read and write them: the CI's driver,
 //! which builds a release, asks for its signature and lays the signed
-//! release out, and the release signer, the one program that opens the
-//! release key. A pure leaf, linking no C library, so that the driver,
+//! release out, and the release signer, the owner's command, the one
+//! program that opens the release key. A pure leaf, linking no C library, so that the driver,
 //! which links none, and the signer, which links OpenSSL through its
 //! signature, share it.
 //!
@@ -33,6 +34,7 @@
 #![forbid(unsafe_code)]
 
 pub mod checks;
+pub mod claims;
 pub mod exchange;
 pub mod provenance;
 pub mod sums;

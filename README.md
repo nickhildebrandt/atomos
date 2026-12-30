@@ -111,13 +111,23 @@ reasons.
 ## Install a release
 
 A release is a Debian package for Debian 13 on amd64, published with a list
-of SHA-256 sums that carries both signatures of the release key. There is no
-public download location yet. The public halves of the release key are in
-this repository, [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
-and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem); check their
-fingerprints as [Releases](docs/releases.md#checking-a-release) shows. Then,
-with OpenSSL 3.5 or newer, in the directory that holds the release's files
-and both keys:
+of SHA-256 sums that the release key signs: Q-410's composite of ML-DSA-87
+and ECDSA P-384, the owner's one key, with which he signs each version
+himself (D-20261229-1147-8). There is no public download location yet, and
+no release is signed before the owner has made the key and its public half
+is committed to this repository ([Releases](docs/releases.md#making-the-key)
+says where); a release is then checked
+with OpenSSL 3.5 or newer as [Releases](docs/releases.md#checking-a-release)
+shows.
+
+The two files [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
+and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem) are the
+halves of the test key, sealed in the test laptop's TPM: it signs only the
+test laptop's images and never a release, and is in service until
+2027-01-02 (D-20261222-2202, D-20261229-0241), when it is retired in
+writing. Their fingerprints are on [Releases](docs/releases.md#the-release-key).
+Until then a list signed with the test key is checked with OpenSSL 3.5 or
+newer, in the directory that holds its files and both halves:
 
 ```sh
 openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
@@ -129,8 +139,9 @@ sudo apt install ./atomos_<version>_amd64.deb
 ```
 
 Both signatures must report `Signature Verified Successfully`, and every
-file must report `OK`; otherwise do not install it. Each release's
-`INSTALL.txt` repeats these commands with its own file names.
+file must report `OK`; otherwise do not install it. `INSTALL.txt`
+repeats these commands with its own file names until the block
+03-releasebom2 moves it to the composite key.
 
 ## Build from source
 

@@ -31,7 +31,15 @@ tests and analyses are green -- no hardware token, no security module, no
 button press; the test laptop's TPM keeps the test key, for tests, until
 2026-12-31 (D-20261222-2202); where the release key is kept and how it
 signs are decision 0115's, which the blocks releasedeploy and
-releasesigner amend ·
+releasesigner amend · **amended 2026-12-30** (block ownersigns;
+D-20261227-1526-9, D-20261229-1147-8): *the signing by itself above is
+superseded by D-20261229-1147-8:* the owner signs each version himself,
+with the release key, a file on his own computer, by one command he
+starts ([0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+as amended 2026-12-30); the test laptop's test key signs only the test
+laptop's images, never a release, and is in service until 2027-01-02,
+retired in writing that day (D-20261222-2202, D-20261229-0241; the
+coordinator's ruling 4 of 2026-12-29 16:17) ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10 ·
 **Amended by:** Q-516 (2026-12-17: where each stage runs); the owner,
@@ -268,7 +276,7 @@ the clock, in none of the three stages, not even briefly. It is
 | Development | the development machine | writes the code, runs stage 1 at every commit; never waits -- a block that hangs gives way to the next; leaves a short hand-over note per block in the repository |
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
 | Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
-| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, once each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) as amended 2026-12-24, D-20261224-0010: no second build); the release key, a file, signs each version by itself once all tests and analyses are green (2026-12-23, D-20261223-0229, D-20261223-0652-2; interim until releasedeploy and releasesigner); the test laptop keeps the test key in its TPM, for tests, until 2026-12-31 (D-20261222-2202), signs no release, and tests hardware |
+| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, once each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) as amended 2026-12-24, D-20261224-0010: no second build); the release key, a file, signs each version by itself once all tests and analyses are green (2026-12-23, D-20261223-0229, D-20261223-0652-2; interim until releasedeploy and releasesigner; *superseded 2026-12-30 by D-20261229-1147-8: the owner signs each version himself, by his command at his own computer*); the test laptop keeps the test key in its TPM, for tests, until 2026-12-31 (D-20261222-2202; *amended 2026-12-30: it signs only the test laptop's images, until 2027-01-02, D-20261229-0241*), signs no release, and tests hardware |
 | Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock; mutation also in stage 2 on a block's own diff for critical code, and across all of atomos toward 100 % (2026-12-23, D-20261223-0803); once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
 
 **Amended 2026-12-20** (reconciliation R-41; Q-586), the table's
@@ -285,7 +293,11 @@ release (D-20261222-2202), and since 2026-12-23 the release key is a file
 that signs by itself (D-20261223-0229, D-20261223-0652-2, above), until
 the blocks releasedeploy and releasesigner build it -- and runs the
 hardware tests -- suspend, battery, power, GPU reset, dock, 60 Hz
-fluidity.
+fluidity. *(Amended 2026-12-30, block ownersigns: the signing by itself
+is superseded by D-20261229-1147-8 -- the owner signs each version
+himself, by his command at his own computer; the test key signs only the
+test laptop's images, never a release, until 2027-01-02,
+D-20261222-2202, D-20261229-0241.)*
 
 **Amended 2026-12-17** (Q-516): the development machine boots no virtual
 machine, ever; it runs stages 1 and 2. The build VM is a rented virtual

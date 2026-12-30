@@ -5,10 +5,13 @@
 //! `cargo xtask release`), the first byte choosing: a build's list
 //! of sums, two of them compared -- the input's halves -- a build's
 //! statement, the epoch generator's file the precondition reads, the
-//! command line of `cargo xtask release`, a word a line, and the one
+//! command line of `cargo xtask release`, a word a line, the one
 //! statement of a release, the rest of the input, checked against a fixed
-//! list and its own commit and `CHECKS.txt` written from it. Whatever they
-//! are, a list read is written back to the very bytes it was read from, two
+//! list and its own commit and `CHECKS.txt` written from it, and the claims
+//! a release's tested run answered, as a request carries them to the
+//! owner's signing command (decision 0115 as amended on 2026-12-30). Whatever they
+//! are, a list read is written back to the very bytes it was read from, a
+//! list of claims read too, two
 //! lists agree exactly where they are the same bytes and a refusal names
 //! the artefact or the list, a statement read is read back from what it
 //! writes, a command line is a command or a usage error, and a statement
@@ -27,6 +30,7 @@ use atomos_ci::release::compare::compare;
 use atomos_ci::release::held::rooted;
 use atomos_ci::release::read_command;
 use atomos_release_record::checks::{CHECKS, published, statement_name};
+use atomos_release_record::claims::Claims;
 use atomos_release_record::provenance::{Side, Source, Statement, Unattested, released};
 use atomos_release_record::sums::{Digest, SUMS, Sums, valid_name};
 
@@ -185,7 +189,7 @@ fn exercise(data: &[u8]) {
     let Some((pick, rest)) = data.split_first() else {
         return;
     };
-    match pick % 6 {
+    match pick % 7 {
         0 => {
             if let Ok(sums) = Sums::read(rest) {
                 assert_eq!(sums.bytes(), rest, "a list is its bytes");
@@ -225,9 +229,19 @@ fn exercise(data: &[u8]) {
             let words: Vec<String> = text.split('\n').map(str::to_owned).collect();
             let _ = read_command(&words);
         }
-        _ => {
+        5 => {
             if let Ok(statement) = Statement::read(&String::from_utf8_lossy(rest)) {
                 release(&statement);
+            }
+        }
+        _ => {
+            if let Ok(claims) = Claims::read(rest) {
+                let written = claims.written().expect("read claims are written");
+                assert_eq!(
+                    Claims::read(&written).as_ref(),
+                    Ok(&claims),
+                    "claims are read back from what they write"
+                );
             }
         }
     }

@@ -2279,11 +2279,12 @@ and a file the list took away to being gone.
 ## A release, built once and signed as tested
 
 *(Decision 0115, 2026-12-18, as amended 2026-12-24 by the owner's word
-D-20261224-0010 and 2026-12-28 by his word D-20261227-1526-9; built
-2026-12-22 and 2026-12-28, roadmap M2.14, M2.8, M2.10.)* A signature of
-the release key -- the owner's one key, a file on his signing computer --
-says that the files it covers are atomos at a commit, as stage 3 tested
-them. A release is built once: the programs
+D-20261224-0010, 2026-12-28 by his word D-20261227-1526-9 and 2026-12-30
+by his word D-20261229-1147-8; built 2026-12-22, 2026-12-28 and
+2026-12-30, roadmap M2.14, M2.8, M2.10.)* A signature of the release key
+-- the owner's one key, a file of his on his own computer, which he signs
+each version with himself, by his command -- says that the files it
+covers are atomos at a commit, as stage 3 tested them. A release is built once: the programs
 stage 3 built for its own tests are packaged, nothing is compiled for the
 release, and no second build is a condition of the signature -- the owner,
 2026-12-24 00:10: "Ja, doppelter Bau streichen, auf alle Faelle. Sowas
@@ -2339,17 +2340,18 @@ list and statement it takes yet.
     held until the release set is a root
         |  <outbox>/request: kind, commit, build/
         v
-  the owner carries it                     (no machine fetches it)
-        |  /var/lib/atomos-release-sign/request
+  the owner copies it to his computer      (no machine fetches it)
+        |  <place>/request
         v
-  the owner's signing computer: atomos-release-signer sign
-    (its own unit, started by its path unit)
-    the key loaded for it alone; checks the request itself;
-    writes CHECKS.txt; signs it and SHA256SUMS, or says why not
-        |  /var/lib/atomos-release-sign/answer
+  the owner, as his own account at his own computer:
+    atomos-release-signer sign <place>/request <medium>/release-key
+    the key his own file; checks the request itself -- the statement,
+    the screen lock's claims; writes CHECKS.txt; signs it and
+    SHA256SUMS -- or refuses on his terminal, writing nothing
+        |  <place>/answer
         v
-  the owner carries it back
-        |  <outbox>/answer
+  the owner copies it back
+        |  <outbox>/answer.part, moved to <outbox>/answer
         v
   publishing builder: release request <commit> <build> <outbox> again
     the answer verified by the commit's signer against
@@ -2392,7 +2394,12 @@ list and statement it takes yet.
   and its name, the names in byte order -- and says what it built in
   `provenance.json`, an in-toto statement of SLSA provenance v1: the
   commit, the version, the lock list's SHA-256, the toolchain, its
-  surroundings and its builder. The version is the commit's -- the
+  surroundings and its builder. Beside them it writes `claims`, the claims
+  run `<run>` answered, read from that run's records in its directory
+  (`<target>/ci/<run>/qemu`; a run named with no directory there builds
+  nothing), each claim's id and verdict -- `ok` only where every answer to
+  it held -- and the statement records their SHA-256, so that the owner's
+  command signs by the claims that run held and no others. The version is the commit's -- the
   workspace's, a nightly of the commit's day in UTC -- so that a build on
   either side of midnight builds the same release.
 - **What is signed is what was checked.** The signer's only way to the
@@ -2447,25 +2454,49 @@ list and statement it takes yet.
   (`<commit>.work/elsewhere/target-rebuilt`) until its next build. No job
   runs the comparison: it waits for a CI build that writes its inputs
   (roadmap M2.8).
-- **The signer signs and does nothing else** (0115, §5). It runs on the
-  owner's signing computer alone, a unit of its own
-  (`ci/jobs/atomos-release-sign.{path,service}`), which its path unit
-  starts when a request is moved into its exchange directory,
-  `/var/lib/atomos-release-sign` (`ci/jobs/tmpfiles.d/`, mode `2770`, the
-  group `atomos-release` of `ci/jobs/sysusers.d/`). The key, the owner's
-  file at `/etc/atomos/release-key`, root's, mode `0600`, is loaded by the
-  service manager into the unit's own credentials directory
-  (`LoadCredential=`), for the signer alone, which refuses it where the
-  file is a link, not root's or open to another account. The signer runs
-  as a dynamic user of that group, with no network (`PrivateNetwork=`),
-  no capability and the system read-only; it writes only the exchange
-  directory, asks no program, and signs in process with Q-410's composite
-  (decision 0353), the list under `atomos/release-sums/v1` and
-  `CHECKS.txt` under `atomos/release-checks/v1`. It reads no file of a
-  request beyond 1 MiB and follows no link in it, takes only a request
-  of the one kind it gives, `sign-release`
-  (`atomos_release_record::exchange::Request`), and ends after one
-  request.
+- **The signer is the owner's command and does nothing else** (0115 as
+  amended 2026-12-30, §5; D-20261229-1147-8). The owner runs
+  `atomos-release-signer sign <request> <key-file>` himself, as his own
+  account, on his own computer; run as root it refuses. Nothing waits for
+  a request and nothing starts it: it answers the one request it is
+  named and ends. The key is the file he names, on his computer or a
+  medium he keeps: read by atomos-secret's one reader of a key of a fixed
+  length, opened without following a link and judged on the open
+  descriptor -- a regular file, owned by the account that runs the
+  command, no permission bit for group or others, exactly 32 bytes -- and
+  held only while it signs. The signer asks no program, reaches no
+  network, writes only beside the request, and signs in process with
+  Q-410's composite (decision 0353), the list under
+  `atomos/release-sums/v1` and `CHECKS.txt` under
+  `atomos/release-checks/v1`. It reads no file of a request beyond 1 MiB
+  and follows no link in it, and takes only a request of the one kind it
+  gives, `sign-release` (`atomos_release_record::exchange::Request`).
+  It reads the request only where it, each of its directories and files
+  and the directory that holds it are the account's that runs it and no
+  other's to write, refusing and naming the path otherwise: nothing it
+  reads comes from a place another account writes. Beside the statement
+  it checks that the request's `claims` -- the table the release VM's
+  build wrote from the records of the stage-3 run it packages
+  (`<target>/ci/<run>/qemu`, read by `atomos_ci::claims::answered`),
+  `run<TAB><run>` first and then one `<claim id><TAB><verdict>` a row,
+  carried by the lane as `build/claims` -- are the file the statement
+  records by its SHA-256 among its resolved dependencies, of the run it
+  names, and hold the screen lock's claims `desktop:lock/idle`,
+  `desktop:lock/lid`, `desktop:lock/super-l` and
+  `desktop:lock/held-until-unlock` with the verdict `ok`; it refuses
+  otherwise, naming the claims' SHA-256, the other run or each claim
+  missing or not held (D-20261229-1348-3 as amended by D-20261230-0009;
+  decisions-r16 R16-1; roadmap M22.11). Claims written by hand are not the
+  recorded file and are refused. It shows the commit, the run and each
+  artefact by its SHA-256 before it opens the key. Until the lock's claims
+  are answered under these ids, every request is refused; the gate host's
+  signed verdict, the revocation list and the version rule
+  (03-releaseverdict) and the log leaf before the signature leaves
+  (03-releasesigner) are checked by the same command once those land.
+  There is no rate limit: a limit guards a signer nobody
+  watches, and with a person at the key it has no object. Its exit
+  statuses: 0 signed, 1 refused (and why), 2 failed (the answer could
+  not be written; nothing handed over), 3 a usage error.
 - **What a signature attests is written beside it** (0115, §4; the
   coordinator's ruling of 2026-12-22). The signer writes `CHECKS.txt`
   itself, from the statement it checked and the build's list and nothing
@@ -2476,7 +2507,8 @@ list and statement it takes yet.
   composite signature (`<file>.sig`); the statement is published beside
   them, unsigned, as `provenance.<host>.json`, covered through the sum
   `CHECKS.txt` names. Where anything in the statement is wrong or
-  missing, nothing is signed: the answer is a refusal, saying why.
+  missing, nothing is signed and nothing written: the command says why
+  on the owner's terminal.
 - **Nothing is signed yet.** No release is published -- signed, or moved to
   `main` as one -- until the release set is a root of the epoch generator
   (decision 0159's gap; the coordinator, 2026-12-22): `release request`
@@ -2489,11 +2521,11 @@ list and statement it takes yet.
 
 ### The release's exchange
 
-No machine carries a request or an answer, and none reaches the signing
-computer: the owner carries both (D-20261227-1526-9). Whoever hands a
-directory over -- the lane, the signer or the owner -- makes it whole
-under its name with `.part` and then moves it to its name, so that no
-reader ever sees half of one ([the owner's steps](releases.md#signing-a-release)).
+No machine carries a request or an answer, and none reaches the owner's
+computer: he copies both (D-20261227-1526-9, D-20261229-1147-8). Whoever
+hands a directory over -- the lane, the signer or the owner -- makes it
+whole under its name with `.part` and then moves it to its name, so that
+no reader ever sees half of one ([the owner's steps](releases.md#signing-a-release)).
 
 - **The lane's outbox** (`~/.local/state/atomos-release/outbox` of the
   lane's account on the publishing builder) holds `request/`, which the
@@ -2506,23 +2538,25 @@ reader ever sees half of one ([the owner's steps](releases.md#signing-a-release)
   stands -- it may be a signature carried back while a newer build came --
   and the lane makes no request over it, saying so, until the lane run
   for its commit lays it out or a person removes it.
-- **The signer's exchange directory** holds the request the owner moved
-  in, given its group's write so that the signer can take it and remove
-  it. The signer removes the answer of the request before, which the owner
-  has carried out, takes the new one as `signing/`, makes its answer in a directory
-  of its own alone, every file new, opens it to the group (`0770`) only
-  as it moves it into place as `answer/`, and removes `signing/`. A
-  signer stopped between any two of its steps -- killed, its computer gone
-  down -- leaves `signing/`, which its path unit watches as well, and
-  takes it up again itself at its next start, never a person: where its
-  answer -- one of the commit `signing/` names -- was moved into place,
-  only the removal was left; where not, the request is put back and
-  signed as if it had just come.
+- **On the owner's computer** the request lies wherever he copied it
+  (`<place>/request`). The signer writes its answer beside it, in the
+  request's parent directory: made whole as `answer.part/`, every file
+  new, and moved into place as `answer/`. A part a run left that was
+  stopped -- killed, its computer gone down -- is removed by the next
+  run, which signs as if nothing had been there; where an `answer/` is
+  already there, it refuses and writes nothing: the owner copies that
+  answer back, or removes it to sign again. A refusal writes nothing and
+  is said on the terminal; no refusal is carried back to the lane.
+  *(Amended 2026-12-30: until then a unit of its own on a signing
+  computer took requests from an exchange directory,
+  `/var/lib/atomos-release-sign`, kept its state as `signing/`, took a
+  request up again after a stop and answered a refusal as
+  `answer/refused`; all of it is gone.)*
 - **The lane takes the answer** only where the signer of the checkout's
   own commit, built from it by Cargo (`cargo run --quiet --locked
   --package atomos-release-signer --bin atomos-release-signer -- verify`,
   bounded to 30 minutes; nothing is installed on the publishing builder
-  for it), says it is the answer to this request: no refusal, the
+  for it), says it is the answer to this request: the
   commit asked for, every file the one the lane writes itself from the
   same build, and each signature verified with the public half in the
   repository's `docs/`. The verifier is handed the lane's own copy of the
@@ -2541,7 +2575,7 @@ reader ever sees half of one ([the owner's steps](releases.md#signing-a-release)
 `release compare` ends with 0 where the two builds agree, `release
 request` where the build was signed and its release laid out; either with
 1 where they do not agree, the build does not attest its commit, the
-answer is refused or no signature of the release, an answer of another
+answer is no signature of the release, an answer of another
 commit stands, or a step failed;
 `release request` with 2 where the build is attested and the signature is
 held, and with 4 while its request waits for its answer; and both with 3
@@ -2721,9 +2755,8 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
 | Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); beside them each condition `ci/watched-conditions.tsv` declares -- a roadmap row's work that waits for what a browser ships, read from chromestatus.com, Mozilla's Bugzilla and its product details -- a work item once a browser ships it; a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io, the upstreams' Git hosts, chromestatus.com, bugzilla.mozilla.org and product-details.mozilla.org; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
-| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
-| Release signature | `cargo xtask release request <commit> <build> ~/.local/state/atomos-release/outbox`: the release build checked against its commit and held to the publication's precondition, its request -- `SHA256SUMS`, `provenance.json`, the commit -- written into the outbox for the owner to carry to his signing computer; a later run takes the answer he carries back, has the commit's `atomos-release-signer verify` check it against `docs/release-key.pem`, and lays the signed release out whole in the outbox's `release/`, which the owner copies as it is to the web space; ends 4 while the answer is not there | once the release build of a candidate is there, and again until its answer is laid out | the owner, who carries the request to the signing computer and its answer back | the release VM, `atomos-build4` |
-| Release signer | `atomos-release-signer sign /var/lib/atomos-release-sign /etc/atomos/release-key`: the request the owner carried moved into the exchange directory whole, signed by `atomos-release-signer` as its unit runs it, or refused, saying why, and taken up again after a stop (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); the answer is the owner's to carry back | when the owner moves a request into its exchange directory | the release key, a file the owner keeps, loaded as the signer's credential; the signer's program and units, laid by the owner (docs/releases.md) | the owner's signing computer, which holds his one release key, a file he looks after |
+| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named, and the claims it answered read from its records, written beside the list and recorded by the statement; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout, the programs it tested and the run's records in its target directory | the release VM, `atomos-build4` |
+| Release signature | `cargo xtask release request <commit> <build> ~/.local/state/atomos-release/outbox`: the release build checked against its commit and held to the publication's precondition, its request -- `SHA256SUMS`, `provenance.json`, the run's `claims`, the commit -- written into the outbox for the owner to copy to his own computer, where he signs it himself by `atomos-release-signer sign`; a later run takes the answer he copies back, has the commit's `atomos-release-signer verify` check it against `docs/release-key.pem`, and lays the signed release out whole in the outbox's `release/`, which the owner copies as it is to the web space; ends 4 while the answer is not there | once the release build of a candidate is there, and again until its answer is laid out | the owner, who signs each version himself: he copies the request to his own computer, signs it there by his command, and copies its answer back (D-20261229-1147-8) | the release VM, `atomos-build4` |
 <!-- schedule: end -->
 
 The program that refreshes a snapshot and the program that reads it are
@@ -2790,13 +2823,13 @@ too. Its unit, the checkout and the report of a red run are the
 coordinator's to install, as the coverage job's are.
 
 The release lane's steps (decision 0115) are jobs of the same definition,
-so that the table says them with the rest. The publishing builder's run
-after a green stage 3; the signer's runs on the owner's signing computer
-by units of its own -- `ci/jobs/atomos-release-sign.{path,service}`, a
-dynamic user started by a path unit -- which the owner lays there by hand
-([releases](releases.md#setting-up-the-signing-computer)). `cargo xtask
-schedule install` writes none of them, and `cargo xtask schedule run`
-refuses them, naming where they run.
+so that the table says them with the rest. They run on the publishing
+builder after a green stage 3. The signature is no job: the owner signs
+each version himself, by his command at his own computer
+([releases](releases.md#setting-up-the-owners-computer); D-20261229-1147-8),
+and nothing of the schedule starts it. `cargo xtask schedule install`
+writes none of the lane's jobs, and `cargo xtask schedule run` refuses
+them, naming where they run.
 
 The register of technology choices
 ([performance](planning/performance.md#technology-choices)) is looked at

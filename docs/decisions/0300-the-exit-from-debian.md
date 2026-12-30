@@ -7,7 +7,11 @@ and the coordinator's rulings within them (02:25, 06:15), each dated where
 it stands; amended 2026-12-25 by the owner (D-20261225-0413-5, -0414-9;
 points 7 and 12); amended 2026-12-27 by the owner (D-20261227-1045-3;
 point 4: util-linux's programs come from util-linux); amended 2026-12-28
-by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime); accepted
+by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime);
+amended 2026-12-30 by the owner's words of 2026-12-27 15:26 and
+2026-12-29 11:42 (D-20261227-1526-9, D-20261229-1147-8; point 8: every
+version signed by the owner himself, by his command; the block
+ownersigns); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -15,7 +19,15 @@ drafted by the planning lane debianexit (its report of 2026-12-23), the
 study withoutdebian before it. A point marked **(owner)** is the owner's
 word; a point marked **(plan)** is the plan's choice, open to his veto and
 changed only by an amendment of this record, never by a lane. Nothing of it
-is built yet (roadmap M24) · **Supersedes:**
+was built when it was accepted (roadmap M24). *Amended 2026-12-30*
+(block ownersigns; decisions-r11 R11-7): built since are the base line's
+machinery -- the recipe format (`atomos-recipe`), the line's definition
+(`atomos-base-line`) and what carries a recipe's plan out
+(`atomos-recipe-runner`) --, 45 recipes in
+`crates/atomos-base-line/data/recipes/` beside the line's toolchain
+(`toolchain.yaml`) and its recipe list (`list.yaml`), and the release
+index (`atomos-release-index`); by the M24 rows' own shares, about 4 %
+of their estimated days (60 of about 1,670) · **Supersedes:**
 [0044](0044-one-debian-trixie.md) (one Debian, trixie), Q-374 (Debian
 stays the source, and its kernel), Q-490 (Debian's systemd); at stage B5,
 for the base, [0055](0055-packages-extracted-and-installed-by-dpkg.md)
@@ -57,7 +69,9 @@ by:** the owner's words of 2026-12-24 (D-20261224-0010, -0014, -0016,
 -0025, -0027, -0130, -0200, -0205, -0207) and of 2026-12-25
 (D-20261225-0413-5, -0414-9), written into points 7, 12 and 13 by the
 block transitionrecords on 2026-12-26, each dated as the decisions it
-carries; the owner's words of 2026-12-27 (D-20261227-1045-3), written
+carries; the owner's words of 2026-12-27 15:26 and 2026-12-29 11:42
+(D-20261227-1526-9, D-20261229-1147-8), written into point 8 by the
+block ownersigns on 2026-12-30; the owner's words of 2026-12-27 (D-20261227-1045-3), written
 into point 4 by the block utillinuxkept
 
 
@@ -83,7 +97,11 @@ router's image 26.8 MB instead of 198 MB, bit for bit the same on a second
 build. It found one hard precondition: under the owner's rule of 2026-12-22
 22:37 every fix of the base would have needed his signature. At 02:29 the
 owner removed that precondition (every version signed autonomously once
-every test and analysis is green), and at 02:06 he decided: "Lass uns
+every test and analysis is green; *superseded 2026-12-30 by
+D-20261229-1147-8, the owner, 2026-12-29 11:42: every version is signed
+by the owner himself, by his command, once every test and analysis is
+green -- point 8 as amended; the precondition stands again, and the
+Consequences say what it costs*), and at 02:06 he decided: "Lass uns
 Debian komplett hinter uns lassen." ("Let us leave Debian behind us
 completely.")
 
@@ -439,6 +457,40 @@ commands (0299) are estimated in their own record.
    watch or feed item, a rate limit and the revocation list. Each signature
    is logged in the release transparency log before it leaves the signer
    (M24.11). The owner's question Q6 below is settled by 06:52.
+   *Superseded 2026-12-30 by D-20261229-1147-8:* the signing without a
+   person above -- every version "signed autonomously", "no human gate",
+   the key that "signs there without a button press" (D-20261223-0229) --
+   and the plan's rate limit; they stand as the words of that night.
+   **Amended 2026-12-30** (block ownersigns; D-20261227-1526-9,
+   D-20261229-1147-8): **every version is signed by the owner himself.**
+   The owner, 2026-12-29 11:42 (D-20261229-1147-8, superseding
+   D-20261223-0229 and answering the open question rl-1): a new version is
+   signed by him with the release key, a backup key at most; no small
+   signing computer, nothing automatic. Since 2026-12-27 15:26
+   (D-20261227-1526-9) the key is his one key, and the signed release lies
+   on ordinary web space at his provider; no further key confirms it and
+   no machine fetches requests. The release key is a file on his own
+   computer (D-20261223-0652-2), Q-410's composite, and he signs each
+   version by one command he starts there, `atomos-release-signer sign`
+   ([the releases page](../releases.md#signing-a-release)); nothing waits
+   for a request and nothing starts it. "A backup key at most" is read in
+   these texts as an offline copy of that one file (the registrar's
+   reading, decisions-r3 R3-4 (3), not put to the owner); the release
+   key's successor (D-20261227-1936-5: made with the key, kept offline in
+   a safe, never signing an update, alone revoking the first and putting
+   a new one in its place) stays the only second key. Under either reading
+   nothing makes or trusts a second signing key. Before it signs, the
+   command itself checks the gate host's signed verdict over exactly these
+   digests, the build's statement against the commit and its list, the
+   revocation list and the version rule, and appends the log leaf before
+   the signature leaves (M24.11): the blocks 03-releaseverdict and
+   03-releasesigner build these checks, and until they land the command
+   checks the statement alone, as these pages say. It refuses, too, a candidate
+   whose evidence lacks the screen lock's passing claims, since the screen
+   lock is built before a release (D-20261229-1348-3 as amended by
+   D-20261230-0009; decisions-r16 R16-1; roadmap M22.11). Nothing signs
+   without him. There is no rate limit: a limit guards a signer nobody
+   watches, and with a person at the key it has no object.
 9. **From an upstream release to a signed patch version, one owner per
    step.** **(owner, 04:01:** one well-defined process for what atomos
    builds in from outside, with vulnerability search, bill of materials,
@@ -665,7 +717,9 @@ commands (0299) are estimated in their own record.
 - **An intake that holds every new series or major for a person:**
   refused. curl, OpenSSH, Unbound and Chromium ship their fixes only in
   releases of that kind, and it would bring back the human gate 02:29
-  removed.
+  removed. *(Amended 2026-12-30, D-20261229-1147-8: the owner's own
+  signature is again a person's step before every version, point 8 as
+  amended; the intake still holds nothing for a person.)*
 
 ## Consequences
 
@@ -675,7 +729,13 @@ commands (0299) are estimated in their own record.
   rebuild and test (the study's estimate); the watch, the feed and the
   patch pipeline carry them, and the owner's signature is no longer the
   gate. Upkeep is estimated at 50 to 90 work-days a year, series
-  transitions included.
+  transitions included. *Superseded in part 2026-12-30* (block
+  ownersigns; D-20261229-1147-8; decisions-r11 R11-7): since the owner's
+  word of 2026-12-29 his signature is the gate of every version again,
+  the base's fixes included: every version that carries any of those
+  estimated 330 to 375 upstream release events a year waits for his
+  command (point 8 as amended) -- the precondition the study found, which
+  02:29 had removed.
 - Every user runs exactly what atomos built and tested; every desktop app
   and atomos program moves to the new libraries (GTK 4.24, libadwaita
   1.10, GLib 2.90 end three stand-ins), and CI judges each later library
@@ -717,6 +777,11 @@ change (the debianexit report, part 9):
   plan: switch the affected feature off by its build switch and ship at
   once where a switch exists, otherwise wait for the release and warn the
   machines; a fix the project publishes as a patch file is its release.
+  **Answered** (noted 2026-12-30, block ownersigns; decisions-r11 R11-7)
+  by the owner's D-20261223-0556-4: an exploited hole without a fix --
+  the owner is asked each time; nothing is switched off by itself, as
+  [the upkeep of upstream sources](../upkeep/sources.md) has it. The
+  plan's answer above stands as history.
 - **Q13** -- May atomos state "not affected" automatically in two more
   ways -- the kernel code is not compiled, or the recipe switched the
   feature off? The plan: yes, each with a test that proves the mapping.

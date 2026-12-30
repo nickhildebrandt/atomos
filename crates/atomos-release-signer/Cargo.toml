@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The release signer (decision 0115 as amended 2026-12-28, roadmap M2.14): the one program that opens the release key, the owner's one file on his signing computer loaded as its unit's credential and refused where it is not root's; it takes the one typed request the owner carried in, checks the one build's statement against its commit and list itself, writes CHECKS.txt, and signs the list and CHECKS.txt with Q-410's composite in process, or says why not; and checks an answer as the lane does before the release is laid out; never shipped"
+description = "The release signer (decision 0115 as amended 2026-12-28 and 2026-12-30, roadmap M2.14): the owner's command, the one program that opens the release key, the owner's own file, opened as his own account and refused where it is anyone else's or open to anyone else; it takes the one typed request he copied from the builder, checks the one build's statement against its commit and list and the claims its tested run held itself, writes CHECKS.txt, signs the list and CHECKS.txt with Q-410's composite in process and writes the answer beside the request, or says why not; and checks an answer as the lane does before the release is laid out; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -29,17 +29,20 @@ atomos-cryptography = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }
-# Every line it says, through the process's journal with its priority
-# (decision 0256, §12d): a refusal or a failure an error, a signing a
-# notice.
-atomos-journal = { workspace = true }
+# What it does shown as every command of atomos shows it, its steps, its
+# refusals and its answer (CONTRIBUTING §6b).
+atomos-output = { workspace = true }
 # The list, the statement, CHECKS.txt and the request and answer, one
 # definition for the lane and the signer.
 atomos-release-record = { workspace = true }
-# The seed, read into memory wiped when it goes.
+# The seed, read by the one reader of a key of a fixed length -- through
+# no link, judged on its descriptor -- into memory wiped when it goes.
 atomos-secret = { workspace = true }
-# A name moved the one way (§5d rule 52): a request taken, an answer
-# moved into place.
+# The account that runs the command, which the key's file must be owned
+# by: geteuid(2) through the workspace's one wrapper of system calls.
+atomos-syscall = { workspace = true }
+# A name moved the one way (§5d rule 52): an answer moved into place,
+# never over one there.
 atomos-syscall-process = { workspace = true }
 # Which atomos made it, `--version` (decision 0068).
 atomos-version = { workspace = true }
@@ -57,7 +60,7 @@ atomos-testkit = { workspace = true }
 jiff = { workspace = true }
 # A property held over lists the signer is given.
 proptest = { workspace = true }
-# Directories of the tests' own: an exchange, a credentials directory.
+# Directories of the tests' own: the owner's, the builder's outbox.
 tempfile = { workspace = true }
 
 [lints]

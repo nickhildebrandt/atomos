@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What a release's one build attests and its signature covers (decision 0115 as amended 2026-12-24 and 2026-12-28, roadmap M2.14): the build's list of sums, its in-toto statement of SLSA provenance checked against the commit, CHECKS.txt written from the two, and the request and answer the owner carries between the publishing builder and the signing computer; a pure leaf the CI's driver and the release signer share; never shipped"
+description = "What a release's one build attests and its signature covers (decision 0115 as amended 2026-12-24, 2026-12-28 and 2026-12-30, roadmap M2.14): the build's list of sums, its in-toto statement of SLSA provenance checked against the commit and recording the claims its tested run answered, the table of those claims, CHECKS.txt written from the list and the statement, and the request and answer the owner carries between the publishing builder and his own computer, where he signs; a pure leaf the CI's driver and the release signer share; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -21,6 +21,9 @@ atomos-dns = { workspace = true }
 # The statement, in-toto provenance, read and written as JSON by the one
 # reader and writer of it (decision 0007 as amended 2026-12-27).
 atomos-json = { workspace = true }
+# The tested run's claims, a table read and written by the one form of
+# every table of ours, its ids in the one escape (CONTRIBUTING §5d).
+atomos-tsv = { workspace = true }
 # A SHA-256's bytes written as a list writes them, by the one writer of
 # hexadecimal (decision 0053).
 hex = { workspace = true }

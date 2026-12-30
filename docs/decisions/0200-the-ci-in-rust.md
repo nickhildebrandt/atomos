@@ -89,7 +89,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
-| `atomos-release-record` | what a release's one build attests and what its signature covers -- the list of sums, the in-toto statement, `CHECKS.txt`, the request and the answer the owner carries to his signing computer -- one definition the driver and the release signer share, a pure leaf linking no C library (decision 0115 as amended 2026-12-28; roadmap M2.14) | `atomos-dns`, `atomos-json`; `hex`, `jiff`, `serde`, `thiserror` |
+| `atomos-release-record` | what a release's one build attests and what its signature covers -- the list of sums, the in-toto statement, the tested run's claims it records, `CHECKS.txt`, the request and the answer the owner carries between the publishing builder and his own computer, where he signs (amended 2026-12-30: until then a signing computer) -- one definition the driver and the release signer share, a pure leaf linking no C library (decision 0115 as amended 2026-12-28 and 2026-12-30; roadmap M2.14) | `atomos-dns`, `atomos-json`, `atomos-tsv`; `hex`, `jiff`, `serde`, `thiserror` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | nothing |
@@ -1067,8 +1067,9 @@ verifier the timers run beside the copy (`atomos-manual-build`), which
 holds its checkout's path too, so that `schedule check toolchain-snapshot`
 run by another tree than the one that installed it fails at the verifier
 even where the record of the code matches. Nothing records what the
-release signer (`atomos-release-signer`, on the owner's signing computer
-since decision 0115's amendment of 2026-12-28) was built from, so that
+release signer (`atomos-release-signer`, the owner's command at his own
+computer since decision 0115's amendment of 2026-12-30, on a signing
+computer of its own from 2026-12-28 until then) was built from, so that
 it may drift from the form of the lane's request unsaid; and the
 release lane's loop hands its own checkout, not the live head, to
 `host-snapshots.sh`, which renews that host's copy only where it is

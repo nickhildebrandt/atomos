@@ -110,6 +110,7 @@ mod tests {
                 environment: "reference".to_owned(),
                 surroundings: Vec::new(),
                 tested_by: Some(run.to_owned()),
+                claims: None,
                 host: host.to_owned(),
                 invocation: "build".to_owned(),
                 times: (second(times.0), second(times.1)),

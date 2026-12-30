@@ -67,7 +67,6 @@ pub mod portal;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
-pub mod release_signer;
 pub mod search;
 pub mod search_feed;
 pub mod secret_service;
@@ -260,10 +259,6 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-reflect",
         messages: reflect::MESSAGES,
-    },
-    Program {
-        name: "atomos-release-signer",
-        messages: release_signer::MESSAGES,
     },
     Program {
         name: "atomos-search",

@@ -110,7 +110,17 @@ And the runner has little left to carry. Since 2026-12-18 stage 3 runs on
 `atomos-build4` ([M2.14](roadmap.md)); the laptop keeps the release key,
 sealed to its TPM, for the step that compares two builds' sums and signs
 them (M2.14's third step, not yet built), and is the machine of the hardware
-tests. What the desktop image carries for that, and what it leaves out:
+tests. *(Amended 2026-12-30, block ownersigns: the laptop keeps no release
+key and signs no release. Since 2026-12-23 the key in its TPM is a test
+key, which signs only the laptop's images and never a release, in
+service until 2027-01-02 and retired in writing that day
+(D-20261222-2202, D-20261229-0241; the coordinator's ruling 4 of
+2026-12-29 16:17); the release key is a file on the owner's own
+computer, and he signs each version himself, by his command
+(D-20261229-1147-8; [decision
+0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+as amended 2026-12-30). The rows below that name a signer on the laptop
+are history.)* What the desktop image carries for that, and what it leaves out:
 
 | Kept | Why |
 | --- | --- |
