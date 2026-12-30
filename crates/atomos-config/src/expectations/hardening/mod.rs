@@ -242,10 +242,16 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
 ];
 
-/// The units of [`ENFORCED`] a machine of `config` runs.
+/// The units of [`ENFORCED`] a machine of `config` runs, in the order
+/// [`confined_daemons`] lists them: of the two parts of that list an
+/// enforced unit comes from, the device vault's and the sizing units, and
+/// not the whole list, which every machine's claims and its hardening
+/// module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
-    enforced_among(&confined_daemons(config))
+    let mut units = device_vault(config);
+    units.extend(sizing(config));
+    enforced_among(&units)
 }
 
 /// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
@@ -1814,13 +1820,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.vault_opened_at_boot().is_some() {
         daemons.push(KEYRING.to_owned());
     }
-    // And the device vault's gate, where a pool keeps it, which asks the
-    // keyring over its socket, confined as it is, and the unit that reads
-    // its pool's record and tells the keyring (D-20261225-0413-3).
-    if config.device_vault_pool().is_some() {
-        daemons.push(crate::schema::vault::KEPT_UNIT.to_owned());
-        daemons.push(crate::schema::vault::RECORD_UNIT.to_owned());
-    }
+    daemons.extend(device_vault(config));
     // And the fetcher of the threat feeds, where it fetches any; the
     // resolver's loader, where the resolver asks the internet (decision
     // 0089); and the firewall's, where its sets are filled (decision 0092).
@@ -1911,6 +1911,20 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
     daemons
+}
+
+/// The device vault's gate, where a pool keeps it, which asks the keyring
+/// over its socket, confined as it is, and the unit that reads its pool's
+/// record and tells the keyring (D-20261225-0413-3), each with its ceiling.
+fn device_vault(config: &Config) -> Vec<String> {
+    if config.device_vault_pool().is_some() {
+        vec![
+            crate::schema::vault::KEPT_UNIT.to_owned(),
+            crate::schema::vault::RECORD_UNIT.to_owned(),
+        ]
+    } else {
+        Vec::new()
+    }
 }
 
 /// The scan service's unit and its ceiling, where the machine `runs` it
