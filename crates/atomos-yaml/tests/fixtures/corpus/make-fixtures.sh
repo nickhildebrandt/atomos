@@ -23,7 +23,16 @@
 # atomos-yaml reads otherwise on purpose -- a YAML 1.1 word, a plain value
 # over several lines -- are kept under "by_design" by hand, each with the
 # refusal atomos-yaml gives instead, and carried over from the file this
-# script replaces.
+# script replaces. That list is a judgement, so no rule makes it: a file
+# kept there that the tree no longer holds, or whose content is no longer
+# the one its digest there names, stops the script before it builds or
+# writes anything, at its line of the kept readings, for a person to judge
+# again: to take it out, to name it anew, or to write its new digest
+# (M0.198). A new file atomos-yaml refuses so is added there by hand, as
+# the differential's failure names it, with its kind and no digest: the
+# script then names the digest to write. The test
+# beside the differential holds every file frozen here to the tree, so the
+# commit that removes or renames one freezes the readings anew.
 #
 # Run it from anywhere, on the tree as it is. Offline (CARGO_NET_OFFLINE)
 # it refuses at once, saying so, rather than when cargo finds no
@@ -35,7 +44,7 @@ true)
     exit 1
     ;;
 esac
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd -P)"
 root="$(git -C "$here" rev-parse --show-toplevel)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -80,6 +89,47 @@ fn main() {
 EOF
 
 git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' >"$work/paths"
+
+# The list kept by hand is judged before anything is built: a file refused
+# by design that the tree no longer holds, whose content is no longer the
+# one judged, or that has no digest yet, is a finding at its line of the
+# kept readings, and only a person says whether its entry goes, names the
+# file's new path, or takes the digest named (M0.198). Nothing is written.
+python3 -I - "$root" "$work/paths" "$here/readings.json" <<'EOF'
+import hashlib, json, os, re, sys
+
+root, paths, out = sys.argv[1:]
+if not os.path.exists(out):
+    sys.exit(0)
+with open(out, encoding="utf-8") as kept:
+    text = kept.read()
+by_design = json.loads(text).get("by_design", {})
+with open(paths, encoding="utf-8") as listed:
+    tracked = set(filter(None, listed.read().split("\0")))
+readings = os.path.relpath(out, root)
+findings = []
+for path, design in sorted(by_design.items()):
+    named = re.compile(re.escape(json.dumps(path, ensure_ascii=False)) + r"\s*:")
+    line = next((number for number, row in enumerate(text.splitlines(), 1) if named.search(row)), 0)
+    at = f"{readings}:{line}: {path} is refused by design, but"
+    if path not in tracked:
+        findings.append(f"{at} the tree holds no such YAML file: take its entry out of "
+                        "\"by_design\", or name the file's new path there")
+        continue
+    with open(os.path.join(root, path), "rb") as file:
+        digest = hashlib.sha256(file.read()).hexdigest()
+    if "sha256" not in design:
+        findings.append(f"{at} it has no digest: where atomos-yaml refuses it by design alone, "
+                        f"write \"sha256\": \"{digest}\" there")
+    elif design["sha256"] != digest:
+        findings.append(f"{at} its content is no longer the one judged (SHA-256 {digest}, "
+                        f"{design['sha256']} recorded): read its change, and where atomos-yaml "
+                        "still refuses it by design alone, write the new digest there")
+for finding in findings:
+    print(finding, file=sys.stderr)
+sys.exit(1 if findings else 0)
+EOF
+
 CARGO_TARGET_DIR="$work/target" cargo run --quiet --release \
     --manifest-path "$work/Cargo.toml" -- "$root" <"$work/paths" >"$work/readings.jsonl"
 
@@ -99,8 +149,6 @@ with open(lines, encoding="utf-8") as read:
         with open(os.path.join(root, path), "rb") as file:
             entry = {"sha256": hashlib.sha256(file.read()).hexdigest(), **entry}
         files[path] = entry
-for path in by_design:
-    by_design[path]["sha256"] = files[path]["sha256"]
 document = {"former": "serde-saphyr 1.3.0", "by_design": by_design, "files": files}
 with open(out, "w", encoding="utf-8") as written:
     written.write("{\n")

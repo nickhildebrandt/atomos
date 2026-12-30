@@ -6002,9 +6002,16 @@ again to write it (`atomos_syscall_process::file::openat2`,
     and its trigger (M0.27) -- so that `make-fixtures.sh`, which freezes
     every YAML file outside `fuzz/`, freezes its readings anew with no edit
     by hand (M0.183); a new YAML file elsewhere names its narrowest
-    directory there. **Enforcement:** the lint stage's repository rule
-    C-YAML-1 (`atomos-conformance`, decision 0200), over the index;
-    `tests/repository.rs` holds the working tree's crates to it alike.
+    directory there. A frozen file the tree no longer holds fails the
+    test, at each line of the readings that names it, so that the commit
+    that removes or renames it freezes them anew; the files refused by
+    design are the one list kept by hand, and the script refuses one gone
+    or changed since it was judged, at its line, and writes nothing.
+    **Enforcement:** the lint stage's repository rule C-YAML-1
+    (`atomos-conformance`, decision 0200), over the index, and
+    `tests/repository.rs` holds the working tree's crates to it alike;
+    the frozen names, atomos-yaml's `tests/corpus.rs` in the affected
+    stage (REQ-CI-6201); the script's refusal, its own (REQ-TEST-366).
 33. **A test that asks a program** (C-TESTCODE-4) is `#[ignore = "an oracle: needs
     <programs>, and the mechanism stage runs it"]`, word for word, and sits
     with its topic: there is no `*_oracle.rs`. The one other reason is a

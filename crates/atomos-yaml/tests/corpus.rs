@@ -6,12 +6,18 @@
 //! beside it, since serde-saphyr is no dependency of the workspace any more
 //! (decision 0126).
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_json::Value;
 use serde::Deserialize;
+
+/// The frozen readings' text.
+const READINGS: &str = include_str!("fixtures/corpus/readings.json");
+
+/// Their path from the repository's root, as a finding names it.
+const READINGS_PATH: &str = "crates/atomos-yaml/tests/fixtures/corpus/readings.json";
 
 /// The frozen readings.
 #[derive(Debug, Deserialize)]
@@ -89,13 +95,18 @@ fn place_of(path: &str) -> Option<(&'static str, &str)> {
     })
 }
 
+/// The repository's file at `path`, from the root, reached through the
+/// place it lies beneath.
+fn file(path: &str) -> PathBuf {
+    let (place, rest) =
+        place_of(path).unwrap_or_else(|| panic!("{path} lies beneath no place this test names"));
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("{place}{rest}"))
+}
+
 /// The content of the repository's file at `path`, and its SHA-256 in
 /// hexadecimal; none where the file is gone.
 fn content(path: &str) -> Option<(String, String)> {
-    let (place, rest) =
-        place_of(path).unwrap_or_else(|| panic!("{path} lies beneath no place this test names"));
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("{place}{rest}"));
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = std::fs::read_to_string(file(path)).ok()?;
     let digest = hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
     Some((text, digest))
 }
@@ -109,7 +120,8 @@ struct Tally {
     both_refused: Vec<String>,
     /// Refused by atomos-yaml on purpose, as the fixture says.
     by_design: Vec<String>,
-    /// Changed or gone since the readings were frozen: not compared.
+    /// Changed or gone since the readings were frozen: not compared. A
+    /// file gone is a finding of its own too ([`gone`]).
     changed: Vec<String>,
     /// Read otherwise than the fixture says: the failures.
     differ: Vec<String>,
@@ -117,7 +129,7 @@ struct Tally {
 
 #[test]
 fn every_repository_file_reads_as_the_former_parser_read_it() {
-    let frozen: Frozen = atomos_json::from_str(include_str!("fixtures/corpus/readings.json"))
+    let frozen: Frozen = atomos_json::from_str(READINGS)
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     assert_eq!(frozen.former, "serde-saphyr 1.3.0");
     let mut tally = Tally::default();
@@ -182,7 +194,7 @@ fn every_repository_file_reads_as_the_former_parser_read_it() {
 
 #[test]
 fn every_file_refused_by_design_is_one_of_the_frozen_files() {
-    let frozen: Frozen = atomos_json::from_str(include_str!("fixtures/corpus/readings.json"))
+    let frozen: Frozen = atomos_json::from_str(READINGS)
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     for path in frozen.by_design.keys() {
         assert!(frozen.files.contains_key(path), "{path} is not frozen");
@@ -196,10 +208,95 @@ fn every_file_refused_by_design_is_one_of_the_frozen_files() {
     }
 }
 
+/// Every file the readings in `text` name -- frozen, or refused by design
+/// -- that `held` says the tree no longer holds: a finding at each line of
+/// `text` that names it, in the order of the paths.
+fn gone(text: &str, frozen: &Frozen, held: impl Fn(&str) -> bool) -> Vec<String> {
+    let missing: BTreeSet<&str> = frozen
+        .files
+        .keys()
+        .chain(frozen.by_design.keys())
+        .map(String::as_str)
+        .filter(|path| !held(path))
+        .collect();
+    missing
+        .into_iter()
+        .flat_map(|path| {
+            let named = format!("\"{path}\":");
+            text.lines()
+                .zip(1..)
+                .filter(move |(line, _)| line.contains(&named))
+                .map(move |(_, number)| {
+                    format!(
+                        "{READINGS_PATH}:{number}: {path} is frozen, but the tree holds no such \
+                         file: freeze the readings anew with make-fixtures.sh beside them in the \
+                         commit that removes or renames it, a file refused by design taken out of \
+                         \"by_design\" or named anew there by hand first"
+                    )
+                })
+        })
+        .collect()
+}
+
+/// Whether the tree holds the repository's file at `path`.
+fn held(path: &str) -> bool {
+    file(path).is_file()
+}
+
+/// Verifies: REQ-CI-6201. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_file_the_readings_name_is_in_the_tree() {
+    let frozen: Frozen = atomos_json::from_str(READINGS)
+        .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
+    assert_eq!(gone(READINGS, &frozen, held), Vec::<String>::new());
+}
+
+/// Verifies: REQ-CI-6201. Technique: partition. Oracle: specification.
+#[test]
+fn a_file_taken_from_the_tree_is_found_at_each_line_that_names_it() {
+    let frozen: Frozen = atomos_json::from_str(READINGS)
+        .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
+    // The line a finding names, read back from the readings.
+    let begins = |finding: &str| {
+        finding
+            .strip_prefix(&format!("{READINGS_PATH}:"))
+            .and_then(|rest| rest.split(':').next())
+            .and_then(|number| number.parse::<usize>().ok())
+            .and_then(|number| READINGS.lines().nth(number.checked_sub(1)?))
+            .unwrap_or_else(|| panic!("no line of the readings in {finding}"))
+    };
+    // A recipe frozen alone, and one refused by design as well.
+    let recipes = "crates/atomos-base-line/data/recipes/";
+    let alone = frozen
+        .files
+        .keys()
+        .find(|path| path.starts_with(recipes) && !frozen.by_design.contains_key(*path))
+        .expect("a recipe frozen alone");
+    let designed = frozen
+        .by_design
+        .keys()
+        .find(|path| path.starts_with(recipes))
+        .expect("a recipe refused by design");
+    assert!(held(alone) && held(designed));
+
+    let found = gone(READINGS, &frozen, |path| path != alone && held(path));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(begins(&found[0]).starts_with(&format!("\"{alone}\": {{")));
+    assert!(found[0].contains(&format!(
+        ": {alone} is frozen, but the tree holds no such file"
+    )));
+
+    // Named twice: among those refused by design, and among the files.
+    let found = gone(READINGS, &frozen, |path| path != designed && held(path));
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(begins(&found[0]).starts_with("\"by_design\": {"));
+    assert!(begins(&found[1]).starts_with(&format!("\"{designed}\": {{")));
+}
+
 /// Verifies: REQ-CI-31. Technique: exhaustive. Oracle: specification.
 #[test]
 fn the_frozen_files_and_the_places_cover_each_other() {
-    let frozen: Frozen = atomos_json::from_str(include_str!("fixtures/corpus/readings.json"))
+    let frozen: Frozen = atomos_json::from_str(READINGS)
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     let mut held = BTreeMap::<&str, usize>::new();
     for path in frozen.files.keys() {
