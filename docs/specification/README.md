@@ -1372,6 +1372,7 @@ at the rates that measurement assumes.
 | crates/atomos-fat/ | major | M24.52; REQ-BOOT-242; REQ-BOOT-243 | FAT12, FAT16 and FAT32 read, edited, written and checked: what anybody's stick or card holds is read here |
 | crates/atomos-fat/src/boot.rs | critical | REQ-BOOT-86 | a boot sector's numbers and the tables' entries every other part reads by; a wrong one reads or writes clusters of another file |
 | crates/atomos-fat/src/check/ | major | REQ-BOOT-243 | the volume checked read-only, every finding of its class; a finding missed is a damaged volume taken as whole, never a write |
+| crates/atomos-fat/src/crash.rs | critical | REQ-BOOT-195 | every state a recorded sequence of writes leaves at a cut, which the transaction's tests and its callers' are held to; a state left out is a crash the tests never meet |
 | crates/atomos-fat/src/edit.rs | critical | REQ-BOOT-86, x86; REQ-BOOT-87 | edits an untrusted FAT32 volume in place; a fault corrupts the ESP |
 | crates/atomos-fat/src/entry.rs | critical | REQ-BOOT-88 | a directory's entries and their long names walked by one iterator; a wrong one loses a version's UKI |
 | crates/atomos-fat/src/lib.rs | minor | M24.52 | the crate's modules |
@@ -1379,6 +1380,7 @@ at the rates that measurement assumes.
 | crates/atomos-fat/src/names.rs | critical | REQ-BOOT-88 | version UKIs are long names systemd-boot must find |
 | crates/atomos-fat/src/read.rs | major | REQ-BOOT-242 | the ESP of an image `atomos test` is handed, or any volume, read: input from outside, refused where it is wrong |
 | crates/atomos-fat/src/time.rs | minor | M24.52 | the date and time an entry carries, encoded and decoded alone; turning a moment into one comes with the first part that writes real dates, over atomos-calendar (the trusted list's port), not a day count of its own |
+| crates/atomos-fat/src/transaction.rs | critical | REQ-BOOT-195 | every change of an ESP: a write outside its allocation set, or a commit of more than one block, leaves a machine that does not start |
 | crates/atomos-fat/src/write.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-88; REQ-BOOT-241 | the ESP's FAT32 the firmware reads; a wrong filesystem leaves the machine unbootable |
 | crates/atomos-feeds/ | major | [0089](../decisions/0089-dns-threat-feeds.md); [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | fetches the threat feeds and the countries' database from the internet and loads them into the resolver and firewall |
 | crates/atomos-firewall/ | major | M21.19; REQ-FIREWALL-229 | the kernel owner of the packet filter: whom it admits to a set and what it writes to the kernel; a fault lets a request through that the build did not allow, or loses the table's ownership |
