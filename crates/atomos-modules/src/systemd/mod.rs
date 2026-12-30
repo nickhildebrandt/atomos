@@ -1001,6 +1001,12 @@ fn environment(part: &mut Part, service: &Service) {
     for name in &service.program.imported_credentials {
         part.directive("ImportCredential", name);
     }
+    for (name, path) in &service.program.open_files {
+        // A specifier is the one thing systemd reads into the path; its `:`
+        // and control characters, which `OpenFile=` escapes neither, are
+        // refused before it is written (`sayable::unsayable_open_files`).
+        part.directive("OpenFile", format!("{}:{name}:read-only", literal(path)));
+    }
     if let Some(name) = &service.program.boot_in {
         // The boot's identifier, which systemd puts in as it loads the unit.
         part.directive("Environment", format!("{name}=%b"));
