@@ -27,7 +27,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, Permissions};
-use std::io::{self, Write as _};
+use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::os::unix::fs::{FileExt as _, PermissionsExt as _};
@@ -410,9 +410,8 @@ impl Storage for Anchored {
     fn append(&self, path: &Path, bytes: &[u8]) -> Result<(), io::Error> {
         // A journal handed, opened for appending, or a file beneath one
         // opened so.
-        let mut file = File::from(self.open(path, OFlags::WRONLY | OFlags::APPEND)?);
-        file.write_all(bytes)?;
-        file.sync_data()
+        let file = File::from(self.open(path, OFlags::WRONLY | OFlags::APPEND)?);
+        atomos_append::Log::from(file).append(bytes)
     }
 }
 

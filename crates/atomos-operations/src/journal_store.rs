@@ -11,7 +11,7 @@ use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::fs::OFlags;
+use atomos_syscall::fs::{Mode, OFlags};
 
 /// What a journal's file is named with, after its work's id.
 pub const SUFFIX: &str = ".journal";
@@ -98,22 +98,22 @@ impl Journals {
     ///
     /// What the system said.
     pub fn append(&self, id: &str, bytes: &[u8]) -> Result<(), io::Error> {
-        let mut file = OpenOptions::new().append(true).open(self.path(id))?;
-        file.write_all(bytes)?;
-        file.sync_data()
+        atomos_append::Log::open(&self.path(id))?.append(bytes)
     }
 
-    /// Work `id`'s journal, open for its helper to append to.
+    /// Work `id`'s journal, open for its helper to read and to append to
+    /// -- through no link, and each record appended through
+    /// `atomos_append::Log` (`storage`'s `append`).
     ///
     /// # Errors
     ///
     /// What the system said.
     pub fn opened(&self, id: &str) -> Result<File, io::Error> {
-        OpenOptions::new()
-            .read(true)
-            .append(true)
-            .custom_flags(OFlags::NOFOLLOW.bits().cast_signed())
-            .open(self.path(id))
+        Ok(File::from(atomos_syscall::fs::open(
+            self.path(id),
+            OFlags::RDWR | OFlags::APPEND | OFlags::NOFOLLOW,
+            Mode::empty(),
+        )?))
     }
 
     /// What work `id`'s journal holds.
@@ -132,9 +132,7 @@ impl Journals {
     ///
     /// What the system said.
     pub fn truncate(&self, id: &str, length: u64) -> Result<(), io::Error> {
-        let file = OpenOptions::new().write(true).open(self.path(id))?;
-        file.set_len(length)?;
-        file.sync_data()
+        atomos_append::truncate(&self.path(id), length)
     }
 
     /// Work `id`'s journal removed; one that is not there is as good as

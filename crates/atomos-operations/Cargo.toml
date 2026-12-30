@@ -34,8 +34,9 @@ harness = false
 name = "speed"
 
 [dependencies]
-# Each record's CRC-32C, by the one CRC of atomos.
-atomos-checksum = { workspace = true }
+# Each record of a journal framed, appended, read and its torn tail cut in
+# the append form, by its one crate (§5d rule 52).
+atomos-append = { workspace = true }
 # The helper each job runs in, started and confined as every atomos helper
 # is (decision 0139), Landlock granting beneath the folders it is handed.
 atomos-confinement = { workspace = true }

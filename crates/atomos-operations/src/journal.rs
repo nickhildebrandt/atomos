@@ -12,12 +12,17 @@
 //! The first record says the work ([`Record::Begun`]), and the file's name
 //! is synced into its folder before anything of the work is written.
 //!
-//! **A torn tail is cut off.** A power loss can leave the last record half
-//! written, or a sector of it unwritten: [`read`] takes records up to the
-//! first that is short, fails its CRC, does not decode or does not follow
-//! the order a journal is written in, and says how long that valid part
-//! is, which the service cuts the file to. Only a journal whose first
-//! record cannot be read is refused whole ([`Error::Unbegun`]).
+//! **A torn tail is cut off, and nothing else.** The file is in
+//! `atomos-append`'s form, the append form of CONTRIBUTING §5d rule 52:
+//! that crate frames, reads, appends and cuts its records. A power loss can
+//! leave the last record half written, or a sector of it unwritten:
+//! [`read`] takes every whole record and says how long they are, which the
+//! service cuts the file to. What no crash leaves -- a record that fails
+//! its CRC with bytes behind it, one that does not decode or one that does
+//! not follow the order a journal is written in -- is refused
+//! ([`Error::Damaged`], [`Error::Undecoded`], [`Error::Unordered`]), never
+//! cut away with the records behind it; a journal whose first record
+//! cannot be read is no work's ([`Error::Unbegun`]).
 //!
 //! **Plans are not lists.** A copy's items are walked in one order that a
 //! second walk repeats (names sorted bytewise in every folder), so a
@@ -36,11 +41,9 @@ use crate::work::{self, Conflict, Copy, Kind, Words, Work};
 
 /// How many bytes a record's payload holds at the most: a work naming
 /// [`work::SOURCES`] paths of [`work::PATH`] bytes would not fit, and is
-/// refused when it is started (`Error::TooLarge`).
-pub const RECORD: usize = 16 << 20;
-
-/// How many bytes frame a record: its length and its CRC-32C.
-const FRAME: usize = 8;
+/// refused when it is started (`Error::TooLarge`): the append form's own
+/// bound.
+pub const RECORD: usize = atomos_append::RECORD;
 
 /// The identifier of the boot a step was taken in: the kernel's
 /// `/proc/sys/kernel/random/boot_id`, its 16 bytes.
@@ -228,10 +231,27 @@ pub enum Record {
 /// Why a journal could not be read at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// Its first record is short, fails its CRC, does not decode or says
-    /// no work.
+    /// It holds no whole record, or its first does not decode or says no
+    /// work.
     #[error("the journal does not begin with the work it records")]
     Unbegun,
+    /// A record of it no crash leaves: one that fails its CRC-32C with
+    /// bytes behind it, or says it is longer than a record may be.
+    #[error("the journal holds a record no crash leaves")]
+    Damaged(#[source] atomos_append::Fault),
+    /// A whole record of it, after the first, does not decode whole.
+    #[error("the journal's record at byte {at} does not decode")]
+    Undecoded {
+        /// Where its frame begins.
+        at: usize,
+    },
+    /// A whole record of it, after the first, does not follow the order a
+    /// journal is written in.
+    #[error("the journal's record at byte {at} does not follow the one before it")]
+    Unordered {
+        /// Where its frame begins.
+        at: usize,
+    },
 }
 
 /// A journal read: its records, and how many of its bytes hold them.
@@ -243,48 +263,53 @@ pub struct Journal {
     pub length: usize,
 }
 
-/// The journal `bytes` hold, up to its first record that cannot be read.
+/// The journal `bytes` hold: every whole record, and how many bytes they
+/// take -- less than `bytes` where a torn record ends them.
 ///
 /// # Errors
 ///
-/// [`Error::Unbegun`] where not even its first record says the work.
+/// [`Error::Unbegun`] where not even its first record says the work;
+/// [`Error::Damaged`], [`Error::Undecoded`] or [`Error::Unordered`] where
+/// it holds a record no crash leaves.
 pub fn read(bytes: &[u8]) -> Result<Journal, Error> {
-    let mut records = Vec::new();
-    let mut length = 0;
-    while let Some((record, size)) = framed(&bytes[length..]) {
+    let read = atomos_append::read(bytes).map_err(Error::Damaged)?;
+    let mut records: Vec<Record> = Vec::with_capacity(read.records.len());
+    for framed in read.records {
+        let Some(record) = decoded(framed.payload) else {
+            return Err(if records.is_empty() {
+                Error::Unbegun
+            } else {
+                Error::Undecoded { at: framed.at }
+            });
+        };
         let follows = match (records.last(), &record) {
             (None, Record::Begun { .. }) => true,
             (None | Some(Record::Ended(_)), _) | (Some(_), Record::Begun { .. }) => false,
             (Some(_), _) => true,
         };
         if !follows {
-            break;
+            return Err(if records.is_empty() {
+                Error::Unbegun
+            } else {
+                Error::Unordered { at: framed.at }
+            });
         }
         records.push(record);
-        length += size;
     }
     if records.is_empty() {
         return Err(Error::Unbegun);
     }
-    Ok(Journal { records, length })
+    Ok(Journal {
+        records,
+        length: read.torn.unwrap_or(bytes.len()),
+    })
 }
 
-/// The record that begins `bytes`, and how many bytes it takes with its
-/// frame; none where it is short, too long, fails its CRC or does not
-/// decode.
-fn framed(bytes: &[u8]) -> Option<(Record, usize)> {
-    let length = usize::try_from(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?)).ok()?;
-    let sum = u32::from_le_bytes(bytes.get(4..FRAME)?.try_into().ok()?);
-    if length > RECORD {
-        return None;
-    }
-    let payload = bytes.get(FRAME..FRAME + length)?;
-    if atomos_checksum::CASTAGNOLI.checksum(payload) != sum {
-        return None;
-    }
+/// The record a payload holds; none where it does not decode whole.
+fn decoded(payload: &[u8]) -> Option<Record> {
     let mut reader = Reader(payload);
     let record = reader.record()?;
-    reader.0.is_empty().then_some((record, FRAME + length))
+    reader.0.is_empty().then_some(record)
 }
 
 impl Record {
@@ -296,15 +321,7 @@ impl Record {
     pub fn framed(&self) -> Result<Vec<u8>, TooLarge> {
         let mut payload = Vec::new();
         self.write(&mut payload);
-        if payload.len() > RECORD {
-            return Err(TooLarge(payload.len()));
-        }
-        let length = u32::try_from(payload.len()).map_err(|_| TooLarge(payload.len()))?;
-        let mut framed = Vec::with_capacity(FRAME + payload.len());
-        framed.extend_from_slice(&length.to_le_bytes());
-        framed.extend_from_slice(&atomos_checksum::CASTAGNOLI.checksum(&payload).to_le_bytes());
-        framed.extend_from_slice(&payload);
-        Ok(framed)
+        atomos_append::framed(&payload).map_err(|atomos_append::TooLarge(size)| TooLarge(size))
     }
 
     /// Its payload, written to `out`.
@@ -591,7 +608,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Boot, Cause, Checkpoint, Error, FRAME, Identities, Identity, Journal, Outcome, Owner,
+        Boot, Cause, Checkpoint, Error, Identities, Identity, Journal, Outcome, Owner,
         RECORD, Record, TooLarge, read,
     };
     use crate::work::{Conflict, Copy, Kind, Words, Work};
@@ -743,34 +760,55 @@ mod tests {
     /// Verifies: REQ-OPS-2. Technique: state-transition. Oracle:
     /// specification.
     #[test]
-    fn a_record_out_of_the_order_a_journal_is_written_in_ends_what_is_read() {
+    fn a_record_out_of_the_order_a_journal_is_written_in_is_refused() {
         let ended = vec![begun(), Record::Ended(Outcome::Finished)];
         for after in [Record::Published, begun()] {
             let mut records = ended.clone();
             records.push(after);
             assert_eq!(
-                read(&written(&records)).map(|read| read.records),
-                Ok(ended.clone())
+                read(&written(&records)),
+                Err(Error::Unordered {
+                    at: written(&ended).len()
+                })
             );
         }
         let twice = written(&[begun(), begun()]);
-        assert_eq!(read(&twice).map(|read| read.records), Ok(vec![begun()]));
+        assert_eq!(
+            read(&twice),
+            Err(Error::Unordered {
+                at: written(&[begun()]).len()
+            })
+        );
+    }
+
+    /// Verifies: REQ-OPS-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_record_that_fails_its_crc_with_records_behind_it_is_refused_not_cut() {
+        let first = written(&[begun()]).len();
+        let records = [
+            begun(),
+            Record::Checkpoint(Checkpoint::default()),
+            Record::Published,
+        ];
+        let mut bytes = written(&records);
+        // A bit of the checkpoint's payload flipped: no crash leaves that
+        // with a whole record behind it.
+        let checkpoint = first + 8;
+        bytes[checkpoint] ^= 1;
+        assert_eq!(
+            read(&bytes),
+            Err(Error::Damaged(atomos_append::Fault::Checksum { at: first }))
+        );
     }
 
     /// The bytes of a record whose payload is `payload`, framed.
     fn frame(payload: &[u8]) -> Vec<u8> {
-        let mut bytes = u32::try_from(payload.len())
-            .expect("small")
-            .to_le_bytes()
-            .to_vec();
-        bytes.extend_from_slice(&atomos_checksum::CASTAGNOLI.checksum(payload).to_le_bytes());
-        bytes.extend_from_slice(payload);
-        bytes
+        atomos_append::framed(payload).expect("small")
     }
 
     /// Verifies: REQ-OPS-2. Technique: syntax. Oracle: specification.
     #[test]
-    fn a_payload_that_does_not_decode_whole_ends_what_is_read() {
+    fn a_payload_that_does_not_decode_whole_is_refused() {
         let begun = written(&[begun()]);
         let mut checkpoint = Vec::new();
         Record::Checkpoint(Checkpoint::default()).write(&mut checkpoint);
@@ -790,8 +828,8 @@ mod tests {
             let mut bytes = begun.clone();
             bytes.extend(frame(&payload));
             assert_eq!(
-                read(&bytes).map(|read| read.length),
-                Ok(begun.len()),
+                read(&bytes),
+                Err(Error::Undecoded { at: begun.len() }),
                 "{payload:?}"
             );
         }
@@ -799,8 +837,13 @@ mod tests {
         let mut long = begun.clone();
         long.extend_from_slice(&u32::try_from(RECORD + 1).expect("small").to_le_bytes());
         long.extend_from_slice(&[0; 4]);
-        assert_eq!(read(&long).map(|read| read.length), Ok(begun.len()));
-        assert_eq!(FRAME, 8);
+        assert_eq!(
+            read(&long),
+            Err(Error::Damaged(atomos_append::Fault::Length {
+                at: begun.len(),
+                length: RECORD + 1
+            }))
+        );
     }
 
     /// The payload of a beginning whose work's bytes are `work`.
