@@ -59,6 +59,7 @@ mod attributed;
 mod bar;
 mod chrome;
 mod copies;
+mod dock;
 mod expose;
 mod focus;
 mod globals;
@@ -1251,11 +1252,7 @@ impl Desktop {
     /// looked for again, to be highlighted.
     pub fn set_frame_time(&mut self, frame: FrameTime, area: Rectangle<Logical>) {
         let at_us = frame.at_us;
-        let passage_was_moving = self
-            .management
-            .overview
-            .passage
-            .is_moving(self.management.frame_us);
+        let was_moving = self.overview_moving_parts(self.management.frame_us);
         self.management.frame_us = at_us;
         self.start_motions(frame, area);
         if area.intersection(self.output_rect()).is_some() {
@@ -1264,7 +1261,10 @@ impl Desktop {
             self.start_switcher_fade(frame);
             self.set_handover_time(frame);
         }
-        if passage_was_moving && !self.management.overview.passage.is_moving(at_us) {
+        // The passage or the dock come to rest: what is under a pointer that
+        // rested meanwhile is picked anew, the dock taking it only at rest.
+        let moving = self.overview_moving_parts(at_us);
+        if (was_moving.0 && !moving.0) || (was_moving.1 && !moving.1) {
             self.pointer.stale = true;
         }
         self.end_captions(at_us);
@@ -1609,12 +1609,13 @@ impl Desktop {
         } else {
             self.place_desktop(&mut placed);
         }
-        // Each part, whether it is hidden, and its opacity; the close dialog
-        // is placed directly above the window it is shown over, there alone
-        // (`place_desktop`), and the protected dialog's windows are its own
-        // layer's, above all (`Desktop::placed_prompt`).
+        // The overview's component, its dock as far as it is in (`dock`);
+        // then each part, whether it is hidden, and its opacity; the close
+        // dialog is placed directly above the window it is shown over,
+        // there alone (`place_desktop`), and the protected dialog's windows
+        // are its own layer's, above all (`Desktop::placed_prompt`).
+        self.place_overview_component(&mut placed);
         for (part, hidden, opacity) in [
-            (ShellSurface::Overview, !self.management.overview.shown, 1.0),
             (ShellSurface::Panel, self.fullscreen_shown(), 1.0),
             (ShellSurface::Notifications, false, 1.0),
             (ShellSurface::Switcher, false, self.switcher_opacity()),

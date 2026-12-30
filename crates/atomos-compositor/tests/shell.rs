@@ -16,6 +16,8 @@
 #[path = "shell/bar.rs"]
 mod bar;
 mod common;
+#[path = "shell/dock.rs"]
+mod dock;
 #[path = "shell/ready.rs"]
 mod ready;
 
@@ -1007,7 +1009,7 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
     assert!(told.contains(&"overview 1".to_owned()), "{told:?}");
     assert!(world.session.desktop().is_overview_shown());
     world.as_guest(&mut panel, |_| {
-        shell.set_overview_areas(0, 40, 320, 160, 0, 0, 0, 0);
+        shell.set_overview_areas(0, 40, 320, 160, 0, 0, 0, 0, 0, 0, 0, 0);
     });
     told.extend(told_shell(&mut world, &mut panel));
     let (x, y, width, height) = slot_of(&world, 1).expect("a slot");
@@ -1400,7 +1402,7 @@ enum Asked {
     CloseWindow(Named),
     SwitchWorkspace(Index),
     MoveWindowToWorkspace(Named, Index),
-    SetOverviewAreas([i32; 8]),
+    SetOverviewAreas([i32; 12]),
     ClickSwitcherApplication(Named),
     ClickSwitcherWindow(Named),
 }
@@ -1567,7 +1569,7 @@ fn specified(asked: Asked, before: &Seen, table: &Table, count: usize) -> (Seen,
         // Handed on as they are, of no size none; a negative width or
         // height is the error invalid_value.
         Asked::SetOverviewAreas(area) => {
-            if [area[2], area[3], area[6], area[7]]
+            if [area[2], area[3], area[6], area[7], area[10], area[11]]
                 .iter()
                 .any(|size| *size < 0)
             {
@@ -1688,11 +1690,13 @@ fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specificatio
         Asked::MoveWindowToWorkspace(Named::Shown, Index::Most),
         Asked::MoveWindowToWorkspace(Named::Gone, Index::Active),
         Asked::MoveWindowToWorkspace(Named::Zero, Index::Active),
-        Asked::SetOverviewAreas([0, 40, 320, 160, 0, 0, 320, 40]),
-        Asked::SetOverviewAreas([0; 8]),
-        Asked::SetOverviewAreas([i32::MIN, i32::MAX, i32::MAX, 1, 0, 0, 0, 0]),
-        Asked::SetOverviewAreas([0, 0, -1, 10, 0, 0, 0, 0]),
-        Asked::SetOverviewAreas([0, 0, 10, 10, 0, 0, 10, i32::MIN]),
+        Asked::SetOverviewAreas([0, 40, 320, 160, 0, 0, 320, 40, 100, 200, 120, 40]),
+        Asked::SetOverviewAreas([0; 12]),
+        Asked::SetOverviewAreas([i32::MIN, i32::MAX, i32::MAX, 1, 0, 0, 0, 0, 0, 0, 0, 0]),
+        Asked::SetOverviewAreas([0, 0, -1, 10, 0, 0, 0, 0, 0, 0, 0, 0]),
+        Asked::SetOverviewAreas([0, 0, 10, 10, 0, 0, 10, i32::MIN, 0, 0, 0, 0]),
+        Asked::SetOverviewAreas([0, 40, 320, 160, 0, 0, 0, 0, i32::MIN, i32::MAX, i32::MAX, 1]),
+        Asked::SetOverviewAreas([0, 40, 320, 160, 0, 0, 0, 0, 0, 200, -4, 40]),
         Asked::ClickSwitcherApplication(Named::Shown),
         Asked::ClickSwitcherApplication(Named::Gone),
         Asked::ClickSwitcherApplication(Named::Zero),
@@ -1747,6 +1751,10 @@ fn ask(
                 strip_y,
                 strip_width,
                 strip_height,
+                dock_x,
+                dock_y,
+                dock_width,
+                dock_height,
             ],
         ) => {
             shell.set_overview_areas(
@@ -1758,6 +1766,10 @@ fn ask(
                 strip_y,
                 strip_width,
                 strip_height,
+                dock_x,
+                dock_y,
+                dock_width,
+                dock_height,
             );
         }
     }
@@ -2299,7 +2311,10 @@ fn the_windows_fade_out_while_the_search_shows_its_results_and_in_again() {
     let area = Rectangle::new(Point::new(0, 40), Size::new(320, 160));
     let none = Rectangle::default();
     world.session.desktop_mut().set_overview(true);
-    world.session.desktop_mut().set_overview_areas(area, none);
+    world
+        .session
+        .desktop_mut()
+        .set_overview_areas(area, none, none);
     world.until_session(
         |session| session.desktop().overview_progress() >= 1.0 && !session.desktop().is_animating(),
         "the overview wholly open",
@@ -2317,7 +2332,10 @@ fn the_windows_fade_out_while_the_search_shows_its_results_and_in_again() {
     assert_eq!(world.session.desktop().overview_highlighted(), Some(&id));
     // Searching: no area for the windows. The highlight goes, and the
     // window fades out where it is laid out.
-    world.session.desktop_mut().set_overview_areas(none, none);
+    world
+        .session
+        .desktop_mut()
+        .set_overview_areas(none, none, none);
     assert_eq!(world.session.desktop().overview_highlighted(), None);
     let mut alphas = Vec::new();
     each_frame(&mut world, |world| {
@@ -2341,7 +2359,10 @@ fn the_windows_fade_out_while_the_search_shows_its_results_and_in_again() {
         .overview_navigate(atomos_compositor::desktop::Direction::Next);
     assert_eq!(world.session.desktop().overview_highlighted(), None);
     // The search cleared: its area back, the window fades in again.
-    world.session.desktop_mut().set_overview_areas(area, none);
+    world
+        .session
+        .desktop_mut()
+        .set_overview_areas(area, none, none);
     let mut alphas = Vec::new();
     each_frame(&mut world, |world| {
         alphas.push(drawn_of(world, &id).map_or(0.0, |(_, alpha, _)| alpha));
