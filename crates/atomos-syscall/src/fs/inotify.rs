@@ -59,6 +59,9 @@ bitflags! {
         /// `IN_EXCL_UNLINK`: nothing told of a name once it is removed,
         /// though a process still has its file open.
         const EXCL_UNLINK = libc::IN_EXCL_UNLINK;
+        /// `IN_MASK_ADD`: the events asked added to those the kernel's watch
+        /// of the file tells already, never put in their place.
+        const MASK_ADD = libc::IN_MASK_ADD;
     }
 }
 
@@ -399,6 +402,7 @@ mod tests {
             (WatchFlags::DONT_FOLLOW.bits(), kernel::IN_DONT_FOLLOW),
             (WatchFlags::ONLYDIR.bits(), kernel::IN_ONLYDIR),
             (WatchFlags::EXCL_UNLINK.bits(), kernel::IN_EXCL_UNLINK),
+            (WatchFlags::MASK_ADD.bits(), kernel::IN_MASK_ADD),
             (EventFlags::ACCESS.bits(), kernel::IN_ACCESS),
             (EventFlags::MODIFY.bits(), kernel::IN_MODIFY),
             (EventFlags::ATTRIB.bits(), kernel::IN_ATTRIB),
