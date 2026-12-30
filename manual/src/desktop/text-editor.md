@@ -52,7 +52,13 @@ unsaved changes asks whether to save them.
 {{#picture text-editor-save-changes}}
 
 When another program changes a file you have open, a bar over the text
-says so and offers to read it again.
+says so and offers to read it again. Save then writes nothing over the
+other program's change: the bar says that your changes were not saved and
+offers **Save a Copy**, which keeps them under a name you choose, and
+**Save As** to the file's own name writes them over the change. A document
+restored from its draft is compared with the file as you last opened or
+saved it, so a change made while Text Editor was closed is said the same
+way.
 
 ## Find and replace
 

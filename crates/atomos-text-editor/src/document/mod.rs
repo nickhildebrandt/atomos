@@ -135,8 +135,13 @@ const STANDARD_INPUT: &str = "/dev/stdin";
 /// The byte order mark, as a character of the text.
 const BYTE_ORDER_MARK: char = '\u{feff}';
 
-/// The attributes read of a file before it is loaded.
-const QUERIED: &str = "standard::size,standard::content-type,filesystem::readonly,etag::value";
+/// The attributes read of a file before it is loaded: its stamp's
+/// ([`STAMPED`]) among them.
+const QUERIED: &str = "standard::size,standard::content-type,filesystem::readonly,etag::value,\
+                       unix::device,unix::inode";
+
+/// The attributes a file's stamp is made of ([`stamp_of`]).
+const STAMPED: &str = "etag::value,standard::size,unix::device,unix::inode";
 
 /// How often a write of the draft asked while another runs looks whether
 /// the other ended.
@@ -154,13 +159,25 @@ glib::wrapper! {
 enum Saving {
     /// A person: the text is made as the page's settings say -- its blanks
     /// trimmed, its byte order mark put or taken -- and written over a file
-    /// another program changed, which the info bar told them of.
+    /// another program changed only where they named it (Save As).
     ByHand,
     /// The document itself, a moment after an edit: its blanks trimmed as
     /// the settings say but on the lines the cursor and the selection
     /// occupy, its byte order mark as it stands, and never written over a
     /// file another program changed.
     Automatically,
+}
+
+/// What another program did to a document's file since the document last
+/// read or wrote it, as its stamp says ([`Document::changed_elsewhere`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Elsewhere {
+    /// Nothing: the file has the stamp kept then, or is still not there.
+    Unchanged,
+    /// The file has another stamp: written since, or made where none was.
+    Changed,
+    /// The file is gone: it was there then, and is not now.
+    Gone,
 }
 
 /// Where the text a read leaves in a document came from.
@@ -231,13 +248,23 @@ impl Document {
         document
     }
 
-    /// A document restored from the session: its draft `draft_id`, and the
-    /// file it belongs to, if any.
+    /// A document restored from the session: its draft `draft_id`, the
+    /// file it belongs to, if any, and `stamp`, that file's stamp as the
+    /// session listed it with the draft (see [`Self::stamp`]): what the
+    /// file was when the person last read or saved it, which the read of
+    /// the draft compares the file with. A file there without one is told
+    /// changed.
     #[must_use]
-    pub fn restored(drafts: &Path, draft_id: &str, file: Option<&gio::File>) -> Self {
+    pub fn restored(
+        drafts: &Path,
+        draft_id: &str,
+        file: Option<&gio::File>,
+        stamp: Option<String>,
+    ) -> Self {
         let document = Self::new(drafts);
         document.imp().draft_id.replace(draft_id.to_owned());
         document.imp().source.set_location(file);
+        document.imp().stamp.replace(stamp);
         document
     }
 
@@ -764,6 +791,7 @@ impl Document {
         self.mark_busy();
         self.set_loading(true);
         self.clear_failure();
+        self.clear_refusal();
         self.set_suggest_admin(false);
         let read = self.read(syntax, charset).await;
         // Text a read of nothing leaves, held nowhere else, is due its
@@ -808,6 +836,7 @@ impl Document {
         self.mark_busy();
         self.set_loading(true);
         self.clear_failure();
+        self.clear_refusal();
         let cursor = self.iter_at_mark(&self.get_insert());
         let (line, offset) = (cursor.line(), cursor.line_offset());
         let read = self.read_file(&file, charset).await;
@@ -916,33 +945,7 @@ impl Document {
         file: &gio::File,
         charset: Option<&str>,
     ) -> Result<(Loaded, Moved), glib::Error> {
-        // A file on a volume not mounted is asked again once its volume is
-        // mounted; what that second asking does not tell is not known.
-        let mut mounted = false;
-        let info = loop {
-            match file
-                .query_info_future(
-                    QUERIED,
-                    gio::FileQueryInfoFlags::NONE,
-                    glib::Priority::DEFAULT,
-                )
-                .await
-            {
-                Ok(info) => break Some(info),
-                Err(error) if error.matches(gio::IOErrorEnum::NotMounted) && !mounted => {
-                    file.mount_enclosing_volume_future(
-                        gio::MountMountFlags::NONE,
-                        None::<&gio::MountOperation>,
-                    )
-                    .await?;
-                    mounted = true;
-                }
-                Err(error) if mounted || error.matches(gio::IOErrorEnum::NotSupported) => {
-                    break None;
-                }
-                Err(error) => return Err(error),
-            }
-        };
+        let info = asked(file, QUERIED).await?;
         // Refused before a byte is read: its size is all that is known of
         // what reading and holding it would cost (measurement 0202).
         let size = info.as_ref().map_or(0, |info| {
@@ -961,6 +964,10 @@ impl Document {
             self.set_charset(loader.encoding().charset().to_string());
             moved
         };
+        // A read whole or with escapes for the bytes of no encoding (its
+        // error carried in `Moved` and returned by the caller) holds the
+        // file as it is now: its entity stamp is the one a save compares
+        // (`Self::changed_elsewhere`), and the watch follows it.
         self.set_externally_modified(false);
         let found = info.as_ref().map_or_else(Loaded::default, |info| Loaded {
             size: u64::try_from(info.size()).unwrap_or(0),
@@ -970,7 +977,7 @@ impl Document {
             .as_ref()
             .is_some_and(|info| info.boolean("filesystem::readonly"));
         self.set_read_only(read_only);
-        self.watch(info.as_ref().and_then(etag_of));
+        self.watch(info.as_ref().and_then(stamp_of));
         Ok((found, moved))
     }
 
@@ -1035,17 +1042,30 @@ impl Document {
         let moved = self.loaded_by(&loader, &scratch).await?;
         self.set_newline_type(loader.newline_type());
         if let Some(file) = self.file() {
-            // The file's own state, for the read-only mark and the watch.
-            if let Ok(info) = file
+            // The file as the person last read or saved it -- the stamp the
+            // session listed with the draft (`Self::restored`) -- beside the
+            // file now, as the watch compares them: a file changed since,
+            // there where no stamp was listed or gone where one was, is told
+            // as one changed while it is open, before a save writes over it.
+            // The stamp kept stays the listed one, which a save that names
+            // no file compares (roadmap M22.737; upstream took the file as
+            // it found it).
+            let kept = self.stamp();
+            let info = file
                 .query_info_future(
                     QUERIED,
                     gio::FileQueryInfoFlags::NONE,
                     glib::Priority::DEFAULT,
                 )
                 .await
-            {
+                .ok();
+            if let Some(info) = &info {
                 self.set_read_only(info.boolean("filesystem::readonly"));
-                self.watch(etag_of(&info));
+            }
+            let changed = info.as_ref().and_then(stamp_of) != kept;
+            self.watch(kept);
+            if changed {
+                self.set_externally_modified(true);
             }
         }
         Ok(moved)
@@ -1164,12 +1184,23 @@ impl Document {
     /// and its draft due (upstream lost it, the saver marking the text
     /// unchanged at its end). Where the page's settings say so (see
     /// [`Self::trim_trailing_whitespace`]), the blanks every line ends in
-    /// are trimmed first, as a step the person may undo.
+    /// are trimmed first, as a step the person may undo. Saved to its file,
+    /// `target` not given, a document whose file another program changed
+    /// since the document read or wrote it -- or since the person did, its
+    /// draft restored ([`Self::restored`]) -- writes and edits nothing: it is
+    /// marked externally modified and its save refused
+    /// ([`Self::overwrite_refused`]), for the page's bar to say; a person
+    /// writes over the other program's change only by naming the file as
+    /// `target` (Save As). Upstream wrote over it unasked.
     ///
     /// # Errors
     ///
     /// The error of writing; a partial input error where the document's
-    /// read failed and `target` is its own file.
+    /// read failed and `target` is its own file;
+    /// [`sourceview5::FileSaverError::ExternallyModified`] where `target` is
+    /// not given and another program changed the file; where `target` is
+    /// not given, the error of asking the file whether it changed (but that
+    /// it is gone, or that its file system cannot be asked, see `asked`).
     pub async fn save(&self, target: Option<&gio::File>) -> Result<(), glib::Error> {
         self.saved_as(target, Saving::ByHand).await
     }
@@ -1181,13 +1212,15 @@ impl Document {
     /// is written as it stands; a file the person may not write is not
     /// written again as the administrator, which would ask for a password
     /// unasked; and a file another program changed since it was read or
-    /// written is not written over: the document is marked externally
-    /// modified, for the info bar to ask the person.
+    /// written is not written over, as by a save to its file by hand, nor
+    /// one that cannot be asked (gone, or out of reach), which a save by
+    /// hand writes anew: the document is marked externally modified, for
+    /// the info bar to ask the person, but no save by hand refused.
     ///
     /// # Errors
     ///
     /// As [`Self::save`]'s; [`sourceview5::FileSaverError::ExternallyModified`]
-    /// where the file was changed by another program.
+    /// where the file was changed by another program or cannot be asked.
     pub async fn save_automatically(&self) -> Result<(), glib::Error> {
         self.saved_as(None, Saving::Automatically).await
     }
@@ -1227,6 +1260,7 @@ impl Document {
         target: Option<&gio::File>,
         saving: Saving,
     ) -> Result<(), glib::Error> {
+        let named = target.is_some();
         let Some(target) = target.cloned().or_else(|| self.file()) else {
             return Err(glib::Error::new(
                 gio::IOErrorEnum::InvalidFilename,
@@ -1240,17 +1274,6 @@ impl Document {
             ));
         }
         self.idle()?;
-        // A text whose read failed is written as it stands: its edits are
-        // locked (`Self::is_locked`). A save by hand trims every line and
-        // puts or takes the byte order mark the settings ask for.
-        if saving == Saving::ByHand && !self.read_failed() {
-            if self.trim_trailing_whitespace() {
-                trim_trailing_whitespace(self, None);
-            }
-            if let Some(marked) = self.imp().byte_order_mark.get() {
-                self.mark_byte_order(marked);
-            }
-        }
         self.emit_by_name::<()>("save", &[]);
         self.mark_busy();
         // Saved elsewhere after its read failed, the text written is the
@@ -1258,23 +1281,62 @@ impl Document {
         // kept, and the text stays locked, its next draft not written over
         // that one (#862).
         let failed = self.read_failed();
-        let refused = saving == Saving::Automatically && self.changed_elsewhere(&target).await;
-        // A save by itself that writes trims but the lines the cursor and
-        // the selection occupy, which a person may be typing on, once the
-        // file is known to be the one it read: a save refused edits nothing.
-        if saving == Saving::Automatically && !refused && !failed && self.trim_trailing_whitespace()
-        {
-            trim_trailing_whitespace(self, Some(self.occupied_lines()));
+        // A save that names no file writes the one the document read only
+        // where no other program changed it since: the person's word to
+        // write over that is a file they name (Save As, whose chooser asks
+        // before it replaces one). A file gone since holds no other
+        // program's text: a save by hand writes it anew, as upstream, while
+        // a save by itself writes nothing a person was not told of. A file
+        // that cannot be asked is not written by hand, its error said, and
+        // not by itself.
+        let elsewhere = if named {
+            Ok(Elsewhere::Unchanged)
+        } else {
+            self.changed_elsewhere(&target).await
+        };
+        let refused = match (saving, &elsewhere) {
+            (_, Ok(Elsewhere::Changed)) | (Saving::Automatically, Ok(Elsewhere::Gone) | Err(_)) => {
+                true
+            }
+            (_, Ok(Elsewhere::Unchanged)) | (Saving::ByHand, Ok(Elsewhere::Gone) | Err(_)) => false,
+        };
+        // A text whose read failed is written as it stands: its edits are
+        // locked (`Self::is_locked`). A save that writes makes the text as
+        // the settings ask once the file is known to be the one it read: a
+        // save refused edits nothing. By hand every line is trimmed and the
+        // byte order mark put or taken; by itself every line is trimmed but
+        // those the cursor and the selection occupy, which a person may be
+        // typing on.
+        if !refused && elsewhere.is_ok() && !failed {
+            match saving {
+                Saving::ByHand => {
+                    if self.trim_trailing_whitespace() {
+                        trim_trailing_whitespace(self, None);
+                    }
+                    if let Some(marked) = self.imp().byte_order_mark.get() {
+                        self.mark_byte_order(marked);
+                    }
+                }
+                Saving::Automatically if self.trim_trailing_whitespace() => {
+                    trim_trailing_whitespace(self, Some(self.occupied_lines()));
+                }
+                Saving::Automatically => {}
+            }
         }
         let changes = self.imp().changes.get();
         let written = if refused {
-            // The info bar asks the person, whose answer a save by itself
-            // does not take for them.
+            // The info bar asks the person, whose answer no save that names
+            // no file takes for them; it says a save by hand was refused.
             self.set_externally_modified(true);
+            if saving == Saving::ByHand {
+                self.set_overwrite_refused(true);
+            }
             Err(glib::Error::new(
                 sourceview5::FileSaverError::ExternallyModified,
                 "the file was changed by another program",
             ))
+        } else if let Err(error) = elsewhere {
+            Err(error)
         } else {
             let local = target.path().filter(|_| target.has_uri_scheme("file"));
             match (self.write_to(&target).await, local) {
@@ -1297,20 +1359,11 @@ impl Document {
                     self.discard_draft();
                 }
             } else {
-                // Some of the text typed meanwhile may not be in the file:
-                // it stays modified, and its draft due.
+                // Some of the text typed since the save began may not be in
+                // the file: it stays modified, and its draft due.
                 self.set_modified(true);
             }
-            let etag = file
-                .query_info_future(
-                    "etag::value",
-                    gio::FileQueryInfoFlags::NONE,
-                    glib::Priority::DEFAULT,
-                )
-                .await
-                .ok()
-                .and_then(|info| etag_of(&info));
-            self.watch(etag);
+            self.watch(stamp(file).await);
         }
         self.unmark_busy();
         written.map(|_| ())
@@ -1329,24 +1382,24 @@ impl Document {
         )
     }
 
-    /// Whether `target`, the document's file, was changed by another program
-    /// since the document last read or wrote it: its entity tag is no longer
-    /// the one kept then (see [`Self::watch`]), as the watch compares it,
-    /// asked now rather than when the watch's answer arrives. GtkSourceView's
-    /// saver compares a modification time its loader alone keeps, which a
-    /// file read in an encoding a person chose has not (`read_converted`):
-    /// the tag is kept by every read and save.
-    async fn changed_elsewhere(&self, target: &gio::File) -> bool {
-        let etag = target
-            .query_info_future(
-                "etag::value",
-                gio::FileQueryInfoFlags::NONE,
-                glib::Priority::DEFAULT,
-            )
+    /// What another program did to `target`, the document's file, since
+    /// the document last read or wrote it: its stamp now beside the one
+    /// kept then (see [`Self::stamp`]), as the watch compares them, asked
+    /// now rather than when the watch's answer arrives, and as the read
+    /// asks it ([`asked`], [`elsewhere`]). GtkSourceView's saver compares a
+    /// modification time its loader alone keeps, which a file read in an
+    /// encoding a person chose has not (`read_converted`): the stamp is
+    /// kept by every read and save.
+    ///
+    /// # Errors
+    ///
+    /// The error of asking the file, but that it is not there or that its
+    /// file system cannot be asked.
+    async fn changed_elsewhere(&self, target: &gio::File) -> Result<Elsewhere, glib::Error> {
+        let now = asked(target, STAMPED)
             .await
-            .ok()
-            .and_then(|info| etag_of(&info));
-        etag != *self.imp().etag.borrow()
+            .map(|info| info.as_ref().and_then(stamp_of));
+        elsewhere(self.stamp().as_deref(), now)
     }
 
     /// Writes the text to `target` with GtkSourceView's saver, which marks
@@ -1356,11 +1409,14 @@ impl Document {
         let saver = sourceview5::FileSaver::with_target(self, &self.imp().source, target);
         saver.set_encoding(Some(&self.encoding()));
         saver.set_newline_type(self.newline_type());
-        // A file changed elsewhere is told to the person before a save by
-        // hand (the info bar), so the saver does not refuse it again, and a
-        // save by itself asked first (`Self::changed_elsewhere`); characters
-        // the encoding cannot hold are written as escapes rather than lost
-        // (both as upstream).
+        // Whether another program changed the file was asked before, of a
+        // save that names no file, by the stamp every read and save
+        // keeps (`Self::changed_elsewhere`); one that names a file has the
+        // person's word. The saver's own check is not asked: it compares a
+        // modification time only its loader keeps, so it would refuse a
+        // changed file the loader read and pass one read in an encoding a
+        // person chose (`read_converted`). Characters the encoding cannot
+        // hold are written as escapes rather than lost (as upstream).
         saver.set_flags(
             sourceview5::FileSaverFlags::IGNORE_MODIFICATION_TIME
                 | sourceview5::FileSaverFlags::IGNORE_INVALID_CHARS,
@@ -1603,10 +1659,30 @@ impl Document {
         }
     }
 
-    /// Sets whether the file changed elsewhere since it was read.
+    /// Sets whether the file changed elsewhere since it was read; where it
+    /// did not, no save was refused over it either.
     pub fn set_externally_modified(&self, modified: bool) {
+        if !modified {
+            self.set_overwrite_refused(false);
+        }
         if self.imp().externally_modified.replace(modified) != modified {
             self.notify_externally_modified();
+        }
+    }
+
+    /// Ends the refusal of a save by hand ([`Self::overwrite_refused`]) as
+    /// a read begins: the refusal was of the text as it stood, which the
+    /// read replaces, and a read that fails is said by the bar, not hidden
+    /// by it. Whether the file changed is the read's to tell.
+    fn clear_refusal(&self) {
+        self.set_overwrite_refused(false);
+    }
+
+    /// Sets whether a save by hand was refused over another program's
+    /// change, told where it changes.
+    fn set_overwrite_refused(&self, refused: bool) {
+        if self.imp().overwrite_refused.replace(refused) != refused {
+            self.notify_overwrite_refused();
         }
     }
 
@@ -1625,12 +1701,17 @@ impl Document {
     }
 
     /// Watches the document's file for changes made elsewhere, from its
-    /// entity tag `etag`: a change is told where the tag differs, asked
-    /// without blocking (upstream asked synchronously, #9).
-    fn watch(&self, etag: Option<String>) {
+    /// stamp `stamp`, kept (see [`Self::stamp`]): a change is told where the
+    /// stamp differs, asked without blocking (upstream asked synchronously,
+    /// #9).
+    fn watch(&self, stamp: Option<String>) {
         let imp = self.imp();
-        imp.etag.replace(etag);
-        imp.etag_queries.set(imp.etag_queries.get() + 1);
+        let changed = *imp.stamp.borrow() != stamp;
+        imp.stamp.replace(stamp);
+        if changed {
+            self.notify_stamp();
+        }
+        imp.stamp_queries.set(imp.stamp_queries.get() + 1);
         if let Some(monitor) = imp.monitor.take() {
             monitor.cancel();
         }
@@ -1678,32 +1759,24 @@ impl Document {
         imp.monitor.replace(Some(monitor));
     }
 
-    /// Asks the entity tag of `file`, the document's file as it was watched,
+    /// Asks the stamp of `file`, the document's file as it was watched,
     /// and marks the document externally modified where it is not the one
     /// last read or written. A query that ends after the next read or write
-    /// is ignored (upstream compared an answer with whichever tag it then
-    /// held, #10).
+    /// is ignored (upstream compared an answer with whichever entity tag it
+    /// then held, #10).
     fn check_changed(&self, file: &gio::File) {
         let file = file.clone();
-        let query = self.imp().etag_queries.get();
+        let query = self.imp().stamp_queries.get();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = document)]
             self,
             async move {
-                let etag = file
-                    .query_info_future(
-                        "etag::value",
-                        gio::FileQueryInfoFlags::NONE,
-                        glib::Priority::DEFAULT,
-                    )
-                    .await
-                    .ok()
-                    .and_then(|info| etag_of(&info));
+                let now = stamp(&file).await;
                 let imp = document.imp();
-                if imp.etag_queries.get() != query || document.busy() {
+                if imp.stamp_queries.get() != query || document.busy() {
                     return;
                 }
-                if etag != *imp.etag.borrow() {
+                if now != *imp.stamp.borrow() {
                     document.set_externally_modified(true);
                 }
             }
@@ -1839,12 +1912,106 @@ fn separator(character: char) -> bool {
             ))
 }
 
-/// The entity tag `info` holds, where its file system gave one: read as an
+/// The stamp of the file `info` tells of: its entity tag -- a local file's
+/// modification time --, its size, and a local file's device and inode,
+/// which tell a file another program put in its place -- written beside it
+/// and moved over it, as most programs save -- whatever time and size that
+/// one was given. `None` where the file system gave no entity tag (a
+/// resource's): such a file is not told changed. The tag is read as an
 /// attribute, for `g_file_info_get_etag` is a critical where the file
-/// system leaves it out of the attributes it answers (a resource's).
-fn etag_of(info: &gio::FileInfo) -> Option<String> {
-    info.attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE)
-        .map(|etag| etag.to_string())
+/// system leaves it out of the attributes it answers. A file written again
+/// in its own inode, its time set back and its size kept, is not told
+/// apart, as GIO's own tag does not tell it.
+fn stamp_of(info: &gio::FileInfo) -> Option<String> {
+    let etag = info.attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE)?;
+    let size = info.attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE);
+    Some(if info.has_attribute(gio::FILE_ATTRIBUTE_UNIX_INODE) {
+        let device = info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_DEVICE);
+        let inode = info.attribute_uint64(gio::FILE_ATTRIBUTE_UNIX_INODE);
+        format!("{etag} {size} {device}:{inode}")
+    } else {
+        format!("{etag} {size}")
+    })
+}
+
+/// The stamp of `file` as it is now -- its entity tag, its size, and a
+/// local file's device and inode --, `None` where it cannot be asked or
+/// tells none: what a document keeps of its file as it reads or writes it
+/// ([`Document::stamp`]), and the session lists with its draft.
+pub async fn stamp(file: &gio::File) -> Option<String> {
+    file.query_info_future(
+        STAMPED,
+        gio::FileQueryInfoFlags::NONE,
+        glib::Priority::DEFAULT,
+    )
+    .await
+    .ok()
+    .and_then(|info| stamp_of(&info))
+}
+
+/// Asks `file` for `attributes`: the one way a file is asked before it is
+/// read, or written over by a save that names no file. A file on a volume
+/// not mounted is asked again once its volume is mounted. A file system
+/// that cannot be asked of the file (`NotSupported`), or fails once its
+/// volume was mounted, answers `None`: the file is read and written all
+/// the same, nothing known of it.
+///
+/// # Errors
+///
+/// The error of mounting the file's volume, or of asking the file but as
+/// said.
+async fn asked(file: &gio::File, attributes: &str) -> Result<Option<gio::FileInfo>, glib::Error> {
+    let mut mounted = false;
+    loop {
+        match file
+            .query_info_future(
+                attributes,
+                gio::FileQueryInfoFlags::NONE,
+                glib::Priority::DEFAULT,
+            )
+            .await
+        {
+            Ok(info) => return Ok(Some(info)),
+            Err(error) if error.matches(gio::IOErrorEnum::NotMounted) && !mounted => {
+                file.mount_enclosing_volume_future(
+                    gio::MountMountFlags::NONE,
+                    None::<&gio::MountOperation>,
+                )
+                .await?;
+                mounted = true;
+            }
+            Err(error) if mounted || error.matches(gio::IOErrorEnum::NotSupported) => {
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// What another program did to a file, from `kept`, its stamp when the
+/// document last read or wrote it, and `now`, its stamp as it was asked
+/// now ([`asked`]; `None` where it told none): changed where the stamps
+/// differ, gone where it is not there and a stamp was kept. A file not
+/// there of which none was kept, or that tells none where none was kept,
+/// is as it was.
+///
+/// # Errors
+///
+/// `now`'s error, but that the file is not there.
+fn elsewhere(
+    kept: Option<&str>,
+    now: Result<Option<String>, glib::Error>,
+) -> Result<Elsewhere, glib::Error> {
+    match now {
+        Ok(now) if now.as_deref() == kept => Ok(Elsewhere::Unchanged),
+        Ok(_) => Ok(Elsewhere::Changed),
+        Err(error) if error.matches(gio::IOErrorEnum::NotFound) => Ok(if kept.is_some() {
+            Elsewhere::Gone
+        } else {
+            Elsewhere::Unchanged
+        }),
+        Err(error) => Err(error),
+    }
 }
 
 /// Trims the spaces and tabs every line of `buffer` ends in (the model's
@@ -1956,4 +2123,140 @@ pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Erro
     })
     .await;
     crate::worker::joined(made).map_err(crate::worker::gio_error)
+}
+
+#[cfg(test)]
+mod tests {
+    mod stamps {
+        use super::super::stamp_of;
+
+        /// A file's description as GIO gives it of a local file, of
+        /// `inode`, where given.
+        fn described(etag: Option<&str>, inode: Option<u64>) -> gio::FileInfo {
+            let info = gio::FileInfo::new();
+            if let Some(etag) = etag {
+                info.set_attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE, etag);
+            }
+            info.set_attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE, 42);
+            if let Some(inode) = inode {
+                info.set_attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_DEVICE, 2049);
+                info.set_attribute_uint64(gio::FILE_ATTRIBUTE_UNIX_INODE, inode);
+            }
+            info
+        }
+
+        /// Verifies: roadmap M22.737, a file another program put in the
+        /// place of a document's is told changed, whatever time and size it
+        /// was given. Technique: equivalence partitioning -- the same file,
+        /// another inode, a file system that tells no inode, and one that
+        /// tells no entity tag. Oracle: specification -- the stamps differ
+        /// where the files do, and none is made without a tag.
+        #[test]
+        fn a_stamp_tells_another_file_of_the_same_time_and_size() {
+            let first = stamp_of(&described(Some("1765000000:0"), Some(131)));
+            assert_eq!(first.as_deref(), Some("1765000000:0 42 2049:131"));
+            assert_eq!(stamp_of(&described(Some("1765000000:0"), Some(131))), first);
+            assert_ne!(stamp_of(&described(Some("1765000000:0"), Some(132))), first);
+            assert_eq!(
+                stamp_of(&described(Some("\"5f3a\""), None)).as_deref(),
+                Some("\"5f3a\" 42")
+            );
+            assert_eq!(stamp_of(&described(None, Some(131))), None);
+        }
+    }
+
+    mod asking {
+        use super::super::{Elsewhere, STAMPED, asked, elsewhere, stamp_of};
+
+        /// `result`'s value, the test failing with its error said whole.
+        fn surely<T, E: std::error::Error>(result: Result<T, E>) -> T {
+            result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        }
+
+        /// An error of GIO's of `kind`.
+        fn failed(kind: gio::IOErrorEnum) -> glib::Error {
+            glib::Error::new(kind, "failed")
+        }
+
+        /// Verifies: review of editorsaveguard, finding 1 -- a file whose
+        /// file system cannot be asked of it is read without a stamp, and
+        /// saved as one unchanged; a file of a stamp asked so is changed.
+        /// Technique: a file of a scheme GIO has no backend for, whose
+        /// asking answers `NotSupported`, as the read meets it. Oracle:
+        /// specification -- the asking answers no description, not an
+        /// error, and the answer is compared with the stamp kept.
+        #[test]
+        fn a_file_system_that_cannot_be_asked_answers_no_stamp() {
+            let file = gio::File::for_uri("atomos-nowhere:///notes.txt");
+            let answer = glib::MainContext::new().block_on(asked(&file, STAMPED));
+            assert!(matches!(answer, Ok(None)), "the asking answered {answer:?}");
+            let now = answer.map(|info| info.as_ref().and_then(stamp_of));
+            assert!(matches!(
+                elsewhere(None, now.clone()),
+                Ok(Elsewhere::Unchanged)
+            ));
+            assert!(matches!(
+                elsewhere(Some("1765000000:0 42 2049:131"), now),
+                Ok(Elsewhere::Changed)
+            ));
+        }
+
+        /// Verifies: roadmap M22.737, what another program did to a file
+        /// from the stamp kept of it and the file asked now. Technique:
+        /// decision table over the stamp kept (one, none) and the answer
+        /// (the same stamp, another, none, not there, another error).
+        /// Oracle: specification of `Document::save`.
+        #[test]
+        fn a_file_is_unchanged_changed_or_gone_as_its_stamps_say() {
+            let kept = Some("1765000000:0 42 2049:131");
+            let same = || Ok(kept.map(str::to_owned));
+            assert!(matches!(elsewhere(kept, same()), Ok(Elsewhere::Unchanged)));
+            assert!(matches!(
+                elsewhere(kept, Ok(Some("1765000001:0 42 2049:131".to_owned()))),
+                Ok(Elsewhere::Changed)
+            ));
+            assert!(matches!(elsewhere(None, same()), Ok(Elsewhere::Changed)));
+            assert!(matches!(
+                elsewhere(kept, Err(failed(gio::IOErrorEnum::NotFound))),
+                Ok(Elsewhere::Gone)
+            ));
+            assert!(matches!(
+                elsewhere(None, Err(failed(gio::IOErrorEnum::NotFound))),
+                Ok(Elsewhere::Unchanged)
+            ));
+            let refused = elsewhere(kept, Err(failed(gio::IOErrorEnum::PermissionDenied)));
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|error| error.matches(gio::IOErrorEnum::PermissionDenied)),
+                "{refused:?}"
+            );
+        }
+
+        /// A local file is asked with its identity, and one not there is
+        /// said so, which the save reads as gone. Technique: a file made and
+        /// asked, then removed and asked. Oracle: GIO's local backend.
+        #[test]
+        fn a_local_file_is_asked_with_its_inode_and_one_not_there_is_not_found() {
+            let scratch = surely(tempfile::tempdir());
+            let path = scratch.path().join("notes.txt");
+            surely(std::fs::write(&path, b"text\n"));
+            let file = gio::File::for_path(&path);
+            let context = glib::MainContext::new();
+            let info = surely(context.block_on(asked(&file, STAMPED)));
+            let stamp = info.as_ref().and_then(stamp_of);
+            // The entity tag, the size, and the device and inode.
+            let parts = stamp.as_deref().map(|stamp| stamp.split(' ').count());
+            assert_eq!(parts, Some(3), "{stamp:?}");
+            assert_eq!(context.block_on(super::super::stamp(&file)), stamp);
+            surely(std::fs::remove_file(&path));
+            let gone = context.block_on(asked(&file, STAMPED));
+            assert!(
+                gone.as_ref()
+                    .is_err_and(|error| error.matches(gio::IOErrorEnum::NotFound)),
+                "{gone:?}"
+            );
+            assert_eq!(context.block_on(super::super::stamp(&file)), None);
+        }
+    }
 }
