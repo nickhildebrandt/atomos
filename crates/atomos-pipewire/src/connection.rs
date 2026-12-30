@@ -6,11 +6,15 @@
 //! registry bound and read whole before [`Connection::open`] returns, and
 //! from then on the events the daemon sends, read as they come.
 //!
-//! **Every wait is bounded.** Each call takes how long it may wait, and
-//! the socket, which does not block, is waited on with `poll(2)` for what
-//! remains of it -- made again with what is left where a signal
-//! interrupts it -- so no socket timeout is set and none is restarted
-//! wrongly. A call that needs the daemon's answer -- the registry read, a
+//! **Every wait is bounded.** Each call takes how long it may wait.
+//! Connecting waits in `connect(2)` itself while the daemon's queue of
+//! connections is full, by atomos-syscall's one bounded connect
+//! (`atomos_syscall::net::sockopt::connect_unix_stream_within`): bounded by
+//! `SO_SNDTIMEO`, which is taken off once connected (decision 0136 point
+//! 2 as amended 2026-12-30). From then on the socket does not block, and
+//! is waited on with `poll(2)` for what remains -- made again with what is
+//! left where a signal interrupts it -- so no socket timeout is left set
+//! and none is restarted wrongly. A call that needs the daemon's answer -- the registry read, a
 //! permission set, permissions read back, an object made or destroyed, a
 //! parameter enumerated or set, a command, a metadata key -- ends it with
 //! a `Core::Sync`
@@ -54,7 +58,8 @@ use std::time::{Duration, Instant};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
+use atomos_syscall::net::sockopt::connect_unix_stream_within;
+use atomos_syscall::net::{RecvFlags, SendFlags, SocketAddrUnix};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -106,10 +111,6 @@ const UNBOUND: u32 = u32::MAX;
 /// (`SPA_RESULT_RETURN_ASYNC`), as PipeWire's own client marks the
 /// sequence of an `EnumParams`.
 const ASYNC: u32 = 0x4000_0000;
-
-/// The longest the connection waits between two attempts to connect to a
-/// socket whose queue of connections is full.
-const LONGEST_BACKOFF: Duration = Duration::from_millis(100);
 
 /// Why the connection could not be opened, or failed.
 #[derive(Debug, thiserror::Error)]
@@ -1453,27 +1454,16 @@ fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool,
     Ok(atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))? > 0)
 }
 
-/// A socket connected to `address`, not blocking, before `deadline`:
-/// tried again, after a growing pause, while the daemon's queue of
-/// connections is full -- a Unix socket's connect either succeeds at once
-/// or says so (`EAGAIN`), and no `poll(2)` waits for room in the queue.
+/// A socket connected to `address` before `deadline`, then made not to
+/// block: while the daemon's queue of connections is full, the connect
+/// waits in `connect(2)` until the daemon accepts one before it, or the
+/// deadline passes ([`Errno::TIMEDOUT`]) -- atomos-syscall's one bounded
+/// connect, whose socket carries no timeout once connected (decision 0136
+/// point 2 as amended 2026-12-30).
 fn connected(address: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> {
-    let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    let socket = OwnedFd::from(connect_unix_stream_within(address, deadline.left())?);
     atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
-    let mut pause = Duration::from_millis(1);
-    loop {
-        match retry_on_intr(|| atomos_syscall::net::connect(&socket, address)) {
-            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a backoff no event can end: no poll(2) says when the daemon's queue of connections has room"
-                )]
-                std::thread::sleep(pause.min(deadline.left()));
-                pause = (pause * 2).min(LONGEST_BACKOFF);
-            }
-            connected => return connected.map(|()| socket),
-        }
-    }
+    Ok(socket)
 }
 
 #[cfg(test)]
