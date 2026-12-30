@@ -74,10 +74,11 @@
 
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::os::fd::OwnedFd;
 use std::process::ExitCode;
 use std::str::FromStr as _;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::message::{
@@ -85,14 +86,19 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tcp;
+use atomos_netlink::route::ROUTE_ANNOUNCEMENTS;
 use atomos_netlink::{Answer, Heard, Requests};
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
 use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{LinkFlags, LinkMessage};
+use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteType};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::timeout::Timeout;
@@ -239,11 +245,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
         .chain(own.iter().copied())
     {
         kernel
-            .asked(
-                RouteNetlinkMessage::NewAddress(on_the_loopback(loopback, address)),
-                NLM_F_CREATE | NLM_F_EXCL,
-                drop,
-            )
+            .addressed(address, on_the_loopback(loopback, address))
             .map_err(failed(format!("{address} on the loopback")))?;
     }
     let mut listening = Vec::with_capacity(resolvers.len());
@@ -494,7 +496,7 @@ fn on_the_loopback(index: u32, address: IpAddr) -> AddressMessage {
 /// one netlink layer (decision 0312): the requests of this module and of
 /// [`crate::card`].
 pub(crate) struct Rtnetlink {
-    socket: std::os::fd::OwnedFd,
+    socket: OwnedFd,
     requests: Requests,
 }
 
@@ -533,6 +535,134 @@ impl Rtnetlink {
             }
         }
     }
+
+    /// `message`, which puts `address` on a link, asked of the kernel, and
+    /// waited for until the kernel delivers here what is sent to `address`:
+    /// until it announces the address's local route, at most
+    /// [`Timeout::Answer`] (`TimedOut` past it).
+    ///
+    /// **Why a request is not enough.** An address of IPv4 has its local
+    /// route made within the request. One of IPv6 -- without duplicate
+    /// detection too -- has it made only by the kernel's worker of address
+    /// configuration (`addrconf_dad_work`), one worker for every network
+    /// namespace of the machine, which takes the routing lock, after the
+    /// request was answered. Until then the address is there, and a socket
+    /// binds it, but a datagram sent to it is routed as one to forward
+    /// and dropped. On a loaded machine the worker runs late: a test whose
+    /// first datagram of IPv6 went to such an address lost it in 185 of 384
+    /// runs beside 64 busy processors, and 2 of 200 alone (open-reds row
+    /// 47, atomos-intrusion-detection's tests/kernel.rs).
+    ///
+    /// **How.** The kernel's announcements of routes are joined before the
+    /// request, so that the local route's is never missed, and read until
+    /// it comes ([`heard_until`]): never polled, never slept.
+    pub(crate) fn addressed(
+        &mut self,
+        address: IpAddr,
+        message: AddressMessage,
+    ) -> Result<(), std::io::Error> {
+        let announced = announcements(ROUTE_ANNOUNCEMENTS)?;
+        self.asked(
+            RouteNetlinkMessage::NewAddress(message),
+            NLM_F_CREATE | NLM_F_EXCL,
+            drop,
+        )?;
+        let routed = heard_until(
+            &announced,
+            Timeout::Answer.duration(),
+            |datagram| {
+                let mut local = false;
+                atomos_netlink::announced(datagram, |announcement| {
+                    local |= local_route_of(&announcement, address);
+                })?;
+                Ok(local.then_some(()))
+            },
+            std::convert::identity,
+        )?;
+        routed.ok_or(ErrorKind::TimedOut.into())
+    }
+}
+
+/// The longest datagram of the kernel's announcements read: one message of
+/// a link, its statistics and kind's information among it, is a few
+/// kilobytes, and one of a route far less; the rest of a longer one is
+/// cut, and only its coming counts.
+const ANNOUNCEMENT: usize = 16 * 1024;
+
+/// A route netlink socket of the calling thread's network namespace that
+/// hears the kernel's announcements to the multicast `groups`, and whose
+/// reads do not wait.
+pub(crate) fn announcements(groups: u32) -> Result<OwnedFd, std::io::Error> {
+    let announced = netlink::socket(netlink::ROUTE, Waiting::Returns)?;
+    atomos_syscall::net::bind(&announced, &SocketAddrNetlink::new(0, groups))?;
+    Ok(announced)
+}
+
+/// What `settled` answers -- asked first with nothing heard, then with
+/// each datagram of the kernel's announcements read from `announced` --
+/// once it answers something, waiting for each datagram at most until
+/// `within` has passed: nothing where no announcement came by then. A
+/// failure to hear them is said by `unheard`.
+///
+/// So a test waits for a state of the kernel by its event: what it asks
+/// is asked again only after the kernel said something changed, and the
+/// socket joined its groups before the first ask, so that no change is
+/// missed between the two.
+pub(crate) fn heard_until<T, E>(
+    announced: &OwnedFd,
+    within: Duration,
+    mut settled: impl FnMut(&[u8]) -> Result<Option<T>, E>,
+    unheard: impl Fn(std::io::Error) -> E,
+) -> Result<Option<T>, E> {
+    let deadline = Instant::now() + within;
+    let mut datagram = vec![0_u8; ANNOUNCEMENT];
+    let mut size = 0;
+    loop {
+        if let Some(answer) = settled(&datagram[..size])? {
+            return Ok(Some(answer));
+        }
+        let Some(read) = next(announced, &mut datagram, deadline).map_err(&unheard)? else {
+            return Ok(None);
+        };
+        size = read;
+    }
+}
+
+/// The length of the next datagram read from `announced` into `datagram`,
+/// waited for until `deadline`: none where nothing came by then.
+fn next(
+    announced: &OwnedFd,
+    datagram: &mut [u8],
+    deadline: Instant,
+) -> Result<Option<usize>, std::io::Error> {
+    loop {
+        match atomos_syscall::net::recv(announced, datagram, RecvFlags::DONTWAIT) {
+            Err(Errno::AGAIN) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let mut watched = [PollFd::new(announced, PollFlags::IN)];
+                if atomos_syscall::event::poll(&mut watched, Some(&Timespec::from(left)))? == 0 {
+                    return Ok(None);
+                }
+            }
+            received => return Ok(Some(received?.0)),
+        }
+    }
+}
+
+/// Whether `announced` is the kernel's local route of `address`: the route
+/// by which what is sent to the address is delivered here.
+fn local_route_of(announced: &RouteNetlinkMessage, address: IpAddr) -> bool {
+    let RouteNetlinkMessage::NewRoute(route) = announced else {
+        return false;
+    };
+    route.header.kind == RouteType::Local
+        && route.attributes.iter().any(|attribute| match attribute {
+            RouteAttribute::Destination(RouteAddress::Inet(found)) => IpAddr::V4(*found) == address,
+            RouteAttribute::Destination(RouteAddress::Inet6(found)) => {
+                IpAddr::V6(*found) == address
+            }
+            _ => false,
+        })
 }
 
 /// Whether `heard` ends `answer` with the kernel's acknowledgement, each
@@ -676,11 +806,12 @@ mod tests {
     };
     use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags};
     use netlink_packet_route::link::{LinkFlags, LinkMessage};
+    use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage, RouteType};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::{
-        Error, ROOT_SERVERS, Resolver, Rtnetlink, acknowledged, answer, entered, on_the_loopback,
-        taken, up,
+        Error, ROOT_SERVERS, Resolver, Rtnetlink, acknowledged, answer, entered, local_route_of,
+        on_the_loopback, taken, up,
     };
     use crate::timeout::Timeout;
 
@@ -763,6 +894,57 @@ mod tests {
         };
         assert_eq!(answer(&response.bytes().expect("a response")), None);
         assert_eq!(answer(&[0xa7, 0x05, 0x01]), None, "cut short");
+    }
+
+    #[test]
+    fn only_the_announcement_of_an_address_s_local_route_says_it_is_delivered_here() {
+        let route = |kind: RouteType, destination: RouteAddress| {
+            let mut message = RouteMessage::default();
+            message.header.kind = kind;
+            message.attributes.push(RouteAttribute::Table(255));
+            message
+                .attributes
+                .push(RouteAttribute::Destination(destination));
+            message
+        };
+        let four = Ipv4Addr::new(192, 0, 2, 1);
+        let six = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+        for (address, destination) in [
+            (IpAddr::V4(four), RouteAddress::Inet(four)),
+            (IpAddr::V6(six), RouteAddress::Inet6(six)),
+        ] {
+            let local = route(RouteType::Local, destination.clone());
+            assert!(local_route_of(
+                &RouteNetlinkMessage::NewRoute(local.clone()),
+                address
+            ));
+            // The prefix's route, of which a datagram to the address is
+            // forwarded until the local one is made.
+            assert!(!local_route_of(
+                &RouteNetlinkMessage::NewRoute(route(RouteType::Unicast, destination)),
+                address
+            ));
+            // The local route taken away, and another address's.
+            assert!(!local_route_of(
+                &RouteNetlinkMessage::DelRoute(local.clone()),
+                address
+            ));
+            let other = route(
+                RouteType::Local,
+                RouteAddress::Inet(Ipv4Addr::new(192, 0, 2, 9)),
+            );
+            assert!(!local_route_of(
+                &RouteNetlinkMessage::NewRoute(other),
+                address
+            ));
+        }
+        assert!(!local_route_of(
+            &RouteNetlinkMessage::NewRoute(route(
+                RouteType::Local,
+                RouteAddress::Inet6(Ipv6Addr::LOCALHOST)
+            )),
+            IpAddr::V6(six)
+        ));
     }
 
     #[test]

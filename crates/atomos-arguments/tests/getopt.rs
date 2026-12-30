@@ -1,27 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The scanner against glibc's own `getopt_long`, through util-linux's
-//! `getopt(1)`, which runs it over the option string and the long options
-//! it is given and prints what it returned: a million generated tables and
-//! command lines, each read by both, every difference a finding
+//! The scanner against glibc's own `getopt_long`: a million generated
+//! tables and command lines, each read by both, every difference a finding
 //! (decision 0071's oracles; CONTRIBUTING §7a, every implementation of an
 //! established format has its differential test).
 //!
-//! `getopt(1)` gives each long name a value of its own, which is all the
-//! model produces: a flag has one long name. It prints each option as
-//! glibc returned it -- a letter as `-x`, a long option by its whole name,
-//! its argument quoted for the shell, `''` for an optional one not given
-//! -- then `--` and the operands; and it writes glibc's diagnostic for
-//! each refusal to standard error, as `PROGRAM: ...` with the name `-n`
-//! gives it, going on after one. The scanner stops at its first refusal,
-//! so where glibc refused, its first diagnostic is the scanner's refusal
-//! and what it printed begins with the options the scanner read before
-//! it.
+//! glibc is asked by a small program of the test's own,
+//! `fixtures/getopt/getopt_long.c`, compiled by the oracles' clang-19 and started
+//! once for each thread of the test: it reads case after case from its
+//! standard input and writes back what `getopt_long` said of each -- each
+//! option it returned and its `optarg`, then the operands as it left them,
+//! or the error it returned and `optopt` where it refused. Each long name
+//! is given a value of its own, which is all the model produces: a flag
+//! has one long name. The option string begins with `:` -- `+:` in the
+//! order that stops at the first operand -- so that a missing argument is
+//! told from the other refusals by what `getopt_long` returns; it writes
+//! no diagnostic (`opterr` 0). The scanner stops at its first refusal, and
+//! so is the program's case read no further after its first error.
+//!
+//! Two refusals glibc returns alike, `?` with `optopt` 0: a long name no
+//! switch's begins with, and a prefix of switches that differ; and the
+//! names it lists of the second are in its diagnostic alone. These, and
+//! every diagnostic's words, are held by util-linux's `getopt(1)`, which
+//! runs `getopt_long` too and writes glibc's diagnostic for each refusal,
+//! over a few hundred of the cases: the scanner's reading and the
+//! program's answer each against what it printed.
 
 mod common;
 
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::OsStrExt;
+use std::io::{BufReader, Read, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -31,6 +42,24 @@ use common::quoted;
 
 /// How many cases the differential reads.
 const CASES: usize = 1_000_000;
+
+/// How many of them `getopt(1)` reads too, one in each
+/// `CASES / PROGRAM_CASES`: a program started for each, the words of its
+/// diagnostics held, and the program of the test held to it.
+const PROGRAM_CASES: usize = 400;
+
+/// The program of the test's own that asks glibc.
+const HELPER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/getopt/getopt_long.c"
+);
+
+/// The compiler of the oracles, which compiles it.
+const COMPILER: &str = "/usr/bin/clang-19";
+
+/// The value `getopt_long` returns for the long option of the switch at
+/// `key`: above every letter.
+const LONG: u32 = 256;
 
 /// The letters a table declares from: every letter getopt can take, a
 /// digit among them.
@@ -207,24 +236,19 @@ fn expected(case: &Case) -> (Vec<u8>, Option<Vec<u8>>) {
 }
 
 /// What glibc says of the case, through `getopt(1)`.
-fn asked(case: &Case) -> (Vec<u8>, Vec<u8>, bool) {
+fn printed_by_getopt(case: &Case) -> Printed {
     let mut letters = String::new();
     if case.order == Order::RequireOrder {
         letters.push('+');
     }
     let mut longs = Vec::new();
     for switch in &case.table {
-        let colons = match switch.takes {
-            Takes::Nothing => "",
-            Takes::Required => ":",
-            Takes::Optional => "::",
-        };
         match (switch.short, switch.long) {
             (Some(letter), _) => {
                 letters.push(char::from(letter));
-                letters.push_str(colons);
+                letters.push_str(colons(switch.takes));
             }
-            (None, Some(name)) => longs.push(format!("{name}{colons}")),
+            (None, Some(name)) => longs.push(format!("{name}{}", colons(switch.takes))),
             (None, None) => {}
         }
     }
@@ -248,49 +272,349 @@ fn asked(case: &Case) -> (Vec<u8>, Vec<u8>, bool) {
                 atomos_error::said(&error)
             )
         });
-    (output.stdout, output.stderr, output.status.success())
+    Printed {
+        stdout: output.stdout,
+        stderr: output.stderr,
+        success: output.status.success(),
+    }
 }
 
-/// Verifies: REQ-ARG-1, REQ-ARG-2. Technique: differential, over a million
-/// generated tables and command lines. Oracle: reference (glibc 2.41's
-/// `getopt_long`, through util-linux's `getopt(1)`).
-#[test]
-#[ignore = "an oracle: needs getopt, and the mechanism stage runs it"]
-fn the_scanner_reads_every_command_line_as_glibc_s_getopt_long_reads_it() {
+/// What `getopt(1)` printed of a case.
+struct Printed {
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+    success: bool,
+}
+
+impl Printed {
+    /// Whether it printed `options` and, where `refusal` is none, nothing
+    /// else and no diagnostic; or, where there is one, `options` first and
+    /// the refusal as its first diagnostic.
+    fn agrees(&self, options: &[u8], refusal: Option<&[u8]>) -> bool {
+        match refusal {
+            None => self.success && self.stderr.is_empty() && self.stdout == options,
+            Some(line) => {
+                !self.success && self.stderr.starts_with(line) && self.stdout.starts_with(options)
+            }
+        }
+    }
+}
+
+/// The colons that follow a switch's name for what it takes.
+fn colons(takes: Takes) -> &'static str {
+    match takes {
+        Takes::Nothing => "",
+        Takes::Required => ":",
+        Takes::Optional => "::",
+    }
+}
+
+/// A part of what `getopt_long` said of a case.
+#[derive(Debug, PartialEq, Eq)]
+enum Said {
+    /// It returned an option -- its letter, or [`LONG`] and the switch's
+    /// key -- and `optarg`.
+    Option(u32, Option<Vec<u8>>),
+    /// It returned -1, these words left from `optind` on.
+    Left(Vec<Vec<u8>>),
+    /// It returned `?` or `:`, and `optopt`.
+    Refused(u32, u32),
+}
+
+/// What glibc's `getopt_long` should say of the case, as the scanner reads
+/// it.
+fn said_by_the_scanner(case: &Case) -> Vec<Said> {
+    let mut said = Vec::new();
+    let mut operands = Vec::new();
+    for item in atomos_arguments::Scanner::new(
+        &case.table,
+        &case.words,
+        case.order.under(case.posixly_correct),
+    ) {
+        match item {
+            Ok(Item::Option {
+                key,
+                argument,
+                named,
+            }) => said.push(Said::Option(
+                match named {
+                    Named::Short(letter) => u32::from(letter),
+                    Named::Whole(_) | Named::Prefix(_) => long(key),
+                },
+                argument.map(OsString::into_vec),
+            )),
+            Ok(Item::Operand(word)) => operands.push(word.into_vec()),
+            Err(refused) => {
+                let of = |name: &str| {
+                    long(
+                        case.table
+                            .iter()
+                            .position(|switch| switch.long == Some(name))
+                            .unwrap_or(usize::MAX),
+                    )
+                };
+                said.push(match refused {
+                    Refused::InvalidShort(letter) => Said::Refused(u32::from(b'?'), letter.into()),
+                    Refused::ShortArgumentMissing(letter) => {
+                        Said::Refused(u32::from(b':'), letter.into())
+                    }
+                    Refused::Unrecognised(_) | Refused::Ambiguous { .. } => {
+                        Said::Refused(u32::from(b'?'), 0)
+                    }
+                    Refused::LongArgumentMissing(name) => Said::Refused(u32::from(b':'), of(name)),
+                    Refused::LongArgumentUnexpected(name) => {
+                        Said::Refused(u32::from(b'?'), of(name))
+                    }
+                });
+                return said;
+            }
+        }
+    }
+    said.push(Said::Left(operands));
+    said
+}
+
+/// The value `getopt_long` returns for the long option of the switch at
+/// `key`.
+fn long(key: usize) -> u32 {
+    LONG + u32::try_from(key).unwrap_or(u32::MAX - LONG)
+}
+
+/// What `getopt(1)` prints of what `getopt_long` said: each option as
+/// [`expected`] prints the scanner's, then `--` and the operands, unless it
+/// refused one -- and whether it did.
+fn printed_of(case: &Case, said: &[Said]) -> (Vec<u8>, bool) {
+    let mut printed = Vec::new();
+    for part in said {
+        match part {
+            Said::Option(returned, argument) => {
+                let switch = case.table.iter().find(|switch| match switch.short {
+                    Some(letter) => u32::from(letter.byte()) == *returned,
+                    None => long(switch.key) == *returned,
+                });
+                if let Some(name) = switch.and_then(|switch| switch.long) {
+                    printed.extend_from_slice(b" --");
+                    printed.extend_from_slice(name.as_bytes());
+                } else {
+                    printed.extend_from_slice(b" -");
+                    printed.push(u8::try_from(*returned).unwrap_or(b'?'));
+                }
+                if switch.is_some_and(|switch| switch.takes != Takes::Nothing) {
+                    printed.push(b' ');
+                    printed.extend_from_slice(&quoted(argument.as_deref().unwrap_or_default()));
+                }
+            }
+            Said::Left(operands) => {
+                printed.extend_from_slice(b" --");
+                for operand in operands {
+                    printed.push(b' ');
+                    printed.extend_from_slice(&quoted(operand));
+                }
+                printed.push(b'\n');
+            }
+            Said::Refused(..) => return (printed, true),
+        }
+    }
+    (printed, false)
+}
+
+/// The test's program, compiled into `directory`.
+fn compiled(directory: &Path) -> PathBuf {
+    let program = directory.join("getopt_long");
+    let output = atomos_testkit::run::cleared(COMPILER)
+        // Where the compiler finds the linker it runs.
+        .env("PATH", "/usr/bin")
+        .args(["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-o"])
+        .arg(&program)
+        .arg(HELPER)
+        .output()
+        .unwrap_or_else(|error| {
+            panic!(
+                "{COMPILER} cannot be started: {}",
+                atomos_error::said(&error)
+            )
+        });
+    assert!(
+        output.status.success(),
+        "{HELPER} is not compiled: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    program
+}
+
+/// The test's program, started: asked case after case.
+struct Glibc {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Glibc {
+    fn started(program: &Path) -> Self {
+        let mut child = atomos_testkit::run::orphanless(program)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap_or_else(|error| {
+                panic!(
+                    "{} cannot be started: {}",
+                    program.display(),
+                    atomos_error::said(&error)
+                )
+            });
+        let input = child.stdin.take().expect("its input");
+        let output = BufReader::new(child.stdout.take().expect("its output"));
+        Self {
+            child,
+            input,
+            output,
+        }
+    }
+
+    /// What `getopt_long` says of the case at `index`.
+    fn asked(&mut self, index: usize, case: &Case) -> Vec<Said> {
+        let mut frame = Vec::new();
+        let mut letters = Vec::new();
+        if case.order == Order::RequireOrder {
+            letters.push(b'+');
+        }
+        letters.push(b':');
+        let mut longs = Vec::new();
+        for switch in &case.table {
+            let takes = match switch.takes {
+                Takes::Nothing => 0,
+                Takes::Required => 1,
+                Takes::Optional => 2,
+            };
+            match (switch.short, switch.long) {
+                (Some(letter), _) => {
+                    letters.push(letter.byte());
+                    letters.extend_from_slice(colons(switch.takes).as_bytes());
+                }
+                (None, Some(name)) => longs.push((name, takes, long(switch.key))),
+                (None, None) => {}
+            }
+        }
+        framed(&mut frame, &letters);
+        number(&mut frame, longs.len());
+        for (name, takes, value) in longs {
+            framed(&mut frame, name.as_bytes());
+            frame.extend_from_slice(&u32::to_ne_bytes(takes));
+            frame.extend_from_slice(&value.to_ne_bytes());
+        }
+        number(&mut frame, usize::from(case.posixly_correct));
+        number(&mut frame, case.words.len());
+        for word in &case.words {
+            framed(&mut frame, word.as_bytes());
+        }
+        let written = self
+            .input
+            .write_all(&frame)
+            .and_then(|()| self.input.flush());
+        if let Err(error) = written {
+            self.ended(index, &error);
+        }
+        let mut said = Vec::new();
+        loop {
+            let part = self
+                .part()
+                .unwrap_or_else(|error| self.ended(index, &error));
+            let done = !matches!(part, Said::Option(..));
+            said.push(part);
+            if done {
+                return said;
+            }
+        }
+    }
+
+    /// The next part of an answer.
+    fn part(&mut self) -> std::io::Result<Said> {
+        let mut kind = [0_u8];
+        self.output.read_exact(&mut kind)?;
+        let first = self.number()?;
+        let second = self.number()?;
+        Ok(match kind[0] {
+            b'o' => Said::Option(
+                first,
+                if second == 0 {
+                    None
+                } else {
+                    Some(self.string()?)
+                },
+            ),
+            b'd' => Said::Left(
+                (0..first)
+                    .map(|_| self.string())
+                    .collect::<Result<_, _>>()?,
+            ),
+            b'e' => Said::Refused(first, second),
+            other => {
+                return Err(std::io::Error::other(format!(
+                    "an answer of a kind it has not: {other:#04x}"
+                )));
+            }
+        })
+    }
+
+    fn number(&mut self) -> std::io::Result<u32> {
+        let mut bytes = [0_u8; 4];
+        self.output.read_exact(&mut bytes)?;
+        Ok(u32::from_ne_bytes(bytes))
+    }
+
+    fn string(&mut self) -> std::io::Result<Vec<u8>> {
+        let mut bytes = vec![0_u8; usize::try_from(self.number()?).unwrap_or(usize::MAX)];
+        self.output.read_exact(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    /// The program asked no further: the case it was at, how it ended.
+    fn ended(&mut self, index: usize, error: &std::io::Error) -> ! {
+        let ended = match self.child.try_wait() {
+            Ok(Some(status)) => format!("it ended: {status}"),
+            Ok(None) => "it runs on".to_owned(),
+            Err(asked) => format!("its end not read: {}", atomos_error::said(&asked)),
+        };
+        panic!(
+            "the test's program of getopt_long stopped at case {index}, {}; {ended}",
+            atomos_error::said(error)
+        )
+    }
+}
+
+/// `bytes` into a case's frame, its length first.
+fn framed(frame: &mut Vec<u8>, bytes: &[u8]) {
+    number(frame, bytes.len());
+    frame.extend_from_slice(bytes);
+}
+
+fn number(frame: &mut Vec<u8>, number: usize) {
+    frame.extend_from_slice(&u32::try_from(number).unwrap_or(u32::MAX).to_ne_bytes());
+}
+
+/// The cases at `indices`, each told to `differs` on one of the threads, its
+/// own value made by `start` with each: the first ten differences it
+/// found.
+fn differences<T>(
+    indices: impl Fn(usize) -> Option<usize> + Sync,
+    start: impl Fn() -> T + Sync,
+    differs: impl Fn(&mut T, usize, &Case) -> Option<String> + Sync,
+) -> Vec<String> {
     let next = AtomicUsize::new(0);
-    let differences = Mutex::new(Vec::new());
+    let found = Mutex::new(Vec::new());
     let threads = std::thread::available_parallelism().map_or(4, |count| count.get().min(64));
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    if index >= CASES {
-                        break;
-                    }
+                let mut own = start();
+                while let Some(index) = indices(next.fetch_add(1, Ordering::Relaxed)) {
                     let case = case(index);
-                    let (printed, refusal) = expected(&case);
-                    let (stdout, stderr, success) = asked(&case);
-                    let same = match &refusal {
-                        None => success && stderr.is_empty() && stdout == printed,
-                        Some(line) => {
-                            !success && stderr.starts_with(line) && stdout.starts_with(&printed)
-                        }
-                    };
-                    if !same {
-                        let mut found = differences.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(difference) = differs(&mut own, index, &case) {
+                        let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
                         if found.len() < 10 {
                             found.push(format!(
-                                "case {index}: table {:?}, {:?}, POSIXLY_CORRECT {}, words {:?}\n  \
-                                 glibc: {:?} {:?}\n  scanner: {:?} {:?}",
-                                case.table,
-                                case.order,
-                                case.posixly_correct,
-                                case.words,
-                                String::from_utf8_lossy(&stdout),
-                                String::from_utf8_lossy(&stderr),
-                                String::from_utf8_lossy(&printed),
-                                refusal.as_deref().map(String::from_utf8_lossy),
+                                "case {index}: table {:?}, {:?}, POSIXLY_CORRECT {}, words {:?}\n  {difference}",
+                                case.table, case.order, case.posixly_correct, case.words,
                             ));
                         }
                     }
@@ -298,9 +622,26 @@ fn the_scanner_reads_every_command_line_as_glibc_s_getopt_long_reads_it() {
             });
         }
     });
-    let found = differences
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner);
+    found.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Verifies: REQ-ARG-1, REQ-ARG-2. Technique: differential, over a million
+/// generated tables and command lines. Oracle: reference (glibc 2.41's
+/// `getopt_long`, through the test's program).
+#[test]
+#[ignore = "an oracle: needs clang-19, and the mechanism stage runs it"]
+fn the_scanner_reads_every_command_line_as_glibc_s_getopt_long_reads_it() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let program = compiled(directory.path());
+    let found = differences(
+        |at| (at < CASES).then_some(at),
+        || Glibc::started(&program),
+        |glibc, index, case| {
+            let read = said_by_the_scanner(case);
+            let said = glibc.asked(index, case);
+            (said != read).then(|| format!("glibc: {said:?}\n  scanner: {read:?}"))
+        },
+    );
     assert!(
         found.is_empty(),
         "the scanner departs from glibc:\n{}",
@@ -308,6 +649,40 @@ fn the_scanner_reads_every_command_line_as_glibc_s_getopt_long_reads_it() {
     );
 }
 
+/// Verifies: REQ-ARG-1, REQ-ARG-2. Technique: differential, over a few
+/// hundred of the generated cases. Oracle: reference (glibc 2.41's
+/// `getopt_long`, through util-linux's `getopt(1)`): what it printed and
+/// its first diagnostic held both to the scanner's reading, the words of
+/// each refusal too, and to what the test's program says glibc returned --
+/// the program the million are asked by asks glibc as `getopt(1)` does.
+#[test]
+#[ignore = "an oracle: needs getopt and clang-19, and the mechanism stage runs it"]
+fn getopt_1_prints_what_the_scanner_reads_and_the_test_s_program_says() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let program = compiled(directory.path());
+    let found = differences(
+        |at| (at < PROGRAM_CASES).then_some(at * (CASES / PROGRAM_CASES)),
+        || Glibc::started(&program),
+        |glibc, index, case| {
+            let printed = printed_by_getopt(case);
+            let (options, refusal) = expected(case);
+            let (answered, refused) = printed_of(case, &glibc.asked(index, case));
+            let agree = printed.agrees(&options, refusal.as_deref())
+                && printed.agrees(&answered, refused.then_some(&b""[..]));
+            (!agree).then(|| {
+                format!(
+                    "getopt(1): {:?} {:?}\n  scanner: {:?} {:?}\n  test's program: {:?} refused {refused}",
+                    String::from_utf8_lossy(&printed.stdout),
+                    String::from_utf8_lossy(&printed.stderr),
+                    String::from_utf8_lossy(&options),
+                    refusal.as_deref().map(String::from_utf8_lossy),
+                    String::from_utf8_lossy(&answered),
+                )
+            })
+        },
+    );
+    assert!(found.is_empty(), "getopt(1) departs:\n{}", found.join("\n"));
+}
 /// Verifies: REQ-ARG-1. Technique: partition (the generator's reach).
 /// Oracle: invariant -- the cases the differential reads reach every
 /// kind of item and every refusal glibc has, so that its million are no

@@ -490,7 +490,7 @@ pictures:
     caption: "In the Trash the banner over the files holds Empty Trash…, which asks first and then deletes everything in it for good."
   - id: files-undo-copy
     source: crates/atomos-files/tests/golden/undo-copy/window.png
-    alt: "A question over the folder project asks whether to permanently delete notes (Copy).txt, with the buttons Cancel and Delete."
+    alt: "A question over the folder project asks whether to permanently delete notes (Copy).txt, the copy selected behind it, with the buttons Cancel and Delete."
     caption: "Undoing a copy deletes the copy for good rather than putting it in the trash, so Files asks first."
   - id: files-starred
     source: crates/atomos-files/tests/golden/starred/window.png
