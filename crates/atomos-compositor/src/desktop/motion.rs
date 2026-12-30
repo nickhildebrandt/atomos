@@ -12,7 +12,10 @@
 //! its place displaced, so that the scene repaints the layer's damage
 //! alone. A motion that starts at its first frame counts from the
 //! presentation of the first frame drawn, with the layer something to
-//! draw, on a monitor that shows its window.
+//! draw, on a monitor that shows its window: a buffer that frame or one
+//! before it read. A layer's first buffer the turn of reads leaves waiting
+//! ([`Desktop::grant_reads`]) starts its motion at the frame that reads
+//! it, whole, and is not drawn before.
 //!
 //! **Frames only where the value changes.** Where a motion's value
 //! changes from one moment to the next -- a fade under way -- it asks the
@@ -174,6 +177,10 @@ pub(super) struct Motions {
     stopped: Vec<Rectangle<Logical>>,
     /// Whether the loop was woken for a motion since it was last asked.
     woken: bool,
+    /// The frame being drawn and the area of the monitor drawing it, from
+    /// its time on until its reads are done: where the motions waiting for
+    /// their first frame start ([`Desktop::start_motions`]).
+    starting: Option<(FrameTime, Rectangle<Logical>)>,
 }
 
 /// The value `motion`, from `offset` where it moves, gives `elapsed_us`
@@ -329,7 +336,8 @@ impl Desktop {
             .filter(|(layer, _)| match layer.elapsed_us(at_us) {
                 // Waiting for its first frame: one that draws its layer,
                 // which a layer with nothing to draw never has. The commit
-                // that gives it something asks for that frame.
+                // that gives it something asks for that frame, and a
+                // buffer the reads left waiting asks for the next.
                 None => self.has_pixels(&layer.surface),
                 Some(elapsed) => {
                     layer.running.request.motion.span(elapsed, reduced) == Span::Changing
@@ -451,9 +459,24 @@ impl Desktop {
         drew
     }
 
-    /// The motions that wait for their first frame start at `frame`, where
-    /// the monitor showing `area` draws their layer.
-    pub(super) fn start_motions(&mut self, frame: FrameTime, area: Rectangle<Logical>) {
+    /// The frame being drawn at `frame` on the monitor showing `area`:
+    /// the motions waiting for their first frame start at it once its
+    /// reads are done ([`Desktop::start_motions`]).
+    pub(super) fn motions_start_at(&mut self, frame: FrameTime, area: Rectangle<Logical>) {
+        self.motions.starting = Some((frame, area));
+    }
+
+    /// The motions that wait for their first frame start at the frame
+    /// being drawn ([`Desktop::motions_start_at`]), its reads done, where
+    /// the monitor drawing it shows their layer with something to draw: a
+    /// motion's clock starts with the first frame that can show it. A layer
+    /// whose first buffer the reads leave waiting for frames
+    /// ([`Desktop::grant_reads`]) starts its motion at the frame that reads
+    /// it, whole, and is not drawn before.
+    pub(super) fn start_motions(&mut self) {
+        let Some((frame, area)) = self.motions.starting.take() else {
+            return;
+        };
         if self
             .motions
             .layers

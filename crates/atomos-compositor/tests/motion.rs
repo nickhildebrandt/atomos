@@ -25,11 +25,12 @@ use atomos_wayland_protocols::atomos_motion::client::atomos_motion_manager_v1::{
 };
 use atomos_wayland_protocols::single_pixel_buffer::client::wp_single_pixel_buffer_manager_v1;
 use wayland_client::Proxy as _;
+use wayland_client::protocol::wl_buffer::WlBuffer;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::motion::{BLACK, WHITE};
 use common::returns::{DARK_AFTER_A_SECOND, darkening_session, shown_full};
-use common::world::{World, near};
+use common::world::{Guest, Window, World, near};
 
 /// A refresh of the tests' 60 Hz screen, in microseconds, a little over.
 const REFRESH_US: i64 = 16_667;
@@ -61,13 +62,13 @@ fn shown_of(world: &World, surface: &WlSurface) -> Option<(LayerFrame, (i32, i32
 /// Does `act` and pumps, then steps the session from deadline to
 /// deadline for `for_us` of its clock, or until it names none: each frame
 /// drawn from `act` on -- the pump's among them --, what it showed of
-/// `surface` and where.
-fn frames_after(
+/// `surface` and where, none where it did not draw it.
+fn every_frame_after(
     world: &mut World,
     surface: &WlSurface,
     for_us: i64,
     act: impl FnOnce(&mut World),
-) -> Vec<(LayerFrame, (i32, i32))> {
+) -> Vec<Option<(LayerFrame, (i32, i32))>> {
     let mut shown = Vec::new();
     let mut drawn = world.session.statistics().drawn();
     act(world);
@@ -77,12 +78,26 @@ fn frames_after(
         let now = world.session.statistics().drawn();
         if now != drawn {
             drawn = now;
-            shown.extend(shown_of(world, surface));
+            shown.push(shown_of(world, surface));
         }
         if world.now_us() >= until_us || !world.step() {
             return shown;
         }
     }
+}
+
+/// [`every_frame_after`]'s frames that drew `surface`: what each showed
+/// of it and where.
+fn frames_after(
+    world: &mut World,
+    surface: &WlSurface,
+    for_us: i64,
+    act: impl FnOnce(&mut World),
+) -> Vec<(LayerFrame, (i32, i32))> {
+    every_frame_after(world, surface, for_us, act)
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// [`frames_after`] of a commit of `surface`: what it showed of it.
@@ -498,6 +513,134 @@ fn a_motion_waiting_on_a_layer_with_nothing_to_draw_draws_and_wakes_nothing_for_
         assert!(is(frame.alpha, expected), "{frame:?}: {expected}");
     }
     assert!(world.session.statistics().motion_frames() > frames);
+}
+
+/// `surface` given `buffer`, of 3840x2160 pixels -- a holder's whole share
+/// of a frame's reads -- shown at a sixteenth of its size, damaged whole
+/// and committed.
+fn committed_whole(surface: &WlSurface, buffer: &WlBuffer) {
+    surface.set_buffer_scale(16);
+    surface.attach(Some(buffer), 0, 0);
+    surface.damage_buffer(0, 0, 3840, 2160);
+    surface.commit();
+}
+
+/// A fade in run on a layer of a window of the world's client, the
+/// layer's first buffer a whole share committed with it beside `floods`
+/// sandboxed instances' windows, each committing a whole share at once:
+/// each frame drawn from the commit on, what it showed of the layer. The
+/// layer's window is shown below the floods' and drawn again after them,
+/// so that its holder both comes first of them in the stack and was read
+/// last -- the turn's last either way; and a window of another instance
+/// is shown after all of them, which the keyboard's focus and the pointer
+/// are on and which commits no more.
+fn fade_beside_floods(floods: usize) -> Vec<Option<LayerFrame>> {
+    let mut world = World::sized(1280, 1024, 60_000);
+    let window = world.shown(100, 60, 0xffff_ffff);
+    let (layer, _role) = world.subsurface(&window.surface, 10, 10);
+    layer.commit();
+    window.surface.commit();
+    let mut flooding: Vec<(Guest, Window)> = (0..floods)
+        .map(|instance| {
+            let mut guest = world.sandboxed(&instance.to_string());
+            let window = world.as_guest(&mut guest, |world| world.shown(40, 40, 0xff00_00ff));
+            (guest, window)
+        })
+        .collect();
+    world.show(&window.surface, 100, 60, 0xffff_ffff);
+    let mut focused = world.sandboxed("focused");
+    let _focused = world.as_guest(&mut focused, |world| world.shown(40, 40, 0xff00_ff00));
+    world.until_session(
+        |session| !session.desktop().is_animating(),
+        "the desktop at rest",
+    );
+    // The pointer over the focused window too: both of the person's foci
+    // on a holder that waits for nothing.
+    let place = world
+        .session
+        .desktop()
+        .windows()
+        .last()
+        .and_then(|window| window.location)
+        .expect("the focused window placed");
+    world.point(f64::from(place.x) + 20.0, f64::from(place.y) + 20.0);
+    world.pump();
+    let buffer = world.buffer(3840, 2160, 0xff11_2233);
+    let _fade = world.run(&layer, Numbered::FadeIn, (0, 0));
+    every_frame_after(&mut world, &layer, 1_000_000, |world| {
+        for (guest, window) in &mut flooding {
+            world.as_guest(guest, |world| {
+                committed_whole(&window.surface, &world.buffer(3840, 2160, 0xff00_00ff));
+                world.connection.flush().expect("the flood's commit sent");
+            });
+        }
+        committed_whole(&layer, &buffer);
+    })
+    .into_iter()
+    .map(|frame| frame.map(|(shown, _)| shown))
+    .collect()
+}
+
+/// Asserts that `frames`, each frame drawn from a fade's commit, draw its
+/// layer from the frame after the first `waiting` on, which do not: the
+/// first at the fade's start, and each after it a refresh at most after
+/// the one before, at the fade's value, to its end.
+fn assert_fade_from_its_first_frame(frames: &[Option<LayerFrame>], waiting: usize) {
+    assert!(
+        frames.iter().take(waiting).all(Option::is_none),
+        "{frames:?}"
+    );
+    let shown: Vec<LayerFrame> = frames
+        .iter()
+        .skip(waiting)
+        .copied()
+        .collect::<Option<_>>()
+        .unwrap_or_else(|| panic!("a frame without the layer: {frames:?}"));
+    let start = shown.first().expect("a first frame").at_us;
+    assert!(
+        is(shown[0].alpha, 0.0),
+        "its first frame shows its start: {frames:?}"
+    );
+    for frame in &shown {
+        let expected = Motion::FadeIn.value(frame.at_us - start, false);
+        assert!(is(frame.alpha, expected), "{frame:?}: {expected}");
+    }
+    assert!(
+        shown
+            .windows(2)
+            .all(|pair| pair[1].at_us - pair[0].at_us <= REFRESH_US + 1),
+        "{frames:?}"
+    );
+    assert!(
+        shown.last().expect("a last frame").at_us - start >= 200_000,
+        "{frames:?}"
+    );
+}
+
+#[test]
+fn a_layer_whose_first_buffer_waits_for_the_reads_starts_its_motion_at_the_frame_that_shows_it() {
+    // Requirement (roadmap M22.434 beside decision 0393's motions; the
+    // coordinator's ruling of 2026-12-30): a motion's clock starts with
+    // the first frame that can show it. Technique: scenario -- a layer's
+    // first buffer, a whole share, committed with a fade beside four other
+    // holders' as large, none of them focused: half a refresh's reads take
+    // two whole shares a frame, so the layer's holder, the turn's last,
+    // waits two frames. Oracle: atomos-motion's fade, from the first frame
+    // that draws the layer: that frame at its start, none skipped after
+    // it.
+    let frames = fade_beside_floods(4);
+    assert_fade_from_its_first_frame(&frames, 2);
+}
+
+#[test]
+fn a_layer_whose_first_buffer_has_room_in_the_reads_starts_its_motion_at_the_first_frame() {
+    // Requirement (the coordinator's ruling of 2026-12-30: a motion with
+    // room in the allowance starts on the same frame as before motions
+    // waited for the reads). Technique: the scenario above without the
+    // floods. Oracle: atomos-motion's fade: the first frame drawn after
+    // the commit draws the layer at the fade's start.
+    let frames = fade_beside_floods(0);
+    assert_fade_from_its_first_frame(&frames, 0);
 }
 
 #[test]
