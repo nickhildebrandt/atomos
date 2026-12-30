@@ -22,6 +22,7 @@ use atomos_syscall_process::netdevice::{self, InterfaceFlags};
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
 };
+use atomos_syscall_process::random::Seeded;
 use atomos_syscall_process::thread::{self, UnshareFlags};
 
 /// What a child of this program is to be: the role it is started in.
@@ -265,12 +266,9 @@ fn every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now() {
 fn spinner() {
     let mut go = [0u8; 1];
     std::io::stdin().read_exact(&mut go).expect("told to go on");
-    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut stream = Seeded::new(0x2545_f491_4f6c_dd1d);
     for _ in 0..20_000_000_u32 {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        state = std::hint::black_box(state);
+        std::hint::black_box(stream.draw());
     }
 }
 

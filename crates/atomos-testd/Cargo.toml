@@ -202,6 +202,8 @@ atomos-statistics = { workspace = true }
 # hypervisor's PTP clock read (`PTP_SYS_OFFSET`), the wall clock set
 # (`clock_settime(2)`) and marked synchronised (`clock_adjtime(2)`).
 atomos-syscall = { workspace = true }
+# The workspace's one seeded stream, which fills memory and draws a read's
+# places from a seed (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
 # systemd's manager asked through atomos's one client of it
 # (`service-manager`), whose answers a QEMU test holds to systemd's own

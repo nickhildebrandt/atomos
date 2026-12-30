@@ -9,6 +9,7 @@
 use std::num::NonZeroUsize;
 
 use atomos_resample::{Layout, Raster, Unfit, resized};
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::*;
 
 /// The bands the decode helper filters a frame's rows in.
@@ -236,13 +237,8 @@ proptest! {
         seed in any::<u64>(),
     ) {
         let length = (width * height) as usize * layout.pixel_bytes();
-        let mut state = seed;
-        let pixels: Vec<u8> = (0..length)
-            .map(|_| {
-                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                state.to_be_bytes()[0]
-            })
-            .collect();
+        let mut stream = Seeded::new(seed);
+        let pixels: Vec<u8> = (0..length).map(|_| stream.draw().to_be_bytes()[0]).collect();
         let raster = Raster { width, height, layout, pixels };
         let one = resized(raster.clone(), target_width, target_height, NonZeroUsize::MIN);
         let many = resized(

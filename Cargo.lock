@@ -223,6 +223,7 @@ dependencies = [
  "atomos-checksum",
  "atomos-elf",
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
@@ -259,6 +260,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -1573,6 +1575,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-png",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "png",
@@ -2030,6 +2033,7 @@ dependencies = [
  "atomos-error",
  "atomos-output",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -2343,6 +2347,7 @@ dependencies = [
  "atomos-picture",
  "atomos-png",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -2625,6 +2630,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-location",
  "hex",
@@ -3009,6 +3015,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-migrate",
  "atomos-modulekit",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -4056,6 +4063,7 @@ name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "png",
  "proptest",
@@ -4266,6 +4274,7 @@ dependencies = [
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -4285,6 +4294,7 @@ name = "atomos-revocation"
 version = "0.1.0"
 dependencies = [
  "atomos-clubcard",
+ "atomos-syscall-process",
  "atomos-testkit",
  "clubcard-crlite",
  "proptest",
@@ -4840,6 +4850,7 @@ dependencies = [
 name = "atomos-statistics"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -5026,6 +5037,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-png",
  "atomos-pulseaudio",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "serde",

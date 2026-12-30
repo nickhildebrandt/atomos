@@ -289,7 +289,10 @@ percentile bootstrap (Efron and Tibshirani, *An Introduction to the
 Bootstrap*, section 13.3) -- the samples in whole microseconds; both drawn
 again with replacement, each its own size, 4,000 times, by SplitMix64
 (Steele, Lea and Flood, 2014) seeded with 349, the base's draw before the
-other's, an index the draw modulo the sample's size; the difference of
+other's, an index the draw modulo the sample's size (since 2026-12-29 the
+workspace's one seeded stream, `Seeded`, each index its multiply-shift
+draw up to the sample's last place, roadmap M3.248: the intervals below
+are the modulo's, and a run of the same samples now draws others); the difference of
 each pair's medians; the interval their 25th and 975th thousandth by the
 nearest rank. The screen's arms are compared by the harness itself. The
 desktop runs' comparisons were read from the runs' logs -- each boot's

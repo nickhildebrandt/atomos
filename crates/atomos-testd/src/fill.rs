@@ -19,13 +19,14 @@
 //! Bytes no compressor shrinks: a machine's swap is compressed in memory
 //! (zram), and memory that compresses is held there for a fraction of its
 //! size -- what the attacker holds would never reach the bound. The words
-//! come from xorshift64* (Vigna, "An experimental exploration of
-//! Marsaglia's xorshift generators, scrambled", ACM TOMS 42(4), 2016),
-//! which LZ4, LZO and zstd find nothing to shrink in; no secret depends on
-//! them.
+//! are drawn from the workspace's one seeded stream
+//! ([`atomos_syscall_process::random::Seeded`], `SplitMix64`), which LZ4,
+//! LZO and zstd find nothing to shrink in; no secret depends on them.
 
 use std::io::Write as _;
 use std::process::ExitCode;
+
+use atomos_syscall_process::random::Seeded;
 
 /// The memory filled at a time: an allocation of its own, held, or one
 /// write to the file.
@@ -34,8 +35,7 @@ const CHUNK: usize = 16 << 20;
 /// The words in a chunk.
 const WORDS: usize = CHUNK / size_of::<u64>();
 
-/// The generator's seed: any but zero, the one state xorshift never
-/// leaves.
+/// The seed of the words' stream: the same words on every run.
 const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// The error number a full file system answers a write with (`ENOSPC`).
@@ -56,7 +56,7 @@ const NO_SPACE: i32 = 28;
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
-    let mut words = Words::new(SEED);
+    let mut words = Seeded::new(SEED);
     match (arguments, chunks_held(arguments)) {
         (_, Some(most)) => {
             // Freed before the holder ends, as a stopped holder's memory is
@@ -67,7 +67,7 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
                 held.try_reserve(1)?;
                 let mut chunk = Vec::new();
                 chunk.try_reserve_exact(WORDS)?;
-                chunk.extend(std::iter::repeat_with(|| words.next()).take(WORDS));
+                chunk.extend(std::iter::repeat_with(|| words.draw()).take(WORDS));
                 held.push(chunk);
                 Ok::<(), std::collections::TryReserveError>(())
             };
@@ -115,11 +115,11 @@ fn chunks_held(arguments: &[String]) -> Option<usize> {
 /// `file` made and written with `words` until its file system is full:
 /// how many bytes it took, the file's length then -- a refused write's
 /// part as well.
-fn filled(file: &str, words: &mut Words) -> Result<u64, std::io::Error> {
+fn filled(file: &str, words: &mut Seeded) -> Result<u64, std::io::Error> {
     let mut out = std::fs::File::create(file)?;
     let mut chunk = vec![0_u8; CHUNK];
     loop {
-        words.fill(&mut chunk);
+        fill(words, &mut chunk);
         if let Err(error) = out.write_all(&chunk) {
             return if error.raw_os_error() == Some(NO_SPACE) {
                 Ok(out.metadata()?.len())
@@ -130,41 +130,22 @@ fn filled(file: &str, words: &mut Words) -> Result<u64, std::io::Error> {
     }
 }
 
-/// xorshift64*: a word of 64 bits at a time, of a state never zero.
-struct Words {
-    state: u64,
-}
-
-impl Words {
-    /// The generator from `seed`, zero taken for one.
-    const fn new(seed: u64) -> Self {
-        Self {
-            state: if seed == 0 { 1 } else { seed },
-        }
+/// `bytes` filled with the words `words` draws, the last one cut where
+/// they end.
+fn fill(words: &mut Seeded, bytes: &mut [u8]) {
+    let (whole, rest) = bytes.as_chunks_mut::<8>();
+    for word in whole {
+        *word = words.draw().to_ne_bytes();
     }
-
-    /// The next word.
-    const fn next(&mut self) -> u64 {
-        self.state ^= self.state >> 12;
-        self.state ^= self.state << 25;
-        self.state ^= self.state >> 27;
-        self.state.wrapping_mul(0x2545_F491_4F6C_DD1D)
-    }
-
-    /// `bytes` filled with words, the last one cut where they end.
-    fn fill(&mut self, bytes: &mut [u8]) {
-        let (words, rest) = bytes.as_chunks_mut::<8>();
-        for word in words {
-            *word = self.next().to_ne_bytes();
-        }
-        let last = self.next().to_ne_bytes();
-        rest.copy_from_slice(&last[..rest.len()]);
-    }
+    let last = words.draw().to_ne_bytes();
+    rest.copy_from_slice(&last[..rest.len()]);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CHUNK, SEED, Words, chunks_held, filled};
+    use atomos_syscall_process::random::Seeded;
+
+    use super::{CHUNK, SEED, chunks_held, fill, filled};
 
     #[test]
     fn held_memory_is_every_chunk_unasked_and_as_many_as_hold_the_mebibytes_asked() {
@@ -193,10 +174,10 @@ mod tests {
     fn no_page_it_fills_repeats_a_word_or_another_page() {
         // Oracle: a page a compressor could shrink holds a word twice -- an
         // LZ match is at least four bytes repeated -- or is a page seen
-        // before; xorshift64*'s words over a megabyte repeat none.
-        let mut words = Words::new(SEED);
+        // before; the seeded stream's words over a megabyte repeat none.
+        let mut words = Seeded::new(SEED);
         let mut bytes = vec![0_u8; 1 << 20];
-        words.fill(&mut bytes);
+        fill(&mut words, &mut bytes);
         let mut seen = std::collections::BTreeSet::new();
         for word in bytes.as_chunks::<8>().0 {
             assert!(seen.insert(*word), "a word repeated");
@@ -207,22 +188,23 @@ mod tests {
         }
         // Another fill goes on where the last ended.
         let mut next = vec![0_u8; 4096];
-        words.fill(&mut next);
+        fill(&mut words, &mut next);
         assert!(!pages.contains(&next));
     }
 
     #[test]
     fn a_length_of_no_whole_word_is_filled_to_its_end() {
-        let mut words = Words::new(0);
+        // Seed nought too: every seed begins a stream of the whole period.
+        let mut words = Seeded::new(0);
         let mut bytes = [0_u8; 13];
-        words.fill(&mut bytes);
+        fill(&mut words, &mut bytes);
         assert!(bytes[8..].iter().any(|byte| *byte != 0), "{bytes:?}");
     }
 
     #[test]
     fn a_file_is_written_until_its_file_system_is_full() {
         // /dev/full answers every write ENOSPC: a full file system at once.
-        let mut words = Words::new(SEED);
+        let mut words = Seeded::new(SEED);
         assert_eq!(filled("/dev/full", &mut words).ok(), Some(0));
         // A file where none can be made is said.
         assert!(filled("/proc/atomos-nowhere/file", &mut words).is_err());
@@ -243,7 +225,7 @@ mod tests {
             let mut taken = vec![0_u8; CHUNK];
             reader.read_exact(&mut taken).map(|()| taken)
         });
-        let mut words = Words::new(SEED);
+        let mut words = Seeded::new(SEED);
         let refused = filled(&path, &mut words).expect_err("refused");
         assert_eq!(
             refused.kind(),
@@ -256,7 +238,7 @@ mod tests {
             .expect("the reader ended")
             .expect("one chunk read");
         let mut first = vec![0_u8; CHUNK];
-        Words::new(SEED).fill(&mut first);
+        fill(&mut Seeded::new(SEED), &mut first);
         assert!(taken == first, "the first chunk arrived whole");
         drop(writer);
     }

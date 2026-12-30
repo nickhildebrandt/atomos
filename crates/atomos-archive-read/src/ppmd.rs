@@ -1703,6 +1703,7 @@ impl Ppmd7 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::random::Seeded;
     use proptest::prelude::*;
 
     use super::{
@@ -1995,8 +1996,8 @@ mod tests {
         symbols == expected && read == stream.len()
     }
 
-    /// Text of a few words in a pseudo-random order: data with long
-    /// contexts, binary contexts and rescales.
+    /// Text of a few words in an order drawn from the workspace's seeded
+    /// stream: data with long contexts, binary contexts and rescales.
     fn text(length: usize) -> Vec<u8> {
         let words: [&[u8]; 6] = [
             b"the ",
@@ -2006,13 +2007,10 @@ mod tests {
             b"symbol ",
             b"again. ",
         ];
-        let mut seed = 0x2545_f491_u32;
+        let mut stream = Seeded::new(0x2545_f491);
         let mut text = Vec::with_capacity(length);
         while text.len() < length {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            text.extend_from_slice(words[(seed % 6) as usize]);
+            text.extend_from_slice(words[usize::try_from(stream.up_to(5)).expect("below six")]);
         }
         text.truncate(length);
         text
@@ -2717,12 +2715,9 @@ mod tests {
             // hostile: the checks hold, the loops end, and a broken model's
             // symbol is -2.
             let (mut model, _) = started(MIN_MEMORY * 2, 8);
-            let mut noise = seed | 1;
+            let mut noise = Seeded::new(seed);
             for byte in &mut model.memory {
-                noise ^= noise << 13;
-                noise ^= noise >> 7;
-                noise ^= noise << 17;
-                *byte = noise.to_le_bytes()[0];
+                *byte = noise.draw().to_le_bytes()[0];
             }
             let mut decoder = decoder_at(code);
             let mut input = Bytes::new(&[0x33; 64]);

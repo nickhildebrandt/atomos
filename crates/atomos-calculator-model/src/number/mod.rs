@@ -38,6 +38,7 @@ use std::cmp::Ordering;
 
 use atomos_gettext::Message;
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
+use atomos_syscall_process::random::Seeded;
 
 use crate::budget::{Budget, QUOTIENT_SPREAD, exhausted};
 use crate::error::Error;
@@ -1156,71 +1157,40 @@ fn underflow_unless(result: Number, zero_allowed: bool) -> Result<Number, Error>
     result.checked()
 }
 
-/// A stream of uniform random numbers for `rand`: xoshiro256** seeded from
-/// the kernel's randomness, never from the clock (upstream seeded GLib's
-/// generator with the microsecond, 13 #19).
+/// A stream of uniform random numbers for `rand`: the workspace's one
+/// seeded generator, `atomos_syscall_process::random::Seeded` (§5d rule
+/// 28), seeded from the kernel's randomness, never from the clock
+/// (upstream seeded GLib's generator with the microsecond, 13 #19).
 #[derive(Debug, Clone)]
 pub struct RandomStream {
-    state: [u64; 4],
+    stream: Seeded,
 }
 
 impl RandomStream {
     /// A stream seeded from the kernel's randomness
-    /// (`atomos_syscall_process::random`): 256 bits, the whole state. A
-    /// stream for `rand` guards nothing, so no cryptographic generator is
-    /// asked (decision 0074).
+    /// (`atomos_syscall_process::random`): 64 bits, the generator's whole
+    /// state. A stream for `rand` guards nothing, so no cryptographic
+    /// generator is asked (decision 0074).
     ///
     /// # Errors
     ///
     /// What the kernel answered.
     pub fn from_system() -> Result<Self, atomos_syscall_process::Errno> {
-        let mut seed = [0_u8; 32];
+        let mut seed = [0_u8; 8];
         atomos_syscall_process::random::fill(&mut seed)?;
-        let mut state = [0_u64; 4];
-        for (word, bytes) in state.iter_mut().zip(seed.as_chunks::<8>().0) {
-            *word = u64::from_ne_bytes(*bytes);
-        }
-        Ok(Self::of_state(state))
+        Ok(Self::seeded(u64::from_ne_bytes(seed)))
     }
 
     /// A stream of a fixed seed, which repeats: for tests.
     #[must_use]
-    pub fn seeded(seed: u64) -> Self {
-        let mut mixer = seed;
-        let mut state = [0u64; 4];
-        for word in &mut state {
-            mixer = mixer.wrapping_add(0x9E37_79B9_7F4A_7C15);
-            let mut value = mixer;
-            value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-            *word = value ^ (value >> 31);
+    pub const fn seeded(seed: u64) -> Self {
+        Self {
+            stream: Seeded::new(seed),
         }
-        Self::of_state(state)
-    }
-
-    /// A stream of a state; xoshiro must not start all zero, so the first
-    /// word's lowest bit is set.
-    fn of_state(mut state: [u64; 4]) -> Self {
-        state[0] |= 1;
-        Self { state }
     }
 
     /// The next number of `[0, 1)`, of 53 random bits.
     pub fn next_unit(&mut self) -> f64 {
-        let [first, second, third, fourth] = &mut self.state;
-        let result = second.wrapping_mul(5).rotate_left(7).wrapping_mul(9);
-        let shifted = *second << 17;
-        *third ^= *first;
-        *fourth ^= *second;
-        *second ^= *third;
-        *first ^= *fourth;
-        *third ^= shifted;
-        *fourth = fourth.rotate_left(45);
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "53 bits fit a double's mantissa exactly"
-        )]
-        let mantissa = (result >> 11) as f64;
-        mantissa * (1.0 / 9_007_199_254_740_992.0)
+        self.stream.unit()
     }
 }

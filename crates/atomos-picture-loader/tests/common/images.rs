@@ -14,27 +14,13 @@
 //!   and `eXIf` chunks put into them;
 //! - the broken forms of each.
 
-/// A deterministic generator of the tests' noise: xorshift64*, seeded.
-pub(crate) struct Noise(u64);
-
-impl Noise {
-    pub(crate) fn new(seed: u64) -> Self {
-        Self(seed | 1)
-    }
-
-    /// The next number, 0 to 255.
-    pub(crate) fn byte(&mut self) -> u8 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d).to_be_bytes()[0]
-    }
-}
+use atomos_syscall_process::random::Seeded;
 
 /// The colour of a photo-like picture of `width` by `height` at `x`, `y`:
 /// a sky's gradient above a ground's, broad shapes, and noise of a few
-/// steps -- every block of eight carries coefficients, as a camera's do.
-pub(crate) fn photo_pixel(x: u32, y: u32, width: u32, height: u32, noise: &mut Noise) -> [u8; 3] {
+/// steps drawn from `noise` -- every block of eight carries coefficients,
+/// as a camera's do.
+pub(crate) fn photo_pixel(x: u32, y: u32, width: u32, height: u32, noise: &mut Seeded) -> [u8; 3] {
     let (fx, fy) = (
         f64::from(x) / f64::from(width),
         f64::from(y) / f64::from(height),
@@ -47,7 +33,7 @@ pub(crate) fn photo_pixel(x: u32, y: u32, width: u32, height: u32, noise: &mut N
     };
     let mut pixel = [0; 3];
     for (channel, value) in base.into_iter().enumerate() {
-        let jitter = f64::from(noise.byte()) / 255.0 * 24.0 - 12.0;
+        let jitter = f64::from(noise.draw().to_be_bytes()[0]) / 255.0 * 24.0 - 12.0;
         #[expect(clippy::cast_possible_truncation, reason = "clamped to 0 to 255")]
         #[expect(clippy::cast_sign_loss, reason = "clamped to 0 to 255")]
         let sample = (value + wave + jitter).round().clamp(0.0, 255.0) as u8;
@@ -58,7 +44,7 @@ pub(crate) fn photo_pixel(x: u32, y: u32, width: u32, height: u32, noise: &mut N
 
 /// The pixels of a photo-like picture, RGB, rows packed.
 pub(crate) fn photo(width: u32, height: u32) -> Vec<u8> {
-    let mut noise = Noise::new(u64::from(width) << 32 | u64::from(height));
+    let mut noise = Seeded::new(u64::from(width) << 32 | u64::from(height));
     let mut pixels = Vec::with_capacity(usize::try_from(width * height * 3).expect("a size"));
     for y in 0..height {
         for x in 0..width {

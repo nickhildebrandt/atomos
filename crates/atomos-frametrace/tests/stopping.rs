@@ -19,6 +19,7 @@
 
 use atomos_frametrace::latency;
 use atomos_statistics::{BudgetSequence, Level, Sample, Standing};
+use atomos_syscall_process::random::Seeded;
 
 /// How a claim is judged: its budget, the samples it reads its sequence
 /// after, its most, and the two fixed counts the former rule took.
@@ -50,19 +51,6 @@ const FIRST_FRAME: Rule = Rule {
 
 /// The runs drawn for each scenario.
 const RUNS: u32 = 400;
-
-/// A seeded source of uniform draws: xorshift64* (Vigna, 2016).
-struct Draws(u64);
-
-impl Draws {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        let drawn = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 32;
-        usize::try_from(drawn).expect("32 bits") % bound
-    }
-}
 
 /// The values the laptop measured in the fixture `name`, a line each, in
 /// nanoseconds, its lines in `unit`s of a nanosecond.
@@ -145,13 +133,15 @@ struct Tally {
 }
 
 /// `RUNS` runs drawn from `values` moved by `shift_ns`, whose 95th
-/// percentile is then within the budget where `within`, judged by `rule`.
-fn scenario(values: &[i64], shift_ns: i64, within: bool, rule: &Rule, draws: &mut Draws) -> Tally {
+/// percentile is then within the budget where `within`, judged by `rule`;
+/// each run's samples drawn from the seeded stream `draws`.
+fn scenario(values: &[i64], shift_ns: i64, within: bool, rule: &Rule, draws: &mut Seeded) -> Tally {
     let moved: Vec<i64> = values.iter().map(|value| value + shift_ns).collect();
+    let last = u64::try_from(moved.len() - 1).expect("a length");
     let mut tally = Tally::default();
     for _ in 0..RUNS {
         let resampled: Vec<i64> = (0..rule.most)
-            .map(|_| moved[draws.below(moved.len())])
+            .map(|_| moved[usize::try_from(draws.up_to(last)).expect("a place")])
             .collect();
         let mut judged =
             BudgetSequence::of_integer(latency::LEVEL, rule.budget_ns, latency::CONFIDENCE);
@@ -197,7 +187,7 @@ fn table(
     values: &[i64],
     rule: &Rule,
     offsets_ns: &[i64],
-    draws: &mut Draws,
+    draws: &mut Seeded,
 ) -> Vec<String> {
     let p95 = population_p95(values);
     let scenarios: Vec<(String, i64)> = std::iter::once(("as measured".to_owned(), 0))
@@ -248,7 +238,7 @@ fn table(
 #[test]
 #[ignore = "a measurement: run it with --ignored when the sequential rule, the latency claims or the laptop's recorded latencies change (measurement 0344)"]
 fn the_samples_a_latency_claim_needs_measured_on_the_laptop_s_latencies() {
-    let mut draws = Draws(0x9E37_79B9_7F4A_7C15);
+    let mut draws = Seeded::new(0x9E37_79B9_7F4A_7C15);
     println!(
         "device\tp95 against the budget\tsequential: samples median, p90, most\tright\twrong\tundecided\t\
          fixed 100: decided right, wrong, point right\tfixed 300: decided right, wrong, point right"
@@ -279,7 +269,7 @@ fn the_samples_a_latency_claim_needs_measured_on_the_laptop_s_latencies() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the sequential rule or the frame-time gate change (measurement 0344)"]
 fn the_runs_a_frame_time_claim_needs_measured_on_the_laptop_s_first_frames() {
-    let mut draws = Draws(0xD1B5_4A32_D192_ED03);
+    let mut draws = Seeded::new(0xD1B5_4A32_D192_ED03);
     println!(
         "claim\tp95 against the budget\tsequential: runs median, p90, most\tright\twrong\tundecided\t\
          fixed 20: decided right, wrong, point right\tfixed 100: decided right, wrong, point right"

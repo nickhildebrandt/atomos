@@ -24,6 +24,9 @@ atomos-error = { workspace = true }
 # The one definition of a median the budget's rounds are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }
+# The workspace's one seeded stream, which the differential's cases are
+# drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: the
 # oracles -- util-linux's getopt(1), which runs glibc's getopt_long, GNU's
 # programs, the shells a completion script is written for -- and a test's

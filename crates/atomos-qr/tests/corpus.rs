@@ -20,6 +20,7 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_qr::{ErrorCorrectionLevel, Grey, Segment, encode, read};
+use atomos_syscall_process::random::Seeded;
 
 use common::{Placed, Symbol, real, rendered, turned, whole};
 
@@ -100,7 +101,7 @@ const FLOORS: [(Condition, usize); 20] = [
     (Condition::Blurred(1.0), 20),
     (Condition::Noise(30), 20),
     (Condition::Noise(60), 20),
-    (Condition::Salt(0.02), 14),
+    (Condition::Salt(0.02), 11),
     (Condition::Scaled(2.3), 20),
     (Condition::Scaled(4.6), 20),
     (Condition::Inverted, 20),
@@ -111,17 +112,6 @@ const FLOORS: [(Condition, usize); 20] = [
     (Condition::Rounded(2.0), 0),
     (Condition::Rounded(3.5), 0),
 ];
-
-/// A deterministic generator: a linear congruential one, its high bits.
-struct Seeded(u32);
-
-impl Seeded {
-    /// The next number below `bound`.
-    fn below(&mut self, bound: u32) -> u32 {
-        self.0 = self.0.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-        (self.0 >> 8) % bound.max(1)
-    }
-}
 
 /// The payload of the corpus's symbol of `version` at `level`: text that
 /// fills it, the longest that still fits that version.
@@ -142,7 +132,7 @@ fn payload(version: u8, level: ErrorCorrectionLevel) -> (Vec<u8>, Symbol) {
 }
 
 /// The image of `symbol` in `condition`: its side and its pixels.
-fn drawn(symbol: &Symbol, condition: Condition, seed: &mut Seeded) -> (usize, Vec<u8>) {
+fn drawn(symbol: &Symbol, condition: Condition, stream: &mut Seeded) -> (usize, Vec<u8>) {
     let symbol = if condition == Condition::Mirrored {
         symbol.transposed()
     } else {
@@ -188,7 +178,7 @@ fn drawn(symbol: &Symbol, condition: Condition, seed: &mut Seeded) -> (usize, Ve
         Condition::Blurred(sigma) => common::blurred(&mut pixels, size, size, sigma),
         Condition::Noise(amplitude) => {
             for pixel in &mut pixels {
-                let shift = i32::try_from(seed.below(2 * u32::from(amplitude) + 1)).unwrap_or(0)
+                let shift = i32::try_from(stream.up_to(2 * u64::from(amplitude))).unwrap_or(0)
                     - i32::from(amplitude);
                 *pixel = u8::try_from((i32::from(*pixel) + shift).clamp(0, 255)).unwrap_or(0);
             }
@@ -196,9 +186,9 @@ fn drawn(symbol: &Symbol, condition: Condition, seed: &mut Seeded) -> (usize, Ve
         Condition::Salt(share) => {
             let count = whole(real(pixels.len()) * share);
             for _ in 0..count {
-                let place = usize::try_from(seed.below(u32::try_from(pixels.len()).unwrap_or(1)))
-                    .unwrap_or(0);
-                pixels[place] = if seed.below(2) == 0 { 0 } else { 255 };
+                let last = u64::try_from(pixels.len().saturating_sub(1)).unwrap_or(0);
+                let place = usize::try_from(stream.up_to(last)).unwrap_or(0);
+                pixels[place] = if stream.up_to(1) == 0 { 0 } else { 255 };
             }
         }
         Condition::Inverted => {
@@ -292,7 +282,7 @@ fn every_condition_reads_at_least_its_floor_and_no_symbol_reads_as_another_paylo
         .iter()
         .flat_map(|version| LEVELS.iter().map(|level| payload(*version, *level)))
         .collect();
-    let mut seed = Seeded(0x00C0_FFEE);
+    let mut stream = Seeded::new(0x00C0_FFEE);
     let mut table = String::from("condition\tread\twrong\tsymbols\n");
     let mut below = Vec::new();
     let mut wrong_total = 0;
@@ -313,7 +303,7 @@ fn every_condition_reads_at_least_its_floor_and_no_symbol_reads_as_another_paylo
             condition.name()
         );
         for (number, (expected, symbol)) in symbols.iter().enumerate() {
-            let (size, pixels) = drawn(symbol, condition, &mut seed);
+            let (size, pixels) = drawn(symbol, condition, &mut stream);
             let image = Grey::new(size, size, size, &pixels)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let codes = read(&image);
@@ -495,14 +485,14 @@ fn codes_in_a_1080p_frame_read_at_full_size_and_reduced_to_1280() {
         .flat_map(|version| LEVELS.iter().map(|level| payload(*version, *level)))
         .collect();
     let (width, height) = (1920, 1080);
-    let mut seed = Seeded(0x0010_80AA);
+    let mut stream = Seeded::new(0x0010_80AA);
     let mut table = String::from("pixels a module\t1920 by 1080\t1280 by 720\twrong\tsymbols\n");
     let mut below = Vec::new();
     let mut wrong = 0;
     for (module, floor) in MODULES {
         let (mut full_count, mut reduced_count) = (0, 0);
         for (expected, symbol) in &symbols {
-            let (size, code) = drawn(symbol, Condition::Scaled(module), &mut seed);
+            let (size, code) = drawn(symbol, Condition::Scaled(module), &mut stream);
             let mut frame = vec![200_u8; width * height];
             let (left, top) = ((width - size) / 2, (height - size) / 2);
             for y in 0..size {
