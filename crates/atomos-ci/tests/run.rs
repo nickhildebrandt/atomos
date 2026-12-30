@@ -183,6 +183,7 @@ fn held(
             keep_going,
             deadline,
             opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
+            record: None,
         },
     )
 }

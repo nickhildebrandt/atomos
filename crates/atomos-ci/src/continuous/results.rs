@@ -9,6 +9,8 @@
 //! - `crashes/<target>/<input>`: every input a campaign saved as a crash,
 //!   once, named by its contents;
 //! - `fuzzing.tsv`: a line a campaign that ended ([`super::campaigns`]);
+//! - `mutation.tsv`: a line a part of a crate's mutants the continuous job
+//!   ran, with the crate's key and what it tested ([`super::mutate`]);
 //! - `mutants/<run>/`: a mutation run, its directory named as
 //!   [`super::runs`] says, holding cargo-mutants' `outcomes.json` and its
 //!   four lists, `caught.txt`, `missed.txt`, `timeout.txt` and
@@ -27,6 +29,7 @@ use std::path::{Path, PathBuf};
 
 use super::campaigns::{self, Campaign};
 use super::mutants::{self, Mutant};
+use super::mutate::{self, Ran};
 use super::outcomes::{self, Baseline};
 use super::runs::{self, Name};
 use super::sanitizer_record::{self, Recorded};
@@ -138,6 +141,8 @@ pub struct Snapshot {
     pub crashes: Vec<Input>,
     /// The campaigns, in the record's order.
     pub campaigns: Vec<Campaign>,
+    /// The parts of crates' mutants run, in the record's order.
+    pub parts: Vec<Ran>,
     /// The mutation runs, in order of their start.
     pub runs: Vec<Run>,
     /// The sanitizers' runs, in the record's order.
@@ -184,6 +189,15 @@ pub enum Error {
         /// Its first line out of form.
         #[source]
         source: sanitizer_record::Misread,
+    },
+    /// The mutation job's record out of its form.
+    #[error("{} is no record of the mutation job's parts", path.display())]
+    Parts {
+        /// It.
+        path: PathBuf,
+        /// Its first line out of form.
+        #[source]
+        source: mutate::Misread,
     },
 }
 
@@ -437,6 +451,13 @@ pub fn read(root: &Path) -> Result<Snapshot, Error> {
                 source,
             })?;
     }
+    let record = root.join(mutate::RECORD);
+    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
+        snapshot.parts = mutate::read(&text(&record)?).map_err(|source| Error::Parts {
+            path: record.clone(),
+            source,
+        })?;
+    }
     for (name, directory, kind) in entries(&root.join("mutants"))? {
         match runs::read(&name) {
             Ok(name) if kind.is_dir() => snapshot.runs.push(Run {
@@ -585,7 +606,7 @@ mod tests {
             "Edit: no target's directory",
             "sub: no input's file",
             "id:000000,sig:06: no input's file",
-            "notes: \"notes\" is neither",
+            "notes: \"notes\" is none of",
             "03-0349a0d1-20261222T1000: no run's directory",
         ] {
             assert!(passed_over.contains(said), "{said} in {passed_over}");
@@ -885,5 +906,17 @@ mod tests {
                 Outcome::Unfinished("its missed.txt is no file".to_owned()),
             ]
         );
+    }
+    /// Verifies: REQ-CI-328. Technique: error guessing. Oracle: the
+    /// results' layout -- a mutation record out of its form is refused,
+    /// named by its path, never read as no parts.
+    #[test]
+    fn a_mutation_record_out_of_its_form_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        std::fs::write(directory.path().join("mutation.tsv"), "no run\n").expect("written");
+        assert!(matches!(
+            super::read(directory.path()),
+            Err(super::Error::Parts { .. })
+        ));
     }
 }
