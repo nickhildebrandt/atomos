@@ -24,13 +24,7 @@ use atomos_network_manager::netlink::Error;
 use atomos_network_manager::netlink::generic::Generic;
 use atomos_secret::Key;
 
-use common::{ip, namespaced};
-
-/// A key of one byte repeated: a private key the kernel takes as any other
-/// (Curve25519 clamps it).
-fn filled_key(byte: u8) -> Key {
-    Key::init_with_mut(|key| key.fill(byte))
-}
+use common::{filled_key, ip, namespaced};
 
 /// `count` host addresses of 10.100.0.0/16, each a /32.
 fn hosts(count: u16) -> Vec<Allowed> {

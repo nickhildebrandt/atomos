@@ -376,6 +376,54 @@ fn a_members_pods_are_held_to_its_own_subnet_which_k3s_lays_at_its_start() {
     );
 }
 
+/// Verifies: REQ-NET-849 -- the pods' range leaves a member by the pods'
+/// tunnel, their bridge and their own interfaces alone, sent or forwarded,
+/// first in both chains (the coordinator's ruling of 2026-12-30 on
+/// attack-r7-1's flannel finding, form (c)): flannel routes the range in
+/// `main`, where a lease's narrower route would take it out in the clear.
+/// Technique: scenario (a member of the cluster fixture). Oracle:
+/// specification (the rule's text, and its place before every accept).
+#[test]
+fn a_member_s_pods_range_leaves_by_their_tunnel_bridge_and_interfaces_alone() {
+    let member = common::built_assembled(common::cluster().swap_remove(0));
+    let rules = member.text("/etc/nftables.conf");
+    let range = atomos_config::project::POD_RANGE;
+    for (hook, links) in [
+        ("forward", "{ \"cni0\", \"flannel-wg\" }"),
+        ("output", "{ \"lo\", \"cni0\", \"flannel-wg\" }"),
+    ] {
+        let rule = format!(
+            "\t\tip daddr {{ {range} }} oifname != {links} oifname != \"veth*\" counter drop"
+        );
+        let chain = rules
+            .split(&format!("type filter hook {hook} priority filter;"))
+            .nth(1)
+            .and_then(|after| after.split("\n\t}").next())
+            .unwrap_or_else(|| panic!("no {hook} chain:\n{rules}"));
+        let at = chain
+            .find(&rule)
+            .unwrap_or_else(|| panic!("{hook} lacks {rule:?}:\n{chain}"));
+        // After the chain's own line, with its policy.
+        assert!(
+            !chain[..at]
+                .lines()
+                .skip(1)
+                .any(|line| line.contains(" accept")),
+            "{hook}: an accept before the pods' range is held:\n{chain}"
+        );
+        // The one rule of the chain that names the pods' interfaces as a
+        // way out, which `k3s:sealed`'s breaker takes out by it.
+        assert_eq!(
+            chain
+                .lines()
+                .filter(|line| line.contains("oifname != \"veth*\""))
+                .count(),
+            1,
+            "{chain}"
+        );
+    }
+}
+
 #[test]
 fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
     // atomos-node runs in the image without the configuration's crate:

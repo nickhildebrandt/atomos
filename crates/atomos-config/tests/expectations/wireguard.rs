@@ -4,12 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, RouteAsked, derive};
 use indoc::indoc;
 
+use super::check_of;
 use super::common::claims::claims_on;
 use super::common::projects::on;
-use super::{argv, check_of};
 
 /// The machine `gw` of a project whose file writes `blocks` first, from its
 /// file `source`.
@@ -268,9 +268,15 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     }
     assert_eq!(
         check_of(&claims, "wireguard:routed/vpn/sensor-hall"),
-        Check::CommandOutputContains {
-            argv: argv(&["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
-            needle: " dev vpn ".to_owned(),
+        sent("10.99.0.2", "vpn")
+    );
+    // What it carries, refused on the way out whether the tunnel is up or
+    // not (REQ-NET-847): a datagram to its first peer, by force.
+    assert_eq!(
+        check_of(&claims, "wireguard:sealed/vpn"),
+        Check::SentRefused {
+            link: "uplink".to_owned(),
+            destination: std::net::Ipv4Addr::new(10, 99, 0, 2),
         }
     );
     // Up as every network is; the wire's questions are a wire's.
@@ -546,10 +552,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     );
     assert_eq!(
         check_of(&claims, "wireguard:routed/headquarters/branch-office"),
-        Check::CommandOutputContains {
-            argv: argv(&["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
-            needle: " dev headquarters-wg ".to_owned(),
-        }
+        sent("192.168.10.201", "headquarters-wg")
     );
     assert!(
         claims
@@ -644,4 +647,19 @@ fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
         panic!("traffic:encrypted is the wires' claim");
     };
     assert_eq!(declared.provides, []);
+}
+
+/// The kernel's lookup of `address` as the machine sends to it, which must
+/// leave by `link`.
+fn sent(address: &str, link: &str) -> Check {
+    Check::Routed {
+        asked: vec![RouteAsked {
+            destination: address.parse().expect("an address"),
+            arriving: None,
+            mark: None,
+            leaves: link.to_owned(),
+            via: None,
+            found: None,
+        }],
+    }
 }

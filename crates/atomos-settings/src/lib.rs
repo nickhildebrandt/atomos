@@ -79,8 +79,8 @@ pub use check::{Error, Named};
 pub use derived::hardware_address;
 pub use plan::plan;
 pub use profiles::{
-    Address, Declared, File, Peer, Place, Tunnel, Unbound, Wlan, port_of, profiles, vlan_of,
-    with_peer,
+    Address, Declared, File, Peer, Place, Routing, Tunnel, Unbound, Wlan, port_of, profiles,
+    vlan_of, with_peer,
 };
 
 /// A settings file refused, and where in it.

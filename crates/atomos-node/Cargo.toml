@@ -24,6 +24,12 @@ kind = "own"
 harness = false
 name = "isolation"
 
+# The observer of overlaps against the kernel's own addresses, in a user
+# and a network namespace the target enters on its one thread.
+[[test]]
+harness = false
+name = "overlap"
+
 [dependencies]
 # Whose account is a person's, by systemd's rule as decision 0122 counts
 # one, written once (§5d rule 28).
@@ -54,6 +60,9 @@ atomos-https = { workspace = true }
 # What the image's other slices keep of the memory, read from its drop-ins
 # by the one reader atomos-init lays the layers by (decision 0152).
 atomos-init = { workspace = true }
+# A way out's network and what a tunnel carries, compared as prefixes
+# (`overlap`, attack-r7-1).
+atomos-ip-address = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
@@ -119,8 +128,9 @@ atomos-test-harness = { workspace = true }
 atomos-testkit = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
-# read_otlp_answer), fuzz/targets/read_journal_entries.rs and
-# fuzz/targets/read_isolation_settings.rs.
+# read_otlp_answer), fuzz/targets/read_journal_entries.rs,
+# fuzz/targets/read_isolation_settings.rs and
+# fuzz/targets/read_overlap_settings.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

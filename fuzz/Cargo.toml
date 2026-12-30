@@ -404,7 +404,8 @@ atomos-ingress-definition = { path = "../crates/atomos-ingress-definition" }
 # answer as it reads it (`read_otlp_request`, `read_otlp_metrics`,
 # `read_otlp_answer`), a journal file's entries as it reads them
 # (`read_journal_entries`), its settings and cursor (`read_shipper_state`),
-# and the observer of isolation's settings (`read_isolation_settings`).
+# the observer of isolation's settings (`read_isolation_settings`) and the
+# observer of overlaps' (`read_overlap_settings`).
 atomos-node = { path = "../crates/atomos-node" }
 # A provider's replies to io.systemd.Metrics as atomos-node reads them
 # (`read_metrics_record`).
@@ -1684,6 +1685,10 @@ path = "targets/read_plan.rs"
 [[bin]]
 name = "check_prefix"
 path = "targets/check_prefix.rs"
+
+[[bin]]
+name = "read_route_lookup"
+path = "targets/read_route_lookup.rs"
 
 [[bin]]
 name = "read_route_netlink"
@@ -3448,6 +3453,10 @@ path = "targets/read_instance_frames.rs"
 [[bin]]
 name = "read_isolation_settings"
 path = "targets/read_isolation_settings.rs"
+
+[[bin]]
+name = "read_overlap_settings"
+path = "targets/read_overlap_settings.rs"
 
 [[bin]]
 name = "read_percent"
