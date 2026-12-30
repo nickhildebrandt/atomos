@@ -15,8 +15,9 @@ engine, roadmap M4.166); the blank sheet's command line amended
 [0285](0285-the-command-line-standard.md),
 [0316](0316-a-person-s-credentials.md);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(the administrator list's acts signed in the register's namespaces) ·
-**Superseded in part by:** [0074](0074-the-cryptography-crate.md)
+(the administrator list's acts signed in the register's namespaces);
+[0418](0418-every-act-on-its-actor-s-permission-alone.md) (a recovery key's use confirmed by one
+holder of `full`, no independence asked) · **Superseded in part by:** [0074](0074-the-cryptography-crate.md)
 (2026-12-13, the owner's cryptography standard, Q-410: the administrator's
 and the recovery key's signatures RFC 10073's composite of ML-DSA-87 and
 ECDSA P-384, the vault's recipients HPKE with MLKEM1024-P384, one seed
@@ -70,6 +71,17 @@ file for an administrator's keys; roadmap M4.16, M4.18, M4.19)
 > `recovery.used.confirmed`, signed under the namespace
 > `atomos-recovery-confirmation` below, and `acknowledge` is only the
 > configuration's.
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): **a use of the recovery key is
+> confirmed by one administrator who holds `full`**, the one the use
+> admitted too, in the namespace `atomos-recovery-confirmation`, which
+> stays. The namespace table's "an administrator admitted independently of
+> the use: whose admission leads back neither through the one it admitted
+> nor through another use nobody independent confirmed" is withdrawn: no
+> independence is asked, and every other administrator is told of the
+> use, confirmed or not, with who confirmed it and why.
 
 ## Context
 

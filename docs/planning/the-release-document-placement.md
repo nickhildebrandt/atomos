@@ -39,7 +39,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 
 - M3.23: `atomos doc`: target hardware and its changes over time
 - M3.126: Up-only check: lossy transitions refused
-- M9.16: Publishing for teams: plans, approvals over plan hash
+- M9.16: Publishing for teams: plans signed over their hash by the publisher
 - M9.42: History, diff and review views; plan bound to version
 - M14.32: Semantic diff of two releases
 - M16.1: Migration rules framework
@@ -53,15 +53,15 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M3.126: Up-only check: lossy transitions refused
 - M4.20: Admissions, recoveries, rotations, ledger signed by composite
 - M4.42: Signed incident record as ledger events
-- M4.56: Velocity brake: rate limits, four eyes, signed ledger
+- M4.56: Velocity brake: rate limits, signed ledger
 - M4.78: Brake ledger bound by content in TPM NV
 - M4.101: Brake ledger anchor recorded in TPM NV index
 - M6.16: Every Identity operation audited through the ledger
 - M6.17: Delegated administration per site, access reviews
 - M8.14: Enrolment by personal key, EK pinned, SB required
-- M9.3: atomos publish with four eyes
+- M9.3: atomos publish
 - M9.4: Release chain: build, test, scan, sign, publish; provenance
-- M9.16: Publishing for teams: plans, approvals over plan hash
+- M9.16: Publishing for teams: plans signed over their hash by the publisher
 - M9.33: Log engine for transparency log and ledger
 - M9.39: Project ledger: entry kinds, verification at a position, rights
 - M9.42: History, diff and review views; plan bound to version
@@ -434,7 +434,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M4.20: Admissions, recoveries, rotations, ledger signed by composite
 - M4.24: SSH and backup client algorithm lists
 - M4.54: sshd host key held by agent, TPM-sealed when no vault
-- M4.56: Velocity brake: rate limits, four eyes, signed ledger
+- M4.56: Velocity brake: rate limits, signed ledger
 - M4.66: Administrator seed sealed to admin computer's TPM
 - M5.3a: Client certificates per site through Traefik
 - M5.72: Port roles by 802.1X identity, admission default certificate

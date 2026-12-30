@@ -169,13 +169,21 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         requirement("TEST.4.1.1", "a0cd7536-0e8f-4658-99d4-c04f93dad878"),
-        Standing::Implemented(Carrying {
-            how: "Where a project has several administrators, each publication waits for a second \
-                administrator's atomos approve, and the velocity brake blocks above its limits \
-                until four eyes or the recovery key approve.",
-            decisions: &[Decision(97)],
-            claims: &[Claim("updates:brake_")],
-        }),
+        Standing::Partial {
+            carrying: Carrying {
+                how: "Each publication takes effect on the signature of one administrator who \
+                    holds full, with no second administrator's approval by design (decision \
+                    0418); the velocity brake counts every critical act in a signed ledger, \
+                    blocks past its limits an administrator without full, and records and \
+                    alarms an owner's burst to every other administrator.",
+                decisions: &[Decision(97), Decision(418)],
+                claims: &[Claim("updates:brake_")],
+            },
+            gap: "The alarm reaches the other administrators only at their next atomos run until \
+                alerts are delivered, and the updater still blocks an owner past a limit and \
+                asks a second administrator's consent until decision 0418's removal is built.",
+            closed_by: &[RoadmapRow("M4.56"), RoadmapRow("M9.29")],
+        },
     ),
     row(
         requirement("TEST.4.1.2", "27cb8300-6019-432f-a688-82544667aca0"),

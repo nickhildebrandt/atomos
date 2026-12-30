@@ -18,7 +18,9 @@ a guest of atomos's cluster is stateless; Ceph dropped; classical fencing
 removed), recorded in
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 (2026-12-25: the VM sets; this record's PIN and confidential-VM
-paragraphs restated there)
+paragraphs restated there) · **Amended by:**
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (`out-of-service`
+on one administrator's signature)
 
 > **Superseded 2026-12-20** (reconciliation R-44; the owner's voice
 > decisions of 2026-12-18 and 2026-12-20, the high-availability research
@@ -43,6 +45,11 @@ paragraphs restated there)
 >   the service, and the member returns with its node or is rebuilt after
 >   `out-of-service`. This amends Q-435 and F49.4.
 > - Q-434 and Q-435 carry the same marks.
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): `atomos machine out-of-service`
+> stays, signed by one administrator who holds `full`, without four eyes.
 
 ## Context
 

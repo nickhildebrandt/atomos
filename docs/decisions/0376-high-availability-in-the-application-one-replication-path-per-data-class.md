@@ -1,6 +1,6 @@
 # 0376 -- High availability in the application, and one replication path per data class
 
-**Date:** 2026-12-25 · **Status:** accepted; the direction by the owner,
+**Date:** 2026-12-25 · **Status:** amended; accepted; the direction by the owner,
 in writing, 2026-12-18 about 18:00, confirmed by voice 2026-12-20 about
 02:15 (D-20261218-1800); classical fencing removed, F2, F3 and F4 by his
 voice 2026-12-20 about 02:15; the replicated block layers rejected about
@@ -16,9 +16,17 @@ about 04:25, confirming Q-361 (D-20261225-0425); recorded 2026-12-25
 (roadmap M5.121); built: the replication's decisions ([0127](0127-volumes-replicated-by-atomos.md));
 the rest not (below) · **Amends:**
 [0081](0081-the-site-switch-by-majority.md) (Ceph struck; two servers at
-one site) · **Research:** atomos-coordination
+one site) · **Amended by:**
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (`out-of-service`
+on one administrator's signature) · **Research:** atomos-coordination
 `research/stateless-ha.md` (§0 to §2, §5, §8.3), `research/replication-review.md`
 (§1, §2.1, §2.2, §6.1) · **Paragraphs:** §11b, §11d, §12
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): `atomos machine out-of-service`,
+> which item 5 says "takes four eyes", is signed by one administrator who
+> holds `full` and counted by the velocity brake, without four eyes.
 
 ## Context
 

@@ -52,15 +52,21 @@ pub const ROWS: [Row; 93] = [
         Standing::Partial {
             carrying: Carrying {
                 how: "Rights separate publishing, admitting and the vault (an owner's) from \
-                    rollout, enrolment, diagnostics and lock; the velocity brake counts \
-                    security-critical acts per administrator and blocks past a limit until a \
-                    second administrator who is not the actor approves.",
-                decisions: &[Decision(96), Decision(97)],
+                    rollout, enrolment, diagnostics and lock, and each act takes effect on the \
+                    permission of the one administrator who signs it; an owner's acts are not \
+                    segregated by design (decision 0418), their control the signed record and the \
+                    alarm to every other administrator; the velocity brake counts \
+                    security-critical acts per administrator in a signed ledger, blocks past its \
+                    limit an administrator without full, and records and alarms an owner's burst.",
+                decisions: &[Decision(96), Decision(97), Decision(418)],
                 claims: &[Claim("updates:brake_")],
             },
-            gap: "The brake runs on the device's updater as its first executor; the other \
-                executors and the brake's full set of consents are not built yet.",
-            closed_by: &[RoadmapRow("M4.56")],
+            gap: "The alarm reaches the other administrators only at their next atomos run until \
+                alerts are delivered. The brake runs on the device's updater as its first \
+                executor, which still blocks an owner past a limit and asks a second \
+                administrator's consent until decision 0418's removal is built; the other \
+                executors are not built yet.",
+            closed_by: &[RoadmapRow("M4.56"), RoadmapRow("M9.29")],
         },
     ),
     row(

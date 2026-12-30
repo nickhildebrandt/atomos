@@ -1,51 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The velocity brake (manual/src/concepts/the-velocity-brake.md, decision
-// 0097): where an act is counted, what the count and the act's consent
-// decide, and the one way a block is released -- an approval of every act,
-// signed by administrators or the recovery key, never time.
+// The velocity brake (manual/src/concepts/the-velocity-brake.md, decisions
+// 0097 and 0418): where an act is counted, and what the count decides --
+// an act of an administrator who holds full past a limit executed and
+// alarmed, any other signer's refused; no act waits for a second person.
 
 digraph "How the velocity brake decides an act" {
     subgraph cluster_administrators {
         label="Administrators, off the machine";
         labelloc=t;
-        release [label="atomos release\nsigns the update"];
-        approve [label="atomos approve\nshows every act, signs them", class="accent"];
-        second [label="A co-signer\nnot the actor, not added by them in the last day"];
-        recovery [label="The recovery key\natomos approve --recovery"];
+        publish [label="atomos publish\nsigns the update, one signature"];
+        owner [label="An administrator who holds full\ncloses the alarm, signed, with why", class="accent"];
     }
 
     subgraph cluster_executor {
         label="The executor, where the act takes effect";
         class="atomos";
         acts [label="The acts it makes\nclass, administrator, weight, objects"];
-        consent [label="Wanting people whatever the count\nan administrator added or removed,\na limit raised"];
         clocks [label="Time elapsed\nthe least of wall clock, boot clock, TPM clock"];
         ledger [label="The ledger\neach line chained to the one before", class="store"];
         count [label="Counted per administrator and project-wide\nfor each class, over the last hour and day,\nagainst the lower of the running and declared limits", class="check"];
         passed [label="Below half a limit\nexecuted", class="good"];
         alerted [label="Half a limit or more\nexecuted, and said as a warning"];
-        blocked [label="Past a limit\nnot executed, blocked\nat every pass until approved"];
-        approved [label="Approved, naming every act\nexecuted, and counted", class="good"];
+        exceeded [label="Past a limit, by a holder of full\nexecuted, recorded as exceeded,\nthe alarm raised"];
+        refused [label="Past a limit, by any other signer\nnot executed", class="refused"];
     }
 
-    release -> acts [label="the update"];
+    publish -> acts [label="the update"];
     acts -> count;
-    acts -> consent;
-    consent -> blocked;
     ledger -> count [label="earlier acts"];
     clocks -> count;
     count -> passed;
     count -> alerted;
-    count -> blocked;
+    count -> exceeded;
+    count -> refused;
     passed -> ledger [label="recorded"];
     alerted -> ledger [label="recorded"];
-    blocked -> ledger [label="recorded"];
-    blocked -> approve [label="the journal says how"];
-    approve -> second [label="several administrators"];
-    approve -> approved [label="one administrator"];
-    approve -> recovery [label="a second administrator\nfor a project of one"];
-    recovery -> approved [label="alone, said"];
-    second -> approved [label="four eyes"];
-    approved -> ledger [label="recorded, by whom"];
+    exceeded -> ledger [label="recorded"];
+    refused -> ledger [label="recorded"];
+    exceeded -> owner [label="told to every administrator"];
+    refused -> publish [label="done, if at all, by a holder of full\nas their own act"];
 }

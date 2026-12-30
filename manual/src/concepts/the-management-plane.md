@@ -379,9 +379,9 @@ What it costs, openly:
 
 - **No signature says who signed.** Every version is signed by the one
   key, whoever of the people used it.
-- **No four eyes.** The velocity brake's approvals are one person's, and
-  `sole-owner-at-organisation-scale` stays a held finding where it
-  applies.
+- **One person, as far as atomos can tell.** Every act is signed by the
+  one key, and `sole-owner-at-organisation-scale` stays a held finding
+  where the project is large.
 - **The key is as safe as the least careful of its holders.**
 
 **Hand-over.** The key's private half and its passphrase reach a new
