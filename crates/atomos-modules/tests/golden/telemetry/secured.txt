@@ -1,0 +1,428 @@
+== /etc/apparmor.d/atomos-node-journal  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-node-journal service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-node-journal service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-node-journal" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-node mr,
+  # StateDirectory=atomos-node
+  /var/lib/atomos-node/ rwkl,
+  /var/lib/atomos-node/** rwkl,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-node-journal.service/ r,
+  /run/credentials/atomos-node-journal.service/* r,
+  # ReadOnlyPaths=/run/log/journal
+  /run/log/journal r,
+  /run/log/journal/ r,
+  /run/log/journal/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-node-journal",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-node-security  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-node-security service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-node-security service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-node-security" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-node mr,
+  # StateDirectory=atomos-node
+  /var/lib/atomos-node/ rwkl,
+  /var/lib/atomos-node/** rwkl,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-node-security.service/ r,
+  /run/credentials/atomos-node-security.service/* r,
+  # ReadOnlyPaths=/run/log/journal
+  /run/log/journal r,
+  /run/log/journal/ r,
+  /run/log/journal/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-node-security",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/atomos/credentials.d/telemetry  file, 0600, 0:0
+# Written by atomos: atomos-node is given the machine's certificate for
+# the telemetry receivers, its chain and its key, the machine's own entry
+# of the project's vault (roadmap M7.5, M7.55, M7.2).
+give	atomos-node-journal.service	telemetry-client	telemetry_gw
+give	atomos-node-security.service	telemetry-client	telemetry_gw
+== /etc/atomos/telemetry  file, 0644, 0:0
+# Written by atomos: where atomos-node ships the journal to, and where it reads the journal (telemetry.to).
+# Changes here are replaced on the next build; change the configuration instead.
+to https://telemetry.office.example.com:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
+coding zstd
+journal /run/log/journal
+== /etc/atomos/telemetry-security  file, 0644, 0:0
+# Written by atomos: where atomos-node ships the security events to, and where it reads the journal (telemetry.security.to).
+# Changes here are replaced on the next build; change the configuration instead.
+to https://siem.office.example.com:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
+coding gzip
+journal /run/log/journal
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-steer:x:469:
+atomos-node:x:294:
+atomos-ingress:x:487:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-time-steer:!::
+atomos-node:!::
+atomos-ingress:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-node:x:294:294:atomos-node:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-steer:!:::::::
+atomos-node:!:::::::
+atomos-ingress:!:::::::
+== /etc/systemd/system/atomos-node-journal.service  file, 0644, 0:0
+# Written by atomos: the atomos-node-journal service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ship the machine's journal to the project's telemetry receiver
+StartLimitIntervalSec=0
+After=systemd-journal-flush.service nss-lookup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-node ship-journal
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+WatchdogSec=3min
+User=atomos-node
+Group=atomos-node
+SupplementaryGroups=systemd-journal
+LoadCredential=telemetry-client:/run/atomos-keyring/give
+StateDirectory=atomos-node
+ReadOnlyPaths=/run/log/journal
+MemoryMax=352M
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.7
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the journal is shipped as it is written, which nothing asks for
+== /etc/systemd/system/atomos-node-security.service  file, 0644, 0:0
+# Written by atomos: the atomos-node-security service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ship the machine's security events to the project's security receiver
+StartLimitIntervalSec=0
+After=systemd-journal-flush.service nss-lookup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
+Requires=atomos-profile@atomos-node-security.service
+After=atomos-profile@atomos-node-security.service
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-node ship-security
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+WatchdogSec=3min
+User=atomos-node
+Group=atomos-node
+SupplementaryGroups=systemd-journal
+LoadCredential=telemetry-client:/run/atomos-keyring/give
+StateDirectory=atomos-node
+ReadOnlyPaths=/run/log/journal
+MemoryMax=352M
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AppArmorProfile=atomos-node-security
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.7
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the journal is shipped as it is written, which nothing asks for
+== /etc/systemd/system/atomos-profile@atomos-node-security.service  file, 0644, 0:0
+# Written by atomos: the atomos-profile@atomos-node-security service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the AppArmor profile of the atomos-node-security service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-node-security
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit loads a service's AppArmor profile into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the service starts under it.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/sys/kernel/security/apparmor
+ReadOnlyPaths=/etc/apparmor.d/atomos-node-security /etc/apparmor.d/abi/4.0
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_MAC_ADMIN
+AmbientCapabilities=CAP_MAC_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.3
+== /etc/systemd/system/multi-user.target.wants/atomos-node-journal.service  link to ../atomos-node-journal.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-node-security.service  link to ../atomos-node-security.service, 0777, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-ask-password-serial.path
+enable atomos-keyring.service
+enable atomos-vault-opened.service
+
+# The units the networks module runs:
+# NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
+enable NetworkManager-wait-online.service
+# NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
+enable NetworkManager.service
+
+# The units the setup module runs:
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the telemetry module runs:
+enable atomos-node-journal.service
+enable atomos-node-security.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

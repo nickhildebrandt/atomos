@@ -12,6 +12,7 @@
 //! | `MESSAGE` | `body` |
 //! | every other field, by its own name | an attribute |
 //! | its sequence and number (`seqnum_id`, `seqnum`) | the attribute `log.record.uid` |
+//! | a security event's class, where it is one ([`crate::security`]) | attributes `ocsf.` and the class's path |
 //!
 //! `log.record.uid` (OpenTelemetry's semantic conventions, "General
 //! log identification") names the entry wherever it lies: a receiver that
@@ -91,12 +92,15 @@ pub fn record(entry: &Entry) -> Record {
         .filter(|(name, _)| name != MESSAGE && name != PRIORITY)
         .map(|(name, bytes)| (name.clone(), value(bytes)))
         .collect();
-    attributes.push((UID.to_owned(), Value::String(uid(entry))));
+    let named = uid(entry);
+    let time_unix_nano = entry
+        .field(SOURCE_REALTIME)
+        .and_then(nanoseconds)
+        .unwrap_or(observed);
+    attributes.extend(crate::security::attributes(entry, time_unix_nano, &named));
+    attributes.push((UID.to_owned(), Value::String(named)));
     Record {
-        time_unix_nano: entry
-            .field(SOURCE_REALTIME)
-            .and_then(nanoseconds)
-            .unwrap_or(observed),
+        time_unix_nano,
         observed_time_unix_nano: observed,
         severity_number,
         severity_text: severity_text.to_owned(),

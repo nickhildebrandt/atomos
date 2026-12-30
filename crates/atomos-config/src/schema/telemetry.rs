@@ -21,6 +21,28 @@
 //!     -----END CERTIFICATE-----
 //! ```
 //!
+//! A project that sends its security events to a security information and
+//! event management system (SIEM) as well names that receiver too, in the
+//! same words, and it is sent those events alone (decision 0356;
+//! roadmap M7.55):
+//!
+//! ```yaml
+//! telemetry:
+//!   to: https://telemetry.office.example.com:4318
+//!   security:
+//!     to: https://siem.office.example.com:4318
+//! ```
+//!
+//! Those events are the entries `atomos_node::security` classes as the Open
+//! Cybersecurity Schema Framework does -- logons and their failures today
+//! -- each carried with its OCSF class over the same OTLP/HTTP, with the same
+//! machine's certificate and the same mutual TLS; a person's own lines keep
+//! the floor the journal's receiver keeps them to. The security receiver
+//! keeps what it is sent by its own rules, beyond the reach of the
+//! project's `retention`: the held finding `receiver-outside-retention`
+//! says so, naming the class those events are of, until the project
+//! acknowledges it with why.
+//!
 //! A fact of the project's, written once in its file: where its receiver
 //! is. Without the block nothing leaves a machine, and each keeps its own
 //! journal for the security evidence's period, which the project's
@@ -99,6 +121,15 @@ pub const STATE: &str = "atomos-node";
 /// the one the shipper takes that receiver by, which its settings name.
 pub const AUTHORITY: &str = "/etc/atomos/telemetry-authority.pem";
 
+/// The unit that ships the security events to the project's security
+/// receiver (`security`): the same program and account as [`UNIT`], its
+/// cursor beside the journal's in the one state directory, [`STATE`].
+pub const SECURITY_UNIT: &str = "atomos-node-security.service";
+
+/// Where the build puts the authority a security receiver outside the
+/// project's domain is certified by (`security.authority`), in PEM.
+pub const SECURITY_AUTHORITY: &str = "/etc/atomos/telemetry-security-authority.pem";
+
 /// Where the project's telemetry is received: a receiver of OTLP/HTTP every
 /// machine of the project ships its journal to (roadmap M7.5).
 #[derive(Debug, Clone, Deserialize)]
@@ -114,6 +145,52 @@ pub struct Telemetry {
     /// certifies.
     #[serde(default)]
     pub authority: Option<Spanned<String>>,
+    /// The project's security receiver, where it names one: sent the
+    /// security events alone, said as [`Telemetry`] says its own.
+    #[serde(default)]
+    pub security: Option<Spanned<Receiver>>,
+}
+
+/// A receiver of the project's other than the journal's, in the words the
+/// journal's is named in.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receiver {
+    /// Its address, as [`Telemetry::to`].
+    pub to: Spanned<String>,
+    /// The authority that certifies it outside the project's domain, as
+    /// [`Telemetry::authority`].
+    #[serde(default)]
+    pub authority: Option<Spanned<String>>,
+}
+
+/// A receiver as the checks read it: the field it is written at, its
+/// address and its authority.
+#[derive(Debug, Clone, Copy)]
+pub struct Named<'a> {
+    /// The field its keys are under: `telemetry`, `telemetry.security`.
+    pub field: &'static str,
+    /// Its address.
+    pub to: &'a Spanned<String>,
+    /// Its authority, where one is written.
+    pub authority: Option<&'a Spanned<String>>,
+}
+
+impl Named<'_> {
+    /// Its host, as its address names it ([`host_of`]).
+    #[must_use]
+    pub fn host(&self) -> String {
+        host_of(&self.to.value)
+    }
+
+    /// Whether it is under `domain`, which the project's CA certifies: the
+    /// domain's own name or one below it.
+    #[must_use]
+    pub fn under(&self, domain: &str) -> bool {
+        let host = self.host().to_ascii_lowercase();
+        let domain = domain.to_ascii_lowercase();
+        host == domain || host.ends_with(&format!(".{domain}"))
+    }
 }
 
 /// The host of a receiver's address `to`, as atomos-uri's one reader of
@@ -150,27 +227,44 @@ fn by_address(to: &str) -> bool {
 }
 
 impl Telemetry {
-    /// The receiver's host, as `to` names it ([`host_of`]).
+    /// The journal's receiver.
     #[must_use]
-    pub fn host(&self) -> String {
-        host_of(&self.to.value)
+    pub fn journal(&self) -> Named<'_> {
+        Named {
+            field: "telemetry",
+            to: &self.to,
+            authority: self.authority.as_ref(),
+        }
     }
 
-    /// Whether the receiver is under `domain`, which the project's CA
-    /// certifies: the domain's own name or one below it.
+    /// The security receiver, where the project names one.
     #[must_use]
-    pub fn under(&self, domain: &str) -> bool {
-        let host = self.host().to_ascii_lowercase();
-        let domain = domain.to_ascii_lowercase();
-        host == domain || host.ends_with(&format!(".{domain}"))
+    pub fn security(&self) -> Option<Named<'_>> {
+        self.security.as_ref().map(|security| Named {
+            field: "telemetry.security",
+            to: &security.value.to,
+            authority: security.value.authority.as_ref(),
+        })
+    }
+
+    /// Every receiver the project names, the journal's first.
+    #[must_use]
+    pub fn receivers(&self) -> Vec<Named<'_>> {
+        std::iter::once(self.journal())
+            .chain(self.security())
+            .collect()
     }
 }
 
 impl Described for Telemetry {
     const BLOCK: &'static Block = {
-        let (to, authority) = match None::<&Self> {
-            Some(Self { to, authority }) => (Some(to), Some(authority)),
-            None => (None, None),
+        let (to, authority, security) = match None::<&Self> {
+            Some(Self {
+                to,
+                authority,
+                security,
+            }) => (Some(to), Some(authority), Some(security)),
+            None => (None, None, None),
         };
         &Block {
             name: "Telemetry",
@@ -203,6 +297,60 @@ impl Described for Telemetry {
                     "The certificate of the authority that certifies a receiver outside the \
                         project's domain, PEM: the one the shipper takes it by. None where the \
                         receiver is under the domain, which the project's CA certifies.",
+                ),
+                Field::of(
+                    security,
+                    "security",
+                    Kind::Feature,
+                    Absence::Nothing(
+                        "none: the security events go to the journal's receiver alone, which is \
+                            sent every one of them with its OCSF class (decision 0356)",
+                    ),
+                    "The project's security receiver, a system of its own such as a SIEM: sent \
+                        the security events alone, classed by OCSF, over the same OTLP/HTTP and \
+                        mutual TLS (decision 0356; roadmap M7.55).",
+                ),
+            ],
+        }
+    };
+}
+
+impl Described for Receiver {
+    const BLOCK: &'static Block = {
+        let (to, authority) = match None::<&Self> {
+            Some(Self { to, authority }) => (Some(to), Some(authority)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Receiver",
+            help: "A receiver of the project's other than the journal's, in the words the \
+                   journal's is named in.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    to,
+                    "to",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the receiver the security events are sent to, `https://` with a domain \
+                            and the receiver's name, never an address; atomos cannot know where \
+                            it is",
+                    ),
+                    "Its address, as the journal's receiver's: `https://`, its host -- a name, \
+                        never an address -- its port where it is not 443, and a path where it is \
+                        under one.",
+                ),
+                Field::of(
+                    authority,
+                    "authority",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: the receiver is under the project's domain, which the project's CA \
+                            certifies; refused for a receiver outside it, whose authority atomos \
+                            cannot know (decision 0122, item 7)",
+                    ),
+                    "The certificate of the authority that certifies it outside the project's \
+                        domain, PEM, as the journal's receiver's.",
                 ),
             ],
         }
@@ -316,20 +464,68 @@ pub fn providers(config: &Config) -> Vec<Provider> {
     providers
 }
 
-/// Check the block on its own terms.
+/// Check the block on its own terms: each receiver's address, and a
+/// security receiver that is another than the journal's.
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at `to`, where it names the receiver by an address,
-/// however written ([`by_address`]), or is no `https://` address of a
-/// receiver.
+/// [`Error::Invalid`] at a receiver's `to`, where it names the receiver by
+/// an address, however written ([`by_address`]), or is no `https://`
+/// address of a receiver; at `telemetry.security.to` where it is the
+/// journal's receiver, which takes every security event already.
 pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Error> {
-    let to = &block.value.to;
+    for receiver in block.value.receivers() {
+        addressed(path, receiver)?;
+    }
+    let Some(security) = block.value.security() else {
+        return Ok(());
+    };
+    if endpoint(&security.to.value) != endpoint(&block.value.to.value) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(security.to),
+        field: "telemetry.security.to".to_owned(),
+        problem: "the journal's receiver named again as the security receiver".to_owned(),
+        expected: "another receiver than telemetry.to, or no security block".to_owned(),
+        found: format!("{:?}", security.to.value),
+        remedy: "take the security block out: the journal's receiver is sent every security \
+                 event already, with its OCSF class -- a security receiver is for a system of its \
+                 own, a SIEM, that is sent those events alone"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// The receiver an address `to` names, however it is written: its host as
+/// atomos-uri reads it ([`host_of`]), its port -- HTTPS's own, 443, where it
+/// names none -- and its path without a closing `/`.
+fn endpoint(to: &str) -> (String, u16, String) {
+    let reference = Reference::read(to).ok();
+    let port = reference
+        .as_ref()
+        .and_then(Reference::authority)
+        .and_then(Authority::port)
+        .unwrap_or(443);
+    let path = reference
+        .as_ref()
+        .map_or("", Reference::path)
+        .trim_end_matches('/')
+        .to_owned();
+    (host_of(to), port, path)
+}
+
+/// Check `receiver`'s address: an `https://` address of a receiver, by its
+/// name.
+fn addressed(path: &str, receiver: Named<'_>) -> Result<(), Error> {
+    let to = receiver.to;
+    let field = format!("{}.to", receiver.field);
     if by_address(&to.value) {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(to),
-            field: "telemetry.to".to_owned(),
+            field,
             problem: "a receiver named by an address".to_owned(),
             expected: "the receiver's name: https://telemetry.office.example.com:4318".to_owned(),
             found: format!("{:?}", to.value),
@@ -346,7 +542,7 @@ pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Err
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(to),
-        field: "telemetry.to".to_owned(),
+        field,
         problem: "not the address of a receiver over HTTPS".to_owned(),
         expected: "https://, a host, a port where it is not 443, and a path where the receiver \
                    is under one: https://telemetry.office.example.com:4318"
@@ -360,32 +556,40 @@ pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Err
     .at())
 }
 
-/// Check the receiver against the project's `domain`: one under the domain
-/// is the project's CA's, and names no authority of its own; one outside it
-/// names the authority it is certified by, a root the shipper can take it
-/// by alone (`atomos_vault::authority::a_root_alone`). An address is
-/// refused before, by [`validate`].
+/// Check each receiver against the project's `domain`: one under the
+/// domain is the project's CA's, and names no authority of its own; one
+/// outside it names the authority it is certified by, a root the shipper
+/// can take it by alone (`atomos_vault::authority::a_root_alone`). An
+/// address is refused before, by [`validate`].
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at `to` for a receiver outside the domain that names
-/// no authority; at `authority` for one beside a receiver under the
-/// domain, or one that is no such root.
+/// [`Error::Invalid`] at a receiver's `to` where it is outside the domain
+/// and names no authority; at its `authority` for one beside a receiver
+/// under the domain, or one that is no such root.
 pub(crate) fn validate_receiver(
     path: &str,
     block: &Spanned<Telemetry>,
     domain: &str,
 ) -> Result<(), Error> {
-    let telemetry = &block.value;
-    let to = &telemetry.to;
+    for receiver in block.value.receivers() {
+        certified(path, receiver, domain)?;
+    }
+    Ok(())
+}
+
+/// Check `receiver` against the project's `domain`, as [`validate_receiver`]
+/// says.
+fn certified(path: &str, receiver: Named<'_>, domain: &str) -> Result<(), Error> {
+    let to = receiver.to;
     let invalid = |location: crate::error::Location,
-                   field: &str,
+                   field: String,
                    (problem, found): (String, String),
                    (expected, remedy): (&str, &str)| {
         crate::error::Invalid {
             path: path.to_owned(),
             location,
-            field: field.to_owned(),
+            field,
             problem,
             expected: expected.to_owned(),
             found,
@@ -393,12 +597,13 @@ pub(crate) fn validate_receiver(
         }
         .at()
     };
-    let host = telemetry.host();
-    match (telemetry.under(domain), &telemetry.authority) {
+    let host = receiver.host();
+    let named = receiver.field;
+    match (receiver.under(domain), receiver.authority) {
         (true, None) => Ok(()),
         (true, Some(authority)) => Err(invalid(
             at(authority),
-            "telemetry.authority",
+            format!("{named}.authority"),
             (
                 format!("an authority for {host}, which the project's CA certifies"),
                 "a certificate".to_owned(),
@@ -411,7 +616,7 @@ pub(crate) fn validate_receiver(
         )),
         (false, None) => Err(invalid(
             at(to),
-            "telemetry.to",
+            format!("{named}.to"),
             (
                 format!(
                     "a receiver outside the project's domain {domain}, with no authority named"
@@ -434,7 +639,7 @@ pub(crate) fn validate_receiver(
                 |error| {
                     invalid(
                         at(authority),
-                        "telemetry.authority",
+                        format!("{named}.authority"),
                         (
                             format!(
                                 "not a root the shipper can take the receiver by alone: {}",

@@ -131,6 +131,9 @@ The block is the project file's
 | --- | --- | --- | --- |
 | `telemetry.to` | `https://` URL | required in the block | The receiver: its host -- a name, never an address -- its port where it is not 443, a path where it is under one; `/v1/logs` follows it |
 | `telemetry.authority` | a certificate, PEM | none: the receiver is under the project's domain | The authority that certifies a receiver outside the project's domain, the one the shipper takes it by for its host alone; refused beside a receiver under the domain, required for one outside it |
+| `telemetry.security` | a block | none: the journal's receiver is sent every security event already | The [security receiver](#the-security-receiver), a SIEM, sent the security events alone |
+| `telemetry.security.to` | `https://` URL | required in the block | Its address, as `telemetry.to`; never the journal's receiver again |
+| `telemetry.security.authority` | a certificate, PEM | none: the receiver is under the project's domain | As `telemetry.authority`, for the security receiver |
 
 Decided here and not offered:
 
@@ -214,6 +217,96 @@ Decided here and not offered:
   journald writes.
 - **What the stores keep, and for how long**, is the receiver's: retention
   lives with VictoriaLogs (roadmap M7.6).
+
+## The security receiver
+
+Every entry the machine ships that is a **security event** carries its class
+of the Open Cybersecurity Schema Framework, OCSF 1.10.0, as attributes of
+its record beside the entry's own fields -- `ocsf.class_uid`,
+`ocsf.activity_id`, `ocsf.type_uid`, `ocsf.severity_id`, `ocsf.status_id`,
+`ocsf.time`, `ocsf.metadata.*` and the class's own, such as
+`ocsf.user.name` -- numbers as OTLP integers, so that a SIEM reads the class
+without a parser of atomos's words ([decision
+0356](../decisions/0356-security-events-classed-by-ocsf-over-otlp.md),
+roadmap M7.55). Which entries those are is one table of data,
+`atomos_node::security::TABLE`, keyed by the entry's `MESSAGE_ID` and the
+system unit journald says wrote it:
+
+| Message | Said by | OCSF class | Activity | Status | Attributes from its fields |
+| --- | --- | --- | --- | --- | --- |
+| systemd's `SESSION_START` | `systemd-logind.service` | Authentication (3002) | Logon (1) | Success | `user.name` (`USER_ID`), `session.uid` (`SESSION_ID`) |
+| systemd's `SESSION_STOP` | `systemd-logind.service` | Authentication (3002) | Logoff (2) | Success | the same |
+| [`login-authenticated`](../warnings/journal/README.md#login-authenticated) | `atomos-login.service` | Authentication (3002) | Logon (1) | Success | `user.name` (`ATOMOS_LOGIN_ACCOUNT`) |
+| [`login-guess-failed`](../warnings/journal/README.md#login-guess-failed) | `atomos-login.service` | Authentication (3002) | Logon (1) | Failure | `user.name`, `status_detail` (`ATOMOS_LOGIN_STATUS`, PAM's verdict) |
+| [`login-refused`](../warnings/journal/README.md#login-refused) | `atomos-login.service` | Authentication (3002) | Logon (1) | Failure | the same |
+| [`login-failed-closed`](../warnings/journal/README.md#login-failed-closed) | `atomos-login.service` | Authentication (3002) | Logon (1) | Failure | the same |
+
+Every row names the machine as the endpoint the event is to,
+`dst_endpoint.hostname` from journald's `_HOSTNAME`, which OCSF's
+Authentication asks of every event. logind's rows are said on every
+machine; the login daemon's match nothing until its unit runs (roadmap
+M22.16). A containment level (M5.127), an intrusion detected (M5.78) and
+a finding of the machine's checks (M7.16) are security events no atomos
+program says yet: each adds its catalogue message and its row -- of OCSF's
+Detection, Compliance or Vulnerability Finding -- as it lands.
+
+The unit is journald's word, never the entry's: any process can write any
+`MESSAGE_ID`, a person's program too, but only journald writes
+`_SYSTEMD_UNIT`, from the sender's cgroup. A person who forges a logon in
+their own session's journal sends a SIEM nothing. The severity is the
+entry's priority, by the one pairing of the journal's priorities with
+OCSF's severities (`atomos_journal::Priority::ocsf_severity`), which the
+[scan's](../build/scan.md) findings are rated by too. A test holds every row to OCSF's own published
+schema, pinned by hash.
+
+A project that runs a SIEM of its own names it as the **security
+receiver**, in the words the journal's receiver is named in:
+
+```yaml
+# atomos.project.yaml
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 8
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    internet: none
+machines:
+  - name: gw01
+    instances: one
+telemetry:
+  to: https://telemetry.office.example.com:4318
+  security:
+    to: https://siem.office.example.com:4318
+```
+
+Every machine that ships its journal then sends that receiver its security
+events alone, by `atomos-node ship-security` in a unit of its own,
+`atomos-node-security.service`: the same program, account, certificate and
+mutual TLS, its settings `/etc/atomos/telemetry-security` (and
+`/etc/atomos/telemetry-security-authority.pem` outside the domain), its
+cursor `security-cursor` beside the journal's in the one state directory --
+so that a receiver that is away holds back nothing the other takes. It
+runs under its own AppArmor profile, enforced, compiled from its manifest
+and its trace: a unit that came after the rule that a new unit brings its
+own profile (D-20261230-0038-3), it has no row of the hardening claims'
+debt, and its profile is loaded at the machine's start by the one loader
+of every enforced profile (D-20261230-1133). The journal's shipper keeps
+its row of that debt until M4.9's profiles. A person's own lines keep the
+floor the journal's receiver keeps them to.
+OTLP is the one wire (the owner's answer Q6 (a)): a SIEM that reads syslog
+or another format takes OTLP through the OpenTelemetry Collector on its own
+side.
+
+The security receiver keeps what it is sent by its own rules, beyond the
+project's `retention`: the held finding
+[`receiver-outside-retention`](../warnings/receiver-outside-retention.md)
+names it and the security evidence's period (decision 0160) until the
+project acknowledges it with why. The journal's receiver is the project's
+own stores, which keep by `retention` (decision 0122, roadmap M7.6).
 
 ## Prerequisites
 
@@ -344,7 +437,8 @@ certificate.
 | `telemetry:reads/to` | L3 | What the shipper says it ships to as it starts, in its journal: the receiver `telemetry.to` names |
 | `telemetry:authority` | L2 | Where the receiver is outside the project's domain: the file the settings name holds the authority the project names, as it names it |
 | `telemetry:given` | L3 | The unit holds a certificate in its credential directory -- which only the keyring can have given it |
-| `hardening:confined/atomos-node-journal.service`, `hardening:running/atomos-node-journal.service` | L3 | It runs, under its ceiling |
+| `telemetry:reads/security-to`, `telemetry:security-given`, `telemetry:security-authority` | L3, L3, L2 | The same of `atomos-node-security.service`, where the project names a security receiver |
+| `hardening:confined/atomos-node-journal.service`, `hardening:running/atomos-node-journal.service` | L3 | It runs, under its ceiling -- and `atomos-node-security.service` alike, where it is written |
 
 **Booted** (`crates/atomos-cli/tests/qemu/shipping.rs`,
 `a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away`):
@@ -388,6 +482,23 @@ brake. Measured on atomos-build13 (2026-12-23): a reading of the provider
 90 ms on average against journald's 6.5 ms, `varlinkctl`'s start in both;
 the breaker found 21.9 s after it was made; booted after 115.8 s, 1408
 entries taken, 265.4 s for the test.
+
+**Booted, with a security receiver** (`crates/atomos-cli/tests/qemu/shipping.rs`,
+`a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_else`):
+the same project naming a security receiver beside the journal's -- a
+second receiver of the harness's, under its own name in the project's
+domain, certified by the project's CA -- its finding
+`receiver-outside-retention` acknowledged. Both shipper units run under
+their ceilings; root logs in over ssh and logind says the session's start.
+The security receiver takes it as an OCSF Authentication logon of root's
+(`ocsf.class_uid` 3002, `ocsf.activity_id` 1, `ocsf.user.name` root) and
+nothing else: every record it takes is of the class, and named by an entry
+the journal's receiver took too, which is held to the journal as above.
+Measured on atomos-build2 (2026-12-24, on the code of this block): the
+SIEM took root's logon 0.5 s after the login, 8 events in all (the
+sessions' starts and ends of the test's logins), each taken by the
+journal's receiver as well; 1392 entries taken by the journal's receiver,
+none kept on the machine; 145.6 s for the test.
 
 ## Pitfalls
 

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use atomos_config::schema::telemetry::BRAKE;
 use atomos_node::otlp::Value;
 use atomos_node::otlp::metrics::{self, Data, Number, Request};
+use atomos_node::records::UID;
 use atomos_node::sources::{NODE, SERVICE};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
@@ -30,9 +31,10 @@ use crate::acceptance::building::{enrolled_firmware, setup_credential, started_f
 use crate::acceptance::kept::with_ssh_forwarded;
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::shipped::{
-    RESUMED, WAITED, another_project_s_root, as_the_journal_holds, away_and_back,
-    certified_by_the_world, every_request_names_the_machine, nanoseconds, refused_within,
-    shipped_card, shipper_said, shipping_built, taken_until,
+    RESUMED, WAITED, another_project_s_root, as_the_journal_holds, attribute, away_and_back,
+    certified_by_the_world, each_runs_confined, every_record_is_an_event_of,
+    every_request_names_the_machine, integer_attribute, nanoseconds, refused_within,
+    securing_built, shipped_card, shipper_said, shipping_built, taken_until,
 };
 
 #[test]
@@ -194,6 +196,129 @@ fn every_request_coded(received: &Received) {
     }
 }
 
+#[test]
+fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_else() {
+    // Roadmap M7.55, decision 0356, on a booted machine: the project names
+    // a security receiver beside its journal's -- the test's own SIEM, on
+    // the host too, certified by the project's CA as the journal's is --
+    // and acknowledges the finding that it keeps the machine's security
+    // evidence beyond the project's retention. Each receiver is sent by a
+    // shipper unit of its own. Root logs in over ssh, and logind says the
+    // session's start: the SIEM takes it as an OCSF Authentication logon
+    // of root's, and nothing that is no security event -- not one of the
+    // shippers' own lines -- while the journal's receiver goes on taking
+    // the whole journal, the logon too.
+    let at = workspace();
+    let (world, world_key) = certified_by_the_world();
+    let elsewhere = another_project_s_root();
+    let received = Received::start(world.as_bytes(), world_key.as_bytes(), elsewhere.as_bytes());
+    let siem = Received::start(world.as_bytes(), world_key.as_bytes(), elsewhere.as_bytes());
+    let built = securing_built(&at, received.address().port(), siem.address().port());
+    let (certificate, key) = &built.receiver;
+    received.asking(
+        certificate.as_bytes(),
+        key.as_bytes(),
+        built.roots.as_bytes(),
+    );
+    let (certificate, key) = built
+        .siem
+        .as_ref()
+        .expect("the security receiver's certificate");
+    siem.asking(
+        certificate.as_bytes(),
+        key.as_bytes(),
+        built.roots.as_bytes(),
+    );
+
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), &at),
+            &at,
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![shipped_card(network)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![
+                    credential("atomos.vault", &built.own),
+                    setup_credential(&at, &built.vault, &built.own),
+                ],
+                ..described(&at)
+            },
+        )
+    });
+    let said = machine
+        .until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Timeout::Boot.duration(),
+        )
+        .plain();
+    it_handed_over(&said);
+    nothing_failed_to_start(&said);
+    each_runs_confined(
+        &said,
+        &[
+            "atomos-node-journal.service",
+            "atomos-node-security.service",
+        ],
+    );
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    let (_, journal_after) = taken_until(
+        &received,
+        &machine,
+        Timeout::Boot.duration(),
+        (
+            "the journal's receiver takes the journal",
+            |records: &[_]| !records.is_empty(),
+        ),
+    );
+
+    // Root logs in: what the journal's receiver took is the journal, and
+    // the SIEM takes the logon logind says of it.
+    let (taken, kept) = as_the_journal_holds(&received, &machine, port, &at.join("keys/ssh-root"));
+    let logon = |record: &atomos_node::otlp::Record| {
+        integer_attribute(record, "ocsf.class_uid") == Some(3002)
+            && integer_attribute(record, "ocsf.activity_id") == Some(1)
+            && attribute(record, "ocsf.user.name") == Some("root")
+    };
+    let (events, siem_after) = taken_until(
+        &siem,
+        &machine,
+        Timeout::Boot.duration(),
+        ("the SIEM takes root's logon", |records: &[_]| {
+            records.iter().any(logon)
+        }),
+    );
+    every_request_names_the_machine(&siem);
+    // Nothing that is no security event; and each the journal's receiver
+    // takes too, by the entry's name.
+    every_record_is_an_event_of(&events, 3002);
+    let (_, both_after) = taken_until(
+        &received,
+        &machine,
+        Timeout::Boot.duration(),
+        (
+            "the journal's receiver takes the SIEM's events",
+            |records: &[_]| {
+                events.iter().all(|event| {
+                    records
+                        .iter()
+                        .any(|record| attribute(record, UID) == attribute(event, UID))
+                })
+            },
+        ),
+    );
+    eprintln!(
+        "secured: the journal's receiver took its first record {journal_after:?} after the \
+         summary, {taken} entries, {kept} kept on the machine; the SIEM took root's logon \
+         {siem_after:?} after the login, {} events, the journal's receiver each {both_after:?} \
+         after",
+        events.len()
+    );
+}
+
 /// Metered (roadmap M7.2), on the machine `machine` that ships to
 /// `received`, through `port` as root with `key`: what it says of it.
 #[expect(
@@ -289,6 +414,8 @@ fn said_by_anyone<'a>(
         .filter(|record| match &record.body {
             Value::String(said) => said.contains(text),
             Value::Bytes(said) => String::from_utf8_lossy(said).contains(text),
+            // A number is no text: none holds `text`.
+            Value::Int(_) => false,
         })
         .collect()
 }

@@ -351,6 +351,14 @@ pub const PASSED_OVER: FieldName = FieldName::new("ATOMOS_LOGIN_PASSED_OVER");
 /// reader of the journal asks for by name.
 pub const FIELDS: [FieldName; 6] = [ACCOUNT, FAILURES, WAIT, CALLER, STATUS, PASSED_OVER];
 
+/// The unit that says these messages: the login daemon's, named as its
+/// program (roadmap M22.16). A security receiver is sent an attempt's
+/// outcome -- [`LOGIN_AUTHENTICATED`], [`LOGIN_GUESS_FAILED`],
+/// [`LOGIN_REFUSED`], [`LOGIN_FAILED_CLOSED`] -- only where journald says
+/// this unit wrote it (decision 0356), so the daemon's carrier gives its
+/// unit this name, read from here.
+pub const UNIT: &str = "atomos-login.service";
+
 #[cfg(test)]
 mod tests {
     use super::FIELDS;

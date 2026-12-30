@@ -55,6 +55,14 @@
 //!   `io.systemd.Metrics` over it -- its own account, no network, of `/run`
 //!   what it reads alone.
 //!
+//! Where the project names a security receiver (`telemetry.security`,
+//! roadmap M7.55), the same again for it: its settings,
+//! `/etc/atomos/telemetry-security`, its authority outside the domain, and
+//! a unit of its own, `atomos-node-security.service`, which runs
+//! `atomos-node ship-security` -- the same program, account, certificate
+//! and state directory, its cursor a file of its own beside the journal's
+//! -- so that a receiver that is away holds back nothing the other takes.
+//!
 //! The program itself is not written here: it is one of the programs atomos
 //! ships for the target, beside the keyring, and the build puts it into the
 //! image with the vault it needs -- where the machine ships its journal, and
@@ -68,7 +76,8 @@ use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{
-    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, UNIT, entry, provider, providers,
+    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, SECURITY_AUTHORITY, SECURITY_UNIT, UNIT,
+    entry, provider, providers,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
@@ -80,9 +89,11 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
-use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+use atomos_node::selection::Selection;
+use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, SECURITY_FILE, Settings, VOLATILE};
 use atomos_program_manifest::{
-    Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root, Shown, User,
+    Directories, Enforcement, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root,
+    Shown, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
@@ -197,12 +208,40 @@ const RECEIVER_AUTHORITY: &str = "authority";
 /// between each.
 const SOURCES: &str = "sources";
 
+/// The input naming the security receiver, where the project names one.
+const SECURITY_TO: &str = "security-to";
+
+/// The input holding the authority the security receiver is certified by
+/// outside the project's domain.
+const SECURITY_RECEIVER_AUTHORITY: &str = "security-authority";
+
+/// What each shipper is: its selection, its unit, its settings' file, the
+/// file of its receiver's authority outside the domain, and what its unit
+/// says it does.
+const SHIPPERS: [(Selection, &str, &str, &str, &str); 2] = [
+    (
+        Selection::Journal,
+        UNIT,
+        FILE,
+        AUTHORITY,
+        "Ship the machine's journal to the project's telemetry receiver",
+    ),
+    (
+        Selection::Security,
+        SECURITY_UNIT,
+        SECURITY_FILE,
+        SECURITY_AUTHORITY,
+        "Ship the machine's security events to the project's security receiver",
+    ),
+];
+
 /// The program's part of the keyring's table.
 fn table() -> String {
     format!("{CREDENTIAL_TABLES}/telemetry")
 }
 
-/// The shipper's unit, reading the journal in `journal`: the account that
+/// The unit of the shipper of `selection`, its name `name` and its
+/// description `said`, reading the journal in `journal`: the account that
 /// owns its cursor, in the journal's group, the directory read-only, the
 /// internet, and the credential the keyring gives it -- once journald moved
 /// what it kept in memory to the pool, once a name can be asked -- and the
@@ -212,8 +251,9 @@ fn table() -> String {
 /// no batch, and the shipper asks it again after its backoff, five minutes
 /// at most (`atomos_node::shipping`), the entries waiting in the journal
 /// meanwhile.
-fn unit(journal: &str) -> Service {
-    let mut service = Service::declared(manifest(journal)).in_layer(Layer::Agent);
+fn unit(journal: &str, (selection, name, said): (Selection, &str, &str)) -> Service {
+    let mut service =
+        Service::declared(manifest(journal, (selection, name, said))).in_layer(Layer::Agent);
     service.after = vec![
         "systemd-journal-flush.service".to_owned(),
         "nss-lookup.target".to_owned(),
@@ -224,12 +264,13 @@ fn unit(journal: &str) -> Service {
     )
 }
 
-/// atomos-node's shipper of the journal, as the build knows it (decision
-/// 0323), reading the journal in `journal`.
-fn manifest(journal: &str) -> ProgramManifest {
+/// atomos-node's shipper of `selection` -- the journal, or the security
+/// events --, as the build knows it (decision 0323): its unit named `name`
+/// and described `said`, reading the journal in `journal`.
+fn manifest(journal: &str, (selection, name, said): (Selection, &str, &str)) -> ProgramManifest {
     ProgramManifest {
         own: Some(&atomos_programs::NODE),
-        start: vec!["ship-journal".to_owned()],
+        start: vec![selection.command().to_owned()],
         kind: Kind::Notify,
         watchdog: Some(WATCHDOG.to_owned()),
         restart: Restart::Recovering(RECOVERY),
@@ -248,10 +289,16 @@ fn manifest(journal: &str) -> ProgramManifest {
             memory: Some(format!("{}M", MEMORY >> 20)),
             ..Limits::default()
         },
-        ..ProgramManifest::new(
-            UNIT.trim_end_matches(".service"),
-            "Ship the machine's journal to the project's telemetry receiver",
-        )
+        // The security events' shipper is a unit that came after the rule
+        // that a new unit brings its own profile (D-20261230-0038-3): it
+        // runs under its own, enforced, compiled from this manifest and its
+        // trace (the coordinator, 2026-12-29 19:0x: no debt row for it).
+        // The journal's shipper keeps its row of the debt until M4.9.
+        apparmor: match selection {
+            Selection::Journal => Enforcement::Laid,
+            Selection::Security => Enforcement::Enforced,
+        },
+        ..ProgramManifest::new(name.trim_end_matches(".service"), said)
     }
 }
 
@@ -420,8 +467,22 @@ impl Legacy for Telemetry {
                 .declared("telemetry.authority", at(authority))
                 .with(RECEIVER_AUTHORITY, authority.value.as_str());
         }
-        for place in systemd::written_by(&unit(journal)) {
-            step = step.writes(place);
+        if let Some(security) = telemetry.value.security() {
+            step = step
+                .writes(Place::path(SECURITY_FILE))
+                .declared("telemetry.security.to", at(security.to))
+                .with(SECURITY_TO, security.to.value.as_str());
+            if let Some(authority) = security.authority {
+                step = step
+                    .writes(Place::path(SECURITY_AUTHORITY))
+                    .declared("telemetry.security.authority", at(authority))
+                    .with(SECURITY_RECEIVER_AUTHORITY, authority.value.as_str());
+            }
+        }
+        for (selection, name, _, _, said) in shippers(&step) {
+            for place in systemd::written_by(&unit(journal, (selection, name, said))) {
+                step = step.writes(place);
+            }
         }
         if !providers.is_empty() {
             for service in std::iter::once(metrics_unit()).chain(providers.iter().map(provided)) {
@@ -463,29 +524,7 @@ impl Legacy for Telemetry {
                 problem: format!("a step with no {name} in it, which the planner does not produce"),
             })
         };
-        let (to, journal, entry) = (input(TO)?, input(JOURNAL)?, input(ENTRY)?);
-        // The one authority the receiver is taken by: its own, where the
-        // project names one for a receiver outside its domain, and the
-        // project's root, which the trust module puts there, where not.
-        // And the coding it is sent: gzip, the one every receiver of OTLP's
-        // takes, outside the domain; Zstandard to the project's own stores,
-        // where their releases decode it.
-        let (root, outside, coding) = match step.inputs.get(RECEIVER_AUTHORITY) {
-            Some(authority) => {
-                systemfile::install_value(
-                    build.image,
-                    &SystemFile {
-                        path: AUTHORITY.to_owned(),
-                        contents: authority.clone(),
-                        because: "the authority atomos-node takes the receiver by, outside the \
-                                  project's domain (telemetry.authority)"
-                            .to_owned(),
-                    },
-                )?;
-                (AUTHORITY, true, Coding::Gzip)
-            }
-            None => (Trust::FILE, false, own_coding(&STORES)?),
-        };
+        let (journal, entry) = (input(JOURNAL)?, input(ENTRY)?);
         let providers = input(SOURCES)?
             .split_whitespace()
             .map(|interface| {
@@ -498,37 +537,58 @@ impl Legacy for Telemetry {
                 })
             })
             .collect::<Result<Vec<Provider>, Error>>()?;
-        let settings = Settings {
-            to: to.clone(),
-            root: root.to_owned(),
-            outside,
-            coding,
-            journal: journal.clone(),
-            sources: providers
-                .iter()
-                .map(|provider| provider.interface.to_owned())
-                .collect(),
-        }
-        .written()
-        .map_err(systemfile::unwritable(ID))?;
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: FILE.to_owned(),
-                contents: settings,
-                because:
-                    "where atomos-node ships the journal to, and where it reads it (telemetry)"
-                        .to_owned(),
-            },
-        )?;
         // Root's alone, as every part of the table is: the names are nobody
         // else's business. Each of the agent's units is given it.
-        let mut given = format!(
+        let mut given = String::from(
             "# Written by atomos: atomos-node is given the machine's certificate for\n\
-             # the telemetry receiver, its chain and its key, the machine's own entry\n\
-             # of the project's vault (roadmap M7.5, M7.2).\n\
-             give\t{UNIT}\t{CREDENTIAL}\t{entry}\n"
+             # the telemetry receivers, its chain and its key, the machine's own entry\n\
+             # of the project's vault (roadmap M7.5, M7.55, M7.2).\n",
         );
+        for (selection, name, file, authority_file, said) in shippers(step) {
+            let (to, authority) = match selection {
+                Selection::Journal => (input(TO)?, step.inputs.get(RECEIVER_AUTHORITY)),
+                Selection::Security => (
+                    input(SECURITY_TO)?,
+                    step.inputs.get(SECURITY_RECEIVER_AUTHORITY),
+                ),
+            };
+            let (root, outside, coding) =
+                authority_of(build.image, selection, authority, authority_file)?;
+            let settings = Settings {
+                to: to.clone(),
+                root: root.to_owned(),
+                outside,
+                coding,
+                journal: journal.clone(),
+                // The metrics go with the journal, to its receiver.
+                sources: match selection {
+                    Selection::Journal => providers
+                        .iter()
+                        .map(|provider| provider.interface.to_owned())
+                        .collect(),
+                    Selection::Security => Vec::new(),
+                },
+            }
+            .written()
+            .map_err(systemfile::unwritable(ID))?;
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: file.to_owned(),
+                    contents: settings,
+                    because: format!(
+                        "where atomos-node ships {} to, and where it reads the journal ({})",
+                        match selection {
+                            Selection::Journal => "the journal",
+                            Selection::Security => "the security events",
+                        },
+                        field(selection, "to")
+                    ),
+                },
+            )?;
+            let _ = writeln!(given, "give\t{name}\t{CREDENTIAL}\t{entry}");
+            systemd::install(build.image, ID, &unit(journal, (selection, name, said)))?;
+        }
         if !providers.is_empty() {
             let _ = writeln!(given, "give\t{METRICS_UNIT}\t{CREDENTIAL}\t{entry}");
         }
@@ -536,7 +596,6 @@ impl Legacy for Telemetry {
             .image
             .write(&table(), given.as_bytes(), 0o600)
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        systemd::install(build.image, ID, &unit(journal))?;
         if !providers.is_empty() {
             systemd::install(build.image, ID, &metrics_unit())?;
             for provider in &providers {
@@ -545,6 +604,71 @@ impl Legacy for Telemetry {
         }
         Ok(())
     }
+}
+
+/// The file of the one authority the receiver of `selection` is taken by,
+/// whether it is outside the project's domain, and the coding it is sent:
+/// its own authority, written to `authority_file`, where the project names
+/// one for a receiver outside its domain, sent gzip, the one coding every
+/// receiver of OTLP's takes; and the project's root, which the trust module
+/// puts there, where not -- the journal's receiver then the project's own
+/// stores, sent Zstandard where their releases decode it ([`own_coding`]),
+/// and the security receiver a system of its own (decision 0356 point 6),
+/// whatever it decodes, sent gzip as well.
+fn authority_of<'a>(
+    image: &mut atomos_modulekit::rootfs::Rootfs,
+    selection: Selection,
+    authority: Option<&String>,
+    authority_file: &'a str,
+) -> Result<(&'a str, bool, Coding), Error> {
+    let Some(authority) = authority else {
+        let coding = match selection {
+            Selection::Journal => own_coding(&STORES)?,
+            Selection::Security => Coding::Gzip,
+        };
+        return Ok((Trust::FILE, false, coding));
+    };
+    systemfile::install_value(
+        image,
+        &SystemFile {
+            path: authority_file.to_owned(),
+            contents: authority.clone(),
+            because: format!(
+                "the authority atomos-node takes the receiver by, outside the project's domain \
+                 ({})",
+                field(selection, "authority")
+            ),
+        },
+    )?;
+    Ok((authority_file, true, Coding::Gzip))
+}
+
+/// The field of `selection`'s receiver named `key`: `telemetry.to`,
+/// `telemetry.security.authority`.
+fn field(selection: Selection, key: &str) -> String {
+    match selection {
+        Selection::Journal => format!("telemetry.{key}"),
+        Selection::Security => format!("telemetry.security.{key}"),
+    }
+}
+
+/// The shippers `step` writes: the journal's, and the security events'
+/// where it names a security receiver.
+fn shippers(
+    step: &Step,
+) -> Vec<(
+    Selection,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+)> {
+    SHIPPERS
+        .into_iter()
+        .filter(|(selection, ..)| {
+            *selection == Selection::Journal || step.inputs.contains_key(SECURITY_TO)
+        })
+        .collect()
 }
 
 #[cfg(test)]

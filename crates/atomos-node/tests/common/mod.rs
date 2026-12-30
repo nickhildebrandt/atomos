@@ -2,7 +2,10 @@
 
 //! What the observers' tests in a namespace of their own share: the
 //! namespace entered ([`entered`]) and its kernel asked over route netlink
-//! ([`Rtnetlink`]).
+//! ([`Rtnetlink`]); and what the shipper's oracle tests share: the digest
+//! every schema they read is pinned by -- OpenTelemetry's protocol files
+//! (`protoc.rs`) and OCSF's schema (`ocsf.rs`), each held to its
+//! `SHA256SUMS` ([`sha256`]).
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
@@ -90,4 +93,9 @@ pub(crate) fn entered() -> Result<(), String> {
             .map_err(|error| format!("{file}: {}", atomos_error::said(&error)))?;
     }
     Ok(())
+}
+
+/// The SHA-256 of `bytes`, in hexadecimal, as `SHA256SUMS` writes it.
+pub(crate) fn sha256(bytes: &[u8]) -> String {
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }

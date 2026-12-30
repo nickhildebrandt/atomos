@@ -4061,14 +4061,16 @@ inherited from the workspace, each by the crate it is:
   every `--json` answer its report is written in, on `atomos-catalogue`,
   whose entries it names its warnings by (§5d rule 11), and on
   `atomos-security-documents`, whose readers read the image's bill and
-  OSV's records, and on `atomos-intake`, the one upstream watch's intake
-  rule, which weighs a release by the vulnerabilities it fixes as the scan
-  rates them -- its `urgent` the rule's one predicate of a severe fix
-  (roadmap M24.9); its build script on `atomos-epoch`, which works out the
-  epoch of the form it keeps NVD's assessments in (§13). It is the build
-  side's: a scan runs where images are built, never on a device (round
-  16), and nothing on the target reaches it. `atomos-cli` runs it as
-  `atomos scan`.
+  OSV's records, on `atomos-intake`, the one upstream watch's intake
+  rule, which weighs a release by the vulnerabilities it fixes as the
+  scan rates them -- its `urgent` the rule's one predicate of a severe
+  fix (roadmap M24.9), and on `atomos-journal`, whose priorities and their
+  one pairing with OCSF's severity a finding's rating is said in, as a
+  security event shipped to a SIEM is (decision 0356); its build script on
+  `atomos-epoch`, which works out the epoch of the form it keeps NVD's
+  assessments in (§13). It is the build side's: a scan runs where
+  images are built, never on a device (round 16), and nothing on the target
+  reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a document is held to,
   `atomos-cyclonedx-form`, CycloneDX's form, which a CycloneDX document is

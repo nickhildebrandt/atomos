@@ -167,6 +167,11 @@ const TELEMETRY_TRUSTS: &str =
 const METRICS_TRUSTS: &str =
     "/etc/systemd/system/atomos-node-metrics.service.d/95-atomos-test-world.conf";
 
+/// The same, over the unit that sends the security events to the project's
+/// security receiver (roadmap M7.55).
+const SECURITY_TELEMETRY_TRUSTS: &str =
+    "/etc/systemd/system/atomos-node-security.service.d/95-atomos-test-world.conf";
+
 /// Where a test stands the receiver a machine ships its journal to: on the
 /// host, which a guest on QEMU's user network reaches at this address.
 const RECEIVER_AT: &str = "10.0.2.2";
@@ -614,6 +619,8 @@ fn journal_rule() -> &'static str {
 /// [`crate::Error::World`] where OpenSSL could not make the world's
 /// authority.
 pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::Error> {
+    use std::fmt::Write as _;
+
     let authority = atomos_engine::world::authority()?;
     let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
     let over_tls = read
@@ -674,8 +681,25 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
     }
     let ships = read.telemetry.is_some();
     if let Some(to) = &read.telemetry {
-        let shippers =
-            std::iter::once(TELEMETRY_TRUSTS).chain(read.metered.then_some(METRICS_TRUSTS));
+        // Each shipper's unit -- the journal's, the metrics' where the
+        // machine ships them, and the security events' where the project
+        // names a security receiver (roadmap M7.55) -- told the world's
+        // authority and the receivers' names alike.
+        let mut hosts = format!(
+            "# Written by atomos for a test: the receivers, which the test stands on the \
+             host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
+            atomos_config::schema::telemetry::host_of(to)
+        );
+        if let Some(security) = &read.security {
+            let _ = writeln!(
+                hosts,
+                "{RECEIVER_AT}\t{}",
+                atomos_config::schema::telemetry::host_of(security)
+            );
+        }
+        let shippers = std::iter::once(TELEMETRY_TRUSTS)
+            .chain(read.metered.then_some(METRICS_TRUSTS))
+            .chain(read.security.is_some().then_some(SECURITY_TELEMETRY_TRUSTS));
         for drop_in in shippers {
             out.push((
                 drop_in.to_owned(),
@@ -685,14 +709,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
                 ),
             ));
         }
-        out.push((
-            TELEMETRY_HOSTS.to_owned(),
-            format!(
-                "# Written by atomos for a test: the receiver of the journal, which the test \
-                 stands on the host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
-                atomos_config::schema::telemetry::host_of(to)
-            ),
-        ));
+        out.push((TELEMETRY_HOSTS.to_owned(), hosts));
     }
     if keeps || ships || clocked || !asked.is_empty() || !read.feeds.is_empty() {
         out.push((
