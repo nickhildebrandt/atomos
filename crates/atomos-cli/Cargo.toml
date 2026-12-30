@@ -322,7 +322,9 @@ serde = { features = ["derive"], workspace = true }
 atomos-activation = { workspace = true }
 # The archives the Archive Manager extracts in a person's session in the
 # QEMU desktop test -- its members, a set-user-ID one, one that climbs out
-# and a link out -- written by the one tar writer (decision 0135).
+# and a link out -- written by the one tar writer (decision 0135); and the
+# archives of a container image a QEMU test builds and hands a member of a
+# cluster (`pod_image`).
 atomos-archive = { workspace = true }
 # The recipe list every program an image carries is held to by its
 # DT_NEEDED in the effect stage (roadmap M24.8), the base line's, and the
@@ -392,6 +394,10 @@ atomos-palette = { workspace = true }
 # writes and of a terminal's unit the Console's host starts, which the
 # desktop's acceptance reads the shell's parts and the Console's shell by.
 atomos-peer = { workspace = true }
+# Where AppArmor's parser lies and the profiles and the kernel's policy are,
+# as the unit writer, the claims and the test daemon say them: the QEMU
+# tests of enforced profiles and of k3s's containerd read them there.
+atomos-program-manifest = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,

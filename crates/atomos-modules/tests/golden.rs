@@ -1076,7 +1076,8 @@ fn the_examples_profiles_are_held_to_their_goldens() {
 /// `Enforcement` and the claims' list are one fact -- each named by its own
 /// profile, requiring and ordered after the one loader of it, whose unit
 /// runs the parser on that profile alone; and the image installs
-/// `AppArmor`'s parser where one is, and only there.
+/// `AppArmor`'s parser where one is or the machine is a cluster's member,
+/// and only there.
 #[test]
 fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
     for example in [
@@ -1141,7 +1142,7 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
                 .installs
                 .iter()
                 .any(|name| name == "apparmor")),
-            !claimed.is_empty(),
+            atomos_config::expectations::parser_on(&built.config),
             "{example}"
         );
     }

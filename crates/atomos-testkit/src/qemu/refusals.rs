@@ -350,25 +350,30 @@ mod tests {
             ),
             Ok(())
         );
-        let Err(Refused::OnTheSerialLine { lines }) = judged_provoking(
+        // Another profile's refusal is never excused: the console's lines
+        // fail the test, that refusal first.
+        let judged = judged_provoking(
             Records::Console,
             &refused,
             journal,
             (Some("atomos-zfs-arc"), &[]),
-        ) else {
-            panic!("another profile's refusal was excused");
-        };
-        assert!(
-            lines
-                .first()
-                .is_some_and(|line| line.contains("profile /usr/sbin/unbound")),
-            "{lines:?}"
         );
         assert!(
-            lines.iter().any(|line| line
-                == "no refusal of the profile atomos-zfs-arc, which the test provokes, is on \
-                    the console"),
-            "{lines:?}"
+            matches!(judged, Err(Refused::OnTheSerialLine { .. })),
+            "{judged:?}"
+        );
+        let said = judged
+            .err()
+            .map_or_else(String::new, |refused| refused.to_string());
+        assert!(
+            said.starts_with("AppArmor refused, on the serial line:\nprofile /usr/sbin/unbound:"),
+            "{said}"
+        );
+        assert!(
+            said.lines().any(|line| line
+                == "no refusal of the profile atomos-zfs-arc, which the test provokes, is on the \
+                    console"),
+            "{said}"
         );
         assert_eq!(
             judged_provoking(
@@ -630,5 +635,32 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// Verifies: M4.9, M4.97 (a refusal the test provokes, and one it
+    /// declares, fail no test). Technique: fault injection -- a machine whose
+    /// serial line holds a refusal by the profile the test provokes and the
+    /// kernel's record of a start refused for want of its profile, which the
+    /// test declares; ended and dropped. Oracle: the test ends, judged.
+    #[test]
+    fn a_machine_whose_line_holds_what_its_test_provokes_and_declares_passes_its_end() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let said = format!(
+            "{}[   12.000001] audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" \
+             operation=\"open\" profile=\"atomos-zfs-arc\" name=\"/etc/atomos/zfs-arc-share\" \
+             pid=812 comm=\"atomos-zfs-arc\" requested_mask=\"r\" denied_mask=\"r\"\n\
+             [   13.000001] audit: type=1400 audit(1798123975.596:3): apparmor=\"DENIED\" \
+             operation=\"change_onexec\" info=\"label not found\" error=-2 \
+             profile=\"unconfined\" name=\"atomos-other\" pid=813 comm=\"(other)\"\n",
+            crate::qemu::tests::kernel_started("enabled")
+        );
+        let mut machine = crate::qemu::tests::ended_before_its_line(workspace.path(), &said);
+        machine.provoking("atomos-zfs-arc");
+        machine.excusing(atomos_test_world::refusal::Provoked::of(
+            "unconfined",
+            "change_onexec",
+            "atomos-other",
+        ));
+        drop(machine);
     }
 }

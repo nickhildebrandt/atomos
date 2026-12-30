@@ -16,10 +16,29 @@ pub const SLOT_LINKS: &str = "/dev/disk/atomos";
 /// it is written against (`apparmor.d(5)`).
 pub const PROFILES: &str = "/etc/apparmor.d";
 
+/// The name of `AppArmor`'s parser, [`PARSER`]'s file: what a command that
+/// runs it names, by its path or by the `PATH` -- containerd runs it so.
+pub const PARSER_NAME: &str = "apparmor_parser";
+
 /// `AppArmor`'s parser, which compiles a profile for the running kernel and
-/// loads it (`apparmor_parser(8)`): run by a profile's loader alone
-/// ([`profile_loader`]), on an image where a profile is enforced.
+/// loads it (`apparmor_parser(8)`): run by a profile's loader
+/// ([`profile_loader`]), on an image where a profile is enforced, and by
+/// k3s's containerd, for the profile it gives its containers (roadmap M4.9,
+/// measurement 0400). [`PARSER_NAME`] in Debian's `/usr/sbin`, as a test
+/// holds.
 pub const PARSER: &str = "/usr/sbin/apparmor_parser";
+
+/// The kernel's `AppArmor` policy as the security file system shows it
+/// (`apparmor(7)`): what a profile's loader writes to load one.
+pub const POLICY: &str = "/sys/kernel/security/apparmor";
+
+/// The kernel's list of the profiles it holds, a line `<name> (<mode>)`
+/// each: `profiles` in [`POLICY`], as a test holds.
+pub const POLICY_PROFILES: &str = "/sys/kernel/security/apparmor/profiles";
+
+/// Where a profile's name written takes the profile out of the kernel's
+/// policy: `.remove` in [`POLICY`], as a test holds.
+pub const POLICY_REMOVE: &str = "/sys/kernel/security/apparmor/.remove";
 
 /// The unit that loads the `AppArmor` profile `profile` into the kernel
 /// before the service it confines starts: `atomos-profile@<profile>`, one

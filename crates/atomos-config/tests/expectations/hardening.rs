@@ -1785,8 +1785,9 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 /// the breaker unloads it, the unit stops and its message names it).
 ///
 /// Each enforced unit's profile is claimed loaded and enforcing, broken by
-/// taking it away and starting the unit again -- which must fail, the unit
-/// left stopped -- and mended by its loader; and the unit is claimed
+/// taking it away and stopping the unit -- never starting it while broken,
+/// whose refusal the QEMU test provokes and holds itself -- and mended by
+/// its loader and the unit started again; and the unit is claimed
 /// ordered after its loader, broken by a copy of the unit without that
 /// order laid above the image's. Its loader is held under its ceiling, and
 /// a machine with no enforced unit claims none of it.
@@ -1971,4 +1972,45 @@ fn the_parser_is_claimed_run_by_the_loaders_alone() {
     assert!(mends.starts_with("rm -f ") && mends.contains("atomos-broken-parser.service"));
     assert_eq!(parsing.level, Level::Two);
     assert_eq!(parsing.origin, Origin::defaulted("hardening"));
+}
+
+/// Verifies: STD-SEC-38, M4.9, REQ-SEC-150. Technique: partition -- a
+/// member of a site's cluster, a machine with a pool outside one, and a
+/// machine with neither. Oracle: specification (measurement 0400: k3s's
+/// containerd confines its containers only where the parser is on the
+/// node; the coordinator's ruling of 2026-12-30: on every member, no two
+/// differing).
+///
+/// `AppArmor`'s parser is in the image of every member of a cluster, for
+/// k3s's containerd, and of every machine with an enforced unit, for its
+/// loader -- and on no other; where it is, the claim that names its two
+/// runners is made.
+#[test]
+fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
+    use atomos_config::expectations::{PARSER_RUN_BY_LOADERS_ALONE, enforced_on, parser_on};
+    let member = super::common::configurations()
+        .into_iter()
+        .map(|(_, config)| config)
+        .find(|config| config.cluster.is_some())
+        .expect("the acceptance tests' cluster");
+    let pooled = alone(
+        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    let neither =
+        alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    for (config, on) in [(&member, true), (&pooled, true), (&neither, false)] {
+        let name = config.name.value.host_name();
+        assert_eq!(parser_on(config), on, "{name}");
+        assert_eq!(
+            atomos_config::expectations::derive(config)
+                .iter()
+                .any(|claim| claim.id == PARSER_RUN_BY_LOADERS_ALONE),
+            on,
+            "{name}"
+        );
+    }
+    assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
+    assert_eq!(enforced_on(&neither), Vec::<String>::new());
 }

@@ -2,24 +2,22 @@
 
 //! `profile-enforced` (docs/boot/testd.md): the kernel's `AppArmor` policy
 //! holds a profile of the name, in enforce mode (roadmap M4.9) -- read from
-//! the policy's own list, `/sys/kernel/security/apparmor/profiles`, a line
-//! `<name> (<mode>)` for each profile loaded, the name whole: never a line
-//! of another profile whose name only begins or ends with it.
+//! the policy's own list ([`POLICY_PROFILES`]), a line `<name> (<mode>)` for
+//! each profile loaded, the name whole: never a line of another profile
+//! whose name only begins or ends with it.
+
+use atomos_program_manifest::facts::POLICY_PROFILES;
 
 use crate::answer::{Answer, value};
 
 /// The kind of the claim it answers.
 pub(crate) const KIND: &str = "profile-enforced";
 
-/// The kernel's list of the profiles it holds, and the mode of each
-/// (`apparmor(7)`, the security file system's `profiles`).
-const POLICY: &str = "/sys/kernel/security/apparmor/profiles";
-
 /// `profile-enforced` asked with `fields`: none where they are not a
 /// profile's name.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     match (kind, fields) {
-        (KIND, [profile]) => Some(answered(std::fs::read(POLICY), profile)),
+        (KIND, [profile]) => Some(answered(std::fs::read(POLICY_PROFILES), profile)),
         _ => None,
     }
 }
@@ -30,7 +28,7 @@ fn answered(read: Result<Vec<u8>, std::io::Error>, profile: &str) -> Answer {
     match read {
         Ok(listed) => judged(&String::from_utf8_lossy(&listed), profile),
         Err(error) => Answer::Failed(format!(
-            "{POLICY} was not read: {}",
+            "{POLICY_PROFILES} was not read: {}",
             atomos_error::said(&error)
         )),
     }
@@ -138,15 +136,16 @@ mod tests {
             answered(Ok(LISTED.as_bytes().to_vec()), "atomos-zfs-arc"),
             Answer::Ok(value("atomos-zfs-arc (enforce)"))
         );
-        let Answer::Failed(why) = answered(
+        let not_read = answered(
             Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
             "atomos-zfs-arc",
-        ) else {
-            panic!("a list not read held");
-        };
-        assert!(
-            why.starts_with("/sys/kernel/security/apparmor/profiles was not read: "),
-            "{why}"
         );
+        assert!(
+            matches!(&not_read, Answer::Failed(why)
+                if why.starts_with("/sys/kernel/security/apparmor/profiles was not read: ")),
+            "{not_read:?}"
+        );
+        // And asked of this machine's own list, read or not: answered.
+        assert!(about(KIND, &["atomos-zfs-arc"]).is_some());
     }
 }
