@@ -36,9 +36,12 @@
 //! report, a script -- to standard output, so that a pipe gets the answer and
 //! nothing drawn. Where standard error is not a terminal nothing is drawn at
 //! all: a finished step is still its line, and no line is ever redrawn into a
-//! log. A display made to keep ([`Output::kept`]) writes neither: it keeps
-//! the status and the answers for whoever made it to read ([`Kept`]), as a
-//! test does with the work it runs in its own process.
+//! log -- and a step still running after thirty seconds is a line there too,
+//! and again at each later bound, so that a log of a run that hangs names the
+//! step that hangs (decision 0028, 2026-12-30). A display made to keep
+//! ([`Output::kept`]) writes neither: it keeps the status and the answers for
+//! whoever made it to read ([`Kept`]), as a test does with the work it runs in
+//! its own process.
 
 #![forbid(unsafe_code)]
 
@@ -187,17 +190,39 @@ impl Output {
         )
     }
 
-    /// A display on `sink`, `columns()` wide where it is `drawn`.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
-    )]
+    /// A display on `sink`, `columns()` wide where it is `drawn`, on the
+    /// machine's clock.
     fn with(
         verbose: bool,
         drawn: bool,
         colour: bool,
         sink: &Sink,
         columns: Arc<dyn Fn() -> usize + Send + Sync>,
+    ) -> Self {
+        Self::clocked(
+            verbose,
+            drawn,
+            colour,
+            sink,
+            columns,
+            board::Clock::system(),
+        )
+    }
+
+    /// [`Output::with`], keeping the time by `clock`: the time every step
+    /// begins and ends by, a running step's is drawn and said by, and a
+    /// logged line is laid out with.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
+    fn clocked(
+        verbose: bool,
+        drawn: bool,
+        colour: bool,
+        sink: &Sink,
+        columns: Arc<dyn Fn() -> usize + Send + Sync>,
+        clock: board::Clock,
     ) -> Self {
         let look = look::Look::new(colour);
         let (out, answers): (Box<dyn std::io::Write + Send>, _) = match sink {
@@ -210,14 +235,15 @@ impl Output {
         } else {
             Box::new(|| look::PLAIN_WIDTH)
         };
+        let started = clock.now();
         Self {
             shared: Arc::new(Shared {
                 verbose,
                 drawn,
                 look,
-                board: board::Board::new(drawn, look, out, width),
+                board: board::Board::new(drawn, look, clock, out, width),
                 columns,
-                started: Instant::now(),
+                started,
                 following: Mutex::new(Weak::new()),
                 timeline: OnceLock::new(),
                 answers,
@@ -576,7 +602,10 @@ impl Output {
         if self.shared.verbose {
             self.emit(&log::laid_out(
                 look,
-                self.shared.started.elapsed(),
+                self.shared
+                    .board
+                    .now()
+                    .saturating_duration_since(self.shared.started),
                 level,
                 &escaped(module.as_bytes()),
                 &record.named(),
@@ -604,12 +633,6 @@ impl Output {
             .following
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(route);
-    }
-
-    /// Whether status is drawn in place on a terminal, rather than written as
-    /// lines one after another.
-    pub(crate) fn drawn(&self) -> bool {
-        self.shared.drawn
     }
 
     /// The look the output was made with: its colours and its marks.

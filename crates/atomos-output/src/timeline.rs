@@ -182,16 +182,21 @@ impl Timeline {
         })
     }
 
-    /// A whole route, `title` on `track`, from `since` until now.
+    /// A whole route, `title` on `track`, from `since`, `took` long: by the
+    /// clock its steps are timed by, as [`Self::step`] is.
     ///
     /// # Errors
     ///
     /// As [`Self::step`].
-    pub fn route(&self, (title, track): (&str, u64), since: Instant) -> Result<(), Error> {
+    pub fn route(
+        &self,
+        (title, track): (&str, u64),
+        (since, took): (Instant, Duration),
+    ) -> Result<(), Error> {
         self.write(&Event {
             args: None,
             cat: Some("route"),
-            dur: Some(micros(since.elapsed())),
+            dur: Some(micros(took)),
             name: title,
             ph: "X",
             pid: self.process,

@@ -1205,3 +1205,16 @@ crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(1)	the moved clock's
 crates/atomos-reactor/src/worker.rs	Duration::from_secs(10)	a connection's head bound, whose end on the moved clock ends it
 crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the head bound the moved clock stands, and the step that reaches it
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give
+crates/atomos-output/src/board.rs	Duration::from_secs(30)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(1)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(2)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(4)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(8)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(18)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(28)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_mins(38)	a bound of a running step as the specification gives it (REQ-CLI-290, CLI-126): the table the code under test is held to
+crates/atomos-output/src/board.rs	Duration::from_millis(1)	the least a turn of a test's own clock moves it on, as a real turn takes time, and the moment past a bound it is set to: no wall clock reads it
+crates/atomos-output/src/route.rs	Duration::from_secs(29)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-output/src/route.rs	Duration::from_secs(30)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-output/src/route.rs	Duration::from_mins(5)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-output/src/route.rs	Duration::from_mins(25)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
