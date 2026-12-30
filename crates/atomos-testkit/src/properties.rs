@@ -75,6 +75,27 @@ pub fn with_cases(cases: u32) -> Config {
     kept(Config::with_cases(cases))
 }
 
+/// [`with_cases`] for a test that runs its own `TestRunner` -- a model
+/// stepped through generated sequences -- rather than a `proptest!` block,
+/// which names its file to proptest itself: its failing cases kept beside
+/// `source`, its own file as `file!()` gives it.
+#[must_use]
+pub fn with_cases_beside(cases: u32, source: &'static str) -> Config {
+    let mut configuration = with_cases(cases);
+    configuration.source_file = Some(source);
+    configuration
+}
+
+/// [`with_cases`], its failing cases kept nowhere: a breaker's run, which
+/// fails by design -- the product's model run with a fault planted -- and
+/// whose failing case is no regression of the product to try again.
+#[must_use]
+pub fn with_cases_unkept(cases: u32) -> Config {
+    let mut configuration = Config::with_cases(cases);
+    configuration.failure_persistence = None;
+    configuration
+}
+
 /// [`configuration`], with the tier's count as `variable` says it.
 fn tiered(variable: impl Fn(&str) -> Option<String>) -> Config {
     let mut configuration = Config::default();
@@ -140,6 +161,22 @@ mod tests {
         assert_eq!(unkept(counted), unkept(Config::with_cases(3)));
         assert_eq!(EXTENSION, "proptest-regressions");
         assert!(kept_beside_the_test(&super::configuration()));
+    }
+
+    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: partition (a model's own runner, the product's run and a breaker's). Oracle: specification.
+    ///
+    /// A run of a test's own `TestRunner` keeps its failing cases beside
+    /// the file it names, as a `proptest!` block's are; a breaker's keeps
+    /// none; both run the count asked.
+    #[test]
+    fn a_runner_s_own_run_keeps_its_cases_beside_its_file_and_a_breaker_s_none() {
+        let beside = super::with_cases_beside(64, file!());
+        assert!(kept_beside_the_test(&beside), "{beside:?}");
+        assert_eq!(beside.source_file, Some(file!()));
+        assert_eq!(beside.cases, 64);
+        let breaker = super::with_cases_unkept(64);
+        assert!(breaker.failure_persistence.is_none(), "{breaker:?}");
+        assert_eq!(breaker, unkept(Config::with_cases(64)));
     }
 
     /// Verifies: REQ-CI-593 (§5d rule 34). Technique: error guessing (a

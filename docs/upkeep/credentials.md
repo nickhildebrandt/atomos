@@ -153,7 +153,12 @@ blocks watchall and lifetimes; today the runtime entry
    first; it never signs an update. It alone may revoke the release key
    and name a new one in its place (D-20261227-1936-5).
 4. The test release key of the test laptop is retired in writing before
-   2026-12-31 (D-20261222-2202): the coordinator's act.
+   2026-12-31 (D-20261222-2202): the coordinator's act. *Amended
+   2026-12-30* (the owner's answer D-20261229-0241, 2026-12-29): the
+   test laptop is there until 2027-01-02; the test release key signs
+   only this laptop, never a release, and ends with the Secure Boot day
+   or 2027-01-02, its end the coordinator's. The same date of 2026-12-31
+   under "A ceremony due" and "Deadlines" reads so.
 
 ### The release key lost
 

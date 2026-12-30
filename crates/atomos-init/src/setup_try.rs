@@ -45,7 +45,7 @@ use std::path::Path;
 use atomos_init::esp::{self, boot_count};
 use atomos_init::slot::{self, CountedFile};
 use atomos_journal::Priority;
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{Existing, Name, moved_durably};
 
 use crate::machine_id::{self, Modules};
 
@@ -246,7 +246,7 @@ fn renamed(directory: &Path, name: &str, back: &str) -> Result<(), Error> {
     };
     // Never over a file there: the kernel refuses the name taken, in the
     // same step as the rename.
-    match moved(Name::path(&from), Name::path(&to), Existing::Refused) {
+    match moved_durably(Name::path(&from), Name::path(&to), Existing::Refused) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             return Err(Error::Taken {

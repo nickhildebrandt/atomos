@@ -30,17 +30,20 @@ data beside the image. It took 34 design decisions (D-1 to D-34, its
 section 9) and an independent security review with 22 findings (S-1 to
 S-22, its section 12).
 
-The owner answered on 2026-12-23. atomos never runs a foreign installation
-program (06:41). atomos does not officially support foreign programs in
-the system itself: development environments are the recommended way, and
-for services containers and virtual machines; whoever installs something
-else -- clones atomos, or brings a program that carries everything it
-needs -- does so unhindered and looks after it alone, and the
-documentation says exactly that (06:53). No foreign kernel modules, and
-NVIDIA only with the open source driver (06:53, confirming Q-072). A
-project's own commands get no network at build time, on the condition
-that this causes no problems and a person can realise everything that way
-(08:03).
+The owner answered on 2026-12-23. atomos never runs a foreign
+installation program (06:41). atomos does not officially support foreign
+programs in the system itself: development environments are the
+recommended way, and for services containers and virtual machines;
+whoever installs something else -- clones atomos, or brings a program
+that carries everything it needs -- does so unhindered and looks after
+it alone, and the documentation says exactly that (06:53). No foreign
+kernel modules, and NVIDIA only with the open source driver (06:53,
+confirming Q-072). *Amended 2026-12-30* (the owner's decision
+D-20261227-1051, 2026-12-27): NVIDIA graphics are not supported in 1.0;
+Intel and AMD get very good support with their open drivers. The clause
+on foreign kernel modules stands. A project's own commands get no
+network at build time, on the condition that this causes no problems and
+a person can realise everything that way (08:03).
 
 What remains of the study is the design of the command itself, which
 atomos needs either way: a project's own commands and atomos's own

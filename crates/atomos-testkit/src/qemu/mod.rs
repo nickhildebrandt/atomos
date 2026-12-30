@@ -35,6 +35,8 @@ mod claims;
 
 mod monitors;
 
+mod power_cut;
+
 mod said;
 
 use std::num::{NonZeroU32, NonZeroU64};
@@ -57,6 +59,7 @@ use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
+pub use power_cut::{Mark, Moment, Reached, Step};
 pub use refusals::{
     FITTING, Records, Refused, judged, judged_provoking, refused_nothing,
     refused_nothing_in_the_journal,
