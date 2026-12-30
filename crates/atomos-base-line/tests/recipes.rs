@@ -34,6 +34,10 @@ mod finished;
 #[path = "recipes/ninja.rs"]
 mod ninja;
 
+/// What a recipe leaves out of every image by its own statement.
+#[path = "recipes/left_out.rs"]
+mod left_out;
+
 /// The oracle of atomos's CIL compiler, `secilc`, built in its guest from
 /// the release the line's `SELinux` recipes pin.
 #[path = "recipes/oracle.rs"]
