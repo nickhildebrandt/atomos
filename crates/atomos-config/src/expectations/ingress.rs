@@ -784,7 +784,7 @@ pub(super) fn card_returning(config: &Config) -> Option<[String; 5]> {
     let name = &network.name.value;
     let socket = crate::ingress::cards(config)
         .into_iter()
-        .find(|socket| bond.sockets.contains(socket))?;
+        .find(|socket| bond.sockets.iter().any(|bonded| bonded.written() == socket))?;
     let attachment = attachments
         .iter()
         .find(|attachment| attachment.interface == *name)?;
