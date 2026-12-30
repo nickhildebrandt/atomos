@@ -1,0 +1,64 @@
+[package]
+name = "atomos-wayland-protocols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "generated"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT"
+name = "wayland"
+source = "git+https://gitlab.freedesktop.org/wayland/wayland"
+version = "1.26.0"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT"
+name = "wayland-protocols"
+source = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols"
+version = "1.50"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT"
+name = "wlroots"
+source = "git+https://gitlab.freedesktop.org/wlroots/wlroots"
+version = "0.20.3"
+
+[dependencies]
+# The server side's objects, connections and dispatch, which the generated
+# server code is written on (roadmap M22.5).
+atomos-wayland-server = { optional = true, workspace = true }
+# The refusal of a string the wire cannot carry (the wire module).
+thiserror = { workspace = true }
+# The protocol's vocabulary both sides are written in: each interface's
+# table, a message and its arguments.
+wayland-backend = { workspace = true }
+wayland-client = { optional = true, workspace = true }
+
+[dev-dependencies]
+# A refusal said with every cause under it, as every test says one.
+atomos-error = { workspace = true }
+# The pins read and written again as the update writes them
+# (tests/generated.rs).
+atomos-wayland-scanner = { workspace = true }
+# A copy of the crate, broken in each way the comparison must find, in a
+# directory of the test's own (tests/generated.rs, §5d rule 31).
+tempfile = { workspace = true }
+
+[features]
+client = ["dep:wayland-client"]
+# Both sides by default, so that the crate's own tests compile and lint
+# every line generated; a compositor or a client takes its side alone.
+default = ["client", "server"]
+server = ["dep:atomos-wayland-server"]
+
+[lints]
+workspace = true
