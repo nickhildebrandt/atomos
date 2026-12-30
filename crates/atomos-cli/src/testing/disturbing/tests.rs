@@ -324,6 +324,7 @@ fn each_disturbance_is_a_step_of_its_own_said_as_done_and_left_out_by_its_own_wo
             }),
             took: None,
             said: "TESTD ok tests:a [tests.a:1:3]\n".to_owned(),
+            aged: None,
         };
         assert_eq!(done.word().parse::<LeftOut>(), Ok(what.left_out_by()));
         let lost: Vec<String> = done.lost_ids().into_iter().collect();
@@ -432,6 +433,7 @@ fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
         meanwhile: None,
         took: None,
         said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n".to_owned(),
+        aged: None,
     }];
     let after: Vec<(String, Phase, Outcome, String)> = super::after_each(&done, &subject, &first)
         .into_iter()
@@ -489,6 +491,13 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
     drop(member);
 }
 
+/// The disturbances a run chooses, `left_out` left out, of a machine
+/// that depends on `world` and keeps the real clock, as every run but
+/// the long run's does.
+fn on_the_real_clock(left_out: &[LeftOut], world: World) -> Vec<Disturbance> {
+    Disturbance::chosen(left_out, (world, super::qemu::Clock::Real))
+}
+
 #[test]
 fn a_member_of_a_cluster_beside_another_is_taken_away_unless_left_out() {
     // A member of a cluster beside another (decision 0148), that member
@@ -505,29 +514,26 @@ fn a_member_of_a_cluster_beside_another_is_taken_away_unless_left_out() {
         LeftOut::Reboot,
     ];
     assert_eq!(
-        Disturbance::chosen(&done, clustered),
+        on_the_real_clock(&done, clustered),
         [Disturbance::Member, Disturbance::Alone]
     );
     let mut and_member = done.to_vec();
     and_member.push(LeftOut::Member);
     assert_eq!(
-        Disturbance::chosen(&and_member, clustered),
+        on_the_real_clock(&and_member, clustered),
         [Disturbance::Alone]
     );
     and_member.push(LeftOut::Alone);
-    assert_eq!(Disturbance::chosen(&and_member, clustered), []);
+    assert_eq!(on_the_real_clock(&and_member, clustered), []);
     // A member left running beside it -- one not booted, or the hub --
     // keeps a quorum: it is taken away, but the start is never alone.
     let one_beside = World {
         alone: false,
         ..clustered
     };
-    assert_eq!(
-        Disturbance::chosen(&done, one_beside),
-        [Disturbance::Member]
-    );
+    assert_eq!(on_the_real_clock(&done, one_beside), [Disturbance::Member]);
     // A machine of no cluster has neither.
-    assert_eq!(Disturbance::chosen(&done, World::default()), []);
+    assert_eq!(on_the_real_clock(&done, World::default()), []);
     assert_eq!(Disturbance::Member.done(), "a member of its cluster gone");
     assert!(
         Disturbance::Member
@@ -551,7 +557,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         alone: true,
     };
     assert_eq!(
-        Disturbance::chosen(&[], everything),
+        on_the_real_clock(&[], everything),
         [
             Disturbance::Degraded(Impairment::DELAY),
             Disturbance::Degraded(Impairment::LOSS),
@@ -569,7 +575,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         ]
     );
     assert_eq!(
-        Disturbance::chosen(
+        on_the_real_clock(
             &[
                 LeftOut::Reset,
                 LeftOut::Dhcp,
@@ -591,7 +597,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         ]
     );
     assert_eq!(
-        Disturbance::chosen(&[LeftOut::Disturbing, LeftOut::Reset], everything),
+        on_the_real_clock(&[LeftOut::Disturbing, LeftOut::Reset], everything),
         []
     );
 }
@@ -604,11 +610,11 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
     // A machine that depends on nothing of the world's has only what is
     // done to it; one that dials and is told nothing else, the provider.
     assert_eq!(
-        Disturbance::chosen(&[LeftOut::Reboot, LeftOut::Cables], World::default()),
+        on_the_real_clock(&[LeftOut::Reboot, LeftOut::Cables], World::default()),
         [Disturbance::Disk, Disturbance::Reset]
     );
     assert_eq!(
-        Disturbance::chosen(
+        on_the_real_clock(
             &[
                 LeftOut::Cables,
                 LeftOut::Disk,
@@ -624,7 +630,7 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
     );
     // And one that joins a WLAN, its access points.
     assert_eq!(
-        Disturbance::chosen(
+        on_the_real_clock(
             &[
                 LeftOut::Cables,
                 LeftOut::Disk,
@@ -640,7 +646,7 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
     );
     // And one that goes out by several ways (Q-272), its first failed.
     assert_eq!(
-        Disturbance::chosen(
+        on_the_real_clock(
             &[
                 LeftOut::Cables,
                 LeftOut::Disk,
@@ -664,7 +670,7 @@ fn a_machine_on_a_wire_has_its_segments_delayed_and_lossy() {
     // (M3.187).
     // One on a wire, its segment delayed and lossy.
     assert_eq!(
-        Disturbance::chosen(
+        on_the_real_clock(
             &[
                 LeftOut::Cables,
                 LeftOut::Disk,
@@ -685,7 +691,7 @@ fn a_machine_on_a_wire_has_its_segments_delayed_and_lossy() {
     // the air runs through no switch, so neither delay nor loss applies
     // -- and what both say names the wired segments alone.
     assert_eq!(
-        Disturbance::chosen(
+        on_the_real_clock(
             &[
                 LeftOut::Cables,
                 LeftOut::Disk,
@@ -720,6 +726,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             meanwhile: None,
             took: None,
             said: String::new(),
+            aged: None,
         },
         Disturbed {
             what: Disturbance::Reset,
@@ -730,6 +737,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             meanwhile: None,
             took: None,
             said: String::new(),
+            aged: None,
         },
         Disturbed {
             what: Disturbance::Uplink,
@@ -737,6 +745,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             meanwhile: None,
             took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
             said: String::new(),
+            aged: None,
         },
     ];
     let mut expected = Summary::new("Disturbing FAILED");
@@ -828,6 +837,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             }),
             took: Some("812 frames held 75 to 124 ms, 100 ms on average".to_owned()),
             said: String::new(),
+            aged: None,
         },
         Disturbed {
             what: Disturbance::Degraded(Impairment::LOSS),
@@ -838,6 +848,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             }),
             took: Some("9 of 900 frames lost, 1.00 %".to_owned()),
             said: String::new(),
+            aged: None,
         },
     ];
     assert!(came[0].recovered(), "what cannot hold fails nothing");
@@ -1080,8 +1091,11 @@ pub(in crate::testing) struct Scripted {
     said: String,
     answers: std::collections::VecDeque<String>,
     pub(in crate::testing) told: Vec<String>,
-    /// How long each wait for what it says was to be.
+    /// How long each wait for what it says was to be, and for each answer
+    /// to what it was told.
     pub(in crate::testing) waited: Vec<std::time::Duration>,
+    /// The clock its machine keeps.
+    pub(in crate::testing) clock: super::qemu::Clock,
 }
 
 impl Scripted {
@@ -1100,6 +1114,7 @@ impl Scripted {
             answers: answers.into_iter().collect(),
             told: Vec::new(),
             waited: Vec::new(),
+            clock: super::qemu::Clock::Real,
         }
     }
 
@@ -1108,6 +1123,15 @@ impl Scripted {
         Self {
             said: said.to_owned(),
             ..Self::saying(&[])
+        }
+    }
+
+    /// One whose machine keeps `clock`, saying `answers` as
+    /// [`Scripted::saying`] does.
+    pub(in crate::testing) fn keeping(clock: super::qemu::Clock, answers: &[&'static str]) -> Self {
+        Self {
+            clock,
+            ..Self::saying(answers)
         }
     }
 }
@@ -1141,9 +1165,10 @@ impl super::Asked for Scripted {
     fn told(
         &mut self,
         line: &str,
-        _: std::time::Duration,
+        patience: std::time::Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, anyhow::Error> {
+        self.waited.push(patience);
         let from = self.said.len();
         self.tell(line)?;
         self.said[from..]
@@ -1151,6 +1176,10 @@ impl super::Asked for Scripted {
             .find(|line| answered(line))
             .map(str::to_owned)
             .ok_or_else(|| anyhow::anyhow!("{line}: not answered"))
+    }
+
+    fn clock(&self) -> super::qemu::Clock {
+        self.clock
     }
 }
 
@@ -1423,6 +1452,66 @@ fn a_first_round_of_the_boot_longer_than_the_bound_is_asked_again_after_it() {
     );
 }
 
+/// Verifies: REQ-TEST-892. Requirement: the prober, keeping the host's
+/// clock, waits for what it
+/// asks of the image as long as the image's clock asks -- its first
+/// round of the boot, each round after a disturbance, its rounds while
+/// a link is degraded, and each operator's test it asks (the review of
+/// roadmap M0.78, finding 1). Technique: partition over the image's
+/// clock -- the virtual one; the real one waits each once, above.
+/// Oracle: specification (docs/boot/testd.md, `slower`): twenty times
+/// as long, the image's own line stretching its waits itself.
+#[test]
+fn the_prober_waits_for_the_image_as_long_as_the_image_s_clock_asks() {
+    use super::qemu::Clock;
+    let slower = Clock::Virtual.slower();
+    let (held, lost, again, round) = a_settling();
+    let mut image = Scripted::keeping(Clock::Virtual, &[lost, again]);
+    let mut prober = Scripted::saying(&[round, round]);
+    let timing = (super::FirstRound::OfTheBoot, super::SETTLING);
+    let settled = super::settled_by(
+        (&mut image, Some(&mut prober)),
+        &[],
+        &held,
+        timing,
+        &mut reading(&[0, 360, 420]),
+    )
+    .expect("settled");
+    assert!(settled.is_empty(), "{settled:?}");
+    assert_eq!(image.waited, [crate::testing::PROBING, super::RECOVERING]);
+    assert_eq!(
+        prober.waited,
+        [crate::testing::PROBING * slower, super::RECOVERING * slower]
+    );
+    // A round while a link is degraded, as the image keeps its clock.
+    let mut image = Scripted::keeping(Clock::Virtual, &[again]);
+    let mut prober = Scripted::saying(&[round]);
+    super::asked_beside(
+        &mut image,
+        Some(&mut prober),
+        (&[], &[]),
+        ("meanwhile", super::RECOVERING),
+    )
+    .expect("asked meanwhile");
+    assert_eq!(prober.waited, [super::RECOVERING * slower]);
+    // The round after a disturbance, and an operator's test it asks.
+    let mut prober = Scripted::saying(&[round, round]);
+    super::asked_across(
+        Some(&mut prober),
+        &[],
+        &["ssh:closed/lan".to_owned()],
+        (("again", super::RECOVERING), Clock::Virtual),
+    )
+    .expect("asked again");
+    assert_eq!(
+        prober.waited,
+        [super::RECOVERING * slower, super::A_TEST * slower]
+    );
+    let mut prober = Scripted::saying(&[round]);
+    super::asked_again("", (Some(&mut prober), Clock::Virtual), &[]).expect("asked again");
+    assert_eq!(prober.waited, [super::RECOVERING * slower]);
+}
+
 /// Requirement decision 0277 §3, by the coordinator's ruling of
 /// 2026-12-26: a claim still failing five minutes after the machines'
 /// first round of the boot ended fails the settling and is named.
@@ -1499,6 +1588,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
         "TESTD summary 0 answered, 0 failed\n",
         "what its daemon said, as its transcript holds it"
     );
+    assert_eq!(asked.image.clock(), crate::testing::qemu::Clock::Real);
     assert!(asked.prober.is_none());
     assert!(asked.dialled.is_empty());
     let refused = machines
@@ -1529,7 +1619,7 @@ fn a_round_asked_again_without_a_prober_is_the_image_s_alone() {
     let again = super::asked_again(
         "TESTD ok dns:asks/lan [networks.role:4]\n\
              TESTD failed ntp:synchronised [time.servers:2]\tno answer\n",
-        None,
+        (None, super::qemu::Clock::Real),
         &[],
     )
     .expect("asked again");
@@ -1537,6 +1627,209 @@ fn a_round_asked_again_without_a_prober_is_the_image_s_alone() {
         super::held_in(&again).keys().collect::<Vec<_>>(),
         ["dns:asks/lan"]
     );
+}
+
+/// Technique: scenario over a route, its legs and disturbances stood
+/// in for. Oracle: specification (docs/planning/the-long-run.md,
+/// "Thirty-six hours, measured, in legs"): in the long run a leg before
+/// each disturbance, each done with the leg before it; outside it, no
+/// leg; and the first that fails ends the run.
+#[test]
+fn each_disturbance_comes_after_its_leg_of_the_long_run_and_only_in_it() {
+    let leg = |done: &mut Vec<String>, own: std::time::Duration| {
+        done.push(format!("leg of {} s", own.as_secs()));
+        Ok(super::Aged {
+            leg: atomos_test_world::lived::Lived {
+                asked: own.as_secs(),
+                passed: own.as_secs() * 100,
+            },
+            host: own / 10,
+        })
+    };
+    let once = |done: &mut Vec<String>, what: Disturbance| {
+        done.push(what.step().to_owned());
+        Ok(Disturbed {
+            what,
+            lost: Vec::new(),
+            meanwhile: None,
+            took: None,
+            said: String::new(),
+            aged: None,
+        })
+    };
+    let output = atomos_output::Output::new(false);
+    let route = || output.route_timed("Disturb gw", super::DISTURBED);
+    let (time, crash) = (Disturbance::Time, Disturbance::Crash);
+    let mut done = Vec::new();
+    let came =
+        super::each_after_its_leg(&route(), &[time, crash], &mut done, (leg, once)).expect("came");
+    assert_eq!(
+        done,
+        [
+            "leg of 64800 s",
+            time.step(),
+            "leg of 64800 s",
+            crash.step()
+        ]
+    );
+    assert!(
+        came.iter()
+            .all(|came| came.aged.is_some_and(|aged| aged.leg.asked == 64_800)),
+        "{came:?}"
+    );
+    let mut done = Vec::new();
+    let came = super::each_after_its_leg(&route(), &[crash], &mut done, (leg, once)).expect("came");
+    assert_eq!(done, [crash.step()]);
+    assert!(came.iter().all(|came| came.aged.is_none()), "{came:?}");
+    let stopped = |_: &mut Vec<String>, _| Err(anyhow::anyhow!("the machine stopped"));
+    let mut done = Vec::new();
+    let why = super::each_after_its_leg(&route(), &[time], &mut done, (stopped, once))
+        .expect_err("stopped");
+    assert_eq!(atomos_error::said(why.as_ref()), "the machine stopped");
+    assert!(
+        done.is_empty(),
+        "nothing done after its leg failed: {done:?}"
+    );
+}
+
+/// Technique: example-based, a whole long run and one with a leg cut
+/// short. Oracle: the summary the manual's "How a machine is tested"
+/// describes: the long run's span and pace measured over its legs, each
+/// disturbance after its leg, and a leg short of its span fails.
+#[test]
+fn the_long_run_s_summary_says_what_passed_of_the_machine_s_own_time_and_how_fast() {
+    let aged = |asked: u64, passed: u64, host: u64| super::Aged {
+        leg: atomos_test_world::lived::Lived { asked, passed },
+        host: std::time::Duration::from_secs(host),
+    };
+    let lived = |what, aged| Disturbed {
+        what,
+        lost: Vec::new(),
+        meanwhile: None,
+        took: None,
+        said: String::new(),
+        aged: Some(aged),
+    };
+    let came = [
+        lived(Disturbance::Time, aged(64_800, 6_480_050, 2_400)),
+        lived(Disturbance::Reboot, aged(64_800, 6_480_000, 2_460)),
+    ];
+    assert!(came.iter().all(Disturbed::recovered));
+    let mut expected = Summary::new("Disturbing passed");
+    expected
+        .row(["Image", "gw.qcow2"])
+        .row([
+            "The long run",
+            "36.00 h of its own in 1 h 21 min of the host's, 26.6 to one, in 2 legs",
+        ])
+        .row([
+            "its first leg of the long run lived",
+            "after 18.00 h of its own in 40 min of the host's; every claim held again",
+        ])
+        .row([
+            "rebooted",
+            "after 18.00 h of its own in 41 min of the host's; every claim held again",
+        ]);
+    assert_eq!(summary("gw.qcow2", &came), expected);
+    // A leg its clock says passed short of its span fails the run.
+    let short = [lived(Disturbance::Time, aged(129_600, 12_959_999, 3_600))];
+    assert!(!short[0].recovered());
+    let mut failed = Summary::new("Disturbing FAILED");
+    failed
+        .row(["Image", "gw.qcow2"])
+        .row([
+            "The long run",
+            "35.99 h of its own in 1 h of the host's, 35.9 to one, in 1 leg, short of the \
+             36.00 h asked",
+        ])
+        .row([
+            "its first leg of the long run lived",
+            "after 35.99 h of its own in 1 h of the host's, short of the 129600 s asked; \
+             every claim held again",
+        ]);
+    assert_eq!(summary("gw.qcow2", &short), failed);
+}
+
+/// Verifies: REQ-TEST-889, Q-266, roadmap M0.78. Technique:
+/// partition -- services killed, none, one, and a refusal -- the
+/// daemon's line stood in for. Oracle: specification (docs/boot/testd.md,
+/// `crash`): the units it killed said, and its refusal the run's error.
+#[test]
+fn a_crash_says_the_services_it_killed_and_a_refusal_is_an_error() {
+    let mut image =
+        Scripted::saying(&["[ 9.1] TESTD crashed NetworkManager.service atomos-keyring.service\n"]);
+    assert_eq!(
+        super::crashed(&mut image).expect("crashed"),
+        "2 services crashed, NetworkManager.service, atomos-keyring.service"
+    );
+    assert_eq!(image.told, ["crash", "ask"]);
+    let mut one = Scripted::saying(&["TESTD crashed k3s.service\n"]);
+    assert_eq!(
+        super::crashed(&mut one).expect("crashed"),
+        "1 service crashed, k3s.service"
+    );
+    let mut none = Scripted::saying(&["TESTD crashed\n"]);
+    assert_eq!(
+        super::crashed(&mut none).expect("crashed"),
+        "no service of its own ran"
+    );
+    let mut refused =
+        Scripted::saying(&["TESTD crashed failed\t/sys/fs/cgroup/base.slice: denied\n"]);
+    let why = super::crashed(&mut refused).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(why.as_ref()),
+        "its services could not be crashed: /sys/fs/cgroup/base.slice: denied"
+    );
+    let mut unread = Scripted::saying(&["TESTD crashed  k3s.service\n"]);
+    let why = super::crashed(&mut unread).expect_err("unread");
+    assert_eq!(
+        atomos_error::said(why.as_ref()),
+        "its services could not be crashed: its daemon said \"TESTD crashed  k3s.service\""
+    );
+    let mut silent = Scripted::saying(&[]);
+    assert!(super::crashed(&mut silent).is_err());
+}
+
+/// Verifies: REQ-TEST-889, roadmap M0.78. Technique: partition over
+/// the clocks.
+/// Oracle: specification: every service crashed applies to every
+/// machine, which a test's step does on either clock, and a run does it
+/// of itself only where it lives the long run, on the virtual clock --
+/// the clock handed it, never the process's surroundings.
+#[test]
+fn services_crash_in_the_long_run_and_as_a_step_and_in_no_other_run() {
+    use super::qemu::Clock;
+    assert_eq!(Disturbance::named("crash"), Some(Disturbance::Crash));
+    for clock in [Clock::Real, Clock::Virtual] {
+        assert!(Disturbance::Crash.applies(World::default(), clock));
+        assert!(Disturbance::Disk.of_this_run(clock));
+    }
+    assert!(!Disturbance::Crash.of_this_run(Clock::Real));
+    assert!(Disturbance::Crash.of_this_run(Clock::Virtual));
+    let real = Disturbance::chosen(&[], (World::default(), Clock::Real));
+    assert_eq!(
+        real,
+        [
+            Disturbance::Cables,
+            Disturbance::Disk,
+            Disturbance::Reset,
+            Disturbance::Reboot
+        ]
+    );
+    // On the virtual clock, the long run: its legs, and its services
+    // crashed between them.
+    assert_eq!(
+        Disturbance::chosen(&[], (World::default(), Clock::Virtual)),
+        [
+            Disturbance::Time,
+            Disturbance::Cables,
+            Disturbance::Disk,
+            Disturbance::Crash,
+            Disturbance::Reset,
+            Disturbance::Reboot
+        ]
+    );
+    assert!(!Disturbance::Time.applies(World::default(), Clock::Real));
 }
 
 /// What the machines of a start alone were asked to do, in the order
@@ -1570,6 +1863,10 @@ impl super::Asked for Restarted<'_> {
         enough: &dyn Fn(&str) -> bool,
     ) -> Result<String, anyhow::Error> {
         super::Asked::until(&mut self.line, waiting_for, patience, enough)
+    }
+
+    fn clock(&self) -> super::qemu::Clock {
+        super::Asked::clock(&self.line)
     }
 
     fn told(

@@ -42,6 +42,15 @@
 //!   kernel inserts or deletes one at the first midnight after it is told,
 //!   and none may fall at the end of any other day.
 //!
+//! What the steerer grants once a boot -- its one step, its one raise --
+//! stays granted once a boot though its process ends: it keeps what it
+//! granted outside its process, in its own runtime directory ([`GRANTED`],
+//! the steerer's account's alone, gone with the boot), written before the
+//! grant takes effect ([`Mark`]), and a steerer started again after a crash
+//! reads it and grants nothing a second time (decision 0207, amended
+//! 2026-12-29). A mark it cannot read whole is taken as every grant made:
+//! a crash is no way to a second grant.
+//!
 //! The kernel's synchronisation state -- `STA_UNSYNC` and the maximum
 //! error -- is set here alone, and is what `atomos-time wait`, `timedatectl`
 //! and every claim read: the standard signal, not a file of ours.
@@ -53,6 +62,12 @@
 /// Where the steerer listens, a `SOCK_SEQPACKET` socket systemd makes,
 /// owned by the synchronising process's account and open to it alone.
 pub const SOCKET: &str = "/run/atomos-time/steer";
+
+/// Where the steerer keeps what it granted this boot ([`Granted`]): a file
+/// of its own runtime directory, `/run/atomos-time-steer`, which systemd
+/// makes its account's alone (`0700`), keeps over its restarts and loses
+/// with the boot.
+pub const GRANTED: &str = "/run/atomos-time-steer/granted";
 
 /// The smallest raise the steerer takes, in nanoseconds: a second. A clock
 /// behind the time saved by less is left to the boot's first step, which
@@ -266,6 +281,11 @@ pub enum Refusal {
     /// A second raise since the machine booted.
     #[error("a second raise since the machine booted, which raises the clock once")]
     AlreadyRaised,
+    /// A grant -- the boot's step, its raise, the clock marked set -- whose
+    /// record could not be kept where a crash leaves it ([`Mark`]): not
+    /// made, as one made unrecorded could be made again after a crash.
+    #[error("a grant whose record could not be kept, which is not made unrecorded")]
+    Unkept,
 }
 
 impl Refusal {
@@ -283,6 +303,7 @@ impl Refusal {
             Self::AlreadySet => (9, 0),
             Self::NotBehind => (10, 0),
             Self::AlreadyRaised => (11, 0),
+            Self::Unkept => (12, 0),
         }
     }
 
@@ -300,6 +321,7 @@ impl Refusal {
             9 => Self::AlreadySet,
             10 => Self::NotBehind,
             11 => Self::AlreadyRaised,
+            12 => Self::Unkept,
             _ => return None,
         })
     }
@@ -550,12 +572,110 @@ impl Bounds {
     }
 }
 
+/// What the steerer granted this boot: whether the clock is set -- stepped
+/// once, or marked synchronised -- and how far the boot's one raise moved
+/// it, once it was made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Granted {
+    /// Whether the clock is set since the machine booted.
+    pub set: bool,
+    /// How far the boot's raise moved the clock forward, in nanoseconds.
+    pub raised: Option<i64>,
+}
+
+impl Granted {
+    /// Every grant made: what a mark that cannot be read whole is taken
+    /// for, so that a crash is no way to a second grant.
+    pub const ALL: Self = Self {
+        set: true,
+        raised: Some(0),
+    };
+
+    /// The mark as it is kept: two lines, `set yes` or `set no`, and
+    /// `raised none` or `raised <nanoseconds>`.
+    #[must_use]
+    pub fn written(self) -> String {
+        let set = if self.set { "yes" } else { "no" };
+        let raised = self
+            .raised
+            .map_or_else(|| "none".to_owned(), |by| by.to_string());
+        format!("set {set}\nraised {raised}\n")
+    }
+
+    /// The grants `text` says, where it is a mark as [`Granted::written`]
+    /// writes one, whole: none for anything else -- torn, or no mark.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let mut lines = text.split_inclusive('\n');
+        let set = match lines.next()? {
+            "set yes\n" => true,
+            "set no\n" => false,
+            _ => return None,
+        };
+        let line = lines.next()?.strip_prefix("raised ")?.strip_suffix('\n')?;
+        let raised = if line == "none" {
+            None
+        } else {
+            // A number as it is written, and no other spelling of it.
+            let by: i64 = line.parse().ok()?;
+            if by.to_string() != line {
+                return None;
+            }
+            Some(by)
+        };
+        lines.next().is_none().then_some(Self { set, raised })
+    }
+}
+
+/// Where the steerer keeps what it granted, before each grant takes
+/// effect: outside its process, so that a steerer started again after a
+/// crash grants nothing a second time.
+pub trait Mark: std::fmt::Debug + Send {
+    /// What it holds: what was granted this boot, as the last steerer kept
+    /// it -- every grant, where that cannot be read whole.
+    fn granted(&self) -> Granted;
+
+    /// `granted` kept, before it takes effect.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be kept: the grant is then not made.
+    fn keep(&mut self, granted: Granted) -> Result<(), std::io::Error>;
+}
+
+/// A mark held in memory: for a steerer whose grants need outlast nothing
+/// of its process -- a test's, which reads back what was kept, and may
+/// have keeping refused.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Remembered {
+    /// What it holds.
+    pub granted: Granted,
+    /// Whether it refuses to keep anything.
+    pub refusing: bool,
+}
+
+impl Mark for Remembered {
+    fn granted(&self) -> Granted {
+        self.granted
+    }
+
+    fn keep(&mut self, granted: Granted) -> Result<(), std::io::Error> {
+        if self.refusing {
+            return Err(std::io::Error::other("a mark that keeps nothing"));
+        }
+        self.granted = granted;
+        Ok(())
+    }
+}
+
 /// The steerer: requests checked against [`Bounds`], then made of the
-/// kernel.
+/// kernel -- each grant kept in its [`Mark`] before it is made.
 #[derive(Debug)]
 pub struct Steerer<K> {
     kernel: K,
     bounds: Bounds,
+    /// Where what it grants is kept.
+    mark: Box<dyn Mark>,
     /// Whether the clock is set since the machine booted: stepped once, or
     /// marked synchronised. From then on it is slewed alone.
     set: bool,
@@ -568,16 +688,25 @@ pub struct Steerer<K> {
 }
 
 impl<K: Kernel> Steerer<K> {
-    /// A steerer over `kernel`, holding requests to `bounds`, that has
-    /// stepped nothing yet.
-    pub const fn new(kernel: K, bounds: Bounds) -> Self {
+    /// A steerer over `kernel`, holding requests to `bounds`, keeping what
+    /// it grants in `mark` -- and holding what `mark` says was granted
+    /// already this boot as granted.
+    pub fn new(kernel: K, bounds: Bounds, mark: Box<dyn Mark>) -> Self {
+        let Granted { set, raised } = mark.granted();
         Self {
             kernel,
             bounds,
-            set: false,
+            mark,
+            set,
             looked: false,
-            raised: None,
+            raised,
         }
+    }
+
+    /// What its mark holds.
+    #[must_use]
+    pub fn kept(&self) -> Granted {
+        self.mark.granted()
     }
 
     /// The kernel it steers, for a test to read.
@@ -652,7 +781,28 @@ impl<K: Kernel> Steerer<K> {
                 Change::Step(by)
             }
         };
-        self.kernel.change(change).map_err(Refusal::Kernel)?;
+        // A grant kept before it is made: a crash after this line leaves it
+        // granted, whether or not the kernel was told.
+        let was = Granted {
+            set: self.set,
+            raised: self.raised,
+        };
+        let will = Granted {
+            set: set_after,
+            raised: raised_after,
+        };
+        if will != was {
+            self.mark.keep(will).map_err(|_| Refusal::Unkept)?;
+        }
+        if let Err(errno) = self.kernel.change(change) {
+            // Not made: what was kept goes back to what was granted --
+            // and where it cannot, the steerer holds what the mark says.
+            if will != was && self.mark.keep(was).is_err() {
+                self.set = set_after;
+                self.raised = raised_after;
+            }
+            return Err(Refusal::Kernel(errno));
+        }
         self.set = set_after;
         self.raised = raised_after;
         Ok(Moment::of_nanoseconds_since_1970(
@@ -661,16 +811,27 @@ impl<K: Kernel> Steerer<K> {
     }
 
     /// The kernel's mark read, once, before any request changes it: where
-    /// it marks the clock synchronised -- by a steerer before this one,
-    /// started by hand, as its unit is never restarted (decision 0207) --
-    /// the clock is set. Read before the first request is made, so that no
-    /// `Leap(Unsynchronised)` clears the mark before it is seen; where the
-    /// kernel will not say, every request is refused until it does.
+    /// it marks the clock synchronised -- by a steerer before this one
+    /// whose own mark is not there, one started by hand -- the clock is
+    /// set, and that is kept in the steerer's mark before any request is
+    /// made, so that no `Leap(Unsynchronised)` clears the kernel's mark
+    /// before a crash and opens the way to a step. Where the kernel will
+    /// not say, or what it says cannot be kept, every request is refused
+    /// until it can.
     fn look(&mut self) -> Result<(), Refusal> {
         if self.looked {
             return Ok(());
         }
-        self.set |= self.kernel.marked_synchronised().map_err(Refusal::Kernel)?;
+        let marked = self.kernel.marked_synchronised().map_err(Refusal::Kernel)?;
+        if marked && !self.set {
+            self.mark
+                .keep(Granted {
+                    set: true,
+                    raised: self.raised,
+                })
+                .map_err(|_| Refusal::Unkept)?;
+            self.set = true;
+        }
         self.looked = true;
         Ok(())
     }
@@ -727,11 +888,13 @@ fn leap_allowed(leap: Leap, now: Moment) -> Result<(), Refusal> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
     use super::{
-        Bounds, Change, Kernel, Leap, MOST_FREQUENCY, Malformed, Moment, NANOSECONDS, Refusal,
-        Reply, Request, SMALLEST_RAISE, Steerer,
+        Bounds, Change, Granted, Kernel, Leap, MOST_FREQUENCY, Malformed, Mark, Moment,
+        NANOSECONDS, Refusal, Remembered, Reply, Request, SMALLEST_RAISE, Steerer,
     };
 
     /// The kernel as a model: a wall clock in nanoseconds and what was
@@ -747,6 +910,45 @@ mod tests {
         refuse_reading: Option<i32>,
         unreadable_after_change: bool,
         unsaid: Option<i32>,
+        /// A mark to read as each change is made, and what it held then.
+        watched: Option<Outside>,
+        seen: Vec<Granted>,
+    }
+
+    /// What a mark outside the steerer holds -- as its file does -- and
+    /// how many more grants it keeps, where it keeps no more than some.
+    #[derive(Debug, Default)]
+    struct Held {
+        granted: Granted,
+        keeps: Option<u32>,
+    }
+
+    /// A mark outside the steerer: what one steerer kept, the next one
+    /// started over it reads.
+    #[derive(Debug, Clone, Default)]
+    struct Outside(Arc<Mutex<Held>>);
+
+    impl Outside {
+        fn holding(granted: Granted, keeps: Option<u32>) -> Self {
+            Self(Arc::new(Mutex::new(Held { granted, keeps })))
+        }
+    }
+
+    impl Mark for Outside {
+        fn granted(&self) -> Granted {
+            self.0.lock().expect("held").granted
+        }
+
+        fn keep(&mut self, granted: Granted) -> Result<(), std::io::Error> {
+            let mut held = self.0.lock().expect("held");
+            match held.keeps {
+                Some(0) => return Err(std::io::Error::other("a mark that keeps no more")),
+                Some(left) => held.keeps = Some(left - 1),
+                None => {}
+            }
+            held.granted = granted;
+            Ok(())
+        }
     }
 
     impl Kernel for Model {
@@ -772,6 +974,9 @@ mod tests {
         }
 
         fn change(&mut self, change: Change) -> Result<(), i32> {
+            if let Some(watched) = &self.watched {
+                self.seen.push(watched.granted());
+            }
             if let Some(errno) = self.refuse {
                 return Err(errno);
             }
@@ -815,6 +1020,7 @@ mod tests {
                 ..Model::default()
             },
             bounds(),
+            Box::new(Remembered::default()),
         )
     }
 
@@ -859,6 +1065,7 @@ mod tests {
             Reply::Refused(Refusal::AlreadySet),
             Reply::Refused(Refusal::NotBehind),
             Reply::Refused(Refusal::AlreadyRaised),
+            Reply::Refused(Refusal::Unkept),
         ] {
             assert_eq!(Reply::read(&reply.written()), Ok(reply));
         }
@@ -924,8 +1131,8 @@ mod tests {
         late[16..24].copy_from_slice(&NANOSECONDS.to_be_bytes());
         assert_eq!(Reply::read(&late), Err(Malformed::Padding));
         let mut unknown = Reply::Refused(Refusal::TooFast).written();
-        unknown[0] = 12;
-        assert_eq!(Reply::read(&unknown), Err(Malformed::Kind(12)));
+        unknown[0] = 13;
+        assert_eq!(Reply::read(&unknown), Err(Malformed::Kind(13)));
         // A raise's nanoseconds a second or more, or below nought.
         let mut raise = Request::Raise {
             to: Moment {
@@ -1211,6 +1418,63 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-TIME-28, REQ-TIME-32. Technique: property,
+        /// fault-injection -- the steerer ends, as a crash ends it, after
+        /// any request, and one is started again over the same kernel and
+        /// mark. Oracle: invariant: one step and one raise a boot at most,
+        /// and none once the clock is set, however often it crashed.
+        #[test]
+        fn no_crash_of_the_steerer_is_a_way_to_a_second_grant(
+            marked in proptest::bool::ANY,
+            requests in proptest::collection::vec((request(), proptest::bool::ANY), 0..40),
+        ) {
+            let mut steerer = steerer();
+            steerer.kernel.leap = marked.then_some(Leap::None);
+            let mut set = marked;
+            let mut steps = 0;
+            let mut raises = 0;
+            for (request, crashed) in requests {
+                let before = steerer.kernel().wall;
+                let reply = steerer.answer(request);
+                let after = steerer.kernel().wall;
+                if after != before {
+                    prop_assert!(!set);
+                    if matches!(request, Request::Raise { .. }) {
+                        raises += 1;
+                    } else {
+                        steps += 1;
+                        set = true;
+                    }
+                } else if matches!(request, Request::Leap(Leap::None))
+                    && matches!(reply, Reply::Applied(_))
+                {
+                    set = true;
+                }
+                prop_assert!(steps <= 1);
+                prop_assert!(raises <= 1);
+                if crashed {
+                    let Steerer { kernel, mark, .. } = steerer;
+                    steerer = Steerer::new(kernel, bounds(), mark);
+                }
+            }
+        }
+
+        /// Verifies: REQ-TIME-32. Technique: property. Oracle: relation --
+        /// a mark is read as what it was written from, and no other text
+        /// is read as one.
+        #[test]
+        fn a_mark_reads_back_as_written_and_nothing_else_reads_as_one(
+            set in proptest::bool::ANY,
+            raised in proptest::option::of(proptest::num::i64::ANY),
+            text in "(set (yes|no|maybe)\n)?(raised (none|[+-]?[0-9]{1,20}|0[0-9])\n?)?\n?",
+        ) {
+            let granted = Granted { set, raised };
+            prop_assert_eq!(Granted::read(&granted.written()), Some(granted));
+            if let Some(read) = Granted::read(&text) {
+                prop_assert_eq!(read.written(), text);
+            }
+        }
+
         /// Verifies: REQ-TIME-160. Technique: property. Oracle: relation.
         #[test]
         fn any_request_reads_back_from_the_bytes_it_is_written_as(request in request()) {
@@ -1369,7 +1633,7 @@ mod tests {
             ahead.answer(raise(HORIZON + 1)),
             Reply::Refused(Refusal::PastTheHorizon)
         );
-        let mut early = Steerer::new(Model::default(), bounds());
+        let mut early = Steerer::new(Model::default(), bounds(), Box::new(Remembered::default()));
         assert_eq!(
             early.answer(raise(EPOCH - 1)),
             Reply::Refused(Refusal::BeforeTheEpoch)
@@ -1615,6 +1879,7 @@ mod tests {
                     ..Model::default()
                 },
                 bounds(),
+                Box::new(Remembered::default()),
             );
             let request = match kind {
                 Kind::Step => Request::Step((to - from) * NANOSECONDS),
@@ -1849,7 +2114,7 @@ mod tests {
             leap: Some(Leap::None),
             ..Model::default()
         };
-        let mut again = Steerer::new(marked(), bounds());
+        let mut again = Steerer::new(marked(), bounds(), Box::new(Remembered::default()));
         assert!(matches!(
             again.answer(Request::Leap(Leap::Unsynchronised)),
             Reply::Applied(_)
@@ -1867,6 +2132,7 @@ mod tests {
                 ..Model::default()
             },
             bounds(),
+            Box::new(Remembered::default()),
         );
         assert!(matches!(
             unmarked.answer(Request::Step(year)),
@@ -1882,6 +2148,7 @@ mod tests {
                 ..Model::default()
             },
             bounds(),
+            Box::new(Remembered::default()),
         );
         for request in [Request::Step(year), Request::Leap(Leap::None)] {
             assert_eq!(unsaid.answer(request), Reply::Refused(Refusal::Kernel(1)));
@@ -1903,7 +2170,11 @@ mod tests {
         // the boot lands today, after the image's date and before its
         // horizon, however far it goes.
         let image = TODAY - 400 * 86_400;
-        let mut steerer = Steerer::new(Model::default(), Bounds::of_the_image(image));
+        let mut steerer = Steerer::new(
+            Model::default(),
+            Bounds::of_the_image(image),
+            Box::new(Remembered::default()),
+        );
         assert_eq!(
             steerer.answer(Request::Step(TODAY * NANOSECONDS)),
             Reply::Applied(Moment {
@@ -1915,10 +2186,249 @@ mod tests {
         let mut unsupported = Steerer::new(
             Model::default(),
             Bounds::of_the_image(TODAY - super::IMAGE_LIFETIME - 1),
+            Box::new(Remembered::default()),
         );
         assert_eq!(
             unsupported.answer(Request::Step(TODAY * NANOSECONDS)),
             Reply::Refused(Refusal::PastTheHorizon)
+        );
+    }
+
+    /// Where a crash stops a steerer that is stepping the clock.
+    #[derive(Debug, Clone, Copy)]
+    enum Crash {
+        BeforeTheMark,
+        BetweenMarkAndGrant,
+        AfterTheGrant,
+    }
+
+    /// Verifies: REQ-TIME-28, REQ-TIME-32. Technique: fault-injection,
+    /// state-transition -- the first steerer of a boot stopped before its
+    /// step is kept, between keeping and making it, and after; one started
+    /// again over what that left is asked a step, and then a forged second
+    /// one. Oracle: specification (decision 0207, amended 2026-12-29):
+    /// the boot's step is granted once, and never twice.
+    #[test]
+    fn a_steerer_crashed_before_between_or_after_mark_and_grant_grants_no_second_step() {
+        let year = 365 * 86_400 * NANOSECONDS;
+        let today = || Model {
+            wall: TODAY * NANOSECONDS,
+            ..Model::default()
+        };
+        // The first steerer's step: its mark as the kernel was told, and
+        // its mark and kernel after.
+        let kept = Outside::default();
+        let mut first = Steerer::new(
+            Model {
+                watched: Some(kept.clone()),
+                ..today()
+            },
+            bounds(),
+            Box::new(kept),
+        );
+        assert!(matches!(
+            first.answer(Request::Step(year)),
+            Reply::Applied(_)
+        ));
+        let stepped = Granted {
+            set: true,
+            raised: None,
+        };
+        assert_eq!(first.kernel().seen, [stepped], "kept before it is made");
+        assert_eq!(first.kept(), stepped);
+        let Steerer { kernel: after, .. } = first;
+        for (crash, granted, kernel, step) in [
+            (
+                Crash::BeforeTheMark,
+                Granted::default(),
+                today(),
+                Reply::Applied(Moment {
+                    seconds: TODAY + 365 * 86_400,
+                    nanoseconds: 0,
+                }),
+            ),
+            (
+                Crash::BetweenMarkAndGrant,
+                stepped,
+                today(),
+                Reply::Refused(Refusal::AlreadySet),
+            ),
+            (
+                Crash::AfterTheGrant,
+                stepped,
+                Model {
+                    wall: after.wall,
+                    leap: after.leap,
+                    ..Model::default()
+                },
+                Reply::Refused(Refusal::AlreadySet),
+            ),
+        ] {
+            let wall = kernel.wall;
+            let mut again =
+                Steerer::new(kernel, bounds(), Box::new(Outside::holding(granted, None)));
+            assert_eq!(again.answer(Request::Step(year)), step, "{crash:?}");
+            assert_eq!(
+                again.answer(Request::Step(year)),
+                Reply::Refused(Refusal::AlreadySet),
+                "{crash:?}: the forged second step"
+            );
+            let moved = if matches!(step, Reply::Applied(_)) {
+                year
+            } else {
+                0
+            };
+            assert_eq!(again.kernel().wall, wall + moved, "{crash:?}");
+            assert_eq!(again.kept(), stepped, "{crash:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-32. Technique: fault-injection -- the boot's
+    /// raise made, the steerer crashed after it, a second raise forged.
+    /// Oracle: specification: refused, the clock where the first left it.
+    #[test]
+    fn a_steerer_crashed_after_its_raise_raises_no_second_time() {
+        let mark = Outside::default();
+        let to = Moment {
+            seconds: TODAY + 60,
+            nanoseconds: 0,
+        };
+        let mut first = Steerer::new(
+            Model {
+                wall: TODAY * NANOSECONDS,
+                ..Model::default()
+            },
+            bounds(),
+            Box::new(mark.clone()),
+        );
+        assert_eq!(first.answer(Request::Raise { to }), Reply::Applied(to));
+        let Steerer { kernel, .. } = first;
+        let mut again = Steerer::new(kernel, bounds(), Box::new(mark));
+        let later = Moment {
+            seconds: TODAY + 120,
+            nanoseconds: 0,
+        };
+        assert_eq!(again.raised(), Some(60 * NANOSECONDS));
+        assert_eq!(
+            again.answer(Request::Raise { to: later }),
+            Reply::Refused(Refusal::AlreadyRaised)
+        );
+        assert_eq!(again.kernel().wall, to.nanoseconds_since_1970());
+    }
+
+    /// Verifies: REQ-TIME-32. Technique: fault-injection. Oracle:
+    /// specification: a grant whose mark cannot be kept is not made; what
+    /// grants nothing is made still, and a clock the kernel marks
+    /// synchronised that cannot be kept so leaves every request refused.
+    #[test]
+    fn a_grant_that_cannot_be_kept_is_not_made() {
+        let mut steerer = Steerer::new(
+            Model {
+                wall: TODAY * NANOSECONDS,
+                ..Model::default()
+            },
+            bounds(),
+            Box::new(Remembered {
+                refusing: true,
+                ..Remembered::default()
+            }),
+        );
+        let year = 365 * 86_400 * NANOSECONDS;
+        assert_eq!(
+            steerer.answer(Request::Step(year)),
+            Reply::Refused(Refusal::Unkept)
+        );
+        assert_eq!(
+            steerer.answer(Request::Leap(Leap::None)),
+            Reply::Refused(Refusal::Unkept)
+        );
+        assert_eq!(steerer.kernel().wall, TODAY * NANOSECONDS);
+        assert_eq!(steerer.kernel().leap, None);
+        assert!(matches!(
+            steerer.answer(Request::Frequency(1e-6)),
+            Reply::Applied(_)
+        ));
+        assert!(Refusal::Unkept.to_string().contains("could not be kept"));
+        let mut marked = Steerer::new(
+            Model {
+                wall: TODAY * NANOSECONDS,
+                leap: Some(Leap::None),
+                ..Model::default()
+            },
+            bounds(),
+            Box::new(Remembered {
+                refusing: true,
+                ..Remembered::default()
+            }),
+        );
+        assert_eq!(
+            marked.answer(Request::Frequency(1e-6)),
+            Reply::Refused(Refusal::Unkept)
+        );
+        assert!(marked.kernel().frequency.abs() < f64::EPSILON);
+    }
+
+    /// Verifies: REQ-TIME-32. Technique: fault-injection. Oracle:
+    /// specification: a grant the kernel refuses is taken back from the
+    /// mark; where it cannot be, the steerer holds what the mark says.
+    #[test]
+    fn a_grant_the_kernel_refuses_is_taken_back_from_the_mark() {
+        let year = 365 * 86_400 * NANOSECONDS;
+        let stepped = Granted {
+            set: true,
+            raised: None,
+        };
+        for (keeps, after) in [(None, Granted::default()), (Some(1), stepped)] {
+            let mark = Outside::holding(Granted::default(), keeps);
+            let mut steerer = Steerer::new(
+                Model {
+                    wall: TODAY * NANOSECONDS,
+                    refuse: Some(1),
+                    ..Model::default()
+                },
+                bounds(),
+                Box::new(mark.clone()),
+            );
+            assert_eq!(
+                steerer.answer(Request::Step(year)),
+                Reply::Refused(Refusal::Kernel(1))
+            );
+            assert_eq!(mark.granted(), after, "{keeps:?}");
+            steerer.kernel.refuse = None;
+            let again = steerer.answer(Request::Step(year));
+            assert_eq!(
+                matches!(again, Reply::Applied(_)),
+                after == Granted::default(),
+                "{keeps:?}: {again:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-32. Technique: fault-injection -- a clock the
+    /// kernel marks synchronised, the mark cleared by the first request,
+    /// the steerer crashed. Oracle: specification: the next one finds the
+    /// clock set in its own mark, and steps it no more.
+    #[test]
+    fn a_clock_found_marked_synchronised_is_kept_set_across_a_crash() {
+        let mark = Outside::default();
+        let mut first = Steerer::new(
+            Model {
+                wall: TODAY * NANOSECONDS,
+                leap: Some(Leap::None),
+                ..Model::default()
+            },
+            bounds(),
+            Box::new(mark.clone()),
+        );
+        assert!(matches!(
+            first.answer(Request::Leap(Leap::Unsynchronised)),
+            Reply::Applied(_)
+        ));
+        let Steerer { kernel, .. } = first;
+        let mut again = Steerer::new(kernel, bounds(), Box::new(mark));
+        assert_eq!(
+            again.answer(Request::Step(365 * 86_400 * NANOSECONDS)),
+            Reply::Refused(Refusal::AlreadySet)
         );
     }
 }

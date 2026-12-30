@@ -120,10 +120,11 @@ pub enum Restart {
     /// next connection no more than by a restart: one start a boot
     /// (`StartLimitIntervalSec=infinity`, `StartLimitBurst=1`), which only
     /// an administrator lifts, by hand (`systemctl reset-failed`). For a
-    /// service whose bounds live in its process and would be granted anew
-    /// by another start -- the time service's steerer, which grants one
-    /// step a boot, before the clock is set, and knows whether it did
-    /// (decision 0207).
+    /// service whose verdict stands for the boot and would be given anew by
+    /// another start -- the keyring's gate that says the vault opened. The
+    /// time service's steerer is started again after a failure since
+    /// 2026-12-29 and keeps what it granted in a mark of its own (decision
+    /// 0207, amended 2026-12-29).
     OnceABoot,
     /// Whenever it stops, however it stopped.
     Always,
