@@ -38,7 +38,7 @@ fn exercise(data: &[u8]) {
             };
             assert!(signature.len() + 8 <= data.len());
             let before = covered(unsigned.covered());
-            let again = unsigned.signed(&signature).expect("no larger than it was");
+            let again = unsigned.signed(signature).expect("no larger than it was");
             // Every byte accounted for: signed again, the same file but for
             // its checksum, which no signature covers.
             let checksum = read.optional_header.at + pe::CHECKSUM;
