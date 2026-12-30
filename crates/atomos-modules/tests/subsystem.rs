@@ -14,13 +14,14 @@ use std::collections::BTreeMap;
 use atomos_config::machine::{Machine, NETWORK_MANAGER_UNIT, Profile, Subsystem};
 use atomos_engine::plan::Auxiliary;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::hardening::APPARMOR;
 use atomos_modules::subsystem;
 use atomos_programs::NETWORK_MANAGER;
 
 use common::files::text;
 use common::oracle::{laid_out, scratch};
 use common::sandboxes::Nothing;
-use common::units::{directives, unit_of};
+use common::units::{directives, unit_of, values_of};
 
 /// The gateway's project: the private network it runs and the uplink the
 /// internet reaches into -- the router of the preview's QEMU claim.
@@ -141,14 +142,21 @@ type Planned = (String, BTreeMap<String, String>, Vec<String>);
 /// that name the service owning the links say of it -- the firewall's,
 /// which holds it back until its ruleset is loaded (O3), and the memory
 /// module's, which keeps it as the network that must survive -- by their
-/// module; and every other step with those inputs taken out.
+/// module, and the packages of the hardening module's step, which installs
+/// `AppArmor`'s parser where a unit's profile is enforced (roadmap M4.9),
+/// sorted and said as one; and every other step with those taken out.
 fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) {
     let (backend, mut rest): (Vec<_>, Vec<_>) = steps
         .into_iter()
         .partition(|(_, inputs, _)| inputs.contains_key("backend"));
     let backend = <[_; 1]>::try_from(backend).ok().map(|[backend]| backend);
     let mut named = BTreeMap::new();
-    for (summary, inputs, _) in &mut rest {
+    for (summary, inputs, installs) in &mut rest {
+        if summary.starts_with("hardening: ") {
+            let mut packages = std::mem::take(installs);
+            packages.sort();
+            named.insert("hardening", packages.join(" "));
+        }
         for module in ["firewall", "memory"] {
             if summary.starts_with(&format!("{module}: "))
                 && let Some(unit) = inputs.remove("network")
@@ -206,8 +214,10 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // once for each subsystem: every step but the backend's the same, its
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
-    // (the review's finding 1). Oracle: the relation itself, and the
-    // decision's words for what differs.
+    // (the review's finding 1), and AppArmor's parser the hardening module
+    // installs for the atomos Network Manager's profile, enforced (roadmap
+    // M4.9). Oracle: the relation itself, and the decision's words for what
+    // differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -221,13 +231,18 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     assert_eq!(differ, [], "the steps that differ, by the inputs that do");
     // The firewall holds back the service that owns the links; the memory
     // module keeps it as the network that must survive, and says so only
-    // under the preview, its step otherwise today's.
+    // under the preview, its step otherwise today's; and the parser that
+    // loads its enforced profile is installed under the preview alone.
     assert_eq!(
         (named, previewed_named),
         (
-            BTreeMap::from([("firewall", "NetworkManager.service".to_owned())]),
+            BTreeMap::from([
+                ("firewall", "NetworkManager.service".to_owned()),
+                ("hardening", "procps".to_owned()),
+            ]),
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
+                ("hardening", format!("{APPARMOR} procps")),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )
@@ -269,7 +284,10 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
     // refuses the rest at its binding). Oracle: the relation itself, and
     // the decision's words for what differs: the backend's step, which is
     // there where the machine has a network, the unit the firewall holds
-    // back, and the network the memory module keeps.
+    // back, the network the memory module keeps, and AppArmor's parser,
+    // installed for the atomos Network Manager's enforced profile where it
+    // owns a network and no other unit's profile is enforced already
+    // (roadmap M4.9).
     //
     // Read twice, the configuration being no value to copy: one of each
     // pair planned as it is, the other with the parameter. A machine the
@@ -317,10 +335,20 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
                 unit.to_owned()
             }
         };
+        let hardening = named.get("hardening").cloned().unwrap_or_default();
+        let mut enforcing: Vec<&str> = hardening.split_whitespace().collect();
+        if !config.networks.is_empty() && !enforcing.contains(&APPARMOR) {
+            enforcing.push(APPARMOR);
+            enforcing.sort_unstable();
+        }
         let wanted = (
-            BTreeMap::from([("firewall", held_back("NetworkManager.service"))]),
+            BTreeMap::from([
+                ("firewall", held_back("NetworkManager.service")),
+                ("hardening", hardening.clone()),
+            ]),
             BTreeMap::from([
                 ("firewall", held_back(NETWORK_MANAGER_UNIT)),
+                ("hardening", enforcing.join(" ")),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ]),
         );
@@ -388,6 +416,102 @@ fn the_preview_s_image_carries_the_atomos_network_manager_s_account_unit_and_res
             "/etc/systemd/system/multi-user.target.wants/{NETWORK_MANAGER_UNIT}"
         )),
         "started at every boot"
+    );
+}
+
+#[test]
+fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_before_it() {
+    // Requirement: roadmap M4.9, the coordinator's ruling of 2026-12-30 --
+    // the atomos Network Manager holds CAP_NET_ADMIN and reads what
+    // strangers send: its profile is enforced from its first start, with no
+    // debt row. Technique: scenario -- the router of the QEMU claim, built.
+    // Oracle: the enforced unit's form (docs/modules/hardening.md,
+    // "Enforced profiles"): its profile laid, the unit attached to it
+    // without `-`, and requiring and ordered after its loader, which runs
+    // the parser on that one file.
+    let image = previewed();
+    let profile = text(&image, "/etc/apparmor.d/atomos-network-manager");
+    for rule in [
+        "profile \"atomos-network-manager\" {",
+        "  capability net_admin,",
+        &format!("  {} r,", atomos_network_plan::PLACE),
+        "  /run/systemd/notify w,",
+        // What its trace saw it read beyond its plan: the accounts its
+        // callers' scopes are by, and what the kernel says of the cards --
+        // under the device tree, whatever slots a machine's cards are in.
+        "  /etc/passwd r,",
+        "  /etc/nftables.conf r,",
+        "  /etc/ssl/openssl.cnf r,",
+        "  /sys/class/net/** r,",
+        "  /sys/bus/pci/devices/ r,",
+        "  /sys/devices/** r,",
+    ] {
+        assert!(
+            profile.lines().any(|line| line == rule),
+            "{rule} in:\n{profile}"
+        );
+    }
+    let unit = text(
+        &image,
+        &format!("/etc/systemd/system/{NETWORK_MANAGER_UNIT}"),
+    );
+    let loader = "atomos-profile@atomos-network-manager.service";
+    assert_eq!(
+        values_of(&unit, "AppArmorProfile"),
+        ["atomos-network-manager"],
+        "{unit}"
+    );
+    for directive in ["Requires", "After"] {
+        assert!(
+            values_of(&unit, directive)
+                .iter()
+                .any(|units| units.split_whitespace().any(|named| named == loader)),
+            "{directive}={loader} in:\n{unit}"
+        );
+    }
+    let loading = directives(&text(&image, &format!("/etc/systemd/system/{loader}")));
+    assert_eq!(
+        loading.get("ExecStart").map(String::as_str),
+        Some(
+            "/usr/sbin/apparmor_parser --replace --skip-cache -- \
+             /etc/apparmor.d/atomos-network-manager"
+        )
+    );
+    // Where NetworkManager owns the links, nothing of the kind is laid.
+    let mut shipped = common::image();
+    common::build_into(
+        &mut shipped,
+        &bound_for(Subsystem::NetworkManager),
+        &Nothing,
+    );
+    assert!(!shipped.exists(&format!("/etc/systemd/system/{loader}")));
+}
+
+#[test]
+fn the_places_its_unit_lets_it_read_are_the_ones_the_program_reads() {
+    // Requirement: decision 0411 -- a read the trace shows goes into the
+    // program's description: the places the manifest names are the
+    // program's own. Technique: model equality with the program's
+    // constants. Oracle: atomos-network-manager's own places.
+    use atomos_network_manager::{netlink, program};
+    assert_eq!(subsystem::KERNEL_LINKS, netlink::DEVICES);
+    assert_eq!(
+        std::path::Path::new(subsystem::PCI_DEVICES),
+        std::path::Path::new(program::SYS).join("bus/pci/devices")
+    );
+    assert_eq!(
+        subsystem::unit().program.readable,
+        [
+            atomos_network_plan::PLACE.to_owned(),
+            format!("-{}", program::PASSWD),
+            subsystem::KERNEL_LINKS.to_owned(),
+            subsystem::DEVICE_TREE.to_owned(),
+            format!("-{}", subsystem::PCI_DEVICES),
+            format!("-{}", subsystem::OPENSSL_CONFIGURATION),
+            format!("-{}", atomos_ruleset::FILE),
+            format!("-{}", atomos_connection_table::HANDSHAKES),
+            format!("-{}", atomos_feeds::floor::SETS),
+        ]
     );
 }
 

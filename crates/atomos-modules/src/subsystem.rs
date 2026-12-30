@@ -33,6 +33,17 @@
 //!   restart in systemd's store, two descriptors at most, kept while it
 //!   restarts and let go when it is stopped (decision 0136);
 //! - its socket is in a runtime directory of its own;
+//! - it reads its plan; the accounts its callers' scopes are by
+//!   (`/etc/passwd`); what the kernel says of the cards -- its links under
+//!   `/sys/class/net`, the controllers the PCI bus enumerated, and the
+//!   device tree both lead to; OpenSSL's configuration; and the ruleset
+//!   `ExplainPacket` reads -- each named here, as its trace in QEMU showed
+//!   them (decision 0411);
+//! - it holds `CAP_NET_ADMIN` and reads what strangers send, so it runs
+//!   under its `AppArmor` profile, enforced, from its first start
+//!   (`Enforcement::Enforced`, roadmap M4.9): compiled from this manifest,
+//!   loaded by its own loader before it, and never run unconfined --
+//!   `AppArmorProfile=` without `-`;
 //! - it starts once udev has been told of every card the kernel found
 //!   (`After=systemd-udev-trigger.service`), so that a card's name is the
 //!   one its `.link` file gives it when it is first seen, or arrives as an
@@ -53,7 +64,8 @@ use atomos_config::machine::NETWORK_MANAGER_UNIT;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
 use atomos_program_manifest::{
-    Alone, Capability, Directories, Kind, Network, ProgramManifest, Recovery, Restart, User,
+    Alone, Capability, Directories, Enforcement, Kind, Network, ProgramManifest, Recovery, Restart,
+    User,
 };
 
 use crate::account::{self, Account};
@@ -68,6 +80,43 @@ pub const ACCOUNT: &str = atomos_config::accounts::NETWORK_MANAGER.name;
 /// Its runtime directory, under `/run`, where its model's socket is
 /// (`atomos_network_manager::program::SOCKET`).
 pub(crate) const RUNTIME: &str = "atomos-network-manager";
+
+/// Where the kernel lists its network links (`atomos_network_manager`'s
+/// `netlink::DEVICES`): each link's `uevent`, which tells a wireless card,
+/// and its `device`, which ties it to its controller.
+pub const KERNEL_LINKS: &str = "/sys/class/net";
+
+/// Where the PCI bus lists the devices the hardware enumerated
+/// (`atomos_network_manager`'s `program::SYS` and its enumeration): each
+/// device's `class`, which tells a network controller. A machine without a
+/// PCI bus has none, and the program reads that as no controller.
+pub const PCI_DEVICES: &str = "/sys/bus/pci/devices";
+
+/// Where every device the kernel knows lies, which [`KERNEL_LINKS`] and
+/// [`PCI_DEVICES`] lead to: `AppArmor` judges the path a link leads to,
+/// never the link, so that a device's `class` and a link's `uevent` are
+/// read here -- under paths that name the machine's own slots, which no
+/// trace of one machine can list for another.
+pub const DEVICE_TREE: &str = "/sys/devices";
+
+/// What Debian's libssl reads as OpenSSL starts, which the program links
+/// through atomos-cryptography: OpenSSL's configuration
+/// (`atomos_cryptography`'s `tls::trust`), as every service's that links it
+/// reads it (crates/atomos-modules/data/apparmor-trace.tsv). With `-`: a
+/// machine without it starts all the same.
+pub const OPENSSL_CONFIGURATION: &str = "/etc/ssl/openssl.cnf";
+
+/// What `ExplainPacket` reads (`atomos_network_manager`'s
+/// `explain::packet::load`): the ruleset the image carries, and each file
+/// a table of it includes, which the firewall module writes where the
+/// machine has what it holds -- the SYN proxy's thresholds, the sets of
+/// countries the image's floor fills. Each with `-`: a machine without one
+/// starts all the same, and the call says the file is not there.
+pub const RULESET_READ: [&str; 3] = [
+    atomos_ruleset::FILE,
+    atomos_connection_table::HANDSHAKES,
+    atomos_feeds::floor::SETS,
+];
 
 /// How long it may go without a sign of life: it says one at every half of
 /// it, pass or none (`atomos_network_manager::program`), so that a hung
@@ -130,10 +179,31 @@ pub fn unit() -> Service {
             },
             ..Directories::default()
         },
-        // It does not start without its plan, and says a missing one.
-        readable: vec![atomos_network_plan::PLACE.to_owned()],
+        // It does not start without its plan, and says a missing one; it
+        // reads the accounts its callers' scopes are by (`/etc/passwd`),
+        // what the kernel says of the cards -- the paths its trace saw it
+        // read, said here, never in its profile alone (decision 0411) --
+        // OpenSSL's configuration, and the ruleset `ExplainPacket`
+        // evaluates a packet against.
+        readable: [
+            atomos_network_plan::PLACE.to_owned(),
+            // It starts without it, its callers then of no account's scope.
+            format!("-{}", atomos_accounts::Database::Passwd.path()),
+            KERNEL_LINKS.to_owned(),
+            DEVICE_TREE.to_owned(),
+            format!("-{PCI_DEVICES}"),
+            format!("-{OPENSSL_CONFIGURATION}"),
+        ]
+        .into_iter()
+        .chain(RULESET_READ.iter().map(|path| format!("-{path}")))
+        .collect(),
         // No device: the kernel's links are reached over netlink.
         private_devices: true,
+        // It holds CAP_NET_ADMIN and reads what strangers send: it runs
+        // under its profile, enforced, from its first start, never
+        // unconfined -- its trace taken over its workflows on the preview's
+        // router (roadmap M4.9).
+        apparmor: Enforcement::Enforced,
         ..ProgramManifest::new(
             NETWORK_MANAGER_UNIT.trim_end_matches(".service"),
             "Drive the machine's links, addresses and routes towards its network plan",

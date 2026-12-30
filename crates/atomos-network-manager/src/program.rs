@@ -1051,9 +1051,11 @@ impl Places<'static> {
 /// start, before anything names one on a route: what the image loaded
 /// before the service and what the kernel has built in. Where the plan has
 /// a way out and the kernel has no [`WAY_OUT_CONGESTION`], or the file
-/// cannot be read, said once: the ways out's default routes then keep the
-/// kernel's default, as a route naming a congestion control the kernel has
-/// not is refused whole. None where the file cannot be read.
+/// cannot be read, said once as a warning: the ways out's default routes
+/// then keep the kernel's default, as a route naming a congestion control
+/// the kernel has not is refused whole. A file that cannot be read is said
+/// on a machine without a way out too, as a notice: what the service could
+/// not read is never left unsaid. None where the file cannot be read.
 #[must_use]
 pub fn congestion_controls(
     path: &Path,
@@ -1066,14 +1068,17 @@ pub fn congestion_controls(
         .any(|network| network.way_out.is_some());
     let listed = match std::fs::read_to_string(path) {
         Ok(listed) => listed,
-        Err(_) if !ways_out => return BTreeSet::new(),
         Err(error) => {
+            let (priority, named) = if ways_out {
+                (Priority::Warning, "no route names one")
+            } else {
+                (Priority::Notice, "no way out would name one")
+            };
             say(
                 journal,
-                Priority::Warning,
+                priority,
                 format!(
-                    "the kernel's TCP congestion controls {} cannot be read: {}; no route names \
-                     one",
+                    "the kernel's TCP congestion controls {} cannot be read: {}; {named}",
                     path.display(),
                     said(&error)
                 ),

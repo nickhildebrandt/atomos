@@ -228,8 +228,11 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, and the device
-/// vault's two units (D-20261225-0413-3): each runs under its profile,
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
+/// vault's two units (D-20261225-0413-3), and the atomos Network Manager,
+/// which holds `CAP_NET_ADMIN` and reads what strangers send, where it owns
+/// the links (decision 0338; the coordinator's ruling of 2026-12-30 that it
+/// gets no debt row): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -241,6 +244,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
+    crate::machine::NETWORK_MANAGER_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs.
