@@ -143,8 +143,8 @@ pub trait ImageCodec {
     /// # Errors
     ///
     /// [`ImageRefusal::Stopped`] when the budget refused or the request went
-    /// stale, [`ImageRefusal::Broken`] when the data broke the filter's
-    /// format before any sample was decoded; neither leaves an image.
+    /// stale, and the condition the data were refused for when no row of
+    /// the image could be decoded: none of them leaves an image.
     fn decode(
         &self,
         filter: ImageFilter,
@@ -154,11 +154,21 @@ pub trait ImageCodec {
     ) -> Result<DecodedImage, ImageRefusal>;
 }
 
-/// Why a codec gave no image.
+/// Why a codec gave no image: the condition of its data, one word for
+/// one condition whichever codec found it, with the codec's own sentence
+/// of what it found -- static, so that a refusal stays a copied value --,
+/// or the budget's stop. The sentence is the diagnostic's cause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageRefusal {
-    /// The data broke the filter's format before any sample was decoded.
-    Broken,
+    /// The data end before any row of the image could be decoded.
+    Truncated(&'static str),
+    /// The data break the filter's format before any row of the image.
+    Malformed(&'static str),
+    /// The data use a part of the filter's format the codec does not
+    /// decode.
+    Unsupported(&'static str),
+    /// The data state a size or a count past the codec's bound.
+    TooLarge(&'static str),
     /// The budget refused, or the request went stale.
     Stopped(Stop),
 }
@@ -535,17 +545,23 @@ fn codec_stage(
 /// Says why a codec gave no image; whether the budget stopped it. A stale
 /// request's stop is not the document's, so no diagnostic says it.
 fn refused(refusal: ImageRefusal, context: &Context, place: Place) -> bool {
-    match refusal {
-        ImageRefusal::Broken => said(Fault::Broken, context, place),
+    let (code, cause) = match refusal {
+        ImageRefusal::Truncated(cause) => (Code::ImageTruncated, cause),
+        ImageRefusal::Malformed(cause) => (Code::ImageMalformed, cause),
+        ImageRefusal::Unsupported(cause) => (Code::ImageUnsupported, cause),
+        ImageRefusal::TooLarge(cause) => (Code::ImageTooLarge, cause),
         ImageRefusal::Stopped(Stop::Exhausted(exhausted)) => {
-            said(Fault::Exhausted(exhausted), context, place)
+            return said(Fault::Exhausted(exhausted), context, place);
         }
-        ImageRefusal::Stopped(Stop::Cancelled(_)) => false,
-    }
+        ImageRefusal::Stopped(Stop::Cancelled(_)) => return false,
+    };
+    context.record(place.diagnostic(code).because(cause));
+    false
 }
 
-/// The image a codec decoded as a stream's data; an image whose data broke
-/// part of the way said as a broken filter, its rows before the break kept.
+/// The image a codec decoded as a stream's data; an image whose data
+/// ended or broke part of the way said as incomplete, its rows before the
+/// break kept.
 fn decoded_image(
     decoded: DecodedImage,
     complete_before: bool,
@@ -553,7 +569,7 @@ fn decoded_image(
     place: Place,
 ) -> Decoded {
     if !decoded.complete {
-        said(Fault::Broken, context, place);
+        context.record(place.diagnostic(Code::ImageIncomplete));
     }
     Decoded {
         bytes: decoded.samples,

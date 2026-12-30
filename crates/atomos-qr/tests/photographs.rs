@@ -10,7 +10,7 @@
 //!
 //! The manifest, `fixtures/photographs/manifest.tsv`, names each file's
 //! source, commit, licence and SHA-256, its set and the payloads it holds.
-//! Each picture is decoded by atomos's own decoders, `zune-jpeg` and `png`,
+//! Each picture is decoded by atomos's own decoders, atomos-jpeg and `png`,
 //! and made 8-bit luminance: a colour pixel by Rec. 601's luma, 0.299 R +
 //! 0.587 G + 0.114 B rounded, and a pixel's alpha laid over white, as
 //! `ZXing`'s `BufferedImageLuminanceSource` takes a transparent pixel. No
@@ -54,9 +54,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_budget::{Budget, Limits};
+use atomos_jpeg::{Damage, Jpeg, Output, Size};
 use atomos_qr::{CharacterSet, Code, Error, Grey, Payload, Run, read};
-use zune_jpeg::JpegDecoder;
-use zune_jpeg::zune_core::bytestream::ZCursor;
 
 /// The turns every picture is read at, in quarter turns clockwise.
 const QUARTER_TURNS: [usize; 4] = [0, 1, 2, 3];
@@ -201,16 +201,20 @@ fn decoded(path: &str) -> Plane {
     }
 }
 
-/// A JPEG decoded by `zune-jpeg` with its default options: as RGB, a grey
-/// one's three samples alike.
+/// A JPEG decoded by atomos-jpeg for a screen: grey as grey, any other as
+/// RGB; its damage concealed, as the decoder's own default reads it (the
+/// corpus holds pictures cut short on purpose, rqrr's among them).
 fn jpeg(bytes: &[u8]) -> Plane {
-    let mut decoder = JpegDecoder::new(ZCursor::new(bytes));
-    let samples = decoder.decode().expect("the JPEG decodes");
-    let (width, height) = decoder.dimensions().expect("a decoded JPEG has its size");
+    let budget = Budget::new(Limits::UNLIMITED);
+    let decoded = Jpeg::read(bytes, Damage::Concealed, &budget)
+        .and_then(|jpeg| jpeg.decode(Output::Screen, Size::Whole, &budget))
+        .expect("the JPEG decodes");
+    let width = usize::try_from(decoded.width).expect("a width is an index");
+    let height = usize::try_from(decoded.height).expect("a height is an index");
     Plane {
         width,
         height,
-        pixels: luminance(&samples, width * height),
+        pixels: luminance(&decoded.samples, width * height),
     }
 }
 

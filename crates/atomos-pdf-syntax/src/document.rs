@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::object::Name;
 use crate::object::keys::VERSION;
 use crate::page::{Page, PageIndex};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 
 /// A version of PDF a file declares (section 7.5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -175,7 +175,7 @@ enum Header {
 /// The `%PDF-` header that starts in the file's first kilobyte, its
 /// version read from the file, even where it runs past the kilobyte.
 fn read_header(data: &[u8]) -> Header {
-    let mut reader = Reader::new(data.get(..HEADER_WINDOW).unwrap_or(data));
+    let mut reader = SyntaxReader::new(data.get(..HEADER_WINDOW).unwrap_or(data));
     while reader.forward_tag(b"%PDF-").is_none() {
         if reader.read_byte().is_none() {
             return Header::Missing;

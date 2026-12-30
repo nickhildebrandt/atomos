@@ -14,7 +14,7 @@
 //! of slack, the process's address space limited so; and every byte drawn
 //! from the budget comes back once everything is dropped. The decode
 //! helper's (`decode_picture_jpeg`) and the PDF engine's
-//! (`decode_dct_in_pdf`) targets reach the same decoder through their
+//! (`decode_image_in_pdf`) targets reach the same decoder through their
 //! callers.
 //!
 //! Checksums: none.
