@@ -189,7 +189,7 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::Search;
-    use crate::peripherals::drivers::Families;
+    use crate::drivers::Families;
 
     /// A keyboard driver, the hub driver built into `usbcore`, and a
     /// storage driver that takes storage by its class and also a "keyboard"
