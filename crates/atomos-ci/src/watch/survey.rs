@@ -504,7 +504,8 @@ fn mapped_to(watched: &Watched, base: &Files, release: &Files, touched: &[String
     let mut said = Vec::new();
     for path in touched {
         let mut part = path.clone();
-        if let Some(files) = watched.mapped.files.get(path) {
+        let files = watched.mapped.follows(path);
+        if !files.is_empty() {
             let _ = write!(part, " -> {}", files.join(", "));
         }
         let names: Vec<String> = watched
