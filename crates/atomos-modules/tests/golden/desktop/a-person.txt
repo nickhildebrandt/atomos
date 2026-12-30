@@ -517,7 +517,7 @@ Environment=XDG_STATE_HOME=/run/atomos-desktop/state
 RuntimeDirectory=atomos-desktop
 BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state/atomos-compositor
 ReadWritePaths=-/sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service
-LimitNOFILE=84221
+LimitNOFILE=84477
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
@@ -706,7 +706,7 @@ Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
 RuntimeDirectory=atomos-greeter-session
-LimitNOFILE=84221
+LimitNOFILE=84477
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
