@@ -704,27 +704,27 @@ pub fn note(message: Message) -> Option<&'static str> {
         TRASHING | RESTORING | DELETING | PERMANENTLY_DELETE | COULD_NOT_OPEN
         | UNABLE_TO_ACCESS => Some("Translators: %s is the name of a file or folder."),
         RESTORING_VERSION | SAVING_COPY => Some(
-            "Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.",
+            "Translators: the first %s is the name of a file or folder, the second a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).",
         ),
         SAVING_COPIES => Some(
-            "Translators: %d is a number of files and folders, %s a day and a time, such as Thursday, 24 December 2026, 02:00.",
+            "Translators: %d is a number of files and folders, %s a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).",
         ),
         KEPT_AT | SHOW_AS_IT_WAS => Some("Translators: %s is a time of day, such as 02:00."),
-        CHANGED => Some("Translators: %s is a date or a time, such as 25 Dec or 14:05."),
+        CHANGED => Some("Translators: %s is a date or a time, such as December 25, Yesterday or 14:05."),
         STAYS_UNTIL | ALL_STAY_UNTIL => {
-            Some("Translators: %s is a day, such as Saturday, 9 January 2027.")
+            Some("Translators: %s is a day, such as January 9 2027.")
         }
         SOME_STAY_UNTIL | SOME_STAY_AS_OF_UNTIL => Some(
-            "Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.",
+            "Translators: %d is a number of files and folders, %s a day, such as January 9 2027.",
         ),
         SOME_STAY | SOME_STAY_AS_OF => Some("Translators: %d is a number of files and folders."),
         STAYS_AS_OF_UNTIL => Some(
-            "Translators: the first %s is a day and a time, such as Thursday, 24 December 2026, 02:00, the second a day, such as Saturday, 9 January 2027.",
+            "Translators: the first %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z), the second a day, such as January 9 2027.",
         ),
         KEPT_EVERY | STAYS_FOR => Some("Translators: %d is a number of days."),
         NO_APP => Some("Translators: %s is a type of file, such as PNG image."),
         OLDEST | AS_IT_WAS | RESTORE_VERSION | SAVE_COPY_VERSION | STAYS_AS_OF => {
-            Some("Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.")
+            Some("Translators: %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).")
         }
         WITHHELD => Some("Translators: %d is a number of earlier versions of a file."),
         OPEN_TABS | OPEN_WINDOWS | OPEN_TABS_AND_WINDOWS => {

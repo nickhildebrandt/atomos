@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use adw::subclass::prelude::*;
 use atomos_files_model::listing::{Entry, Kind};
+use atomos_system_clock::SystemClock;
 
 use crate::format;
 
@@ -22,12 +23,19 @@ glib::wrapper! {
 impl Item {
     /// The item of the file at `path`, whose entry is `entry` and whose
     /// content type is `content_type`; `location` is what a view of files
-    /// of many folders says of where it is, empty in a folder's view.
+    /// of many folders says of where it is, empty in a folder's view; its
+    /// modification dated by `clock`.
     #[must_use]
-    pub fn new(path: &Path, entry: &Entry, content_type: &str, location: &str) -> Self {
+    pub fn new(
+        path: &Path,
+        entry: &Entry,
+        content_type: &str,
+        location: &str,
+        clock: &SystemClock,
+    ) -> Self {
         let item: Self = glib::Object::new();
         item.imp().path.replace(path.to_path_buf());
-        item.reread(entry, content_type, location);
+        item.reread(entry, content_type, location, clock);
         item
     }
 
@@ -35,8 +43,8 @@ impl Item {
     /// location read again --, the item a view shows staying the one
     /// shown (`atomos_files_model::reread`); its thumbnail let go where its
     /// size, its time of change or its type is not what it was, to be made
-    /// again.
-    pub fn reread(&self, entry: &Entry, content_type: &str, location: &str) {
+    /// again; its modification dated by `clock`.
+    pub fn reread(&self, entry: &Entry, content_type: &str, location: &str, clock: &SystemClock) {
         let folder = matches!(entry.kind, Kind::Folder | Kind::Link { to_folder: true });
         let modified = entry.modified.unwrap_or(i64::MIN);
         if (self.size(), self.modified(), self.content_type().as_str())
@@ -53,7 +61,11 @@ impl Item {
             glib::format_size(entry.size).to_string()
         });
         self.set_modified(modified);
-        self.set_modified_text(entry.modified.map_or_else(String::new, format::date));
+        self.set_modified_text(
+            entry
+                .modified
+                .map_or_else(String::new, |modified| format::date(modified, clock)),
+        );
         self.set_content_type(content_type);
         self.set_kind(gio::content_type_get_description(content_type).to_string());
         self.set_location(location);

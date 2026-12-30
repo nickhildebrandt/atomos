@@ -265,14 +265,6 @@ msgstr "_24 小时"
 msgid "AM / _PM"
 msgstr "上午/下午(_P)"
 
-#. Translators: This is the full date and time format used in 12-hour mode.
-msgid "%e %B %Y, %l:%M %p"
-msgstr "%Y年%m月%d日，%p %-l:%M"
-
-#. Translators: This is the full date and time format used in 24-hour mode.
-msgid "%e %B %Y, %R"
-msgstr "%Y年%m月%d日，%R"
-
 msgid "Automatic _Date &amp; Time"
 msgstr "自动设置日期和时间(_D)"
 

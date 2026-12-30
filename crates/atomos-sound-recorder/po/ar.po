@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "احذف"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "شغّل"
 msgid "Pause"
 msgstr "ألبِث"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -139,58 +139,6 @@ msgstr "لم يُعثر على نتائج"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "أمس"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "منذ أقل من يوم"
-msgstr[1] "منذ يوم"
-msgstr[2] "منذ يومين"
-msgstr[3] "منذ %d أيام"
-msgstr[4] "منذ %d يومًا"
-msgstr[5] "منذ %d يوم"
-
-msgid "Last week"
-msgstr "الأسبوع الماضي"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "منذ أقل من أسبوع"
-msgstr[1] "منذ أسبوع"
-msgstr[2] "منذ أسبوعين"
-msgstr[3] "منذ %d أسابيع"
-msgstr[4] "منذ %d أسبوعًا"
-msgstr[5] "منذ %d أسبوع"
-
-msgid "Last month"
-msgstr "الشهر الماضي"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "منذ أقل من شهر"
-msgstr[1] "منذ شهر"
-msgstr[2] "منذ شهرين"
-msgstr[3] "منذ %d أشهر"
-msgstr[4] "منذ %d شهرًا"
-msgstr[5] "منذ %d شهر"
-
-msgid "Last year"
-msgstr "السنة الماضية"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "منذ أقل من سنة"
-msgstr[1] "منذ سنة"
-msgstr[2] "منذ سنتين"
-msgstr[3] "منذ %d سنوات"
-msgstr[4] "منذ %d سنة"
-msgstr[5] "منذ %d سنة"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

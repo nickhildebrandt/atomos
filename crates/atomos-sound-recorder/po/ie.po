@@ -91,8 +91,8 @@ msgstr "Renominar"
 msgid "Delete"
 msgstr "Remover"
 
-msgid "Seek 10s Backward"
-msgstr "Saltar 10s retro"
+msgid "Seek 10 s Backward"
+msgstr "Saltar 10 s retro"
 
 msgid "Play"
 msgstr "Reproducter"
@@ -100,8 +100,8 @@ msgstr "Reproducter"
 msgid "Pause"
 msgstr "Pausar"
 
-msgid "Seek 10s Forward"
-msgstr "Saltar 10s avan"
+msgid "Seek 10 s Forward"
+msgstr "Saltar 10 s avan"
 
 msgid "Export"
 msgstr "Exportar"
@@ -139,42 +139,6 @@ msgstr "Null resultates trovat"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Yer"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "ante %d die"
-msgstr[1] "ante %d dies"
-
-msgid "Last week"
-msgstr "Ho-semane"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "ante %d semane"
-msgstr[1] "ante %d semanes"
-
-msgid "Last month"
-msgstr "Ho-mensu"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "ante %d mensu"
-msgstr[1] "ante %d mensus"
-
-msgid "Last year"
-msgstr "Ho-annu"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "ante %d annu"
-msgstr[1] "ante %d annus"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

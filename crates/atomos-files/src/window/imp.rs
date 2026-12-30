@@ -15,6 +15,7 @@ use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_kit::tabs::ClosedTabs;
 use atomos_files_model::location::Location;
 use atomos_files_model::navigation::Navigation;
+use atomos_system_clock::SystemClock;
 
 use crate::application::Machine;
 use crate::browser::Browser;
@@ -105,6 +106,12 @@ pub struct Window {
     /// The files of the machine Files reads beyond a person's: the
     /// thumbnailer, the mount table and where the apps are installed.
     pub(super) machine: OnceCell<Machine>,
+    /// The machine's clock, which its tabs date files by, held apart from
+    /// [`Self::machine`] so that the window is never without one: the
+    /// unset clock ([`crate::application::unset_clock`]) until
+    /// the window's construction (`Window::without_tabs`) gives the
+    /// machine's, before anything reads it.
+    pub(super) clock: RefCell<SystemClock>,
     /// The sidebar's section of drives, and how many places come before
     /// them.
     pub(super) drives: RefCell<Option<(atomos_desktop_kit::sidebar::SidebarSection, usize)>>,
@@ -154,6 +161,7 @@ impl Default for Window {
             places: RefCell::default(),
             connected: RefCell::default(),
             machine: OnceCell::default(),
+            clock: RefCell::new(crate::application::unset_clock()),
             drives: RefCell::default(),
             thumbnails: Queue::default(),
             toast: RefCell::default(),

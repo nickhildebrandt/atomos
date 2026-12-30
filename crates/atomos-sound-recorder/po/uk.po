@@ -102,8 +102,8 @@ msgstr "Перейменувати"
 msgid "Delete"
 msgstr "Вилучити"
 
-msgid "Seek 10s Backward"
-msgstr "Перемотати на 10 с назад"
+msgid "Seek 10 s Backward"
+msgstr "Перемотати на 10 с назад"
 
 msgid "Play"
 msgstr "Пуск"
@@ -111,8 +111,8 @@ msgstr "Пуск"
 msgid "Pause"
 msgstr "Пауза"
 
-msgid "Seek 10s Forward"
-msgstr "Перемотати на 10 с вперед"
+msgid "Seek 10 s Forward"
+msgstr "Перемотати на 10 с вперед"
 
 msgid "Export"
 msgstr "Експортувати"
@@ -155,46 +155,6 @@ msgstr "Нічого не знайдено"
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Спробувати інші критерії пошуку"
-
-msgid "Yesterday"
-msgstr "Вчора"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d день тому"
-msgstr[1] "%d дні тому"
-msgstr[2] "%d днів тому"
-
-msgid "Last week"
-msgstr "Минулого тижня"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d тиждень тому"
-msgstr[1] "%d тижні тому"
-msgstr[2] "%d тижнів тому"
-
-msgid "Last month"
-msgstr "Минулого місяця"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d місяць тому"
-msgstr[1] "%d місяці тому"
-msgstr[2] "%d місяців тому"
-
-msgid "Last year"
-msgstr "Минулого року"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d рік тому"
-msgstr[1] "%d роки тому"
-msgstr[2] "%d років тому"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

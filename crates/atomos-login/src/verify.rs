@@ -167,7 +167,8 @@ fn refused(error: &str, parameters: &Map<String, Value>, said: &mut dyn std::io:
                 .unwrap_or(0);
             drop(writeln!(
                 said,
-                "Too many failed attempts: the next is taken in {seconds} s."
+                "Too many failed attempts: the next is taken in {}.",
+                protocol::wait(seconds)
             ));
             Verdict::Waits(seconds)
         }
@@ -332,8 +333,8 @@ mod tests {
         );
         assert_eq!(
             String::from_utf8(said).expect("text"),
-            "Wrong.\nToo many failed attempts: the next is taken in 30 s.\n\
-             Too many failed attempts: the next is taken in 0 s.\n"
+            "Wrong.\nToo many failed attempts: the next is taken in 30\u{a0}s.\n\
+             Too many failed attempts: the next is taken in 0\u{a0}s.\n"
         );
     }
 

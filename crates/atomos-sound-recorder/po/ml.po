@@ -90,7 +90,7 @@ msgstr ""
 msgid "Delete"
 msgstr "നീക്കം ചെയ്യുക"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -99,7 +99,7 @@ msgstr "കേൾക്കുക"
 msgid "Pause"
 msgstr "താൽക്കാലികമായി നിർത്തുക"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -137,42 +137,6 @@ msgstr ""
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "ഇന്നലെ"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d ദിവസം മുമ്പ്"
-msgstr[1] "%d ദിവസം മുമ്പ്"
-
-msgid "Last week"
-msgstr "കഴിഞ്ഞ ആഴ്ച"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d ആഴ്ച മുമ്പ്"
-msgstr[1] "%d ആഴ്ച മുമ്പ്"
-
-msgid "Last month"
-msgstr "കഴിഞ്ഞ മാസം"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d മാസം മുമ്പ്"
-msgstr[1] "%d മാസം മുമ്പ്"
-
-msgid "Last year"
-msgstr "കഴിഞ്ഞ വർഷം"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d വർഷം മുമ്പ്"
-msgstr[1] "%d വർഷം മുമ്പ്"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

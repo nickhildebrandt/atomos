@@ -559,18 +559,6 @@ msgstr "%u di %u"
 msgid "A_bout Text Editor"
 msgstr "I_nformazions su Editôr di test"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Cirche %u an indaûr"
-msgstr[1] "Uns %u agns indaûr"
-
-msgid "About a year ago"
-msgstr "Cirche un an indaûr"
-
-msgid "An hour ago"
-msgstr "Une ore indaûr"
-
 msgid "Clear File History?"
 msgstr "Netâ la cronologjie dai files?"
 
@@ -617,9 +605,6 @@ msgstr "La evidenziazion e je disativade pes riis une vore lungjis di chest docu
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "La evidenziazion e je disativade par chest document grant"
-
-msgid "Just now"
-msgstr "Propite cumò"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -735,10 +720,6 @@ msgstr "A son documents no salvâts"
 msgid "This action cannot be undone"
 msgstr "Nol è pussibil tornâ indaûr di cheste azion"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Vuê"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Gjave i spazis finâi"
@@ -754,9 +735,6 @@ msgstr "Viôt e modifiche i files di test"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Îr"
 
 msgid "Zoom In"
 msgstr "Ingrandìs"

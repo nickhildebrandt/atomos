@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "मेट्नुहोस्"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "प्ले गर्नुहोस्"
 msgid "Pause"
 msgstr "पज गर्नुहोस्"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -139,42 +139,6 @@ msgstr "नतिजा भेटिएन"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "हिजो"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d दिन अघि"
-msgstr[1] "%d दिन अघि"
-
-msgid "Last week"
-msgstr "गत हप्ता"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d हप्ता अगाडि"
-msgstr[1] "%d हप्ता अगाडि"
-
-msgid "Last month"
-msgstr "गत महिना"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d महिना अगाडि"
-msgstr[1] "%d महिना अगाडि"
-
-msgid "Last year"
-msgstr "गत वर्ष"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d वर्ष अगाडि"
-msgstr[1] "%d वर्ष अगाडि"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

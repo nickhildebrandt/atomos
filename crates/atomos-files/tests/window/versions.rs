@@ -224,6 +224,7 @@ impl Dataset {
             mount_table: self.table(),
             installed: super::fixture("file-actions"),
             backup: self.backup(),
+            clock: super::clock(),
         };
         let window = Window::new(
             &super::registered(),
@@ -338,36 +339,46 @@ fn pressed(shown: &VersionsDialog, place: usize, label: &str) {
 }
 
 /// The moments of [`MOMENTS`] -- the 20th and 21st of December 2026, 02:00
-/// UTC -- as Files writes them in Berlin's time, which the target's
-/// harness gives its tests (`TZ=Europe/Berlin`, tests/window.rs): written
-/// out here, never by a formatter, so that a wrong layout fails (review
-/// finding 6, the coordinator's ruling of 2026-12-28).
+/// UTC -- as Files writes them by the tests' clock, in UTC
+/// (`super::clock`), whatever zone the harness gives the process: by both
+/// their names, their date and time and their name on the command line
+/// (roadmap M22.352). Written out here, never by a formatter, so that a
+/// wrong layout fails (review finding 6, the coordinator's ruling of
+/// 2026-12-28).
 const KEPT: [&str; 2] = [
-    "Sunday, 20 December 2026, 03:00",
-    "Monday, 21 December 2026, 03:00",
+    "December 20 2026, 02\u{2236}00 (20261220T020000Z)",
+    "December 21 2026, 02\u{2236}00 (20261221T020000Z)",
 ];
 
 /// The days of [`KEPT`].
-const DAYS: [&str; 2] = ["Sunday, 20 December 2026", "Monday, 21 December 2026"];
+const DAYS: [&str; 2] = ["December 20 2026", "December 21 2026"];
 
 /// The time of day of each of [`KEPT`].
-const AT: &str = "03:00";
+const AT: &str = "02\u{2236}00";
 
 /// The stamps a copy of a version of each of [`KEPT`] is named by.
-const STAMPS: [&str; 2] = ["2026-12-20 03-00", "2026-12-21 03-00"];
+const STAMPS: [&str; 2] = ["2026-12-20 02-00", "2026-12-21 02-00"];
+
+/// The first of [`KEPT`] and the days of both in German, by the notation's
+/// German catalogue: the day before the month, the moment's two names
+/// joined as English joins them.
+const GERMAN: (&str, [&str; 2]) = (
+    "20. Dezember 2026, 02\u{2236}00 (20261220T020000Z)",
+    ["20. Dezember 2026", "21. Dezember 2026"],
+);
 
 /// The dialog's tree, its scratch folder written `<scratch>`; where
-/// `masked`, each day and moment written in English words by what it is:
-/// the German tree, whose days GLib writes in the harness's C locale until
-/// Files' days have a language of their own (clocklocale2).
+/// `masked`, the first moment and each day written by what it is: the
+/// German tree, whose words are the notation's German catalogue's.
 fn tree_of(shown: &VersionsDialog, dataset: &Dataset, masked: bool) -> String {
     let mut tree =
         accessibility::tree(shown).replace(&*dataset.scratch.path().to_string_lossy(), "<scratch>");
     if masked {
+        let (first, days) = GERMAN;
         for (written, mask) in [
-            (KEPT[0].to_owned(), "<first moment>"),
-            (format!("\"{}\"", DAYS[0]), "<first day>"),
-            (format!("\"{}\"", DAYS[1]), "<second day>"),
+            (first.escape_default().to_string(), "<first moment>"),
+            (format!("\"{}\"", days[0]), "<first day>"),
+            (format!("\"{}\"", days[1]), "<second day>"),
         ] {
             assert!(
                 tree.contains(&written),
@@ -488,11 +499,11 @@ fn listed() {
         [
             (
                 format!("Kept at {AT}"),
-                "21 bytes \u{b7} Changed 1 Mar 2024".to_owned()
+                "21 bytes \u{b7} Changed March 1 2024".to_owned()
             ),
             (
                 format!("Kept at {AT}"),
-                "12 bytes \u{b7} Changed 1 Mar 2024".to_owned()
+                "12 bytes \u{b7} Changed March 1 2024".to_owned()
             ),
         ]
     );
@@ -686,11 +697,11 @@ fn versions_in_german() {
         [
             (
                 format!("Aufbewahrt um {AT}"),
-                "21 bytes \u{b7} Ge\u{e4}ndert: 1 Mar 2024".to_owned()
+                "21 bytes \u{b7} Ge\u{e4}ndert: 1. M\u{e4}rz 2024".to_owned()
             ),
             (
                 format!("Aufbewahrt um {AT}"),
-                "12 bytes \u{b7} Ge\u{e4}ndert: 1 Mar 2024".to_owned()
+                "12 bytes \u{b7} Ge\u{e4}ndert: 1. M\u{e4}rz 2024".to_owned()
             ),
         ]
     );
@@ -888,8 +899,8 @@ fn browsed() {
 /// The question before deleting for good from the Trash says what is
 /// lost, from the folder's versions: an item they keep as it is now stays
 /// there at least until the day before the newest of them may be removed
-/// -- the moment it was kept and the backup's 14 days, in Berlin's time,
-/// written out (review finding 2) -- or with no day where the backup does
+/// -- the moment it was kept and the backup's 14 days, in the zone of
+/// the tests' clock, written out (review finding 2) -- or with no day where the backup does
 /// not include the dataset and removes none; an item changed since stays
 /// only as it was then; an item none keeps cannot be restored, nor one on
 /// a file system with no versions; of several, whether all stay, or how
@@ -913,10 +924,10 @@ fn deleted_for_good() {
     ended();
     went(&window, Location::Trash);
     // The newest snapshot holding stays.txt and also.txt is the third, of
-    // the 22nd of December 2026, 02:00 UTC -- 03:00 in Berlin --; it may
-    // be removed 14 days later, on the 5th of January 2027 at about that
-    // hour: the day before is the last named (review finding 2).
-    let removed = "Monday, 4 January 2027";
+    // the 22nd of December 2026, 02:00 UTC, the zone of the tests' clock;
+    // it may be removed 14 days later, on the 5th of January 2027 at about
+    // that hour: the day before is the last named (review finding 2).
+    let removed = "January 4 2027";
     let body = |names: &[&str]| {
         select(&window, names);
         act(&window, "win.delete", None);
@@ -1016,7 +1027,7 @@ fn unkept_said() {
 /// backup takes the dataset, and without a day once `dataset` is no longer
 /// taken -- alone and among others, each `body` asks.
 fn changed_said(dataset: &Dataset, body: &dyn Fn(&[&str]) -> String, removed: &str) {
-    let then = "Tuesday, 22 December 2026, 03:00";
+    let then = "December 22 2026, 02\u{2236}00 (20261222T020000Z)";
     assert_eq!(
         body(&["changed.txt"]),
         format!(

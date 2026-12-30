@@ -362,22 +362,6 @@ msgstr "жергілікті сокет"
 msgid "unknown type"
 msgstr "белгісіз түрі"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%uа%uк"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%uк%02uс"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
 msgstr "Пернетақта жарлықтары"
@@ -748,21 +732,6 @@ msgstr "Процестерге ауысу"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Файлдық жүйелерге ауысу"
-
-msgid "Today %l∶%M %p"
-msgstr "Бүгін %H:%M"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "Кеше %H:%M"
-
-msgid "%a %l∶%M %p"
-msgstr "%a %H:%M"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%b %d %H:%M"
-
-msgid "%b %d %Y"
-msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

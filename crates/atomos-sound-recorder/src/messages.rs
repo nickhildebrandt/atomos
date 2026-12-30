@@ -14,8 +14,8 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::text::Text;
-use atomos_sound_recorder_model::{age, naming};
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-sound-recorder";
@@ -179,15 +179,14 @@ pub fn translated(message: Message) -> String {
 }
 
 /// `text`, translated and filled: its message looked up in the program's
-/// domain -- in its context, and in the form its count chooses -- and its
-/// placeholders filled by the desktop's one filler.
+/// domain, in its context, and its placeholders filled by the desktop's one
+/// filler.
 #[must_use]
 pub fn text(text: &Text) -> String {
-    let template = match text.count {
-        Some(count) => translation::counted(DOMAIN, &text.message, count),
-        None => translation::message(DOMAIN, &text.message),
-    };
-    atomos_gettext::filled(&template, &text.arguments)
+    atomos_gettext::filled(
+        &translation::message(DOMAIN, &text.message),
+        &text.arguments,
+    )
 }
 
 /// What a translator is told of `message`: what its placeholder stands for,
@@ -205,10 +204,6 @@ pub fn note(message: Message) -> Option<&'static str> {
         naming::CHARACTER => {
             Some("Translators: %s is the character a file name cannot hold, such as /.")
         }
-        age::DAYS => Some("Translators: %d is the number of days."),
-        age::WEEKS => Some("Translators: %d is the number of weeks."),
-        age::MONTHS => Some("Translators: %d is the number of months."),
-        age::YEARS => Some("Translators: %d is the number of years."),
         _ => None,
     }
 }

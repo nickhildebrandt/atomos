@@ -223,11 +223,16 @@ pub(crate) fn aged(path: &Path, age: Duration) {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// The three recordings of the list's pictures, newest first.
+/// The three recordings of the list's pictures, newest first: all of
+/// yesterday, between 04:00 and 12:00, which a row writes "Yesterday"
+/// whatever the day, the hour and the zone the test runs in -- a weekday
+/// or a date would move with the day (roadmap M22.352). Other tests' files
+/// lie between them by the hour. The scheme's other forms are the row's
+/// unit test's.
 pub(crate) fn three(places: &Places) {
-    made(places, "Interview", 25, DAY * 3);
-    made(places, "Lecture", 40, DAY * 40);
-    made(places, "Recording 1", 10, DAY * 400);
+    made(places, "Interview", 25, DAY);
+    made(places, "Lecture", 40, DAY + DAY / 6);
+    made(places, "Recording 1", 10, DAY + DAY / 3);
 }
 
 /// The microphone a window of [`window`] finds: the default, as a machine
@@ -516,7 +521,7 @@ fn monitored() {
     three(&places);
     let elsewhere = scratch("elsewhere-");
     let outside = crate::places(elsewhere.path());
-    let moved = made(&outside, "Moved In", 10, DAY * 20);
+    let moved = made(&outside, "Moved In", 10, DAY + DAY / 8);
     let window = window(&places);
     replacement::moved(
         Name::path(&moved),

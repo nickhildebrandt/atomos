@@ -2160,8 +2160,8 @@ mod tests {
         assert_eq!(
             outcome.failure().as_deref(),
             Some(
-                "it ran past its deadline of 15 min 00 s (three times the most its last 5 \
-                 runs here took) and was ended after 15 min 02 s (log \
+                "it ran past its deadline of 15\u{a0}min (three times the most its last 5 \
+                 runs here took) and was ended after 15\u{a0}min 2\u{a0}s (log \
                  target/ci/1.000000000-2/coverage-legacy.log)"
             )
         );

@@ -1278,9 +1278,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     an_alarm_opens_the_clocks(&machine, port, &key);
     acceptance::desktop::a_frozen_app_is_shown_as_not_responding(&machine, port, &key, &root);
     // Decision 0331: the zone changed as GNOME's Settings change it, by
-    // timedated's SetTimezone; the Clocks and their alarm service, each
-    // watching /etc/localtime through the one system clock, say the new
-    // zone, and the service's alarm at seven rings at seven of it. The top
+    // timedated's SetTimezone; the Clocks, their alarm service and Files
+    // (roadmap M22.352), each watching /etc/localtime through the one
+    // system clock, say the new zone, and the
+    // service's alarm at seven rings at seven of it. The top
     // bar's clock joins once the shell's parts run in the session
     // (00-sessioncompose).
     acceptance::zone_change::a_change_of_zone_is_followed(port, &key, &root);

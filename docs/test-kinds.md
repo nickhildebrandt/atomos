@@ -75,7 +75,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
 | atomos-doc-model | yes | yes | yes | yes |
-| atomos-document-scanner | no -- every module held through its public interface, by the window tests on a headless display and the tests of `tests/` | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
+| atomos-document-scanner | yes | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
 | atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
@@ -356,4 +356,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-concordance | yes | no -- one judgement over what images carry and one reader of a run's directory, held by its unit and property tests and by its callers' integration tests: the acceptance tests' join of every image a run builds, two machines of one project held to it, and the CI's driver's verdict over two parts' runs | yes | yes |
 | atomos-quic | yes | yes | yes | yes |
+| atomos-time-notation | yes | yes | yes | no -- it reads nothing a person or a file hands it: its layouts are the tree's own catalogues, compiled at build, and a translator's slip in one is any text its pattern's property test writes within bounds |
 | atomos-unit-file | yes | yes | yes | yes |

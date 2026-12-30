@@ -282,7 +282,7 @@ pub(crate) fn styled() {
 
 /// A clock that always says Tuesday, 22 December 2026, 09:41.
 pub(crate) fn fixed_clock() -> atomos_greeter::clock::Now {
-    Rc::new(|| glib::DateTime::from_utc(2026, 12, 22, 9, 41, 0.0).ok())
+    Rc::new(|| Some(jiff::civil::date(2026, 12, 22).at(9, 41, 0, 0)))
 }
 
 /// The greeter in its window, speaking to a daemon the test plays.

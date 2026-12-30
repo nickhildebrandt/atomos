@@ -266,14 +266,6 @@ msgstr "_24 saat"
 msgid "AM / _PM"
 msgstr "GƏ / _GS"
 
-#. Translators: This is the full date and time format used in 12-hour mode.
-msgid "%e %B %Y, %l:%M %p"
-msgstr "%e %B %Y, %l:%M %p"
-
-#. Translators: This is the full date and time format used in 24-hour mode.
-msgid "%e %B %Y, %R"
-msgstr "%e %B %Y, %R"
-
 msgid "Automatic _Date &amp; Time"
 msgstr "Avtomatik _Tarix və Saat"
 

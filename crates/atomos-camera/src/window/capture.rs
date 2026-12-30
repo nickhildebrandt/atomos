@@ -25,6 +25,7 @@ use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::countdown::{self, Countdown};
 use atomos_camera_model::naming::{self, Kind, Moment};
 use atomos_camera_model::thumbnail;
+use atomos_desktop_kit::numbers;
 use atomos_encoding::codec::SoundCodec;
 use atomos_encoding::recording::{self, Chosen, Recording};
 use atomos_encoding::step;
@@ -33,6 +34,7 @@ use atomos_journal::message::camera::{
     CAMERA_CAPTURE_FAILED, CAMERA_FAILED, CAMERA_NOT_HANDED_ON, CAMERA_SHUTTER_SOUND_NOT_PLAYED,
     CAMERA_VIDEO_ENCODER_CHOSEN, CAMERA_VIDEO_ENCODER_FAILED,
 };
+use atomos_time_notation::duration::{Precision, running};
 use gtk::graphene;
 
 use super::Window;
@@ -440,30 +442,30 @@ impl Window {
         self.happen(Event::Written);
     }
 
-    /// The recording's time, as upstream writes it: minutes and seconds
-    /// apart by U+2236 RATIO.
+    /// The recording's time, the desktop's one running face (roadmap
+    /// M22.352): minutes and seconds apart by U+2236 RATIO, as upstream
+    /// writes them, and the hours from an hour on.
     fn tick(&self) {
         let seconds = self
             .pipeline()
             .and_then(|pipeline| pipeline.recorded())
             .map_or(0, gstreamer::ClockTime::seconds);
-        self.imp().recording_label.set_label(&format!(
-            "{}\u{2236}{:02}",
-            seconds / 60,
-            seconds % 60
+        self.imp().recording_label.set_label(&running(
+            Duration::from_secs(seconds),
+            Precision::Seconds,
+            numbers::radix(),
         ));
     }
 
     /// A new file of `kind` in a format of `extension` in its directory,
-    /// named by the time now.
-    fn reserved(&self, kind: Kind, extension: &str) -> Result<PathBuf, Unreserved> {
+    /// named by the window's clock's time now, in the machine's zone.
+    fn reserved(&self, kind: Kind, extension: &str) -> Result<PathBuf, places::Error> {
         let template = translated(kind.message());
-        let stamp = naming::stamp(&now().map_err(Unreserved::Clock)?);
+        let stamp = naming::stamp(&moment(&self.imp().clock.borrow().0.zoned()));
         self.imp()
             .places
             .borrow()
             .reserved(kind, extension, &template, &stamp)
-            .map_err(Unreserved::Places)
     }
 
     /// A capture that failed: said to the journal and to the person.
@@ -615,27 +617,16 @@ impl Window {
     }
 }
 
-/// Why no file could be reserved for a capture.
-#[derive(Debug, thiserror::Error)]
-enum Unreserved {
-    /// The local time could not be read, which names the file.
-    #[error("the local time could not be read")]
-    Clock(#[source] glib::BoolError),
-    /// The file or its directory could not be made.
-    #[error("the capture's file could not be made")]
-    Places(#[source] places::Error),
-}
-
-/// The local time now, as the model names files by it.
-fn now() -> Result<Moment, glib::BoolError> {
-    let now = glib::DateTime::now_local()?;
-    Ok(Moment {
-        year: now.year(),
-        month: u8::try_from(now.month()).unwrap_or(1),
-        day: u8::try_from(now.day_of_month()).unwrap_or(1),
-        hour: u8::try_from(now.hour()).unwrap_or(0),
-        minute: u8::try_from(now.minute()).unwrap_or(0),
-        second: u8::try_from(now.second()).unwrap_or(0),
-        microsecond: u32::try_from(now.microsecond()).unwrap_or(0),
-    })
+/// `now`, the clock's time in the machine's zone, as the model names files
+/// by it.
+fn moment(now: &jiff::ZonedDateTime) -> Moment {
+    Moment {
+        year: i32::from(now.year()),
+        month: now.month().unsigned_abs(),
+        day: now.day().unsigned_abs(),
+        hour: now.hour().unsigned_abs(),
+        minute: now.minute().unsigned_abs(),
+        second: now.second().unsigned_abs(),
+        microsecond: now.subsec_nanosecond().unsigned_abs() / 1_000,
+    }
 }

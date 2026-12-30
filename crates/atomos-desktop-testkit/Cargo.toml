@@ -102,6 +102,9 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # The test world's display and its clients (`world`): the server's side of
 # the wire, the compositor's own (roadmap M22.5).
 atomos-wayland-server = { workspace = true }
+# The domain of the desktop's one writer of times, whose catalogue of a
+# test's language is laid beside the app's, as installed (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # An app's XML sources -- its interface definitions, metainfo and settings
 # schema -- read by atomos's one XML reader for the messages its
 # translations' template takes, each element with the comment before it,

@@ -24,8 +24,8 @@ use super::service::{
     png_of,
 };
 use super::{
-    act, dialog_of, drained, enabled, opened, page_views, respond, said, scanned, select, selected,
-    text, until,
+    act, dialog_of, drained, enabled, page_views, respond, said, scanned, select, selected, text,
+    until,
 };
 
 /// The tests of this module.
@@ -68,6 +68,16 @@ pub(crate) fn editing_tests() -> Vec<Test> {
 /// A window of `service`'s scanner with one page of each of `shades`, and a
 /// photograph after them where `photo`.
 pub(crate) fn with_pages(service: &ScanService, shades: &[Shade], photo: bool) -> Window {
+    with_pages_by(service, shades, photo, super::clock())
+}
+
+/// [`with_pages`], its window dating a document saved by `clock`.
+pub(crate) fn with_pages_by(
+    service: &ScanService,
+    shades: &[Shade],
+    photo: bool,
+    clock: atomos_system_clock::SystemClock,
+) -> Window {
     service.script(|script| {
         let mut steps: Vec<Step> = shades
             .iter()
@@ -79,7 +89,7 @@ pub(crate) fn with_pages(service: &ScanService, shades: &[Shade], photo: bool) -
         steps.push(Step::Finished(false));
         script.scans.push_back(steps);
     });
-    let window = opened(service);
+    let window = super::opened_by(service, &super::fresh_settings(), clock);
     scanned(&window, "adf");
     window
 }

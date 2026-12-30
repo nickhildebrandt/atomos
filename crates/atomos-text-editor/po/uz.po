@@ -508,18 +508,6 @@ msgstr "%u / %u"
 msgid "A_bout Text Editor"
 msgstr "A_bout matn muharriri"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Taxminan %u yil oldin"
-msgstr[1] "Taxminan %u yil oldin"
-
-msgid "About a year ago"
-msgstr "Taxminan bir yil oldin"
-
-msgid "An hour ago"
-msgstr "Bir soat oldin"
-
 msgid "Clear File History?"
 msgstr "Fayllar tarixi tozalansinmi?"
 
@@ -562,9 +550,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Hozirgina"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -667,9 +652,6 @@ msgstr "Saqlanmagan hujjatlar mavjud"
 msgid "This action cannot be undone"
 msgstr "Bu amalni ortga qaytarib bo‘lmaydi"
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -684,9 +666,6 @@ msgstr "Matn fayllarini ko'rish va tahrirlash"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Kecha"
 
 msgid "Zoom In"
 msgstr "Kattalashtirish"

@@ -873,6 +873,7 @@ fn gallery_at_start() {
         &fresh_settings(),
         places(root.path()),
         TESTED,
+        super::clock(),
     );
     assert_eq!(window.gallery().map(|capture| capture.path), Some(newer));
     assert!(part::<gtk::Button>(&window, "gallery_button").get_visible());

@@ -28,6 +28,9 @@ version = "902c7ee099f63c91d5c8b901987825b869c0fffa"
 atomos-gettext = { workspace = true }
 # The search's match, the desktop's one (decision 0205).
 atomos-matching = { workspace = true }
+# The desktop's one running face of a duration, the clock's (roadmap
+# M22.352).
+atomos-time-notation = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

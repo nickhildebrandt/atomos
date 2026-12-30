@@ -362,22 +362,6 @@ msgstr "本地套接字"
 msgid "unknown type"
 msgstr "未知类型"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%u周%u天"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%u天%02u小时"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
 msgstr "键盘快捷键"
@@ -763,21 +747,6 @@ msgstr "切换至进程"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "切换至文件系统"
-
-msgid "Today %l∶%M %p"
-msgstr "今天 %H:%M"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "昨天 %H:%M"
-
-msgid "%a %l∶%M %p"
-msgstr "%H:%M %A"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%-m 月 %-d 日 %H:%M"
-
-msgid "%b %d %Y"
-msgstr "%Y 年 %-m 月 %-d 日"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

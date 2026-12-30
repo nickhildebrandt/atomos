@@ -509,18 +509,6 @@ msgstr "%u af %u"
 msgid "A_bout Text Editor"
 msgstr "U_m textaritilinn"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Fyrir um %u ári síðan"
-msgstr[1] "Fyrir um %u árum síðan"
-
-msgid "About a year ago"
-msgstr "Fyrir um einu ári síðan"
-
-msgid "An hour ago"
-msgstr "Fyrir klukkustund"
-
 msgid "Clear File History?"
 msgstr ""
 
@@ -563,9 +551,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Í þessum töluðu orðum"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -668,9 +653,6 @@ msgstr "Það eru óvistuð skjöl"
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -685,9 +667,6 @@ msgstr "Skoða og breyta textaskrám"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Í gær"
 
 msgid "Zoom In"
 msgstr "Renna að"

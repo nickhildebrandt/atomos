@@ -7,15 +7,13 @@
 //! it, which goes; decision 0331, the radix).
 //!
 //! The measurement system is the category's locale name, read from the
-//! environment as the C library resolves a category: `LC_ALL`, then
-//! `LC_MEASUREMENT`, then `LANG`; the engine reads the system from the name
-//! ([`System::of_locale`]).
+//! environment as the C library resolves a category -- `LC_ALL`, then
+//! `LC_MEASUREMENT`, then `LANG` -- by the desktop's one resolver
+//! ([`atomos_textdomain::locale_of`]); the engine reads the system from the
+//! name ([`System::of_locale`]).
 
+use atomos_textdomain::Category;
 use atomos_weather_model::units::{System, Units};
-
-/// The variables the C library reads a category's locale from, in its
-/// order.
-const VARIABLES: [&str; 3] = ["LC_ALL", "LC_MEASUREMENT", "LANG"];
 
 /// The units of the process's locale.
 #[must_use]
@@ -28,10 +26,7 @@ pub fn units() -> Units {
 
 /// The units of the locale `variable` names, written with `radix`.
 fn units_of(variable: &dyn Fn(&str) -> Option<String>, radix: char) -> Units {
-    let name = VARIABLES
-        .iter()
-        .find_map(|name| variable(name).filter(|value| !value.is_empty()))
-        .unwrap_or_default();
+    let name = atomos_textdomain::locale_of(Category::Measurement, variable).unwrap_or_default();
     Units {
         system: System::of_locale(&name),
         radix,

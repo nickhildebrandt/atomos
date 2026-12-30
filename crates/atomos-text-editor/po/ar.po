@@ -577,22 +577,6 @@ msgstr "%u من %u"
 msgid "A_bout Text Editor"
 msgstr "_عَنْ محرِّر النصوص"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "منذ أقل من سنة"
-msgstr[1] "منذ سنة"
-msgstr[2] "منذ سنتين"
-msgstr[3] "منذ %u سنوات"
-msgstr[4] "منذ %u سنة"
-msgstr[5] "منذ %u سنة"
-
-msgid "About a year ago"
-msgstr "منذ سنة تقريبًا"
-
-msgid "An hour ago"
-msgstr "منذ ساعة"
-
 msgid "Clear File History?"
 msgstr "سَتَمْحُ تأريخ الملف؟"
 
@@ -639,9 +623,6 @@ msgstr "الإبراز معطَّل لأسطر هذا المستند الطوي�
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "الإبراز معطَّل لهذا المستند الكبير"
-
-msgid "Just now"
-msgstr "للتو"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -757,10 +738,6 @@ msgstr "توجد مستندات غير محفوظة"
 msgid "This action cannot be undone"
 msgstr "لا يمكن التراجع عن هذا الإجراء"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "اليوم"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "أزل المسافات من نهايات الأسطر"
@@ -776,9 +753,6 @@ msgstr "اعرض وحرِّر الملفات النصية"
 
 msgid "Windows (CR+LF)"
 msgstr "ويندوز (CR+LF)"
-
-msgid "Yesterday"
-msgstr "أمس"
 
 msgid "Zoom In"
 msgstr "كبِّر"

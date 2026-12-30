@@ -509,18 +509,6 @@ msgstr "%u/%u"
 msgid "A_bout Text Editor"
 msgstr "_Tietoja - Tekstimuokkain"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Noin %u vuosi"
-msgstr[1] "Noin %u vuotta sitten"
-
-msgid "About a year ago"
-msgstr "Noin vuosi sitten"
-
-msgid "An hour ago"
-msgstr "Tunti sitten"
-
 msgid "Clear File History?"
 msgstr "Tyhjennetäänkö tiedostohistoria?"
 
@@ -563,9 +551,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Juuri nyt"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -668,9 +653,6 @@ msgstr "Tallentamattomia asiakirjoja"
 msgid "This action cannot be undone"
 msgstr "Tätä toimintoa ei voi kumota"
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -685,9 +667,6 @@ msgstr "Katsele ja muokkaa tekstitiedostoja"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Eilen"
 
 msgid "Zoom In"
 msgstr "Lähennä"

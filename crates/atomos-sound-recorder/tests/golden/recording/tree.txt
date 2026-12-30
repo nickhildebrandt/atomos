@@ -16,7 +16,7 @@ Window AtomosSoundRecorderWindow [named]
                         Presentation AtomosSoundRecorderWaveform
                           Generic GtkBox
                         Generic AdwBin
-                          Label GtkLabel "00 \u{2236} 00 \u{2236} 11 . <small>0</small>" [named]
+                          Label GtkLabel "0\u{2236}11.<small>0</small>" [named]
                       Generic GtkBox
                         Group GtkStack
                           TabPanel GtkStackPage

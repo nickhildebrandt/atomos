@@ -31,7 +31,10 @@
 //! the dialog; each is undone as a copy or a trashing is. The buttons,
 //! repeated in every row, have no access key -- GTK would cycle between
 //! them, not press one -- and each is named for assistive technology by
-//! its version's day and time.
+//! its version's day and time. Every day and time is written by the
+//! desktop's one scheme in the zone of Files's clock (`crate::format`,
+//! roadmap M22.352): a moment by both its names, its date and time and
+//! its name on the command line.
 
 mod imp;
 
@@ -47,6 +50,7 @@ use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions}
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_BACKUP_KEEPING_NOT_READ;
+use atomos_system_clock::SystemClock;
 
 use crate::format;
 use crate::messages::{self, counted, filled, translated};
@@ -153,8 +157,14 @@ fn kept(keeping: Option<Keeping>, before: bool) -> Vec<String> {
 /// The page's description, in the person's language: that none is kept
 /// yet where the backup takes the place and has kept none, what the backup
 /// does of it, when the oldest version was kept, how many are not shown,
-/// and, where `refused`, why only a copy can be saved.
-fn description(found: &Versions, keeping: Option<Keeping>, refused: bool) -> String {
+/// and, where `refused`, why only a copy can be saved; its moments by
+/// `clock`.
+fn description(
+    found: &Versions,
+    keeping: Option<Keeping>,
+    refused: bool,
+    clock: &SystemClock,
+) -> String {
     let mut said = Vec::new();
     let before = found.kept_from.is_some();
     if !before && matches!(keeping, Some(Keeping::Taken { .. })) {
@@ -162,7 +172,7 @@ fn description(found: &Versions, keeping: Option<Keeping>, refused: bool) -> Str
     }
     said.extend(kept(keeping, before));
     if let Some(moment) = &found.kept_from {
-        said.push(filled(messages::OLDEST, &[&format::kept(moment.seconds())]));
+        said.push(filled(messages::OLDEST, &[&format::kept(moment, clock)]));
     }
     if found.withheld > 0 {
         said.push(counted(
@@ -206,20 +216,22 @@ impl VersionsDialog {
             (!found.root).then(|| file_now && Trash::home(&glib::user_data_dir()).takes(path));
         // Said only above versions a copy can be saved of.
         let refused = copied == Some(false) && file_now && !found.versions.is_empty();
-        let said = description(found, keeping, refused);
+        // The window's machine's clock, which its tabs' listings read.
+        let clock = window.clock();
+        let said = description(found, keeping, refused, &clock);
         if found.versions.is_empty() {
             self.none(String::new(), Some(said));
             return;
         }
         let imp = self.imp();
         imp.versions_page.set_description(&said);
-        let day = |version: &Version| format::kept_day(version.moment.seconds());
+        let day = |version: &Version| format::kept_day(version.moment.seconds(), &clock);
         let mut rows = Vec::with_capacity(found.versions.len());
         for kept in found.versions.chunk_by(|one, next| day(one) == day(next)) {
             let group = adw::PreferencesGroup::new();
             group.set_title(&kept.first().map_or_default(day));
             for version in kept {
-                let row = self.row(window, path, version, copied);
+                let row = self.row(window, path, version, copied, &clock);
                 group.add(&row);
                 rows.push(row);
             }
@@ -234,27 +246,28 @@ impl VersionsDialog {
         }
     }
 
-    /// The row of `version` of `path`: activated it opens, as its title
-    /// says of a folder's; where `copied` says it may be copied back, a
-    /// button saves a copy of it, and, a file's version, one restores it
-    /// where `copied` says the file now may be put in the trash. A
-    /// dataset's root says that it is only shown.
+    /// The row of `version` of `path`, its times by `clock`: activated it
+    /// opens, as its title says of a folder's; where `copied` says it may
+    /// be copied back, a button saves a copy of it, and, a file's version,
+    /// one restores it where `copied` says the file now may be put in the
+    /// trash. A dataset's root says that it is only shown.
     fn row(
         &self,
         window: &Window,
         path: &Path,
         version: &Version,
         copied: Option<bool>,
+        clock: &SystemClock,
     ) -> adw::ActionRow {
         let row = adw::ActionRow::new();
-        let time = format::time_of_day(version.moment.seconds());
+        let time = format::time_of_day(version.moment.seconds(), clock);
         let (title, subtitle) = match version.kind {
             Kind::File { bytes } => (
                 filled(messages::KEPT_AT, &[&time]),
                 format!(
                     "{} \u{b7} {}",
                     glib::format_size(bytes),
-                    filled(messages::CHANGED, &[&format::date(version.modified)])
+                    filled(messages::CHANGED, &[&format::date(version.modified, clock)])
                 ),
             ),
             Kind::Folder { entries } => {
@@ -298,10 +311,11 @@ impl VersionsDialog {
             return row;
         };
         let into = path.parent().map_or_default(Path::to_path_buf);
-        let moment = version.moment.seconds();
-        let kept_at = format::kept(moment);
+        let moment = version.moment.clone();
+        let kept_at = format::kept(&moment, clock);
         let save = button(messages::SAVE_COPY, messages::SAVE_COPY_VERSION, &kept_at);
         let kept = version.path.clone();
+        let saved = moment.clone();
         save.connect_clicked(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -309,7 +323,7 @@ impl VersionsDialog {
             window,
             move |_| {
                 dialog.close();
-                window.save_copies(vec![kept.clone()], into.clone(), moment);
+                window.save_copies(vec![kept.clone()], into.clone(), saved.clone());
             }
         ));
         row.add_suffix(&save);
@@ -324,7 +338,7 @@ impl VersionsDialog {
                 window,
                 move |_| {
                     dialog.close();
-                    window.replace_with(kept.clone(), now.clone(), moment);
+                    window.replace_with(kept.clone(), now.clone(), &moment);
                 }
             ));
             row.add_suffix(&restore);
@@ -335,8 +349,8 @@ impl VersionsDialog {
 
 /// A row's flat button labelled `label`, centred on the row's line, with
 /// no access key -- each row has its own -- and named for assistive
-/// technology by `named` of `kept_at`, the day and time of the row's
-/// version.
+/// technology by `named` of `kept_at`, the moment the row's version was
+/// kept.
 fn button(label: Label, named: Message, kept_at: &str) -> gtk::Button {
     let button = gtk::Button::new();
     label::set_button(&button, label, translated);
@@ -352,6 +366,7 @@ mod tests {
     use atomos_files_model::versions::{Unkept, Versions};
 
     use super::{description, unkept};
+    use crate::application::unset_clock as clock;
 
     /// Each reason none are offered is said in words of its own.
     #[test]
@@ -381,7 +396,7 @@ mod tests {
     #[test]
     fn the_description_says_what_the_backup_does_of_the_place() {
         let none = Versions::default();
-        let said = |keeping, refused| description(&none, keeping, refused);
+        let said = |keeping, refused| description(&none, keeping, refused, &clock());
         assert_eq!(
             said(Some(Keeping::Taken { every: 1 }), false),
             "No version has been kept here yet. A version is kept once a day. Each stays at \
@@ -411,7 +426,7 @@ mod tests {
             ..Versions::default()
         };
         assert_eq!(
-            description(&withheld, Some(Keeping::Untaken), true),
+            description(&withheld, Some(Keeping::Untaken), true, &clock()),
             "The backup does not include this place, so it keeps no versions of it. 2 earlier \
              versions are not shown: they were not yours to read then. The Trash takes no files \
              from this location, so only a copy can be saved."
@@ -437,11 +452,13 @@ mod tests {
                  on ",
             ),
         ] {
-            let said = description(&before, Some(keeping), false);
+            let said = description(&before, Some(keeping), false, &clock());
             assert!(said.starts_with(first), "{said}");
-            // 02:00 UTC of the 20th is the 19th or the 20th in every zone.
-            assert!(said.contains(" December 2026, "), "{said}");
-            assert!(said.ends_with('.'), "{said}");
+            // The test's clock is in UTC: the moment by both its names.
+            assert!(
+                said.ends_with(" December 20 2026, 02\u{2236}00 (20261220T020000Z)."),
+                "{said}"
+            );
         }
     }
 }

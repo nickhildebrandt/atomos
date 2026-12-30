@@ -4,7 +4,7 @@ Window AtomosGreeterWindow [named]
       Generic AdwBreakpointBin
         Generic GtkBox
           Generic GtkCenterBox
-            Label GtkLabel "22. Dec\u{2002}09\u{2236}41" [named]
+            Label GtkLabel "22. Dez\u{2002}09\u{2236}41" [named]
             Button GtkMenuButton [named]
               ToggleButton GtkToggleButton [named]
                 Generic GtkBox

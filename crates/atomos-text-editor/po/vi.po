@@ -557,17 +557,6 @@ msgstr "%u trên %u"
 msgid "A_bout Text Editor"
 msgstr "Giới thiệu Phần _mềm soạn thảo văn bản"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Khoảng %u năm trước"
-
-msgid "About a year ago"
-msgstr "Khoảng một năm trước"
-
-msgid "An hour ago"
-msgstr "Một giờ trước"
-
 msgid "Clear File History?"
 msgstr "Xóa Lịch sử?"
 
@@ -614,9 +603,6 @@ msgstr "Đã tắt tô sáng cho các dòng rất dài của tài liệu này"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Đã tắt tô sáng cho tài liệu lớn này"
-
-msgid "Just now"
-msgstr "Vừa xong"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -732,10 +718,6 @@ msgstr "Có tạo tài liệu chưa được ghi lại"
 msgid "This action cannot be undone"
 msgstr "Việc này không thể hoàn tác"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Hôm nay"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Cắt bỏ khoảng trắng cuối dòng"
@@ -751,9 +733,6 @@ msgstr "Xem và chỉnh sửa tập tin dạng chữ"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Hôm qua"
 
 msgid "Zoom In"
 msgstr "Phóng to"

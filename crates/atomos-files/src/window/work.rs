@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_backup_moment::Moment;
 use atomos_backup_moment::keeping::{Keeping, LOCAL_KEEP_DAYS};
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
@@ -30,6 +31,7 @@ use atomos_files_model::undo::{self, Kept, Record};
 use atomos_files_model::versions::{self, Remains, Unreplaced};
 use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_STARS_NOT_MOVED;
+use atomos_system_clock::SystemClock;
 
 use super::Window;
 use crate::browser::starred_file;
@@ -227,12 +229,12 @@ impl Window {
         };
         let history = self.history();
         let trash = Trash::home(&glib::user_data_dir());
+        let now = self.civil_now();
         self.run(
             &title,
             Scope::Write,
             Vec::new(),
             move |cancel, progress| {
-                let now = civil_now();
                 let total = paths.len();
                 let mut trashed = Vec::with_capacity(total);
                 for path in &paths {
@@ -309,13 +311,14 @@ impl Window {
     /// as an operation (roadmap M22.23): each under its own name where that
     /// is free, otherwise named by the moment it was kept at, and undone as
     /// a copy is.
-    pub(crate) fn save_copies(&self, kept: Vec<PathBuf>, folder: PathBuf, moment: i64) {
-        let when = crate::format::kept(moment);
+    pub(crate) fn save_copies(&self, kept: Vec<PathBuf>, folder: PathBuf, moment: Moment) {
+        let clock = self.clock();
+        let when = crate::format::kept(&moment, &clock);
         let title = match kept.as_slice() {
             [one] => filled(messages::SAVING_COPY, &[&display_name(one), &when]),
             many => counted(messages::SAVING_COPIES, count(many.len()), &[&when]),
         };
-        let stamp = crate::format::stamp(moment);
+        let stamp = crate::format::stamp(moment.seconds(), &clock);
         let history = self.history();
         let asking = self.asking();
         self.run(
@@ -364,14 +367,15 @@ impl Window {
     /// M22.23): the file now is kept in the trash first, and one undo
     /// gives it back, the version's copy to the trash in its stead
     /// ([`Record::Restored`]).
-    pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf, moment: i64) {
+    pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf, moment: &Moment) {
         let title = filled(
             messages::RESTORING_VERSION,
-            &[&display_name(&present), &crate::format::kept(moment)],
+            &[&display_name(&present), &crate::format::kept(moment, &self.clock())],
         );
         let history = self.history();
         let asking = self.asking();
         let trash = Trash::home(&glib::user_data_dir());
+        let now = self.civil_now();
         self.run(
             &title,
             Scope::Write,
@@ -387,7 +391,7 @@ impl Window {
                     &version,
                     &present,
                     &trash,
-                    &civil_now(),
+                    &now,
                     &appendix,
                     &Bounds::DEFAULT,
                     cancel,
@@ -527,6 +531,7 @@ impl Window {
         // the snapshots are read: an undo asked of is given back to the
         // history so.
         let asking = self.downgrade();
+        let clock = self.clock();
         glib::spawn_future_local(async move {
             let read = gio::spawn_blocking(move || {
                 let mounts = atomos_mounts::table_at(&table).ok()?;
@@ -541,7 +546,7 @@ impl Window {
             // A mount table that cannot be read, or work that panicked
             // (R12.2), says so rather than a guess.
             let body = match read {
-                Ok(Some(held)) => lost(&held),
+                Ok(Some(held)) => lost(&held, &clock),
                 Ok(None) | Err(_) => translated(messages::VERSIONS_UNREAD),
             };
             // A window closed is destroyed and hidden, though something may
@@ -854,6 +859,7 @@ impl Window {
         let history = self.history();
         let title = labelled(&record, true);
         let trash = Trash::home(&glib::user_data_dir());
+        let now = self.civil_now();
         self.run(
             &title,
             Scope::Write,
@@ -865,7 +871,6 @@ impl Window {
                     first: &first,
                     nth: &nth,
                 };
-                let now = civil_now();
                 concluded(
                     undo::redo(&record, &trash, &now, &appendix, cancel, progress),
                     false,
@@ -1123,29 +1128,9 @@ fn count(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
-/// The local time now, as the trash specification writes a deletion;
-/// the epoch's where GLib cannot tell it.
-fn civil_now() -> jiff::civil::DateTime {
-    let now = glib::DateTime::now_local().ok();
-    now.and_then(|now| {
-        let part = |value: i32| i8::try_from(value).ok();
-        jiff::civil::DateTime::new(
-            i16::try_from(now.year()).ok()?,
-            part(now.month())?,
-            part(now.day_of_month())?,
-            part(now.hour())?,
-            part(now.minute())?,
-            part(now.second())?,
-            0,
-        )
-        .ok()
-    })
-    .unwrap_or_default()
-}
-
 /// Whether a folder's versions hold a place deleted for good, and until
 /// when at least.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Held {
     /// No version holds it: it cannot be restored.
     Not,
@@ -1155,9 +1140,9 @@ enum Held {
     /// for as long as it is there, where the backup does not take its
     /// dataset and removes none.
     Stays(Option<i64>),
-    /// A version holds it only as it was at the first seconds: until the
-    /// second, as [`Held::Stays`] says.
-    AsOf(i64, Option<i64>),
+    /// A version holds it only as it was at the moment it was kept: until
+    /// the seconds, as [`Held::Stays`] says.
+    AsOf(Moment, Option<i64>),
 }
 
 /// Whether the folder's versions hold `item`, about to be deleted for
@@ -1195,7 +1180,7 @@ fn held(
     if now {
         Held::Stays(until)
     } else {
-        Held::AsOf(moment.seconds(), until)
+        Held::AsOf(moment, until)
     }
 }
 
@@ -1209,8 +1194,9 @@ const SECONDS_A_DAY: u64 = 86_400;
 /// the day before the first one may be removed, where the backup removes
 /// any, so that it holds at every hour of the day named -- or stays only
 /// as it was when last kept, what changed since lost; and of several, how
-/// many each, and that the others cannot be restored.
-fn lost(held: &[Held]) -> String {
+/// many each, and that the others cannot be restored; its days and moments
+/// by `clock`.
+fn lost(held: &[Held], clock: &SystemClock) -> String {
     let stays: Vec<Option<i64>> = held
         .iter()
         .filter_map(|one| match one {
@@ -1231,24 +1217,24 @@ fn lost(held: &[Held]) -> String {
             .iter()
             .flatten()
             .min()
-            .map(|seconds| crate::format::day_before(*seconds))
+            .map(|seconds| crate::format::day_before(*seconds, clock))
     };
     if let [one] = held {
         return match one {
             Held::Not => translated(messages::CANNOT_BE_RESTORED),
             Held::Stays(Some(until)) => {
-                filled(messages::STAYS_UNTIL, &[&crate::format::day_before(*until)])
+                filled(messages::STAYS_UNTIL, &[&crate::format::day_before(*until, clock)])
             }
             Held::Stays(None) => translated(messages::STAYS),
             Held::AsOf(moment, Some(until)) => filled(
                 messages::STAYS_AS_OF_UNTIL,
                 &[
-                    &crate::format::kept(*moment),
-                    &crate::format::day_before(*until),
+                    &crate::format::kept(moment, clock),
+                    &crate::format::day_before(*until, clock),
                 ],
             ),
             Held::AsOf(moment, None) => {
-                filled(messages::STAYS_AS_OF, &[&crate::format::kept(*moment)])
+                filled(messages::STAYS_AS_OF, &[&crate::format::kept(moment, clock)])
             }
         };
     }
@@ -1309,7 +1295,7 @@ mod tests {
 
     use atomos_files_model::operation::Progress;
 
-    use super::{Finished, civil_now, display_name, fraction, joined, starring_failure};
+    use super::{Finished, display_name, fraction, joined, starring_failure};
 
     /// How far an operation is: by bytes where they are known, by items
     /// otherwise, nothing of nothing.
@@ -1331,12 +1317,6 @@ mod tests {
     fn a_name_is_the_last_part_of_a_path() {
         assert_eq!(display_name(Path::new("/srv/report.txt")), "report.txt");
         assert_eq!(display_name(Path::new("/")), "/");
-    }
-
-    /// The local time now is a time of this era.
-    #[test]
-    fn the_time_now_is_read() {
-        assert!(civil_now().year() >= 2024);
     }
 
     /// The work's end is handed on as it is; a panic is said as a failure

@@ -12,13 +12,23 @@
 //! rather than GLib aborting it. It scans through the scan service at its
 //! socket ([`atomos_scanner_interface::service::SOCKET`]) and nothing
 //! else: upstream's `--debug`, `--fix-pdf` and device argument are not
-//! taken, as the service is the one way to a scanner.
+//! taken, as the service is the one way to a scanner. The window dates a
+//! document saved by the desktop's one system clock (decision 0331), made
+//! before the application in the machine's zone; a machine whose clock
+//! cannot be watched starts no Document Scanner.
 
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::document_scanner::{
+    DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED, DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_scanner_interface::service::SOCKET;
+use atomos_system_clock::{Event, Fault, SystemClock};
+use jiff::tz::TimeZone;
 
 use crate::keys;
 use crate::messages::{self, DOMAIN};
@@ -54,16 +64,76 @@ pub static PROGRAM: Program = Program {
 };
 
 /// Runs the Document Scanner with the process's arguments, and returns its
-/// exit code.
+/// exit code: 1 where the machine's clock could not be watched
+/// ([`watched`]).
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    let mut scanning = Scanning::at(Path::new(SOCKET));
-    if let Some(directory) = draft_directory() {
-        scanning = scanning.drafting_in(directory);
+    watched(clock(TimeZone::system())).map_or(glib::ExitCode::FAILURE, |clock| {
+        let mut scanning = Scanning::at(Path::new(SOCKET));
+        if let Some(directory) = draft_directory() {
+            scanning = scanning.drafting_in(directory);
+        }
+        let code = PROGRAM.run(|| application(scanning.clone(), &clock));
+        scanning.finish();
+        code
+    })
+}
+
+/// The machine's clock, in `zone` from the start -- the machine's, as the
+/// program read it before its window, so that the first document saved is
+/// dated in it -- and then in the zone its file names, read again off the
+/// main thread and followed; what it tells said ([`told`]).
+///
+/// # Errors
+///
+/// [`atomos_system_clock::Error::Timer`] where the kernel refuses the
+/// clock's timer.
+pub fn clock(zone: TimeZone) -> Result<SystemClock, atomos_system_clock::Error> {
+    let clock = SystemClock::system(zone, told)?;
+    drop(clock.reread_zone());
+    Ok(clock)
+}
+
+/// The machine's clock the Document Scanner runs by; none, said to the
+/// journal, where it could not be watched.
+#[must_use]
+pub fn watched(clock: Result<SystemClock, atomos_system_clock::Error>) -> Option<SystemClock> {
+    clock
+        .inspect_err(|error| {
+            atomos_journal::say(
+                Priority::Error,
+                &DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED,
+                atomos_journal::failure("the clock could not be watched", error),
+            );
+        })
+        .ok()
+}
+
+/// What the Document Scanner's clock tells it: a fault is said to the
+/// journal as the message of what failed, with its cause; a tick, a
+/// setting of the time and a change of zone ask nothing of it, as each
+/// document saved reads the clock anew.
+pub fn told(event: Event) {
+    if let Event::Fault(fault) = event {
+        fault_said(&mut atomos_journal::Process, &fault);
     }
-    let code = PROGRAM.run(|| application(scanning.clone()));
-    scanning.finish();
-    code
+}
+
+/// Says `fault` of the Document Scanner's clock to `journal` as the
+/// message of what failed, with its cause: a timer or a reading refused
+/// and the zone not followed at a warning, the zone's reader's panic as
+/// every app's work's, at an error -- as Files says its clock's.
+fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
+    let (priority, message) = match fault {
+        Fault::Arm(_) | Fault::Read(_) => {
+            (Priority::Warning, &DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED)
+        }
+        Fault::Unwatched(_) | Fault::Zone(_) => {
+            (Priority::Warning, &DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED)
+        }
+        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    };
+    journal.say(priority, message, atomos_error::said(fault));
 }
 
 /// Where the document's draft is kept: the person's state directory
@@ -76,22 +146,90 @@ fn draft_directory() -> Option<PathBuf> {
 }
 
 /// The Document Scanner's application, its window scanning through
-/// `scanning`. The kit says the version and opens the settings as it is
-/// launched.
+/// `scanning` and dating a document saved by `clock`. The kit says the
+/// version and opens the settings as it is launched.
 #[must_use]
-pub fn application(scanning: Scanning) -> adw::Application {
+pub fn application(scanning: Scanning, clock: &SystemClock) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
+    let clock = clock.clone();
     program::connect_activate(&application, move |application, settings| {
-        activated(application, settings, &scanning);
+        activated(application, settings, &scanning, &clock);
     });
     application
 }
 
 /// The window, shown again where it is open; made where it is not.
-fn activated(application: &adw::Application, settings: &gio::Settings, scanning: &Scanning) {
+fn activated(
+    application: &adw::Application,
+    settings: &gio::Settings,
+    scanning: &Scanning,
+    clock: &SystemClock,
+) {
     if let Some(window) = application.active_window() {
         window.present();
         return;
     }
-    Window::new(application, settings, scanning.clone()).present();
+    Window::new(application, settings, scanning.clone(), clock.clone()).present();
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::message::document_scanner::{
+        DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED, DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED,
+    };
+    use atomos_journal::{Priority, Recording};
+    use atomos_system_clock::Fault;
+
+    use super::fault_said;
+
+    /// Requirement: each fault of the Document Scanner's clock is said as
+    /// the message of what failed, with its cause: a timer or a reading
+    /// refused and the zone not followed at a warning, the zone's reader's
+    /// panic as every app's work's, at an error (decision 0331, clarity
+    /// round 56, N56-1). Technique: one fault of each kind said to a
+    /// recording. Oracle: the Document Scanner's catalogue.
+    #[test]
+    fn each_fault_of_the_clock_is_said_as_the_message_of_what_failed() {
+        let refused = || std::io::Error::from_raw_os_error(22);
+        let unread = || {
+            "no zone"
+                .parse::<jiff::Timestamp>()
+                .expect_err("no instant")
+        };
+        let mut journal = Recording::default();
+        for fault in [
+            Fault::Arm(refused()),
+            Fault::Read(refused()),
+            Fault::Zone(unread()),
+            Fault::Unwatched(glib::Error::new(gio::IOErrorEnum::NotFound, "no file")),
+            Fault::Panicked,
+        ] {
+            fault_said(&mut journal, &fault);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED.name,
+                DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED.name,
+                DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED.name,
+                DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED.name,
+                APP_WORK_PANICKED.name
+            ]
+        );
+        let cause = refused().to_string();
+        for entry in journal.of(&DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(&cause), "{}", entry.text);
+        }
+        let zone = &journal.of(&DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED);
+        assert_eq!(zone[0].priority, Priority::Warning);
+        assert!(
+            zone[0].text.contains(&unread().to_string()),
+            "{}",
+            zone[0].text
+        );
+        assert!(zone[1].text.contains("no file"), "{}", zone[1].text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
+    }
 }
