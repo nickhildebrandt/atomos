@@ -4341,6 +4341,13 @@ affected_crates() {
     fi
 }
 
+# Whether the crates named are every crate: `*` alone, or each of the
+# workspace's.
+every_crate() {
+    [ "$*" = "*" ] && return 0
+    [ "$#" -gt 0 ] && [ "$(printf '%s\n' "$@" | LC_ALL=C sort)" = "$(workspace_crates)" ]
+}
+
 # The arguments that select the L1-L2 tests of the crates named, for `cargo
 # test`, in AFFECTED_SELECTION: the workspace less the crates left out,
 # rather than the crates by name -- cargo refuses --lib for a crate named
@@ -4382,6 +4389,16 @@ stage_affected() {
     if [ "$(git -C "$REPO_ROOT" cat-file -t "$base")" = tree ]; then since="the start"; fi
     affected_crates "affected tests" "$base" || return 1
     crates=("${AFFECTED_CRATES[@]}")
+    # After a landing, a range that puts every crate in scope is judged once,
+    # by the coverage stage's instrumented run of every crate's tests, whose
+    # verdict names each failed test as this stage's would; its plain run is
+    # the release tier's. The tier then stays within its wall: this stage
+    # took 58 minutes beside coverage's 50 in a run of 8,564 s (posttier's
+    # tier run 3, 2026-12-29; the coordinator's ruling of that day, point 1).
+    if [ "$TIER" = after-landing ] && every_crate "${crates[@]}"; then
+        note "affected tests: every crate is in scope since $since: judged once, by the coverage stage's instrumented run (the after-landing tier)"
+        return 0
+    fi
     if [ ${#crates[@]} -eq 0 ]; then
         note "affected tests: nothing changed since $since that a crate's test reads"
         return 0
@@ -7106,9 +7123,10 @@ stage_mutation() {
     # under a name nobody can foresee, as /var/tmp is every user's to write
     # in and a name fixed there is one another user can make first. Left
     # behind by a run that was stopped, it goes with systemd-tmpfiles' age
-    # for /var/tmp. The tests make the directories of the
-    # sockets they reach by path in it (atomos_testkit::shallow, §5d rule
-    # 31), which a socket's address holds only where its path is short --
+    # for /var/tmp. The tests made the directories of the
+    # sockets they reach by path in it until those moved to /dev/shm
+    # (atomos_testkit::shallow, §5d rule 31, 2026-12-29); in it, as it was,
+    # a socket's address held them only where its path was short --
     # nested twice, a display's harness in a test's, with 32 bytes left for
     # a socket's name -- and read paths in it back whole. In the build
     # directory, as it was, a checkout 86 bytes deep failed those tests
