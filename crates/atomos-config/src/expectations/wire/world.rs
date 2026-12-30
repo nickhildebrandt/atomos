@@ -923,12 +923,11 @@ fn pages_asked(out: &mut String, config: &Config) {
 /// `feed` line each, which the world serves where the feeds are (decisions
 /// 0089 and 0092).
 fn fetched_by(out: &mut String, config: &Config) {
-    let Some(fetched) = crate::threats::fetched(config) else {
-        return;
-    };
-    for feed in fetched.feeds {
+    let feeds = crate::threats::feeds(config);
+    let collection = crate::threats::fetched_collection(config, &feeds);
+    for feed in feeds {
         let entry = crate::threats::key_of(config, feed).map_or("-", |key| key.value.entry());
-        let collection = match (&fetched.collection, feed) {
+        let collection = match (&collection, feed) {
             (Some(collection), atomos_feeds::feed::Feed::Collection) => collection.url(),
             _ => "-",
         };

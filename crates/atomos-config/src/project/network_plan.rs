@@ -182,6 +182,9 @@ pub(super) fn subdomains_hide_no_name(
             });
         }
     }
+    // What each machine names, asked of it once, the first time a network's
+    // subdomain is held against it, rather than again for every network.
+    let asked = std::cell::OnceCell::new();
     for network in &project.networks {
         let on = network.name.value.as_str();
         let Some(own) = network.own_subdomain() else {
@@ -206,7 +209,13 @@ pub(super) fn subdomains_hide_no_name(
                 (None, hidden.field.to_owned()),
             ));
         }
-        for (_, path, config) in machines {
+        let in_use = asked.get_or_init(|| {
+            machines
+                .iter()
+                .map(|(.., config)| config.names_in_use(Some(&domain.value)))
+                .collect::<Vec<_>>()
+        });
+        for ((_, path, config), used) in machines.iter().zip(in_use) {
             let answered = config
                 .networks
                 .iter()
@@ -216,10 +225,9 @@ pub(super) fn subdomains_hide_no_name(
                             || attached.address.value == Addressing::Dhcp)
                 })
                 .then(|| format!("{}.{zone}", config.host_name()));
-            let Some(hidden) = config
-                .names_in_use(Some(&domain.value))
-                .into_iter()
-                .find(|used| used.hidden_by(&zone, answered.as_deref()))
+            let Some(hidden) = used
+                .iter()
+                .find(|name| name.hidden_by(&zone, answered.as_deref()))
             else {
                 continue;
             };
@@ -239,7 +247,7 @@ pub(super) fn subdomains_hide_no_name(
                 project_path,
                 subdomain,
                 &zone,
-                &hidden,
+                hidden,
                 (of_its_file(file, project_path), field),
             ));
         }
