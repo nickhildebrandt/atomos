@@ -81,10 +81,10 @@ const READ_AT_MOST: usize = 1 << 16;
 /// The name the client asks the server for, the fixture certificate's.
 const NAME: &str = "foobar.com";
 
-/// The dates the client judges the certificate by: a set clock, the image
-/// of no date, so that the certificate's own validity decides.
+/// The dates the client judges the certificate by: a set clock, a floor
+/// of 1970, so that the certificate's own validity decides.
 const DATES: Dates = Dates {
-    epoch: 0,
+    floor: 0,
     unsynchronised: false,
 };
 

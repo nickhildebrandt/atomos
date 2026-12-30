@@ -43,9 +43,15 @@
 //! - **error estimates that are no negative time**;
 //! - **the time it vouches for kept by itself** ([`Request::Vouch`]): the
 //!   clock as it reads it, never a time it is handed, written into the
-//!   TPM only once the clock is set and marked synchronised, and a day
-//!   after the last at the earliest; and that floor told to whoever asks
-//!   it ([`Request::Floor`]), so that the synchronising process, which
+//!   TPM only once the clock is set and marked synchronised, a day after
+//!   the last at the earliest, and only by its own hold and cap, never the
+//!   asker's word -- an hour of the boot's time, `CLOCK_BOOTTIME`, since
+//!   its start and its last step or raise with the kernel's mark seen at
+//!   every request ([`Refusal::Unheld`]; a day for the boot's first time
+//!   after a step more than a day ahead), and no further on than the
+//!   boot's time since the value the keeping went on from allows
+//!   ([`Refusal::BeyondTheCap`]); and that floor told to whoever asks it
+//!   ([`Request::Floor`]), so that the synchronising process, which
 //!   reaches no TPM, judges certificates by it;
 //! - **a leap second only on a month's last day** (ITU-R TF.460-6): the
 //!   kernel inserts or deletes one at the first midnight after it is told,
@@ -59,7 +65,12 @@
 //! implements with `clock_adjtime(2)` and a test with a model, so that
 //! every bound is held by a property test over any sequence of requests.
 
+mod held;
+
 use crate::vouched::{Anchor, Judged, Keeping};
+use held::{First, Hold, capped, held};
+
+pub use held::Capped;
 
 /// Where the steerer listens, a `SOCK_SEQPACKET` socket systemd makes,
 /// owned by the synchronising process's account and open to it alone.
@@ -317,6 +328,24 @@ pub enum Refusal {
     /// A time the TPM did not keep: the steerer said why.
     #[error("a time the TPM did not keep, tried again in a day")]
     Unkept,
+    /// A time to be kept before the steerer's own hold passed: the clock
+    /// has not stayed synchronised, by the kernel's mark at every request,
+    /// for [`crate::vouched::HELD`] of the boot's time since the steerer
+    /// started and since its last step or raise -- or for a day, the
+    /// boot's first time after a step more than a day ahead
+    /// ([`crate::vouched`]).
+    #[error(
+        "a time kept before the clock stayed synchronised long enough since the steerer's start \
+         and its last step"
+    )]
+    Unheld,
+    /// A time to be kept that lies further on than the boot's time allows:
+    /// the clock moved, since the value the boot's keeping began from, by
+    /// more than the time passed and the most slew the steerer makes in
+    /// it -- by something other than the steerer. The steerer keeps the
+    /// figures ([`Steerer::capped_unsaid`]).
+    #[error("a time kept further on than the boot's time since the last allows")]
+    BeyondTheCap,
 }
 
 impl Refusal {
@@ -338,6 +367,8 @@ impl Refusal {
             Self::NotDue => (13, 0),
             Self::Unanchored => (14, 0),
             Self::Unkept => (15, 0),
+            Self::Unheld => (16, 0),
+            Self::BeyondTheCap => (17, 0),
         }
     }
 
@@ -359,6 +390,8 @@ impl Refusal {
             13 => Self::NotDue,
             14 => Self::Unanchored,
             15 => Self::Unkept,
+            16 => Self::Unheld,
+            17 => Self::BeyondTheCap,
             _ => return None,
         })
     }
@@ -546,6 +579,15 @@ pub trait Kernel {
     /// The kernel's error number.
     fn marked_synchronised(&mut self) -> Result<bool, i32>;
 
+    /// The boot's time, `CLOCK_BOOTTIME`, in nanoseconds: since the boot,
+    /// the time suspended included, never set -- what the steerer's hold
+    /// and its cap are measured on.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's error number.
+    fn boottime(&mut self) -> Result<i64, i32>;
+
     /// The change made.
     ///
     /// # Errors
@@ -651,6 +693,21 @@ pub struct Steerer<K> {
     /// How far the boot's one raise moved the clock forward, in
     /// nanoseconds, once it was made.
     raised: Option<i64>,
+    /// The steerer's own hold of a time to be kept, and the value the cap
+    /// goes on from: begun at the first request.
+    hold: Hold,
+    /// The later of the clock as the first request found it -- the
+    /// hardware clock's time the kernel took at the boot, or the image's
+    /// date PID 1 advanced it to -- and the time the record held as the
+    /// steerer started, whole seconds since 1970.
+    began_from: i64,
+    /// How long the boot's next time kept waits: a day where a step or
+    /// raise moved the clock more than a day past `began_from` before any
+    /// time was kept this boot.
+    first: First,
+    /// The figures of the last time refused beyond the cap, and whether
+    /// they were handed out to be said: once a boot.
+    capped: (Option<Capped>, bool),
 }
 
 /// Where the steerer keeps the time the machine vouches for, and what it
@@ -677,6 +734,13 @@ impl<K: Kernel> Steerer<K> {
             set: false,
             looked: false,
             raised: None,
+            hold: Hold {
+                since: 0,
+                from: (0, 0),
+            },
+            began_from: i64::MIN,
+            first: First::Hour,
+            capped: (None, false),
         }
     }
 
@@ -728,6 +792,19 @@ impl<K: Kernel> Steerer<K> {
         self.raised
     }
 
+    /// The figures of the time refused beyond the cap, the first time they
+    /// are asked for after it: so that the refusal, asked again every hour,
+    /// is said once a boot.
+    pub const fn capped_unsaid(&mut self) -> Option<Capped> {
+        match self.capped {
+            (Some(capped), false) => {
+                self.capped.1 = true;
+                Some(capped)
+            }
+            _ => None,
+        }
+    }
+
     /// `request` checked and made, and what to answer.
     pub fn answer(&mut self, request: Request) -> Reply {
         match self.made(request) {
@@ -741,8 +818,12 @@ impl<K: Kernel> Steerer<K> {
     /// answered as made, with no reading after it that could fail.
     fn made(&mut self, request: Request) -> Result<Moment, Refusal> {
         let before = self.kernel.now().map_err(Refusal::Kernel)?;
-        self.look()?;
+        let boot = self.kernel.boottime().map_err(Refusal::Kernel)?;
+        self.look(before, boot)?;
+        let marked = self.watched(before, boot);
         let mut moved = 0;
+        // Whether the change moves the clock: a step or a raise.
+        let mut moving = false;
         // Whether the clock is set, and how far it was raised, once the
         // change is made.
         let mut set_after = self.set;
@@ -750,7 +831,7 @@ impl<K: Kernel> Steerer<K> {
         let change = match request {
             // Neither changes the clock.
             Request::Floor => return Ok(Moment::whole(self.bounds.floor)),
-            Request::Vouch => return self.vouch(before),
+            Request::Vouch => return self.vouch(before, boot, marked),
             Request::Frequency(fraction) => {
                 if !fraction.is_finite() || fraction.abs() > MOST_FREQUENCY {
                     return Err(Refusal::TooFast);
@@ -761,6 +842,7 @@ impl<K: Kernel> Steerer<K> {
                 self.step_allowed(nanoseconds, before)?;
                 set_after = true;
                 moved = nanoseconds;
+                moving = true;
                 Change::Step(nanoseconds)
             }
             Request::Errors { estimated, maximum } => {
@@ -788,15 +870,50 @@ impl<K: Kernel> Steerer<K> {
                 let by = self.raise_allowed(to, before)?;
                 raised_after = Some(by);
                 moved = by;
+                moving = true;
                 Change::Step(by)
             }
         };
         self.kernel.change(change).map_err(Refusal::Kernel)?;
         self.set = set_after;
         self.raised = raised_after;
-        Ok(Moment::of_nanoseconds_since_1970(
-            before.nanoseconds_since_1970().saturating_add(moved),
-        ))
+        let after = before.nanoseconds_since_1970().saturating_add(moved);
+        if moving {
+            self.moved_to(after, boot);
+        }
+        Ok(Moment::of_nanoseconds_since_1970(after))
+    }
+
+    /// The kernel's mark read at a request at `before`, the boot's time
+    /// `boot`: where it is gone -- or the kernel will not say it -- the
+    /// hold begins anew.
+    fn watched(&mut self, before: Moment, boot: i64) -> Result<bool, i32> {
+        let marked = self.kernel.marked_synchronised();
+        if marked != Ok(true) {
+            self.held_from(before.nanoseconds_since_1970(), boot);
+        }
+        marked
+    }
+
+    /// The hold begun anew at the boot's time `boot`, from the clock's
+    /// value `at`, nanoseconds since 1970.
+    const fn held_from(&mut self, at: i64, boot: i64) {
+        self.hold = Hold {
+            since: boot,
+            from: (at, boot),
+        };
+    }
+
+    /// The clock stepped or raised to `at`, nanoseconds since 1970, at the
+    /// boot's time `boot`: the hold begins anew from there, and a day of it
+    /// is the first time kept's where `at` lies more than a day past what
+    /// the boot began from.
+    fn moved_to(&mut self, at: i64, boot: i64) {
+        self.held_from(at, boot);
+        let past = self.began_from.saturating_add(crate::vouched::KEPT_EVERY);
+        if self.first == First::Hour && at.div_euclid(NANOSECONDS) > past {
+            self.first = First::Day;
+        }
     }
 
     /// The kernel's mark read, once, before any request changes it: where
@@ -805,23 +922,41 @@ impl<K: Kernel> Steerer<K> {
     /// the clock is set. Read before the first request is made, so that no
     /// `Leap(Unsynchronised)` clears the mark before it is seen; where the
     /// kernel will not say, every request is refused until it does.
-    fn look(&mut self) -> Result<(), Refusal> {
+    ///
+    /// The hold begins with it, from the clock `before` at the boot's time
+    /// `boot`, and what the boot began from is taken: the later of that
+    /// clock and the time the record held.
+    fn look(&mut self, before: Moment, boot: i64) -> Result<(), Refusal> {
         if self.looked {
             return Ok(());
         }
         self.set |= self.kernel.marked_synchronised().map_err(Refusal::Kernel)?;
         self.looked = true;
+        self.held_from(before.nanoseconds_since_1970(), boot);
+        let held = self
+            .record
+            .as_ref()
+            .and_then(|record| record.last)
+            .and_then(|last| i64::try_from(last).ok());
+        self.began_from = held.map_or(before.seconds, |held| held.max(before.seconds));
         Ok(())
     }
 
-    /// The time `now` kept in the record, as the moment it is: where the
-    /// clock is set since the boot and the kernel marks it synchronised,
-    /// the record was read as the steerer started, `now` lies within the
-    /// bounds, and a day has passed since the time kept or tried last --
-    /// which a failed write counts as, so that a TPM that does not keep it
-    /// is asked again a day later, not at every request.
-    fn vouch(&mut self, now: Moment) -> Result<Moment, Refusal> {
-        if !self.set || !self.kernel.marked_synchronised().map_err(Refusal::Kernel)? {
+    /// The time `now` kept in the record, as the moment it is, at the
+    /// boot's time `boot`: where the clock is set since the boot and the
+    /// kernel marks it synchronised (`marked`), the record was read as the
+    /// steerer started, `now` lies within the bounds, a day has passed
+    /// since the time kept or tried last -- which a failed write counts as,
+    /// so that a TPM that does not keep it is asked again a day later, not
+    /// at every request -- the steerer's own hold has passed ([`held`]),
+    /// and `now` lies within the cap ([`capped`]).
+    fn vouch(
+        &mut self,
+        now: Moment,
+        boot: i64,
+        marked: Result<bool, i32>,
+    ) -> Result<Moment, Refusal> {
+        if !self.set || !marked.map_err(Refusal::Kernel)? {
             return Err(Refusal::NotSet);
         }
         let Some(record) = self.record.as_mut() else {
@@ -831,6 +966,11 @@ impl<K: Kernel> Steerer<K> {
         if !crate::vouched::due(now.seconds, record.last) {
             return Err(Refusal::NotDue);
         }
+        held(self.hold, self.first == First::Day, boot)?;
+        if let Err(figures) = capped(now, self.hold, boot) {
+            self.capped.0 = Some(figures);
+            return Err(Refusal::BeyondTheCap);
+        }
         // Within the bounds, `now` lies after 1970.
         let count = now.seconds.cast_unsigned();
         record.last = Some(count);
@@ -838,6 +978,8 @@ impl<K: Kernel> Steerer<K> {
         if record.unkept.is_some() {
             return Err(Refusal::Unkept);
         }
+        self.first = First::Kept;
+        self.hold.from = (Moment::whole(now.seconds).nanoseconds_since_1970(), boot);
         Ok(Moment::whole(now.seconds))
     }
 
@@ -901,19 +1043,22 @@ mod tests {
     };
     use crate::vouched::{Anchor, INDEX};
 
-    /// The kernel as a model: a wall clock in nanoseconds and what was
-    /// last set -- and a way to make it refuse.
+    /// The kernel as a model: a wall clock in nanoseconds, the boot's
+    /// time in nanoseconds, and what was last set -- and a way to make it
+    /// refuse.
     #[derive(Debug, Default)]
-    struct Model {
-        wall: i64,
+    pub(super) struct Model {
+        pub(super) wall: i64,
+        pub(super) boot: i64,
+        pub(super) unbooted: Option<i32>,
         frequency: f64,
         errors: (i64, i64),
-        leap: Option<Leap>,
+        pub(super) leap: Option<Leap>,
         released: bool,
         refuse: Option<i32>,
         refuse_reading: Option<i32>,
         unreadable_after_change: bool,
-        unsaid: Option<i32>,
+        pub(super) unsaid: Option<i32>,
     }
 
     impl Kernel for Model {
@@ -936,6 +1081,10 @@ mod tests {
                 self.leap,
                 Some(Leap::None | Leap::Insert | Leap::Delete)
             ))
+        }
+
+        fn boottime(&mut self) -> Result<i64, i32> {
+            self.unbooted.map_or(Ok(self.boot), Err)
         }
 
         fn change(&mut self, change: Change) -> Result<(), i32> {
@@ -965,9 +1114,9 @@ mod tests {
     /// An epoch of 2026-12-01, its horizon 1827 days on, 2031-12-02 (2028
     /// a leap year), and
     /// a model whose clock reads 2026-12-20.
-    const EPOCH: i64 = 1_796_083_200;
+    pub(super) const EPOCH: i64 = 1_796_083_200;
     const HORIZON: i64 = 1_953_936_000;
-    const TODAY: i64 = 1_797_724_800;
+    pub(super) const TODAY: i64 = 1_797_724_800;
 
     fn bounds() -> Bounds {
         let bounds = Bounds::of_the_image(EPOCH);
@@ -975,7 +1124,7 @@ mod tests {
         bounds
     }
 
-    fn steerer() -> Steerer<Model> {
+    pub(super) fn steerer() -> Steerer<Model> {
         Steerer::new(
             Model {
                 wall: TODAY * NANOSECONDS,
@@ -1032,6 +1181,8 @@ mod tests {
             Reply::Refused(Refusal::NotDue),
             Reply::Refused(Refusal::Unanchored),
             Reply::Refused(Refusal::Unkept),
+            Reply::Refused(Refusal::Unheld),
+            Reply::Refused(Refusal::BeyondTheCap),
         ] {
             assert_eq!(Reply::read(&reply.written()), Ok(reply));
         }
@@ -1106,8 +1257,8 @@ mod tests {
         late[16..24].copy_from_slice(&NANOSECONDS.to_be_bytes());
         assert_eq!(Reply::read(&late), Err(Malformed::Padding));
         let mut unknown = Reply::Refused(Refusal::TooFast).written();
-        unknown[0] = 16;
-        assert_eq!(Reply::read(&unknown), Err(Malformed::Kind(16)));
+        unknown[0] = 18;
+        assert_eq!(Reply::read(&unknown), Err(Malformed::Kind(18)));
         // A raise's nanoseconds a second or more, or below nought.
         let mut raise = Request::Raise {
             to: Moment {
@@ -2116,12 +2267,12 @@ mod tests {
     /// refuses them -- shared with the test, which reads it after the
     /// steerer took it.
     #[derive(Debug, Clone, Default)]
-    struct Kept(std::sync::Arc<std::sync::Mutex<Writes>>);
+    pub(super) struct Kept(pub(super) std::sync::Arc<std::sync::Mutex<Writes>>);
 
     #[derive(Debug, Default)]
-    struct Writes {
-        written: Vec<u64>,
-        asked: usize,
+    pub(super) struct Writes {
+        pub(super) written: Vec<u64>,
+        pub(super) asked: usize,
         refuse: bool,
     }
 
@@ -2146,10 +2297,11 @@ mod tests {
         }
     }
 
-    const DAY: i64 = crate::vouched::KEPT_EVERY;
+    pub(super) const DAY: i64 = crate::vouched::KEPT_EVERY;
+    pub(super) const HOUR: i64 = crate::vouched::HELD;
 
     /// [`steerer`]'s, keeping the time in `kept`, which holds `held`.
-    fn keeping(kept: &Kept, held: Option<i64>) -> Steerer<Model> {
+    pub(super) fn keeping(kept: &Kept, held: Option<i64>) -> Steerer<Model> {
         kept.0.lock().expect("the record").written =
             held.map(i64::cast_unsigned).into_iter().collect();
         let mut anchor = kept.clone();
@@ -2214,8 +2366,9 @@ mod tests {
 
     /// Verifies: REQ-TIME-267. Technique: state-transition. Oracle:
     /// specification: the time is kept only once the clock is set and the
-    /// kernel marks it synchronised, the clock's own reading, and again a
-    /// day after the last at the earliest.
+    /// kernel marks it synchronised, the steerer's hold passed, the
+    /// clock's own reading, and again a day after the last at the
+    /// earliest.
     #[test]
     fn the_time_is_kept_once_the_clock_is_set_and_marked_and_a_day_after_the_last() {
         let kept = Kept::default();
@@ -2239,17 +2392,27 @@ mod tests {
             steerer.answer(Request::Leap(Leap::None)),
             Reply::Applied(_)
         ));
+        // Marked, but the steerer's own hold has not passed: an hour of the
+        // boot's time since the step, a second short of it.
+        steerer.kernel.boot += (HOUR - 1) * NANOSECONDS;
+        assert_eq!(
+            steerer.answer(Request::Vouch),
+            Reply::Refused(Refusal::Unheld)
+        );
+        steerer.kernel.boot += NANOSECONDS;
         assert_eq!(
             steerer.answer(Request::Vouch),
             Reply::Applied(Moment::whole(TODAY + 5))
         );
         // Within the day, not again; a day after, again.
         steerer.kernel.wall += (DAY - 1) * NANOSECONDS;
+        steerer.kernel.boot += (DAY - 1) * NANOSECONDS;
         assert_eq!(
             steerer.answer(Request::Vouch),
             Reply::Refused(Refusal::NotDue)
         );
         steerer.kernel.wall += NANOSECONDS;
+        steerer.kernel.boot += NANOSECONDS;
         assert_eq!(
             steerer.answer(Request::Vouch),
             Reply::Applied(Moment::whole(TODAY + 5 + DAY))
@@ -2274,6 +2437,12 @@ mod tests {
         let mut steerer = keeping(&kept, None);
         steerer.kernel.leap = Some(Leap::None);
         kept.0.lock().expect("the record").refuse = true;
+        // The steerer's first request begins its hold; an hour on, held.
+        assert_eq!(
+            steerer.answer(Request::Floor),
+            Reply::Applied(Moment::whole(EPOCH))
+        );
+        steerer.kernel.boot += HOUR * NANOSECONDS;
         assert_eq!(
             steerer.answer(Request::Vouch),
             Reply::Refused(Refusal::Unkept)
@@ -2289,6 +2458,7 @@ mod tests {
         );
         assert_eq!(kept.0.lock().expect("the record").asked, 1);
         steerer.kernel.wall += DAY * NANOSECONDS;
+        steerer.kernel.boot += DAY * NANOSECONDS;
         assert_eq!(
             steerer.answer(Request::Vouch),
             Reply::Applied(Moment::whole(TODAY + DAY))
@@ -2374,6 +2544,7 @@ mod tests {
                 }
                 drop(writes);
                 steerer.kernel.wall = steerer.kernel.wall.saturating_add(passed * NANOSECONDS);
+                steerer.kernel.boot = steerer.kernel.boot.saturating_add(passed * NANOSECONDS);
             }
         }
     }
