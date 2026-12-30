@@ -11,10 +11,11 @@
 //! hold (`TPM2_ActivateCredential`, Part 3 §12.5). The construction:
 //!
 //! 1. a seed, as long as a digest of the endorsement key's name algorithm,
-//!    shared with the endorsement key: on an ECC key by an ephemeral
-//!    Diffie-Hellman exchange and `KDFe` over its `x` (Part 1, §C.6.4's
-//!    one-pass exchange; SP 800-56A's concatenation KDF) under the label
-//!    `IDENTITY`;
+//!    shared with the endorsement key under the label `IDENTITY`: on an ECC
+//!    key by an ephemeral Diffie-Hellman exchange and `KDFe` over its `x`
+//!    (Part 1, §C.6.4's one-pass exchange; SP 800-56A's concatenation KDF);
+//!    on an RSA key drawn at random and encrypted to it by RSA-OAEP, OAEP's
+//!    digest and its MGF1's the name algorithm (Part 1, Annex B.10.3);
 //! 2. from the seed by `KDFa` (Part 1, §11.4.10.2; SP 800-108's counter mode
 //!    over HMAC): the symmetric key, under `STORAGE` and the object's Name,
 //!    and the HMAC key, under `INTEGRITY`;
@@ -23,20 +24,23 @@
 //!    noughts (`encIdentity`), and an HMAC over that ciphertext and the
 //!    object's Name (`integrityHMAC`, §24.5), which the TPM checks first.
 //!
-//! An RSA endorsement key shares the seed by RSA-OAEP under the label
-//! `IDENTITY` instead (§C.6.3); not offered yet: the TCG's ECC endorsement key
-//! is the one atomos asks for first (the device identity, as proposed for
-//! M18.4).
+//! An RSA endorsement key is of the EK Credential Profile's sizes alone --
+//! 2048 bits (L-1), 3072 (H-6) and 4096 (H-7) --, which a TPM makes; RSA is
+//! below atomos's standard and taken because the TPM dictates it (EX-3).
+//! The ECC key stays the one atomos takes first where a TPM certifies both
+//! (the device identity, as proposed for M18.4).
 //!
 //! How the halves are marshalled -- `TPM2B_ID_OBJECT`,
 //! `TPM2B_ENCRYPTED_SECRET` -- is `atomos-attestation`'s, which reads the
 //! endorsement key's public area; what is here is the cryptography alone.
 
+use std::ffi::CStr;
+
 use atomos_openssl::bn::BigNumContext;
 use atomos_openssl::derive::Deriver;
 use atomos_openssl::ec::{EcGroup, EcPoint};
 use atomos_openssl::pkey::PKey;
-use atomos_openssl::tpm_credential::{Key, encrypt};
+use atomos_openssl::tpm_credential::{Key, Label, NameAlgorithm, encrypt, encrypt_seed};
 use atomos_secret::Zeroize;
 
 use crate::Refused;
@@ -78,6 +82,38 @@ pub struct EccEndorsement<'a> {
     pub y: &'a [u8],
 }
 
+/// An RSA endorsement key's public key: its modulus, big-endian, as long
+/// as its size, and its public exponent.
+#[derive(Debug, Clone, Copy)]
+pub struct RsaEndorsement<'a> {
+    /// The modulus.
+    pub modulus: &'a [u8],
+    /// The public exponent -- 65537 where the TPM's area says nought.
+    pub exponent: u32,
+}
+
+/// The endorsement key a credential is made for.
+#[derive(Debug, Clone, Copy)]
+pub enum Endorsement<'a> {
+    /// An ECC key: the seed agreed with it.
+    Ecc(EccEndorsement<'a>),
+    /// An RSA key: the seed encrypted to it.
+    Rsa(RsaEndorsement<'a>),
+}
+
+/// The seed as the TPM is handed it, its key's kind's: what the
+/// `TPM2B_ENCRYPTED_SECRET` of the credential holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EncryptedSeed {
+    /// For an ECC key, the ephemeral public point the seed was agreed with,
+    /// the endorsement key's curve's coordinates, each as long as the
+    /// curve's: a `TPMS_ECC_POINT`.
+    Point(Point),
+    /// For an RSA key, the seed encrypted by RSA-OAEP, as long as the
+    /// key's modulus.
+    Oaep(Vec<u8>),
+}
+
 /// A credential protected for one endorsement key and one object's Name:
 /// what `TPM2_ActivateCredential` takes, its halves unmarshalled.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,31 +122,41 @@ pub struct Protected {
     pub integrity: Vec<u8>,
     /// `encIdentity`: the credential as a `TPM2B_DIGEST`, encrypted.
     pub identity: Vec<u8>,
-    /// The ephemeral public point the seed was agreed with, the endorsement
-    /// key's curve's coordinates, each as long as the curve's: the
-    /// `TPMS_ECC_POINT` of the encrypted secret.
-    pub ephemeral: (Vec<u8>, Vec<u8>),
+    /// The seed as the TPM is handed it -- agreed by a point, or
+    /// encrypted -- never the seed itself.
+    pub encrypted: EncryptedSeed,
 }
 
-/// The `KDFa` label of the symmetric key.
-const STORAGE: &[u8] = b"STORAGE\0";
+/// The `KDFa` label of the symmetric key. Each label is a C string: TPM
+/// 2.0 counts its terminating nought as part of it.
+const STORAGE: &CStr = c"STORAGE";
 /// The `KDFa` label of the HMAC key.
-const INTEGRITY: &[u8] = b"INTEGRITY\0";
-/// The `KDFe` label of the seed.
-const IDENTITY: &[u8] = b"IDENTITY\0";
+const INTEGRITY: &CStr = c"INTEGRITY";
+/// The label of the seed: `KDFe`'s for an ECC key, OAEP's for an RSA key.
+const IDENTITY: &CStr = Label::Identity.text();
 
-/// `credential` protected for the ECC endorsement key `endorsement`,
-/// whose name algorithm is `name_hash` and symmetric algorithm
-/// `symmetric`, and for the object of `name` -- its Name as the TPM gives
-/// it, the name algorithm's identifier and the digest.
+/// The sizes of an RSA endorsement key, in bytes: the EK Credential
+/// Profile's L-1, H-6 and H-7.
+const RSA_SIZES: [usize; 3] = [256, 384, 512];
+
+/// The public exponent of an RSA endorsement key: 65537, which each of the
+/// profile's RSA templates gives by its nought.
+const RSA_EXPONENT: u32 = 65_537;
+
+/// `credential` protected for the endorsement key `endorsement`, whose
+/// name algorithm is `name_hash` and symmetric algorithm `symmetric`, and
+/// for the object of `name` -- its Name as the TPM gives it, the name
+/// algorithm's identifier and the digest.
 ///
 /// # Errors
 ///
 /// [`Refused`] where `credential` is empty or longer than a digest of
 /// `name_hash` (the most `TPM2_ActivateCredential` hands back), `name` is
-/// empty, the point is not on its curve, or OpenSSL refuses.
+/// empty, an ECC key's point is not on its curve, an RSA key is of
+/// another size than 2048, 3072 or 4096 bits, the machine gives no
+/// randomness, or OpenSSL refuses.
 pub fn protect(
-    endorsement: EccEndorsement<'_>,
+    endorsement: Endorsement<'_>,
     name_hash: Sha2,
     symmetric: Symmetric,
     name: &[u8],
@@ -125,18 +171,61 @@ pub fn protect(
     if name.is_empty() {
         return Err(Refused::policy("a credential is made for an object's Name"));
     }
-    let (seed, ephemeral) = agreed(endorsement, name_hash)?;
+    let (seed, encrypted) = match endorsement {
+        Endorsement::Ecc(key) => {
+            agreed(key, name_hash).map(|(seed, point)| (seed, EncryptedSeed::Point(point)))?
+        }
+        Endorsement::Rsa(key) => {
+            drawn(key, name_hash).map(|(seed, oaep)| (seed, EncryptedSeed::Oaep(oaep)))?
+        }
+    };
     let (integrity, identity) = sealed(&seed, name_hash, symmetric, name, credential)?;
     Ok(Protected {
         integrity,
         identity,
-        ephemeral,
+        encrypted,
     })
+}
+
+/// A seed drawn at random, as long as a digest of `name_hash`, and the
+/// seed encrypted to `endorsement` by RSA-OAEP under the label `IDENTITY`,
+/// OAEP's digest and its MGF1's `name_hash` (Part 1, Annex B.10.3 and
+/// §24.4).
+fn drawn(
+    endorsement: RsaEndorsement<'_>,
+    name_hash: Sha2,
+) -> Result<(atomos_secret::Bytes, Vec<u8>), Refused> {
+    let modulus = endorsement.modulus;
+    if !RSA_SIZES.contains(&modulus.len()) || modulus.first().is_none_or(|top| top & 0x80 == 0) {
+        return Err(Refused::policy(
+            "an RSA endorsement key is of 2048, 3072 or 4096 bits, the EK Credential Profile's \
+             L-1, H-6 and H-7",
+        ));
+    }
+    // An exponent the profile's templates do not give -- 1 above all, under
+    // which the ciphertext is OAEP's encoding itself, readable by anyone --
+    // is no endorsement key's.
+    if endorsement.exponent != RSA_EXPONENT {
+        return Err(Refused::policy(
+            "an RSA endorsement key's public exponent is 65537, as the EK Credential Profile's \
+             templates make it",
+        ));
+    }
+    let key = crate::key::PublicKey::rsa(modulus, &endorsement.exponent.to_be_bytes())?;
+    let mut seed = atomos_secret::bytes(&vec![0; name_hash.length()]);
+    crate::random::private(seed.expose_secret_mut()).map_err(|unavailable| unavailable.why)?;
+    let algorithm = match name_hash {
+        Sha2::Sha256 => NameAlgorithm::Sha256,
+        Sha2::Sha384 => NameAlgorithm::Sha384,
+        Sha2::Sha512 => NameAlgorithm::Sha512,
+    };
+    let encrypted = encrypt_seed(&key.key, algorithm, Label::Identity, seed.expose_secret())?;
+    Ok((seed, encrypted))
 }
 
 /// A point's coordinates, `x` then `y`, big-endian, each as long as its
 /// curve's.
-type Point = (Vec<u8>, Vec<u8>);
+pub type Point = (Vec<u8>, Vec<u8>);
 
 /// A seed agreed with `endorsement` by a fresh ephemeral key, and that
 /// key's public point: `KDFe` over the shared point's `x`, with the
@@ -242,12 +331,12 @@ fn hmac(hash: Sha2, key: &[u8], parts: &[&[u8]]) -> Result<Vec<u8>, Refused> {
 
 /// `KDFa` (TPM 2.0 Part 1, §11.4.10.2; SP 800-108's KDF in counter mode over
 /// HMAC): `bits` of key from `key`, each block the HMAC of a 32-bit
-/// counter from one, `label` -- ending in its nought --, `context_u`,
+/// counter from one, `label` with its terminating nought, `context_u`,
 /// `context_v` and `bits` as 32 bits, all big-endian.
 pub(crate) fn kdfa(
     hash: Sha2,
     key: &[u8],
-    label: &[u8],
+    label: &CStr,
     context_u: &[u8],
     context_v: &[u8],
     bits: u16,
@@ -261,7 +350,7 @@ pub(crate) fn kdfa(
             key,
             &[
                 &counter.to_be_bytes(),
-                label,
+                label.to_bytes_with_nul(),
                 context_u,
                 context_v,
                 &u32::from(bits).to_be_bytes(),
@@ -276,12 +365,12 @@ pub(crate) fn kdfa(
 
 /// `KDFe` (TPM 2.0 Part 1, §11.4.10.3; SP 800-56A's concatenation KDF):
 /// `bits` of key from the shared value `z`, each block the digest of a
-/// 32-bit counter from one, `z`, `label` -- ending in its nought --,
+/// 32-bit counter from one, `z`, `label` with its terminating nought,
 /// `party_u` and `party_v`.
 pub(crate) fn kdfe(
     hash: Sha2,
     z: &[u8],
-    label: &[u8],
+    label: &CStr,
     party_u: &[u8],
     party_v: &[u8],
     bits: u16,
@@ -290,7 +379,14 @@ pub(crate) fn kdfe(
     let mut out = Vec::with_capacity(wanted + hash.length());
     let mut counter: u32 = 1;
     while out.len() < wanted {
-        let mut input = [&counter.to_be_bytes()[..], z, label, party_u, party_v].concat();
+        let mut input = [
+            &counter.to_be_bytes()[..],
+            z,
+            label.to_bytes_with_nul(),
+            party_u,
+            party_v,
+        ]
+        .concat();
         let mut block = crate::digest::tpm(hash, TpmDigest::Kdfe, &input);
         out.extend_from_slice(&block);
         input.zeroize();
@@ -311,9 +407,11 @@ fn boxed(mut out: Vec<u8>, wanted: usize) -> atomos_secret::Bytes {
 #[cfg(test)]
 mod tests {
     use super::{
-        EccEndorsement, IDENTITY, INTEGRITY, STORAGE, Symmetric, hmac, kdfa, kdfe, protect, sealed,
+        EccEndorsement, EncryptedSeed, Endorsement, IDENTITY, INTEGRITY, RsaEndorsement, STORAGE,
+        Symmetric, hmac, kdfa, kdfe, protect, sealed,
     };
     use crate::digest::{Sha2, TpmDigest};
+    use crate::key::tests::{foreign, openssl};
     use crate::public_key::Curve;
 
     /// Verifies: REQ-TPM-26. Technique: partition. Oracle: specification
@@ -328,7 +426,7 @@ mod tests {
                 &key,
                 &[
                     &counter.to_be_bytes(),
-                    STORAGE,
+                    b"STORAGE\0",
                     b"name",
                     &bits.to_be_bytes(),
                 ],
@@ -353,7 +451,7 @@ mod tests {
             crate::digest::tpm(
                 Sha2::Sha384,
                 TpmDigest::Kdfe,
-                &[&counter.to_be_bytes()[..], b"z", IDENTITY, b"u", b"v"].concat(),
+                &[&counter.to_be_bytes()[..], b"z", b"IDENTITY\0", b"u", b"v"].concat(),
             )
         };
         let seed = kdfe(Sha2::Sha384, b"z", IDENTITY, b"u", b"v", 384);
@@ -412,11 +510,11 @@ mod tests {
     #[test]
     fn a_credential_is_protected_only_within_its_bounds_and_for_a_point_of_its_curve() {
         let (x, y) = generator();
-        let endorsement = EccEndorsement {
+        let endorsement = Endorsement::Ecc(EccEndorsement {
             curve: Curve::P256,
             x: &x,
             y: &y,
-        };
+        });
         let name = [0, 0x0b, 1];
         let made = protect(
             endorsement,
@@ -428,7 +526,13 @@ mod tests {
         .expect("protected");
         assert_eq!(made.integrity.len(), 32);
         assert_eq!(made.identity.len(), 34);
-        assert_eq!((made.ephemeral.0.len(), made.ephemeral.1.len()), (32, 32));
+        let EncryptedSeed::Point((ephemeral_x, ephemeral_y)) = &made.encrypted else {
+            panic!(
+                "an ECC key's seed is agreed by a point: {:?}",
+                made.encrypted
+            );
+        };
+        assert_eq!((ephemeral_x.len(), ephemeral_y.len()), (32, 32));
         // A fresh ephemeral key each time: two protections differ.
         let again = protect(
             endorsement,
@@ -438,7 +542,7 @@ mod tests {
             &[1; 32],
         )
         .expect("protected");
-        assert_ne!(made.ephemeral, again.ephemeral);
+        assert_ne!(made.encrypted, again.encrypted);
         for credential in [&[][..], &[1; 33][..]] {
             assert!(
                 protect(
@@ -455,11 +559,11 @@ mod tests {
         let off = [1; 32];
         assert!(
             protect(
-                EccEndorsement {
+                Endorsement::Ecc(EccEndorsement {
                     curve: Curve::P256,
                     x: &x,
                     y: &off,
-                },
+                }),
                 Sha2::Sha256,
                 Symmetric::Aes128,
                 &name,
@@ -471,11 +575,11 @@ mod tests {
         let long = [1; 33];
         assert!(
             protect(
-                EccEndorsement {
+                Endorsement::Ecc(EccEndorsement {
                     curve: Curve::P256,
                     x: &long,
                     y: &y,
-                },
+                }),
                 Sha2::Sha256,
                 Symmetric::Aes128,
                 &name,
@@ -488,5 +592,265 @@ mod tests {
             (Symmetric::Aes128.bits(), Symmetric::Aes256.bits()),
             (128, 256)
         );
+    }
+
+    /// `IDENTITY` and its terminating nought, in hexadecimal, as
+    /// `openssl pkeyutl` takes an OAEP label.
+    const IDENTITY_HEX: &str = "4944454e5449545900";
+
+    /// An RSA key of `bits` made by the `openssl` command in `directory`,
+    /// kept there as `foreign.pem`: its modulus and its exponent.
+    fn reference_rsa(directory: &std::path::Path, bits: usize) -> (Vec<u8>, u32) {
+        let size = format!("rsa_keygen_bits:{bits}");
+        let key = foreign(directory, &["-algorithm", "RSA", "-pkeyopt", &size]);
+        let (modulus, exponent) = key
+            .public()
+            .expect("its public half")
+            .rsa_components()
+            .expect("an RSA key");
+        let exponent = exponent
+            .iter()
+            .fold(0_u32, |number, byte| (number << 8) | u32::from(*byte));
+        (modulus, exponent)
+    }
+
+    /// The file `name` of `directory`, written as `bytes`, by its name.
+    fn written(directory: &std::path::Path, name: &'static str, bytes: &[u8]) -> &'static str {
+        std::fs::write(directory.join(name), bytes).expect("written");
+        name
+    }
+
+    /// `KDFa` as the `openssl` command derives it -- SP 800-108's KDF in
+    /// counter mode over HMAC (`KBKDF`), whose input is the counter, the
+    /// label, a nought, the context and the length in bits, as TPM 2.0's
+    /// (Part 1, §11.4.10.2) with the label's own nought -- `bytes` long.
+    fn reference_kdfa(
+        directory: &std::path::Path,
+        digest: &str,
+        key: &[u8],
+        label: &str,
+        context: &[u8],
+        bytes: usize,
+    ) -> Vec<u8> {
+        let (length, mac_digest, key, salt) = (
+            bytes.to_string(),
+            format!("digest:{digest}"),
+            format!("hexkey:{}", hex::encode(key)),
+            format!("salt:{label}"),
+        );
+        let info = format!("hexinfo:{}", hex::encode(context));
+        let mut arguments = vec![
+            "kdf",
+            "-keylen",
+            &length,
+            "-binary",
+            "-out",
+            "kdfa",
+            "-kdfopt",
+            "mac:HMAC",
+            "-kdfopt",
+            &mac_digest,
+            "-kdfopt",
+            &key,
+            "-kdfopt",
+            &salt,
+        ];
+        if !context.is_empty() {
+            arguments.extend(["-kdfopt", &info]);
+        }
+        arguments.push("KBKDF");
+        openssl(directory, &arguments);
+        std::fs::read(directory.join("kdfa")).expect("derived")
+    }
+
+    /// `integrityHMAC` and `encIdentity` of `credential` under `seed`
+    /// (Part 1, §24.4 and §24.5) as the `openssl` command works them out:
+    /// its `KBKDF` for both keys, its AES in CFB mode under an IV of
+    /// noughts, its HMAC.
+    fn reference_sealed(
+        directory: &std::path::Path,
+        digest: &str,
+        seed: &[u8],
+        symmetric: Symmetric,
+        name: &[u8],
+        credential: &[u8],
+    ) -> (Vec<u8>, Vec<u8>) {
+        let (cipher, key_length) = match symmetric {
+            Symmetric::Aes128 => ("-aes-128-cfb", 16),
+            Symmetric::Aes256 => ("-aes-256-cfb", 32),
+        };
+        let key = reference_kdfa(directory, digest, seed, "STORAGE", name, key_length);
+        let digest_length = seed.len();
+        let hmac_key = reference_kdfa(directory, digest, seed, "INTEGRITY", &[], digest_length);
+        let length = u16::try_from(credential.len()).expect("short");
+        let plain = [&length.to_be_bytes()[..], credential].concat();
+        let (key, iv) = (hex::encode(key), hex::encode([0; 16]));
+        let input = written(directory, "credential", &plain);
+        openssl(
+            directory,
+            &[
+                "enc", cipher, "-K", &key, "-iv", &iv, "-in", input, "-out", "identity",
+            ],
+        );
+        let identity = std::fs::read(directory.join("identity")).expect("encrypted");
+        let input = written(
+            directory,
+            "integrity-input",
+            &[&identity[..], name].concat(),
+        );
+        let (mac_digest, mac_key) = (
+            format!("digest:{digest}"),
+            format!("hexkey:{}", hex::encode(hmac_key)),
+        );
+        openssl(
+            directory,
+            &[
+                "mac",
+                "-macopt",
+                &mac_digest,
+                "-macopt",
+                &mac_key,
+                "-binary",
+                "-in",
+                input,
+                "-out",
+                "integrity",
+                "HMAC",
+            ],
+        );
+        let integrity = std::fs::read(directory.join("integrity")).expect("the HMAC");
+        (integrity, identity)
+    }
+
+    /// Verifies: REQ-TPM-26. Technique: differential. Oracle: reference
+    /// (the `openssl` command: its decryption under OAEP, `pkeyutl
+    /// -decrypt`, opens the seed; its `KBKDF`, AES-CFB and HMAC seal the
+    /// credential under it as TPM 2.0 Part 1, Annex B.10.3 and §24.4-§24.5
+    /// say).
+    ///
+    /// For each RSA key of the EK Credential Profile -- L-1's 2048 bits
+    /// under SHA-256 and AES-128, H-6's 3072 and H-7's 4096 under SHA-384
+    /// and AES-256 -- and a key under SHA-512, the encrypted seed is as long
+    /// as the modulus, the reference opens it to a seed of the digest's
+    /// length under the name algorithm and the label `IDENTITY` with its
+    /// nought, and the credential's two halves are the ones the reference
+    /// seals under that seed; a seed is drawn anew for each credential.
+    #[test]
+    fn an_rsa_key_s_seed_is_opened_by_the_reference_and_seals_the_credential() {
+        let name = [0, 0x0b, 4, 5, 6];
+        for (bits, name_hash, digest, symmetric) in [
+            (2048, Sha2::Sha256, "sha256", Symmetric::Aes128),
+            (3072, Sha2::Sha384, "sha384", Symmetric::Aes256),
+            (4096, Sha2::Sha384, "sha384", Symmetric::Aes256),
+            (2048, Sha2::Sha512, "sha512", Symmetric::Aes256),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let (modulus, exponent) = reference_rsa(directory.path(), bits);
+            let endorsement = Endorsement::Rsa(RsaEndorsement {
+                modulus: &modulus,
+                exponent,
+            });
+            let made =
+                protect(endorsement, name_hash, symmetric, &name, b"a secret").expect("protected");
+            let EncryptedSeed::Oaep(encrypted) = &made.encrypted else {
+                panic!("an RSA key's seed is encrypted to it: {:?}", made.encrypted);
+            };
+            assert_eq!(encrypted.len(), bits / 8);
+            let input = written(directory.path(), "seed.oaep", encrypted);
+            let (md, mgf1, label) = (
+                format!("rsa_oaep_md:{digest}"),
+                format!("rsa_mgf1_md:{digest}"),
+                format!("rsa_oaep_label:{IDENTITY_HEX}"),
+            );
+            openssl(
+                directory.path(),
+                &[
+                    "pkeyutl",
+                    "-decrypt",
+                    "-inkey",
+                    "foreign.pem",
+                    "-in",
+                    input,
+                    "-out",
+                    "seed",
+                    "-pkeyopt",
+                    "rsa_padding_mode:oaep",
+                    "-pkeyopt",
+                    &md,
+                    "-pkeyopt",
+                    &mgf1,
+                    "-pkeyopt",
+                    &label,
+                ],
+            );
+            let seed = std::fs::read(directory.path().join("seed")).expect("the seed");
+            assert_eq!(seed.len(), name_hash.length(), "{bits}");
+            assert_eq!(
+                (made.integrity.clone(), made.identity.clone()),
+                reference_sealed(
+                    directory.path(),
+                    digest,
+                    &seed,
+                    symmetric,
+                    &name,
+                    b"a secret"
+                ),
+                "{bits}, {digest}"
+            );
+            let again =
+                protect(endorsement, name_hash, symmetric, &name, b"a secret").expect("protected");
+            assert_ne!(again.encrypted, made.encrypted, "a seed drawn anew");
+            assert_ne!(again.identity, made.identity, "and so another key");
+        }
+    }
+
+    /// Verifies: REQ-TPM-26. Technique: boundary. Oracle: specification
+    /// (the EK Credential Profile's RSA templates: 2048, 3072 and 4096
+    /// bits, the exponent 65537).
+    ///
+    /// A modulus of 2048 bits under the exponent 65537 is taken; each length
+    /// a byte around the profile's three -- 255 and 257, 383 and 385, 511 and
+    /// 513 bytes, their top bit set --, one of 1024 bits, one of 2048 bits'
+    /// length whose top bit is clear (a smaller key, padded) and none at all
+    /// are refused before OpenSSL is asked, naming the sizes; and so are the
+    /// exponents 1, 3, 65535 and 65539, naming the exponent.
+    #[test]
+    fn an_rsa_key_is_taken_of_the_profile_s_sizes_and_exponent_alone() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (modulus, exponent) = reference_rsa(directory.path(), 2048);
+        let made = |modulus: &[u8], exponent: u32| {
+            protect(
+                Endorsement::Rsa(RsaEndorsement { modulus, exponent }),
+                Sha2::Sha256,
+                Symmetric::Aes128,
+                &[0, 0x0b, 1],
+                &[1; 32],
+            )
+            .map_err(|refused| atomos_error::said(&refused))
+        };
+        assert!(made(&modulus, exponent).is_ok());
+        let sizes = "an RSA endorsement key is of 2048, 3072 or 4096 bits, the EK Credential \
+                     Profile's L-1, H-6 and H-7";
+        let mut padded = vec![0];
+        padded.extend_from_slice(&modulus[1..]);
+        let refused = [255, 257, 383, 385, 511, 513, 128]
+            .map(|length| vec![0xff; length])
+            .into_iter()
+            .chain([padded, Vec::new()]);
+        for modulus in refused {
+            assert_eq!(
+                made(&modulus, exponent),
+                Err(sizes.to_owned()),
+                "{}",
+                modulus.len()
+            );
+        }
+        // Breakers: the exponent 1, under which OAEP's encoding is its own
+        // ciphertext, and those beside 65537.
+        let exponents = "an RSA endorsement key's public exponent is 65537, as the EK Credential \
+                         Profile's templates make it";
+        for other in [1, 3, 65_535, 65_539] {
+            assert_eq!(made(&modulus, other), Err(exponents.to_owned()), "{other}");
+        }
     }
 }
