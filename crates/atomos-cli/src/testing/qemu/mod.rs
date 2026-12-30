@@ -354,7 +354,9 @@ impl std::fmt::Debug for Typing {
 /// A machine running, launched ([`atomos_qemu::launch::launch`]), and
 /// stopped when this is dropped: a machine left running holds its memory
 /// until somebody notices -- and its TPM with it, its state taken away, as
-/// its disk's writes are.
+/// its disk's writes are. No word that the run ended it
+/// (`atomos_test_world::lost`): a drop is no end anybody meant, and a word
+/// written then would hide a daemon that died within its round.
 #[derive(Debug)]
 pub(crate) struct Running {
     name: String,
@@ -682,14 +684,23 @@ impl Running {
     }
 
     /// Press its reset button: started again at once, nothing shut down --
-    /// its line to its daemon the run's first ([`Self::take_back`]).
+    /// its line to its daemon the run's first ([`Self::take_back`]), and
+    /// said beside its daemon's transcript, the test's end of its start
+    /// (`atomos_test_world::lost`).
     ///
     /// # Errors
     ///
-    /// When its hypervisor cannot be asked, or as [`Self::take_back`].
+    /// When its hypervisor cannot be asked, the word cannot be written, or
+    /// as [`Self::take_back`].
     pub(crate) fn reset(&self) -> Result<(), Error> {
         self.take_back()?;
-        self.hypervisor(monitor::reset)
+        self.hypervisor(monitor::reset)?;
+        atomos_test_world::lost::ended_by_the_test(&self.transcript.0).with_context(|| {
+            format!(
+                "writing {}",
+                atomos_test_world::lost::ended_beside(&self.transcript.0).display()
+            )
+        })
     }
 
     /// Stop it where it is, or let it run on from there: to the machines
@@ -1472,6 +1483,26 @@ impl Watched {
         match self {
             Self::Enough(said) | Self::Waited(said) => said,
         }
+    }
+}
+
+impl Running {
+    /// The run ended the machine on purpose, at its normal end: QEMU
+    /// stopped, and then the run's word that it ended the machine written
+    /// beside its daemon's transcript (`atomos_test_world::lost`), the
+    /// transcript whole. A machine a failed run drops gets no word.
+    ///
+    /// # Errors
+    ///
+    /// Where the word cannot be written.
+    pub(crate) fn ended_by_the_run(&mut self) -> Result<(), Error> {
+        self.launched.stopped();
+        atomos_test_world::lost::ended_by_the_test(&self.transcript.0).with_context(|| {
+            format!(
+                "writing {}",
+                atomos_test_world::lost::ended_beside(&self.transcript.0).display()
+            )
+        })
     }
 }
 
