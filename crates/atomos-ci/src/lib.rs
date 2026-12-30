@@ -128,6 +128,7 @@ pub mod budgets;
 pub mod candidate;
 pub mod claims;
 pub mod commits;
+pub mod compilers;
 pub mod conservation;
 pub mod continuous;
 pub mod control_groups;

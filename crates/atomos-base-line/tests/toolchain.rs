@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base's toolchain (brief gnupart; brief llvmruntimes; roadmap
-//! M24.5): the line's toolchain read from its data, the golden of its
-//! passes, its key's properties, and the root it makes -- for the target
-//! alone, its runtime LLVM's, proven by a program of each language.
+//! The base's toolchain (brief gnupart; brief llvmruntimes; brief
+//! toolchaindebian; roadmap M24.5): the line's toolchain read from its
+//! data, the golden of its passes, its key's properties, and the root it
+//! makes -- glibc by the environment's GCC, natively, its runtime LLVM's,
+//! proven by a program of each language.
 
 use std::fmt::Write as _;
 
 use atomos_base_line::BASE;
 use atomos_recipe::key::Environment;
 use atomos_recipe::plan::{Plan, Step};
-use atomos_recipe::toolchain::{self, BUILD, Place, TARGET, Toolchain, Unplanned};
+use atomos_recipe::toolchain::{self, Toolchain, Unplanned};
 use atomos_recipe::{Recipe, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
@@ -83,8 +84,7 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
     for (title, planned) in plans() {
         let _ = writeln!(text, "== {title}");
         // A pass's own switches, after its recipe's, each with its reason.
-        if title != "sysroot"
-            && title != "probe"
+        if title != "probe"
             && let Some(pass) = switched.next()
         {
             for switch in &pass.switches {
@@ -115,17 +115,13 @@ fn the_fuzz_target_s_seed_is_the_line_s_toolchain() {
     );
 }
 
-/// Requirement: the passes are the fewest that give a C library and
-/// runtime libraries built only from the line's sources, in this order:
-/// the kernel's headers, binutils and a GCC without a C library for the
-/// first glibc, the whole GCC against it, and then the line's root --
-/// headers, glibc again by the whole GCC, and LLVM's runtime in its three
-/// passes, GCC's runtime pass gone (brief gnupart, item 2; brief
-/// llvmruntimes, items 1 and 3). Technique: the line's own passes. Oracle:
-/// GCC's installation manual's cross build, glibc's build-many-glibcs.py
-/// and D-20261227-0946.
+/// Requirement: the passes are the fewest that give the line's root with
+/// no compiler built, in this order: the kernel's headers, glibc by the
+/// environment's GCC, and LLVM's runtime in its passes (brief
+/// toolchaindebian, item 1; brief llvmruntimes, items 1 and 3). Technique:
+/// the line's own passes. Oracle: D-20261227-0946.
 #[test]
-fn the_passes_build_the_line_s_root_in_the_gnu_order() {
+fn the_passes_build_the_line_s_root_with_no_compiler_built() {
     let titles: Vec<String> = plans()
         .into_iter()
         .map(|(title, _)| title.split(':').next().unwrap_or_default().to_owned())
@@ -133,70 +129,84 @@ fn the_passes_build_the_line_s_root_in_the_gnu_order() {
     assert_eq!(
         titles,
         [
-            "sysroot",
-            "linux-headers, sysroot",
-            "binutils, tools",
-            "gcc, tools",
-            "glibc, sysroot",
-            "gcc, tools",
-            "linux-headers, destination",
-            "glibc, destination",
-            "llvm-runtimes, destination",
-            "llvm-runtimes, destination",
-            "llvm-runtimes, destination",
-            "llvm-runtimes, destination",
+            "linux-headers",
+            "glibc",
+            "llvm-runtimes",
+            "llvm-runtimes",
+            "llvm-runtimes",
+            "llvm-runtimes",
             "probe",
         ]
     );
+    // The root's links are laid before the first pass, and only there.
+    let plans = plans();
+    let links: Vec<usize> = (plans.iter())
+        .map(|(_, plan)| {
+            (plan.steps.iter())
+                .filter(|step| matches!(step, Step::Link { .. }))
+                .count()
+        })
+        .collect();
+    assert_eq!(links[0], toolchain::DESTINATION_LINKS.len());
+    assert!(links[1..].iter().all(|count| *count == 0), "{links:?}");
 }
 
-/// Requirement: nothing of the environment reaches what the line ships: the
-/// tools are built by the official Clang for the build machine, named by no
-/// distribution, as a cross toolchain for the target; every pass for the
-/// sysroot and the destination is configured for the target as its host,
-/// and takes the tools' compiler by that name and no `CC` of the
-/// environment (brief gnupart, item 3; D-20261224-0014, -0016).
-/// Technique: decision table over the places.
-/// Oracle: autoconf's `--build`/`--host`/`--target` and the decisions.
+/// Requirement: glibc is built natively by the environment's GCC -- its
+/// recipe's compiler, `CC=gcc`, and `BUILD_CC=gcc` -- against the root's
+/// headers, configured for no other machine, with the line's compile line,
+/// into the root; every pass sees the toolchain's programs first, and only
+/// the root declares what it holds, a recipe of several passes with its
+/// last (brief toolchaindebian, item 1; D-20261224-0016, D-20261227-0946).
+/// Technique: decision table over the passes. Oracle: glibc's `INSTALL`
+/// (a native build), autoconf's `--build`/`--host`/`--target`, and the
+/// decisions.
 #[test]
-fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
-    for (title, planned) in plans().into_iter().skip(1) {
-        let variables: Vec<&str> = planned
-            .environment
+fn glibc_is_built_natively_by_the_environment_s_gcc() {
+    let plans = plans();
+    let glibc = pass(&plans, "glibc: ");
+    let configure = configured(glibc).expect("glibc's configure");
+    assert!(
+        !configure
             .iter()
-            .map(|(name, _)| name.as_str())
-            .collect();
-        let tools = title.contains(", tools");
-        if let Some(configure) = configured(&planned) {
-            let host = if tools { BUILD } else { TARGET };
-            for wanted in [
-                format!("--build={BUILD}"),
-                format!("--host={host}"),
-                format!("--target={TARGET}"),
-            ] {
-                assert!(configure.contains(&wanted), "{title}: {wanted}");
-            }
-            assert_eq!(
-                planned.environment.iter().find(|(name, _)| name == "CC"),
-                tools
-                    .then(|| ("CC".to_owned(), "clang".to_owned()))
-                    .as_ref(),
-                "{title}"
-            );
-            assert_eq!(variables.contains(&"CFLAGS"), !tools, "{title}");
-        }
+            .any(|word| ["--build=", "--host=", "--target="]
+                .iter()
+                .any(|machine| word.starts_with(machine))),
+        "{configure:?}"
+    );
+    for wanted in [
+        "--with-headers=/destination/usr/include",
+        "BUILD_CC=gcc",
+        "--prefix=/usr",
+        "--libdir=/usr/lib",
+    ] {
+        assert!(configure.iter().any(|word| word == wanted), "{wanted}");
+    }
+    assert_eq!(variable(glibc, "CC"), Some("gcc"));
+    assert_eq!(variable(glibc, "CXX"), Some("g++"));
+    let compile = variable(glibc, "CFLAGS").expect("the compile line");
+    assert!(compile.starts_with("-march=x86-64-v3 -O2"), "{compile}");
+    assert!(
+        runs(glibc).contains(&"make install DESTDIR=/destination".to_owned()),
+        "{:?}",
+        runs(glibc)
+    );
+    let headers = pass(&plans, "linux-headers: ");
+    assert_eq!(
+        runs(headers),
+        ["make ARCH=x86_64 LLVM=1 headers_install INSTALL_HDR_PATH=/destination/usr"]
+    );
+    assert_eq!(toolchain::PATH, "/opt/llvm/bin:/usr/bin");
+    for (title, planned) in &plans {
         assert_eq!(
             planned.environment[0],
             ("PATH".to_owned(), toolchain::PATH.to_owned()),
             "{title}"
         );
-        // Only the line's root declares what it holds, a recipe of
-        // several passes into it with its last.
-        let earlier = title.contains("llvm-runtimes")
+        let earlier = title.starts_with("llvm-runtimes: ")
             && !title.contains("the compiler's own headers in the root's resource directory");
         assert_eq!(
             planned.outputs.lines().is_empty(),
-            !title.contains(", destination") || earlier,
+            *title == "probe" || earlier,
             "{title}"
         );
     }
@@ -206,7 +216,7 @@ fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
 fn runtime_passes(plans: &[(String, Plan)]) -> Vec<&Plan> {
     plans
         .iter()
-        .filter(|(title, _)| title.starts_with("llvm-runtimes, destination"))
+        .filter(|(title, _)| title.starts_with("llvm-runtimes: "))
         .map(|(_, plan)| plan)
         .collect()
 }
@@ -462,8 +472,8 @@ proptest! {
     }
 }
 
-/// Requirement: a changed pass, switch, recipe source, compiler or
-/// environment's description rebuilds the whole line, and a changed
+/// Requirement: a changed pass, switch, recipe source, compiler,
+/// environment's description or GCC package rebuilds the whole line, and a changed
 /// reason, citation or output's licence rebuilds nothing (brief gnupart;
 /// the recipes' rule that a reason is text for the review; roadmap M24.81:
 /// no build reads an output's licence). Technique: one breaker per input.
@@ -485,7 +495,10 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
     };
     // What makes its bytes.
     assert_ne!(
-        with("        value: /sysroot\n", "        value: /sysroot2\n"),
+        with(
+            "        value: /destination/usr/include\n",
+            "        value: /destination/include\n"
+        ),
         base
     );
     assert_ne!(
@@ -494,24 +507,29 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
         "the compiler's pin"
     );
     assert_ne!(
+        with("        value: gcc\n", "        value: cc\n"),
+        base,
+        "the C library's build compiler"
+    );
+    // Which package is the GCC makes no byte, but the leak check of what
+    // is kept under the key holds files to that GCC's comment.
+    assert_ne!(
+        with("  gcc: gcc-14\n", "  gcc: gcc\n"),
+        base,
+        "the GCC the leak check allows"
+    );
+    // What does not: a reason or a citation.
+    assert_eq!(
         with(
-            "    make:\n      targets: [all-gcc, all-target-libgcc]\n",
-            "    make:\n      targets: [all-gcc]\n"
+            "because: \"the kernel's interface in the line's root",
+            "because: \"another word for it"
         ),
         base
     );
-    // What does not.
     assert_eq!(
         with(
-            "because: \"the first C library is compiled against the kernel's interface\"",
-            "because: \"another word for it\""
-        ),
-        base
-    );
-    assert_eq!(
-        with(
-            "        verified_in: [ld/configure.ac:79]\n",
-            "        verified_in: [ld/configure.ac:80]\n"
+            "        verified_in: [configure.ac:54-56]\n",
+            "        verified_in: [configure.ac:54-57]\n"
         ),
         base
     );
@@ -519,7 +537,11 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
     let mut moved = recipes.clone();
     let text = include_str!("../data/recipes/linux-headers.yaml")
         .replace("size: 162733828", "size: 162733829");
-    moved[3] = read_recipe("linux-headers", &text);
+    let headers = moved
+        .iter()
+        .position(|recipe| recipe.name.as_str() == "linux-headers")
+        .expect("linux-headers");
+    moved[headers] = read_recipe("linux-headers", &text);
     assert_ne!(toolchain_key(&line, &moved, [0; 32], [1; 32]), base);
     // What the sandbox shows the build.
     let described = Environment {
@@ -561,18 +583,17 @@ fn pass<'a>(plans: &'a [(String, Plan)], title: &str) -> &'a Plan {
         .1
 }
 
-/// Requirement: a pass that leaves its recipe's own switches out holds its
-/// record to its own switches alone, and one that keeps them to both --
-/// so that no switch not passed is held and none passed goes unheld (the
-/// review of gnupart, finding 5). Technique: breaker -- the first glibc
-/// planned without its recipe's switches. Oracle: the pass's switches, as
-/// config.log records them.
+/// Requirement: a pass holds its record to its recipe's own switches and
+/// its own after them, and to no other -- so that no switch not passed is
+/// held and none passed goes unheld (the review of gnupart, finding 5).
+/// Technique: breaker -- glibc planned without the pass's switches.
+/// Oracle: the pass's switches, as config.log records them.
 #[test]
 fn a_pass_holds_its_record_to_the_switches_it_passes() {
     let held = |text: &str| -> Vec<String> {
         let toolchain = toolchain::read(text, &recipes()).expect("a toolchain");
         let plans = toolchain.plan(&recipes(), &BASE).expect("planned");
-        pass(&plans, "glibc, sysroot")
+        pass(&plans, "glibc: ")
             .steps
             .iter()
             .find_map(|step| match step {
@@ -589,17 +610,21 @@ fn a_pass_holds_its_record_to_the_switches_it_passes() {
         Some("define __LINUX_KERNEL_VERSION (6 * 65536 + 12 * 256 + 0)")
     );
     assert_eq!(both.len(), 14);
-    let first = "    because: \"the C library the whole GCC's runtime libraries are compiled and \
-                 linked against\"\n";
-    assert!(LINE.contains(first));
-    let alone = held(&LINE.replacen(first, &format!("{first}    own: false\n"), 1));
     assert_eq!(
-        alone,
+        both[12..],
         [
-            "output sysheaders /sysroot/usr/include",
-            "output BUILD_CC clang"
+            "output sysheaders /destination/usr/include",
+            "output BUILD_CC gcc"
         ]
     );
+    let switches = &LINE[LINE
+        .find("    switches:\n      - with: headers")
+        .expect("the pass's")
+        ..LINE
+            .find("  - recipe: llvm-runtimes")
+            .expect("the runtime's passes")];
+    let alone = held(&LINE.replacen(switches, "", 1));
+    assert_eq!(alone, both[..12]);
 }
 
 fn read_recipe(name: &str, text: &str) -> Recipe {
@@ -619,36 +644,70 @@ fn a_text_that_is_no_toolchain_is_refused_where_it_is_wrong() {
     assert!(toolchain::read(LINE, &recipes()).is_ok());
 }
 
-/// Requirement: the toolchain's environment is named by its packages and
-/// what the releases ask of them, each requirement cited in its release's
-/// installation notes and laid by the environment (brief gnupart, item 4).
-/// Technique: the line's own file. Oracle: glibc's `INSTALL` and GCC's
-/// `gcc/doc/install.texi`, as cited.
+/// Requirement: the toolchain's environment is named by its packages --
+/// Debian's GCC, binutils and C library's development files among them,
+/// the compiler and the linker of glibc -- and what the releases ask of
+/// them, each requirement cited in its release's installation notes and
+/// laid by the environment; and its GCC is one of its packages (brief
+/// toolchaindebian, item 1; brief gnupart, item 4). Technique: the line's
+/// own file. Oracle: glibc's `INSTALL` at the commit (INSTALL:478, GCC
+/// 12.1 or newer; INSTALL:501, binutils 2.39 or later), as cited.
 #[test]
 fn the_environment_names_what_the_releases_ask_of_it() {
     let toolchain: Toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
-    let asked: Vec<(String, String)> = toolchain
-        .environment
+    let environment = &toolchain.environment;
+    for package in ["gcc", "gcc-14", "binutils", "libc6-dev"] {
+        assert!(
+            environment
+                .packages
+                .iter()
+                .any(|each| each.as_str() == package),
+            "{package}"
+        );
+    }
+    assert_eq!(environment.gcc.as_str(), "gcc-14");
+    let asked: Vec<(String, String, String, String)> = environment
         .requires
         .iter()
-        .map(|requirement| (requirement.recipe.to_string(), requirement.tool.to_string()))
+        .map(|requirement| {
+            (
+                requirement.recipe.to_string(),
+                requirement.tool.to_string(),
+                requirement.package.to_string(),
+                requirement.at_least.to_string(),
+            )
+        })
+        .collect();
+    for wanted in [
+        ("glibc", "gcc", "gcc-14", "12.1"),
+        ("glibc", "binutils", "binutils", "2.39"),
+    ] {
+        let wanted = (
+            wanted.0.to_owned(),
+            wanted.1.to_owned(),
+            wanted.2.to_owned(),
+            wanted.3.to_owned(),
+        );
+        assert!(asked.contains(&wanted), "{wanted:?}");
+    }
+    let asked: Vec<(String, String)> = asked
+        .into_iter()
+        .map(|(recipe, tool, _, _)| (recipe, tool))
         .collect();
     // Of Debian's required set too: GNU sed, which glibc's INSTALL asks
-    // for, and tar, which GCC's does (review of gnupart, finding 10).
-    for wanted in [
-        ("glibc", "make"),
-        ("glibc", "python"),
-        ("gcc", "make"),
-        ("glibc", "sed"),
-        ("gcc", "tar"),
-    ] {
+    // for (review of gnupart, finding 10). Every requirement is glibc's:
+    // no other pass's release asks the environment anything.
+    for wanted in [("glibc", "make"), ("glibc", "python"), ("glibc", "sed")] {
         assert!(
             asked.contains(&(wanted.0.to_owned(), wanted.1.to_owned())),
             "{wanted:?}"
         );
     }
+    assert!(
+        asked.iter().all(|(recipe, _)| recipe == "glibc"),
+        "{asked:?}"
+    );
     for requirement in &toolchain.environment.requires {
-        let environment = &toolchain.environment;
         assert!(
             environment.packages.contains(&requirement.package)
                 || environment.required.contains(&requirement.package),
@@ -677,37 +736,17 @@ fn every_recipe() -> Vec<Recipe> {
     recipes
 }
 
-/// Requirement: a cmake pass is the root's runtime's: built against the
-/// root, into the destination, by its own build and install, and the only
-/// pass whose root links nothing yet, that is configured from a directory
-/// of its own, lays install components alone or compiles C++ against the
-/// root's libc++ (brief llvmruntimes, item 1; review of llvmruntimes,
-/// finding 2).
+/// Requirement: only a cmake pass -- the runtime's -- says that its root
+/// links nothing yet, that it is configured from a directory of its own,
+/// lays install components alone or compiles C++ against the root's
+/// libc++ (brief llvmruntimes, item 1; review of llvmruntimes, finding 2).
 /// Technique: decision table, one breaker per refusal. Oracle: the refusal
 /// named, with the pass's place in the order.
 #[test]
-fn a_cmake_pass_is_built_against_the_root_into_it() {
+fn only_a_cmake_pass_says_what_a_cmake_pass_takes() {
     let recipes = every_recipe();
     let refused = |text: String| read_toolchain(&text).passes(&recipes).expect_err(&text);
-    let first = "  - recipe: linux-headers\n    place: sysroot\n";
-    let unrooted = refused(changed(
-        first,
-        "  - recipe: llvm-runtimes\n    place: sysroot\n",
-    ));
-    assert_eq!(
-        unrooted,
-        Unplanned::Unrooted {
-            pass: 1,
-            recipe: "llvm-runtimes".to_owned(),
-            place: "sysroot",
-        }
-    );
-    assert_eq!(
-        atomos_error::said(&unrooted),
-        "pass 1 builds llvm-runtimes, a cmake build, for the sysroot: a cmake pass is built \
-         against the root, into the destination"
-    );
-    // What only a cmake pass takes, of another build: one breaker each.
+    let first = "  - recipe: linux-headers\n";
     for (written, what) in [
         ("    links: false\n", "a root that links nothing yet"),
         ("    directory: llvm\n", "a directory of its own"),
@@ -724,37 +763,54 @@ fn a_cmake_pass_is_built_against_the_root_into_it() {
             format!("pass 1 names {what}, which only a cmake pass takes")
         );
     }
-    // Make's targets, which a cmake pass's build and install do not take.
-    let runtime = "  - recipe: llvm-runtimes\n    place: destination\n";
+}
+
+/// Requirement: a pass builds into the line's root and nowhere else, with
+/// its recipe's own switches and the Makefile's own targets: a place, a
+/// pass that leaves its recipe's switches out or names make's targets
+/// cannot be written (brief toolchaindebian, item 3: "a `tools` or
+/// `sysroot` place refused by construction"). Technique: one breaker per
+/// field that went. Oracle: the reader's refusal of a field the toolchain
+/// has not.
+#[test]
+fn a_pass_names_no_place_and_no_targets() {
+    let first = "  - recipe: linux-headers\n";
     for written in [
+        "    place: sysroot\n",
+        "    place: tools\n",
+        "    place: destination\n",
+        "    own: false\n",
         "    make:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
-        "    install:\n      targets: [install-cxx]\n      verified_in: [Makefile:1]\n",
+        "    install:\n      targets: [install]\n      verified_in: [Makefile:1]\n",
     ] {
-        let targeted = refused(changed(runtime, &format!("{runtime}{written}")));
-        assert_eq!(targeted, Unplanned::CmakeTargets { pass: 8 }, "{written}");
-        assert_eq!(
-            atomos_error::said(&targeted),
-            "pass 8 names make's targets, which a cmake pass does not take"
+        let unread = atomos_yaml::read::<Toolchain>(&changed(first, &format!("{first}{written}")))
+            .expect_err(written);
+        let field = written.trim().split(':').next().unwrap_or_default();
+        assert!(
+            atomos_error::said(&unread).contains(&format!("unknown field `{field}`")),
+            "{}",
+            atomos_error::said(&unread)
         );
     }
 }
 
 /// Requirement: a pass is a recipe of the line, of a kind the passes
-/// build, with switches its build spells and a reason it is needed; and
-/// some pass builds what the line ships (brief gnupart, items 1 and 2). Technique: decision table, one
-/// breaker per refusal. Oracle: the refusal named, with the pass's
-/// place in the order.
+/// build, with switches its build spells and a reason it is needed; the
+/// environment's GCC is a package it is laid with; and some pass builds
+/// what the line ships (brief gnupart, items 1 and 2; brief
+/// toolchaindebian, item 1). Technique: decision table, one breaker per
+/// refusal. Oracle: the refusal named, with the pass's place in the order.
 #[test]
 fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     let recipes = every_recipe();
     let refused = |text: String| read_toolchain(&text).passes(&recipes).expect_err(&text);
-    let first = "  - recipe: linux-headers\n    place: sysroot\n";
-    let unknown = refused(changed(first, "  - recipe: bash\n    place: sysroot\n"));
+    let first = "  - recipe: linux-headers\n";
+    let unknown = refused(changed(first, "  - recipe: bash\n"));
     assert_eq!(
         atomos_error::said(&unknown),
         "pass 1 builds bash, which is no recipe of the line"
     );
-    let kind = refused(changed(first, "  - recipe: openssl\n    place: sysroot\n"));
+    let kind = refused(changed(first, "  - recipe: openssl\n"));
     assert_eq!(
         kind,
         Unplanned::Kind {
@@ -765,29 +821,23 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     );
     assert_eq!(
         atomos_error::said(&kind),
-        "pass 1 builds openssl, a make build: a pass is an autotools or headers build, or a \
-         cmake build into the destination"
+        "pass 1 builds openssl, a make build: a pass is an autotools, headers or cmake build"
     );
-    for written in [
-        "    make:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
-        "    install:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
-        "    own: false\n",
-        "    switches:\n      - enable: x\n        verified_in: [Makefile:1]\n        reason: {row: M24.5}\n",
-    ] {
-        let wrong = refused(changed(first, &format!("{first}{written}")));
-        assert_eq!(wrong, Unplanned::Headers { pass: 1 }, "{written}");
-    }
-    let in_the_tools = refused(changed(
+    let switched = refused(changed(
         first,
-        "  - recipe: linux-headers\n    place: tools\n",
+        &format!(
+            "{first}    switches:\n      - enable: x\n        verified_in: [Makefile:1]\n        \
+             reason: {{row: M24.5}}\n"
+        ),
     ));
-    assert!(
-        atomos_error::said(&in_the_tools).contains("pass 1 installs the kernel's headers"),
-        "{}",
-        atomos_error::said(&in_the_tools)
+    assert_eq!(switched, Unplanned::Headers { pass: 1 });
+    assert_eq!(
+        atomos_error::said(&switched),
+        "pass 1 installs the kernel's headers, which take no switches of a pass"
     );
     let unreasoned = refused(changed(
-        "    because: \"the first C library is compiled against the kernel's interface\"\n",
+        "    because: \"the kernel's interface in the line's root, which the C library and every \
+         later recipe are compiled against\"\n",
         "    because: \" \"\n",
     ));
     assert_eq!(unreasoned, Unplanned::Unreasoned { pass: 1 });
@@ -795,8 +845,8 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     // configure reads, which only CMake's names hold -- is refused
     // with its pass.
     let switched = refused(changed(
-        "      - with: sysroot\n",
-        "      - variable: sys-root\n",
+        "      - with: headers\n",
+        "      - variable: with-headers\n",
     ));
     assert!(
         matches!(&switched, Unplanned::Switch { pass: 2, .. }),
@@ -807,66 +857,66 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
         "{}",
         atomos_error::said(&switched)
     );
-    // One its recipe's build cannot hold is refused with its pass.
-    let symbol = refused(changed(
-        "      - with: sysroot\n        value: /sysroot\n",
-        "      - enable: sysroot\n        define: X\n",
-    ));
-    assert!(
-        matches!(&symbol, Unplanned::Switch { pass: 2, .. }),
-        "{symbol:?}"
-    );
-    assert!(
-        atomos_error::said(&symbol).contains("the build's record is unread"),
-        "{}",
-        atomos_error::said(&symbol)
-    );
     a_pass_with_an_input_is_refused(&recipes);
     // Nor may one be held to a Go module's entry, which a go build's
     // set alone is.
     let module = refused(changed(
-        "      - with: sysroot\n        value: /sysroot\n",
-        "      - set: sysroot\n        value: /sysroot\n        module: {version: example.org/m}\n",
+        "      - with: headers\n        value: /destination/usr/include\n        output: \
+         sysheaders\n",
+        "      - set: headers\n        value: /destination/usr/include\n        module: {version: \
+         example.org/m}\n",
     ));
     assert!(
         matches!(&module, Unplanned::Switch { pass: 2, .. }),
         "{module:?}"
     );
     assert!(
-        atomos_error::said(&module).contains("sysroot: a module's version or replacement"),
+        atomos_error::said(&module).contains("headers: a module's version or replacement"),
         "{}",
         atomos_error::said(&module)
     );
-    let gnu = &LINE[..LINE
-        .find("  - recipe: llvm-runtimes")
-        .expect("the runtime's passes")];
-    let unshipped = refused(gnu.replace("place: destination", "place: sysroot"));
+    // No pass, and so no requirement of a pass's release.
+    let none = &LINE[..LINE.find("passes:\n").expect("the passes")];
+    let unrequired = format!(
+        "{}  requires: []\n{}",
+        &none[..none.find("  requires:\n").expect("the requirements")],
+        &none[none.find("compiler:\n").expect("the compiler")..]
+    );
+    let unshipped = refused(format!("{unrequired}passes: []\n"));
     assert_eq!(unshipped, Unplanned::NothingShipped);
-    assert!(atomos_error::said(&unshipped).contains("destination"));
+    assert!(atomos_error::said(&unshipped).contains("no pass builds the line's root"));
+    let gcc = refused(changed("  gcc: gcc-14\n", "  gcc: gcc-13\n"));
     assert_eq!(
-        [Place::Tools, Place::Sysroot, Place::Destination].map(Place::word),
-        ["tools", "sysroot", "destination"]
+        gcc,
+        Unplanned::UnlaidGcc {
+            package: "gcc-13".to_owned()
+        }
+    );
+    assert_eq!(
+        atomos_error::said(&gcc),
+        "the environment's GCC is the package gcc-13, which is not among the environment's \
+         packages"
     );
 }
 
 /// A pass's recipe with an input, which the toolchain's key would not
-/// hold, refused with the recipe named: binutils of `recipes` given one.
+/// hold, refused with the recipe named: glibc of `recipes` given one.
 fn a_pass_with_an_input_is_refused(recipes: &[Recipe]) {
     let mut inputs = recipes.to_vec();
-    let binutils = inputs
+    let glibc = inputs
         .iter()
-        .position(|recipe| recipe.name.as_str() == "binutils")
-        .expect("binutils");
+        .position(|recipe| recipe.name.as_str() == "glibc")
+        .expect("glibc");
     let text = format!(
         "{}inputs:\n  - link: zlib-rs\n    verified_in: [configure.ac:1]\n",
-        include_str!("../data/recipes/binutils.yaml")
+        include_str!("../data/recipes/glibc.yaml")
     );
-    inputs[binutils] = read("binutils", &text).expect("binutils with an input");
+    inputs[glibc] = read("glibc", &text).expect("glibc with an input");
     let fed = read_toolchain(LINE)
         .passes(&inputs)
         .expect_err("a pass with an input");
     assert!(
-        matches!(&fed, Unplanned::Inputs { recipe, .. } if recipe == "binutils"),
+        matches!(&fed, Unplanned::Inputs { recipe, .. } if recipe == "glibc"),
         "{fed:?}"
     );
     assert!(
@@ -891,7 +941,7 @@ fn a_requirement_is_of_a_pass_and_of_a_package_laid() {
     ));
     assert_eq!(
         atomos_error::said(&unrequired),
-        "make is required by zlib-rs, which no pass builds"
+        "gcc is required by zlib-rs, which no pass builds"
     );
     let unlaid = refused(changed("    - make\n", ""));
     assert_eq!(
@@ -908,7 +958,7 @@ fn a_requirement_is_of_a_pass_and_of_a_package_laid() {
             .iter()
             .any(|requirement| requirement.package.as_str() == "sed")
     );
-    let unnamed = refused(changed("  required:\n    - sed\n", "  required:\n"));
+    let unnamed = refused(changed("  required:\n    - sed\n", "  required: []\n"));
     assert_eq!(
         unnamed,
         Unplanned::Unlaid {

@@ -10,16 +10,16 @@
 //!   without a panic, and the same each time;
 //! - a toolchain read has its plans and its key, worked out without a panic
 //!   and the same each time;
-//! - the sysroot's links come first and the proof last, and every pass is
-//!   configured for the machines its place says: the tools for the target,
-//!   the rest for it as their host -- never natively.
+//! - the destination's links come first and the proof last, each pass's
+//!   plan titled by its recipe, and every pass configured natively: no
+//!   configure names another machine (D-20261227-0946).
 //!
 //! Checksums: none.
 
 use atomos_base_line::BASE;
 use atomos_recipe::key::Environment;
 use atomos_recipe::plan::Step;
-use atomos_recipe::toolchain::{self, BUILD, Place, TARGET};
+use atomos_recipe::toolchain::{self, DESTINATION_LINKS};
 
 /// One run.
 fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
@@ -51,7 +51,16 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
         read.key(recipes, &BASE, given),
         read.key(recipes, &BASE, given)
     );
-    assert_eq!(plans[0].0, "sysroot", "the sysroot's links first");
+    let links: Vec<Step> = (plans.first().iter())
+        .flat_map(|(_, plan)| plan.steps.iter().take(DESTINATION_LINKS.len()).cloned())
+        .collect();
+    let laid: Vec<Step> = (DESTINATION_LINKS.iter())
+        .map(|(path, target)| Step::Link {
+            path: (*path).to_owned(),
+            target: (*target).to_owned(),
+        })
+        .collect();
+    assert_eq!(links, laid, "the destination's links first");
     assert_eq!(
         plans.last().map(|(title, _)| title.as_str()),
         Some("probe"),
@@ -60,7 +69,11 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
     let passes = read
         .passes(recipes)
         .expect("a toolchain read has its passes");
-    for (planned, (title, plan)) in passes.iter().zip(&plans[1..]) {
+    for (planned, (title, plan)) in passes.iter().zip(&plans) {
+        assert!(
+            title.starts_with(&format!("{}: ", planned.recipe.name)),
+            "{title}"
+        );
         for step in &plan.steps {
             let Step::Run { command, .. } = step else {
                 continue;
@@ -68,13 +81,14 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
             if !command[0].ends_with("configure") {
                 continue;
             }
-            assert!(command.contains(&format!("--build={BUILD}")), "{title}");
-            let machine = if planned.pass.place == Place::Tools {
-                format!("--target={TARGET}")
-            } else {
-                format!("--host={TARGET}")
-            };
-            assert!(command.contains(&machine), "{title}: {command:?}");
+            assert!(
+                !command
+                    .iter()
+                    .any(|word| ["--build=", "--host=", "--target="]
+                        .iter()
+                        .any(|machine| word.starts_with(machine))),
+                "{title}: {command:?}"
+            );
         }
     }
 }

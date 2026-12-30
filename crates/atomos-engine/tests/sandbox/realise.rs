@@ -62,7 +62,7 @@ const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE--
 /// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa-1.0.15` pinned
 /// beside it, [`CONFIGURATION`] and [`CERTIFICATE`] beside them by their
 /// SHA-256, an input laid at `/inputs/zlib` for linking, a compiler at
-/// `/opt/cc` whose programs run, and `/tools` carried holding `kept`.
+/// `/opt/cc` whose programs run, and `/debug` carried holding `kept`.
 fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
     let root = with_a_shell();
     let (configuration, certificate) = (Sha256::of(CONFIGURATION), Sha256::of(CERTIFICATE));
@@ -89,8 +89,8 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
             Entry::file(std::fs::read(super::SHELL).expect("a shell"), 0o755),
         )
         .expect("a program in a run input");
-    let mut tools = Rootfs::new();
-    tools
+    let mut debug = Rootfs::new();
+    debug
         .write("/kept", b"from the pass before\n", 0o644)
         .expect("a carried file");
     let laid = [
@@ -105,8 +105,8 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
             access: Access::Run,
         },
         Laid {
-            path: "/tools",
-            tree: &tools,
+            path: "/debug",
+            tree: &debug,
             access: Access::Carried,
         },
     ];
@@ -147,7 +147,7 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
 /// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
 /// in the recipe sandbox in order -- the release unpacked into the source,
 /// programs started without a shell, the runner's own steps in Rust -- and
-/// the destination and each carried place read back, nothing else;
+/// the destination and the carried debug information read back, nothing else;
 /// technique: the requirement's own scenario, a plan of every kind of step
 /// the sandbox can run without a compiler; oracle: the tree read back,
 /// and `user_namespaces(7)`'s map of one line). Nothing is left in `work`.
@@ -172,7 +172,7 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
         },
         Step::Run {
             directory: "/build".to_owned(),
-            command: words(&["busybox", "cp", "/inputs/zlib/lib/libz.a", "/tools/libz.a"]),
+            command: words(&["busybox", "cp", "/inputs/zlib/lib/libz.a", "/debug/libz.a"]),
         },
         Step::Capture {
             directory: "/build".to_owned(),
@@ -186,7 +186,7 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
                 "cp",
                 ".cargo-checksum.json",
                 "src/lib.rs",
-                "/tools",
+                "/debug",
             ]),
         },
     ]);
@@ -226,14 +226,14 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
         ["hello", "link", "ran", "uid_map", "written"],
         "nothing else"
     );
-    let tools = realised.carried.get("/tools").expect("the carried place");
-    assert_eq!(text(tools, "/kept"), "from the pass before\n");
-    assert_eq!(text(tools, "/libz.a"), "!<arch>\n");
+    let carried = &realised.debug;
+    assert_eq!(text(carried, "/kept"), "from the pass before\n");
+    assert_eq!(text(carried, "/libz.a"), "!<arch>\n");
     // The pinned crate laid in its directory below /crates, with the
     // checksum file cargo reads a vendored crate by.
-    assert_eq!(text(tools, "/lib.rs"), "//! itoa\n");
+    assert_eq!(text(carried, "/lib.rs"), "//! itoa\n");
     assert_eq!(
-        text(tools, "/.cargo-checksum.json"),
+        text(carried, "/.cargo-checksum.json"),
         format!("{{\"files\":{{}},\"package\":\"{}\"}}", "ab".repeat(32))
     );
     assert!(realised.effective.is_none(), "no record held");
