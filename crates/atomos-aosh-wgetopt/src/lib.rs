@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/wgetopt/src/lib.rs`; the standard `matches!`
-//! in place of the `assert_matches` crate.
+//! in place of the `assert_matches` crate, its items documented and named by
+//! atomos's rules, and its tests named as the sentences they prove.
 //!
 //! A version of the getopt library for use with wide character strings, rewritten in
 //! Rust.
 //!
 //! Note wgetopter expects an mutable array of const strings. It modifies the order of the
 //! strings, but not their contents.
+//!
+//! ```
+//! use atomos_aosh_wgetopt::{ArgType, WGetopter, wopt};
+//! use atomos_aosh_widestring::{L, wstr};
+//!
+//! let long_options = [wopt(L!("name"), ArgType::RequiredArgument, 'n')];
+//! let mut argv: Vec<&wstr> = vec![L!("greet"), L!("-v"), L!("--name=fish"), L!("world")];
+//! let mut getopter = WGetopter::new(L!("vn:"), &long_options, &mut argv);
+//! assert_eq!(getopter.next_opt(), Some('v'));
+//! assert_eq!(getopter.next_opt(), Some('n'));
+//! assert_eq!(getopter.woptarg, Some(L!("fish")));
+//! assert_eq!(getopter.next_opt(), None);
+//! // The words that are no option follow the options.
+//! assert_eq!(getopter.argv[getopter.wopt_index..], [L!("world")]);
+//! ```
+
+#![forbid(unsafe_code)]
+
 /* Declarations for getopt.
    Copyright (C) 1989, 90, 91, 92, 93, 94 Free Software Foundation, Inc.
 
@@ -28,9 +47,12 @@ You should have received a copy of the GNU Library General Public
 License along with the GNU C Library; see the file COPYING.LIB.  If
 not, write to the Free Software Foundation, Inc., 675 Mass Ave,
 Cambridge, MA 02139, USA.  */
-use atomos_aosh_widestring::prelude::*;
 
-/// Special char used with [`Ordering::ReturnInOrder`].
+use std::borrow::Cow;
+
+use atomos_aosh_widestring::{L, WExt as _, wstr};
+
+/// Special char used with `Ordering::ReturnInOrder`.
 pub const NON_OPTION_CHAR: char = '\x01';
 
 /// Utility function to quickly return a reference to an empty wstr.
@@ -41,7 +63,7 @@ fn empty_wstr() -> &'static wstr {
 /// Describes how to deal with options that follow non-option elements in `argv`.
 ///
 /// Note that any arguments passed after `--` will be treated as non-option elements,
-/// regardless of [Ordering].
+/// regardless of `Ordering`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 enum Ordering {
     /// Stop processing options when the first non-option element is encountered.
@@ -55,7 +77,7 @@ enum Ordering {
     #[default]
     Permute,
     /// Return both options and non-options in the order. Non-option arguments are
-    /// treated as if they were arguments to an option identified by [NON_OPTION_CHAR].
+    /// treated as if they were arguments to an option identified by [`NON_OPTION_CHAR`].
     ///
     /// Indicated by using `-` as the first character in the optstring.
     ReturnInOrder,
@@ -86,6 +108,7 @@ pub struct WOption<'a> {
 }
 
 /// Helper function to create a `WOption`.
+#[must_use]
 pub const fn wopt(name: &wstr, arg_type: ArgType, val: char) -> WOption<'_> {
     WOption {
         name,
@@ -94,7 +117,7 @@ pub const fn wopt(name: &wstr, arg_type: ArgType, val: char) -> WOption<'_> {
     }
 }
 
-/// Used internally by [WGetopter::find_matching_long_opt]. See there for further
+/// Used internally by [`WGetopter::find_matching_long_opt`]. See there for further
 /// details.
 #[derive(Default)]
 enum LongOptMatch<'a> {
@@ -105,22 +128,38 @@ enum LongOptMatch<'a> {
     NoMatch,
 }
 
-/// Used internally by [WGetopter::next_argv]. See there for further details.
+/// Used internally by [`WGetopter::next_argv`]. See there for further details.
 enum NextArgv {
     Finished,
     UnpermutedNonOption,
     FoundOption,
 }
 
-use std::borrow::Cow;
-
+/// The reader of one builtin's options: it reads `argv` an option at a time, by
+/// [`WGetopter::next_opt`], as `getopt_long` does.
+///
+/// A builtin reads the option's argument (`woptarg`) and, once the options end, the words that
+/// are no option from `wopt_index` on, through the public fields; the scan's own state
+/// (`shortopts` after its first call, `longopts`, `ordering`, `initialised`, the option not
+/// recognised) is private, written by the reader alone; its ordering is no part of the crate's
+/// interface either:
+///
+/// ```compile_fail
+/// use atomos_aosh_wgetopt::Ordering;
+/// ```
+#[derive(Debug)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the builtins read and set the public fields in some 230 places; the scan's state stays private because it holds the scan's invariant, until the reader moves to atomos-arguments behind accessors"
+)]
 pub struct WGetopter<'opts, 'args, 'argarray> {
     /// List of arguments. Will not be resized, but can be modified.
     pub argv: &'argarray mut [&'args wstr],
     /// Stores the arg of an argument-taking option, including the pseudo-arguments
-    /// used by [Ordering::ReturnInOrder].
+    /// used by `Ordering::ReturnInOrder`.
     pub woptarg: Option<&'args wstr>,
-    /// Stores the optstring for short-named options.
+    /// Stores the optstring for short-named options, its leading `+` or `-` stripped by the
+    /// first call.
     shortopts: &'opts wstr,
     /// Stores the data for long options.
     longopts: &'opts [WOption<'opts>],
@@ -128,13 +167,14 @@ pub struct WGetopter<'opts, 'args, 'argarray> {
     /// scan from where we left off.
     pub remaining_text: &'args wstr,
     /// Index of the next element in `argv` to be scanned. If the value is `0`, then
-    /// the next call will initialize. When scanning is finished, this marks the index
+    /// the next call will initialise. When scanning is finished, this marks the index
     /// of the first non-option element that should be parsed by the caller.
     // XXX 1003.2 says this must be 1 before any call.
     pub wopt_index: usize,
-    /// Set when a (short) option is unrecognized.
-    unrecognized_opt: char,
-    /// How to deal with non-option elements following options.
+    /// Set when a (short) option is unrecognised.
+    unrecognised_opt: char,
+    /// How to deal with non-option elements following options, read from `shortopts` by the
+    /// first call.
     ordering: Ordering,
     /// Used when reordering elements. After scanning is finished, indicates the index
     /// of the first non-option skipped during parsing.
@@ -142,10 +182,10 @@ pub struct WGetopter<'opts, 'args, 'argarray> {
     /// Used when reordering elements. After scanning is finished, indicates the index
     /// after the final non-option skipped during parsing.
     pub last_nonopt: usize,
-    /// Prevents redundant initialization.
-    initialized: bool,
-    // Makes parsing long options more strict (long options must have their full name specified,
-    // and cannot be given with a single hyphen).
+    /// Prevents redundant initialisation.
+    initialised: bool,
+    /// Makes parsing long options more strict (long options must have their full name specified,
+    /// and cannot be given with a single hyphen).
     pub strict_long_opts: bool,
     /// This will be populated with the elements of the original args that were interpreted
     /// as options and arguments to options
@@ -153,6 +193,10 @@ pub struct WGetopter<'opts, 'args, 'argarray> {
 }
 
 impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
+    /// A reader of `argv`, its first element the program's name, by the short options of
+    /// `shortopts` (a character each, `:` after one that takes an argument, `::` after one
+    /// whose argument is optional; a leading `+` stops at the first word that is no option, a
+    /// leading `-` returns such words in order) and the long options of `longopts`.
     pub fn new(
         shortopts: &'opts wstr,
         longopts: &'opts [WOption],
@@ -165,11 +209,11 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
             longopts,
             remaining_text: Default::default(),
             wopt_index: 0,
-            unrecognized_opt: '?',
+            unrecognised_opt: '?',
             ordering: Ordering::Permute,
             first_nonopt: 0,
             last_nonopt: 0,
-            initialized: false,
+            initialised: false,
             strict_long_opts: false,
             argv_opts: Vec::new(),
         }
@@ -177,12 +221,16 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
 
     /// Try to get the next option, returning:
     /// * None if there are no more options
-    /// * `Some(`[`NON_OPTION_CHAR`]`)` for a non-option when using [`Ordering::ReturnInOrder`]
-    /// * `Some('?') for unrecognised options
+    /// * `Some(`[`NON_OPTION_CHAR`]`)` for a non-option when using `Ordering::ReturnInOrder`
+    /// * `Some('?')` for unrecognised options
     /// * `Some(':')` for options missing an argument,
-    /// * `Some(';') for options with an unexpected argument (this is only possible when using the
+    /// * `Some(';')` for options with an unexpected argument (this is only possible when using the
     ///   --long=value or -long=value syntax where long was declared as taking no arguments).
     /// * Otherwise, `Some(c)`, where `c` is the option's short character
+    ///
+    /// # Panics
+    ///
+    /// Where `wopt_index` was set past the end of `argv`.
     pub fn next_opt(&mut self) -> Option<char> {
         assert!(
             self.wopt_index <= self.argv.len(),
@@ -193,15 +241,15 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
         self.wgetopt_inner(&mut ignored)
     }
 
-    // Tries to get the next option, additionally returning the index of the long option
-    // if found.
+    /// Tries to get the next option, as [`WGetopter::next_opt`] does, additionally returning
+    /// the index in `longopts` of the long option if found.
     pub fn next_opt_indexed(&mut self) -> Option<(char, Option<usize>)> {
         let mut longopt_index = usize::MAX;
         let option = self.wgetopt_inner(&mut longopt_index);
-        if longopt_index != usize::MAX {
-            option.map(|c| (c, Some(longopt_index)))
-        } else {
+        if longopt_index == usize::MAX {
             option.map(|c| (c, None))
+        } else {
+            option.map(|c| (c, Some(longopt_index)))
         }
     }
 
@@ -225,8 +273,8 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
         self.last_nonopt = self.wopt_index;
     }
 
-    /// Initialize the internal data when the first call is made.
-    fn initialize(&mut self) {
+    /// Initialise the internal data when the first call is made.
+    fn initialise(&mut self) {
         // Skip the first element since it's just the program name.
         self.first_nonopt = 1;
         self.last_nonopt = 1;
@@ -247,7 +295,7 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
         }
 
         self.shortopts = optstring;
-        self.initialized = true;
+        self.initialised = true;
     }
 
     /// Advance to the next element in `argv`.
@@ -348,7 +396,7 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
         }
 
         if temp.is_empty() || c == ':' {
-            self.unrecognized_opt = c;
+            self.unrecognised_opt = c;
             if !self.remaining_text.is_empty() {
                 self.wopt_index += 1;
             }
@@ -361,12 +409,12 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
 
         if temp.char_at(2) == ':' {
             // This option accepts an optional argument.
-            if !self.remaining_text.is_empty() {
+            if self.remaining_text.is_empty() {
+                self.woptarg = None;
+            } else {
                 // Consume the remaining text.
                 self.woptarg = Some(self.remaining_text);
                 self.wopt_index += 1;
-            } else {
-                self.woptarg = None;
             }
         } else {
             // This option requires an argument.
@@ -378,7 +426,7 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
                 // If there's nothing in `remaining_text` and there's
                 // no following element to consume, then the option
                 // has no argument.
-                self.unrecognized_opt = c;
+                self.unrecognised_opt = c;
                 c = ':';
             } else {
                 // Consume the next element.
@@ -407,9 +455,8 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
             if opt_found.arg_type == ArgType::NoArgument {
                 self.remaining_text = empty_wstr();
                 return ';';
-            } else {
-                self.woptarg = Some(self.remaining_text[(name_end + 1)..].into());
             }
+            self.woptarg = Some(self.remaining_text[(name_end + 1)..].into());
         } else if opt_found.arg_type == ArgType::RequiredArgument {
             if self.wopt_index < self.argv.len() {
                 let val = self.argv[self.wopt_index];
@@ -447,17 +494,17 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
                     index = i;
                     exact = true;
                     break;
-                } else if self.strict_long_opts {
-                    // It didn't match exactly, continue
-                    continue;
-                } else if opt.is_none() {
-                    // The option begins with the matching text, but is not
-                    // exactly equal.
-                    opt = Some(*potential_match);
-                    index = i;
-                } else {
-                    // There are multiple options that match the text non-exactly.
-                    ambiguous = true;
+                } else if !self.strict_long_opts {
+                    // It didn't match exactly, which counts only without strict long options.
+                    if opt.is_none() {
+                        // The option begins with the matching text, but is not
+                        // exactly equal.
+                        opt = Some(*potential_match);
+                        index = i;
+                    } else {
+                        // There are multiple options that match the text non-exactly.
+                        ambiguous = true;
+                    }
                 }
             }
         }
@@ -529,8 +576,8 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
     /// found by the most recent call. Returns the next short-named option if
     /// found.
     fn wgetopt_inner(&mut self, longopt_index: &mut usize) -> Option<char> {
-        if !self.initialized {
-            self.initialize();
+        if !self.initialised {
+            self.initialise();
         }
 
         self.woptarg = None;
@@ -570,12 +617,55 @@ impl<'opts, 'args, 'argarray> WGetopter<'opts, 'args, 'argarray> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ArgType, WGetopter, wopt};
     use atomos_aosh_wcstringutil::join_strings;
-    use atomos_aosh_widestring::prelude::*;
+    use atomos_aosh_widestring::{L, WString, wstr};
 
+    use super::{ArgType, NON_OPTION_CHAR, WGetopter, WOption, wopt};
+
+    /// What one reading of options found: each option with its argument, and the words that
+    /// are no option, in the order the reader left them after the options.
+    struct Read {
+        options: Vec<(char, Option<WString>)>,
+        operands: Vec<WString>,
+    }
+
+    /// Reads every option of `argv` by `shortopts` and `longopts`, strictly where `strict`.
+    fn read_options(
+        shortopts: &wstr,
+        longopts: &[WOption<'_>],
+        argv: &[&wstr],
+        strict: bool,
+    ) -> Read {
+        let mut argv = argv.to_vec();
+        let mut getopter = WGetopter::new(shortopts, longopts, &mut argv);
+        getopter.strict_long_opts = strict;
+        let mut options = vec![];
+        while let Some(option) = getopter.next_opt() {
+            options.push((option, getopter.woptarg.map(ToOwned::to_owned)));
+        }
+        let operands = getopter.argv[getopter.wopt_index..]
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect();
+        Read { options, operands }
+    }
+
+    /// The words of `texts`, as `read_options` lists those that are no option.
+    fn words(texts: &[&str]) -> Vec<WString> {
+        texts.iter().map(WString::from_str).collect()
+    }
+
+    /// An option and its argument, as `read_options` lists them.
+    fn option(name: char, argument: Option<&str>) -> (char, Option<WString>) {
+        (name, argument.map(WString::from_str))
+    }
+
+    /// Verifies: REQ-SHELL-458. Technique: exhaustive. Oracle: invariant.
+    ///
+    /// Exchanging moves the non-options skipped before the options scanned after them, for every
+    /// split of every range of seven words, and leaves the indices at the moved words.
     #[test]
-    fn test_exchange() {
+    fn exchanging_moves_the_skipped_non_options_after_the_options() {
         let base_argv = [
             L!("0"),
             L!("1"),
@@ -585,35 +675,40 @@ mod tests {
             L!("5"),
             L!("6"),
         ];
-        let argc = base_argv.len();
-        for start in 0..=argc {
-            for mid in start..=argc {
-                for end in mid..=argc {
+        let count = base_argv.len();
+        for start in 0..=count {
+            for mid in start..=count {
+                for end in mid..=count {
                     let mut argv: Vec<&wstr> = base_argv.to_vec();
                     // After exchange, we expect the start..mid and mid..end ranges to be swapped.
                     let mut expected = argv[mid..end].to_vec();
                     expected.extend(argv[start..mid].iter());
 
-                    let mut w = WGetopter::new(L!(""), &[], &mut argv);
+                    let mut getopter = WGetopter::new(L!(""), &[], &mut argv);
 
-                    w.first_nonopt = start;
-                    w.last_nonopt = mid;
-                    w.wopt_index = end;
-                    w.exchange();
+                    getopter.first_nonopt = start;
+                    getopter.last_nonopt = mid;
+                    getopter.wopt_index = end;
+                    getopter.exchange();
 
                     // Non-options were permuted to the end.
                     let options_scanned = end - mid;
-                    assert_eq!(w.first_nonopt, start + options_scanned);
-                    assert_eq!(w.last_nonopt, mid + options_scanned);
-                    assert_eq!(w.wopt_index, end);
-                    assert_eq!(&w.argv[start..end], expected);
+                    assert_eq!(getopter.first_nonopt, start + options_scanned);
+                    assert_eq!(getopter.last_nonopt, mid + options_scanned);
+                    assert_eq!(getopter.wopt_index, end);
+                    assert_eq!(&getopter.argv[start..end], expected);
                 }
             }
         }
     }
 
+    /// Verifies: REQ-SHELL-458. Technique: scenario. Oracle: specification.
+    ///
+    /// Under a leading `-` the words that are no option come back in order as arguments of the
+    /// non-option character, and an option the reader does not know is said by `?` -- as `abbr
+    /// --add emacsnw emacs -nw` reads, which once crashed the reader.
     #[test]
-    fn test_wgetopt() {
+    fn words_in_order_come_back_with_an_unknown_option_among_them() {
         // Regression test for a crash.
         let short_options = L!("-a");
         let long_options = &[wopt(L!("add"), ArgType::NoArgument, 'a')];
@@ -624,31 +719,193 @@ mod tests {
             L!("emacs"),
             L!("-nw"),
         ];
-        let mut w = WGetopter::new(short_options, long_options, &mut argv);
+        let mut getopter = WGetopter::new(short_options, long_options, &mut argv);
         let mut a_count = 0;
         let mut arguments = vec![];
-        while let Some(opt) = w.next_opt() {
+        while let Some(opt) = getopter.next_opt() {
             match opt {
                 'a' => {
                     a_count += 1;
                 }
                 '\x01' => {
                     // non-option argument
-                    arguments.push(w.woptarg.as_ref().unwrap().to_owned());
+                    arguments.push(getopter.woptarg.as_ref().unwrap().to_owned());
                 }
                 '?' => {
-                    // unrecognized option
-                    if let Some(arg) = w.argv.get(w.wopt_index - 1) {
+                    // unrecognised option
+                    if let Some(arg) = getopter.argv.get(getopter.wopt_index - 1) {
                         arguments.push(arg.to_owned());
                     }
                 }
                 _ => {
-                    panic!("unexpected option: {:?}", opt);
+                    panic!("unexpected option: {opt:?}");
                 }
             }
         }
         assert_eq!(a_count, 1);
         assert_eq!(arguments.len(), 3);
         assert_eq!(join_strings(&arguments, ' '), "emacsnw emacs -nw");
+    }
+
+    /// Verifies: REQ-SHELL-458. Technique: decision-table. Oracle: specification.
+    ///
+    /// Short options read as `getopt` reads them: bundled in one word, a required argument
+    /// attached or in the next word, an optional one only attached, `--` ending the options,
+    /// and the words that are no option -- what follows `--` among them, `--` itself not --
+    /// kept in order after the options.
+    #[test]
+    fn short_options_bundle_and_take_their_arguments_attached_or_after() {
+        let read = read_options(
+            L!("ab:c::"),
+            &[],
+            &[
+                L!("prog"),
+                L!("-ab"),
+                L!("x"),
+                L!("-bvalue"),
+                L!("-c"),
+                L!("-cval"),
+                L!("file"),
+                L!("--"),
+                L!("-a"),
+            ],
+            false,
+        );
+        assert_eq!(
+            read.options,
+            [
+                option('a', None),
+                option('b', Some("x")),
+                option('b', Some("value")),
+                option('c', None),
+                option('c', Some("val")),
+            ]
+        );
+        assert_eq!(read.operands, words(&["file", "-a"]));
+    }
+
+    /// Verifies: REQ-SHELL-458. Technique: decision-table. Oracle: specification.
+    ///
+    /// The words that are no option are moved after the options, a lone `-` among them; a
+    /// leading `+` stops at the first of them; a leading `-` returns each in its place; an
+    /// unknown option is `?` and a required argument missing at the end `:`.
+    #[test]
+    fn words_that_are_no_option_follow_the_options_as_the_ordering_says() {
+        let permuted = read_options(
+            L!("a"),
+            &[],
+            &[L!("prog"), L!("one"), L!("-a"), L!("-"), L!("two")],
+            false,
+        );
+        assert_eq!(permuted.options, [option('a', None)]);
+        assert_eq!(permuted.operands, words(&["one", "-", "two"]));
+
+        let in_order = read_options(L!("+a"), &[], &[L!("prog"), L!("one"), L!("-a")], false);
+        assert_eq!(in_order.options, Vec::new());
+        assert_eq!(in_order.operands, words(&["one", "-a"]));
+
+        let returned = read_options(
+            L!("-a"),
+            &[],
+            &[L!("prog"), L!("one"), L!("-a"), L!("two")],
+            false,
+        );
+        assert_eq!(
+            returned.options,
+            [
+                option(NON_OPTION_CHAR, Some("one")),
+                option('a', None),
+                option(NON_OPTION_CHAR, Some("two")),
+            ]
+        );
+        assert_eq!(returned.operands, Vec::<WString>::new());
+
+        let refused = read_options(L!("ab:"), &[], &[L!("prog"), L!("-x"), L!("-b")], false);
+        assert_eq!(refused.options, [option('?', None), option(':', None)]);
+    }
+
+    /// Verifies: REQ-SHELL-97, REQ-SHELL-458. Technique: decision-table. Oracle: specification.
+    ///
+    /// A long option is read by its full name or an unambiguous prefix, with one dash where its
+    /// first letter is no short option, its argument after `=` or, where required, in the next
+    /// word, an optional one only after `=`; an ambiguous prefix is `?`, a value given to an
+    /// option that takes none `;` and a required argument missing at the end `:`.
+    #[test]
+    fn long_options_take_unambiguous_prefixes_and_their_arguments() {
+        let long_options = [
+            wopt(L!("add"), ArgType::NoArgument, 'a'),
+            wopt(L!("all"), ArgType::NoArgument, 'A'),
+            wopt(L!("name"), ArgType::RequiredArgument, 'n'),
+            wopt(L!("colour"), ArgType::OptionalArgument, 'c'),
+        ];
+        let read = read_options(
+            L!("an:"),
+            &long_options,
+            &[
+                L!("prog"),
+                L!("--name=x"),
+                L!("--name"),
+                L!("y"),
+                L!("--na=z"),
+                L!("--colour"),
+                L!("--colour=red"),
+                L!("-colour=blue"),
+                L!("--a"),
+                L!("--add=1"),
+                L!("--name"),
+            ],
+            false,
+        );
+        assert_eq!(
+            read.options,
+            [
+                option('n', Some("x")),
+                option('n', Some("y")),
+                option('n', Some("z")),
+                option('c', None),
+                option('c', Some("red")),
+                option('c', Some("blue")),
+                option('?', None),
+                option(';', None),
+                option(':', None),
+            ]
+        );
+        assert_eq!(read.operands, Vec::<WString>::new());
+    }
+
+    /// Verifies: REQ-SHELL-97. Technique: decision-table. Oracle: specification.
+    ///
+    /// Under strict long options a long option is read by its full name alone and only after
+    /// two dashes, and the index of the long option found is told beside it.
+    #[test]
+    fn strict_long_options_take_full_names_after_two_dashes_only() {
+        let long_options = [
+            wopt(L!("name"), ArgType::RequiredArgument, 'n'),
+            wopt(L!("colour"), ArgType::NoArgument, 'c'),
+        ];
+        let read = read_options(
+            L!("n:"),
+            &long_options,
+            &[L!("prog"), L!("--na=z"), L!("--name=v")],
+            true,
+        );
+        let options: Vec<char> = read.options.iter().map(|(name, _)| *name).collect();
+        assert_eq!(options, ['?', 'n']);
+        assert_eq!(read.options[1], option('n', Some("v")));
+
+        let mut argv = [L!("prog"), L!("-colour")];
+        let mut getopter = WGetopter::new(L!("n:"), &long_options, &mut argv);
+        getopter.strict_long_opts = true;
+        assert_eq!(getopter.next_opt(), Some('?'));
+        assert_eq!(getopter.unrecognised_opt, 'c');
+
+        let mut argv = [L!("prog"), L!("--colour"), L!("-n"), L!("v")];
+        let mut getopter = WGetopter::new(L!("n:"), &long_options, &mut argv);
+        getopter.strict_long_opts = true;
+        assert_eq!(getopter.next_opt_indexed(), Some(('c', Some(1))));
+        assert_eq!(getopter.next_opt_indexed(), Some(('n', None)));
+        assert_eq!(getopter.woptarg, Some(L!("v")));
+        assert_eq!(getopter.next_opt_indexed(), None);
+        assert!(format!("{getopter:?}").starts_with("WGetopter"));
     }
 }

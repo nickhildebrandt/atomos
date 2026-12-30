@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `crates/widecharwidth/src/widechar_width.rs`; kept as
-//! upstream wrote it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/widecharwidth/src/widechar_width.rs`; its
+//! items documented, its lookup table built at compile time into a static,
+//! its unused Unicode 8 and 9 widths cut and its test named as the sentence
+//! it proves.
+//!
+//! The width class of every character, as the generator of
+//! `widechar_width.rs` for Unicode 17.0.0 writes it from the Unicode
+//! Character Database (<https://github.com/ridiculousfish/widecharwidth/>).
+//!
+//! SHA1 file hashes: the hashes for `generate.py` and the template are git
+//! object hashes (use `git log --all --find-object=<hash>` in the
+//! widecharwidth repository to see which commit they correspond to, or run
+//! `git hash-object` on the file to compare); the other hashes are simple
+//! `sha1sum` style hashes.
+//!
+//! - `generate.py`: `b35da43f176cc0d5880c67356ebb064048c5bac4`
+//! - `template.js`: `c455e7c973da323c43c98d6975fb8b024bf118f1`
+//! - `UnicodeData.txt`: `50dffef1b7d1f97b72e4c2adceb9b2245f0f34ba`
+//! - `EastAsianWidth.txt`: `2cadc5034b6206ad84b75898a1d4186bb38fc12b`
+//! - `emoji-data.txt`: `3d123e12f70f63e609c4281ce83dfdd9ac7443d2`
 
-/**
- * widechar_width.rs for Unicode 17.0.0
- * See https://github.com/ridiculousfish/widecharwidth/
- *
- * SHA1 file hashes:
- *  (
- *  the hashes for generate.py and the template are git object hashes,
- *  use `git log --all --find-object=<hash>` in the widecharwidth repository
- *  to see which commit they correspond to,
- *  or run `git hash-object` on the file to compare.
- *  The other hashes are simple `sha1sum` style hashes.
- *  )
- *
- *  generate.py:         b35da43f176cc0d5880c67356ebb064048c5bac4
- *  template.js:         c455e7c973da323c43c98d6975fb8b024bf118f1
- *  UnicodeData.txt:     50dffef1b7d1f97b72e4c2adceb9b2245f0f34ba
- *  EastAsianWidth.txt:  2cadc5034b6206ad84b75898a1d4186bb38fc12b
- *  emoji-data.txt:      3d123e12f70f63e609c4281ce83dfdd9ac7443d2
- */
-
+/// An inclusive range of code points.
 type R = (u32, u32);
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+/// The width class of a character: what a terminal draws it as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum WcWidth {
     /// The character is single-width
@@ -1529,171 +1529,156 @@ const WIDENED_TABLE: &'static [R] = &[
     (0x1F9C0, 0x1F9C0),
 ];
 
-fn in_table(arr: &[R], c: u32) -> bool {
-    arr.binary_search_by(|(start, end)| {
-        if c >= *start && c <= *end {
-            core::cmp::Ordering::Equal
+/// Whether `c` lies in one of `table`'s ranges, which are sorted and do
+/// not overlap.
+const fn in_table(table: &[R], c: u32) -> bool {
+    let (mut low, mut high) = (0, table.len());
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let (start, end) = table[middle];
+        if c < start {
+            high = middle;
+        } else if c > end {
+            low = middle + 1;
         } else {
-            start.cmp(&c)
+            return true;
         }
-    })
-    .is_ok()
+    }
+    false
 }
 
 impl WcWidth {
-    /// Return the width of character c
-    pub fn from_char(c: char) -> Self {
+    /// Return the width class of character `c`.
+    #[must_use]
+    pub const fn from_char(c: char) -> Self {
         let c = c as u32;
-        if in_table(&ASCII_TABLE, c) {
-            return Self::One;
+        if in_table(ASCII_TABLE, c) {
+            Self::One
+        } else if in_table(PRIVATE_TABLE, c) {
+            Self::PrivateUse
+        } else if in_table(NONPRINT_TABLE, c) {
+            Self::NonPrint
+        } else if in_table(NONCHAR_TABLE, c) {
+            Self::NonCharacter
+        } else if in_table(COMBINING_TABLE, c) || in_table(COMBININGLETTERS_TABLE, c) {
+            Self::Combining
+        } else if in_table(DOUBLEWIDE_TABLE, c) {
+            Self::Two
+        } else if in_table(AMBIGUOUS_TABLE, c) {
+            Self::Ambiguous
+        } else if in_table(UNASSIGNED_TABLE, c) {
+            Self::Unassigned
+        } else if in_table(WIDENED_TABLE, c) {
+            Self::WidenedIn9
+        } else {
+            Self::One
         }
-        if in_table(&PRIVATE_TABLE, c) {
-            return Self::PrivateUse;
-        }
-        if in_table(&NONPRINT_TABLE, c) {
-            return Self::NonPrint;
-        }
-        if in_table(&NONCHAR_TABLE, c) {
-            return Self::NonCharacter;
-        }
-        if in_table(&COMBINING_TABLE, c) {
-            return Self::Combining;
-        }
-        if in_table(&COMBININGLETTERS_TABLE, c) {
-            return Self::Combining;
-        }
-        if in_table(&DOUBLEWIDE_TABLE, c) {
-            return Self::Two;
-        }
-        if in_table(&AMBIGUOUS_TABLE, c) {
-            return Self::Ambiguous;
-        }
-        if in_table(&UNASSIGNED_TABLE, c) {
-            return Self::Unassigned;
-        }
-        if in_table(&WIDENED_TABLE, c) {
-            return Self::WidenedIn9;
-        }
-        Self::One
-    }
-
-    /// Returns width for applications that are using unicode 8 or earlier
-    #[inline]
-    pub fn width_unicode_8_or_earlier(self) -> u8 {
-        match self {
-            Self::One => 1,
-            Self::Two => 2,
-            Self::NonPrint | Self::Combining | Self::Unassigned | Self::NonCharacter => 0,
-            Self::Ambiguous | Self::PrivateUse => 1,
-            Self::WidenedIn9 => 1,
-        }
-    }
-
-    /// Returns width for applications that are using unicode 9 or later
-    #[inline]
-    pub fn width_unicode_9_or_later(self) -> u8 {
-        if self == Self::WidenedIn9 {
-            return 2;
-        }
-        self.width_unicode_8_or_earlier()
     }
 }
 
-/// An alternative interface that precomputes the values for the first 64k
-/// codepoints and maintains a table that is 64kb in size.
-/// Lookups are then a simple O(1) index operation that takes ~1.5ns
-/// constant time for codepoints in that range, falling back to
-/// the regular WcWidth::from_char for codepoints outside that range
-/// (which takes 20-75ns depending on the codepoint and which table
-/// it is resolved to)
+/// The width classes of the first 64k code points, precomputed: a lookup is
+/// then a simple O(1) index operation that takes ~1.5ns constant time for
+/// code points in that range, falling back to [`WcWidth::from_char`] for
+/// code points outside that range (which takes 20-75ns depending on the code
+/// point and which table it is resolved to).
+#[derive(Debug)]
 pub struct WcLookupTable {
-    pub table: [WcWidth; 65536],
+    table: [WcWidth; 65536],
 }
+
+/// Sets the class of every code point of `ranges` below 64k to `class`.
+const fn fill(table: &mut [WcWidth; 65536], ranges: &[R], class: WcWidth) {
+    let mut at = 0;
+    while at < ranges.len() {
+        let (start, end) = ranges[at];
+        let mut code_point = start;
+        while code_point <= end && code_point <= 0xffff {
+            table[code_point as usize] = class;
+            code_point += 1;
+        }
+        at += 1;
+    }
+}
+
+/// The lookup table, built at compile time.
+pub static LOOKUP_TABLE: WcLookupTable = WcLookupTable::build();
 
 impl WcLookupTable {
-    #[allow(unused)]
-    pub fn new() -> Self {
+    /// The table of the first 64k code points' classes, filled from the
+    /// tables in the reverse of the order [`WcWidth::from_char`] reads them,
+    /// so that where tables overlap the class it gives wins; held to it by a
+    /// test. Filled range by range, which keeps the evaluation at compile
+    /// time well within its bound.
+    #[expect(
+        clippy::large_stack_arrays,
+        reason = "called only to initialise the static, so evaluated when the program is compiled and never on a running thread's stack"
+    )]
+    const fn build() -> Self {
         let mut table = [WcWidth::One; 65536];
-        // Populate the table with data from the other tables in
-        // the reverse order to that used to lookup in
-        // WcWidth::from_char so that the precedence is the
-        // same in the event that there are any overlaps.
-        for &(start, end) in WIDENED_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::WidenedIn9;
-            }
-        }
-        for &(start, end) in UNASSIGNED_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::Unassigned;
-            }
-        }
-        for &(start, end) in AMBIGUOUS_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::Ambiguous;
-            }
-        }
-        for &(start, end) in DOUBLEWIDE_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::Two;
-            }
-        }
-        for &(start, end) in COMBININGLETTERS_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::Combining;
-            }
-        }
-        for &(start, end) in COMBINING_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::Combining;
-            }
-        }
-        for &(start, end) in NONCHAR_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::NonCharacter;
-            }
-        }
-        for &(start, end) in NONPRINT_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::NonPrint;
-            }
-        }
-        for &(start, end) in PRIVATE_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::PrivateUse;
-            }
-        }
-        /* Implicit, as we initialized to One
-        for &(start, end) in ASCII_TABLE {
-            for i in start..=end.min(0xffff) {
-                table[i as usize] = WcWidth::One;
-            }
-        }
-        */
+        fill(&mut table, WIDENED_TABLE, WcWidth::WidenedIn9);
+        fill(&mut table, UNASSIGNED_TABLE, WcWidth::Unassigned);
+        fill(&mut table, AMBIGUOUS_TABLE, WcWidth::Ambiguous);
+        fill(&mut table, DOUBLEWIDE_TABLE, WcWidth::Two);
+        fill(&mut table, COMBININGLETTERS_TABLE, WcWidth::Combining);
+        fill(&mut table, COMBINING_TABLE, WcWidth::Combining);
+        fill(&mut table, NONCHAR_TABLE, WcWidth::NonCharacter);
+        fill(&mut table, NONPRINT_TABLE, WcWidth::NonPrint);
+        fill(&mut table, PRIVATE_TABLE, WcWidth::PrivateUse);
+        // ASCII_TABLE's characters are `One`, as the table begins.
         Self { table }
     }
 
-    /// Classify a char as a WcWidth
+    /// Classify a char as a [`WcWidth`].
+    #[must_use]
     pub fn classify(&self, c: char) -> WcWidth {
-        let c32 = c as u32;
-        if c32 <= 0xffff {
-            return self.table[c32 as usize];
-        }
-        WcWidth::from_char(c)
+        usize::try_from(u32::from(c))
+            .ok()
+            .and_then(|index| self.table.get(index))
+            .copied()
+            .unwrap_or_else(|| WcWidth::from_char(c))
     }
 }
 
 #[cfg(test)]
-mod test {
-    use super::*;
+mod tests {
+    use super::{LOOKUP_TABLE, WcLookupTable, WcWidth};
 
+    /// Verifies: REQ-SHELL-145. Technique: partition (a character of each
+    /// kind of class). Oracle: specification (the Unicode Character
+    /// Database's widths, as the generator's tables hold them).
     #[test]
-    fn basics() {
+    fn each_kind_of_character_has_its_width_class() {
         assert_eq!(WcWidth::from_char('w'), WcWidth::One);
         assert_eq!(WcWidth::from_char('\x1f'), WcWidth::NonPrint);
         assert_eq!(WcWidth::from_char('\u{e001}'), WcWidth::PrivateUse);
         assert_eq!(WcWidth::from_char('\u{2716}'), WcWidth::One);
         assert_eq!(WcWidth::from_char('\u{270a}'), WcWidth::WidenedIn9);
         assert_eq!(WcWidth::from_char('\u{3fffd}'), WcWidth::Two);
+        assert_eq!(WcWidth::from_char('\u{300}'), WcWidth::Combining);
+        assert_eq!(WcWidth::from_char('\u{1160}'), WcWidth::Combining);
+        assert_eq!(WcWidth::from_char('\u{a1}'), WcWidth::Ambiguous);
+        assert_eq!(WcWidth::from_char('\u{fdd0}'), WcWidth::NonCharacter);
+        assert_eq!(WcWidth::from_char('\u{378}'), WcWidth::Unassigned);
+        assert_eq!(WcWidth::from_char('\u{10fffd}'), WcWidth::PrivateUse);
+    }
+
+    /// Verifies: REQ-SHELL-145. Technique: exhaustive over the 64k code
+    /// points the table holds, and a code point beyond it. Oracle:
+    /// invariant (a lookup gives the class the tables give).
+    #[test]
+    fn the_lookup_table_gives_every_character_the_class_of_the_tables() {
+        for c in ('\0'..='\u{ffff}').chain(['\u{10000}', '\u{3fffd}', '\u{10ffff}']) {
+            assert_eq!(LOOKUP_TABLE.classify(c), WcWidth::from_char(c), "{c:?}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-145. Technique: exhaustive over the 64k entries.
+    /// Oracle: relation (the table built while the test runs is the one the
+    /// compiler built into the static, so the build the coverage counts is
+    /// the build the program holds).
+    #[test]
+    fn the_table_built_while_running_is_the_one_built_at_compile_time() {
+        let built = WcLookupTable::build();
+        assert_eq!(built.table, LOOKUP_TABLE.table);
     }
 }

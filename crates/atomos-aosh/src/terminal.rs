@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/terminal.rs`; its names by atomos's rules, its
-//! writers split into functions with tests.
+//! writers split into functions with tests, and a colour with no palette
+//! index written as nothing instead of a panic.
 //!
 //! The Shell's one writer of the terminal: every control sequence it sends
 //! (ECMA-48 and the xterm, kitty and OSC extensions that
@@ -17,7 +18,7 @@ use std::os::fd::RawFd;
 use std::os::unix::ffi::OsStrExt as _;
 use std::sync::{Mutex, PoisonError};
 
-use atomos_aosh_color::{Color, Color24};
+use atomos_aosh_colour::{Colour, Colour24};
 use atomos_aosh_common::{EscapeStringStyle, escape_string, write_loop};
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
 use atomos_aosh_widestring::{wcs2bytes, wcs2bytes_appending};
@@ -101,7 +102,7 @@ pub(crate) enum SgrTerminalCommand {
     /// A colour of the 256-colour palette.
     SelectPaletteColour(Paintable, u8),
     /// A 24-bit colour.
-    SelectRgbColour(Paintable, Color24),
+    SelectRgbColour(Paintable, Colour24),
     /// The terminal's own foreground (`39`).
     DefaultForegroundColour,
     /// The terminal's own background (`49`).
@@ -296,11 +297,13 @@ fn osc_133(out: &mut Outputter, mark: std::fmt::Arguments<'_>) -> bool {
 
 /// The palette index a colour is written as: the named sixteen's where the
 /// colour is one of them or the 256-colour palette is not supported.
-fn palette_index(colour: Color) -> u8 {
+/// A special colour has none.
+fn palette_index(colour: Colour) -> Option<u8> {
     if colour.is_named() || !colour_support().term_256color {
-        return colour.to_name_index();
+        colour.name_index()
+    } else {
+        colour.palette256_index()
     }
-    colour.to_term256_index()
 }
 
 /// A writer of the terminal: what it writes goes to its descriptor at once,
@@ -489,10 +492,10 @@ impl Outputter {
 
         let mut fg = face.fg;
         if salvage_unreadable && !face.bg.is_special() && fg == face.bg {
-            fg = if face.bg == Color::WHITE {
-                Color::BLACK
+            fg = if face.bg == Colour::WHITE {
+                Colour::BLACK
             } else {
-                Color::WHITE
+                Colour::WHITE
             };
         }
         style_writer.write_colours(fg, face.bg, face.underline_colour);
@@ -613,9 +616,9 @@ impl DerefMut for BufferedOutputter<'_> {
 /// named colour is given, else the first named; a special colour only where
 /// it is the first and nothing else fits.
 pub(crate) fn best_colour(
-    candidates: impl Iterator<Item = Color>,
+    candidates: impl Iterator<Item = Colour>,
     support: ColourSupport,
-) -> Option<Color> {
+) -> Option<Colour> {
     let mut first = None;
     let mut first_rgb = None;
     let mut first_named = None;
@@ -707,33 +710,37 @@ impl<'a> OutputterStyleWriter<'a> {
     }
 
     /// Writes the colours of a face that differ from the last face's.
-    fn write_colours(&mut self, fg: Color, bg: Color, underline: Color) {
-        if !fg.is_none() && fg != self.last().fg {
-            if fg.is_normal() {
-                self.write_command(SgrTerminalCommand::DefaultForegroundColour);
-            } else {
-                assert!(!fg.is_special(), "a foreground is a colour or normal");
-                self.write_colour(Paintable::Foreground, fg);
-            }
-            self.last().fg = fg;
+    fn write_colours(&mut self, fg: Colour, bg: Colour, underline: Colour) {
+        let last = self.last().fg;
+        self.last().fg = self.write_paint(Paintable::Foreground, fg, last);
+        let last = self.last().bg;
+        self.last().bg = self.write_paint(Paintable::Background, bg, last);
+        let last = self.last().underline_colour;
+        self.last().underline_colour = self.write_paint(Paintable::Underline, underline, last);
+    }
+
+    /// Writes `colour` for `paintable` where it differs from `last`, the
+    /// colour in force: the terminal's default for `normal`, the colour
+    /// itself for a named or RGB one, nothing for no colour, which leaves
+    /// `last` in force. Answers the colour in force afterwards.
+    fn write_paint(&mut self, paintable: Paintable, colour: Colour, last: Colour) -> Colour {
+        if colour == last {
+            return last;
         }
-        if !bg.is_none() && bg != self.last().bg {
-            if bg.is_normal() {
-                self.write_command(SgrTerminalCommand::DefaultBackgroundColour);
-            } else {
-                assert!(!bg.is_special(), "a background is a colour or normal");
-                self.write_colour(Paintable::Background, bg);
+        match colour {
+            Colour::None => return last,
+            Colour::Normal => {
+                self.write_command(match paintable {
+                    Paintable::Foreground => SgrTerminalCommand::DefaultForegroundColour,
+                    Paintable::Background => SgrTerminalCommand::DefaultBackgroundColour,
+                    Paintable::Underline => SgrTerminalCommand::DefaultUnderlineColour,
+                });
             }
-            self.last().bg = bg;
-        }
-        if !underline.is_none() && underline != self.last().underline_colour {
-            if underline.is_normal() {
-                self.write_command(SgrTerminalCommand::DefaultUnderlineColour);
-            } else {
-                self.write_colour(Paintable::Underline, underline);
+            Colour::Named { .. } | Colour::Rgb(_) => {
+                self.write_colour(paintable, colour);
             }
-            self.last().underline_colour = underline;
         }
+        colour
     }
 
     /// Writes the styles of a face that differ from the last face's.
@@ -836,7 +843,7 @@ impl<'a> OutputterStyleWriter<'a> {
     /// Whether palette colour `index` may be written: any, unless only
     /// greys are (`fish_color_*` of a greyscale terminal).
     fn is_valid_palette_index(index: u8) -> bool {
-        !only_grayscale() || (Color::Named { idx: index }).is_grayscale()
+        !only_grayscale() || Colour::Named { index }.is_greyscale()
     }
 
     /// Writes palette colour `index`: `30`-`37` and `90`-`97` for the
@@ -864,23 +871,21 @@ impl<'a> OutputterStyleWriter<'a> {
     /// else from the palette; a colour that is no grey is dropped where
     /// only greys are, 24-bit as from the palette (fish dropped the greys
     /// there instead, the test inverted).
-    fn write_colour(&mut self, paintable: Paintable, colour: Color) -> bool {
-        if !colour_support().term_24bit || !colour.is_rgb() {
-            let index = palette_index(colour);
-            return self.write_command(SgrTerminalCommand::SelectPaletteColour(paintable, index));
+    fn write_colour(&mut self, paintable: Paintable, colour: Colour) -> bool {
+        if let (Some(rgb), true) = (colour.rgb(), colour_support().term_24bit) {
+            if only_grayscale() && !colour.is_greyscale() {
+                return false;
+            }
+            return self.write_command(SgrTerminalCommand::SelectRgbColour(paintable, rgb));
         }
-        if only_grayscale() && !colour.is_grayscale() {
-            return false;
-        }
-        self.write_command(SgrTerminalCommand::SelectRgbColour(
-            paintable,
-            colour.to_color24(),
-        ))
+        palette_index(colour).is_some_and(|index| {
+            self.write_command(SgrTerminalCommand::SelectPaletteColour(paintable, index))
+        })
     }
 
     /// Writes a 24-bit colour: `38;2;r;g;b`, `48;2;r;g;b`, or for the
     /// underline `58:2::r:g:b` (one parameter, its parts by colons).
-    fn write_rgb_colour(&mut self, paintable: Paintable, rgb: Color24) -> bool {
+    fn write_rgb_colour(&mut self, paintable: Paintable, rgb: Colour24) -> bool {
         let code = match paintable {
             Paintable::Foreground => 38,
             Paintable::Background => 48,
@@ -918,7 +923,7 @@ impl Drop for OutputterStyleWriter<'_> {
 mod tests {
     use std::ffi::OsStr;
 
-    use atomos_aosh_color::{Color, Color24};
+    use atomos_aosh_colour::{Colour, Colour24};
     use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
 
     use crate::prelude::*;
@@ -926,7 +931,7 @@ mod tests {
     use crate::terminal::{
         BufferedOutputter, CardinalDirection, ColourSupport, Outputter, Paintable,
         SgrTerminalCommand, TerminalCommand, best_colour, colour_support, kitty_query_wanted,
-        marks_prompt, query_kitty_for, set_colour_support,
+        marks_prompt, palette_index, query_kitty_for, set_colour_support,
     };
     use crate::tests::prelude::serial;
     use crate::text_face::{ResettableStyle, TextFace, TextStyling, UnderlineStyle};
@@ -946,12 +951,12 @@ mod tests {
     }
 
     /// A face of a foreground and a background, styles unknown.
-    fn colours(fg: Color, bg: Color) -> TextFace {
-        TextFace::new(fg, bg, Color::None, TextStyling::unknown())
+    fn colours(fg: Colour, bg: Colour) -> TextFace {
+        TextFace::new(fg, bg, Colour::None, TextStyling::unknown())
     }
 
     mod commands {
-        use atomos_aosh_color::Color;
+        use atomos_aosh_colour::Colour;
 
         use super::command;
         use crate::prelude::*;
@@ -1019,9 +1024,9 @@ mod tests {
                 .style_writer()
                 .write_command(SgrTerminalCommand::EnterBoldMode);
             out.set_text_face(TextFace::new(
-                Color::Normal,
-                Color::Normal,
-                Color::None,
+                Colour::Normal,
+                Colour::Normal,
+                Colour::None,
                 TextStyling {
                     italics: ResettableStyle::On(()),
                     ..TextStyling::unknown()
@@ -1156,7 +1161,7 @@ mod tests {
             if let Some(paintable) = then {
                 style_writer.write_command(SgrTerminalCommand::SelectRgbColour(
                     paintable,
-                    Color24 { r: 0, g: 0, b: 0 },
+                    Colour24 { r: 0, g: 0, b: 0 },
                 ));
             }
         };
@@ -1195,7 +1200,12 @@ mod tests {
                 underline_style: underline,
                 ..TextStyling::unknown()
             };
-            out.set_text_face(TextFace::new(Color::None, Color::None, Color::None, style));
+            out.set_text_face(TextFace::new(
+                Colour::None,
+                Colour::None,
+                Colour::None,
+                style,
+            ));
         };
         let (unchanged, off, on) = (Plain::Unchanged, Plain::Off, Plain::On(()));
         let line = |kind| Line::On(kind);
@@ -1248,22 +1258,22 @@ mod tests {
             ..TextStyling::unknown()
         };
         out.set_text_face(TextFace::new(
-            Color::None,
-            Color::None,
-            Color::None,
+            Colour::None,
+            Colour::None,
+            Colour::None,
             bold_dim,
         ));
         // Again: nothing.
         out.set_text_face(TextFace::new(
-            Color::None,
-            Color::None,
-            Color::None,
+            Colour::None,
+            Colour::None,
+            Colour::None,
             bold_dim,
         ));
         out.set_text_face(TextFace::new(
-            Color::None,
-            Color::None,
-            Color::None,
+            Colour::None,
+            Colour::None,
+            Colour::None,
             TextStyling::unknown(),
         ));
         out.reset_text_face();
@@ -1273,7 +1283,7 @@ mod tests {
         );
         // set_color's own: reset first where asked.
         let text = written(|out| {
-            out.set_text_face_no_magic(colours(Color::Named { idx: 1 }, Color::None), true);
+            out.set_text_face_no_magic(colours(Colour::Named { index: 1 }, Colour::None), true);
         });
         assert_eq!(text, "\x1b[;31m");
     }
@@ -1284,12 +1294,12 @@ mod tests {
         let _serial = serial();
         // A colour of the 6x6x6 cube of xterm's palette, index
         // 16 + 36 * 0 + 6 * 1 + 2.
-        let rgb = Color::Rgb(Color24 {
+        let rgb = Colour::Rgb(Colour24 {
             r: 0,
             g: 95,
             b: 135,
         });
-        let black = Color::Rgb(Color24 { r: 0, g: 0, b: 0 });
+        let black = Colour::Rgb(Colour24 { r: 0, g: 0, b: 0 });
         let face = |out: &mut Outputter, fg, bg, underline| {
             out.set_text_face(TextFace::new(fg, bg, underline, TextStyling::unknown()));
         };
@@ -1298,7 +1308,7 @@ mod tests {
             term_24bit: true,
         });
         assert_eq!(
-            written(|out| face(out, rgb, Color::Named { idx: 9 }, rgb)),
+            written(|out| face(out, rgb, Colour::Named { index: 9 }, rgb)),
             "\x1b[38;2;0;95;135;101;58:2::0:95:135m"
         );
         set_colour_support(ColourSupport {
@@ -1306,7 +1316,12 @@ mod tests {
             term_24bit: false,
         });
         assert_eq!(
-            written(|out| face(out, rgb, Color::Named { idx: 3 }, Color::Named { idx: 200 })),
+            written(|out| face(
+                out,
+                rgb,
+                Colour::Named { index: 3 },
+                Colour::Named { index: 200 }
+            )),
             "\x1b[38;5;24;43;58:5:200m"
         );
         set_colour_support(ColourSupport {
@@ -1315,17 +1330,39 @@ mod tests {
         });
         assert_eq!(
             written(|out| {
-                face(out, rgb, black, Color::None);
-                face(out, Color::Normal, black, Color::None);
+                face(out, rgb, black, Colour::None);
+                face(out, Colour::Normal, black, Colour::None);
             }),
             "\x1b[38;2;0;95;135;48;2;0;0;0m\x1b[39m"
         );
         set_colour_support(ColourSupport::default());
         assert!(!colour_support().term_256color);
         assert_eq!(
-            written(|out| face(out, black, Color::Normal, Color::Normal)),
+            written(|out| face(out, black, Colour::Normal, Colour::Normal)),
             "\x1b[30;49;59m"
         );
+    }
+
+    /// Verifies: REQ-SHELL-106. Technique: partition (each kind of colour,
+    /// with and without the 256-colour palette). Oracle: specification (a
+    /// named colour is drawn by its own index, an RGB colour by the nearest
+    /// entry of the palette shown, a special colour by none).
+    #[test]
+    fn only_named_and_rgb_colours_have_a_palette_index() {
+        let _serial = serial();
+        let teal = Colour::from_rgb(0, 95, 135);
+        set_colour_support(ColourSupport {
+            term_256color: true,
+            term_24bit: false,
+        });
+        assert_eq!(palette_index(Colour::Named { index: 200 }), Some(200));
+        assert_eq!(palette_index(teal), Some(24));
+        assert_eq!(palette_index(Colour::Normal), None);
+        set_colour_support(ColourSupport::default());
+        // Of the sixteen, cyan (0x008080) is the nearest.
+        assert_eq!(palette_index(teal), Some(6));
+        assert_eq!(palette_index(Colour::Named { index: 3 }), Some(3));
+        assert_eq!(palette_index(Colour::None), None);
     }
 
     /// Verifies: REQ-SHELL-106. Technique: partition. Oracle: specification.
@@ -1337,21 +1374,21 @@ mod tests {
             term_24bit: true,
         });
         ONLY_GRAYSCALE.store(true);
-        let grey = Color::Rgb(Color24 {
+        let grey = Colour::Rgb(Colour24 {
             r: 0x80,
             g: 0x80,
             b: 0x80,
         });
-        let blue = Color::Rgb(Color24 {
+        let blue = Colour::Rgb(Colour24 {
             r: 0,
             g: 0,
             b: 0xff,
         });
         let texts = [
-            written(|out| out.set_text_face(colours(Color::Named { idx: 4 }, Color::None))),
-            written(|out| out.set_text_face(colours(Color::Named { idx: 8 }, Color::None))),
-            written(|out| out.set_text_face(colours(grey, Color::None))),
-            written(|out| out.set_text_face(colours(blue, Color::None))),
+            written(|out| out.set_text_face(colours(Colour::Named { index: 4 }, Colour::None))),
+            written(|out| out.set_text_face(colours(Colour::Named { index: 8 }, Colour::None))),
+            written(|out| out.set_text_face(colours(grey, Colour::None))),
+            written(|out| out.set_text_face(colours(blue, Colour::None))),
         ];
         ONLY_GRAYSCALE.store(false);
         set_colour_support(ColourSupport::default());
@@ -1363,8 +1400,8 @@ mod tests {
     #[test]
     fn a_foreground_on_its_own_background_is_drawn_black_or_white() {
         let _serial = serial();
-        let white = Color::WHITE;
-        let red = Color::Named { idx: 1 };
+        let white = Colour::WHITE;
+        let red = Colour::Named { index: 1 };
         assert_eq!(
             written(|out| out.set_text_face(colours(red, red))),
             "\x1b[37;41m"
@@ -1383,8 +1420,8 @@ mod tests {
     /// Verifies: REQ-SHELL-103. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_best_colour_is_the_first_rgb_where_supported_else_the_first_named() {
-        let rgb = Color::Rgb(Color24 { r: 1, g: 2, b: 3 });
-        let named = Color::Named { idx: 2 };
+        let rgb = Colour::Rgb(Colour24 { r: 1, g: 2, b: 3 });
+        let named = Colour::Named { index: 2 };
         let wide = ColourSupport {
             term_256color: true,
             term_24bit: false,
@@ -1395,12 +1432,12 @@ mod tests {
         assert_eq!(best_colour([named, rgb].into_iter(), narrow), Some(named));
         assert_eq!(best_colour([rgb].into_iter(), narrow), Some(rgb));
         assert_eq!(
-            best_colour([Color::Normal, named].into_iter(), narrow),
+            best_colour([Colour::Normal, named].into_iter(), narrow),
             Some(named)
         );
         assert_eq!(
-            best_colour([Color::Normal].into_iter(), wide),
-            Some(Color::Normal)
+            best_colour([Colour::Normal].into_iter(), wide),
+            Some(Colour::Normal)
         );
     }
 

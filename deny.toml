@@ -82,7 +82,7 @@ unused-allowed-license = "allow"
 # The atomos Shell's crates, by name, for their licence alone (above).
 exceptions = [
     { crate = "atomos-aosh", allow = ["GPL-2.0-only"] },
-    { crate = "atomos-aosh-color", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-colour", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-common", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-fallback", allow = ["GPL-2.0-only"] },
     { crate = "atomos-aosh-feature-flags", allow = ["GPL-2.0-only"] },

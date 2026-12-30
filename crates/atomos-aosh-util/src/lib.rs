@@ -1,14 +1,35 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/util/src/lib.rs`; its crate paths renamed to
-//! atomos's crates.
+//! atomos's crates, its items documented, the clock's microseconds taken
+//! without a cast that could wrap, the uppercase and lowercase of a
+//! character taken without an `unwrap`, the Shell's one property-test
+//! helper taken in, and its tests named as the sentences they prove, the
+//! test's macro a function.
 //!
 //! Generic utilities library.
+//!
+//! ```
+//! use atomos_aosh_util::wcsfilecmp;
+//! use atomos_aosh_widestring::{L, wstr};
+//!
+//! // Runs of digits compare as numbers.
+//! let mut names: Vec<&wstr> = vec![L!("file12.txt"), L!("file5.txt"), L!("file1.txt")];
+//! names.sort_by(|a, b| wcsfilecmp(a, b));
+//! assert_eq!(names, [L!("file1.txt"), L!("file5.txt"), L!("file12.txt")]);
+//! ```
 
-use atomos_aosh_widestring::prelude::*;
+use std::{cmp::Ordering, ffi::CStr, fmt::Debug, io::Write as _, time};
+
+use atomos_aosh_widestring::wstr;
 use nix::errno::Errno;
-use rand::{SeedableRng as _, rngs::SmallRng};
-use std::{cmp::Ordering, ffi::CStr, io::Write as _, time};
+use rand::SeedableRng as _;
+
+// The generator [`property`] hands each case's draw, and the methods that
+// draw from it: rand's, named here so that the Shell's crates draw their
+// cases from the one helper without a dependency of their own on rand; they
+// go with the helper (see its line).
+pub use rand::{RngExt, rngs::SmallRng};
 
 /// Compares two wide character strings with an (arguably) intuitive ordering. This function tries
 /// to order strings in a way which is intuitive to humans with regards to sorting strings
@@ -37,6 +58,11 @@ use std::{cmp::Ordering, ffi::CStr, io::Write as _, time};
 /// a 'file1' and 'File1' will not be considered identical, and hence their internal sort order is
 /// not arbitrary, but the names 'file1', 'File2' and 'file3' will still be sorted in the order
 /// given above.
+///
+/// # Panics
+///
+/// Only on a broken invariant of its own: the comparison ends where one string is used up.
+#[must_use]
 pub fn wcsfilecmp(a: &wstr, b: &wstr) -> Ordering {
     let mut retval = Ordering::Equal;
     let mut ai = 0;
@@ -75,8 +101,9 @@ pub fn wcsfilecmp(a: &wstr, b: &wstr) -> Ordering {
         let ac = transform(ac);
         let bc = transform(bc);
         // TODO Compare the tail (enabled by Rust's Unicode support).
-        let ac = ac.to_uppercase().next().unwrap();
-        let bc = bc.to_uppercase().next().unwrap();
+        // A character's uppercase is one character or more, never none.
+        let ac = ac.to_uppercase().next().unwrap_or(ac);
+        let bc = bc.to_uppercase().next().unwrap_or(bc);
 
         match ac.cmp(&bc) {
             Ordering::Equal => {
@@ -98,10 +125,10 @@ pub fn wcsfilecmp(a: &wstr, b: &wstr) -> Ordering {
         if bi == b.len() {
             // The strings are logically equal. They may or may not be the same length depending on
             // whether numbers were present but that doesn't matter. Disambiguate strings that
-            // differ by letter case or length. We don't bother optimizing the case where the file
+            // differ by letter case or length. We don't bother optimising the case where the file
             // names are literally identical because that won't occur given how this function is
             // used. And even if it were to occur (due to being reused in some other context) it
-            // would be so rare that it isn't worth optimizing for.
+            // would be so rare that it isn't worth optimising for.
             a.cmp(b)
         } else {
             Ordering::Less // string a is a prefix of b and b is longer
@@ -112,7 +139,13 @@ pub fn wcsfilecmp(a: &wstr, b: &wstr) -> Ordering {
     }
 }
 
-/// wcsfilecmp, but frozen in time for glob usage.
+/// [`wcsfilecmp`], but frozen in time for glob usage: the order of a glob's matches and of
+/// `path sort`, runs of digits compared as numbers and letters without regard to case.
+///
+/// # Panics
+///
+/// Only on a broken invariant of its own: the comparison ends where one string is used up.
+#[must_use]
 pub fn wcsfilecmp_glob(a: &wstr, b: &wstr) -> Ordering {
     let mut retval = Ordering::Equal;
     let mut ai = 0;
@@ -141,8 +174,9 @@ pub fn wcsfilecmp_glob(a: &wstr, b: &wstr) -> Ordering {
         }
 
         // TODO Compare the tail (enabled by Rust's Unicode support).
-        let ac = ac.to_lowercase().next().unwrap();
-        let bc = bc.to_lowercase().next().unwrap();
+        // A character's lowercase is one character or more, never none.
+        let ac = ac.to_lowercase().next().unwrap_or(ac);
+        let bc = bc.to_lowercase().next().unwrap_or(bc);
         match ac.cmp(&bc) {
             Ordering::Equal => {
                 ai += 1;
@@ -163,10 +197,10 @@ pub fn wcsfilecmp_glob(a: &wstr, b: &wstr) -> Ordering {
         if bi == b.len() {
             // The strings are logically equal. They may or may not be the same length depending on
             // whether numbers were present but that doesn't matter. Disambiguate strings that
-            // differ by letter case or length. We don't bother optimizing the case where the file
+            // differ by letter case or length. We don't bother optimising the case where the file
             // names are literally identical because that won't occur given how this function is
             // used. And even if it were to occur (due to being reused in some other context) it
-            // would be so rare that it isn't worth optimizing for.
+            // would be so rare that it isn't worth optimising for.
             a.cmp(b)
         } else {
             Ordering::Less // string a is a prefix of b and b is longer
@@ -177,11 +211,19 @@ pub fn wcsfilecmp_glob(a: &wstr, b: &wstr) -> Ordering {
     }
 }
 
-/// Get the current time in microseconds since Jan 1, 1970.
+/// Get the current time in microseconds since Jan 1, 1970, negative before it. A time beyond
+/// what an `i64` of microseconds holds (some 292,000 years from 1970) reads as its bound.
+#[must_use]
 pub fn get_time() -> i64 {
-    match time::SystemTime::now().duration_since(time::UNIX_EPOCH) {
-        Ok(difference) => difference.as_micros() as i64,
-        Err(until_epoch) => -(until_epoch.duration().as_micros() as i64),
+    microseconds_since_epoch(time::SystemTime::now())
+}
+
+/// The microseconds from the Unix epoch to `now`, negative before it and at the bound beyond what
+/// an `i64` holds: [`get_time`]'s count, apart from the clock for its tests.
+fn microseconds_since_epoch(now: time::SystemTime) -> i64 {
+    match now.duration_since(time::UNIX_EPOCH) {
+        Ok(difference) => i64::try_from(difference.as_micros()).unwrap_or(i64::MAX),
+        Err(until_epoch) => -i64::try_from(until_epoch.duration().as_micros()).unwrap_or(i64::MAX),
     }
 }
 
@@ -189,6 +231,7 @@ pub fn get_time() -> i64 {
 /// This should only be used for testing, where a PRNG which always produces the same output for a
 /// given seed is useful, e.g. to reproduce a failing test.
 /// In cases where reproducible results are not important, prefer `rand::rng()`.
+#[must_use]
 pub fn get_seeded_rng(seed: u64) -> SmallRng {
     SmallRng::seed_from_u64(seed)
 }
@@ -250,76 +293,271 @@ fn wcsfilecmp_leading_digits(a: &wstr, b: &wstr) -> (Ordering, usize, usize) {
 
 /// Prints the provided string, followed by a colon, space, and the string representation of the
 /// current errno via [`libc::strerror`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the Shell's own error output, where perror says a failed system call's errno, as C's perror(3) does"
+)]
 pub fn perror(s: &str) {
-    let e = Errno::last_raw();
+    let errno = Errno::last_raw();
     let mut stderr = std::io::stderr().lock();
     if !s.is_empty() {
         _ = write!(stderr, "{s}: ");
     }
     let slice = unsafe {
-        let msg = libc::strerror(e);
-        CStr::from_ptr(msg).to_bytes()
+        let description = libc::strerror(errno);
+        CStr::from_ptr(description).to_bytes()
     };
     _ = stderr.write_all(slice);
     _ = stderr.write_all(b"\n");
 }
 
+/// The number of cases a property test draws where `ATOMOS_PROPTEST_CASES`
+/// is unset (the line's lead's ruling 3 of 2026-12-29).
+const DEFAULT_CASES: u64 = 256;
+
+/// The FNV-1a offset basis, the hash a test's name starts its seed from.
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// The FNV-1a prime each byte of a test's name is multiplied in by.
+const FNV_PRIME: u64 = 0x0100_0000_01b3;
+
+/// The number of cases a property test draws: `written` (the value of
+/// `ATOMOS_PROPTEST_CASES`), or [`DEFAULT_CASES`] where it is unset or no
+/// number.
+fn cases_from(written: Option<String>) -> u64 {
+    written
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(DEFAULT_CASES)
+}
+
+/// The seed of a property test's first case: `written` (the value of
+/// `ATOMOS_PROPTEST_SEED`), or the FNV-1a hash of the test's `name`, so
+/// that a run is repeated by running it again.
+fn seed_from(written: Option<String>, name: &str) -> u64 {
+    written
+        .and_then(|seed| seed.parse().ok())
+        .unwrap_or_else(|| {
+            name.bytes().fold(FNV_OFFSET_BASIS, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+            })
+        })
+}
+
+// Until 00-sharedlicence2 (2026-12-30, the coordinator's ruling on B3): every caller then
+// moves onto proptest under atomos_testkit::properties::configuration(), and this helper, its
+// seed and its hash go.
+/// The Shell's one property-test helper (the line's lead's ruling 8 of
+/// 2026-12-29, kept here so that every crate of the Shell's tests reach
+/// it): the property `holds` over cases `draw` makes, each from a
+/// generator seeded by the test's seed and the case's number.
+///
+/// # Panics
+///
+/// Where `holds` refuses a case: the test fails with the case, its seed
+/// and its number, which `ATOMOS_PROPTEST_SEED` and
+/// `ATOMOS_PROPTEST_CASES` repeat.
+pub fn property<Case: Debug>(
+    name: &str,
+    mut draw: impl FnMut(&mut SmallRng) -> Case,
+    mut holds: impl FnMut(&Case) -> Result<(), String>,
+) {
+    let first = seed_from(std::env::var("ATOMOS_PROPTEST_SEED").ok(), name);
+    for number in 0..cases_from(std::env::var("ATOMOS_PROPTEST_CASES").ok()) {
+        let seed = first.wrapping_add(number);
+        let case = draw(&mut get_seeded_rng(seed));
+        if let Err(why) = holds(&case) {
+            panic!(
+                "{name}: case {number} refused, seed {seed} (ATOMOS_PROPTEST_SEED={first}): \
+                 {why}\n{case:#?}"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::wcsfilecmp;
-    use atomos_aosh_widestring::prelude::*;
-    use std::cmp::Ordering;
+    use std::{cmp::Ordering, time};
 
-    /// Verify the behavior of the `wcsfilecmp()` function.
+    use atomos_aosh_widestring::{L, wstr};
+
+    use super::{
+        DEFAULT_CASES, FNV_OFFSET_BASIS, cases_from, get_time, microseconds_since_epoch, property,
+        seed_from, wcsfilecmp, wcsfilecmp_glob,
+    };
+
+    /// Asserts that `wcsfilecmp` orders `left` against `right` as `expected`.
+    fn validate(left: &wstr, right: &wstr, expected: Ordering) {
+        assert_eq!(wcsfilecmp(left, right), expected, "{left} against {right}");
+    }
+
+    /// Asserts that `wcsfilecmp_glob` orders `left` against `right` as `expected`.
+    fn validate_glob(left: &wstr, right: &wstr, expected: Ordering) {
+        assert_eq!(
+            wcsfilecmp_glob(left, right),
+            expected,
+            "{left} against {right}"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// Names compare with runs of digits as numbers, letters without case and dashes after
+    /// `Z`; only names otherwise equal are told apart by case, leading zeroes and length.
     #[test]
-    fn test_wcsfilecmp() {
-        macro_rules! validate {
-            ($str1:expr, $str2:expr, $expected_rc:expr) => {
-                assert_eq!(wcsfilecmp(L!($str1), L!($str2)), $expected_rc)
-            };
-        }
+    fn file_names_compare_with_digit_runs_as_numbers_and_case_last() {
+        validate(L!(""), L!(""), Ordering::Equal);
+        validate(L!(""), L!("def"), Ordering::Less);
+        validate(L!("abc"), L!(""), Ordering::Greater);
+        validate(L!("abc"), L!("def"), Ordering::Less);
+        validate(L!("abc"), L!("DEF"), Ordering::Less);
+        validate(L!("DEF"), L!("abc"), Ordering::Greater);
+        validate(L!("abc"), L!("abc"), Ordering::Equal);
+        validate(L!("ABC"), L!("ABC"), Ordering::Equal);
+        validate(L!("AbC"), L!("abc"), Ordering::Less);
+        validate(L!("AbC"), L!("ABC"), Ordering::Greater);
+        validate(L!("def"), L!("abc"), Ordering::Greater);
+        validate(L!("1ghi"), L!("1gHi"), Ordering::Greater);
+        validate(L!("1ghi"), L!("2ghi"), Ordering::Less);
+        validate(L!("1ghi"), L!("01ghi"), Ordering::Greater);
+        validate(L!("1ghi"), L!("02ghi"), Ordering::Less);
+        validate(L!("01ghi"), L!("1ghi"), Ordering::Less);
+        validate(L!("1ghi"), L!("002ghi"), Ordering::Less);
+        validate(L!("002ghi"), L!("1ghi"), Ordering::Greater);
+        validate(L!("abc01def"), L!("abc1def"), Ordering::Less);
+        validate(L!("abc1def"), L!("abc01def"), Ordering::Greater);
+        validate(L!("abc12"), L!("abc5"), Ordering::Greater);
+        validate(L!("51abc"), L!("050abc"), Ordering::Greater);
+        validate(L!("abc5"), L!("abc12"), Ordering::Less);
+        validate(L!("5abc"), L!("12ABC"), Ordering::Less);
+        validate(L!("abc0789"), L!("abc789"), Ordering::Less);
+        validate(L!("abc0xA789"), L!("abc0xA0789"), Ordering::Greater);
+        validate(L!("abc002"), L!("abc2"), Ordering::Less);
+        validate(L!("abc002g"), L!("abc002"), Ordering::Greater);
+        validate(L!("abc002g"), L!("abc02g"), Ordering::Less);
+        validate(L!("abc002.txt"), L!("abc02.txt"), Ordering::Less);
+        validate(L!("abc005"), L!("abc012"), Ordering::Less);
+        validate(L!("abc02"), L!("abc002"), Ordering::Greater);
+        validate(L!("abc002.txt"), L!("abc02.txt"), Ordering::Less);
+        validate(L!("GHI1abc2.txt"), L!("ghi1abc2.txt"), Ordering::Less);
+        validate(L!("a0"), L!("a00"), Ordering::Less);
+        validate(L!("a00b"), L!("a0b"), Ordering::Less);
+        validate(L!("a0b"), L!("a00b"), Ordering::Greater);
+        validate(L!("a-b"), L!("azb"), Ordering::Greater);
+        validate(L!("a"), L!("a b"), Ordering::Less);
+        validate(L!("a/"), L!("a b/"), Ordering::Less);
+        validate(L!("a/b"), L!("a b"), Ordering::Less); // Note this is arbitrary.
+    }
 
-        // Not using L as suffix because the macro munges error locations.
-        validate!("", "", Ordering::Equal);
-        validate!("", "def", Ordering::Less);
-        validate!("abc", "", Ordering::Greater);
-        validate!("abc", "def", Ordering::Less);
-        validate!("abc", "DEF", Ordering::Less);
-        validate!("DEF", "abc", Ordering::Greater);
-        validate!("abc", "abc", Ordering::Equal);
-        validate!("ABC", "ABC", Ordering::Equal);
-        validate!("AbC", "abc", Ordering::Less);
-        validate!("AbC", "ABC", Ordering::Greater);
-        validate!("def", "abc", Ordering::Greater);
-        validate!("1ghi", "1gHi", Ordering::Greater);
-        validate!("1ghi", "2ghi", Ordering::Less);
-        validate!("1ghi", "01ghi", Ordering::Greater);
-        validate!("1ghi", "02ghi", Ordering::Less);
-        validate!("01ghi", "1ghi", Ordering::Less);
-        validate!("1ghi", "002ghi", Ordering::Less);
-        validate!("002ghi", "1ghi", Ordering::Greater);
-        validate!("abc01def", "abc1def", Ordering::Less);
-        validate!("abc1def", "abc01def", Ordering::Greater);
-        validate!("abc12", "abc5", Ordering::Greater);
-        validate!("51abc", "050abc", Ordering::Greater);
-        validate!("abc5", "abc12", Ordering::Less);
-        validate!("5abc", "12ABC", Ordering::Less);
-        validate!("abc0789", "abc789", Ordering::Less);
-        validate!("abc0xA789", "abc0xA0789", Ordering::Greater);
-        validate!("abc002", "abc2", Ordering::Less);
-        validate!("abc002g", "abc002", Ordering::Greater);
-        validate!("abc002g", "abc02g", Ordering::Less);
-        validate!("abc002.txt", "abc02.txt", Ordering::Less);
-        validate!("abc005", "abc012", Ordering::Less);
-        validate!("abc02", "abc002", Ordering::Greater);
-        validate!("abc002.txt", "abc02.txt", Ordering::Less);
-        validate!("GHI1abc2.txt", "ghi1abc2.txt", Ordering::Less);
-        validate!("a0", "a00", Ordering::Less);
-        validate!("a00b", "a0b", Ordering::Less);
-        validate!("a0b", "a00b", Ordering::Greater);
-        validate!("a-b", "azb", Ordering::Greater);
-        validate!("a", "a b", Ordering::Less);
-        validate!("a/", "a b/", Ordering::Less);
-        validate!("a/b", "a b", Ordering::Less); // Note this is arbitrary.
+    /// Verifies: REQ-SHELL-174. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// Glob order is alphabetical with runs of digits compared as numbers (`path sort`'s
+    /// `2-bar` before `10-foo`), letters without case, and a dash and a slash by their own code
+    /// points; only names otherwise equal are told apart by case, leading zeroes and length.
+    #[test]
+    fn glob_order_compares_digit_runs_as_numbers_and_letters_without_case() {
+        validate_glob(L!("2-bar"), L!("10-foo"), Ordering::Less);
+        validate_glob(L!("10-foo"), L!("2-bar"), Ordering::Greater);
+        validate_glob(L!("file5"), L!("file12"), Ordering::Less);
+        validate_glob(L!("abc"), L!("ABD"), Ordering::Less);
+        validate_glob(L!("ABC"), L!("abc"), Ordering::Less);
+        validate_glob(L!("abc"), L!("abc"), Ordering::Equal);
+        validate_glob(L!("a01"), L!("a1"), Ordering::Less);
+        validate_glob(L!("a1b"), L!("a01c"), Ordering::Less);
+        validate_glob(L!("a"), L!("ab"), Ordering::Less);
+        validate_glob(L!("ab"), L!("a"), Ordering::Greater);
+        validate_glob(L!("a-b"), L!("azb"), Ordering::Less);
+        validate_glob(L!("a/b"), L!("a b"), Ordering::Greater);
+    }
+
+    /// Verifies: REQ-SHELL-461. Technique: boundary values (the epoch, a
+    /// time on either side of it, one past what an `i64` of microseconds
+    /// holds). Oracle: specification (the microseconds signed by the side of
+    /// the epoch, at the bound beyond it).
+    #[test]
+    fn a_time_counts_its_microseconds_from_the_epoch_on_either_side_and_stops_at_the_bound() {
+        let epoch = time::UNIX_EPOCH;
+        let off = time::Duration::from_micros(1_500_002);
+        assert_eq!(microseconds_since_epoch(epoch), 0);
+        assert_eq!(microseconds_since_epoch(epoch + off), 1_500_002);
+        assert_eq!(microseconds_since_epoch(epoch - off), -1_500_002);
+        let beyond = time::Duration::from_secs(10_000_000_000_000);
+        assert_eq!(microseconds_since_epoch(epoch + beyond), i64::MAX);
+        assert_eq!(microseconds_since_epoch(epoch - beyond), -i64::MAX);
+    }
+
+    /// Verifies: REQ-SHELL-461. Technique: boundary. Oracle: observation.
+    ///
+    /// The time is the system clock's microseconds since the Unix epoch, read between two
+    /// readings of the clock taken around it.
+    #[test]
+    fn the_time_is_the_clocks_microseconds_since_the_epoch() {
+        let micros = |instant: time::SystemTime| {
+            i64::try_from(
+                instant
+                    .duration_since(time::UNIX_EPOCH)
+                    .expect("the clock reads after 1970")
+                    .as_micros(),
+            )
+            .expect("the clock reads within an i64 of microseconds")
+        };
+        let before = micros(time::SystemTime::now());
+        let now = get_time();
+        let after = micros(time::SystemTime::now());
+        assert!(
+            before <= now && now <= after,
+            "{before} <= {now} <= {after}"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-334. Technique: partition. Oracle: the lead's
+    /// ruling 3 of 2026-12-29 (`ATOMOS_PROPTEST_CASES`, 256 by default).
+    #[test]
+    fn the_case_count_is_the_variables_or_256() {
+        assert_eq!(cases_from(None), DEFAULT_CASES);
+        assert_eq!(cases_from(Some("many".to_owned())), DEFAULT_CASES);
+        assert_eq!(cases_from(Some("7".to_owned())), 7);
+    }
+
+    /// Verifies: REQ-SHELL-334. Technique: partition. Oracle: the FNV-1a
+    /// specification (the empty name hashes to the offset basis) and the
+    /// lead's ruling 3 (a seed given is the seed used).
+    #[test]
+    fn the_seed_is_the_variables_or_the_names_hash() {
+        assert_eq!(seed_from(None, ""), FNV_OFFSET_BASIS);
+        assert_eq!(seed_from(Some("x".to_owned()), ""), FNV_OFFSET_BASIS);
+        assert_eq!(seed_from(Some("42".to_owned()), "name"), 42);
+        // FNV-1a of "a", as the specification's test vectors give it.
+        assert_eq!(seed_from(None, "a"), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    /// Verifies: REQ-SHELL-334. Technique: property. Oracle: an invariant
+    /// (a property that holds draws every case and passes).
+    #[test]
+    fn a_property_that_holds_passes_over_every_case() {
+        let mut drawn = 0_u64;
+        property(
+            "a_property_that_holds",
+            |_| {
+                drawn += 1;
+                drawn
+            },
+            |_| Ok(()),
+        );
+        assert_eq!(
+            drawn,
+            cases_from(std::env::var("ATOMOS_PROPTEST_CASES").ok())
+        );
+    }
+
+    /// Verifies: REQ-SHELL-334. Technique: partition. Oracle: the lead's
+    /// ruling 3 (a refused case fails the test, naming its seed).
+    #[test]
+    #[should_panic(expected = "a_property_that_fails: case 0 refused, seed")]
+    fn a_refused_case_fails_the_test_with_its_seed() {
+        property(
+            "a_property_that_fails",
+            |_| 1,
+            |_| Err("refused".to_owned()),
+        );
     }
 }

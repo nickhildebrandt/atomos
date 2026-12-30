@@ -49,7 +49,9 @@ None.
 
 ## Names
 
-None.
+- `fish-shell:crates/feature-flags/src/lib.rs` `test_feature_flags` -> `src/lib.rs` `a_read_only_flag_keeps_its_value_whatever_the_string_says`
+- `fish-shell:crates/feature-flags/src/lib.rs` `test_feature_flags` -> `src/lib.rs` `the_metadata_lists_each_flag_once_at_its_own_index`
+- `fish-shell:crates/feature-flags/src/lib.rs` `test_overridden_feature` -> `src/lib.rs` `an_overridden_feature_answers_its_innermost_override`
 
 ## Not taken
 
@@ -57,4 +59,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/feature-flags/src/lib.rs` -> `src/lib.rs` -- unchanged but for names
+- `fish-shell:crates/feature-flags/src/lib.rs` -> `src/lib.rs` -- its items documented and given a `Debug`, `FeatureMetadata`'s fields all public where they were mixed, and its tests named as the sentences they prove (one split in two), beside new tests of groups and `all`: every item says what it is (§5d rule 13), a type's fields are all public or all private (§5d rule 12), and tests are named by what they show

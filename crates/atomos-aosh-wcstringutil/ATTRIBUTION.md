@@ -50,7 +50,17 @@ typed (§6); and what else changed, each file's line in `## Files` says.
 
 ## Names
 
-None.
+- `fish-shell:crates/wcstringutil/src/lib.rs` `fuzzy_canonicalize` -> `src/lib.rs` `fuzzy_canonicalise`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_count_newlines` -> `src/lib.rs` `each_newline_counts_once`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_fuzzy_match` -> `src/lib.rs` `a_fuzzy_match_names_its_kind_and_its_case_folding`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_ifind_fuzzy` -> `src/lib.rs` `a_fuzzy_search_takes_dash_and_underscore_as_one`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_ifind` -> `src/lib.rs` `a_case_insensitive_search_finds_the_first_occurrence`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_join_strings` -> `src/lib.rs` `joining_puts_the_separator_between_each_two_strings`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_line_iterator` -> `src/lib.rs` `lines_are_the_stretches_between_newlines`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_split_string_tok` -> `src/lib.rs` `splitting_by_separator_runs_keeps_the_rest_in_the_last_field`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_string_prefixes_string_case_insensitive` -> `src/lib.rs` `a_case_insensitive_prefix_compares_full_lowercase_mappings`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_string_suffixes_string_case_insensitive` -> `src/lib.rs` `a_case_insensitive_suffix_compares_full_lowercase_mappings`
+- `fish-shell:crates/wcstringutil/src/lib.rs` `test_trim` -> `src/lib.rs` `trimming_removes_the_given_characters_from_both_ends`
 
 ## Not taken
 
@@ -58,4 +68,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- `strip_executable_suffix` cut: it serves only Cygwin, and every other platform's code is cut
+- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); `strip_executable_suffix` cut: it serves only Cygwin, and every other platform's code is cut; its items documented and named in British spelling, its `expect` and `unwrap` made constructions that cannot fail (`fish_wcwidth_visible` bounded at `isize::MAX`), `#[inline(always)]` made `#[inline]`, and its tests named as the sentences they prove, their macros functions, beside new tests of ranks, backslashes, visible widths and prefixes

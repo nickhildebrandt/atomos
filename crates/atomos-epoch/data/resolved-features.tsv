@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	9536cd66e35337d2
+inputs	33add4e0b96983d9
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -23,7 +23,7 @@ workspace	atomos-accounts 0.1.0	-
 workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
 workspace	atomos-aosh 0.1.0	-
-workspace	atomos-aosh-color 0.1.0	-
+workspace	atomos-aosh-colour 0.1.0	-
 workspace	atomos-aosh-common 0.1.0	-
 workspace	atomos-aosh-fallback 0.1.0	-
 workspace	atomos-aosh-feature-flags 0.1.0	-
@@ -684,7 +684,7 @@ workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
 workspace-tests	atomos-aosh 0.1.0	-
-workspace-tests	atomos-aosh-color 0.1.0	-
+workspace-tests	atomos-aosh-colour 0.1.0	-
 workspace-tests	atomos-aosh-common 0.1.0	-
 workspace-tests	atomos-aosh-fallback 0.1.0	-
 workspace-tests	atomos-aosh-feature-flags 0.1.0	-

@@ -30,6 +30,12 @@ atomos-aosh-widestring = { workspace = true }
 libc = { workspace = true }
 # Safe calls into the C library (MIT).
 nix = { workspace = true }
+# A library's error, said once (§5d rule 22; MIT/Apache-2.0, the coordinator's ruling of 2026-12-30 for the Shell's sub-crates).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The Shell's one property-test helper and the generator it hands each draw (the coordinator's ruling of 2026-12-30).
+atomos-aosh-util = { workspace = true }
 
 [lints]
 workspace = true

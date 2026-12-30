@@ -49,7 +49,11 @@ None.
 
 ## Names
 
-None.
+- `fish-shell:crates/wgetopt/src/lib.rs` `WGetopter::initialize` -> `src/lib.rs` `WGetopter::initialise`
+- `fish-shell:crates/wgetopt/src/lib.rs` `WGetopter::initialized` -> `src/lib.rs` `WGetopter::initialised`
+- `fish-shell:crates/wgetopt/src/lib.rs` `WGetopter::unrecognized_opt` -> `src/lib.rs` `WGetopter::unrecognised_opt`
+- `fish-shell:crates/wgetopt/src/lib.rs` `test_exchange` -> `src/lib.rs` `exchanging_moves_the_skipped_non_options_after_the_options`
+- `fish-shell:crates/wgetopt/src/lib.rs` `test_wgetopt` -> `src/lib.rs` `words_in_order_come_back_with_an_unknown_option_among_them`
 
 ## Not taken
 
@@ -57,4 +61,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/wgetopt/src/lib.rs` -> `src/lib.rs` -- `assert_matches!` replaced by `assert!(matches!(..))`: the crate drops the `assert_matches` dependency
+- `fish-shell:crates/wgetopt/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); `assert_matches!` replaced by `assert!(matches!(..))`: the crate drops the `assert_matches` dependency; its items documented and named in British spelling, `WGetopter`'s mixed fields kept, the scan's state private, under an `#[expect]` that says why, and its tests named as the sentences they prove, beside new tests of short and long options, the orderings and strict long options
