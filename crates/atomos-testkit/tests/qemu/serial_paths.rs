@@ -631,7 +631,8 @@ fn serial_paths_installers_find(
             capabilities: std::collections::BTreeSet::new(),
             hypervisor: true,
         },
-        // Neither is read in locating the disks.
+        // None is read in locating the disks.
+        command_line: None,
         efivars: Path::new("/nowhere"),
         mounts: Path::new("/nowhere"),
     };

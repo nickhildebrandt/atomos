@@ -10,7 +10,9 @@
 //! that the round that remembers what is admitted at the sleep runs before
 //! the machine sleeps.
 
+use std::ffi::OsString;
 use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -29,6 +31,7 @@ use atomos_journal::message::hotplug::{
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::kernel;
 use crate::opening;
@@ -87,16 +90,20 @@ const RUNTIME: &str = "run/atomos-hotplug";
 /// The program started with `words` on the machine whose root is `root`
 /// (`/` on a machine): `open`, every gate opened ([`opening::open`]); or
 /// `serve [--seat <seat>]`, the service on the kernel's announcements,
-/// which `listen` opens, systemd told it is up on `notify`, the socket it
-/// named (`NOTIFY_SOCKET`). Its exit status: 2 where the words are none of
-/// these, said with its usage; 1 where the announcements cannot be
-/// listened to or the running kernel's release cannot be read, where the
-/// service returned -- it does only where it cannot go on -- or where a
-/// switch refused to open; 0 where every gate opened.
+/// which `listen` opens, its modules found by the running kernel's
+/// release, as `released` answers it (`uname(2)`'s on a machine, which no
+/// confinement hides, where `ProcSubset=pid` hides `/proc/sys`), systemd
+/// told it is up on `notify`, the socket it named (`NOTIFY_SOCKET`). Its
+/// exit status: 2 where the words are none of these, said with its usage;
+/// 1 where the announcements cannot be listened to or the running kernel's
+/// release is not answered, where the service returned -- it does only
+/// where it cannot go on -- or where a switch refused to open; 0 where
+/// every gate opened.
 pub fn started<A: Announcements>(
     words: &[&str],
     root: &Path,
     listen: impl FnOnce() -> Result<A, kernel::Error>,
+    released: impl FnOnce() -> Result<Vec<u8>, Errno>,
     notify: Option<&str>,
     journal: &mut dyn Journal,
 ) -> u8 {
@@ -122,7 +129,7 @@ pub fn started<A: Announcements>(
             return 1;
         }
     };
-    let release = match running_release(root) {
+    let release = match release_named(released) {
         Ok(release) => release,
         Err(error) => {
             journal.say(
@@ -153,35 +160,39 @@ pub fn started<A: Announcements>(
 /// Why the running kernel's release is not known.
 #[derive(Debug, thiserror::Error)]
 enum Unreleased {
-    /// The kernel's file could not be read.
-    #[error("the running kernel's release could not be read from {}", path.display())]
-    Unread {
-        /// `proc/sys/kernel/osrelease` below the root.
-        path: PathBuf,
-        /// What reading it failed with.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file holds no release.
-    #[error("the running kernel's release in {} is empty", path.display())]
-    Empty {
-        /// `proc/sys/kernel/osrelease` below the root.
-        path: PathBuf,
-    },
+    /// `uname(2)` failed.
+    #[error("uname(2) did not answer the running kernel's release")]
+    Unanswered(#[source] Errno),
+    /// It answered what names no directory: nothing, `.`, `..`, or a word
+    /// with a `/` in it.
+    #[error(
+        "uname(2) answered {:?} as the running kernel's release, which names no directory",
+        String::from_utf8_lossy(.0)
+    )]
+    Unnamed(Vec<u8>),
 }
 
-/// The running kernel's release, as the kernel says it below `root`
-/// (`proc/sys/kernel/osrelease`): the name of its modules' directory.
-fn running_release(root: &Path) -> Result<String, Unreleased> {
-    let path = root.join("proc/sys/kernel/osrelease");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(source) => return Err(Unreleased::Unread { path, source }),
-    };
-    match text.trim() {
-        "" => Err(Unreleased::Empty { path }),
-        release => Ok(release.to_owned()),
+/// The running kernel's release as the kernel answers `uname(2)`: what
+/// [`started`] is handed on a machine, where no confinement hides it as
+/// `ProcSubset=pid` hides `/proc/sys/kernel/osrelease`.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing.
+pub fn running_release() -> Result<Vec<u8>, Errno> {
+    atomos_syscall::system::uname().map(|names| names.release)
+}
+
+/// The running kernel's release, as `released` answers it: the name of its
+/// modules' directory.
+fn release_named(
+    released: impl FnOnce() -> Result<Vec<u8>, Errno>,
+) -> Result<OsString, Unreleased> {
+    let release = released().map_err(Unreleased::Unanswered)?;
+    if matches!(release.as_slice(), b"" | b"." | b"..") || release.contains(&b'/') {
+        return Err(Unreleased::Unnamed(release));
     }
+    Ok(OsString::from_vec(release))
 }
 
 /// The system bus's address on the machine whose root is `root`: its
