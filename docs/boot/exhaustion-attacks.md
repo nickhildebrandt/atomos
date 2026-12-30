@@ -204,7 +204,20 @@ kill claim asks it (`layers:lower_layers_serve`):
   all the same. A base whose floor
   held still stalls where the machine as a whole runs out of memory: each
   allocation of a base service then reclaims for itself
-  ([measurement 0412](../measurements/0412-a-filled-workload-beside-a-kiosk-at-its-least-memory.md));
+  ([measurement 0412](../measurements/0412-a-filled-workload-beside-a-kiosk-at-its-least-memory.md)),
+  and in the runs measured only there. A host's take made no stall of its
+  own: at the office gateway's shape, a base whose machine was left its
+  own stalled 0 µs in each of 192 asks, 32 of them beside 0.3 to 10.4 s
+  of steal an ask, while a workload bounded 205.5 MiB past the bound
+  `atomos-init` lays -- the gateway's bound on develop less the one that
+  counts its slab and services, an upper estimate of how far the
+  gateway's bound outran what it held of its own -- stalled it past the
+  budget at the boot's first fill in three boots of four without 64
+  threads spinning on the host, up to 1.9 s, the base's clock service
+  among the tasks reclaiming while the host took 0 to 300 ms, and 3.63 s
+  in the one boot so short beside 64 such threads; raised by 64 MiB on a
+  warm cache, or 100 MiB on a cold one, it stalled the base for none
+  ([measurement 0544](../measurements/0544-what-holds-the-base-while-a-memory-bomb-runs-above-it.md));
 - **a sentinel** the claim started in the base is still running.
 
 What each claim measured -- the stall and where, the pages read back, the
