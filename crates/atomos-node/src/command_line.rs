@@ -6,8 +6,9 @@
 //! answered as every program of atomos answers them and any other word is
 //! refused in GNU's words with the usage status:
 //!
-//! - `ship-journal`, `ship-metrics`: the journal and the metrics shipped,
-//!   each as its unit runs it ([`crate::program`], [`crate::sampling`]);
+//! - `ship-journal`, `ship-security`, `ship-metrics`: the journal, the
+//!   security events and the metrics shipped, each as its unit runs it
+//!   ([`crate::program`], [`crate::sampling`]);
 //! - `observe-isolation`: the networks kept apart watched for a device
 //!   that reaches the machine directly ([`crate::isolation::program`]);
 //! - `observe-overlap`: the ways out whose address a lease hands them
@@ -31,6 +32,7 @@ use atomos_arguments::{
 
 use crate::cluster::Told;
 use crate::pods::Network;
+use crate::selection::Selection;
 
 /// The agent's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -44,12 +46,13 @@ static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 
 /// The program.
 static ROOT: Command = Command {
-    description: "The agent every machine runs: it ships the machine's journal and the metrics \
-                  of atomos's own programs, and on a member of a site's cluster lays the \
+    description: "The agent every machine runs: it ships the machine's journal, its security \
+                  events and the metrics of atomos's own programs, and on a member of a site's cluster lays the \
                   cluster's authorities down, says how k3s joins and the addresses its pods \
                   send from. Its units start each command; what it says goes to the journal.",
     commands: &[
         &SHIP_JOURNAL,
+        &SHIP_SECURITY,
         &SHIP_METRICS,
         &OBSERVE_ISOLATION,
         &OBSERVE_OVERLAP,
@@ -67,6 +70,15 @@ pub static SHIP_JOURNAL: Command = Command {
                   receiver the build names, keeping its cursor beside it.",
     exits: &EXITS,
     ..Command::named("ship-journal", "Ship the machine's journal")
+};
+
+/// `ship-security`.
+pub static SHIP_SECURITY: Command = Command {
+    description: "Reads the security events of the machine's journal from journald's own files \
+                  and ships them, classed by OCSF, to the security receiver the build names, \
+                  keeping a cursor of its own beside the journal's.",
+    exits: &EXITS,
+    ..Command::named("ship-security", "Ship the machine's security events")
 };
 
 /// `ship-metrics`.
@@ -192,8 +204,8 @@ pub static CLUSTER_PODS: Command = Command {
 /// What the program runs, as its command line says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
-    /// `ship-journal`.
-    ShipJournal,
+    /// `ship-journal`, `ship-security`: what is shipped.
+    Ship(Selection),
     /// `ship-metrics`.
     ShipMetrics,
     /// `observe-isolation`.
@@ -215,7 +227,9 @@ pub enum Role {
 pub fn role(invocation: &Invocation) -> Option<Role> {
     let command = invocation.command();
     if std::ptr::eq(command, &raw const SHIP_JOURNAL) {
-        Some(Role::ShipJournal)
+        Some(Role::Ship(Selection::Journal))
+    } else if std::ptr::eq(command, &raw const SHIP_SECURITY) {
+        Some(Role::Ship(Selection::Security))
     } else if std::ptr::eq(command, &raw const SHIP_METRICS) {
         Some(Role::ShipMetrics)
     } else if std::ptr::eq(command, &raw const OBSERVE_ISOLATION) {
@@ -249,6 +263,7 @@ mod tests {
     use super::{COMMAND_LINE, Role, role};
     use crate::cluster::Told;
     use crate::pods::Network;
+    use crate::selection::Selection;
 
     /// The role `words` start, or why they start none.
     fn played(words: &[&str]) -> Result<Option<Role>, String> {
@@ -273,8 +288,9 @@ mod tests {
     fn every_command_is_reached_with_its_operands() {
         let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
         let range = |text| Network::read(text).unwrap_or_else(|| panic!("{text}"));
-        let cases: [(&[&str], Role); 9] = [
-            (&["ship-journal"], Role::ShipJournal),
+        let cases: [(&[&str], Role); 10] = [
+            (&["ship-journal"], Role::Ship(Selection::Journal)),
+            (&["ship-security"], Role::Ship(Selection::Security)),
             (&["ship-metrics"], Role::ShipMetrics),
             (&["observe-isolation"], Role::ObserveIsolation),
             (&["observe-overlap"], Role::ObserveOverlap),
@@ -314,7 +330,7 @@ mod tests {
     /// as `atomos-arguments` words them).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 14] = [
+        let cases: [(&[&str], &str); 15] = [
             (&[], "missing command"),
             (&["upload"], "unknown command 'upload'"),
             (
@@ -322,6 +338,7 @@ mod tests {
                 "unknown command 'ship'\nThe nearest command is 'ship-journal'.",
             ),
             (&["ship-journal", "now"], "extra operand 'now'"),
+            (&["ship-security", "now"], "extra operand 'now'"),
             (&["observe-isolation", "now"], "extra operand 'now'"),
             (&["observe-overlap", "now"], "extra operand 'now'"),
             (&["cluster-authorities", "now"], "extra operand 'now'"),

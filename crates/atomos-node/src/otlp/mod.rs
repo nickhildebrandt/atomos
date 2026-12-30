@@ -49,7 +49,7 @@
 //!             `-- metadata = 12: KeyValue          (many)
 //!
 //! KeyValue { key = 1, value = 2: AnyValue }
-//! AnyValue { string_value = 1 | bytes_value = 7 }
+//! AnyValue { string_value = 1 | int_value = 3 | bytes_value = 7 }
 //! ```
 //!
 //! - [`Request::written`] writes a request of logs; [`request::read`] reads
@@ -162,11 +162,15 @@ pub fn severity_of_priority(priority: u8) -> (Severity, &'static str) {
 
 /// A value a record carries, as its body or an attribute's (`AnyValue` of
 /// `common.proto`): a journal's field that is UTF-8 is a string, any other
-/// is bytes.
+/// is bytes; a number of a security event's class (`crate::security`) is
+/// an integer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Value {
     /// `string_value`, field 1.
     String(String),
+    /// `int_value`, field 3: an `int64`, written as protocol buffers write
+    /// one, a negative number in ten bytes.
+    Int(i64),
     /// `bytes_value`, field 7.
     Bytes(Vec<u8>),
 }
@@ -237,9 +241,9 @@ pub enum Error {
     /// allow, a field of the wrong wire type, a string not UTF-8.
     #[error(transparent)]
     Wire(#[from] atomos_protobuf::Error),
-    /// A value is of a kind atomos does not send: a bool, a number, an
+    /// A value is of a kind atomos does not send: a bool, a double, an
     /// array, a list of keys and values, a string by its index.
-    #[error("{within} at byte {at} is {kind}, where atomos sends a string or bytes")]
+    #[error("{within} at byte {at} is {kind}, where atomos sends a string, an integer or bytes")]
     UnheldKind {
         /// The value: a record's body, an attribute's value.
         within: &'static str,
@@ -326,6 +330,11 @@ impl Value {
             // AnyValue.string_value = 1; a member of a oneof is written
             // even when empty.
             Self::String(text) => atomos_protobuf::delimited_len(1, text.len()),
+            // AnyValue.int_value = 3, an int64: its two's complement as a
+            // varint.
+            Self::Int(number) => {
+                atomos_protobuf::key_len(3) + atomos_protobuf::varint_len(number.cast_unsigned())
+            }
             // AnyValue.bytes_value = 7.
             Self::Bytes(bytes) => atomos_protobuf::delimited_len(7, bytes.len()),
         }
@@ -336,6 +345,7 @@ impl Value {
         atomos_protobuf::put_delimited_head(out, number, self.len());
         match self {
             Self::String(text) => atomos_protobuf::put_delimited(out, 1, text.as_bytes()),
+            Self::Int(number) => atomos_protobuf::put_varint_field(out, 3, number.cast_unsigned()),
             Self::Bytes(bytes) => atomos_protobuf::put_delimited(out, 7, bytes),
         }
     }
