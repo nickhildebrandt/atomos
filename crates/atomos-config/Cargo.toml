@@ -267,12 +267,12 @@ indoc = { workspace = true }
 # The one calendar (decision 0107): Debian's dates and a debt row's last
 # day counted as days and seconds since 1970.
 jiff = { workspace = true }
-# The derivation's string literals, read as its tokens (tests/registry,
+# The derivation's string literals, read as its tokens (tests/it/registry,
 # the expectations' claims of every field of the schema).
 proc-macro2 = { workspace = true }
 proptest = { workspace = true }
 # A string literal's value, its escapes read as Rust reads them
-# (tests/registry, beside proc-macro2's tokens).
+# (tests/it/registry, beside proc-macro2's tokens).
 syn = { features = ["parsing"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

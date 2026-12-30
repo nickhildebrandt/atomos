@@ -64,7 +64,7 @@ configuration's schema in `crates/atomos-config/src/schema/`, the field to
 the project and the image file in `crates/atomos-config/src/project/`, its
 fields to the schema's documentation in `docs/schema/` and the claims it
 makes on a running machine to `crates/atomos-config/src/expectations/`,
-each claim with its breaker in `crates/atomos-config/tests/breakers.rs`.
+each claim with its breaker in `crates/atomos-config/tests/it/breakers.rs`.
 
 ## Test it
 

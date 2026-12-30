@@ -613,7 +613,7 @@ fn the_file_says_why_in_the_words_that_derived_the_country() {
     }
 
     // A zone several countries keep: a radio there is refused before any
-    // plan (atomos-config's `tests/country.rs`), so the world domain's
+    // plan (atomos-config's `tests/it/country.rs`), so the world domain's
     // reason is carried by a step as the planner makes one, and written as
     // carried.
     let several = atomos_config::country::of(&common::on(

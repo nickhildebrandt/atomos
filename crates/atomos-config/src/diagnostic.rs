@@ -90,7 +90,7 @@ pub struct Place {
 
 /// The fields a secret is referred to in (`vault:<entry>`): their values
 /// are shown as a secret's whatever is written there. `atomos-config`'s
-/// test `tests/registry` holds the list to the schema registry: every field
+/// test `tests/it/registry` holds the list to the schema registry: every field
 /// of the type [`crate::schema::VaultRef`], described as a secret's, and no
 /// other.
 pub const SECRET_FIELDS: &[&str] = &[

@@ -140,7 +140,7 @@ fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // copy takes is the one bit Git records, the owner's executable bit, and
     // a privilege bit never comes along unwritten. The 077 sources are
     // private on disk, which the input check refuses before any build
-    // (`atomos-config`'s tests/inputs.rs); here is the module's rule alone.
+    // (`atomos-config`'s tests/it/inputs.rs); here is the module's rule alone.
     let shipped = Shipped::new("mode-of-git");
     let cases = [
         ("motd-002", 0o664, 0o644),

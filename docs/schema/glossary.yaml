@@ -2,7 +2,7 @@
 # in a project's file, a machine's file or a settings file, with what it
 # means and where the word comes from (docs/schema/rules.md, S-WORD-3).
 # The glossary in rules.md is generated from this file:
-# `ATOMOS_BLESS=1 cargo test -p atomos-config --test glossary` writes it
+# `ATOMOS_BLESS=1 cargo test -p atomos-config --test it glossary::` writes it
 # again, and the test compares it otherwise.
 #
 # `keys`: a row for every key word of the schema, one row for a word however

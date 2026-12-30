@@ -307,7 +307,7 @@ made so by derivation, never by a list. Where nothing on a running machine
 changes the property, `Breaker::Unbreakable` says why, in a sentence a
 reviewer reads.
 
-A unit test (`atomos-config/tests/breakers.rs`) derives the claims of every
+A unit test (`atomos-config/tests/it/breakers.rs`) derives the claims of every
 example and of every configuration a module's page shows, and refuses one
 whose kind the daemon does not break as it is (the table in [the
 specification](../boot/testd.md#how-each-claim-is-broken)) when its module
