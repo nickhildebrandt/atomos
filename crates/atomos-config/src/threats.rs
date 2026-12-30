@@ -339,9 +339,40 @@ impl Protection {
 /// The protection `config` derives: none where the machine asks no resolver
 /// upstream -- says nothing of `dns`, as one that does names at least
 /// [`crate::schema::dns::RESILIENT`] resolvers.
+///
+/// The dearest reading of the feeds, for the names it never refuses:
+/// whether there is one is [`protected`], and its feeds are [`resolved`].
 #[must_use]
 pub fn of(config: &Config) -> Option<Protection> {
-    config.forwards_to().map(|_| derived(config))
+    protected(config).then(|| derived(config))
+}
+
+/// Whether `config` derives a protection ([`of`]): whether its resolver
+/// asks upstream. Answered of the `dns` block alone, without deriving the
+/// names the protection never refuses, which only a reader of them asks
+/// for.
+#[must_use]
+pub fn protected(config: &Config) -> bool {
+    config.forwards_to().is_some()
+}
+
+/// The feeds `config`'s resolver refuses by ([`Protection::feeds`]), in
+/// the order it asks them: none where it asks no resolver upstream.
+#[must_use]
+pub fn resolved(config: &Config) -> Vec<Feed> {
+    if protected(config) {
+        resolver_feeds(config)
+    } else {
+        Vec::new()
+    }
+}
+
+/// The feeds of `config`'s resolver, where it asks upstream.
+fn resolver_feeds(config: &Config) -> Vec<Feed> {
+    taken(config)
+        .into_iter()
+        .filter(|feed| feed.resolved())
+        .collect()
 }
 
 /// The project's feeds `config` takes, in the catalogue's order: each its
@@ -370,7 +401,7 @@ fn taken(config: &Config) -> Vec<Feed> {
 /// upstream -- carried in its vault.
 #[must_use]
 pub fn keys(config: &Config) -> Vec<&Spanned<crate::schema::VaultRef>> {
-    if config.forwards_to().is_none() {
+    if !protected(config) {
         return Vec::new();
     }
     config
@@ -407,7 +438,7 @@ pub fn left_out(config: &Config) -> Vec<Feed> {
         .iter()
         .filter_map(crate::schema::threats::Threat::of)
         .collect();
-    let resolves = config.forwards_to().is_some();
+    let resolves = protected(config);
     let forwards = !config.firewall.routes.is_empty();
     crate::schema::threats::recommended()
         .into_iter()
@@ -420,10 +451,7 @@ pub fn left_out(config: &Config) -> Vec<Feed> {
 
 /// The protection of `config`, which asks upstream.
 pub(crate) fn derived(config: &Config) -> Protection {
-    let feeds: Vec<Feed> = taken(config)
-        .into_iter()
-        .filter(|feed| feed.resolved())
-        .collect();
+    let feeds = resolver_feeds(config);
     let served: Vec<&str> = config
         .networks
         .iter()
@@ -556,12 +584,30 @@ pub fn narrowings(config: &Config) -> Vec<Vec<String>> {
 /// roadmap M7.2).
 #[must_use]
 pub fn fills_sets(config: &Config) -> bool {
-    fetched(config)
-        .is_some_and(|fetched| !fetched.blocked.is_empty() || !fetched.countries.is_empty())
+    !blocking(config).is_empty() || !narrowings(config).is_empty()
+}
+
+/// Every feed `config`'s fetcher fetches ([`Fetched::feeds`]): the
+/// resolver's, in the order it asks them, then the firewall's. None where
+/// it fetches nothing, and no fetcher runs.
+#[must_use]
+pub fn feeds(config: &Config) -> Vec<Feed> {
+    every_feed(config, resolved(config))
+}
+
+/// Whether `config`'s fetcher fetches anything ([`fetched`]), answered of
+/// the feeds alone.
+#[must_use]
+pub fn fetches(config: &Config) -> bool {
+    !feeds(config).is_empty()
 }
 
 /// What `config`'s fetcher fetches, for the resolver and the firewall
 /// together: none where it fetches nothing.
+///
+/// Derived with the names it never refuses: whether it fetches anything is
+/// [`fetches`], what it fetches [`feeds`], and whether the firewall's sets
+/// are filled [`fills_sets`].
 #[must_use]
 pub fn fetched(config: &Config) -> Option<Fetched> {
     let protection = of(config);
@@ -582,10 +628,7 @@ pub fn fetched(config: &Config) -> Option<Fetched> {
     Some(Fetched {
         passed,
         needed: needed(config),
-        collection: feeds
-            .contains(&Feed::Collection)
-            .then(|| collection(config))
-            .flatten(),
+        collection: fetched_collection(config, &feeds),
         feeds,
         blocked: blocking(config),
         countries: narrowings(config),
@@ -605,6 +648,20 @@ fn every_feed(config: &Config, resolved: Vec<Feed>) -> Vec<Feed> {
         feeds.push(Feed::Countries);
     }
     feeds
+}
+
+/// The project's collection the fetcher of `config` fetches, fetching
+/// `feeds` ([`feeds`]): its `threats`' collection where `feeds` holds it
+/// ([`Fetched::collection`]), none otherwise.
+#[must_use]
+pub fn fetched_collection(
+    config: &Config,
+    feeds: &[Feed],
+) -> Option<atomos_feeds::collection::Collection> {
+    feeds
+        .contains(&Feed::Collection)
+        .then(|| collection(config))
+        .flatten()
 }
 
 /// The project's collection, where its `threats` declares one.
