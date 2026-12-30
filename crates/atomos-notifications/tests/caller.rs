@@ -143,7 +143,7 @@ fn a_sender_is_the_app_whose_unit_its_process_runs_in_or_the_host() {
     }
 }
 
-/// Verifies: R22.35. Technique: partition -- another user, a sender the
+/// Verifies: R22.35, REQ-PERM-290. Technique: partition -- another user, a sender the
 /// bus does not know, a process whose files do not read. Oracle:
 /// specification -- decision 0216: the boundary is the user, and a sender
 /// that cannot be told is nobody.
@@ -159,16 +159,25 @@ fn another_user_s_process_or_a_sender_untold_is_nobody() {
         std::process::id(),
         "app.slice/app-org.gnome.Maps.service",
     );
+    // The test's own process at another person's daemon: refused by the
+    // person's-user bound, though its rule admits any process.
     let stranger = caller::of(&mut daemon, &name, own_uid() + 1, &processes, PATIENCE);
     assert!(
-        matches!(&stranger, Err(Error::Stranger { uid, .. }) if *uid == own_uid()),
+        matches!(
+            &stranger,
+            Err(Error::Unadmitted {
+                source: atomos_peer::Refusal::Unserved { rule: 0, .. },
+                ..
+            })
+        ),
         "{stranger:?}"
     );
     assert_eq!(
-        stranger.map_err(|error| error.to_string()),
+        stranger.map_err(|error| atomos_error::said(&error)),
         Err(format!(
-            "{name} runs as user {}, not as the person",
-            own_uid()
+            "{name} may not notify: the caller rule 0 admits runs as {}, not as the person the \
+             service serves",
+            atomos_peer::Stranger::of(own_uid())
         ))
     );
     let gone = caller::of(&mut daemon, ":1.4096", own_uid(), &processes, PATIENCE);

@@ -1040,11 +1040,14 @@ mod tests {
         .expect("not zero");
         Judged {
             unit: 0,
-            pidfd: atomos_syscall::process::pidfd_open(
-                pid,
-                atomos_syscall::process::PidfdFlags::empty(),
-            )
-            .expect("a pidfd"),
+            credentials: atomos_dbus::connection::Credentials {
+                uid: atomos_syscall::process::getuid().as_raw(),
+                process: atomos_syscall::process::pidfd_open(
+                    pid,
+                    atomos_syscall::process::PidfdFlags::empty(),
+                )
+                .expect("a pidfd"),
+            },
         }
     }
 

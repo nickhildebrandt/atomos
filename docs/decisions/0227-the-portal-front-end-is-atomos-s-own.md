@@ -575,8 +575,12 @@ portal and the permission model tell an app by), and then the name:
 - **Another user's process is nobody's.** `app_of` takes the user the bus
   named and refuses one other than the person's before anything is read:
   the manager it reads is the person's alone, and would name another
-  user's process the host.
+  user's process the host. *(Since 2026-12-29: admission refuses it, the
+  person's-user bound of [0216](0216-a-peer-s-identity-by-its-pidfd.md) as
+  amended that day, before `app_of`, which reads the app of a caller
+  admitted and judges no user.)*
 
 Tests: a caller whose unit is app X posting as app Y, refused; the host
 posting as the app it names; a `LauncherEntry` update for another app,
-ignored; the same process named as another user's, refused by `app_of`.
+ignored; the same process named as another user's, refused by `app_of`
+(since 2026-12-29 by admission's bound).

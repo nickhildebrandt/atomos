@@ -21,10 +21,10 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message as Catalogued;
 use atomos_journal::message::secret_service::{
-    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_PORTAL_REFUSED,
-    SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,
-    SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED, SECRET_SERVICE_SECRET_GIVEN,
-    SECRET_SERVICE_SECRET_KEPT,
+    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_CALLER_REFUSED,
+    SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
+    SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED,
+    SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
@@ -1472,6 +1472,71 @@ fn a_call_without_an_interface_finds_its_method_and_a_message_that_is_no_call_is
             );
         }
     }
+}
+
+/// Verifies: REQ-PERM-290. Technique: partition -- a caller the
+/// provider does not serve asking a question, the peer's ping and a change
+/// of the store; the same calls of the person's own process. Oracle:
+/// specification -- the person's-user bound (coretech-r46 B1): the
+/// person's Secret Service answers its person alone; every call of a
+/// process it does not serve is refused with the bus's word, changes
+/// nothing, signals nothing and is recorded.
+#[test]
+fn a_caller_of_another_user_is_refused_every_call() {
+    let mut client = Client::new(Peer::Bus(":1.9".to_owned()));
+    let served = client.ask(
+        SERVICE,
+        SERVICE_INTERFACE,
+        "ReadAlias",
+        vec![Value::from("default")],
+    );
+    assert_eq!(answer_line(&served), "reply (o)");
+    let before = client.service.store().bytes();
+    let why = "the caller rule 0 admits runs as root, not as the person the service serves";
+    client.caller.program = Program::Unadmitted(why.to_owned());
+    let refused = format!(
+        "the person's Secret Service serves the person alone: a process the provider does not \
+         serve ({why}) as :1.9 on the session bus"
+    );
+    for (interface, member, body) in [
+        (SERVICE_INTERFACE, "ReadAlias", vec![Value::from("default")]),
+        ("org.freedesktop.DBus.Peer", "Ping", Vec::new()),
+        (
+            SERVICE_INTERFACE,
+            "CreateCollection",
+            vec![label("Work Mail!"), "work".into()],
+        ),
+    ] {
+        let outcome = client.outcome(SERVICE, interface, member, body);
+        let reply = outcome.reply.expect("an answer");
+        assert_eq!(
+            answer_line(&reply),
+            "error org.freedesktop.DBus.Error.AccessDenied",
+            "{member}"
+        );
+        assert_eq!(
+            reply
+                .body()
+                .expect("a body")
+                .first()
+                .and_then(Value::string),
+            Some(refused.as_str()),
+            "{member}"
+        );
+        assert!(outcome.signals.is_empty() && !outcome.changed, "{member}");
+        assert_eq!(
+            messages(&outcome.said),
+            [&SECRET_SERVICE_CALLER_REFUSED],
+            "{member}"
+        );
+        assert_eq!(
+            audit_field(&outcome.said[0], &PROGRAM),
+            ["unadmitted"],
+            "{member}"
+        );
+        assert_eq!(audit_field(&outcome.said[0], &CONNECTION), [":1.9"]);
+    }
+    assert_eq!(client.service.store().bytes(), before);
 }
 
 #[test]

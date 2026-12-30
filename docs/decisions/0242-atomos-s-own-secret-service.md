@@ -234,7 +234,14 @@ Three facts shape the design:
    the bus (at most 4096 at once); a peer when it connects. A process the
    bus hands no pidfd of, or that runs as another user, is told as such --
    never by a process number -- and what could not be told is not
-   remembered: the next call asks again. A caller refused the portal's
+   remembered: the next call asks again. *(Since 2026-12-29: a sender of
+   another user, and one whose user the bus did not say -- it handed no
+   pidfd, or did not answer `GetConnectionCredentials` within the
+   provider's patience --, is refused every call with `AccessDenied` and
+   said in the journal as `secret-service-caller-refused`, the person's-user
+   bound of [0216](0216-a-peer-s-identity-by-its-pidfd.md) as amended that
+   day; the socket admits the person's user alone by the same bound.
+   Neither is remembered: the next call asks again.)* A caller refused the portal's
    back end is said in the journal too. Every secret handed out or kept is said in
    the journal by its label, its collection and to which program by its
    unit and connection -- never the secret. The test
