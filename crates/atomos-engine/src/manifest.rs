@@ -86,6 +86,13 @@ pub struct Manifest {
     /// image; none for a record laid down without a build.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tree_bytes: Option<u64>,
+    /// The epochs the steps were kept under, each with what it is made of
+    /// (§13): the code that runs a step, [`STEP_RUNNER`], first, then the
+    /// epoch of each module of the plan, in the order its first step
+    /// runs -- what the next build compares its own with, to say which
+    /// part of an epoch moved where a step ran because one did
+    /// ([`crate::miss`]).
+    pub epochs: Vec<Epoch>,
     /// How long each step of the build took, the command's own -- reading
     /// the configuration, opening the cache -- and the plan's and the
     /// packing's alike, in its route's order: the times its
@@ -526,6 +533,56 @@ pub struct Variable {
     pub sha256: Option<String>,
 }
 
+/// What the record names the epoch of the code that runs a step by: the
+/// constant the engine's build script writes it as.
+pub const STEP_RUNNER: &str = "STEPS";
+
+/// An epoch the steps of a build were kept under, as the record keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Epoch {
+    /// Whose: [`STEP_RUNNER`], or a module by its name.
+    pub of: String,
+    /// The epoch, as a key holds it: a SHA-256, in hexadecimal.
+    #[serde(with = "sha256")]
+    pub epoch: [u8; 32],
+    /// What it is made of (`atomos_epoch::Derived::parts`), in their order.
+    pub parts: Vec<EpochPart>,
+}
+
+impl Epoch {
+    /// The epoch of `of`, `epoch`, made of `parts`.
+    #[must_use]
+    pub fn of<'a>(
+        of: &str,
+        epoch: &[u8; 32],
+        parts: impl IntoIterator<Item = &'a (&'a str, [u8; 32])>,
+    ) -> Self {
+        Self {
+            of: of.to_owned(),
+            epoch: *epoch,
+            parts: parts
+                .into_iter()
+                .map(|(part, digest)| EpochPart {
+                    part: (*part).to_owned(),
+                    digest: *digest,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// One part of an [`Epoch`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EpochPart {
+    /// Its name: `code`, `crate atomos-init`.
+    pub part: String,
+    /// Its SHA-256, in hexadecimal.
+    #[serde(with = "sha256")]
+    pub digest: [u8; 32],
+}
+
 /// One step of the plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Step {
@@ -959,6 +1016,7 @@ impl Manifest {
             variables: Vec::new(),
             steps: Vec::new(),
             tree_bytes: None,
+            epochs: Vec::new(),
             durations: Vec::new(),
             packages: Vec::new(),
             tooling: Tooling::default(),
@@ -987,7 +1045,7 @@ impl Manifest {
     /// record keeps are one.
     pub fn explained_by(&mut self, earlier: Option<&crate::recorded::Recorded>) {
         let archive = (self.archive.as_ref()).and_then(|archive| archive.state.clone());
-        crate::miss::explain(&mut self.steps, archive.as_deref(), earlier);
+        crate::miss::explain(&mut self.steps, &self.epochs, archive.as_deref(), earlier);
     }
 
     /// The record as JSON, the way it is written down.
