@@ -882,7 +882,15 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     let mut journal = Recording::default();
     let file = OwnedFd::from(std::fs::File::open(&context.configuration).expect("a file"));
     assert_eq!(ended(Ok(file), &mut journal), ExitCode::FAILURE);
-    the_one(&journal, "time-service-ended", Priority::Error);
+    // Its mark read first -- the boot's first start, nothing granted yet --
+    // and then the socket refused.
+    assert_eq!(
+        journal.said(),
+        ["steerer-grants-kept", "time-service-ended"],
+        "{journal:?}"
+    );
+    let priorities: Vec<Priority> = journal.entries.iter().map(|entry| entry.priority).collect();
+    assert_eq!(priorities, [Priority::Info, Priority::Error], "{journal:?}");
 
     // One socket, its file there: a step back before the epoch refused.
     let shut = listener.try_clone().expect("a second descriptor");
