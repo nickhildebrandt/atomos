@@ -25,12 +25,8 @@ impl TcpFlags {
     pub const SYN: u16 = 0x002;
     /// `RST`: the connection is reset.
     pub const RST: u16 = 0x004;
-    /// `PSH`: push the data to the application.
-    pub const PSH: u16 = 0x008;
     /// `ACK`: the acknowledgement number is significant.
     pub const ACK: u16 = 0x010;
-    /// `URG`: the urgent pointer is significant.
-    pub const URG: u16 = 0x020;
 
     /// Whether every bit of `flags` is set.
     #[must_use]
