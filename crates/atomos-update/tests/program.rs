@@ -35,6 +35,7 @@ fn context(machine: &Machine) -> Context {
         trigger: Some("atomos-update-fallback.timer".to_owned()),
         floor_read: common::as_left,
         manager: atomos_journal::notify::Systemd::default(),
+        boot: None,
     }
 }
 

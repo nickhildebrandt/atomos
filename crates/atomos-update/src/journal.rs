@@ -110,6 +110,14 @@ pub(crate) fn brake_anchor_not_left(text: impl Display) {
     say(Priority::Error, &update::BRAKE_ANCHOR_NOT_LEFT, text);
 }
 
+/// What was read of the boot and the TPM's clock could not be handed to
+/// the writer's pass: the unit was handed no boot's identifier, or what it
+/// read could not be left.
+#[track_caller]
+pub(crate) fn brake_clock_not_left(text: impl Display) {
+    say(Priority::Error, &update::BRAKE_CLOCK_NOT_LEFT, text);
+}
+
 /// The boot the velocity brake counts by could not be sensed, said to
 /// `journal`.
 #[track_caller]

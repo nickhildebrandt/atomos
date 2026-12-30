@@ -1253,6 +1253,7 @@ mod tests {
             trigger: None,
             floor_read: crate::program::read_the_tpm,
             manager: atomos_journal::notify::Systemd::default(),
+            boot: None,
         };
         assert_eq!(
             client(&context(None)).expect_err("none").to_string(),
@@ -1307,6 +1308,7 @@ mod tests {
             trigger: None,
             floor_read: crate::program::read_the_tpm,
             manager: atomos_journal::notify::Systemd::default(),
+            boot: None,
         };
         let not_made = atomos_secret::credential::NOT_GIVEN;
         handed(["no authority", "no certificate", not_made]);
@@ -1382,6 +1384,7 @@ mod tests {
             trigger: None,
             floor_read: crate::program::read_the_tpm,
             manager: atomos_journal::notify::Systemd::default(),
+            boot: None,
         };
         let unhanded = "no client of the cluster's etcd: the unit was handed no credentials: \
                         k3s's client of etcd is not here";
@@ -1490,6 +1493,7 @@ mod tests {
             trigger: None,
             floor_read: crate::program::read_the_tpm,
             manager: atomos_journal::notify::Systemd::default(),
+            boot: None,
         };
         assert_eq!(renewal(&context), 0);
     }

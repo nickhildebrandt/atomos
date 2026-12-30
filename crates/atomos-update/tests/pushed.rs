@@ -125,6 +125,7 @@ fn pushed_context(machine: &Machine) -> Context {
         trigger: None,
         floor_read: common::as_left,
         manager: atomos_journal::notify::Systemd::default(),
+        boot: None,
     }
 }
 
