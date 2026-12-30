@@ -27,6 +27,12 @@
 //! then 150 ms of listening -- of the same order as Android's -- rather than
 //! the RFC's one to seven seconds a laptop waits for nothing on every
 //! network it joins.
+//!
+//! The probe is also [`Probe`] alone, the one prober of atomos's: what a
+//! detector runs before a learnt or manual address is used, and what the
+//! DHCP server ([`crate::server`]) runs before it offers an address no record
+//! of its own vouches for -- the same packets, the same times, the same
+//! reading of what answers, never a second writer of ARP's probes.
 
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -48,6 +54,13 @@ const PROBE_MAXIMUM: Duration = Duration::from_millis(100);
 
 /// How long the last probe is listened after.
 const LISTEN: Duration = Duration::from_millis(150);
+
+/// The longest a probe takes, from its start to its verdict: the first
+/// probe's wait, the waits between the probes at their longest, and the
+/// listening after the last.
+pub const PROBE_LONGEST: Duration = FIRST_PROBE
+    .saturating_add(PROBE_MAXIMUM.saturating_mul(PROBES as u32 - 1))
+    .saturating_add(LISTEN);
 
 /// Between announcements of a learnt address, and of any other (RFC 5227's
 /// `ANNOUNCE_INTERVAL`).
@@ -120,13 +133,97 @@ pub enum Output {
     GiveUp,
 }
 
+/// RFC 5227's probe of one address from one card (section 2.1.1), alone:
+/// three probes, the first within 50 ms and the next two 50 to 100 ms
+/// apart, then 150 ms of listening -- [`PROBE_LONGEST`] at most -- and the
+/// address claimed where another card says it is its own or probes for it
+/// meanwhile. It decides and does nothing: it says which packets to send
+/// and when to be woken, and what it found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Probe {
+    address: Ipv4Addr,
+    hardware: HardwareAddress,
+    /// How many probes were sent.
+    sent: u8,
+    /// When it is to be woken.
+    wake: Duration,
+}
+
+/// What a probe asks, or found, as it is woken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Probed {
+    /// Send this packet, and wake the probe at this time.
+    Send(Packet, Duration),
+    /// Nothing answered: no other card claims the address.
+    Unanswered,
+}
+
+impl Probe {
+    /// The probe of `address` from the card `hardware`, begun at `now`, its
+    /// first packet within 50 ms at random: the time to wake it at is
+    /// [`Probe::wake`].
+    #[must_use]
+    pub fn begun(
+        address: Ipv4Addr,
+        hardware: HardwareAddress,
+        now: Duration,
+        random: &mut dyn Randomness,
+    ) -> Self {
+        Self {
+            address,
+            hardware,
+            sent: 0,
+            wake: now + between(Duration::ZERO, FIRST_PROBE, random),
+        }
+    }
+
+    /// When it is to be woken.
+    #[must_use]
+    pub fn wake(&self) -> Duration {
+        self.wake
+    }
+
+    /// Woken at `now`: its next probe and when to wake it after, or that
+    /// nothing answered once the last was listened after.
+    pub fn woken(&mut self, now: Duration, random: &mut dyn Randomness) -> Probed {
+        if self.sent >= PROBES {
+            return Probed::Unanswered;
+        }
+        let after = if self.sent + 1 < PROBES {
+            between(PROBE_MINIMUM, PROBE_MAXIMUM, random)
+        } else {
+            LISTEN
+        };
+        self.sent += 1;
+        self.wake = now + after;
+        Probed::Send(Packet::probe(self.hardware.0, self.address), self.wake)
+    }
+
+    /// The card that claims the address by `packet`, if one does: a packet
+    /// of another card's that says the address is its own -- a reply to the
+    /// probe, an announcement, any request from it -- or another card's
+    /// probe for it meanwhile (section 2.1.1). The probe's own card is never
+    /// one.
+    #[must_use]
+    pub fn claimant(&self, packet: &Packet) -> Option<HardwareAddress> {
+        if packet.sender_hardware == self.hardware.0 {
+            return None;
+        }
+        let claims = packet.sender_address == self.address;
+        let probes = packet.operation == Operation::Request
+            && packet.sender_address.is_unspecified()
+            && packet.target_address == self.address;
+        (claims || probes).then_some(HardwareAddress(packet.sender_hardware))
+    }
+}
+
 /// Where the detector is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     /// Waiting for the link to send before it probes.
     Waiting,
-    /// Probing: how many probes were sent.
-    Probing(u8),
+    /// Probing.
+    Probing(Probe),
     /// Used, its first announcement sent and the second, the last
     /// (RFC 5227's `ANNOUNCE_NUM` of two), to come.
     Announcing,
@@ -246,8 +343,9 @@ impl Detector {
             self.state = State::Waiting;
             return;
         }
-        self.state = State::Probing(0);
-        self.wake_at(now + between(Duration::ZERO, FIRST_PROBE, random), out);
+        let probe = Probe::begun(self.address, self.hardware, now, random);
+        self.state = State::Probing(probe);
+        self.wake_at(probe.wake(), out);
     }
 
     /// The address used, and announced where the link can send.
@@ -275,20 +373,17 @@ impl Detector {
     /// The time asked to be woken at came.
     fn woken(&mut self, now: Duration, random: &mut dyn Randomness, out: &mut Vec<Output>) {
         match self.state {
-            State::Probing(sent) if sent < PROBES => {
-                out.push(Output::Send(Packet::probe(self.hardware.0, self.address)));
-                let after = if sent + 1 < PROBES {
-                    between(PROBE_MINIMUM, PROBE_MAXIMUM, random)
-                } else {
-                    LISTEN
-                };
-                self.state = State::Probing(sent + 1);
-                self.wake_at(now + after, out);
-            }
-            State::Probing(_) => {
-                self.unprobed = false;
-                self.used(now, out);
-            }
+            State::Probing(mut probe) => match probe.woken(now, random) {
+                Probed::Send(packet, wake) => {
+                    out.push(Output::Send(packet));
+                    self.state = State::Probing(probe);
+                    self.wake_at(wake, out);
+                }
+                Probed::Unanswered => {
+                    self.unprobed = false;
+                    self.used(now, out);
+                }
+            },
             State::Announcing => {
                 out.push(Output::Send(Packet::announcement(
                     self.hardware.0,
@@ -304,18 +399,16 @@ impl Detector {
     /// `packet` heard: a conflict where another card claims the address, or
     /// probes for it while this one does.
     fn heard(&mut self, now: Duration, packet: Packet, out: &mut Vec<Output>) {
-        if packet.sender_hardware == self.hardware.0 {
+        let by = match self.state {
+            State::Probing(probe) => probe.claimant(&packet),
+            State::Waiting | State::Announcing | State::Held | State::Ended => {
+                (packet.sender_hardware != self.hardware.0 && packet.sender_address == self.address)
+                    .then_some(HardwareAddress(packet.sender_hardware))
+            }
+        };
+        let Some(by) = by else {
             return;
-        }
-        let claims = packet.sender_address == self.address;
-        let probes = matches!(self.state, State::Probing(_))
-            && packet.operation == Operation::Request
-            && packet.sender_address.is_unspecified()
-            && packet.target_address == self.address;
-        if !claims && !probes {
-            return;
-        }
-        let by = HardwareAddress(packet.sender_hardware);
+        };
         if !self.usable || matches!(self.state, State::Probing(_)) {
             // A conflict while probing (section 2.1.1): this card's probe
             // ends, and a manual address used meanwhile is given up.

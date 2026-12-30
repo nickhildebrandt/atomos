@@ -13,6 +13,9 @@
 //!   signed with one -- the MAC itself is the caller's.
 //! - [`tcp`]: a message on a stream after its two octets of length (RFC
 //!   1035 section 4.2.2), as DNS over TCP and DNS over TLS carry it.
+//! - [`svcb`]: a service binding's parameters (RFC 9460 section 2.2), read
+//!   and written once, for an SVCB record and for the encrypted resolvers
+//!   DHCP and IPv6's router advertisements name (RFC 9463).
 //!
 //! Every byte a reader here is handed may come from anyone on a network: a
 //! resolver's answer, a zone's primary server, a printer on the link, a
@@ -34,6 +37,7 @@
 
 pub mod message;
 pub mod name;
+pub mod svcb;
 pub mod tcp;
 pub mod tsig;
 
@@ -165,6 +169,54 @@ pub enum Fault {
     /// 4.2).
     #[error("a signing time beyond 48 bits")]
     TimeBeyond48Bits,
+    /// A service parameter whose key and length, or whose value, run past
+    /// the end (RFC 9460 section 2.2).
+    #[error("a service parameter that runs past the end")]
+    ParamPastEnd,
+    /// A service parameter's key not above the one before it: the keys are
+    /// strictly increasing, so no key is there twice (RFC 9460 section
+    /// 2.2).
+    #[error("a service parameter's key not above the one before it")]
+    KeysNotIncreasing,
+    /// A service parameter's value of a length its key does not have: an
+    /// empty `mandatory`, `alpn`, `ipv4hint` or `ipv6hint`, a `mandatory` of
+    /// an odd length, addresses that end within one, a `port` of other than
+    /// two bytes, a `no-default-alpn` that is not empty (RFC 9460 sections
+    /// 7 and 8).
+    #[error("a service parameter's value of a length its key does not have")]
+    ParamValueLength,
+    /// An `alpn` protocol identifier of no bytes (RFC 9460 section 7.1.1).
+    #[error("an empty protocol identifier")]
+    AlpnIdEmpty,
+    /// An `alpn` protocol identifier said longer than the rest of its
+    /// value.
+    #[error("a protocol identifier that runs past its parameter's value")]
+    AlpnIdPastValue,
+    /// A protocol identifier longer than its length byte can say.
+    #[error("a protocol identifier longer than 255 bytes")]
+    AlpnIdTooLong,
+    /// A `mandatory` list that lists `mandatory` itself (RFC 9460 section
+    /// 8).
+    #[error("a mandatory list that lists itself")]
+    MandatoryListsItself,
+    /// A key of a `mandatory` list not above the one before it (RFC 9460
+    /// section 8).
+    #[error("a mandatory key not above the one before it")]
+    MandatoryNotIncreasing,
+    /// A key a `mandatory` list names that no parameter has (RFC 9460
+    /// section 8).
+    #[error("a mandatory key with no parameter of its own")]
+    MandatoryKeyAbsent,
+    /// `no-default-alpn` without `alpn` (RFC 9460 section 7.1.1).
+    #[error("no-default-alpn without alpn")]
+    NoDefaultAlpnAlone,
+    /// A DNS over HTTPS path that is no UTF-8 (RFC 9461 section 5).
+    #[error("a DoH path that is no UTF-8")]
+    PathNotUtf8,
+    /// A service parameter's value longer than its two bytes of length can
+    /// say.
+    #[error("a service parameter's value longer than 65,535 bytes")]
+    ParamTooLong,
 }
 
 impl Fault {

@@ -77,6 +77,9 @@ pub const CAPTIVE_PORTAL: u8 = 114;
 pub const DOMAIN_SEARCH: u8 = 119;
 /// Classless static routes (RFC 3442).
 pub const CLASSLESS_STATIC_ROUTE: u8 = 121;
+/// The network's encrypted DNS resolvers (RFC 9463 section 5.1), read and
+/// written by [`crate::dnr`].
+pub const ENCRYPTED_DNS: u8 = 162;
 /// Microsoft's classless static routes, the same as 121 by an older code.
 pub const MICROSOFT_CLASSLESS_STATIC_ROUTE: u8 = 249;
 /// The web proxy's auto-discovery (WPAD, an expired draft): never asked

@@ -190,9 +190,12 @@ atomos-cyclonedx-form = { path = "../crates/atomos-cyclonedx-form" }
 # The release document's model, read from its canonical JSON
 # (`read_doc_model`, decision 0314).
 atomos-doc-model = { path = "../crates/atomos-doc-model" }
-# A DHCPv4 server's message, the IPv4 and UDP around it and the search list
-# in it (`read_dhcp4_message`, `read_dhcp4_datagram`, `read_domain_search`),
-# and a client driven over its life (`drive_dhcp4_client`).
+# A DHCPv4 server's message, the IPv4 and UDP around it, the search list
+# and the encrypted resolvers in it (`read_dhcp4_message`,
+# `read_dhcp4_datagram`, `read_domain_search`, `read_dhcp4_dnr`), a client
+# and a server driven over their lives (`drive_dhcp4_client`,
+# `drive_dhcp4_server`), and what a server keeps of its leases
+# (`read_dhcp4_kept_lease`).
 atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # EAPOL's PDUs and EAP's packets as a port's authenticator reads them
 # (`read_eapol_pdu`), and the authenticator driven over its life
@@ -217,8 +220,9 @@ atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
 atomos-debian = { path = "../crates/atomos-debian" }
 # DNS's wire format, read once for the project (decision 0271): a message
 # and a name (`read_dns_message`, `read_dns_name`), the code of an
-# answer believed (`read_dns_answer`), and messages on a stream after their
-# lengths (`read_dns_frames`).
+# answer believed (`read_dns_answer`), messages on a stream after their
+# lengths (`read_dns_frames`), and a service binding's parameters
+# (`read_svc_params`).
 atomos-dns = { path = "../crates/atomos-dns" }
 # What the dynamic DNS client reads from servers somebody else runs: a
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
@@ -1210,6 +1214,10 @@ path = "targets/read_dns_message.rs"
 [[bin]]
 name = "read_dns_name"
 path = "targets/read_dns_name.rs"
+
+[[bin]]
+name = "read_svc_params"
+path = "targets/read_svc_params.rs"
 
 [[bin]]
 name = "read_ruleset"
@@ -2261,6 +2269,10 @@ name = "read_dhcp4_datagram"
 path = "targets/read_dhcp4_datagram.rs"
 
 [[bin]]
+name = "read_dhcp4_dnr"
+path = "targets/read_dhcp4_dnr.rs"
+
+[[bin]]
 name = "read_arp_packet"
 path = "targets/read_arp_packet.rs"
 
@@ -2275,6 +2287,14 @@ path = "targets/read_public_suffix_list.rs"
 [[bin]]
 name = "drive_dhcp4_client"
 path = "targets/drive_dhcp4_client.rs"
+
+[[bin]]
+name = "drive_dhcp4_server"
+path = "targets/drive_dhcp4_server.rs"
+
+[[bin]]
+name = "read_dhcp4_kept_lease"
+path = "targets/read_dhcp4_kept_lease.rs"
 
 [[bin]]
 name = "drive_dbus_broker"
