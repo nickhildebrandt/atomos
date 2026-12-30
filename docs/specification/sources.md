@@ -280,7 +280,7 @@ entered by the block that adds it.
 | [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md) | - | in force | REQ-FORMAT-244, REQ-FORMAT-245, REQ-FORMAT-246, REQ-FORMAT-247, REQ-FORMAT-248, REQ-FORMAT-279, REQ-FORMAT-280, REQ-FORMAT-281, REQ-FORMAT-282 |
 | [0367](../decisions/0367-the-settings-a-program-is-handed.md) | - | in force | REQ-SETTINGLINES-1, REQ-SETTINGLINES-2, REQ-SETTINGLINES-3, REQ-SETTINGLINES-4, REQ-SETTINGLINES-5, REQ-SETTINGLINES-6, REQ-SETTINGLINES-7 |
 | [0368](../decisions/0368-one-cms-atomos-cryptography-cms.md) | - | in force | REQ-SIGN-195, REQ-SIGN-196, REQ-SIGN-197, REQ-SIGN-198, REQ-SIGN-199 |
-| [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | - | in force | REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-FIREWALL-182, REQ-FIREWALL-183, REQ-FIREWALL-184, REQ-FIREWALL-188, REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
+| [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | - | in force | REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-FIREWALL-182, REQ-FIREWALL-183, REQ-FIREWALL-184, REQ-FIREWALL-188, REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11, REQ-IDS-36, REQ-IDS-37 |
 | [0416](../decisions/0416-no-firmware-updates-before-1-0.md) | - | in force | REQ-UPDATE-152 |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321, REQ-IDENTITY-326, REQ-IDENTITY-327 |
 | [0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) | - | in force | none: no requirement of the book's pages (docs/specification/) nor rule of the desktop rulebook (docs/desktop/rules.md) names decision 0413 in its Source -- looked for in all of them, configuration.md, login.md and command-line.md first; owed to those three and the rulebook (languagerecord, M3.321) |
@@ -295,7 +295,7 @@ entered by the block that adds it.
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0426](../decisions/0426-segmentation-by-icu4x-s-neo-segmenters-with-icu-s-dictionaries.md) | - | in force | REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
 | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
-| [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
+| [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-IDS-34, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 | [0448](../decisions/0448-a-machine-whose-battery-discharges-is-on-battery.md) | - | in force | REQ-POWER-23, REQ-POWER-24, R21.4 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
@@ -1638,9 +1638,9 @@ entered by the block that adds it.
 | M5.223 | - | in force | REQ-FORMAT-271, REQ-FORMAT-272, REQ-FORMAT-273, REQ-FORMAT-274, REQ-FORMAT-275, REQ-FORMAT-276, REQ-FORMAT-277 |
 | M5.252 | - | in force | REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
 | M5.254 | - | in force | REQ-PATTERN-1, REQ-PATTERN-2, REQ-PATTERN-3, REQ-PATTERN-4, REQ-PATTERN-5, REQ-PATTERN-6, REQ-PATTERN-7, REQ-PATTERN-8, REQ-PATTERN-9 |
-| M5.255 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.255 | - | in force | REQ-IDS-33, REQ-IDS-34, REQ-IDS-35, REQ-IDS-36, REQ-IDS-37, REQ-IDS-38 |
 | M5.256 | - | in force | REQ-IDS-12, REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-IDS-16, REQ-IDS-17, REQ-IDS-18, REQ-IDS-19, REQ-IDS-20, REQ-IDS-21, REQ-IDS-22, REQ-SYSCALL-114 |
-| M5.257 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.257 | - | in force | REQ-IDS-37 |
 | M5.258 | - | in force | REQ-IDS-23, REQ-IDS-24, REQ-IDS-25, REQ-IDS-26, REQ-IDS-27, REQ-IDS-28, REQ-IDS-29, REQ-IDS-30, REQ-IDS-31, REQ-IDS-32 |
 | M5.259 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.260 | - | in force | none: no requirement of the IDS page names it yet |
