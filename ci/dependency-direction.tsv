@@ -356,6 +356,7 @@ atomos-aosh-pcre2	The Shell's regular expressions over the base line's libpcre2-
 atomos-aosh-printf	The Shell's printf formatting: a leaf of the Shell's.
 atomos-aosh-sys	The Shell's unsafe calls of the system and of PCRE2: a leaf of the Shell's, on libc and nix alone as its blocks fill it.
 atomos-aosh-tempfile	The Shell's temporary files: a leaf of the Shell's.
+atomos-aosh-testkit	links: atomos-json	The test kit of aosh, the atomos Shell (roadmap M24.47): fish's checks run against the built Shell as a program, which it builds and starts and never links; where cargo built the Shell read from its messages by the one JSON reader. It follows fish's runner and keeps fish's licence (the coordinator's ruling 4 of 2026-12-30). Nothing depends on it; atomos-testkit and atomos-test-harness are its development dependencies alone (§5d rule 3).
 atomos-aosh-util	links: atomos-aosh-widestring	The Shell's small helpers: only the Shell's own text.
 atomos-aosh-wcstringutil	links: atomos-aosh-fallback atomos-aosh-widestring	The Shell's operations on its wide strings: only the Shell's own parts.
 atomos-aosh-wgetopt	links: atomos-aosh-widestring	The Shell's reader of its builtins' options: only the Shell's own text.
