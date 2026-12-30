@@ -282,17 +282,19 @@ fn the_base_module_contributes_nothing_on_its_own() {
     );
     // What a configuration with nothing in it still asks for: the four
     // settings every machine has, each defaulted and each from its own module,
-    // plus the hardening no configuration asks for and every image gets.
+    // plus the hardening no configuration asks for and every image gets --
+    // the one loader of the enforced profiles among it, as every machine
+    // runs the waiter of the clock synchronised enforced (D-20261230-0038-3).
     assert_eq!(
         plan.len(),
         24,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
-         timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
+         timezone, hardening, the loader of the enforced profiles, the firewall, the clock, the journal, the manual pages, the \
          system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
          slices, the made-up accounts' names, the disks' health, the power service, a new \
          version's boots counted, atomos Setup: its install program's libraries and its \
          target, and the way to sleep and back held in memory, as a machine that provides \
-         nothing may sleep, with the one loader of its enforced profile"
+         nothing may sleep"
     );
 }
 
