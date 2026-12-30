@@ -172,7 +172,7 @@ pub(super) fn throughout<E: From<String>>(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "Kea looked at again within the window it is watched: that no socket is \
+            reason = "sampling: Kea looked at again within the window it is watched: that no socket is \
                       opened for the whole window is the claim, and the kernel announces no \
                       socket's opening"
         )]

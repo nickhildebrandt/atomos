@@ -287,8 +287,9 @@ disallowed-methods = [
     # A test and a program wait for an event, never for a while (§5d rule 44).
     # A pause kept as a debt is granted by its function's row of ci/pauses.tsv
     # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
-    # as long as the row stands; a pause that is a test's subject, or a backoff
-    # no event can end, by its file named in its row of ci/owners.tsv.
+    # as long as the row stands; a pause of another class -- a deadline, a
+    # protocol timer, sampling, a remote or an exhaustion backoff, a person's
+    # time, a test's subject -- by its file named in its row of ci/owners.tsv.
     # The flood prober waits between two test packets on purpose and measures
     # the time itself: crates/atomos-testd/src/probe/proven.rs (wts-1,
     # D-20261231-1858).
@@ -300,11 +301,11 @@ disallowed-methods = [
     # be killed, a hostile client's own pacing, the engine's settle of the
     # kernel's coarse clock, the watchdog test's stage past its limit, and the
     # window the kit's copy test holds a lock for.
-    { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
-    { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
-    { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
-    { path = "std::thread::sleep_ms", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
-    { path = "std::thread::park_timeout_ms", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
+    { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    { path = "std::thread::sleep_ms", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    { path = "std::thread::park_timeout_ms", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     # parking_lot's condition variable waits with a bound as the standard
     # library's does; the crate is in the graph only below foreign crates, so
     # its rows resolve where a crate depends on it, and grant nothing.

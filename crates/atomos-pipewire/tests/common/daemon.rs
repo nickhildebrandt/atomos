@@ -199,7 +199,7 @@ impl Daemon {
             );
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the kernel says nothing when a socket starts to listen, so whether the daemon's sockets accept is asked again"
+                reason = "debt (ci/pauses.tsv): the kernel says nothing when a socket starts to listen, so whether the daemon's sockets accept is asked again"
             )]
             std::thread::sleep(Duration::from_millis(20));
         }

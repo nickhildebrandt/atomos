@@ -1909,8 +1909,9 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let below = Fingerprint::of(&base).at(work.display())?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the kernel's coarse clock let pass two ticks, so that a change after the \
-                  fingerprint shows in a file's change time, which no event says"
+        reason = "sampling: the kernel's coarse clock read as it moves: two of its ticks let \
+                  pass, so that a change after the fingerprint shows in a file's change \
+                  time, which no event says"
     )]
     std::thread::sleep(Fingerprint::SETTLE);
 

@@ -645,7 +645,9 @@ fn asked_until(
         }
         // A claim's state in the guest changes with no event the host
         // hears, so it is asked again a second on.
-        asker.clock().pause(ASKED_AGAIN);
+        asker
+            .clock()
+            .pause(ASKED_AGAIN, atomos_monotonic::Pausing::RemoteBackoff);
     }
 }
 

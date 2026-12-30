@@ -72,7 +72,7 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String
             answering.push(std::thread::spawn(move || {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the accept loop's backoff (atomos_serving::accepting): a \
+                    reason = "exhaustion backoff: the accept loop's backoff (atomos_serving::accepting): a \
                               process out of descriptors is let time pass before it accepts \
                               again, and nothing says when a descriptor is closed"
                 )]

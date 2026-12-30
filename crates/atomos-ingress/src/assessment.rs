@@ -232,7 +232,7 @@ fn served(context: &Context, found: &mut [(&Attachment, Assessed)], patience: Du
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "Kea's packet socket on the network is looked for each second: the kernel \
+            reason = "debt (ci/polls.tsv): Kea's packet socket on the network is looked for each second: the kernel \
                       sends no event when a process opens one, and Kea says nothing of it"
         )]
         std::thread::sleep(Duration::from_secs(1));

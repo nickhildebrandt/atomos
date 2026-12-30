@@ -38,7 +38,7 @@ use atomos_syscall_process::Errno;
 use super::evidence::{self, Change, Findings, HardwareAddress};
 use super::kernel::{self, Announcements};
 use super::settings::{self, Kept, Settings};
-use crate::program::{BEAT, say, waited};
+use crate::program::{BEAT, Paused, say, waited};
 
 /// The least time between two rounds: a burst of announcements is one
 /// round, and a network whose neighbours change all the time is read once
@@ -345,7 +345,7 @@ pub(crate) fn paced(
                         Priority::Warning,
                         format_args!("{}: {}", (unread.wait)(beat.as_secs()), said(&error)),
                     );
-                    waited(supervisor, &mut watched, beat);
+                    waited(supervisor, &mut watched, (beat, Paused::Refused));
                     break;
                 }
             }
@@ -360,8 +360,8 @@ pub(crate) fn paced(
 fn paused(pause: Duration) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the observer's pace: the least time between two rounds, a time chosen, which \
-                  no event ends"
+        reason = "sampling: the observer's pace: the least time between two rounds, a time chosen, \
+                  which no event ends"
     )]
     std::thread::sleep(pause);
 }

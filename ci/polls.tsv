@@ -17,6 +17,11 @@
 # then, still under M0.186 -- the ingress's, the D-Bus connection's and
 # the scanner daemon's have ended (the last two by their events, block
 # pollsgone, 2026-12-30). The list only shrinks.
+# A row granted in its own column under the owner's D-20261231-1857-3
+# (2027-01-01) is a kept poll no check saw before C-CODE-44 asked
+# each its class (§5d rule 44): the ingress program's wait for Kea's
+# packet socket, which no event tells, until atomos's own DHCP server says
+# it is ready (dhcpserverswitch, M21.41, by 2027-02-28).
 # Each row's last day and roadmap row (until:,
 # row:) stand before its why, the columns every list of debts has.
 # columns:	path	function	[sites:]	[owner:]	why
@@ -45,3 +50,4 @@ crates/atomos-testd/src/probe/starvation.rs	card_of_a_client	sites: 1	owner: tes
 crates/atomos-testd/src/radios.rs	found	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of /sys/class for the entry at the address; the event would be the kernel's uevent of its arrival (a NETLINK_KOBJECT_UEVENT socket)
 crates/atomos-testd/src/radios.rs	moved	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the card's name after udev renamed it; the event would be the kernel's `move` uevent of the card (a NETLINK_KOBJECT_UEVENT socket)
 crates/atomos-testd/src/read_cost.rs	Machine::settled	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the target's ActiveState, and of each window start's person's graphical-session.target, every second until they are active; the events would be the units' PropertiesChanged on the system bus and on the person's bus
+crates/atomos-ingress/src/assessment.rs	served	sites: 1	owner: dhcpserverswitch	until: 2027-02-28	row: M21.41	granted: Q-747	Kea's packet socket looked for each second (study stopgaps B-16); the event: atomos's own DHCP server says it is ready once it holds its sockets, and the assessment is ordered after it

@@ -405,7 +405,10 @@ pub fn provision(
                     return Err(busy);
                 };
                 // The event it waits for is one the TPM never announces.
-                clock.pause(recovery.unwrap_or_default());
+                clock.pause(
+                    recovery.unwrap_or_default(),
+                    atomos_monotonic::Pausing::RemoteBackoff,
+                );
             }
             done => return done,
         }
