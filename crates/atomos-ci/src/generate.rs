@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask generate [--check] [<name>...]`: every generated file of the
-//! repository written again by the one command (STD-STRUCT-15, STD-UNI-05),
-//! each by the command `ci/generated.tsv` names for it; `--check` writes
-//! nothing and fails where a file is not what its command writes now.
+//! `cargo xtask generate [--check | --settled] [<name>...]`: every
+//! generated file of the repository written again by the one command
+//! (STD-STRUCT-15, STD-UNI-05), each by the command `ci/generated.tsv` names
+//! for it; `--check` writes nothing and fails where a file is not what its
+//! command writes now; `--settled` writes, runs every generator again and
+//! fails where the second run writes a file: one whose generator draws it
+//! anew -- a key, a day, a process's number -- and whose test does not
+//! judge the next alike (REQ-CI-796), so that generating twice writes
+//! nothing and two trees that each generate agree.
 //!
 //! The registry is read as the conformance rule C-GENERATED-1 reads it
 //! ([`atomos_conformance::generated::registered`]), and each row's
@@ -134,6 +139,8 @@ impl Driver {
 pub struct Asked {
     /// Write nothing; fail where a file differs.
     pub check: bool,
+    /// Write, then run again; fail where the second run writes a file.
+    pub settled: bool,
     /// The generators named; every row's command where none is.
     pub names: Vec<String>,
 }
@@ -141,8 +148,12 @@ pub struct Asked {
 /// What is wrong with a command line of `generate`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
-    /// An option it does not take, or `--check` twice.
-    #[error("generate takes --check once, then the names of generators: not {0}")]
+    /// An option it does not take, or `--check` or `--settled` twice or
+    /// together.
+    #[error(
+        "generate takes one of --check and --settled once, then the names of generators: not \
+         {0}"
+    )]
     Option(String),
 }
 
@@ -150,12 +161,15 @@ pub enum Misused {
 ///
 /// # Errors
 ///
-/// An option other than one `--check`.
+/// An option other than one `--check` or one `--settled`.
 pub fn read_command(arguments: &[String]) -> Result<Asked, Misused> {
     let mut asked = Asked::default();
     for word in arguments {
-        if word == "--check" && !asked.check {
+        let free = !asked.check && !asked.settled;
+        if word == "--check" && free {
             asked.check = true;
+        } else if word == "--settled" && free {
+            asked.settled = true;
         } else if word.starts_with('-') {
             return Err(Misused::Option(word.clone()));
         } else {
@@ -665,8 +679,16 @@ pub(crate) fn run(
     Ok(held)
 }
 
+/// What a second run of `--settled` says of a file it wrote again.
+pub const WRITTEN_AGAIN: &str = "written again by a second run: what its generator writes is drawn \
+                                 anew, and its test does not judge it alike its golden \
+                                 (REQ-CI-796)";
+
 /// [`run`], and where it writes, every file it changed listed once, as
-/// `cargo xtask bless` lists a test's ([`bless::listed_since`]), and said.
+/// `cargo xtask bless` lists a test's ([`bless::listed_since`]), and said;
+/// `--settled`, run again, and each file the second run wrote said as a
+/// failure ([`WRITTEN_AGAIN`]): whether every part held, and the second run
+/// wrote nothing.
 fn listed_around(
     root: &Path,
     asked: &Asked,
@@ -689,7 +711,24 @@ fn listed_around(
         bless::LIST
     ));
     output.answer(&bless::listed(&written).map_err(bless::Error::Unlistable)?);
-    Ok(held)
+    if !asked.settled {
+        return Ok(held);
+    }
+    // A first run that failed is said as it is: a second would only
+    // repeat its failure.
+    if !held {
+        return Ok(false);
+    }
+    // The second run, held to the tree the first left: the list stays the
+    // first run's, which a build machine's files are brought back by.
+    let first = bless::changed(root)?;
+    output.note("every generator run again: the second run writes nothing");
+    let again = run(root, asked, output, runners)?;
+    let rewritten = bless::written(&first, &bless::changed(root)?, &|_| None);
+    for path in rewritten.keys() {
+        output.outcome(Outcome::Failed, path, WRITTEN_AGAIN);
+    }
+    Ok(again && rewritten.is_empty())
 }
 
 /// The words `bless` is told for `test`.
@@ -798,12 +837,33 @@ mod tests {
     }
 
     #[test]
-    fn the_command_line_is_check_once_and_names() {
+    fn the_command_line_is_check_or_settled_once_and_names() {
         assert_eq!(read_command(&[]), Ok(Asked::default()));
+        assert_eq!(
+            read_command(&words("--settled")),
+            Ok(Asked {
+                check: false,
+                settled: true,
+                names: Vec::new(),
+            })
+        );
+        for twice in [
+            "--settled --settled",
+            "--check --settled",
+            "--settled --check",
+        ] {
+            let last = twice.rsplit(' ').next().expect("a word").to_owned();
+            assert_eq!(
+                read_command(&words(twice)),
+                Err(Misused::Option(last)),
+                "{twice}"
+            );
+        }
         assert_eq!(
             read_command(&words("--check vocabulary wayland")),
             Ok(Asked {
                 check: true,
+                settled: false,
                 names: words("vocabulary wayland"),
             })
         );
@@ -844,6 +904,7 @@ mod tests {
                 &rows,
                 &Asked {
                     check: false,
+                    settled: false,
                     names: words(names),
                 },
             )
@@ -888,6 +949,7 @@ mod tests {
             &rows,
             &Asked {
                 check: true,
+                settled: false,
                 names: words("tools"),
             },
         )
@@ -1005,6 +1067,7 @@ mod tests {
         };
         let checked = Asked {
             check: true,
+            settled: false,
             names: Vec::new(),
         };
         assert!(
@@ -1071,6 +1134,7 @@ mod tests {
         handed.borrow_mut().clear();
         let named = Asked {
             check: true,
+            settled: false,
             names: vec!["vocabulary".to_owned()],
         };
         assert!(run(root, &named, &output, &runners).expect("ran"));

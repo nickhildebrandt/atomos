@@ -1279,6 +1279,71 @@ mod tests {
         );
     }
 
+    /// The line of atomos's own known answers that holds the signature,
+    /// before its text.
+    const SIGNED: &str = "s atomos/ledger/v1 ";
+
+    /// How `kept`, atomos's own known answers as kept, holds to `made`, this
+    /// run's: alike where `kept` is `made` byte for byte with the kept
+    /// signature in place of this run's -- a hedged signature differs from
+    /// run to run -- and `public` verifies it over `message`; otherwise the
+    /// test says nothing, and they differ as text does.
+    fn vectors_alike(
+        kept: &[u8],
+        made: &str,
+        public: &PublicKey,
+        message: &[u8],
+    ) -> Option<atomos_testkit::golden::Judged> {
+        let kept = std::str::from_utf8(kept).ok()?;
+        let text = kept.lines().find_map(|line| line.strip_prefix(SIGNED))?;
+        let ours = made.lines().find_map(|line| line.strip_prefix(SIGNED))?;
+        let signature = Signature::read_text(text).ok()?;
+        let with_the_kept =
+            made.replacen(&format!("{SIGNED}{ours}"), &format!("{SIGNED}{text}"), 1);
+        (with_the_kept == kept && public.verify(Namespace::Ledger, message, signature.as_bytes()))
+            .then(|| {
+                atomos_testkit::golden::Judged::Alike(
+                    "a hedged signature made anew; the one kept verified by the key".to_owned(),
+                )
+            })
+    }
+
+    /// The breakers of [`vectors_alike`] (REQ-CI-796): a signature made
+    /// anew by the key is alike; another line, a signature over another
+    /// message, line ends of another form and a file without its last line's
+    /// end each differ, so that blessing writes this run's and a comparison
+    /// is red.
+    ///
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_known_answers_are_alike_where_their_signature_alone_is_drawn_anew() {
+        let message = b"The quick brown fox jumps over the lazy dog.";
+        let signing = key(2);
+        let public = signing.public();
+        let signed = |message: &[u8]| {
+            signing
+                .sign(Namespace::Ledger, message)
+                .expect("signed")
+                .to_text()
+        };
+        let written = |signature: &str| format!("spki {}\n{SIGNED}{signature}\n", public.to_text());
+        let made = written(&signed(message));
+        let anew = written(&signed(message));
+        assert_ne!(anew, made, "a hedged signature drawn anew");
+        assert!(vectors_alike(anew.as_bytes(), &made, &public, message).is_some());
+        let other_line = anew.replacen("spki ", "spki x", 1);
+        let other_message = written(&signed(b"another message"));
+        let crlf = anew.replace('\n', "\r\n");
+        let unended = anew.trim_end_matches('\n').to_owned();
+        for kept in [other_line, other_message, crlf, unended] {
+            assert_eq!(
+                vectors_alike(kept.as_bytes(), &made, &public, message),
+                None,
+                "{kept:?}"
+            );
+        }
+    }
+
     /// atomos's own known answers (the standard's section 3.2), blessed
     /// from a run of this code with `ATOMOS_BLESS=1` and held to it ever
     /// after: M' of the RFC's message under each namespace, the
@@ -1301,28 +1366,18 @@ mod tests {
             .collect();
         lines.push(format!("spki {}", public.to_text()));
         lines.push(format!("fingerprint {}", public.fingerprint()));
-        // A hedged signature differs from run to run: the one kept stands
-        // while the key verifies it, so that blessing twice writes nothing.
-        let kept = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|kept| {
-                kept.lines()
-                    .find_map(|line| line.strip_prefix("s atomos/ledger/v1 "))
-                    .map(str::to_owned)
-            })
-            .filter(|text| {
-                Signature::read_text(text).is_ok_and(|signature| {
-                    public.verify(Namespace::Ledger, message, signature.as_bytes())
-                })
-            });
-        let signature = kept.unwrap_or_else(|| {
-            signing
-                .sign(Namespace::Ledger, message)
-                .expect("signed")
-                .to_text()
+        let signature = signing
+            .sign(Namespace::Ledger, message)
+            .expect("signed")
+            .to_text();
+        lines.push(format!("{SIGNED}{signature}"));
+        let made = lines.join("\n") + "\n";
+        // A hedged signature differs from run to run: the one kept is alike
+        // where the key verifies it, so that blessing twice writes nothing
+        // (REQ-CI-796).
+        atomos_testkit::golden::held_by(&path, &made, |kept| {
+            vectors_alike(kept, &made, &public, message)
         });
-        lines.push(format!("s atomos/ledger/v1 {signature}"));
-        atomos_testkit::golden::held(&path, lines.join("\n") + "\n");
         let blessed = std::fs::read_to_string(&path).expect("held");
         let mut representatives = 0;
         for line in blessed.lines() {

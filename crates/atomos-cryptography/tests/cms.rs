@@ -27,11 +27,60 @@ fn fixture_der(name: &str) -> Vec<u8> {
 
 /// The DER a PEM block holds.
 fn unarmoured(text: &str) -> Vec<u8> {
+    dearmoured(text).expect("base64")
+}
+
+/// The DER of `text`, a PEM file, where its body is base64.
+fn dearmoured(text: &str) -> Result<Vec<u8>, base64::Malformed> {
     let body: String = text
         .lines()
         .filter(|line| !line.starts_with("-----"))
         .collect();
-    base64::decode(&body).expect("base64")
+    base64::decode(&body)
+}
+
+/// Whether `kept`, a PEM file of PKCS #7, is what `chain-pkcs7.p7s`
+/// records: two certificates carried in the order they were added, the
+/// signer's -- the leaf's -- last and the root before it, out of DER's
+/// order; signed with RSA PKCS #1 and SHA-256 over its attributes; and its
+/// signer verified over `a document` with the leaf's key, and refused over
+/// another. Its signature and signing time are made anew by each run.
+fn records_the_chain_in_its_order(kept: &[u8]) -> Result<(), String> {
+    let said = |error: &dyn std::error::Error| atomos_error::said(error);
+    let der = dearmoured(&String::from_utf8_lossy(kept)).map_err(|error| said(&error))?;
+    let signed = cms::read(&der).map_err(|error| said(&error))?;
+    let carried: Vec<&[u8]> = signed.certificates().collect();
+    let [first, second] = carried.as_slice() else {
+        return Err(format!(
+            "{} certificates carried, not the root and the leaf",
+            carried.len()
+        ));
+    };
+    let info = signed.signers().first().ok_or("no signer")?;
+    let leaf = signed
+        .certificate(info)
+        .map_err(|error| said(&error))?
+        .ok_or("the signer's certificate is not carried")?;
+    if *second != leaf.der().map_err(|error| said(&error))?.as_slice() {
+        return Err("the signer's certificate is not the last carried".to_owned());
+    }
+    if first <= second {
+        return Err("the root carried after the leaf, in DER's order".to_owned());
+    }
+    let signs = (info.algorithm(), info.digest(), info.signs_attributes());
+    if signs != (CmsSignature::RsaPkcs1Sha256, Digest::Sha256, true) {
+        return Err(format!(
+            "signed as {signs:?}, not with RSA PKCS #1 and SHA-256 over its attributes"
+        ));
+    }
+    let key = leaf.public_key().map_err(|error| said(&error))?;
+    signed
+        .verify(0, Some(&b"a document"[..]), Verifying::Key(&key))
+        .map_err(|error| format!("its signer does not verify: {}", said(&error)))?;
+    match signed.verify(0, Some(&b"a documenT"[..]), Verifying::Key(&key)) {
+        Err(Unverified::Digest) => Ok(()),
+        other => Err(format!("another document is not refused: {other:?}")),
+    }
 }
 
 /// `openssl` run with `arguments` in `at`, which must succeed.
@@ -114,6 +163,49 @@ fn openssl_s_ml_dsa_signed_data_of_each_parameter_set_verifies_with_its_signer_s
     }
 }
 
+/// The judgement of `chain-pkcs7.p7s` its oracle blesses by: the fixture
+/// kept holds while it records the chain in its order and verifies, so that
+/// a blessing leaves it (REQ-CI-796); the breakers -- a signature that does
+/// not verify, a fixture of another signer's, no base64 -- each differ, and
+/// blessing writes the oracle's anew.
+///
+/// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+#[test]
+fn the_chain_fixture_is_judged_by_what_it_records() {
+    let kept = |name: &str| {
+        std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/cms")
+                .join(name),
+        )
+        .expect("a fixture")
+    };
+    let mut der = fixture_der("chain-pkcs7.p7s");
+    // The signature's last byte changed.
+    if let Some(last) = der.last_mut() {
+        *last ^= 1;
+    }
+    let tampered = format!(
+        "-----BEGIN PKCS7-----\n{}\n-----END PKCS7-----\n",
+        base64::encode(&der)
+    );
+    let tampered = records_the_chain_in_its_order(tampered.as_bytes());
+    assert!(
+        tampered
+            .as_ref()
+            .is_err_and(|why| why.starts_with("its signer does not verify: ")),
+        "{tampered:?}"
+    );
+    assert_eq!(
+        records_the_chain_in_its_order(&kept("ml-dsa-44.p7s")),
+        Err("1 certificates carried, not the root and the leaf".to_owned())
+    );
+    assert_eq!(
+        records_the_chain_in_its_order(b"-----BEGIN PKCS7-----\n!!\n-----END PKCS7-----\n"),
+        Err("not base64".to_owned())
+    );
+}
+
 /// Verifies: REQ-SIGN-195, REQ-SIGN-196. Technique: partition,
 /// differential. Oracle: reference. OpenSSL's PKCS #7 -- `smime -sign`;
 /// the library `sbsign` and `osslsigncode` write Authenticode with --
@@ -125,34 +217,11 @@ fn openssl_s_ml_dsa_signed_data_of_each_parameter_set_verifies_with_its_signer_s
 /// and its signer verified with the leaf's key.
 #[test]
 fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
-    let signed = cms::read(&fixture_der("chain-pkcs7.p7s")).expect("read");
-    let carried: Vec<&[u8]> = signed.certificates().collect();
-    let info = &signed.signers()[0];
-    let leaf = signed
-        .certificate(info)
-        .expect("every carried certificate read")
-        .expect("the signer's certificate");
-    let leaf_der = leaf.der().expect("DER");
-    let [first, second] = carried.as_slice() else {
-        panic!("two certificates, and these are {}", carried.len());
-    };
-    assert_eq!(*second, leaf_der.as_slice(), "the signer's last");
-    assert!(
-        first > second,
-        "the root before the leaf: out of DER's order"
-    );
-    assert_eq!(
-        (info.algorithm(), info.digest(), info.signs_attributes()),
-        (CmsSignature::RsaPkcs1Sha256, Digest::Sha256, true)
-    );
-    let key = leaf.public_key().expect("its key");
-    signed
-        .verify(0, Some(&b"a document"[..]), Verifying::Key(&key))
-        .expect("believed");
-    assert_eq!(
-        signed.verify(0, Some(&b"a documenT"[..]), Verifying::Key(&key)),
-        Err(Unverified::Digest)
-    );
+    let kept = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cms/chain-pkcs7.p7s"),
+    )
+    .expect("a fixture");
+    assert_eq!(records_the_chain_in_its_order(&kept), Ok(()));
 }
 
 /// A key of `kind` and its self-signed certificate.
@@ -444,11 +513,16 @@ fn openssl_cms_and_smime_sign_with_a_chain_the_module_reads_in_its_order() {
                 .join("tests/fixtures/cms")
                 .join(file);
             // Signed anew by each run, at the run's time: what the fixture
-            // holds is its certificates' order, read above.
-            atomos_testkit::golden::held_by(fixture, &text, |_| {
-                Some(Judged::Alike(
-                    "a signature made anew, its signing time the run's".to_owned(),
-                ))
+            // holds is its certificates' order, judged as read above.
+            atomos_testkit::golden::held_by(fixture, &text, |kept| {
+                Some(match records_the_chain_in_its_order(kept) {
+                    Ok(()) => Judged::Alike(
+                        "a signature made anew, its signing time the run's; the chain in its \
+                         order, its signer verified"
+                            .to_owned(),
+                    ),
+                    Err(why) => Judged::Differs(format!("the fixture kept: {why}")),
+                })
             });
         }
     }

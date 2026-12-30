@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use atomos_kms::message::{EncryptRequest, Method, SEED};
 use atomos_kms::plugin::Plugin;
 use atomos_secret::KEY;
+use atomos_testkit::golden::Judged;
 
 /// The fuzz target's cluster and the byte of its key
 /// (`fuzz/targets/read_kms_request.rs`).
@@ -46,6 +47,18 @@ fn seed(method: Method, request: &[u8]) -> Vec<u8> {
 fn run(number: u8, bytes: &[u8]) -> Vec<u8> {
     let length = u8::try_from(bytes.len()).expect("a seed's field is short");
     [&[number << 3 | 2, length][..], bytes].concat()
+}
+
+/// What the seed `kept` writes after its method's byte and its request's
+/// first field, the sealing: the request's other fields, as written; none
+/// where it has no first field of the sealing's.
+fn beside_the_sealing(kept: &[u8]) -> Option<&[u8]> {
+    let (_, request) = kept.split_first()?;
+    let (&tag, rest) = request.split_first()?;
+    let (&length, rest) = rest.split_first()?;
+    (run(1, &[]).first() == Some(&tag))
+        .then(|| rest.get(usize::from(length)..))
+        .flatten()
 }
 
 /// Verifies: REQ-KMS-6. Technique: partition. Oracle: approved.
@@ -79,48 +92,118 @@ fn the_written_seeds_are_kept() {
     }
 }
 
+/// Whether the seed `kept` opens under `plugin`'s key to the seed of
+/// [`sealed`]: a `Decrypt` the target answers with that seed sealed, as
+/// protobuf writes the answer's one field.
+fn opens(plugin: &Plugin, kept: &[u8]) -> Result<(), String> {
+    let (method, request) = kept.split_first().ok_or("no method's byte")?;
+    if Method::ALL.get(usize::from(*method)) != Some(&Method::Decrypt) {
+        return Err(format!("the method's byte {method} is no Decrypt"));
+    }
+    let answer = plugin
+        .answer(Method::Decrypt, request)
+        .map_err(|refused| format!("it does not open: {}", atomos_error::said(&refused)))?;
+    if answer.expose_secret() == [&[0x0a, 0x20][..], &[SEALED; SEED]].concat() {
+        Ok(())
+    } else {
+        Err("it opens to another seed".to_owned())
+    }
+}
+
+/// The byte the sealed seed is made of.
+const SEALED: u8 = 0x5e;
+
+/// A `Decrypt` seed of `plaintext` sealed anew under `plugin`'s key -- its
+/// nonce drawn anew --, its annotation `annotation` and the key's
+/// identifier after it.
+fn sealed(plugin: &Plugin, plaintext: &[u8], annotation: &[u8]) -> Vec<u8> {
+    let sealing = plugin
+        .encrypt(&EncryptRequest {
+            plaintext: atomos_secret::bytes(plaintext),
+            uid: String::new(),
+        })
+        .expect("sealed");
+    let request = [
+        run(1, &sealing.ciphertext),
+        run(2, annotation),
+        run(3, sealing.key_id.as_bytes()),
+    ]
+    .concat();
+    seed(Method::Decrypt, &request)
+}
+
+/// How `kept`, the corpus's sealed seed, holds to `made`, this run's:
+/// alike where it opens under `plugin`'s key to the same seed and its
+/// other fields are `made`'s -- the sealing alone is made anew, under
+/// another nonce; otherwise it differs, and blessing writes `made`.
+fn sealed_alike(plugin: &Plugin, kept: &[u8], made: &[u8]) -> Judged {
+    match opens(plugin, kept) {
+        Ok(())
+            if beside_the_sealing(kept).is_some()
+                && beside_the_sealing(kept) == beside_the_sealing(made) =>
+        {
+            Judged::Alike(
+                "sealed under another nonce, and opens under the target's key to the same seed, \
+                 its other fields the same"
+                    .to_owned(),
+            )
+        }
+        Ok(()) => Judged::Differs(
+            "it opens to the same seed, and its other fields are not this run's".to_owned(),
+        ),
+        Err(why) => Judged::Differs(why),
+    }
+}
+
 /// Verifies: REQ-KMS-8. Technique: scenario. Oracle: relation.
 /// A round trip, the kept sealing opening under the target's key.
 #[test]
 fn the_sealed_seed_opens_under_the_target_s_key() {
     let plugin = target();
-    let sealed = plugin
-        .encrypt(&EncryptRequest {
-            plaintext: atomos_secret::bytes(&[0x5e; SEED]),
-            uid: String::new(),
-        })
-        .expect("sealed");
-    let request = [
-        run(1, &sealed.ciphertext),
-        run(2, b"4c1e"),
-        run(3, sealed.key_id.as_bytes()),
-    ]
-    .concat();
-    // A seed opens where it is a `Decrypt` the target answers with the
-    // seed sealed, as protobuf writes the answer's one field.
-    let opens = |kept: &[u8]| -> Result<(), String> {
-        let (method, request) = kept.split_first().ok_or("no method's byte")?;
-        if Method::ALL.get(usize::from(*method)) != Some(&Method::Decrypt) {
-            return Err(format!("the method's byte {method} is no Decrypt"));
-        }
-        let answer = plugin
-            .answer(Method::Decrypt, request)
-            .map_err(|refused| format!("it does not open: {}", atomos_error::said(&refused)))?;
-        if answer.expose_secret() == [&[0x0a, 0x20][..], &[0x5e; SEED]].concat() {
-            Ok(())
-        } else {
-            Err("it opens to another seed".to_owned())
-        }
-    };
-    let made = seed(Method::Decrypt, &request);
-    assert_eq!(opens(&made), Ok(()), "a seed sealed here");
+    let made = sealed(&plugin, &[SEALED; SEED], b"4c1e");
+    assert_eq!(opens(&plugin, &made), Ok(()), "a seed sealed here");
     atomos_testkit::golden::held_by(corpus().join("decrypt-sealed.bin"), &made, |kept| {
-        Some(match opens(kept) {
-            Ok(()) => atomos_testkit::golden::Judged::Alike(
-                "sealed under another nonce, and opens under the target's key to the same seed"
-                    .to_owned(),
-            ),
-            Err(why) => atomos_testkit::golden::Judged::Differs(why),
-        })
+        Some(sealed_alike(&plugin, kept, &made))
     });
+}
+
+/// The breakers of [`sealed_alike`] (REQ-CI-796): a seed sealed anew is
+/// alike; one of another annotation, of another method, or that opens to
+/// another seed differs, so that blessing writes this run's and a
+/// comparison is red.
+///
+/// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+#[test]
+fn the_sealed_seed_is_alike_where_its_sealing_alone_is_drawn_anew() {
+    let plugin = target();
+    let made = sealed(&plugin, &[SEALED; SEED], b"4c1e");
+    let anew = sealed(&plugin, &[SEALED; SEED], b"4c1e");
+    assert_ne!(anew, made, "a nonce drawn anew");
+    assert!(matches!(
+        sealed_alike(&plugin, &anew, &made),
+        Judged::Alike(_)
+    ));
+    let annotated = sealed(&plugin, &[SEALED; SEED], b"4c1f");
+    assert_eq!(
+        sealed_alike(&plugin, &annotated, &made),
+        Judged::Differs(
+            "it opens to the same seed, and its other fields are not this run's".to_owned()
+        )
+    );
+    let mut status = made.clone();
+    if let Some(method) = status.first_mut() {
+        *method = 0;
+    }
+    assert!(
+        matches!(
+            sealed_alike(&plugin, &status, &made),
+            Judged::Differs(why) if why.ends_with("is no Decrypt")
+        ),
+        "{status:?}"
+    );
+    let other = sealed(&plugin, &[0x33; SEED], b"4c1e");
+    assert_eq!(
+        sealed_alike(&plugin, &other, &made),
+        Judged::Differs("it opens to another seed".to_owned())
+    );
 }
