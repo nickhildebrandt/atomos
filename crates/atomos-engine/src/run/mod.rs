@@ -1245,7 +1245,7 @@ fn ran(
     planned: &Planned,
     (position, total): (usize, usize),
     (image, record): (&mut Rootfs, &Record),
-    (sources, declared): (&Sources, &[Resource]),
+    (sources, declared, registry): (&Sources, &[Resource], &Registry),
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
@@ -1265,6 +1265,7 @@ fn ran(
             bytes: &bytes,
             declared,
             source_date: supplies.and_then(|supplies| supplies.epoch),
+            layer: &|kind| registry.layer(kind),
         };
         crate::executor::realised(module, step.realises(), image, &given).map_err(|source| {
             Error::Step {
@@ -1879,7 +1880,7 @@ pub fn stepped(
             implementation,
             planned,
             (position, total),
-            (image, &record, (sources, &declared)),
+            (image, &record, (sources, &declared, registry)),
             (sandbox, supplies),
             (cache, &written),
         ) {
@@ -2049,7 +2050,7 @@ fn ran_in_its_scope(
     implementation: &dyn atomos_modulekit::module::Module,
     planned: &Planned,
     (position, total): (usize, usize),
-    (image, record, given): (&mut Rootfs, &Record, (&Sources, &[Resource])),
+    (image, record, given): (&mut Rootfs, &Record, (&Sources, &[Resource], &Registry)),
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     (cache, written): (&Cache, &Written),
 ) -> Result<Ran, Error> {
