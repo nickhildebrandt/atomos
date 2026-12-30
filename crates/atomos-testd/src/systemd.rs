@@ -124,14 +124,31 @@ pub(crate) fn finished_starting(startup: Startup) -> Result<(), String> {
     }
 }
 
+/// Ask `machine`'s manager to forget every unit's failed state and count
+/// of starts ([`forget_starts`]), and the daemon what it carried of the
+/// units' restarts with it ([`crate::units::Kept::forget`]): what an
+/// experiment -- a breaker, a mend -- begins with, of its own. Where the
+/// manager did not forget, the daemon forgets nothing either.
+pub(crate) fn forget(machine: Machine<'_>) -> Result<(), String> {
+    forget_starts(machine.forget)?;
+    machine.kept.forget();
+    Ok(())
+}
+
 /// The unit restarted, as an operator restarts it -- an act among a test's
 /// steps (decision 0277 §3) -- by `systemctl` at `systemctl`, which waits
 /// for the start to finish as the unit's `Type=` says, `manager`'s memory
 /// of every unit's starts forgotten first, as a breaker's is: a scenario
-/// that restarts a unit is no daemon failing over and over. Why not, where
-/// it could not be.
+/// that restarts a unit is no daemon failing over and over. The restarts
+/// the manager counted until then are read first and carried once it has
+/// forgotten them, by the daemon ([`crate::units::Kept::carry`]): an act
+/// is no experiment, and a service that restarted on its own before it is
+/// not steady after it. Where the manager did not forget, nothing is
+/// carried, its count being its own still. Why not, where it could not be.
 pub(crate) fn restarted(manager: Machine<'_>, systemctl: &str, unit: &str) -> Result<(), String> {
+    let counted = manager.kept.counted(manager.run);
     forget_starts(manager.forget)?;
+    manager.kept.carry(counted);
     let ran = answer::output_within(
         &[systemctl, "restart", "--", unit],
         atomos_test_world::steps::RESTARTING,
@@ -146,11 +163,13 @@ pub(crate) fn restarted(manager: Machine<'_>, systemctl: &str, unit: &str) -> Re
     ))
 }
 
-/// What a breaking run asks of the machine: of its manager, what makes it
-/// forget its units' starts ([`forget_starts`]), what a mend waits for
-/// ([`finished_starting`]) and what holds the units a breaker stops
-/// ([`crate::held`]); and the journal a breaker's declared refusal is read
-/// in ([`crate::denials::excuse`]).
+/// What a breaking run and an act ask of the machine: of its manager, what
+/// makes it forget its units' starts ([`forget_starts`]), what a mend waits
+/// for ([`finished_starting`]), what holds the units a breaker stops
+/// ([`crate::held`]) and a unit's run ([`crate::units::read`]); the
+/// journal a breaker's declared refusal is read in
+/// ([`crate::denials::excuse`]); and what the daemon keeps of the units'
+/// restarts ([`crate::units::Kept`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Machine<'a> {
     /// A script `sh -c` runs: [`FORGET`] on the machine.
@@ -161,6 +180,10 @@ pub(crate) struct Machine<'a> {
     pub(crate) units: crate::held::Units<'a>,
     /// The `journalctl` that reads it: the machine's own.
     pub(crate) journal: &'a str,
+    /// A unit's run: [`crate::units::this_run`] on the machine.
+    pub(crate) run: fn(&str) -> Result<crate::units::Run, String>,
+    /// What the daemon keeps of the units' restarts: the boot's.
+    pub(crate) kept: &'a crate::units::Kept,
 }
 
 /// The machine's own manager and journal.
@@ -169,6 +192,8 @@ pub(crate) const MACHINE: Machine<'static> = Machine {
     startup: STARTUP,
     units: crate::held::MACHINE,
     journal: crate::journal::JOURNALCTL,
+    run: crate::units::this_run,
+    kept: &crate::units::BOOT,
 };
 
 #[cfg(test)]
@@ -222,6 +247,61 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-SERVICES-35. Technique: state-transition. Oracle: specification.
+    /// An act's restart carries the restarts the manager counted of every
+    /// unit asked steady before it makes the manager forget them, and an
+    /// experiment's forgetting forgets them too -- but not where the manager
+    /// did not forget (docs/boot/testd.md, `unit-steady`; systemctl(1),
+    /// `reset-failed` setting the restart counter to nought).
+    #[test]
+    fn an_act_carries_the_restarts_its_manager_forgets_and_an_experiment_forgets_them() {
+        #[expect(
+            clippy::unnecessary_wraps,
+            reason = "a manager's read stood in for, which can fail"
+        )]
+        fn twice(_unit: &str) -> Result<crate::units::Run, String> {
+            Ok(crate::units::Run {
+                active: atomos_systemd_client::unit::ActiveState::Active,
+                sub: "running".to_owned(),
+                service: Some(crate::units::ServiceRun {
+                    result: "success".to_owned(),
+                    ended: crate::units::Ended::Not,
+                    restarts: 2,
+                    started: 1,
+                }),
+            })
+        }
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let systemctl = directory.path().join("systemctl");
+        atomos_testkit::executable::write(
+            &systemctl,
+            "#!/bin/sh
+exit 0
+",
+            0o755,
+        );
+        let systemctl = systemctl.to_str().expect("a path in UTF-8");
+        let manager = Manager::start(3);
+        let machine = super::Machine {
+            run: twice,
+            ..manager.machine()
+        };
+        assert_eq!(manager.kept.carried("greeter.service"), Ok(0), "asked once");
+        super::restarted(machine, systemctl, "readings.service").expect("restarted");
+        assert_eq!(manager.kept.carried("greeter.service"), Ok(2));
+        assert_eq!(super::forget(machine), Ok(()));
+        assert_eq!(manager.kept.carried("greeter.service"), Ok(0));
+        super::restarted(machine, systemctl, "readings.service").expect("restarted");
+        assert_eq!(manager.kept.carried("greeter.service"), Ok(2));
+        // The manager refuses its fourth question: nothing forgotten, and
+        // nothing carried, its count being its own still.
+        super::restarted(machine, systemctl, "readings.service")
+            .expect_err("a manager that does not forget");
+        assert_eq!(manager.kept.carried("greeter.service"), Ok(2));
+        assert!(super::forget(machine).is_err());
+        assert_eq!(manager.kept.carried("greeter.service"), Ok(2));
+    }
+
     /// A manager of a test's own: a script that counts each time it is
     /// asked, in a directory of its own, and refuses as systemd refuses a
     /// caller that may not.
@@ -233,6 +313,14 @@ pub(crate) mod tests {
             pub(crate) command: String,
             /// What holds the units a breaker stops, and the journal.
             pub(crate) units: crate::held::tests::StandIn,
+            /// What the daemon keeps of the units' restarts, the test's own.
+            pub(crate) kept: crate::units::Kept,
+        }
+
+        /// A unit's run that cannot be read: what the manager's stand-in
+        /// says of every unit.
+        pub(crate) fn unread(_unit: &str) -> Result<crate::units::Run, String> {
+            Err("no manager to read it of".to_owned())
         }
 
         impl Manager {
@@ -258,6 +346,7 @@ pub(crate) mod tests {
                     directory,
                     command,
                     units: crate::held::tests::StandIn::reading(""),
+                    kept: crate::units::Kept::new(),
                 }
             }
 
@@ -267,13 +356,16 @@ pub(crate) mod tests {
                     .map_or(0, |asked| asked.lines().count())
             }
 
-            /// It, on a machine without NetworkManager.
+            /// It, on a machine without NetworkManager, whose units'
+            /// runs are not read.
             pub(crate) fn machine(&self) -> super::super::Machine<'_> {
                 super::super::Machine {
                     forget: &self.command,
                     startup: WITHOUT_NETWORK_MANAGER,
                     units: self.units.units(),
                     journal: crate::journal::JOURNALCTL,
+                    run: unread,
+                    kept: &self.kept,
                 }
             }
         }

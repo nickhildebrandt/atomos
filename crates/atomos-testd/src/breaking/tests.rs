@@ -1103,7 +1103,7 @@ fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader()
         fields: Vec::new(),
     };
     assert_eq!(
-        applied(other).map(|_| ()),
+        applied(other, held::MACHINE).map(|_| ()),
         Err("no breaker for a file-equals claim".to_owned())
     );
 }
@@ -1615,10 +1615,13 @@ fn a_breaker_that_fails_partway_is_mended_all_the_same_and_says_so() {
     assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
     assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
     // And a kind's script, as the prober's kinds are broken.
-    let scripted = super::applied(ByItsKind::Scripted {
-        breaks: format!("echo broken > {quoted} && false"),
-        mends: format!("echo gw > {quoted}"),
-    });
+    let scripted = super::applied(
+        ByItsKind::Scripted {
+            breaks: format!("echo broken > {quoted} && false"),
+            mends: format!("echo gw > {quoted}"),
+        },
+        held::MACHINE,
+    );
     assert!(
         scripted
             .as_ref()
@@ -1660,9 +1663,8 @@ fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
 // Requirement: the claims of the machine's sockets are broken by the
 // daemon's own commands, each a program and its words, no shell, and
 // mended as far as a breaker went where one fails (Q-230; roadmap
-// M3.170). Technique: partition (each kind's plan; a breaker that
-// works, one that fails partway, one that cannot be run). Oracle: the
-// commands' effects on a file of the test's own, and the plans' words.
+// M3.170). Technique: partition (each kind's plan). Oracle: the plans'
+// words.
 #[test]
 fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
     let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind(
@@ -1724,22 +1726,36 @@ fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
         ])],
         "the daemon's own verbs: an image need carry no ip"
     );
+}
 
+// Requirement: as above, a breaker's commands are run, each a program and
+// its words, no shell, and mended as far as they went where one fails
+// (Q-230; roadmap M3.170). Technique: partition (a breaker that works,
+// one that fails partway, one that cannot be run). Oracle: the commands'
+// effects on a file of the test's own, and the plans' words.
+#[test]
+fn a_breaker_s_commands_are_mended_as_far_as_they_went() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let mark = directory.path().join("broken");
     let path = mark.to_str().expect("a path of text");
-    let undo = super::applied(ByItsKind::Commanded {
-        breaks: vec![owned(&["touch", path])],
-        mends: vec![owned(&["rm", path])],
-    })
+    let undo = super::applied(
+        ByItsKind::Commanded {
+            breaks: vec![owned(&["touch", path])],
+            mends: vec![owned(&["rm", path])],
+        },
+        held::MACHINE,
+    )
     .expect("broken");
     assert!(mark.exists());
     undo.apply(held::MACHINE).expect("mended");
     assert!(!mark.exists());
-    let why = super::applied(ByItsKind::Commanded {
-        breaks: vec![owned(&["touch", path]), owned(&["false"])],
-        mends: vec![owned(&["rm", path])],
-    })
+    let why = super::applied(
+        ByItsKind::Commanded {
+            breaks: vec![owned(&["touch", path]), owned(&["false"])],
+            mends: vec![owned(&["rm", path])],
+        },
+        held::MACHINE,
+    )
     .expect_err("it fails partway");
     assert!(
         why.starts_with("failed; the command: false; what it did is mended"),
@@ -1747,10 +1763,13 @@ fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
     );
     assert!(!mark.exists());
     let long = format!("/nonexistent/{}", "breaker".repeat(40));
-    let why = super::applied(ByItsKind::Commanded {
-        breaks: vec![owned(&[&long])],
-        mends: vec![owned(&["false"])],
-    })
+    let why = super::applied(
+        ByItsKind::Commanded {
+            breaks: vec![owned(&[&long])],
+            mends: vec![owned(&["false"])],
+        },
+        held::MACHINE,
+    )
     .expect_err("it cannot be run");
     let cut: String = long.chars().take(240).collect();
     assert!(
@@ -1853,7 +1872,7 @@ fn a_zone_is_broken_to_another_s_offset_and_a_path_not_there_is_not_broken() {
         (ByItsKind::Flipped(missing.clone()), "reading"),
         (ByItsKind::Reowned(missing.clone()), "reading"),
     ] {
-        let why = super::applied(planned).err();
+        let why = super::applied(planned, held::MACHINE).err();
         assert!(
             why.as_deref()
                 .is_some_and(|why| why.starts_with(&format!("{what} {}: ", missing.display()))),

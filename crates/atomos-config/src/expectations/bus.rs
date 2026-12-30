@@ -17,18 +17,8 @@ pub(super) fn derive() -> Vec<Expectation> {
             id: "bus:running".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("bus"),
-            // `ActiveState=active` rather than `is-active` and "active": the
-            // word is inside "inactive".
-            check: Check::CommandOutputContains {
-                argv: [
-                    "systemctl",
-                    "show",
-                    "--property=ActiveState",
-                    "dbus.service",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
-                needle: "ActiveState=active".to_owned(),
+            check: Check::UnitActive {
+                unit: "dbus.service".to_owned(),
             },
         },
         Expectation {

@@ -334,11 +334,11 @@ const THE_HARNESS_LINE_S: (&str, u32, Fitting) = (
 
 /// The daemon's part of every test image's layer (Q-184): the program,
 /// the claims, the networks, the world and the breakers it reads, the
-/// drop-in it holds a stopped unit with, and its unit and the link that
-/// starts it, and the unit that hands the journal to the harness on its
-/// port with the rule that starts it -- in the order the archive holds
-/// them.
-const THE_DAEMON_S: [(&str, u32, Fitting); 10] = [
+/// drop-in it holds a stopped unit with and the one it ends a service's
+/// runs with, and its unit and the link that starts it, and the unit that
+/// hands the journal to the harness on its port with the rule that starts
+/// it -- in the order the archive holds them.
+const THE_DAEMON_S: [(&str, u32, Fitting); 11] = [
     (
         "atomos/test/usr/lib/atomos/atomos-testd",
         0o100_755,
@@ -366,6 +366,11 @@ const THE_DAEMON_S: [(&str, u32, Fitting); 10] = [
     ),
     (
         "atomos/test/usr/lib/atomos/held-stopped.conf",
+        0o100_644,
+        Fitting::Daemon,
+    ),
+    (
+        "atomos/test/usr/lib/atomos/ended-after.conf",
         0o100_644,
         Fitting::Daemon,
     ),
@@ -735,6 +740,7 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
             ("atomos/test/usr/lib/atomos/world", 0o100_644),
             ("atomos/test/usr/lib/atomos/breakers", 0o100_644),
             ("atomos/test/usr/lib/atomos/held-stopped.conf", 0o100_644),
+            ("atomos/test/usr/lib/atomos/ended-after.conf", 0o100_644),
             (
                 "atomos/test/etc/systemd/system/atomos-testd.service",
                 0o100_644
@@ -2074,6 +2080,9 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     // And the drop-in the daemon holds a stopped unit with.
     assert!(after.contains("atomos/test/usr/lib/atomos/held-stopped.conf"));
     assert!(after.contains(atomos_test_image::layer::HELD_STOPPED_DROP_IN));
+    // And the one it ends a service's runs with.
+    assert!(after.contains("atomos/test/usr/lib/atomos/ended-after.conf"));
+    assert!(after.contains(atomos_test_image::layer::ENDED_AFTER_DROP_IN));
     // Without it asked for: no breaking.
     let asking = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
         .expect("a test image");

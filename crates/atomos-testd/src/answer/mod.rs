@@ -405,6 +405,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::sockets::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::units::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::wireguard::about(kind, &fields) {
         return answer;
     }

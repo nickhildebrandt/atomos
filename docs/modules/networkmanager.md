@@ -236,7 +236,7 @@ profiles, the decision and the claims give.
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
+| `networks:backend` | L3 | its manager says `NetworkManager.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)). One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
 | `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
 | `networks:not_shipped/NetworkManager-dispatcher.service` | L3 | `systemctl show --property=LoadState NetworkManager-dispatcher.service` says `LoadState=not-found`: NetworkManager's script runner is not in the image, and systemd finds no file of it anywhere it reads units. Broken by a unit of the name written to `/etc/systemd/system` and systemd reloaded |
 | `networks:unknown_to_the_bus/org.freedesktop.nm_dispatcher` | L3 | A message to `org.freedesktop.nm_dispatcher` that lets the bus start its owner, as NetworkManager's call does (`busctl --system --timeout=5 call org.freedesktop.nm_dispatcher / org.freedesktop.DBus.Peer Ping`), is refused by the bus itself within five seconds: `Call failed: The name org.freedesktop.nm_dispatcher was not provided by any .service files`, on its standard error. Broken by a file of the bus's for the name in `/run/atomos-broken-services`, added to the bus's directories by a policy in `/etc/dbus-1/system.d` that lets root call the name, and the bus reloaded: the bus then asks systemd, and the answer is systemd's that no unit of the name is there |
@@ -244,7 +244,7 @@ profiles, the decision and the claims give.
 | `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
 | `dns:the_machine_asks_nobody` | L3 | Instead of the two above, on a machine told no name server -- a fixed address on networks nobody in the project runs, none of them its way out, and no `dns` block, which `validate` takes: `/etc/resolv.conf` names no `nameserver`, so that no lookup leaves the machine for a resolver nothing in the configuration names. Broken by writing one into the file NetworkManager keeps there |
 | `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat NetworkManager.service` shows, which `harden` derives from Debian's unit and its hardening drop-in -- passes for `NetworkManager.service` on the running machine |
-| `hardening:running/NetworkManager.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
+| `hardening:running/NetworkManager.service` | L3 | its manager says it `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) |
 
 The claims about each profile — `networks:configured/…`, `networks:address/…`,
 `networks:vlan/…` and the rest — ask `nmcli`, and `networks:up/…` asks the

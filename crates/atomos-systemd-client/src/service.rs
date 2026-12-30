@@ -35,6 +35,18 @@ pub const EXEC_MAIN_CODE: Property<i32> = Property::new(SERVICE, "ExecMainCode",
 /// exit status, or the signal's number.
 pub const EXEC_MAIN_STATUS: Property<i32> = Property::new(SERVICE, "ExecMainStatus", Value::int32);
 
+/// How often the manager started it again by its `Restart=` since it last
+/// set the count to nought (`NRestarts`): a start asked for by hand adds
+/// none, and the count is nought when the machine starts and after
+/// `systemctl reset-failed` (systemctl(1)).
+pub const N_RESTARTS: Property<u32> = Property::new(SERVICE, "NRestarts", Value::uint32);
+
+/// When its main process last started, in microseconds of the monotonic
+/// clock since the machine started (`ExecMainStartTimestampMonotonic`); 0
+/// where none has started in this boot.
+pub const EXEC_MAIN_START_MONOTONIC: Property<u64> =
+    Property::new(SERVICE, "ExecMainStartTimestampMonotonic", microseconds);
+
 /// The rule of the changes to the service interface of the unit at `unit`,
 /// sent by the manager: those of one service alone, so that no other
 /// unit's change wakes whoever listens.
@@ -71,8 +83,17 @@ impl MainEnded {
     /// unique name, and says the main process ended.
     #[must_use]
     pub fn read(message: &Message, manager: &str) -> Option<Self> {
+        Self::told(message).filter(|_| message.sender().is_some_and(|sender| *sender == manager))
+    }
+
+    /// The end `message` says, where it is a `PropertiesChanged` of a
+    /// service's interface and says the main process ended, whoever sent
+    /// it: what a connection to the manager alone reads -- its private
+    /// socket ([`crate::manager::PRIVATE_SOCKET`]), where nothing but the manager
+    /// speaks and no message carries a sender. On a bus, [`MainEnded::read`].
+    #[must_use]
+    pub fn told(message: &Message) -> Option<Self> {
         let changed = message.kind() == Kind::Signal
-            && message.sender().is_some_and(|sender| *sender == manager)
             && message
                 .interface()
                 .is_some_and(|interface| *interface == PROPERTIES)

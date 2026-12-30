@@ -408,7 +408,9 @@ where it does not.
 | Claim | Level | What is asked | Broken by |
 | --- | --- | --- | --- |
 | `services:enabled/<name>` | L2 | `systemctl is-enabled` says `enabled` | `systemctl disable`, and enabled again |
-| `services:running/<name>` | L3 | The unit is active | The unit stopped, and started again |
+| `services:running/<name>` | L3 | Its manager says the unit active -- read of systemd's manager itself, once an ask, as `steady` reads it ([`unit-active`](../boot/testd.md#the-file-it-reads)) | The unit stopped, and started again |
+| `services:steady/<name>` | L3 | Its manager started it again on its own no time in the boot (`NRestarts`), each run asked having lasted ten seconds, from the boot's first ask of it on, the restarts the test's own acts made it forget counted -- a program that ends and is restarted runs at every single ask, and is no service ([`unit-steady`](../boot/testd.md#the-file-it-reads)) | As its kind is: a drop-in the test image carries, copied over the unit, ending each run three seconds after it starts (`RuntimeMaxSec=`), which `Restart=on-failure` starts again; taken away, and the manager's count forgotten |
+| `services:listens/<name>/<transport>/<port>` | L3 | A listener of the unit's is at each port `speaks` declares -- a TCP socket listening, a UDP socket bound and not connected -- of its own processes, or of the socket unit that starts it, which the answer names ([`unit-listens`](../boot/testd.md#the-file-it-reads)) | The unit stopped, and started again |
 | `services:command/<name>` | L2 | systemd runs the program the file names, every word of it | A drop-in with another program, taken away again |
 | `services:confined/<name>` | L3 | `systemd-analyze security` scores the unit under 2.0 | A drop-in setting the baseline back to systemd's defaults |
 | `services:package/<name>` | L2 | dpkg says the package is installed | dpkg's database told it is removed, and put back |
@@ -420,6 +422,28 @@ where it does not.
 | `services:reachable/<name>/<network>/tcp/<port>` | L4 | The port answers from each network `reachable_from` names, at the machine's address there -- over TCP: a program that answers in its own protocol over UDP answers a scanner nothing | As its kind is: the prober's own traffic dropped |
 | `services:unreachable/<name>/<network>/<port>` | L4 | And from every other declared network it does not | As its kind is: the port opened from there |
 | `services:narrowed/<name>/<network>/tcp/<port>` | L4 | In place of the first, on a network the internet reaches into where `countries` narrows the service (decision 0092): the prober, at an address no country holds, is refused before the SYN proxy or the service hears it | The set of the countries made the whole internet's; mended by the loader run again |
+
+Where `running`, `steady` or `listens` does not hold, the failure says why in
+the program's own words, in one sentence the test daemon builds of what
+systemd and the journal say ([a unit's run, said](../boot/testd.md#a-units-run-said)):
+the unit's state, its `Result`, how its main process last ended, how often
+its manager started it again, and the last lines it said -- for a program
+that cannot read its configuration,
+
+```text
+greeter.service is failed (failed): its last run ended start-limit-hit, its
+main process with exit status 1; started again by its manager 4 times in this
+boot; its manager logged its last main process's end as exited, status 1; it
+said last: "greeter: cannot read /etc/greeter/greeter.toml: No such file or
+directory (os error 2)" | ...
+```
+
+and for one that listens elsewhere than `speaks` says, every port it does
+listen at: "greeter.service listens on tcp/9090; `speaks` declares
+http/8080". Read these before the program's own logs: the cause is
+usually in its last line. `services:reachable` is the prober's, asked from
+a network, which cannot read the machine; the result record sets it
+beside the unit's own claims.
 
 Beside them the firewall's own claims of every opening: the rule accepted from
 the network's range and no further on a network the internet is behind

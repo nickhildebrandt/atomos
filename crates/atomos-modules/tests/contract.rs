@@ -723,6 +723,8 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&[
             "services:enabled/",
             "services:running/",
+            "services:steady/",
+            "services:listens/",
             "services:command/",
             "services:confined/",
             "services:package/",
