@@ -1227,9 +1227,11 @@ fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
 /// What a stage of the shell script wrote of its part into `division` --
 /// each target's division and the tests it ran of it, as `cargo xtask
 /// parts select` and `parts ran` write them -- or the tests job each test
-/// program it ran ([`crate::programs::schedule::ProgramEvent`]), each a
+/// program it ran ([`crate::programs::schedule::ProgramEvent`]) and the
+/// crates its selection reached ([`crate::affected::Reached`]), each a
 /// line of the events with its job: `{"event":"divided","job":...}`,
-/// `{"event":"ran",...}` or `{"event":"program",...}` as it was written. A line that is neither, or a file that cannot be
+/// `{"event":"ran",...}`, `{"event":"program",...}` or
+/// `{"event":"reach",...}` as it was written. A line that is none of them, or a file that cannot be
 /// read, is a `divided` line of its text or why, which the verdict over the
 /// parts finds no target in. None where the stage divided nothing.
 fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io::Error> {
@@ -1246,7 +1248,10 @@ fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io:
         let mut line = match atomos_json::from_str(text) {
             Ok(atomos_json::Value::Object(fields))
                 if fields.get("event").is_some_and(|event| {
-                    event == "divided" || event == "ran" || event == "program"
+                    event == "divided"
+                        || event == "ran"
+                        || event == "program"
+                        || event == crate::affected::REACHED
                 }) =>
             {
                 fields
@@ -2167,10 +2172,11 @@ mod tests {
         assert!(lines[0].get("target").is_none());
     }
 
-    // Requirement: M0.306, a part's division and the tests it ran reach the
-    // events as written, each with its job; any other line is kept as text
-    // the verdict finds no target in. Technique: partition over the lines a
-    // stage may write. Oracle: the events' kinds and fields.
+    // Requirement: M0.306 and REQ-CI-6196, a part's division, the tests it
+    // ran and a selection's reach reach the events as written, each with its
+    // job; any other line is kept as text the verdict finds no target in.
+    // Technique: partition over the lines a stage may write. Oracle: the
+    // events' kinds and fields.
     #[test]
     fn a_part_s_division_and_what_it_ran_are_events_and_anything_else_is_text() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2182,7 +2188,8 @@ mod tests {
             "{\"event\":\"divided\",\"target\":\"t/q\",\"parts\":[[\"a\"]]}\n\
              {\"event\":\"ran\",\"target\":\"t/q\",\"ran\":[\"a\"]}\n\
              {\"target\":\"t/q\"}\n\
-             garbled\n",
+             garbled\n\
+             {\"event\":\"reach\",\"base\":\"abc\",\"selection\":{\"crates\":{}}}\n",
         )
         .expect("written");
         divided(&mut events, &effect_job(), &division).expect("said");
@@ -2200,10 +2207,12 @@ mod tests {
                 Some("divided"),
                 Some("ran"),
                 Some("divided"),
-                Some("divided")
+                Some("divided"),
+                Some("reach")
             ]
             .map(|event| (event, Some("effect/legacy")))
         );
+        assert_eq!(lines[4]["selection"], atomos_json::json!({"crates": {}}));
         assert_eq!(lines[0]["parts"], atomos_json::json!([["a"]]));
         assert_eq!(lines[1]["ran"], atomos_json::json!(["a"]));
         assert_eq!(lines[2]["text"], "{\"target\":\"t/q\"}");
