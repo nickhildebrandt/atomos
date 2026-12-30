@@ -128,16 +128,15 @@ subject names this crate as hayro writes its subjects (`hayro-jpeg2000:
 
 Of hayro's commits after the one followed, `2d9c177825d0` refuses a
 code-block of more than 31 bit-planes, as T.800 Annex E needs one bit for
-the sign; this crate still admits 32 (`MAX_BITPLANE_COUNT` in
-`src/codestream/packet.rs`), and the refusal with its test is roadmap
-M22.402's. `e189820e21fb` reorders the channels without cloning them, which
+the sign; this crate takes it (`## Changes taken`). `e189820e21fb` reorders the channels without cloning them, which
 `src/conversion.rs` does already.
 
 What is atomos's own throughout: the budget (`atomos-budget`) every read
 and decode draws on -- the decode's bytes reckoned from the header and
 reserved before any plane exists, every list whose length the codestream
-decides reserved as it grows (`held`), the work spent per tile,
-tile-part, packet, precinct, code-block, row and 1,024 samples -- in place
+decides reserved as it grows (`atomos-budget`'s
+`HeldVec`), the work spent per tile,
+tile-part, packet, precinct, code-block, row and 1,024 samples (`work`) -- in place
 of upstream's cancellation; a grid of more than 65,535 tiles, more than a
 tile-part's index names (T.800 A.4.2), refused as the header is read,
 where upstream walks every tile of it; one error enum (`error`);
@@ -145,6 +144,15 @@ where upstream walks every tile of it; one error enum (`error`);
 file; no indexing that can panic on what the input chose; the choice of
 the reduced resolution made exact; no strict mode; the scalar paths
 alone, without SIMD; and the code base's names.
+
+Beyond upstream: quality layers up to T.800's 65,535
+(upstream refuses more than 32), each code-block's segments linked in the
+order of its packets instead of a record for every layer; a precision of
+32 to 38 bits refused as unsupported; Lblock and a segment's length past
+32 bits and a code-block's coding passes past 255 refused by name
+(`Error::TooManyLengthBits`, `Error::TooManyCodingPasses`); a work unit
+per code-block a packet visits; the data's end said as
+`Error::Truncated`, and a decode cut short said by `Decoded::complete`.
 
 The interface is cut to what PDF needs: `Image` read from a JP2 file or a
 raw codestream, `Settings`, `ColourSpace` and `Decoded`, 8-bit samples
@@ -175,6 +183,7 @@ interpreter of roadmap M22.192, which draws a page's images through
 
 ## Changes taken
 
+- `hayro-jpeg2000` pull request 2209, commit `2d9c177825d0` -> `src/codestream/bitplane.rs`, `src/error.rs`, `tests/crafted.rs` -- a code-block using more than 31 bit-planes refused (`Error::TooManyBitplanes`), as T.800 Annex E needs one bit of a coefficient for its sign, and one whose sub-band states more but which uses fewer decoded; here without upstream's bound of 32 on what a sub-band states (REQ-PDF-19)
 - `hayro-jpeg2000` issue 1549 -> `src/lib.rs`, `tests/budget.rs` -- a codestream of 97 bytes stating 100,000 by 100,000 samples makes upstream allocate its whole decoded image (about 95 GB), no budget holding the planes; the issue is open at the commit followed, and this crate reckons the planes' bytes from the header and asks its budget for them before any plane exists, `tests/budget.rs` holding a codestream of the same shape to it (REQ-PDF-17)
 
 ## Upstream tests
@@ -353,7 +362,8 @@ seed of the fuzz target `decode_jpeg2000`.
 - `hayro-jpeg2000:hayro-jpeg2000/src/error.rs` `ColorError::PaletteResolutionFailed` -> `src/error.rs` `Error::PaletteUnresolvable`
 - `hayro-jpeg2000:hayro-jpeg2000/src/error.rs` `ColorError::SyccConversionFailed` -> `src/error.rs` `Error::YcbcrUnconvertible`
 - `hayro-jpeg2000:hayro-jpeg2000/src/error.rs` `ColorError::LabConversionFailed` -> `src/error.rs` `Error::LabUnconvertible`
-- `hayro-jpeg2000:hayro-jpeg2000/src/reader.rs` `BitReader::peak_bits_with_stuffing` -> `src/reader.rs` `BitReader::peek_bits_with_stuffing`
+- `hayro-jpeg2000:hayro-jpeg2000/src/reader.rs` `BitReader` -> `src/reader.rs` `CodestreamReader`
+- `hayro-jpeg2000:hayro-jpeg2000/src/reader.rs` `BitReader::peak_bits_with_stuffing` -> `src/reader.rs` `CodestreamReader::peek_bits_with_stuffing`
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/mod.rs` `parse_raw` -> `src/codestream/mod.rs` `read`
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/mod.rs` `ParsedCodestream` -> `src/codestream/mod.rs` `Codestream`
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/mod.rs` `ComponentData::container` -> `src/codestream/mod.rs` `ComponentData::samples` -- a plain list, not padded for SIMD
@@ -451,7 +461,7 @@ seed of the fuzz target `decode_jpeg2000`.
 What of upstream's `src/` the crate did not take, a unit each of
 `ci/adopted/hayro-jpeg2000.units`, and why.
 
-- `hayro-jpeg2000:hayro-jpeg2000/src/cancel.rs` -- `CancelHandle` and its check of a flag: `atomos-budget`'s request ticket and work serve instead, spent through `src/held.rs` at every tile, packet, code-block and row (REQ-PDF-18)
+- `hayro-jpeg2000:hayro-jpeg2000/src/cancel.rs` -- `CancelHandle` and its check of a flag: `atomos-budget`'s request ticket and work serve instead, spent through `src/work.rs`, and its lists held by `atomos-budget`'s `HeldVec`, at every tile, packet, code-block and row (REQ-PDF-18)
 - `hayro-jpeg2000:hayro-jpeg2000/src/integration.rs` -- the `image` crate's decoding hook and its colour management by `moxcms`: atomos decodes a PDF's JPEG 2000 images through `atomos-pdf-image`, and the PDF side manages colour from the colour space this crate hands on (decision 0254)
 - `hayro-jpeg2000:hayro-jpeg2000/src/math.rs` -- its SIMD types (`fearless_simd`, `jxl_simd`): the scalar arithmetic is inlined where it is used, the crate forbids `unsafe`, and hayro's SIMD is left out by the owner's choice (roadmap M22.188)
 - `hayro-jpeg2000:hayro-jpeg2000/src/sync.rs` -- the `Arc` or `Rc` that the cancel handle used under `no_std`: atomos always builds with `std`, the decoder shares nothing between threads, and the budget's ticket replaces the handle
@@ -462,7 +472,7 @@ What of upstream's `src/` the crate did not take, a unit each of
 - `hayro-jpeg2000:hayro-jpeg2000/src/lib.rs` -> `src/conversion.rs` -- upstream's palette resolution, channel ordering, sYCC, YCCK and `CIELab` conversions and interleaving on their scalar paths alone, the work spent per plane, the channels moved into their order where upstream cloned them, and the planes allocated in the bytes the decode reserved: no SIMD, and the conversion bounded in memory and work (REQ-PDF-17, REQ-PDF-18; roadmap M22.188)
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/mod.rs` -> `src/lib.rs` -- its `parse`'s guess of a raw codestream's colour space by its component count, in `Image::read_codestream`: the colour space belongs to the image's header, which the crate root reads
 - `hayro-jpeg2000:hayro-jpeg2000/src/error.rs` -> `src/error.rs` -- upstream's seven nested enums made one `Error` with `thiserror`, each variant named for what happened, `Stopped(Stop)` in place of `Cancelled`, the variants only the strict mode raised and those no caller reached removed, and `TooManyTiles` added: one error a caller matches, the budget's stop one of its causes (decision 0254)
-- `hayro-jpeg2000:hayro-jpeg2000/src/reader.rs` -> `src/reader.rs` -- the reads made without indexing and the reader cut to what the decoder calls (`peek_bytes`, `peek_byte`, `read_stuff_bit` and `bit_pos` gone), a missing marker said as `NoMarker`: no panic on what the input states, and only what is used kept (decision 0254)
+- `hayro-jpeg2000:hayro-jpeg2000/src/reader.rs` -> `src/reader.rs` -- its `BitReader` named `CodestreamReader` for what it reads -- a codestream's fields, markers and stuffed packet-header bits -- apart from the other codecs' bit readers; the reads made without indexing and the reader cut to what the decoder calls (`peek_bytes`, `peek_byte`, `read_stuff_bit` and `bit_pos` gone), a missing marker said as `NoMarker`: no panic on what the input states, and only what is used kept (decision 0254)
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/mod.rs` -> `src/codestream/mod.rs` -- the planes as plain lists in the bytes the caller reserved in place of a container padded for SIMD, the level shift scalar, `power_of_two` added for `math.rs`'s arithmetic, and an empty tail read leniently where upstream refused a missing codestream: no SIMD, and the planes held to the decode's reservation (REQ-PDF-17; roadmap M22.188)
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/codestream.rs` -> `src/codestream/header.rs` -- every list held of the budget, the step sizes and precinct sizes kept in arrays of the most T.800 allows, the reduced resolution chosen exactly (the most levels whose discarding still leaves the size asked) where upstream takes a logarithm that may fall below it, a grid of more than 65,535 tiles refused as T.800 A.4.2 bounds it, and no strict mode: the header read bounded, the size asked for met, one lenient way (REQ-PDF-17, REQ-PDF-23); not-forwarded: waits for the owner
 - `hayro-jpeg2000:hayro-jpeg2000/src/j2c/tile.rs` -> `src/codestream/tile.rs` -- a tile kept only where a tile-part names it in place of a list of every tile of the grid, every list held, a unit of work per tile-part, per tile-part header marker and per component a coding style or quantisation is set for, the arithmetic checked or saturating, `TilePart` one struct, and no strict mode (no refusal of a missing EOC or of trailing data): a codestream of a few bytes stating 2^32 tiles no longer allocates and walks them (REQ-PDF-17, REQ-PDF-18); not-forwarded: waits for the owner
@@ -484,4 +494,4 @@ What of upstream's `src/` the crate did not take, a unit each of
 - `hayro-jpeg2000:hayro-jpeg2000/src/jp2/cdef.rs` -> `src/jp2/channel_definition.rs` -- the definitions held of the budget once the box is checked to hold the count it states, the type made an `opacity` flag and the association a `u16` with the whole image as `u16::MAX`: no reservation from a stated count alone (REQ-PDF-17)
 - `hayro-jpeg2000:hayro-jpeg2000/src/jp2/cmap.rs` -> `src/jp2/component_mapping.rs` -- the entries held of the budget, an empty box or a length no multiple of four refused before any is read: no reservation from a stated length alone (REQ-PDF-17)
 - `hayro-jpeg2000:hayro-jpeg2000/src/jp2/pclr.rs` -> `src/jp2/palette.rs` -- the entries held of the budget in one list, row by row, in place of a list of lists, once the box is checked to hold every entry: one reservation, none from a stated count alone (REQ-PDF-17)
-- own -> `src/held.rs` -- the budget every decode draws on, in place of hayro-jpeg2000's `cancel` module
+- own -> `src/work.rs` -- the work every decode spends, in place of hayro-jpeg2000's `cancel` module

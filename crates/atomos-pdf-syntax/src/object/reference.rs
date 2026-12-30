@@ -19,13 +19,13 @@
 use core::fmt::{Debug, Display, Formatter};
 
 use crate::object::{Object, ObjectIdentifier, Origin};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 
 impl ObjectIdentifier {
     /// The indirect reference `N G R` at the reader, white space and
     /// comments between its tokens: the identifier of the object it refers
     /// to.
-    pub(crate) fn read_reference(reader: &mut Reader<'_>) -> Option<Self> {
+    pub(crate) fn read_reference(reader: &mut SyntaxReader<'_>) -> Option<Self> {
         reader.attempt(|reader| {
             let number = reader.read_integer()?;
             reader.skip_white_spaces_and_comments();
@@ -58,7 +58,7 @@ impl<'a> MaybeReference<'a> {
     }
 
     /// The indirect reference or the direct object at the reader.
-    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         if origin.has_references()
             && let Some(identifier) = ObjectIdentifier::read_reference(reader)
         {

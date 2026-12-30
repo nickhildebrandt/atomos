@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use atomos_budget::{EntryKind, Held, Key};
+use atomos_budget::{EntryKind, Key, Stored};
 use atomos_paint::kurbo::{Affine, Rect, Shape as _};
 use atomos_paint::list::{DisplayList, Provenance};
 use atomos_pdf_font::Fonts;
@@ -101,7 +101,7 @@ pub fn interpret(
     fonts: &Fonts,
     page: usize,
     purpose: Purpose,
-) -> Option<Arc<Held<Interpretation>>> {
+) -> Option<Arc<Stored<Interpretation>>> {
     let context = document.context();
     let key = Key {
         kind: EntryKind::DisplayList,
@@ -140,7 +140,7 @@ pub fn interpret(
     Some(
         context
             .store()
-            .adopt(key, Held::new(interpretation, reservation)),
+            .adopt(key, Stored::new(interpretation, reservation)),
     )
 }
 

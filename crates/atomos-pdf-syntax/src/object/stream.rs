@@ -45,13 +45,14 @@
 
 use std::fmt::{Debug, Display, Formatter};
 
+use atomos_budget::HeldVec;
+
 use crate::context::Context;
 use crate::diagnostic::Code;
 use crate::filter::{self, Decoded, Filter, ImageCodec, Place};
-use crate::held::HeldVec;
 use crate::object::keys::{DECODE_PARMS, F, FILTER, LENGTH};
 use crate::object::{Array, Dictionary, Name, Object, ObjectIdentifier, Watch};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::scan::first_occurrence;
 use crate::trivia::is_white_space_character;
 
@@ -163,7 +164,7 @@ impl<'a> Stream<'a> {
 
     /// The stream whose dictionary `dictionary` was read, `reader` after the
     /// end-of-line marker that follows `stream`.
-    pub(super) fn read(reader: &mut Reader<'a>, dictionary: Dictionary<'a>) -> Option<Self> {
+    pub(super) fn read(reader: &mut SyntaxReader<'a>, dictionary: Dictionary<'a>) -> Option<Self> {
         let offset = reader.offset();
         // Resolved as a direct object only: a `/Length` that referred to
         // a stream would read this very length again, without end.
@@ -277,7 +278,7 @@ impl Display for Stream<'_> {
 /// Moves over the keyword `stream` and the end-of-line marker after it,
 /// white space and comments before it. Spaces and tabs before the marker,
 /// and a lone CR as the marker, are read too.
-pub(crate) fn skip_stream_start(reader: &mut Reader<'_>) -> Option<()> {
+pub(crate) fn skip_stream_start(reader: &mut SyntaxReader<'_>) -> Option<()> {
     reader.skip_white_spaces_and_comments();
     reader.read_keyword(b"stream")?;
     reader.forward_while(|byte| matches!(byte, b' ' | b'\t'));
@@ -286,7 +287,7 @@ pub(crate) fn skip_stream_start(reader: &mut Reader<'_>) -> Option<()> {
 
 /// The `length` bytes at `reader`, where `endstream` follows them after white
 /// space or none.
-fn read_data<'a>(reader: &mut Reader<'a>, length: usize) -> Option<&'a [u8]> {
+fn read_data<'a>(reader: &mut SyntaxReader<'a>, length: usize) -> Option<&'a [u8]> {
     let data = reader.read_bytes(length)?;
     reader.skip_white_spaces();
     reader.forward_tag(b"endstream")?;
@@ -304,7 +305,7 @@ enum Stop {
 
 /// The data at `reader`, ended by the first `endstream` or `endobj` before the
 /// next object's header; `reader` is moved past `endstream`, or to `endobj`.
-fn find_data<'a>(reader: &mut Reader<'a>) -> Option<&'a [u8]> {
+fn find_data<'a>(reader: &mut SyntaxReader<'a>) -> Option<&'a [u8]> {
     let tail = reader.tail()?;
     let stop = next_stop(tail);
     let window = tail.get(..stop.map_or(tail.len(), |(at, _)| at))?;

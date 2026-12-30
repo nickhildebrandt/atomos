@@ -72,7 +72,7 @@ fn a_text_region_drawing_on_more_than_2_to_the_20_symbols_is_refused() {
             region,
         ],
     );
-    assert_eq!(decode_embedded(&page).map(drop), Err(Error::SymbolCount));
+    assert_eq!(decode_embedded(&page).map(drop), Err(Error::TooManySymbols));
 }
 
 /// Verifies: REQ-PDF-20. Technique: combinatorial. Oracle: reference.

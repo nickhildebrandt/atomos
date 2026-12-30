@@ -21,9 +21,12 @@
 //!   document's reusable results -- objects, decoded streams, fonts, images,
 //!   colour transforms, glyph coverage -- whose entries hold reservations of
 //!   the budget and are evicted when the budget runs short (`MuPDF`'s
-//!   `fz_store` is the model, not the code); each value a [`Held`], its
+//!   `fz_store` is the model, not the code); each value a [`Stored`], its
 //!   reservation in its own allocation, so that its bytes stay held for as
 //!   long as anyone holds it.
+//! - [`HeldVec`]: the one growing list whose capacity is reserved before
+//!   it is allocated -- the cross-reference data, a symbol dictionary, a
+//!   tile's code-blocks -- and given back when it is dropped.
 //!
 //! The crate depends on nothing of atomos's: the PDF crates and the shared
 //! display list (`atomos-paint`, which knows no PDF) both reach it.
@@ -32,11 +35,13 @@
 
 mod budget;
 mod cancel;
+mod held;
 mod store;
 
 pub use budget::{Budget, Exhausted, Limits, Relief, Reservation, Resource};
 pub use cancel::{Cancellation, Cancelled, Ticket};
-pub use store::{EntryKind, Held, Key, Store};
+pub use held::{HeldVec, bytes_of};
+pub use store::{EntryKind, Key, Store, Stored};
 
 /// Why work stopped before it was done: its budget refused, or the request
 /// it was done for is stale.
