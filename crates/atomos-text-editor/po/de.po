@@ -113,11 +113,9 @@ msgstr "Änderungen verwerfen und _neu laden"
 msgid "Save a _Copy"
 msgstr "Eine Kopie _speichern"
 
-msgid "Document Restored"
-msgstr "Dokument wiederhergestellt"
-
-msgid "Unsaved document has been restored."
-msgstr "Ungespeichertes Dokument wurde wiederhergestellt."
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Draft Restored"
+msgstr "Entwurf wiederhergestellt"
 
 msgid "Save _As"
 msgstr "_Speichern unter"
@@ -125,12 +123,6 @@ msgstr "_Speichern unter"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Schließen"
-
-msgid "Draft Changes Restored"
-msgstr "Änderungen am Entwurf wiederhergestellt"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Ungespeicherte Änderungen am Dokument wurden wiederhergestellt."
 
 msgid "_Discard"
 msgstr "_Verwerfen"
@@ -226,8 +218,9 @@ msgstr "Dokumente, die eine Datei haben, zwei Sekunden nach jeder Änderung spei
 msgid "_Restore Session"
 msgstr "Sitzung _wiederherstellen"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Vorherige Sitzung wiederherstellen, wenn Texteditor gestartet wird"
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr "Vorherige Sitzung wiederherstellen, wenn Texteditor gestartet wird. Ist dies aus, bleiben Entwürfe dennoch erhalten und werden unter „Öffnen“ aufgeführt"
 
 msgid "_Clear History"
 msgstr "Chronik _leeren"
@@ -267,9 +260,6 @@ msgstr "Zeichen, ohne Leerzeichen"
 
 msgid "All Characters"
 msgstr "Alle Zeichen"
-
-msgid "Remove"
-msgstr "Entfernen"
 
 msgid "Replace"
 msgstr "Ersetzen"
@@ -573,6 +563,11 @@ msgstr "Etwa vor einem Jahr"
 msgid "An hour ago"
 msgstr "Vor einer Stunde"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr "Änderungen vom %s, noch nicht in der Datei gespeichert."
+
 msgid "Clear File History?"
 msgstr "Dateichronik leeren?"
 
@@ -583,6 +578,15 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "»%s« konnte nicht ausgeführt werden"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Delete Draft"
+msgstr "Entwurf löschen"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr "„%s“ löschen?"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -620,8 +624,17 @@ msgstr "Die Hervorhebung ist für die sehr langen Zeilen dieses Dokuments ausges
 msgid "Highlighting is off for this large document"
 msgstr "Die Hervorhebung ist für dieses große Dokument ausgeschaltet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Its text is lost."
+msgstr "Der Text geht verloren."
+
 msgid "Just now"
 msgstr "Gerade eben"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr "Zuletzt geändert am %s. Noch nicht gespeichert."
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -636,6 +649,10 @@ msgstr "Neues Dokument"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Nächste Seite"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Not saved yet"
+msgstr "Noch nicht gespeichert"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Offene Dokumente enthalten ungespeicherte Änderungen. Diese werden unwiederbringlich verloren gehen."
@@ -670,6 +687,14 @@ msgstr "Druckvorschau"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Druckeinstellungen nicht gespeichert"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr "Zuletzt verwendete Dateien werden aus der Liste entfernt. Entwürfe bleiben erhalten."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Remove From List"
+msgstr "Aus der Liste entfernen"
 
 msgid "Reset Zoom"
 msgstr "Vergrößerung zurücksetzen"
@@ -734,9 +759,6 @@ msgstr "Die ungespeicherten Änderungen von »%s« konnten nicht aufbewahrt werd
 msgid "There are unsaved documents"
 msgstr "Es gibt ungespeicherte Dokumente"
 
-msgid "This action cannot be undone"
-msgstr "Diese Aktion kann nicht rückgängig gemacht werden"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Heute"
@@ -780,6 +802,10 @@ msgstr "_Abbrechen"
 
 msgid "_Clear All"
 msgstr "Alles _leeren"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Delete Draft"
+msgstr "Entwurf _löschen"
 
 msgid "_Discard All"
 msgstr "Alles ver_werfen"

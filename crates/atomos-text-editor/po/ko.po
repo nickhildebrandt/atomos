@@ -113,11 +113,8 @@ msgstr "바뀐 내용을 버리고 다시 불러오기(_D)"
 msgid "Save a _Copy"
 msgstr "복사물 저장(_C)"
 
-msgid "Document Restored"
-msgstr "문서 복원함"
-
-msgid "Unsaved document has been restored."
-msgstr "저장하지 않은 문서를 복원했습니다."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "다른 이름으로 저장(_A)"
@@ -125,12 +122,6 @@ msgstr "다른 이름으로 저장(_A)"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "닫기"
-
-msgid "Draft Changes Restored"
-msgstr "바뀐 초안 복원함"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "저장하지 않은 문서의 바뀐 내용을 복원했습니다."
 
 msgid "_Discard"
 msgstr "버리기(_D)"
@@ -226,8 +217,8 @@ msgstr "파일이 있는 문서를 바꿀 때마다 2초 뒤에, 그리고 창�
 msgid "_Restore Session"
 msgstr "세션 복원(_R)"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "텍스트 편집기를 시작할 때 이전 세션으로 돌아갑니다"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "기록 지우기(_C)"
@@ -267,9 +258,6 @@ msgstr "문자, 공백제외"
 
 msgid "All Characters"
 msgstr "모든 문자"
-
-msgid "Remove"
-msgstr "제거"
 
 msgid "Replace"
 msgstr "바꾸기"
@@ -565,6 +553,10 @@ msgstr "1년 전"
 msgid "An hour ago"
 msgstr "1시간 전"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "파일 기록을 지우겠습니까?"
 
@@ -575,6 +567,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "“%s”을(를) 실행할 수 없습니다"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -612,8 +611,15 @@ msgstr "이 문서의 행이 매우 길어 강조를 껐습니다"
 msgid "Highlighting is off for this large document"
 msgstr "이 문서가 커서 강조를 껐습니다"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "지금"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -628,6 +634,9 @@ msgstr "새 문서"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "다음 페이지"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "열어둔 문서에 저장하지 않은 내용이 있습니다. 저장하지 않은 내용은 완전히 잃게 됩니다."
@@ -662,6 +671,12 @@ msgstr "인쇄 미리 보기"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "인쇄 설정을 보관하지 못함"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "크기 초기화"
@@ -726,9 +741,6 @@ msgstr "“%s”의 저장하지 않은 바뀐 내용을 보관할 수 없습니
 msgid "There are unsaved documents"
 msgstr "저장하지 않은 문서가 있습니다"
 
-msgid "This action cannot be undone"
-msgstr "이 작업은 취소할 수 없습니다"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "오늘"
@@ -772,6 +784,9 @@ msgstr "취소(_C)"
 
 msgid "_Clear All"
 msgstr "모두 버리기(_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "모두 버리기(_D)"

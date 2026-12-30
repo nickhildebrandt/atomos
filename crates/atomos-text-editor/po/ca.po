@@ -113,11 +113,8 @@ msgstr "_Descarta els canvis i torna a carregar"
 msgid "Save a _Copy"
 msgstr "Desa'n una _còpia"
 
-msgid "Document Restored"
-msgstr "Document restaurat"
-
-msgid "Unsaved document has been restored."
-msgstr "S'ha restaurat el document sense desar."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "_Anomena i desa"
@@ -125,12 +122,6 @@ msgstr "_Anomena i desa"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Tanca"
-
-msgid "Draft Changes Restored"
-msgstr "Canvis d'esborrany restaurats"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "S'han restaurat els canvis no desats al document."
 
 msgid "_Discard"
 msgstr "_Descarta"
@@ -226,8 +217,8 @@ msgstr "Desa els documents que tenen un fitxer dos segons després de cada canvi
 msgid "_Restore Session"
 msgstr "_Restaura la sessió"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Torna a la sessió anterior quan s'iniciï l'Editor de text"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Neteja l'historial"
@@ -267,9 +258,6 @@ msgstr "Caràcters, sense espais"
 
 msgid "All Characters"
 msgstr "Tots els caràcters"
-
-msgid "Remove"
-msgstr "Elimina"
 
 msgid "Replace"
 msgstr "Substitueix"
@@ -574,6 +562,10 @@ msgstr "Fa aproximadament un any"
 msgid "An hour ago"
 msgstr "Fa una hora"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Voleu netejar l'historial de fitxers?"
 
@@ -584,6 +576,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "No s'ha pogut executar «%s»"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -621,8 +620,15 @@ msgstr "El ressaltat està desactivat per a les línies molt llargues d'aquest d
 msgid "Highlighting is off for this large document"
 msgstr "El ressaltat està desactivat per a aquest document gran"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Ara mateix"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -637,6 +643,9 @@ msgstr "Document nou"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Pàgina següent"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Els documents oberts contenen canvis sense desar. Els canvis que no es desin es perdran permanentment."
@@ -671,6 +680,12 @@ msgstr "Previsualitza la impressió"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "No s'ha conservat la configuració d'impressió"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Reinicialitza el zoom"
@@ -735,9 +750,6 @@ msgstr "No s'han pogut conservar els canvis no desats de «%s»: %s"
 msgid "There are unsaved documents"
 msgstr "Hi ha documents sense desar"
 
-msgid "This action cannot be undone"
-msgstr "Aquesta acció no es pot desfer"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Avui"
@@ -781,6 +793,9 @@ msgstr "_Cancel·la"
 
 msgid "_Clear All"
 msgstr "_Neteja-ho tot"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Descarta-ho tot"

@@ -113,11 +113,8 @@ msgstr "_Rexeitar cambios e recargar"
 msgid "Save a _Copy"
 msgstr "Gardar unha _copia"
 
-msgid "Document Restored"
-msgstr "Documento restaurado"
-
-msgid "Unsaved document has been restored."
-msgstr "Restaurouse o documento sen cargar."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Gardar _como"
@@ -125,12 +122,6 @@ msgstr "Gardar _como"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Pechar"
-
-msgid "Draft Changes Restored"
-msgstr "Cambios no borrador restaurados"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Restauráronse os cambios sen gardar do documento."
 
 msgid "_Discard"
 msgstr "_Rexeitar"
@@ -226,8 +217,8 @@ msgstr "Gardar os documentos que teñen un ficheiro dous segundos despois de cad
 msgid "_Restore Session"
 msgstr "_Restaurar sesión"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Volver á súa anterior sesión cando inicia o Editor de Texto"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Limpar historial"
@@ -267,9 +258,6 @@ msgstr "Caracteres, sen espazos"
 
 msgid "All Characters"
 msgstr "Todos os caracters"
-
-msgid "Remove"
-msgstr "Eliminar"
 
 msgid "Replace"
 msgstr "Substituír"
@@ -568,6 +556,10 @@ msgstr "Hai un ano"
 msgid "An hour ago"
 msgstr "Hai unha hora"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Limpar historial de ficheiros?"
 
@@ -578,6 +570,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Non foi posíbel executar «%s»"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -615,8 +614,15 @@ msgstr "O realce está desactivado para as liñas moi longas deste documento"
 msgid "Highlighting is off for this large document"
 msgstr "O realce está desactivado para este documento grande"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Agora mesmo"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -631,6 +637,9 @@ msgstr "Novo documento"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Páxina seguinte"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Abrir documentos que conteñen cambios sen gardar. Os cambios non gardados perderanse de forma permanente."
@@ -665,6 +674,12 @@ msgstr "Vista previa da impresión"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Non se conservou a configuración de impresión"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Reiniciar ampliación"
@@ -729,9 +744,6 @@ msgstr "Non foi posíbel conservar os cambios sen gardar de «%s»: %s"
 msgid "There are unsaved documents"
 msgstr "Hai documentos sen gardar"
 
-msgid "This action cannot be undone"
-msgstr "Esta acción non se pode desfacer"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Hoxe"
@@ -775,6 +787,9 @@ msgstr "_Cancelar"
 
 msgid "_Clear All"
 msgstr "_Limpar todo"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Rexeitar todo"

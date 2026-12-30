@@ -114,11 +114,8 @@ msgstr "أ_همل التغييرات وأعِد التحميل"
 msgid "Save a _Copy"
 msgstr "احفظ _نسخة"
 
-msgid "Document Restored"
-msgstr "استُعيد المستند"
-
-msgid "Unsaved document has been restored."
-msgstr "استعيد المستند الغير محفوظ."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "_احفظ باسم"
@@ -126,12 +123,6 @@ msgstr "_احفظ باسم"
 # Taken from GNOME's gnome-shell-extensions catalogue (main, 1a7951ac6c1f).
 msgid "Close"
 msgstr "أغلق"
-
-msgid "Draft Changes Restored"
-msgstr "استُعيدت تغييرات المسودة"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "استُعيدت تغييرات المستند الغير محفوظة."
 
 msgid "_Discard"
 msgstr "أ_همل"
@@ -227,8 +218,8 @@ msgstr "يحفظ المستندات التي لها ملف بعد ثانيتين
 msgid "_Restore Session"
 msgstr "است_عادة الجلسة"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "يعيدك إلى جلستك السابقة عند بدء محرِّر النصوص"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "ا_محُ التأريخ"
@@ -268,9 +259,6 @@ msgstr "المحارف، بدون مسافات"
 
 msgid "All Characters"
 msgstr "كل المحارف"
-
-msgid "Remove"
-msgstr "أزل"
 
 msgid "Replace"
 msgstr "استبدل"
@@ -593,6 +581,10 @@ msgstr "منذ سنة تقريبًا"
 msgid "An hour ago"
 msgstr "منذ ساعة"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "سَتَمْحُ تأريخ الملف؟"
 
@@ -603,6 +595,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "تعذَّر تشغيل «%s»"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -640,8 +639,15 @@ msgstr "الإبراز معطَّل لأسطر هذا المستند الطوي�
 msgid "Highlighting is off for this large document"
 msgstr "الإبراز معطَّل لهذا المستند الكبير"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "للتو"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -656,6 +662,9 @@ msgstr "مستند جديد"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "الصفحة التالية"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "في المستندات المفتوحة تغييرات لم تحفظ. ستُحذف التغييرات الغير المحفوظة نهائيًا."
@@ -690,6 +699,12 @@ msgstr "معاينة الطباعة"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "لم تُحفظ إعدادات الطباعة"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "صفِّر التحجيم"
@@ -754,9 +769,6 @@ msgstr "تعذَّر الاحتفاظ بتغييرات «%s» غير المحف�
 msgid "There are unsaved documents"
 msgstr "توجد مستندات غير محفوظة"
 
-msgid "This action cannot be undone"
-msgstr "لا يمكن التراجع عن هذا الإجراء"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "اليوم"
@@ -800,6 +812,9 @@ msgstr "أ_لغِ"
 
 msgid "_Clear All"
 msgstr "ام_حُ الكل"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "أ_همل الكل"

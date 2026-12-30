@@ -19,24 +19,25 @@ use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
-use atomos_document_scanner::drafting;
+use atomos_document_scanner::drafting::{self, DOCUMENT, Drafted};
 use atomos_document_scanner::jpeg;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::{SCHEMA, keys};
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
-use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
 use atomos_document_scanner_model::pixels::{Colour, Pixels};
+use atomos_drafts::{INDEX, Store};
 use atomos_journal::Priority;
 use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED;
 
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
 use super::{
-    act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents, drained,
-    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text, until,
+    act, alert, chooser_answered, descendants, dialog_of, dismissed, display_variable, documents,
+    drained, fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text,
+    until,
 };
 
 /// The tests of this module that run before any other names the Documents
@@ -96,6 +97,10 @@ pub(crate) fn document_tests() -> Vec<Test> {
         Test::new(
             "a_draft_that_cannot_be_written_leaves_the_document_whole",
             draft_unwritable,
+        ),
+        Test::new(
+            "a_draft_of_no_place_is_said_in_the_window_and_the_document_saved",
+            draft_of_no_place,
         ),
         Test::new(
             "a_change_made_while_the_draft_is_read_is_not_kept_over_it",
@@ -203,7 +208,8 @@ fn changed_while_saving() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-saving-");
     let directory = root.path().join("draft");
-    let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
+    let scanning =
+        Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -221,7 +227,7 @@ fn changed_while_saving() {
     assert_eq!(starts(&path), PDF);
     assert!(window.changed());
     drafted_until("the draft holds the page turned", &directory, || {
-        drafting::restored(&directory).is_ok_and(|pages| {
+        restored_at(&directory).is_ok_and(|pages| {
             pages
                 .first()
                 .is_some_and(|(page, _)| Some(page) == window.pages().first())
@@ -229,7 +235,7 @@ fn changed_while_saving() {
     });
     window.destroy();
     scanning.finish();
-    assert!(directory.join(draft::INDEX).exists());
+    assert!(directory.join(DOCUMENT).join(INDEX).exists());
     assert_eq!(draft_pages(&directory), 1);
 }
 
@@ -630,17 +636,20 @@ fn inhibited() {
 }
 
 /// Runs the main loop until `done`, woken by what the draft's worker
-/// writes into `directory`. The worker is a thread of its own and
-/// dispatches nothing on the main context, so a monitor of the directory
-/// tells the wait (the test kit's `wait`); the directory is made
-/// first where the worker has not made it yet, as the worker makes it.
+/// writes into the document's draft in the store at `directory`. The
+/// worker is a thread of its own and dispatches nothing on the main
+/// context, so a monitor of the draft's directory tells the wait (the test
+/// kit's `wait`); the directory is made first where the worker has not
+/// made it yet, as the store makes it -- after the sweep, which ran as the
+/// draft was opened.
 fn drafted_until(what: &str, directory: &Path, done: impl Fn() -> bool) {
+    let draft = directory.join(DOCUMENT);
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(directory)
+        .create(&draft)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let monitor = gio::File::for_path(directory)
+    let monitor = gio::File::for_path(&draft)
         .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     monitor.connect_changed(|_, _, _, _| ());
@@ -648,9 +657,15 @@ fn drafted_until(what: &str, directory: &Path, done: impl Fn() -> bool) {
     monitor.cancel();
 }
 
-/// The pages of the draft in `directory`, as the draft reads them back.
+/// The pages of the draft in the store at `directory`, as the draft reads
+/// them back.
 fn draft_pages(directory: &Path) -> usize {
-    drafting::restored(directory).map_or(0, |pages| pages.len())
+    restored_at(directory).map_or(0, |pages| pages.len())
+}
+
+/// The pages of the draft in the store at `directory`, read back.
+fn restored_at(directory: &Path) -> Result<Vec<Drafted>, drafting::Error> {
+    drafting::restored(&Store::in_directory(directory.to_owned()))
 }
 
 /// A document scanned and turned is kept in its draft a moment later; a
@@ -661,7 +676,8 @@ fn drafted() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-");
     let directory = root.path().join("draft");
-    let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
+    let scanning =
+        Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -670,7 +686,7 @@ fn drafted() {
     super::select(&window, 0);
     act(&window, "win.rotate-right", None);
     drafted_until("the draft holds both pages turned", &directory, || {
-        drafting::restored(&directory).is_ok_and(|pages| {
+        restored_at(&directory).is_ok_and(|pages| {
             pages.len() == 2
                 && pages
                     .first()
@@ -680,7 +696,7 @@ fn drafted() {
     let before = window.pages();
     window.destroy();
     scanning.finish();
-    let again = Scanning::at(service.socket()).drafting_in(directory.clone());
+    let again = Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), again.clone());
     window.present();
     idle(&window);
@@ -695,7 +711,7 @@ fn drafted() {
     saved_at(&window, &saved.path().join("letter.pdf"));
     window.destroy();
     again.finish();
-    assert!(!directory.join(draft::INDEX).exists());
+    assert!(!directory.join(DOCUMENT).exists());
     assert_eq!(draft_pages(&directory), 0);
 }
 
@@ -704,9 +720,12 @@ fn drafted() {
 fn draft_unreadable() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-unreadable-");
-    std::fs::write(root.path().join(draft::INDEX), b"no draft at all\n")
+    let index = root.path().join(DOCUMENT).join(INDEX);
+    std::fs::create_dir_all(root.path().join(DOCUMENT))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let scanning = Scanning::at(service.socket()).drafting_in(root.path().to_owned());
+    std::fs::write(&index, b"no draft at all\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let scanning =
+        Scanning::at(service.socket()).drafting_in(Store::in_directory(root.path().to_owned()));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -715,8 +734,7 @@ fn draft_unreadable() {
     window.destroy();
     scanning.finish();
     assert_eq!(
-        std::fs::read(root.path().join(draft::INDEX))
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        std::fs::read(&index).unwrap_or_else(|error| panic!("{}", said(&error))),
         b"no draft at all\n"
     );
 }
@@ -730,7 +748,8 @@ fn draft_unwritable() {
     let blocking = root.path().join("file");
     std::fs::write(&blocking, b"not a directory\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let scanning = Scanning::at(service.socket()).drafting_in(blocking.join("draft"));
+    let scanning =
+        Scanning::at(service.socket()).drafting_in(Store::in_directory(blocking.join("draft")));
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
@@ -744,6 +763,49 @@ fn draft_unwritable() {
     assert!(blocking.is_file());
 }
 
+/// Verifies: R22.13; the coordinator's ruling of 2026-12-28, one rule for
+/// an app with no state directory. Technique: fault injection -- the
+/// draft's store of no place. Oracle: specification -- the window says in
+/// a banner that the scanned pages are not kept until they are saved, and
+/// why, in the store's words; the document is scanned and saved all the
+/// same, and no other window shows the banner.
+fn draft_of_no_place() {
+    let service = ScanService::serving(Script::one_scanner());
+    let root = scratch("draft-of-no-place-");
+    let scanning = Scanning::at(service.socket()).drafting_in(Store::nowhere());
+    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    window.present();
+    idle(&window);
+    let unkept = messages::filled(
+        messages::PAGES_UNKEPT,
+        &[&said(&atomos_drafts::Error::Unplaced)],
+    );
+    assert_eq!(revealed_banners(&window), [unkept]);
+    scanned(&window, "single");
+    saved_at(&window, &root.path().join("letter.pdf"));
+    window.destroy();
+    scanning.finish();
+    assert_eq!(starts(&root.path().join("letter.pdf")), PDF);
+    let kept =
+        Scanning::at(service.socket()).drafting_in(Store::in_directory(root.path().join("drafts")));
+    let window = Window::new(&registered(), &fresh_settings(), kept.clone());
+    window.present();
+    idle(&window);
+    assert_eq!(revealed_banners(&window), Vec::<String>::new());
+    window.destroy();
+    kept.finish();
+}
+
+/// The titles of the banners `window` reveals.
+fn revealed_banners(window: &Window) -> Vec<String> {
+    descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<adw::Banner>().ok())
+        .filter(adw::Banner::is_revealed)
+        .map(|banner| banner.title().to_string())
+        .collect()
+}
+
 /// A change made while the draft is read back -- before the window has
 /// taken its pages -- asks nothing of the draft: the pages read back are
 /// the document, and the draft keeps them.
@@ -751,7 +813,7 @@ fn changed_while_restoring() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-restoring-");
     let directory = root.path().join("draft");
-    let first = Scanning::at(service.socket()).drafting_in(directory.clone());
+    let first = Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), first.clone());
     window.present();
     idle(&window);
@@ -761,7 +823,7 @@ fn changed_while_restoring() {
     });
     window.destroy();
     first.finish();
-    let again = Scanning::at(service.socket()).drafting_in(directory.clone());
+    let again = Scanning::at(service.socket()).drafting_in(Store::in_directory(directory.clone()));
     let window = Window::new(&registered(), &fresh_settings(), again.clone());
     assert!(window.is_busy());
     window.reorder("reverse");
@@ -778,7 +840,8 @@ fn changed_while_restoring() {
 fn draft_ended() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-ended-");
-    let scanning = Scanning::at(service.socket()).drafting_in(root.path().join("draft"));
+    let scanning =
+        Scanning::at(service.socket()).drafting_in(Store::in_directory(root.path().join("draft")));
     scanning.finish();
     let window = Window::new(&registered(), &fresh_settings(), scanning);
     window.present();
