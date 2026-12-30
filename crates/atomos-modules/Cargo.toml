@@ -303,6 +303,9 @@ atomos-base-line = { workspace = true }
 atomos-cache = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # The client the bus policies the modules write are held to on a running
 # bus with: each call a policy grants made, and refused to an account
 # outside it; and the messages a test asks the compiled bus policy about,

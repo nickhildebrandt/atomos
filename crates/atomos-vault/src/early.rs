@@ -28,7 +28,7 @@ use crate::unlock::UnlockKey;
 pub const EARLY_KEY: usize = 32;
 
 /// What the early key is derived under, from the unlock key.
-const EARLY_LABEL: &[u8] = b"atomos early key";
+pub(crate) const EARLY_LABEL: &[u8] = b"atomos early key";
 
 /// The configuration's word for the way the TPM opens the vault.
 const BY_THE_TPM: &str = "tpm";
