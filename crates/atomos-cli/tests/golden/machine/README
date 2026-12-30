@@ -52,7 +52,9 @@ neighbour
   its label, its UUID or its partition type (`stand_in.rs`), never by its
   name.
 - On the virtual clock: `-accel tcg,thread=single -icount
-  shift=auto,sleep=off -cpu max`, as before.
+  shift=0,sleep=off -cpu max`: each instruction a nanosecond of the
+  machine's own time since 2026-12-29 (measurement 0516), where it was
+  `shift=auto`.
 - Its serial line, typed at: the same socket and log.
 
 What no test of `atomos test` depended on: a card's slot where its image

@@ -296,7 +296,7 @@ fn an_emulated_bench_held_and_ending_at_its_reboot_says_each_once() {
     let emulated = told(&machine);
     assert!(
         emulated.starts_with(
-            "-accel tcg,thread=single -icount shift=auto,sleep=off -cpu max,hypervisor=off \
+            "-accel tcg,thread=single -icount shift=0,sleep=off -cpu max,hypervisor=off \
              -smp 4 "
         ),
         "{emulated}"
@@ -326,7 +326,7 @@ fn an_emulated_bench_held_and_ending_at_its_reboot_says_each_once() {
     for (accelerator, told_as) in [
         (
             Accelerator::Emulated,
-            "-accel tcg,thread=single -icount shift=auto,sleep=off -cpu Haswell-v2,hypervisor=off ",
+            "-accel tcg,thread=single -icount shift=0,sleep=off -cpu Haswell-v2,hypervisor=off ",
         ),
         (
             Accelerator::Kvm,
