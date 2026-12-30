@@ -5,7 +5,11 @@
 //! amended 2026-12-23), the first byte choosing:
 //!
 //! - an even one: the rest as a kept key, through `key::KeyBlob::read`: a
-//!   key read is the bytes it reads from when written again;
+//!   key read is the bytes it reads from when written again; and its two
+//!   halves held to what they say, as `atomos_cryptography::tpm` holds them
+//!   before the TPM is asked to load them (`KeyPair::checked`) -- the
+//!   public area through atomos's own binding, libtss2-mu's
+//!   `Tss2_MU_TPM2B_PUBLIC_Unmarshal` (decision 0422; M3.309);
 //! - an odd one: the rest as `.pcrsig`, systemd-measure's JSON, through
 //!   `policy::SignedPolicy::read`, for a fixed key: a file read is one
 //!   `atomos-json`'s `Value`, which reads every value, reads too, and names
@@ -18,6 +22,7 @@
 //! Checksums: none: a kept key's private part carries the integrity HMAC
 //! of TPM 2.0, which only the TPM checks, when it loads the key.
 
+use atomos_cryptography::tpm::KeyPair;
 use atomos_tpm::key::KeyBlob;
 use atomos_tpm::policy::{PolicyKey, SignedPolicy};
 
@@ -33,6 +38,14 @@ fn exercise(data: &[u8]) {
     if selector % 2 == 0 {
         if let Ok(blob) = KeyBlob::read(rest) {
             assert_eq!(blob.to_bytes(), rest, "a kept key written again differs");
+            let (public, wrapped) = public_half(rest);
+            let pair = KeyPair {
+                public: public.to_vec(),
+                wrapped: wrapped.to_vec(),
+            };
+            // Whatever the halves hold, the check refuses them or passes
+            // them, never a crash inside libtss2-mu.
+            let _ = pair.checked();
         }
     } else {
         let key = PolicyKey::read(KEY).expect("the fixture is a key");
@@ -66,6 +79,15 @@ fn named(json: &[u8], fingerprint: &[u8; 32], approved: &[u8; 32]) -> bool {
                 .and_then(atomos_json::Value::as_str)
                 .is_some_and(|text| text.eq_ignore_ascii_case(&hex::encode(approved)))
     })
+}
+
+/// The public half of a kept key `KeyBlob::read` read, and the rest: a
+/// `TPM2B_PUBLIC`, framed by its own size.
+fn public_half(kept: &[u8]) -> (&[u8], &[u8]) {
+    let size = kept
+        .first_chunk::<2>()
+        .map_or(0, |size| usize::from(u16::from_be_bytes(*size)));
+    kept.split_at((2 + size).min(kept.len()))
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
