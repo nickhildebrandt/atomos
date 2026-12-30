@@ -63,9 +63,10 @@
 //!   each, its lines in the order of their keys
 //!   ([`atomos_objects::KernelDirectory`], roadmap M3.138); the file of
 //!   lines or of a download's bytes, the directory and the download
-//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144); an
-//!   enablement (roadmap M3.142; a unit's and a drop-in's realiser wait for
-//!   the unit module to render their text); the
+//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144); a unit,
+//!   said typed for the unit module to render and lay, and an enablement
+//!   (roadmap M3.142 and M3.325; a drop-in's realiser waits for M3.325's
+//!   second part); the
 //!   accounts' aggregate's owner, its composer adding every contribution
 //!   to the four account databases the tree holds, an account's home and
 //!   a group (roadmap M3.140, M3.207).
@@ -110,6 +111,7 @@ mod realiser_group;
 mod realiser_kmod;
 mod realiser_owns;
 mod realiser_sysctl;
+mod realiser_unit;
 pub mod realisers;
 mod reason;
 mod record;

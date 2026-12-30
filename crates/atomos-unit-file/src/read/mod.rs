@@ -387,6 +387,36 @@ pub(crate) fn header_safe(name: &str) -> bool {
     })
 }
 
+/// The specifiers systemd replaces in a unit's value as it loads the unit,
+/// each the character after its `%` (systemd.unit(5), "Specifiers": the
+/// unit's names, its directories, its user's, the machine's and the
+/// system's), `%` itself among them for a percent sign. The three the
+/// manual calls deprecated (`%c`, `%r`, `%R`) and those it names for newer
+/// versions than the image's are not taken: a value is never written to say
+/// what systemd may stop reading or does not read yet.
+pub const SPECIFIERS: &str = "aAbBCdEfgGhHiIjJlLmMnNopPsStTuUvVwWyY%";
+
+/// The first specifier of `value` systemd would not read as one it knows
+/// ([`SPECIFIERS`]), as written -- a `%` and the character after it, or a
+/// `%` at the end alone --; none where every `%` begins one, `%%` a percent
+/// sign. systemd refuses to load a value whose specifier it cannot resolve,
+/// so that a unit saying one would run without the directive.
+#[must_use]
+pub fn unknown_specifier(value: &str) -> Option<String> {
+    let mut characters = value.chars();
+    while let Some(character) = characters.next() {
+        if character != '%' {
+            continue;
+        }
+        match characters.next() {
+            Some(specifier) if SPECIFIERS.contains(specifier) => {}
+            Some(other) => return Some(format!("%{other}")),
+            None => return Some("%".to_owned()),
+        }
+    }
+    None
+}
+
 /// What systemd's `parse_line` takes the whole line `whole` for, a section
 /// opened before it or not; none for a line that says nothing.
 fn statement(whole: &Whole, places: &Lines<'_>, in_section: bool) -> Option<Statement> {
