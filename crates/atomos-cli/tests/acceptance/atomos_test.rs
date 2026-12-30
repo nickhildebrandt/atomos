@@ -499,7 +499,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     let cmdline = atomos_image::uki::carried(fitted, atomos_image::uki::Section::Cmdline)
         .expect("its cmdline");
     assert!(
-        atomos_test_image::fitting::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+        atomos_image_names::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
         "the image kept is the one made for a test"
     );
     // The bill `atomos cache show` reads: what each place keeps, and what

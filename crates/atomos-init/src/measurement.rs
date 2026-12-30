@@ -48,6 +48,16 @@ pub const FIRST: &str = "first-start-";
 /// `/mnt`, which `atomos-init` keeps when it frees the initramfs.
 pub const IN_THE_INITRAMFS: &str = "/mnt/atomos-measurement";
 
+/// Where a measured image's initramfs carries what it lays over the root
+/// for systemd -- the share's mount unit and each atomos unit's drop-in
+/// naming its record (`atomos_engine::deliver::measurement_laid_over`) --
+/// the root's paths below it: a layer of its own, which only a measured
+/// `atomos-init` reads, and lays over the root wherever it is. Never the
+/// test's layer (`atomos_image_names::TEST_LAYER`), which `atomos-init`
+/// lays only under a test image's line: a measured image boots as it
+/// ships as well as fitted for a test.
+pub const LAID_OVER: &str = "/atomos/measured";
+
 /// Each record's name in the share, as LLVM's runtime takes it: the
 /// process, the program's signature for its merging, continuous counting.
 pub const RECORD: &str = "%p-%m%c.profraw";

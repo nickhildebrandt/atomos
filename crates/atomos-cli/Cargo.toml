@@ -194,6 +194,9 @@ atomos-https = { workspace = true }
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
 atomos-image = { workspace = true }
+# Whether an image's command line is a test image's: the one test of it,
+# which atomos-init asks too (roadmap M4.304).
+atomos-image-names = { workspace = true }
 # What PID 1 reads, named once on both sides (§5): where efivarfs is and
 # the variable of the entry systemd-boot started, the most of a machine ID
 # read off the ESP, the sealed SSH host key's files, and the field of
