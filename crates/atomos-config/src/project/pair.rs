@@ -211,6 +211,7 @@ pub(super) fn expanded(
                 site: entry.site.clone(),
                 room: entry.room.clone(),
                 instances: entry.instances.clone(),
+                physical_access: entry.physical_access,
                 pair: Some(Membership {
                     pair: entry.name.clone().map(|name| name.to_string()),
                     member,

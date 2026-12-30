@@ -6,9 +6,8 @@
 //! The kernel's own keymap is a US keyboard's. A passphrase typed on a
 //! German keyboard before the machine's keymap is loaded is another string
 //! -- `y` and `z` change places, `-` types `/` -- and a person with the
-//! right secret is refused, the TPM counting each try where it checks one
-//! (REQ-VAULT-98). So every unit whose program takes what is typed at a
-//! console starts after the unit that loads the keymap
+//! right secret is refused. So every unit whose program takes what is
+//! typed at a console starts after the unit that loads the keymap
 //! ([`KEYMAP_LOADED`]): an edge of the unit builder's, derived from the
 //! program's walls ([`takes_what_is_typed`]) and written into its unit
 //! whatever its caller said, so that no unit that can ask at a console is
