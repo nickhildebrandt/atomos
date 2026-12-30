@@ -4,7 +4,8 @@
 //! how a test build of one is made: the flipped machine of nothing else
 //! ([`FLIPPED`]), the same machine with a service keeping its data on a
 //! pool, as its version before and after an update builds it ([`KEEPING`],
-//! [`KEPT`]), and the one member of its site's cluster ([`MEMBER`]), each
+//! [`KEPT`]), the flipped machine with a desktop session ([`DESKTOP`]),
+//! and the one member of its site's cluster ([`MEMBER`]), each
 //! its fixture, the names its project gives it, and what a build of it that
 //! takes pushed versions carries beside the fixture's own lines.
 
@@ -94,6 +95,18 @@ pub(crate) const KEPT: Slotted = Slotted {
     ..KEEPING
 };
 
+/// [`FLIPPED`] with a desktop session for `ada`, a person, whose session
+/// and inhibitors decide when it restarts into a version written (M9.63):
+/// her lines, her key among them, what a test adds
+/// ([`fixtures::its_person`]). Of a project whose machines look up their
+/// location with nobody; root's SSH acknowledged.
+pub(crate) const DESKTOP: Slotted = Slotted {
+    carried: |fixture, fitted| desktop_carried(&fixture, fitted),
+    wired: fixtures::flipped_project_of_a_desktop,
+    acknowledges: fixtures::ROOT_READS_THE_DESKTOP,
+    ..FLIPPED
+};
+
 /// The one member of its site's cluster (decision 0148): etcd's data on the
 /// pool whose partition the installer lays on its disk, at the address
 /// QEMU's network forwards the receiver's port to, its version keeping
@@ -128,4 +141,14 @@ fn flipped_carried(fixture: String, fitted: Fitted) -> String {
         (true, true) => fixtures::flipped_sealed(&fixture),
         (false, _) => fixture,
     }
+}
+
+/// The desktop's file as a build of it carries it: as one that takes
+/// pushed versions, its vault the one its hypervisor opens.
+fn desktop_carried(fixture: &str, fitted: Fitted) -> String {
+    assert!(
+        fitted.pushed && !fitted.sealed,
+        "the desktop is built to take pushed versions, its vault the one its hypervisor opens"
+    );
+    fixtures::flipped_pushed(fixture)
 }
