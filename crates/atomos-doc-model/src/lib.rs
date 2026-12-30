@@ -82,8 +82,8 @@ pub use document::{
     Acknowledgement, Answer, Bill, Breaker, CellKind, Claim, Contact, Control, Design, Disordered,
     Document, EmergencyContacts, Factor, Finding, Flow, FlowClass, Gap, Instances, Machine,
     MachineClaims, MachineProtection, MachineRisk, Part, Parts, Presence, ProtectionCell,
-    ProtectionLayer, ProtectionMatrix, Reach, RiskAnalysis, SCHEMA, Scale, Severity, Site,
-    SoftwareInventory, SystemContext, TestEvidence, Tier,
+    ProtectionLayer, ProtectionMatrix, Reach, RiskAnalysis, SCHEMA, Scale, ServiceExposure,
+    Severity, Site, SoftwareInventory, SystemContext, TestEvidence, Tier,
 };
 pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Text};
 pub use scalar::{
