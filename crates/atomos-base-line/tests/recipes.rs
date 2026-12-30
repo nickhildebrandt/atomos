@@ -23,6 +23,10 @@ use proptest::prelude::*;
 #[path = "recipes/go.rs"]
 mod go;
 
+/// The line's recipes held to their tags' trees.
+#[path = "recipes/tag_tree.rs"]
+mod tag_tree;
+
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -2088,6 +2092,7 @@ fn kind_of(step: &Step) -> &'static str {
         Step::Capture { .. } => "capture",
         Step::Hold { .. } => "hold",
         Step::Unpack { .. } => "unpack",
+        Step::Remove { .. } => "remove",
         Step::Accepts { .. } => "accepts",
         Step::Create { .. } => "create",
         Step::Certificate { .. } => "certificate",

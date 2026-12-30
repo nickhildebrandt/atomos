@@ -2083,6 +2083,7 @@ environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
+remove, as the build needs none of them: /source/contrib/xkb-led-layout-state.sh
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-vlock --disable-compress --without-zlib --without-bzip2 --without-lzma --without-zstd --disable-xkb --disable-memcheck --disable-tests --disable-optional-progs --disable-libkeymap --disable-libkfont --enable-nls
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional VLOCK false
@@ -2772,6 +2773,7 @@ environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-s
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr
+remove, as the build needs none of them: /source/Makefile.in /source/aclocal.m4 /source/compile /source/config.guess /source/config.h.in /source/config.sub /source/configure /source/depcomp /source/doc/Makefile.in /source/install-sh /source/ltmain.sh /source/m4/libtool.m4 /source/m4/ltoptions.m4 /source/m4/ltsugar.m4 /source/m4/ltversion.m4 '/source/m4/lt~obsolete.m4' /source/missing /source/pkgconfig/Makefile.in /source/va/Makefile.in /source/va/drm/Makefile.in /source/va/glx/Makefile.in /source/va/wayland/Makefile.in /source/va/x11/Makefile.in /source/va/va_version.h /source/va/wayland/linux-dmabuf-v1-client-protocol.c /source/va/wayland/wayland-drm-client-protocol.c
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dwith_x11=no -Dwith_glx=no -Dwith_wayland=no -Dwith_win32=no
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -3754,14 +3756,14 @@ output development directory /usr/share/doc/mpfi
 output left out /usr/share/info/mpfi.info
 output left out /usr/lib/libmpfi.la
 effective /effective/switches read from /source/config.log, autoconf's config.log
-== mpfr 4.2.2 (mpfr-4.2.2, autotools build)
+== mpfr 4.2.2 (4.2.2, autotools build)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
-release flags -O2 -- configure.ac:368-421@mpfr-4.2.2 configure:5518,5524@mpfr-4.2.2
-switch --enable-thread-safe -- configure.ac:206-214@mpfr-4.2.2 acinclude.m4:583-640@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_USE_THREAD_SAFE 1
-switch --disable-shared-cache -- configure.ac:216-225@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_WANT_SHARED_CACHE not defined
-switch --disable-decimal-float -- configure.ac:268-278@mpfr-4.2.2 acinclude.m4:642-731@mpfr-4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_DECIMAL_FLOATS not defined
-switch --disable-float128 -- configure.ac:280-288@mpfr-4.2.2 acinclude.m4:795-820@mpfr-4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_FLOAT128 not defined
-switch --disable-static -- configure.ac:452@mpfr-4.2.2 m4/ltoptions.m4:214-245@mpfr-4.2.2 -- row M24.18 -- held: checked whether to build static libraries no
+release flags -O2 -- configure.ac:368-421@4.2.2 configure:5518,5524@4.2.2
+switch --enable-thread-safe -- configure.ac:206-214@4.2.2 acinclude.m4:583-640@4.2.2 -- decision 0131 -- held: define MPFR_USE_THREAD_SAFE 1
+switch --disable-shared-cache -- configure.ac:216-225@4.2.2 -- decision 0131 -- held: define MPFR_WANT_SHARED_CACHE not defined
+switch --disable-decimal-float -- configure.ac:268-278@4.2.2 acinclude.m4:642-731@4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_DECIMAL_FLOATS not defined
+switch --disable-float128 -- configure.ac:280-288@4.2.2 acinclude.m4:795-820@4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_FLOAT128 not defined
+switch --disable-static -- configure.ac:452@4.2.2 m4/ltoptions.m4:214-245@4.2.2 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1742462545
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
@@ -5206,8 +5208,8 @@ switch --enable-lzip-decoder -- configure.ac:323-336@v5.8.5 -- row M12.29 -- hel
 switch --enable-threads -- configure.ac:431-460@v5.8.5 configure.ac:670-685@v5.8.5 -- row M24.18 -- held: define MYTHREAD_POSIX 1
 switch --enable-symbol-versions -- configure.ac:727-731@v5.8.5 configure.ac:771-791@v5.8.5 configure.ac:858-859@v5.8.5 -- row M24.18 -- held: conditional COND_SYMVERS_LINUX true
 switch --enable-clmul-crc -- configure.ac:381-384@v5.8.5 configure.ac:1103-1136@v5.8.5 -- row M24.18 -- held: define HAVE_USABLE_CLMUL 1
-switch --enable-nls -- configure.ac:874-876@v5.8.5 m4/nls.m4:28-32@v5.8.5 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
-switch --disable-static -- configure.ac:710@v5.8.5 m4/ltoptions.m4:215-246@v5.8.5 -- row M24.18 -- held: checked whether to build static libraries no
+switch --enable-nls -- configure.ac:874-876@v5.8.5 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
+switch --disable-static -- configure.ac:710@v5.8.5 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1796314337
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
@@ -5216,6 +5218,8 @@ environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
+remove, as the bootstrap makes them anew: /source/ABOUT-NLS /source/Makefile.in /source/aclocal.m4 /source/build-aux/compile /source/build-aux/config.guess /source/build-aux/config.rpath /source/build-aux/config.sub /source/build-aux/depcomp /source/build-aux/install-sh /source/build-aux/ltmain.sh /source/build-aux/missing /source/build-aux/test-driver /source/config.h.in /source/configure /source/debug/Makefile.in /source/lib/Makefile.in /source/m4/build-to-host.m4 /source/m4/gettext.m4 /source/m4/host-cpu-c-abi.m4 /source/m4/iconv.m4 /source/m4/intlmacosx.m4 /source/m4/lib-ld.m4 /source/m4/lib-link.m4 /source/m4/lib-prefix.m4 /source/m4/libtool.m4 /source/m4/ltoptions.m4 /source/m4/ltsugar.m4 /source/m4/ltversion.m4 '/source/m4/lt~obsolete.m4' /source/m4/nls.m4 /source/m4/po.m4 /source/m4/progtest.m4 /source/po/Makefile.in.in /source/po/Rules-quot /source/po/boldquot.sed /source/po/ca.gmo /source/po/cs.gmo /source/po/da.gmo /source/po/de.gmo /source/po/en@boldquot.header /source/po/en@quot.header /source/po/eo.gmo /source/po/es.gmo /source/po/fi.gmo /source/po/fr.gmo /source/po/hr.gmo /source/po/hu.gmo /source/po/insert-header.sed /source/po/it.gmo /source/po/ka.gmo /source/po/ko.gmo /source/po/lv.gmo /source/po/nl.gmo /source/po/pl.gmo /source/po/pt.gmo /source/po/pt_BR.gmo /source/po/quot.sed /source/po/remove-potcdate.sed /source/po/ro.gmo /source/po/sr.gmo /source/po/stamp-po /source/po/sv.gmo /source/po/tr.gmo /source/po/uk.gmo /source/po/vi.gmo /source/po/zh_CN.gmo /source/po/zh_TW.gmo /source/src/Makefile.in /source/src/liblzma/Makefile.in /source/src/liblzma/api/Makefile.in /source/src/lzmainfo/Makefile.in /source/src/scripts/Makefile.in /source/src/xz/Makefile.in /source/src/xzdec/Makefile.in /source/tests/Makefile.in
+run in /source: autoreconf --force --install --verbose
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-lzma-links --disable-scripts --disable-doc --disable-microlzma --enable-lzip-decoder --enable-threads --enable-symbol-versions --enable-clmul-crc --enable-nls --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional COND_XZ false

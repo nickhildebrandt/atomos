@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a release's archive holds, as a branch's commit is pinned by it
-//! ([`atomos_recipe::source::Pin::Content`]): an archive its host makes on
+//! ([`atomos_recipe::source::Pin::Content`]) and a release's file is held
+//! to its tag's tree ([`crate::tagged`]): an archive its host makes on
 //! demand has no stable bytes -- another compressor, another tar, another
 //! day's timestamps -- so its content is what is held, read once from the
 //! fetched file before anything of the release is read further
@@ -9,7 +10,8 @@
 //!
 //! The content is the archive's regular files, each executable or not, and
 //! its symbolic links, below its one top directory (`glibc-21db70b/`), as
-//! a forge's `git archive` writes them. Two names are made of it:
+//! a forge's `git archive` writes them ([`Files`], read by [`files`]). Two
+//! names are made of it ([`Files::content`]):
 //!
 //! - **atomos's SHA-256** in canonical form: a [`Framed`] digest of the
 //!   domain [`DOMAIN`], then for each member, ordered by its path's bytes,
@@ -20,15 +22,20 @@
 //!   (`100644`, `100755`, or `120000` for a link, whose blob is its target),
 //!   each directory a tree of its entries in git's order, by
 //!   [`git_object_name`]. It ties the content to the commit the project's
-//!   repository names; a name, never a protection.
+//!   repository names; a name, never a protection. The same name is the
+//!   tree's Software Heritage identifier, `swh:1:dir:<tree>` (SWHID 1.2:
+//!   a directory's identifier is computed as git's tree).
 //!
-//! Directories are implied by what lies in them, as git's tree keeps no
-//! empty one. A directory member nothing lies in -- `git archive` writes a
-//! submodule's path so -- adds nothing to either name: it is the one member
-//! a content does not name, taken as it carries no bytes and its name is
-//! read as every other's. The unpacking lays it as a directory alone, with
-//! its permission bits and no set-ID or sticky bit, and never over a file
-//! or a link (`atomos_recipe_runner::unpack`).
+//! The archive comes compressed as forges and projects publish them: gzip,
+//! xz or -- with the feature `bzip2`, which links libbz2 -- bzip2, each
+//! through the one bounded decoder. Directories are implied by what lies in
+//! them, as git's tree keeps no empty one. A directory member nothing lies
+//! in -- `git archive` writes a submodule's path so -- adds nothing to
+//! either name: it is the one member a content does not name, taken as it
+//! carries no bytes and its name is read as every other's. The unpacking
+//! lays it as a directory alone, with its permission bits and no set-ID or
+//! sticky bit, and never over a file or a link
+//! (`atomos_recipe_runner::unpack`).
 //!
 //! What an extractor would lay of the archive beyond what is read here is
 //! refused (REQ-SIGN-201): the archive may hold what `git archive` writes
@@ -52,7 +59,7 @@
 //! outside the top directory or named twice -- a directory member's path
 //! among them, as a file's or a link's or below one -- a path with an
 //! empty, `.` or `..` component, a name or a link's target that is no
-//! UTF-8 -- is no archive of a commit, and refused. Each name is read once,
+//! UTF-8 -- is no archive of a tree, and refused. Each name is read once,
 //! canonical, by the one checked name of an archive's member
 //! ([`atomos_archive::name`]), which the unpacking of the same release for
 //! its build reads it by too (`atomos_recipe_runner::unpack`): what is
@@ -65,16 +72,21 @@
 //! a link's target past ustar's fields is read alike from a pax record or
 //! a GNU long name or link. That the headers before a member are read as
 //! GNU tar reads them, or refused, is the tar reader's (REQ-SIGN-202,
-//! [`atomos_archive_read::tar`]). What GNU tar lays of each form is
-//! `tests/release.rs`'s oracle.
+//! [`atomos_archive_read::tar`]). A release's own file, pinned by its
+//! bytes and its project's word rather than by its content, is read for
+//! its tag's tree by the same rules ([`released`]) but for a member's
+//! times: GNU tar's POSIX format and Python's `tarfile` -- Meson's
+//! `meson dist` -- say them in its pax header, as `git archive` never does,
+//! and the files leave them out as they leave out the header's own. What
+//! GNU tar lays of each form is `tests/release.rs`'s oracle.
 
 use std::collections::BTreeMap;
 use std::io::Read as _;
 
 use atomos_archive::name::{Name, Paths, Refusal};
-use atomos_archive::tar::Kind;
+use atomos_archive::tar;
 use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
-use atomos_archive_read::tar::{self, Reader};
+use atomos_archive_read::tar::{Member, Reader};
 use atomos_cryptography::digest::{Framed, git_object_name};
 
 /// The domain of the canonical SHA-256.
@@ -83,6 +95,14 @@ pub const DOMAIN: &str = "atomos release content";
 /// The records of a member's own pax header `git archive` writes: a name or
 /// a link's target past ustar's fields, a size past its digits.
 const MEMBER_RECORDS: [&str; 3] = ["path", "linkpath", "size"];
+
+/// The records of a member's own pax header that say its times -- of its
+/// last change, its last access and its last change of status -- which
+/// GNU tar's POSIX format writes on every member and Python's `tarfile`
+/// (Meson's `meson dist`) where a time has a fraction: what a release's
+/// file may carry beside `git archive`'s records ([`released`]). The
+/// content leaves times out, as it leaves out the header's own time.
+const TIME_RECORDS: [&str; 3] = ["mtime", "atime", "ctime"];
 
 /// The bits of a mode `git archive` never writes: set-user-ID,
 /// set-group-ID and sticky. It writes a file's, a directory's and a link's
@@ -123,12 +143,16 @@ pub struct Content {
 /// Why an archive's content is not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It is neither gzip nor xz.
-    #[error("it is neither gzip nor xz, the forms a forge's archive takes")]
+    /// It is in none of the compressions read: gzip and xz, and bzip2
+    /// with the feature `bzip2` -- said alike however the engine is built.
+    #[error(
+        "it is compressed in no form read here, of those a release's archive takes: gzip, xz and \
+         bzip2"
+    )]
     Compression,
     /// The tar inside does not read.
     #[error("its tar does not read")]
-    Tar(#[source] tar::Error),
+    Tar(#[source] atomos_archive_read::tar::Error),
     /// A member's data does not read.
     #[error("{0}: its data does not read")]
     Data(String, #[source] std::io::Error),
@@ -173,21 +197,24 @@ pub enum Error {
     Whole(String),
 }
 
-/// What one member is, for both names.
+/// What one file is, for both names: as git's tree has it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Member {
+pub enum Kind {
+    /// A regular file its owner may not run.
     File,
+    /// A regular file its owner may run.
     Executable,
+    /// A symbolic link, whose bytes are its target.
     Link,
 }
 
-impl Member {
-    /// Its kind's word in the canonical form.
-    fn word(self) -> &'static [u8] {
+impl Kind {
+    /// Its word in the canonical form.
+    fn word(self) -> &'static str {
         match self {
-            Self::File => b"file",
-            Self::Executable => b"executable",
-            Self::Link => b"link",
+            Self::File => "file",
+            Self::Executable => "executable",
+            Self::Link => "link",
         }
     }
 
@@ -201,30 +228,75 @@ impl Member {
     }
 }
 
-/// One member taken: its kind, its bytes' SHA-256 and its blob's name.
-struct Taken {
-    member: Member,
-    sha256: [u8; 32],
-    blob: [u8; 20],
+/// One file of a release: its kind, its bytes' SHA-256 and its blob's
+/// name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct File {
+    /// What it is.
+    pub kind: Kind,
+    /// The SHA-256 of its bytes, or of a link's target: what two files are
+    /// compared by.
+    pub sha256: [u8; 32],
+    /// Its blob's name in git, which its tree is named by.
+    pub blob: [u8; 20],
 }
 
-/// The content of `file`, a gzip- or xz-compressed tar of a release.
+/// The files an archive holds below its one top directory, by their paths.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Files(BTreeMap<Vec<u8>, File>);
+
+/// The content of `file`, a compressed tar of a release.
+///
+/// # Errors
+///
+/// [`Error`], as [`files`] says it.
+pub fn content(file: &[u8]) -> Result<Content, Error> {
+    files(file).map(|files| files.content())
+}
+
+/// The files of `file`, a gzip-, xz- or bzip2-compressed tar of a release.
 ///
 /// # Errors
 ///
 /// [`Error`]: a file that does not decompress or read as a tar, or holds
-/// what no archive of a commit holds.
-pub fn content(file: &[u8]) -> Result<Content, Error> {
+/// what no tree holds.
+pub fn files(file: &[u8]) -> Result<Files, Error> {
+    read(file, &MEMBER_RECORDS)
+}
+
+/// The files of `file`, a release's file pinned by its bytes and its
+/// project's word, read to be held to its tag's tree ([`crate::tagged`]):
+/// as [`files`] reads an archive of a tree, but for a member's times, which
+/// its pax header may say (`mtime`, `atime`, `ctime`) -- a project's own
+/// tar writes them, where `git archive` writes none -- and which the files
+/// leave out as they leave out every header's time. Anything else `git archive`
+/// never writes is refused as [`files`] refuses it: what an extractor would
+/// lay of the release beyond what is compared reaches no build unseen.
+///
+/// # Errors
+///
+/// [`Error`], as [`files`] says it.
+pub fn released(file: &[u8]) -> Result<Files, Error> {
+    let records: Vec<&str> = MEMBER_RECORDS.into_iter().chain(TIME_RECORDS).collect();
+    read(file, &records)
+}
+
+/// The files of `file`, a member's pax header holding the records
+/// `records` and no other.
+fn read(file: &[u8], records: &[&str]) -> Result<Files, Error> {
     let bounds = Bounds {
         expanded_bytes: LARGEST_TAR,
         memory_bytes: PRESET_MEMORY,
     };
-    let Some(encoding @ (Encoding::Gzip | Encoding::Xz)) = Encoding::of(file) else {
-        return Err(Error::Compression);
+    let decompressed: Box<dyn std::io::Read + '_> = match Encoding::of(file) {
+        Some(encoding @ (Encoding::Gzip | Encoding::Xz)) => {
+            Box::new(Decoder::new(encoding, file, bounds))
+        }
+        _ => bzip2(file, bounds).ok_or(Error::Compression)?,
     };
-    let mut reader = Reader::new(Decoder::new(encoding, file, bounds));
+    let mut reader = Reader::new(decompressed);
     let mut top: Option<Name> = None;
-    let mut members: BTreeMap<Vec<u8>, Taken> = BTreeMap::new();
+    let mut members: BTreeMap<Vec<u8>, File> = BTreeMap::new();
     // Each member's path below the top, as one tree takes it.
     let mut paths = Paths::default();
     let mut whole: u64 = 0;
@@ -234,28 +306,28 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
         if whole > LARGEST_RELEASE {
             return Err(Error::Whole(shown));
         }
-        if let Some(error) = unwritten(&header, &shown) {
+        if let Some(error) = unwritten(&header, &shown, records) {
             return Err(error);
         }
-        let member = match header.kind {
+        let kind = match header.kind {
             // git archive's commit name, which every reader ignores.
-            Kind::GlobalHeader => continue,
-            Kind::Directory => None,
+            tar::Kind::GlobalHeader => continue,
+            tar::Kind::Directory => None,
             // Executable as git takes a file to be: by its owner's bit.
-            Kind::Regular | Kind::Contiguous if header.mode & OWNER_EXECUTE != 0 => {
-                Some(Member::Executable)
+            tar::Kind::Regular | tar::Kind::Contiguous if header.mode & OWNER_EXECUTE != 0 => {
+                Some(Kind::Executable)
             }
-            Kind::Regular | Kind::Contiguous => Some(Member::File),
-            Kind::Symlink => Some(Member::Link),
+            tar::Kind::Regular | tar::Kind::Contiguous => Some(Kind::File),
+            tar::Kind::Symlink => Some(Kind::Link),
             _ => return Err(Error::Kind(shown)),
         };
-        let name = path_of(&header.name, &shown, member.is_some(), &mut top)?;
-        let Some(member) = member else {
+        let name = path_of(&header.name, &shown, kind.is_some(), &mut top)?;
+        let Some(kind) = kind else {
             paths.folder(name);
             continue;
         };
         let path = name.as_bytes().to_vec();
-        let bytes = if member == Member::Link {
+        let bytes = if kind == Kind::Link {
             if std::str::from_utf8(&header.link).is_err() {
                 return Err(Error::NotText(shown));
             }
@@ -273,8 +345,8 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
         };
         let mut object = format!("blob {}\0", bytes.len()).into_bytes();
         object.extend_from_slice(&bytes);
-        let taken = Taken {
-            member,
+        let taken = File {
+            kind,
             sha256: atomos_cryptography::digest::content(&bytes),
             blob: git_object_name(&object),
         };
@@ -286,17 +358,73 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
     if let Some(path) = paths.clash() {
         return Err(Error::Twice(path.to_string()));
     }
-    let mut canonical = Framed::new(DOMAIN);
-    for (path, taken) in &members {
-        canonical
-            .field(taken.member.word())
-            .field(path)
-            .field(&taken.sha256);
-    }
-    Ok(Content {
-        tree: tree(&members),
-        sha256: canonical.finish(),
+    Ok(Files(members))
+}
+
+/// `file` decompressed as bzip2, where it is -- its magic `BZh` and a block
+/// size from 1 to 9, as the archive's reader identifies one -- and the
+/// feature `bzip2` reads it.
+#[cfg(feature = "bzip2")]
+fn bzip2(file: &[u8], bounds: Bounds) -> Option<Box<dyn std::io::Read + '_>> {
+    matches!(Encoding::of(file), Some(Encoding::Bzip2)).then(|| {
+        Box::new(Decoder::new(Encoding::Bzip2, file, bounds)) as Box<dyn std::io::Read + '_>
     })
+}
+
+/// None: without the feature `bzip2`, no file is read as bzip2.
+#[cfg(not(feature = "bzip2"))]
+fn bzip2(_file: &[u8], _bounds: Bounds) -> Option<Box<dyn std::io::Read + '_>> {
+    None
+}
+
+impl Files {
+    /// Its two names: git's tree and atomos's canonical SHA-256.
+    #[must_use]
+    pub fn content(&self) -> Content {
+        let mut canonical = Framed::new(DOMAIN);
+        for (path, file) in &self.0 {
+            canonical
+                .field(file.kind.word().as_bytes())
+                .field(path)
+                .field(&file.sha256);
+        }
+        Content {
+            tree: tree(&self.0),
+            sha256: canonical.finish(),
+        }
+    }
+
+    /// The file at `path`, below the top directory, if there is one.
+    #[must_use]
+    pub fn get(&self, path: &[u8]) -> Option<&File> {
+        self.0.get(path)
+    }
+
+    /// Each file with its path, in the order of the paths' bytes.
+    pub fn iter(&self) -> impl Iterator<Item = (&[u8], &File)> {
+        self.0.iter().map(|(path, file)| (path.as_slice(), file))
+    }
+
+    /// The files below `directory`, a path of them, by their paths below
+    /// it: the part of a tree a release is made of.
+    #[must_use]
+    pub fn within(&self, directory: &str) -> Self {
+        let mut prefix = directory.as_bytes().to_vec();
+        prefix.push(b'/');
+        Self(
+            self.0
+                .range(prefix.clone()..)
+                .take_while(|(path, _)| path.starts_with(&prefix))
+                .map(|(path, file)| (path[prefix.len()..].to_vec(), *file))
+                .collect(),
+        )
+    }
+
+    /// Whether there are none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// The path of the member named `raw` -- `shown` as a person reads it, a
@@ -322,11 +450,12 @@ fn path_of(raw: &[u8], shown: &str, taken: bool, top: &mut Option<Name>) -> Resu
 /// What of `header`, a member named `shown`, `git archive` never writes, as
 /// the refusal that names it: a global header's record but its comment --
 /// any other changes the members after it for whoever applies it -- a
-/// member's pax record but a name, a link or a size, a set-id or sticky
-/// bit, a file's execute bit for the group or others without its owner's,
-/// a member stored sparse. None for what it writes.
-fn unwritten(header: &tar::Member, shown: &str) -> Option<Error> {
-    if header.kind == Kind::GlobalHeader {
+/// member's pax record but those of `records` -- a name, a link or a size,
+/// and a release's times -- a set-id or sticky bit, a file's execute bit
+/// for the group or others without its owner's, a member stored sparse.
+/// None for what it writes.
+fn unwritten(header: &Member, shown: &str, records: &[&str]) -> Option<Error> {
+    if header.kind == tar::Kind::GlobalHeader {
         return header
             .applied_global_record()
             .map(|keyword| Error::Global(shown.to_owned(), keyword.to_owned()));
@@ -334,13 +463,13 @@ fn unwritten(header: &tar::Member, shown: &str) -> Option<Error> {
     if let Some((keyword, _)) = header
         .records
         .iter()
-        .find(|(keyword, _)| !MEMBER_RECORDS.contains(&keyword.as_str()))
+        .find(|(keyword, _)| !records.contains(&keyword.as_str()))
     {
         return Some(Error::Record(shown.to_owned(), keyword.clone()));
     }
     // A file the group or others may run but its owner not, which content
     // names a plain file and an extractor lays executable.
-    let file = matches!(header.kind, Kind::Regular | Kind::Contiguous);
+    let file = matches!(header.kind, tar::Kind::Regular | tar::Kind::Contiguous);
     let others_only = header.mode & OWNER_EXECUTE == 0 && header.mode & OTHERS_EXECUTE != 0;
     if header.mode & UNWRITTEN_MODE != 0 || (file && others_only) {
         return Some(Error::Mode(shown.to_owned(), header.mode));
@@ -360,12 +489,12 @@ type Entry<'a> = (Vec<u8>, &'static [u8], &'a [u8], [u8; 20]);
 /// is ordered before every path below it, so the last directory left is
 /// one with none left below it: it is named, and its entry given to the
 /// directory it lies in, until the root's are all there.
-fn tree(members: &BTreeMap<Vec<u8>, Taken>) -> [u8; 20] {
+fn tree(members: &BTreeMap<Vec<u8>, File>) -> [u8; 20] {
     let mut root: Vec<Entry<'_>> = Vec::new();
     let mut directories: BTreeMap<&[u8], Vec<Entry<'_>>> = BTreeMap::new();
-    for (path, taken) in members {
+    for (path, file) in members {
         let (directory, name) = split(path);
-        let entry = (name.to_vec(), taken.member.mode(), name, taken.blob);
+        let entry = (name.to_vec(), file.kind.mode(), name, file.blob);
         if directory.is_empty() {
             root.push(entry);
         } else {
@@ -421,7 +550,7 @@ mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::{Gzip, Xz};
 
-    use super::{Error, content};
+    use super::{Error, content, files, released};
 
     /// What `git write-tree` named, and the canonical SHA-256 an
     /// implementation of its own computed, for [`release`]'s files laid out
@@ -618,6 +747,8 @@ mod tests {
             content(file).map_or_else(|error| atomos_error::said(&error), |_| String::new())
         };
         assert!(matches!(content(b"PK\x03\x04"), Err(Error::Compression)));
+        // bzip2's magic without a block size from 1 to 9 is no bzip2.
+        assert!(matches!(content(b"BZh0\x31\x41"), Err(Error::Compression)));
         assert!(matches!(content(&gzip(&[1; 1024])), Err(Error::Tar(_))));
         let whole = gzip(&written(&release("top")));
         assert!(matches!(
@@ -834,6 +965,54 @@ mod tests {
         }
     }
 
+    /// Verifies: M24.86, REQ-SIGN-201. Technique: decision-table. Oracle:
+    /// specification (POSIX's pax keywords `mtime`, `atime` and `ctime`;
+    /// GNU tar's POSIX format and Python's `tarfile` write them).
+    ///
+    /// A release's own file, pinned by its bytes, reads with its members'
+    /// times as the files it holds without them -- a tree's archive pinned
+    /// by its content refuses them -- and refuses every other record git
+    /// archive never writes, as a tree's archive does: one breaker each, a
+    /// global header's time among them.
+    #[test]
+    fn a_release_s_file_reads_its_members_times_and_nothing_else_git_never_writes() {
+        let archive = written(&release("top"));
+        let with_member = |record: &str| {
+            let mut whole = archive.clone();
+            whole.truncate(whole.len() - 1024);
+            whole.extend_from_slice(&pax_header(b"PaxHeaders/README2", b'x', &[record]));
+            whole.extend_from_slice(&block(b"top/README2", b'0', 0));
+            whole.extend_from_slice(&[0; 1024]);
+            gzip(&whole)
+        };
+        let plain = released(&with_member("path=top/README2")).expect("git's own record");
+        for keyword in ["mtime", "atime", "ctime"] {
+            let timed = with_member(&format!("{keyword}=1782345678.25"));
+            assert_eq!(released(&timed).expect(keyword), plain, "{keyword}");
+            assert!(
+                matches!(files(&timed), Err(Error::Record(_, named)) if named == keyword),
+                "a tree's archive refuses {keyword}"
+            );
+        }
+        for keyword in [
+            "SCHILY.xattr.security.capability",
+            "uid",
+            "GNU.sparse.major",
+        ] {
+            let refused = released(&with_member(&format!("{keyword}=100"))).expect_err(keyword);
+            assert!(
+                matches!(&refused, Error::Record(name, named)
+                    if name == "top/README2" && named == keyword),
+                "{refused:?}"
+            );
+        }
+        let refused = released(&gzip(&with_global(&["mtime=100"], &archive))).expect_err("global");
+        assert!(
+            matches!(&refused, Error::Global(_, named) if named == "mtime"),
+            "{refused:?}"
+        );
+    }
+
     /// Verifies: REQ-SIGN-201. Technique: decision-table. Oracle: specification.
     ///
     /// What `git archive` never writes of a member's storage is refused
@@ -983,6 +1162,31 @@ mod tests {
         assert_eq!(
             hex::encode(held.tree),
             "bca639536ebbcdf135d513305dfcd5e077b07ac3"
+        );
+    }
+
+    /// `tar` compressed by bzip2.
+    fn bzip2(tar: &[u8]) -> Vec<u8> {
+        let mut encoder = Encoder::new(
+            Encoding::Bzip2(atomos_archive_methods::Bzip2(1)),
+            Vec::new(),
+        )
+        .expect("an encoder");
+        encoder.write_all(tar).expect("compressed");
+        encoder.finish().expect("finished")
+    }
+
+    /// Verifies: M24.86. Technique: partition. Oracle: specification.
+    /// The engine reads a release in bzip2 as one in gzip, to the same
+    /// content: its tests are always built with the feature `bzip2` (its own
+    /// development dependency), so this runs in every gate, and fails where
+    /// they are not.
+    #[test]
+    fn a_release_in_bzip2_has_the_content_it_has_in_gzip() {
+        let tar = written(&release("top"));
+        assert_eq!(
+            content(&bzip2(&tar)).expect("read"),
+            content(&gzip(&tar)).expect("read")
         );
     }
 }

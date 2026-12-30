@@ -70,7 +70,7 @@
 # --runstatedir is accepted (autoconf 2.72).
 name: mpfr
 version: 4.2.2
-tag: mpfr-4.2.2
+tag: "4.2.2"
 released: 2025-03-20T09:22:25Z
 licence:
   expression: LGPL-3.0-or-later
@@ -165,3 +165,62 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libmpfr.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# MPFR's tag 4.2.2 (the recipe's `tag`; mpfr-4.2.2, written there before,
+# names no ref of its repository), an annotated tag, unsigned; the export
+# is the commit's own tree (atomos's reader, 2026-12-29: gitlab.inria.fr
+# answered, where on 2026-12-27 it sent a proof-of-work page). The release adds 23 files of
+# its autotools build, each trusted by its SHA-256 until M24.87 makes it
+# from the tag's sources; none is an exception, as the build reads or
+# installs each. The tag's object names the commit and the commit that
+# tree (tests/recipes.rs's pinning measurement, 2026-12-29).
+tag_tree:
+  object: 736ef3903ce50fc592268f69b6895c73da6adfb4
+  commit: eaa57b856d814af32f97d5e5eb129fb986235323
+  tree: c769e6ab3b026c5ff2d017832d3cbc67a8eb5c8e
+  export_tree: c769e6ab3b026c5ff2d017832d3cbc67a8eb5c8e
+  url: https://gitlab.inria.fr/mpfr/mpfr/-/archive/4.2.2/mpfr-4.2.2.tar.gz
+  content: 6cc995becf00d82c07523879a3664f742691c3314aff336b2a332b7ab23183a5
+  trusted:
+    - why: "made by aclocal 1.17 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 1f6d5bfdb514ef2d1f3003ca2cee55f752800faf6ecc6962318e49d73edd2ce0}
+    - why: "made by autoconf 2.72 from configure.ac (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: e4600049db3b9d419d2a9443a288c362d697a8837b7e3c188911d0c21e8f3cbe}
+    - why: "made by automake 1.17 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 9e27e8194348610fb815f70c3d9ab3de287c28200556f55ddb967109896757d0}
+        - {path: doc/Makefile.in, sha256: 32226df8a434a4a91bfb54b6df1ad8d3536e2dbd05ba9ba8b701d47321250b08}
+        - {path: src/Makefile.in, sha256: 4bed581a9db31bef2ae13f695c94570a92cf482be7a630ce15ad876668eb713c}
+        - {path: tests/Makefile.in, sha256: 36ae13b626b47fddc9500ae806b916da1328699cdfd20de511a7b597f1d14507}
+        - {path: tools/bench/Makefile.in, sha256: 1cf89e35b4b0b7df96868caabdc89e7d2a37f009dbe18d13e8b4b4a11361a417}
+        - {path: tune/Makefile.in, sha256: 0bf20cb08f6e75f7455c405c6750838abe87c467a710a8828304605b3f39ccc5}
+    - why: "copied by libtoolize of libtool 2.5.4 (ltmain.sh's VERSION, ltversion.m4's serial 4441)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: f4c6251287177fd47c83fbf79584239d6bd9cf07342e8149cccf168a44bd7efb}
+        - {path: m4/libtool.m4, sha256: 467f27ce41c9b69519ddade6c3f9ebe360633591c3402430db69c0e7a48e7206}
+        - {path: m4/ltoptions.m4, sha256: 4cc29b667909fcde7a08c984367bce1a1902c860acf8774794484a2e1adeb07b}
+        - {path: m4/ltsugar.m4, sha256: 4f022724d2703c0c318eed04e04e833b82761b0a0cc02c865d0b7c1e5b2c6aba}
+        - {path: m4/ltversion.m4, sha256: 40207e691ec7d3f06cedd592e50e44d7bc187b21ad791aeabdd50871b6606799}
+        - {path: "m4/lt~obsolete.m4", sha256: 5a416905cc27c5d99ff81b61b9cf6a85c168b80178bb88f4c3eaf2e8f76c8cac}
+    - why: "copied by automake 1.17's --add-missing (each script's scriptversion or timestamp line)"
+      row: M24.87
+      files:
+        - {path: ar-lib, sha256: 5fe9400eae89065a7fa753e90c3d8360cafd6c28ab26e77dc9f2d25a7789f8f5}
+        - {path: compile, sha256: 07089708e9aba8bcd58d7d4b150a6a7d9f6669dda23a169e6609a448332b9800}
+        - {path: config.guess, sha256: cf610daf8afdedbf2110abd79bdd4121d59080cab5ec46deaf67f97273bb6bda}
+        - {path: config.sub, sha256: deb02c26f43b2ea64276c9ede77ec0f53d08e6256710f3c0a12275712085c348}
+        - {path: depcomp, sha256: 62cde010a373e569b5921b8ef1ef34e1f47f2c7b62086c7e8b4a67e4737b79c2}
+        - {path: install-sh, sha256: 250865025dcfc1b511e3899a16f793a7d7717d3ac2af1bdea8af9171bf1dc9ff}
+        - {path: missing, sha256: 1509d72c676d3b757ab9a0b251cb4c2ff5f1391d694839e71091358cb5e18f69}
+        - {path: test-driver, sha256: 05d9c1057354db27b965fcd154860f938186324ccd72fdb8c5767083194c8b5a}
+    - why: "made by makeinfo 7.1.1 from mpfr.texi (first line says so)"
+      row: M24.87
+      files:
+        - {path: doc/mpfr.info, sha256: d47105f9f218cba8f643d2ba8bc5f6039c3a0a3a57b6e09d44195aa581218cf0}

@@ -147,3 +147,70 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libcrypt.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v4.5.2.
+# The tarball adds 18 files to it and changes 2 (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: db70b42bd7b2a5b00a8580c8dec0aa66791c950a
+  commit: db70b42bd7b2a5b00a8580c8dec0aa66791c950a
+  tree: 76acb5e9246301531e5bcee9ba6b86bc67356f1f
+  export_tree: 76acb5e9246301531e5bcee9ba6b86bc67356f1f
+  url: https://github.com/besser82/libxcrypt/archive/refs/tags/v4.5.2.tar.gz
+  content: a7cf99643de07d0354a65c3d05f2f9c9ed792a805c0c4adb3e948a98c439cd83
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: build-aux/m4-autogen/compile, sha256: 92ed7feeda61ad958dc3c4cc4efd724e1414482f1cad60b74b09e0633a93dfd6}
+        - {path: build-aux/m4-autogen/depcomp, sha256: ac3ae010382a83144ff6ec1a4c368a3f16a14ea2b12751aa73ddfb548d931574}
+        - {path: build-aux/m4-autogen/install-sh, sha256: 776876b3909b096439109a4c7642eb0f9100f6ba3fb42fa93d05351e50a0a7ef}
+        - {path: build-aux/m4-autogen/missing, sha256: 4f17c4a66ec5b8000d44573a576f6b5d9c0c84848e8fd1286f84a52f439db4e9}
+        - {path: build-aux/m4-autogen/test-driver, sha256: f5031431dfc824ee2f012950aef35530e5acf3eb412421c8050662b616deaded}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: 9a3dcc97154d894cd5e4d1190e1208cc69a1fd4e37bfca0fd540c09cc7a5eabf}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: build-aux/m4-autogen/config.guess, sha256: 84339878730349f6ae49d0e10af84d6a52f937dffb652032584376d76822a002}
+        - {path: build-aux/m4-autogen/config.sub, sha256: d047a2613db0e587c9a9ab64f4ba0eb304421a6501ea8653a06c179eb57952be}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.5.4 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: build-aux/m4-autogen/ltmain.sh, sha256: 20bcee6e18e4b194dfa56fa25bc6ab36b97ea0f423a407d0e55652e605ac2340}
+        - {path: build-aux/m4/libtool.m4, sha256: ea1df05e752283abbec19406d5bda70df39679549a852c023bfe83a7158b0abf}
+        - {path: build-aux/m4/ltoptions.m4, sha256: 4cc29b667909fcde7a08c984367bce1a1902c860acf8774794484a2e1adeb07b}
+        - {path: build-aux/m4/ltsugar.m4, sha256: 4f022724d2703c0c318eed04e04e833b82761b0a0cc02c865d0b7c1e5b2c6aba}
+        - {path: build-aux/m4/ltversion.m4, sha256: 40207e691ec7d3f06cedd592e50e44d7bc187b21ad791aeabdd50871b6606799}
+        - {path: "build-aux/m4/lt~obsolete.m4", sha256: 5a416905cc27c5d99ff81b61b9cf6a85c168b80178bb88f4c3eaf2e8f76c8cac}
+    - why: "made by aclocal 1.18.1 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 762c1879cb8bd2a4708cce88e1134a636951e716d34fd4bbe3e0e3052863fee8}
+    - why: "made by autoconf 2.72 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: b286ca02d4e0e40d3f410af51f83ed4bf823896b2254f08729a5ca90b6dbe98f}
+    - why: "made by automake 1.18.1 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: f5827b51b702534e30bfe0a59fd5aa36d9c5a502695f5f4182dfde1a25007c0c}
+  exceptions:
+    - reason: "generic INSTALL text automake --add-missing copies (same text as automake's INSTALL, from a newer automake than 1.17)"
+      files:
+        - INSTALL
+    - reason: "symbolic links in the tag (README to README.md, TODO to TODO.md) stored as regular files with the target's bytes"
+      files:
+        - README
+        - TODO

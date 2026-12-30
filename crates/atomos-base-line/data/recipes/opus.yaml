@@ -86,3 +86,81 @@ outputs:
       target: libopus.so.0
     - file: /usr/lib/pkgconfig/opus.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v1.6.1 (Xiph's mirror). The tarball adds
+# 43 files to it and leaves out 313 (atomos's reader, 2026-12-30): the
+# autotools build files, which the meson build reads not, the version
+# file and the neural-network weights it compiles, which no step makes
+# from the tag; those two are trusted by their SHA-256 until row M24.87
+# makes them (the coordinator, 2026-12-30 16:25, on tarballtagwired's
+# note of 16:00), the weights a group of their own.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: a5d6c1b6f4e582df97390f9ac5c6e7c51cbffffe
+  commit: 22244de5a79bd1d6d623c32e72bf1954b56235be
+  tree: a5e21b6751d8f187b83ad9d5f3a57aab801cf722
+  export_tree: e03b577d4dd7fb938f200fda6887fb78cfff8b56
+  url: https://github.com/xiph/opus/archive/refs/tags/v1.6.1.tar.gz
+  content: 940a600c41e0da3a344463ae9d3150359734e91439cf6e2d40eb52779f241174
+  trusted:
+    - why: "Opus's neural-network weights, compiled into libopus (dnn/meson.build): C tables generated from the model checkpoints each first line names, which the tag holds none of and Opus's autogen fetches to make them; trusted by their bytes until row M24.87 makes them from a model archive held by its own digest"
+      row: M24.87
+      files:
+        - {path: dnn/bbwenet_data.c, sha256: 64d95f4ac400a6e2a2ec182cad6eea211c91ebac983a741741beb5957db6e0c3}
+        - {path: dnn/bbwenet_data.h, sha256: fb34d4dfa4f54ecbc03d76e2c685d53c4e1b2509e0bac071c5e1b8c6e948a30a}
+        - {path: dnn/dred_rdovae_constants.h, sha256: 5df7e762f6a55299879f7626535451cfc7c9396c30ce754fa3dd364ca26ac543}
+        - {path: dnn/dred_rdovae_dec_data.c, sha256: a8389b6556a75712eafde8733fba57a6efac80700badd6aed25f3fffe597a202}
+        - {path: dnn/dred_rdovae_dec_data.h, sha256: 17cd70293c8340bc6be82cc751b48dddaea89fe519a4260c5b68b8a65eb9ea63}
+        - {path: dnn/dred_rdovae_enc_data.c, sha256: 3bf6d5cbfa3b1fee99a0e65253eeecaa92f861533b9c3926b494e2776c922e5e}
+        - {path: dnn/dred_rdovae_enc_data.h, sha256: aa2d4eaf40ae8997f08387a8abd7eddc57bf95c59593dcdfbf5a6551377ea195}
+        - {path: dnn/dred_rdovae_stats_data.c, sha256: d6de1a982d3f7664049c132e90fed6a652900d201a70916fd990cd58371b991d}
+        - {path: dnn/dred_rdovae_stats_data.h, sha256: d6ac08f6a5d8c52c7c76325416e918ca51be5b52919e25b4354d2dd799f3ee1e}
+        - {path: dnn/fargan_data.c, sha256: 69ceccdfc11c15af1f00701357795cc73187ed227c0f2215da23bc01ee996a7b}
+        - {path: dnn/fargan_data.h, sha256: 402e691f4975d6d156903f0fe12da3385e20ec6dd6155c3387e9dad536f654cd}
+        - {path: dnn/lace_data.c, sha256: d32e2434e0f4e450cfa9f19c40bfeabdc8304120a2da3f33afb6ae507f671318}
+        - {path: dnn/lace_data.h, sha256: d1c5a3785d621d8f64a6474b4a2ccefa5c815edf94b0295460585cbb242a6b18}
+        - {path: dnn/lossgen_data.c, sha256: d9eb4654b9886ab0bd38f4dbc1e6c0725de409cb183597d3f1084efaecc80c45}
+        - {path: dnn/lossgen_data.h, sha256: 3b2ca6f5435c5b0ccf7b3c2faced3f9ae7bd6d9d77a49fc4cb4750aee06d35c8}
+        - {path: dnn/nolace_data.c, sha256: 6e6ecd70d9b89fbddcf435b6cc5a8764b7ecac8a3a2896c13b6eacd3db62b840}
+        - {path: dnn/nolace_data.h, sha256: 6f09e1e96ec08da3cc279acba26e965532f473f97a3207f4e0ff3578eb1917a6}
+        - {path: dnn/pitchdnn_data.c, sha256: 921b6157ff7a6200741c8b3e0c6d0183f2c34567297d63b065486be2bbf995ac}
+        - {path: dnn/pitchdnn_data.h, sha256: 55b4f52dafae0f5599c4bfa4afa9f71411da42bb16536e602f857e55de0e4164}
+        - {path: dnn/plc_data.c, sha256: e1d61885ba91d7f700e7be9f0a810202dcfc4ba980b75726f2e925a23dc7353b}
+        - {path: dnn/plc_data.h, sha256: b0db9231882cc347e9e65246188a633ff5484d5450f7cd5e66b37ac56306c71d}
+    - why: "the release's version file, which the tag lacks: meson's get-version.py reads it where no git is (meson/get-version.py:44)"
+      row: M24.87
+      files:
+        - {path: package_version, sha256: 7b5696b4afa770e41d6a21b7c89a2a1985c2bf31db50c532368a53e86e935ec8}
+  exceptions:
+    - reason: "ARM assembly in GNU syntax that arm2gnu.pl makes for the autotools build on ARM; the meson build names it nowhere"
+      files:
+        - celt/arm/celt_pitch_xcorr_arm-gnu.S
+    - reason: "a note of the documentation's directory; documentation the build reads not"
+      files:
+        - doc/TODO
+    - reason: "an autotools build file of the release; the recipe builds with meson, which reads none of them"
+      files:
+        - Makefile.in
+        - aclocal.m4
+        - compile
+        - config.guess
+        - config.h.in
+        - config.sub
+        - configure
+        - depcomp
+        - doc/Makefile.in
+        - install-sh
+        - ltmain.sh
+        - m4/libtool.m4
+        - m4/ltoptions.m4
+        - m4/ltsugar.m4
+        - m4/ltversion.m4
+        - "m4/lt~obsolete.m4"
+        - missing
+        - test-driver
+    - reason: "the installation notes automake copies; documentation the build reads not"
+      files:
+        - INSTALL

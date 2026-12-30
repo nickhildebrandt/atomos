@@ -45,3 +45,18 @@ outputs:
     - directory: /usr/include/vulkan
     - directory: /usr/share/cmake/VulkanHeaders
     - directory: /usr/share/vulkan/registry
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# v1.4.372, an annotated tag; the source is the forge's archive of the
+# tag, its export: held to it without a second fetch (atomos's reader,
+# 2026-12-29). tree is the tag's commit's tree, whose directory SWHID
+# the record prints; export_tree is git's tree of the export. The tag's
+# object names the commit and the commit that tree (tests/recipes.rs's
+# pinning measurement, 2026-12-29).
+tag_tree:
+  object: ee0b92e09f4288aaae520d0779a456d7c64d9294
+  commit: b32b336a4e540ca06c830c48deee337b6f5bca20
+  tree: 545fa82dd52f6c2bba72d6add4dd0aa2452918ac
+  export_tree: 545fa82dd52f6c2bba72d6add4dd0aa2452918ac
+  url: https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.372.tar.gz
+  content: 9b79bbda25c51b621e751343ae5c78c4fc9350dfaa766776c6864066f70cb510

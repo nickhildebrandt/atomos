@@ -958,3 +958,9 @@ outputs:
     - file: /usr/lib/chromium/locales/zh-TW_NEUTER.pak
       mode: "0644"
       from: locales/zh-TW_NEUTER.pak
+
+# The tree its tag names (roadmap M24.86): Chromium's source release is
+# assembled from chromium/src and the repositories its DEPS file names, by
+# its export script; no one tag's tree holds it.
+tag_tree:
+  absent: "Chromium's source release (4785215712 bytes) is assembled from chromium/src and the many repositories its DEPS file names, by its export script: no one tag's tree holds it; checked 2026-12-30"

@@ -58,6 +58,14 @@ watch:
   fixes_in: point
 build:
   autotools:
+    # The build files the tarball adds to the tag -- configure, the
+    # Makefile.ins, the libtool and gettext macros, build-aux's scripts --
+    # made anew from the tag's configure.ac and Makefile.ams before
+    # configure, as autogen.sh's first six steps make them ("almost
+    # identical to autoreconf -fi"), without running the script: the
+    # tarball's copies are removed first (tag_tree's regenerated).
+    bootstrap:
+      verified_in: ["autogen.sh:12-18"]
     switches:
       - disable: xz
         verified_in: ["configure.ac:496-499"]
@@ -108,14 +116,14 @@ build:
         reason: {row: M24.18}
         define: HAVE_USABLE_CLMUL
       - enable: nls
-        verified_in: ["configure.ac:874-876", "m4/nls.m4:28-32"]
+        verified_in: ["configure.ac:874-876"]
         reason: {decision: D-20261220-2110}
         define: ENABLE_NLS
       # libtool keeps whether it builds a static archive in its own script
       # and in the result configure logs for its check, which the switch is
       # held to: no archive is built, none installed.
       - disable: static
-        verified_in: ["configure.ac:710", "m4/ltoptions.m4:215-246"]
+        verified_in: ["configure.ac:710"]
         reason: {row: M24.18}
         checked: whether to build static libraries
         records: "no"
@@ -208,3 +216,220 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/liblzma.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the signed tag v5.8.5, the commit's tree but what
+# .gitattributes marks export-ignore (.github, .codespellrc,
+# build-aux/ci_build.bash, doc/SHA256SUMS and the two git files; the
+# commit's own tree is c3837eeac0fd2f123a938737874e61d4aea925c9). The
+# tarball adds 169 files to it and changes 2 (atomos's reader,
+# 2026-12-27). What the tarball adds to the build -- the shape of
+# CVE-2024-3094, whose m4/build-to-host.m4 was the tarball's alone -- is
+# made anew: the bootstrap above removes the autotools, libtool and
+# gettext files and regenerates them from the line's autoconf 2.72,
+# automake 1.17, libtool 2.5.4 and autopoint 0.23.1, and make compiles
+# the catalogues again from their .po. The evidence build on atomos-build21
+# (2026-12-27): every removed file remade, configure's record of the
+# switches as before, make check 17 passed and 6 skipped as before, the
+# same files installed, every xz.mo byte-identical to the tarball's. The release's
+# configure was made by autoconf 2.73, which compiles in C23
+# (`clang -std=gnu23`); the line's 2.72 compiles in Clang's default, so
+# liblzma's bytes differ from a build of the tarball's configure.
+# Two files the build reads are not made anew: po/lv.po, which make
+# dist merged, and the template po/xz.pot; each is trusted by its SHA-256
+# until row M24.87 takes it from the tag.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 80e7533bc96c65e7918d5ba09bb46c2d2d9e7c77
+  commit: 4ff438ec456af147cd881dc2e168c7d555ef5b51
+  tree: c3837eeac0fd2f123a938737874e61d4aea925c9
+  export_tree: f96dda76f93ed822340c4793112c80b0d34949a3
+  url: https://github.com/tukaani-project/xz/archive/refs/tags/v5.8.5.tar.gz
+  content: 380c8e62d9438aec291f0c78be8b7afc0cab7fe6d333519d7b44631a0f35b172
+  regenerated:
+    - ABOUT-NLS
+    - Makefile.in
+    - aclocal.m4
+    - build-aux/compile
+    - build-aux/config.guess
+    - build-aux/config.rpath
+    - build-aux/config.sub
+    - build-aux/depcomp
+    - build-aux/install-sh
+    - build-aux/ltmain.sh
+    - build-aux/missing
+    - build-aux/test-driver
+    - config.h.in
+    - configure
+    - debug/Makefile.in
+    - lib/Makefile.in
+    - m4/build-to-host.m4
+    - m4/gettext.m4
+    - m4/host-cpu-c-abi.m4
+    - m4/iconv.m4
+    - m4/intlmacosx.m4
+    - m4/lib-ld.m4
+    - m4/lib-link.m4
+    - m4/lib-prefix.m4
+    - m4/libtool.m4
+    - m4/ltoptions.m4
+    - m4/ltsugar.m4
+    - m4/ltversion.m4
+    - "m4/lt~obsolete.m4"
+    - m4/nls.m4
+    - m4/po.m4
+    - m4/progtest.m4
+    - po/Makefile.in.in
+    - po/Rules-quot
+    - po/boldquot.sed
+    - po/ca.gmo
+    - po/cs.gmo
+    - po/da.gmo
+    - po/de.gmo
+    - "po/en@boldquot.header"
+    - "po/en@quot.header"
+    - po/eo.gmo
+    - po/es.gmo
+    - po/fi.gmo
+    - po/fr.gmo
+    - po/hr.gmo
+    - po/hu.gmo
+    - po/insert-header.sed
+    - po/it.gmo
+    - po/ka.gmo
+    - po/ko.gmo
+    - po/lv.gmo
+    - po/nl.gmo
+    - po/pl.gmo
+    - po/pt.gmo
+    - po/pt_BR.gmo
+    - po/quot.sed
+    - po/remove-potcdate.sed
+    - po/ro.gmo
+    - po/sr.gmo
+    - po/stamp-po
+    - po/sv.gmo
+    - po/tr.gmo
+    - po/uk.gmo
+    - po/vi.gmo
+    - po/zh_CN.gmo
+    - po/zh_TW.gmo
+    - src/Makefile.in
+    - src/liblzma/Makefile.in
+    - src/liblzma/api/Makefile.in
+    - src/lzmainfo/Makefile.in
+    - src/scripts/Makefile.in
+    - src/xz/Makefile.in
+    - src/xzdec/Makefile.in
+    - tests/Makefile.in
+  trusted:
+    - why: "make dist merged it against the release's xz.pot: its POT-Creation-Date, and its X-Bugs line moved; the Latvian catalogue is compiled from it"
+      row: M24.87
+      files:
+        - {path: po/lv.po, sha256: 1ecdd36b36e0aef1df7689604925d0bca9524c643907ac344152675b6c5342b6}
+    - why: "the messages' template, which make dist extracts with xgettext from the tag's sources; the build merges each .po against it, which leaves them as they are"
+      row: M24.87
+      files:
+        - {path: po/xz.pot, sha256: 3afb5ab8c1c539f69031875d8a24248d79ab79f7907db82a0e35a31aea5dba35}
+  exceptions:
+    - reason: "the programs' manual pages as text and in translation, which make dist renders with groff and po4a (Makefile.am:74-90, autogen.sh:20-40); the recipe builds none of the programs and installs no page (--disable-doc)"
+      files:
+        - doc/man/txt/lzmainfo.txt
+        - doc/man/txt/xz.txt
+        - doc/man/txt/xzdec.txt
+        - doc/man/txt/xzdiff.txt
+        - doc/man/txt/xzgrep.txt
+        - doc/man/txt/xzless.txt
+        - doc/man/txt/xzmore.txt
+        - po4a/man/ar/lzmainfo.1
+        - po4a/man/ar/xz.1
+        - po4a/man/ar/xzdec.1
+        - po4a/man/ar/xzdiff.1
+        - po4a/man/ar/xzgrep.1
+        - po4a/man/ar/xzless.1
+        - po4a/man/ar/xzmore.1
+        - po4a/man/de/lzmainfo.1
+        - po4a/man/de/xz.1
+        - po4a/man/de/xzdec.1
+        - po4a/man/de/xzdiff.1
+        - po4a/man/de/xzgrep.1
+        - po4a/man/de/xzless.1
+        - po4a/man/de/xzmore.1
+        - po4a/man/fr/lzmainfo.1
+        - po4a/man/fr/xz.1
+        - po4a/man/fr/xzdec.1
+        - po4a/man/fr/xzless.1
+        - po4a/man/it/lzmainfo.1
+        - po4a/man/it/xz.1
+        - po4a/man/it/xzdec.1
+        - po4a/man/it/xzdiff.1
+        - po4a/man/it/xzgrep.1
+        - po4a/man/it/xzless.1
+        - po4a/man/it/xzmore.1
+        - po4a/man/ko/lzmainfo.1
+        - po4a/man/ko/xz.1
+        - po4a/man/ko/xzdec.1
+        - po4a/man/ko/xzdiff.1
+        - po4a/man/ko/xzgrep.1
+        - po4a/man/ko/xzless.1
+        - po4a/man/ko/xzmore.1
+        - po4a/man/lv/lzmainfo.1
+        - po4a/man/lv/xz.1
+        - po4a/man/lv/xzdec.1
+        - po4a/man/lv/xzdiff.1
+        - po4a/man/lv/xzgrep.1
+        - po4a/man/lv/xzless.1
+        - po4a/man/lv/xzmore.1
+        - po4a/man/pt_BR/lzmainfo.1
+        - po4a/man/pt_BR/xz.1
+        - po4a/man/pt_BR/xzdec.1
+        - po4a/man/pt_BR/xzless.1
+        - po4a/man/ro/lzmainfo.1
+        - po4a/man/ro/xz.1
+        - po4a/man/ro/xzdec.1
+        - po4a/man/ro/xzdiff.1
+        - po4a/man/ro/xzgrep.1
+        - po4a/man/ro/xzless.1
+        - po4a/man/ro/xzmore.1
+        - po4a/man/sr/lzmainfo.1
+        - po4a/man/sr/xz.1
+        - po4a/man/sr/xzdec.1
+        - po4a/man/sr/xzdiff.1
+        - po4a/man/sr/xzgrep.1
+        - po4a/man/sr/xzless.1
+        - po4a/man/sr/xzmore.1
+        - po4a/man/sv/lzmainfo.1
+        - po4a/man/sv/xz.1
+        - po4a/man/sv/xzdec.1
+        - po4a/man/sv/xzdiff.1
+        - po4a/man/sv/xzgrep.1
+        - po4a/man/sv/xzless.1
+        - po4a/man/sv/xzmore.1
+        - po4a/man/uk/lzmainfo.1
+        - po4a/man/uk/xz.1
+        - po4a/man/uk/xzdec.1
+        - po4a/man/uk/xzdiff.1
+        - po4a/man/uk/xzgrep.1
+        - po4a/man/uk/xzless.1
+        - po4a/man/uk/xzmore.1
+        - po4a/man/zh_CN/lzmainfo.1
+        - po4a/man/zh_CN/xz.1
+        - po4a/man/zh_CN/xzdec.1
+        - po4a/man/zh_CN/xzdiff.1
+        - po4a/man/zh_CN/xzgrep.1
+        - po4a/man/zh_CN/xzless.1
+        - po4a/man/zh_CN/xzmore.1
+        - po4a/man/zh_TW/lzmainfo.1
+        - po4a/man/zh_TW/xz.1
+        - po4a/man/zh_TW/xzdec.1
+        - po4a/man/zh_TW/xzdiff.1
+        - po4a/man/zh_TW/xzgrep.1
+        - po4a/man/zh_TW/xzless.1
+        - po4a/man/zh_TW/xzmore.1
+        - po4a/xz-man.pot
+    - reason: "the tag's ChangeLog points to the repository's log; Makefile.am's dist-hook writes that log into the tarball's (Makefile.am:74-81). Documentation: neither built nor installed"
+      files:
+        - ChangeLog

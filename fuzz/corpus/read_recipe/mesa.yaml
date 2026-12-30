@@ -223,3 +223,19 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/gbm.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# mesa-26.3.3, an annotated tag; the release (meson dist) is the tag's
+# export file for file; the export is not the commit's own tree, which
+# .gitattributes changes on export (*.csv eol=crlf) (atomos's reader,
+# 2026-12-29). tree is the tag's commit's tree, whose directory SWHID
+# the record prints; export_tree is git's tree of the export. The tag's
+# object names the commit and the commit that tree (tests/recipes.rs's
+# pinning measurement, 2026-12-29).
+tag_tree:
+  object: 42aaf06fe20d4e7aff36a2a90faad3e03916074d
+  commit: fdf425f62482414d8de33b623f2519819b5cb6a0
+  tree: 9484d80608c4b2993630b650ee27347f6892255b
+  export_tree: 185b38ec7ee55d3f46f08c00de8f82e8ceca6f27
+  url: https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-26.3.3/mesa-mesa-26.3.3.tar.gz
+  content: e52bea4c86ee0d1d5a191a785a231b8a73d689583acafe7d4dc572ba114adf14

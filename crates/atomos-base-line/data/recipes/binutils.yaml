@@ -128,3 +128,287 @@ outputs:
       mode: "0755"
     - directory: /usr/lib/bfd-plugins
     - directory: /usr/x86_64-pc-linux-gnu
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the archive of the tag binutils-2_47 from GitLab's gnutools/binutils-gdb,
+# a mirror holding the same tag object: sourceware.org's gitweb answers
+# snapshots with 403. Its tree is the tag's in sourceware.org's
+# repository, and the SHA-256 below holds it. The release is the
+# repository's binutils part: the export's other files are omitted.
+# The tarball adds 218 files to it and changes 1, configure.ac, which
+# src-release.sh edits (atomos's reader, 2026-12-27). Its build makes no
+# build file anew before it builds (no bootstrap): each file the build
+# reads is trusted by its SHA-256 until row M24.87 makes it from the
+# tag, and each other one is an exception (documentation the image does
+# not hold, or catalogues and manuals of a build without NLS), each for
+# the reason beside it.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 3fa8a79c148c5b0e3bf1ec766ab8a07d56a79167
+  commit: 6ce87bbc521cf46eaee9a1f7ef61cee2cdfb3e32
+  tree: e1c3893b7f7e9bae608765432ae1d654141a0f6f
+  export_tree: e1c3893b7f7e9bae608765432ae1d654141a0f6f
+  url: https://gitlab.com/gnutools/binutils-gdb/-/archive/binutils-2_47/binutils-gdb-binutils-2_47.tar.gz
+  content: bd6dc35bc2fcf968c73abe439bdc86187205f32f27bed546c4d3614f9b02902a
+  trusted:
+    - why: "made by GNU Bison 3.8.2 from gprofng/src/QLParser.yy (gprofng/src/Makefile.am rule; stack.hh is Bison's skeleton header)"
+      row: M24.87
+      files:
+        - {path: gprofng/src/QLParser.tab.cc, sha256: 042d1736e2920e6d8ce485f4de00578a8a12f6a79661a6b0c0402a57a31e852b}
+        - {path: gprofng/src/QLParser.tab.hh, sha256: 1f6b8334793de9aa1051f7f830437faaa57999fd9437af2b0074cbbac285158c}
+        - {path: gprofng/src/stack.hh, sha256: 41993bfa85e768182b0d478daab125da0e072db3cc446c0c2fa18d961536c391}
+    - why: "made by GNU Bison 3.8.2 from the .y beside it (header and #line name it)"
+      row: M24.87
+      files:
+        - {path: binutils/arparse.c, sha256: a4c29ad39cff13723b585a20f5592fd60c8bade2ab3e9de0d824fc00ebea583e}
+        - {path: binutils/arparse.h, sha256: 4fbe847602a4aa50f6527ea2dd93494ca8ba4c393dca38753723bc4e0c5145a6}
+        - {path: binutils/defparse.c, sha256: 2b1c115139f4639def76a0df7044566d91ddf491a68dd3a654ca719c0e9c87ca}
+        - {path: binutils/defparse.h, sha256: 7c77504e98d310f989f38056730a332d48960f46082706b14d1084bd882a2a11}
+        - {path: binutils/mcparse.c, sha256: e46a3047fa203c139e9280fde6e185830a4de53cb1d49efd80305860b8d765d3}
+        - {path: binutils/mcparse.h, sha256: 1e23806fe0b2ca74a8bb46ab47b4b81ccaf9ded1cb15a0ef5baa746c09628916}
+        - {path: binutils/rcparse.c, sha256: 7c4b62df6b2d0815c160b128b4ce5d2bcbb3d2871fd2f0378792ccf49f9b9d67}
+        - {path: binutils/rcparse.h, sha256: 8071d23fe516efc3e88abec341f24b663e2c9c310b6c077d9b8174e0e237cb12}
+        - {path: binutils/sysinfo.c, sha256: 571b1f03d4ec0e212c27269deb2bdb097d65879abace25fad8147e2b5a3a46e6}
+        - {path: binutils/sysinfo.h, sha256: 8874eb095fb6dd3030341213148ec84c3a057a27ac7f1febb02a4102d204442f}
+        - {path: gas/config/bfin-parse.c, sha256: 04a09dc3a3e54565723cf968ba50a538b9fa2490ce7b1de4bd62120c3865f66f}
+        - {path: gas/config/bfin-parse.h, sha256: 846fee244e6ae0fa499a3eb44a48ead532bd9e056ad0a28a0f08a0bdb5ee3ece}
+        - {path: gas/config/loongarch-parse.c, sha256: 78fd1e062f1a76d50c25b0b2c8d13d57914bc5901dcd86f6d649253537fbf1c3}
+        - {path: gas/config/loongarch-parse.h, sha256: 367efe7379d35a3d8f2329ddd8835d1c8b2d60d68e3cd394f52773523f872b4c}
+        - {path: gas/config/m68k-parse.c, sha256: c80af45b4a7607a25b85e48582d8aa48fde6451188b25fef14be149efe13f719}
+        - {path: gas/config/rl78-parse.c, sha256: 2e25313509f4698a5fc99f1c0314961d19d06a04882eed760aaec12796833425}
+        - {path: gas/config/rl78-parse.h, sha256: b2d809b5ad0735f4cb67328f61ab6dfdfe67ab3bb995eff1af27d6cc1d18506a}
+        - {path: gas/config/rx-parse.c, sha256: 23bc9303fa7abaa32171ecf83751b80d6559c81429adfc7a175988617dd1cd8d}
+        - {path: gas/config/rx-parse.h, sha256: 5b5f6e670c47ed6afed30401bed04bf4e2c0d6c4c7c4ab12f24e9dc02f255be2}
+        - {path: gas/itbl-parse.c, sha256: 31d1f70ca2d7fa37cbcc01655dbe3bff17620afdd02c5fdbae05b3f1dabf3afc}
+        - {path: gas/itbl-parse.h, sha256: 9e14b1d008adaa1f6406a36441803878947ce8a872a619a666cb52822f4ffcf0}
+        - {path: ld/deffilep.c, sha256: cbfed624447706839ca66bb1c51bfd4d40ed075b7b266b70d301b99e28b05d93}
+        - {path: ld/deffilep.h, sha256: 0b25a932bb496ac202d0cacd3bb097187d9e942d04e83f12280ec0cc769ba018}
+        - {path: ld/ldgram.c, sha256: 20cb7f3a6d826c2c08b2bc270e42ec917aa1093be3f0e2a6e483005f84bf7cb2}
+        - {path: ld/ldgram.h, sha256: 3337c992dad09da23257209577bd23684565eba51422f05f5d863317ef1b2c3d}
+    - why: "made by flex from the .l beside it (#line names it)"
+      row: M24.87
+      files:
+        - {path: binutils/arlex.c, sha256: a05b16d232b697d9e1b76350b73b9533bdd7fa723c39fab68d0e82521591e25e}
+        - {path: binutils/deflex.c, sha256: 07bcfb8e768191a564b04aa3722bc918a58590dabcf58e0962ea4874368eae05}
+        - {path: binutils/syslex.c, sha256: eb034a411bdd9eaa72e744547fdba155742137730ffa0008a92a574ce80bd04c}
+        - {path: gas/config/bfin-lex.c, sha256: 777213a0d2bd639c392c691f3626f2bca96878483ca176ed403e58d77304786a}
+        - {path: gas/config/loongarch-lex.c, sha256: 7dec7c461638ecb0b4e7a148c210cb894db780e4dd2ed861d411e34fb3d77d9a}
+        - {path: gas/itbl-lex.c, sha256: ebabf2008e3ea72ec6b6f7aeb141101ded17464dc4254cd278c8e09ae0d7c26c}
+        - {path: ld/ldlex.c, sha256: ebd93a9296c4ed595d9ebea02011c509656a6a18384d7c42713d2638136db9f2}
+    - why: "made from the .m beside it by the .m.c rule of gprof/Makefile.am"
+      row: M24.87
+      files:
+        - {path: gprof/bsd_callg_bl.c, sha256: 0df1ed24f302c067285acb3eb3ce553f8a8ed681107e2e63f8c970c9e354f88b}
+        - {path: gprof/flat_bl.c, sha256: ac78fc6b98d6a824ab24cad159866a3389defbe4a92e52be6eee2c69297426eb}
+        - {path: gprof/fsf_callg_bl.c, sha256: 8c584b4a73b5f7c612656a7d2f4691c0d9485eb9764badb78a4d75e3c3848757}
+    - why: "src-release.sh removes texinfo from host_tools with sed (do_proto_toplev)"
+      row: M24.87
+      files:
+        - {path: configure.ac, sha256: 16cca76b52089a52679ed5ccc85066ca48021c6f009e33d77b63ceea91187d4d}
+    - why: "written by configure from libctf/libctf.ver without its libctf-only lines (grep -v in libctf/configure.ac)"
+      row: M24.87
+      files:
+        - {path: libctf/libctf-nobfd.ver, sha256: c9094bd8b1ab768c7ed015c35aa6915081d913bce7ad693f839c235dcc02c3d7}
+  exceptions:
+    - reason: "Info manuals makeinfo 7.2 makes from the Texinfo sources in the tag (first line names the source)"
+      files:
+        - bfd/doc/bfd.info
+        - binutils/doc/binutils.info
+        - gas/doc/as.info
+        - gprof/gprof.info
+        - ld/ld.info
+        - ld/ldint.info
+        - libctf/doc/ctf-spec.info
+        - libsframe/doc/sframe-spec.info
+    - reason: "compiled catalogues msgfmt makes from the .po beside each (msgfmt of that .po gives the same bytes); NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - bfd/po/da.gmo
+        - bfd/po/es.gmo
+        - bfd/po/fi.gmo
+        - bfd/po/fr.gmo
+        - bfd/po/hr.gmo
+        - bfd/po/id.gmo
+        - bfd/po/ja.gmo
+        - bfd/po/ka.gmo
+        - bfd/po/ms.gmo
+        - bfd/po/pt.gmo
+        - bfd/po/ro.gmo
+        - bfd/po/ru.gmo
+        - bfd/po/sr.gmo
+        - bfd/po/sv.gmo
+        - bfd/po/tr.gmo
+        - bfd/po/uk.gmo
+        - bfd/po/vi.gmo
+        - bfd/po/zh_CN.gmo
+        - binutils/po/ar.gmo
+        - binutils/po/bg.gmo
+        - binutils/po/ca.gmo
+        - binutils/po/da.gmo
+        - binutils/po/de.gmo
+        - binutils/po/es.gmo
+        - binutils/po/fi.gmo
+        - binutils/po/fr.gmo
+        - binutils/po/hr.gmo
+        - binutils/po/id.gmo
+        - binutils/po/it.gmo
+        - binutils/po/ja.gmo
+        - binutils/po/ka.gmo
+        - binutils/po/pt.gmo
+        - binutils/po/ro.gmo
+        - binutils/po/ru.gmo
+        - binutils/po/rw.gmo
+        - binutils/po/sk.gmo
+        - binutils/po/sr.gmo
+        - binutils/po/sv.gmo
+        - binutils/po/tr.gmo
+        - binutils/po/uk.gmo
+        - binutils/po/vi.gmo
+        - binutils/po/zh_CN.gmo
+        - binutils/po/zh_TW.gmo
+        - gas/po/es.gmo
+        - gas/po/fi.gmo
+        - gas/po/fr.gmo
+        - gas/po/id.gmo
+        - gas/po/ja.gmo
+        - gas/po/ka.gmo
+        - gas/po/ro.gmo
+        - gas/po/ru.gmo
+        - gas/po/sv.gmo
+        - gas/po/tr.gmo
+        - gas/po/uk.gmo
+        - gas/po/zh_CN.gmo
+        - gprof/po/bg.gmo
+        - gprof/po/da.gmo
+        - gprof/po/de.gmo
+        - gprof/po/eo.gmo
+        - gprof/po/es.gmo
+        - gprof/po/fi.gmo
+        - gprof/po/fr.gmo
+        - gprof/po/ga.gmo
+        - gprof/po/hu.gmo
+        - gprof/po/id.gmo
+        - gprof/po/it.gmo
+        - gprof/po/ja.gmo
+        - gprof/po/ka.gmo
+        - gprof/po/ms.gmo
+        - gprof/po/nl.gmo
+        - gprof/po/pt_BR.gmo
+        - gprof/po/ro.gmo
+        - gprof/po/ru.gmo
+        - gprof/po/sr.gmo
+        - gprof/po/sv.gmo
+        - gprof/po/tr.gmo
+        - gprof/po/uk.gmo
+        - gprof/po/vi.gmo
+        - ld/po/bg.gmo
+        - ld/po/da.gmo
+        - ld/po/de.gmo
+        - ld/po/es.gmo
+        - ld/po/fi.gmo
+        - ld/po/fr.gmo
+        - ld/po/ga.gmo
+        - ld/po/id.gmo
+        - ld/po/it.gmo
+        - ld/po/ja.gmo
+        - ld/po/ka.gmo
+        - ld/po/pt_BR.gmo
+        - ld/po/ro.gmo
+        - ld/po/ru.gmo
+        - ld/po/sr.gmo
+        - ld/po/sv.gmo
+        - ld/po/tr.gmo
+        - ld/po/uk.gmo
+        - ld/po/vi.gmo
+        - ld/po/zh_CN.gmo
+        - ld/po/zh_TW.gmo
+        - opcodes/po/da.gmo
+        - opcodes/po/de.gmo
+        - opcodes/po/es.gmo
+        - opcodes/po/fi.gmo
+        - opcodes/po/fr.gmo
+        - opcodes/po/ga.gmo
+        - opcodes/po/id.gmo
+        - opcodes/po/it.gmo
+        - opcodes/po/ka.gmo
+        - opcodes/po/nl.gmo
+        - opcodes/po/pt_BR.gmo
+        - opcodes/po/ro.gmo
+        - opcodes/po/sr.gmo
+        - opcodes/po/sv.gmo
+        - opcodes/po/tr.gmo
+        - opcodes/po/uk.gmo
+        - opcodes/po/vi.gmo
+        - opcodes/po/zh_CN.gmo
+    - reason: "compiled catalogues msgfmt makes from the rw.po beside each (msgunfmt shows the same messages as msgfmt of that .po; bytes differ by msgfmt version); NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - bfd/po/rw.gmo
+        - gas/po/rw.gmo
+        - gprof/po/rw.gmo
+    - reason: "copy of gas/doc/all.texi (CONFIG=all) the gas/doc/local.mk rule makes; bytes equal"
+      files:
+        - gas/doc/asconfig.texi
+    - reason: "copy of ld/gen-doc.texi the configdoc.texi rule of ld/Makefile.am makes; bytes equal"
+      files:
+        - ld/configdoc.texi
+    - reason: "made by chew from the bfd source file of the same name (REGEN_TEXI rules in bfd/doc/local.mk)"
+      files:
+        - bfd/doc/aoutx.texi
+        - bfd/doc/archive.texi
+        - bfd/doc/archures.texi
+        - bfd/doc/bfdio.texi
+        - bfd/doc/bfdt.texi
+        - bfd/doc/cache.texi
+        - bfd/doc/coffcode.texi
+        - bfd/doc/corefile.texi
+        - bfd/doc/elf.texi
+        - bfd/doc/elfcode.texi
+        - bfd/doc/format.texi
+        - bfd/doc/hash.texi
+        - bfd/doc/libbfd.texi
+        - bfd/doc/linker.texi
+        - bfd/doc/mmo.texi
+        - bfd/doc/opncls.texi
+        - bfd/doc/reloc.texi
+        - bfd/doc/section.texi
+        - bfd/doc/syms.texi
+        - bfd/doc/targets.texi
+    - reason: "made by the bfdver.texi rule of bfd/doc/local.mk (version, package and date)"
+      files:
+        - bfd/doc/bfdver.texi
+    - reason: "man pages made by etc/texi2pod.pl and pod2man from the Texinfo sources (doc makefile rules; Pod::Man header)"
+      files:
+        - binutils/doc/addr2line.1
+        - binutils/doc/ar.1
+        - binutils/doc/c++filt.1
+        - binutils/doc/cxxfilt.man
+        - binutils/doc/dlltool.1
+        - binutils/doc/elfedit.1
+        - binutils/doc/nm.1
+        - binutils/doc/objcopy.1
+        - binutils/doc/objdump.1
+        - binutils/doc/ranlib.1
+        - binutils/doc/readelf.1
+        - binutils/doc/size.1
+        - binutils/doc/strings.1
+        - binutils/doc/strip.1
+        - binutils/doc/windmc.1
+        - binutils/doc/windres.1
+        - gas/doc/as.1
+        - gprof/gprof.1
+        - gprofng/doc/gprofng-archive.1
+        - gprofng/doc/gprofng-collect-app.1
+        - gprofng/doc/gprofng-display-gmon.1
+        - gprofng/doc/gprofng-display-html.1
+        - gprofng/doc/gprofng-display-src.1
+        - gprofng/doc/gprofng-display-text.1
+        - gprofng/doc/gprofng.1
+        - ld/ld.1
+    - reason: "written by src-release.sh (do_sha256sum, sha256sum of the tarball's files)"
+      files:
+        - sha256.sum
+    - reason: "written by the config.texi rule of gprof/Makefile.am (@set top_srcdir)"
+      files:
+        - gprof/config.texi
