@@ -414,8 +414,11 @@ fn unsayable_commands(service: &Service) -> Option<String> {
     service
         .then_starts
         .as_ref()
-        .filter(|then| !is_unit_name(then) || then.ends_with('@'))
-        .map(|then| format!("{then:?} is not a service's name"))
+        .filter(|then| {
+            let stem = then.strip_suffix(".target").unwrap_or(then);
+            !is_unit_name(stem) || stem.ends_with('@')
+        })
+        .map(|then| format!("{then:?} is not a service's name, nor a target's"))
 }
 
 /// A command of `service`'s whose program is not named by its path, said,
@@ -785,6 +788,25 @@ fn unsayable_effects(service: &Service) -> Option<String> {
     None
 }
 
+/// Whether a unit of root's of `case` is the one case that opens a local
+/// socket beside those its case argues (section 12b): the updater's minimum units
+/// asking the time service whether the clock is set ([`Root::Update`]).
+/// No socket of systemd's or D-Bus's is open to it: of `/run` one of its
+/// own (`own_run`) that shows the time service's socket and nothing else
+/// beside it; local sockets in a network namespace of its own
+/// ([`Network::Unix`]), which holds the abstract sockets it reaches; and a
+/// PID namespace of its own, so that no `/proc/<pid>/root` leads to the
+/// machine's `/run`.
+fn asks_the_time_service_alone(service: &Service, case: Root) -> bool {
+    let socket = atomos_time::program::Context::of_the_machine().interface;
+    case == Root::Update
+        && service.program.own_run.as_ref().is_some_and(|shown| {
+            matches!(shown.as_slice(), [only] if std::path::Path::new(&only.path) == socket)
+        })
+        && service.program.network == Network::Unix
+        && case.shares_processes().is_none()
+}
+
 /// What in who a service runs as a unit may not say, if anything: root by a
 /// name, root with any socket, and a declaration that it leaves nothing
 /// behind from anybody but a user of the moment, or one that is not a line.
@@ -801,7 +823,8 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
-        // ask over a local one, and only those.
+        // ask over a local one, and by the one unit that asks the time
+        // service alone ([`asks_the_time_service_alone`]), and only those.
         // A case of a package's daemon's is laid over its package's unit by
         // a drop-in (`harden`), and is never one a unit of atomos's runs as.
         User::Root(case) if case.packaged() => {
@@ -834,7 +857,8 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families.as_slice() != Network::None.families()
-                && !(super::root_with_a_local_socket(service).is_some()
+                && !((super::root_with_a_local_socket(service).is_some()
+                    || asks_the_time_service_alone(service, *case))
                     && families.as_slice() == Network::Unix.families())
                 && !(case.hears_the_kernel()
                     && families.as_slice() == [AddressFamily::Unix, AddressFamily::Netlink]) =>
@@ -844,7 +868,9 @@ fn unsayable_user(service: &Service) -> Option<String> {
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
                  reaches no network, and a local socket or netlink only where its case says \
                  why -- or a local socket alone where its program says its act done, behind a \
-                 /run of its own -- or the service runs as an account of its own (§12b)",
+                 /run of its own, or where it asks the time service alone, a /run of its own \
+                 showing that socket and nothing else -- or the service runs as an account of \
+                 its own (§12b)",
                 families
                     .iter()
                     .map(|family| family.word())

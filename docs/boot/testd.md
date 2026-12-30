@@ -501,8 +501,8 @@ from a test alone -- `atomos test` never writes it -- `offset`, how many
 nanoseconds the world's time is ahead of the true clock the prober keeps it
 from (behind where it is negative), so that a machine off for longer than
 its image is old meets a world dated later than the host (decision 0207's
-saved time): the prober's clock, the record the world's time servers serve
-and every date it judges move with it, and the test dates the world's
+saved time): the prober's clock, the synchronisation the world's time
+servers serve and every date it judges move with it, and the test dates the world's
 certificates by the same time;
 for each network of the
 machine's own that `WireGuard` makes, `tunnel`, its name, the machine's
@@ -2726,10 +2726,12 @@ service, systemd.exec(5)): a datagram socket on 123 and a stream socket on
 4460 for each address it serves (`ListenDatagram=`, `ListenStream=`), the
 world's certificate and key as `nts.pem` and `nts.key`
 (`LoadCredential=`), a user of the moment (`DynamicUser=yes`), and what it
-says on the journal and the prober's console. It serves the record the
-daemon writes for it, `atomos-time serve /run/atomos-probe/clock/status`,
-in the time service's own form (`atomos_time_record`): synchronised, at
-stratum 1, the reference ID the kind of the true clock (`QEMU` on the
+says on the journal and the prober's console. It serves the clock the
+daemon publishes to it over the time service's own interface,
+`atomos-time serve /run/atomos-probe/clock/de.ts13.atomos.Time`: the
+daemon serves `de.ts13.atomos.Time` there by the interface's one server
+(`atomos_time_interface::serving`), as the time service does, published
+anew at each setting -- synchronised, at stratum 1, the reference ID the kind of the true clock (`QEMU` on the
 virtual clock, `PHC` on the real one), a root delay of nought and a root
 dispersion of 10 ms -- the bound the daemon keeps the prober's clock to --
 updated at each setting, no leap second ahead. So the world's servers
@@ -2748,7 +2750,8 @@ carry a time no world keeps.
 
 **The world keeps the machine's clock** (decision 0132). The prober runs no
 keeper of its own clock: the daemon stops its time service
-(`atomos-time.service`, `atomos-time-steer.socket` and
+(`atomos-time.socket`, which would start it again at the next question of
+its interface, `atomos-time.service`, `atomos-time-steer.socket` and
 `atomos-time-steer.service`), which would steer the clock as well, and
 holds the prober's clock to a true clock itself, one way on either clock:
 it steps it by how far the true clock is ahead of it, read against it,
@@ -2761,7 +2764,7 @@ clocked tests' step a poll late with 21 machines on a host, 2026-12-28;
 M5.276) -- marks the kernel's clock
 synchronised (`clock_adjtime(2)`: its status rewritten empty -- unsynchronised
 no more, no leap second, its own discipline off -- no frequency correction,
-its errors 10 ms), and writes the record anew. Which clock is true is the one thing that differs:
+its errors 10 ms), and publishes the world's synchronisation anew. Which clock is true is the one thing that differs:
 
 - **On the real clock**, the hypervisor's, `/dev/ptp_kvm`, read by the
   daemon's own reader (`PTP_SYS_OFFSET`, which every PTP clock answers, the
@@ -2798,7 +2801,7 @@ its errors 10 ms), and writes the record anew. Which clock is true is the one th
   answer came does (the harness's query of QEMU, up to 325 ms in
   measurement 0120).
 
-On either, the time it steps to, records and answers is the true time moved by
+On either, the time it steps to, publishes and answers is the true time moved by
 the world file's `offset`, where a test hands one: one reading, so that the
 prober's clock and the world's time servers never disagree.
 

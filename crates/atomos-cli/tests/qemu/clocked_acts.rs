@@ -121,8 +121,12 @@ const FORM: [&str; 7] = [
 ];
 
 /// What its own `/run` may show the check: the notify socket, and the
-/// time service's directory where something can set the clock.
-const SHOWN: [&str; 2] = ["/run/systemd/notify", "/run/atomos-time"];
+/// time service's interface, its socket's directory, which it asks
+/// whether the clock is set (decision 0207, D-20261224-1329-4).
+const SHOWN: [&str; 2] = [
+    "/run/systemd/notify",
+    "/run/atomos-time/de.ts13.atomos.Time",
+];
 
 /// The command that asks systemd the check's unit's [`FORM`], each
 /// property a line of its own, `Name=value`.
