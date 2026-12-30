@@ -2283,7 +2283,14 @@ signature list -- a leaf every ledger's reader and verifier depends on, and
 the project ledger -- its kinds and verification at a position against the
 admission register, which alone says who may sign (decision 0379) -- a
 crate of its own, which the command line, the Management Server and a
-device judge a project's acts by alike.
+device judge a project's acts by alike;
+and [decision 0151](docs/decisions/0151-vrrp-a-state-machine-of-atomos-s-own.md),
+which made VRRP 3's state machine for a router pair -- which member holds
+the pair's addresses, decided on the partner's life signs -- a crate of its
+own, `atomos-vrrp`, that decides and does nothing, in place of keepalived:
+the reconciler holds it as its pure function of the takeover, and the
+tunnels' heartbeat that hands it the partner's word carries no rule of the
+protocol's.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2364,6 +2371,7 @@ can test.
 | `atomos-pdf-interpret` | The PDF engine's interpreter (decision 0254), adopted from hayro-interpret: a page's content streams, forms, Type 3 glyphs, patterns and annotation appearances interpreted once into atomos-paint's display list, each item with the bytes of the operator that made it and its marked content, colours in their source spaces, Type 4 functions run with a bounded stack and fuel, every cache an entry of the document's store, and every construct not drawn as written said as a finding with its page and its bytes |
 | `atomos-pdf-write` | The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages, every object written checked against the Arlington PDF Model |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
+| `atomos-vrrp` | VRRP version 3's state machine for a router pair (decision 0151): a member's virtual routers as one, RFC 9568's timers with a preemption delay, distinct priorities and a member's eligibility, deciding and doing nothing on the partner's typed life signs; the virtual MAC address and the gratuitous ARP an active member announces with |
 | `atomos-intrusion-detection` | The own intrusion detection engine's packet path (roadmap M5.256): a copy of each served network's frames read by AF_PACKET many to a call from sockets the reconciler hands it, decoded from Ethernet to TCP, UDP and ICMP with every anomaly a typed event, followed in one flow table for every network within a memory bound, and IPv4 and IPv6 fragments joined by the target's policy |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
@@ -3775,6 +3783,14 @@ inherited from the workspace, each by the crate it is:
   of a packet (roadmap M21.23). It runs on the target, the one writer of a
   machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
+- `atomos-vrrp` depends on nothing of this project but `atomos-packet`,
+  whose ARP writes the announcement an active member sends (decision
+  0440); of the libraries it has the error derive every library has. It
+  decides and does nothing -- no socket, no clock, no address written
+  (decision 0151) --, and reads no wire: its partner's word reaches it as
+  a typed life sign, already authenticated and fresh, so that the
+  reconciler that holds the decision and the heartbeat that hands it the
+  partner's word speak one state machine and inherit nothing through it.
 - `atomos-intrusion-detection` depends on `atomos-syscall` and
   `atomos-syscall-process`, the packet sockets it reads many frames to a
   call from, their fanout, statistics and tags, and the error number the

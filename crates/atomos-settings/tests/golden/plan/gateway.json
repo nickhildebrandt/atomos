@@ -90,7 +90,7 @@
       "passphrase": "office-wlan"
     }
   ],
-  "vrrp": [],
+  "vrrp": null,
   "vetoes": [],
   "country": null
 }

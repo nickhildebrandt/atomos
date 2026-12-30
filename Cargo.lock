@@ -6076,6 +6076,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-vrrp"
+version = "0.1.0"
+dependencies = [
+ "atomos-packet",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
