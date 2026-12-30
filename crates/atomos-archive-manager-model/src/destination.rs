@@ -157,7 +157,7 @@ pub struct Unpublished {
 
 /// Files written whole, and links made under hidden names to replace
 /// something, waiting to take their own names: its files a batch of the
-/// one replacement's ([`replacement::Batch`], `Durability::Batched`). One
+/// one replacement's ([`replacement::Batch`], its durability batched). One
 /// `syncfs(2)` of each file system the batch wrote on -- each file's own
 /// sync on FUSE, whose `syncfs` may do nothing -- puts every file's data on
 /// the disk; then each takes its name in the order it was added -- one that
