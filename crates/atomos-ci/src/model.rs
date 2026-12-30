@@ -1,26 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The pipeline's words: its stages, in the order they run, and the tiers
-//! -- the three stages of the test strategy (decision 0059) -- that run
-//! each (CONTRIBUTING.md §10).
+//! -- the three stages of the test strategy (decision 0059), and the tier
+//! run on `develop` after each landing ([`crate::after_landing`]) -- that
+//! run each (CONTRIBUTING.md §10).
 
 use std::fmt;
 use std::str::FromStr;
 
-/// One of the three stages of the test strategy, as the pipeline names it.
+/// A tier of the pipeline: one of the three stages of the test strategy,
+/// or the run on `develop` after each landing, as the pipeline names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {
     /// Stage 1, every commit: the tree read, nothing of the product compiled.
     Commit,
     /// Stage 2, a block done: compiled, and the tests of what it changed.
     Feature,
+    /// After each move of `develop`, on the tree it moved to: what no
+    /// single change decides -- the whole tree's coverage, the tests and
+    /// the flakes' rounds of the crates the landed range changed, every
+    /// corpus replayed, the docs whole -- within
+    /// [`crate::after_landing::WALL`], and develop's record of every test
+    /// it ran ([`crate::after_landing`]; the study landingdesign's tier P,
+    /// decision 0358 point 2's daily coverage
+    /// placed in it).
+    AfterLanding,
     /// Stage 3: everything over the whole tree, the images booted.
     Release,
 }
 
 impl Tier {
     /// Every tier, the cheapest first.
-    pub const ALL: [Self; 3] = [Self::Commit, Self::Feature, Self::Release];
+    pub const ALL: [Self; 4] = [
+        Self::Commit,
+        Self::Feature,
+        Self::AfterLanding,
+        Self::Release,
+    ];
 
     /// The word the tier is written with: on the command line and in the
     /// history.
@@ -29,6 +45,7 @@ impl Tier {
         match self {
             Self::Commit => "commit",
             Self::Feature => "feature",
+            Self::AfterLanding => "after-landing",
             Self::Release => "release",
         }
     }
@@ -36,7 +53,7 @@ impl Tier {
 
 /// A word that is no tier's.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown tier: {word} (expected commit, feature or release)")]
+#[error("unknown tier: {word} (expected commit, feature, after-landing or release)")]
 pub struct Untiered {
     /// The word.
     pub word: String,
@@ -206,16 +223,24 @@ impl Stage {
             | Self::Lint
             | Self::Unsafe
             | Self::Deps
-            | Self::Secrets
-            | Self::Docs => &[Tier::Commit, Tier::Feature, Tier::Release],
-            Self::Contract
-            | Self::Clippy
-            | Self::Docbuild
-            | Self::Replay
-            | Self::Coverage
-            | Self::Flakes
-            | Self::Mutation => &[Tier::Feature, Tier::Release],
-            Self::Affected => &[Tier::Feature],
+            | Self::Secrets => &[Tier::Commit, Tier::Feature, Tier::Release],
+            // The docs whole after a landing too: the manual's structure,
+            // its prose, rustdoc and every doc test over the tree the
+            // batch made.
+            Self::Docs => &[
+                Tier::Commit,
+                Tier::Feature,
+                Tier::AfterLanding,
+                Tier::Release,
+            ],
+            Self::Contract | Self::Clippy | Self::Mutation => &[Tier::Feature, Tier::Release],
+            // The whole tree's coverage, the corpora and the doc build after
+            // each landing as in stages 2 and 3; the tests of the crates the
+            // landed range changed, and their rounds, there too.
+            Self::Docbuild | Self::Replay | Self::Coverage | Self::Flakes => {
+                &[Tier::Feature, Tier::AfterLanding, Tier::Release]
+            }
+            Self::Affected => &[Tier::Feature, Tier::AfterLanding],
             Self::Mechanism
             | Self::Effect
             | Self::Package
@@ -374,7 +399,10 @@ mod tests {
         );
         assert_eq!(
             "nightly".parse::<Tier>().map_err(|error| error.to_string()),
-            Err("unknown tier: nightly (expected commit, feature or release)".to_owned())
+            Err(
+                "unknown tier: nightly (expected commit, feature, after-landing or release)"
+                    .to_owned()
+            )
         );
     }
 
@@ -400,15 +428,33 @@ mod tests {
                 "clippy", "docbuild", "replay", "affected", "coverage", "flakes", "mutation"
             ]
         );
+        // After a landing, what no single change decides (the study
+        // landingdesign's tier P): the docs whole, the corpora, the tests
+        // and rounds of the landed range, the whole tree's coverage --
+        // nothing a change's own gate judged again, nothing booted.
+        assert_eq!(
+            in_tier(Tier::AfterLanding),
+            [
+                "docs", "docbuild", "replay", "affected", "coverage", "flakes"
+            ]
+        );
         assert_eq!(in_tier(Tier::Release).len(), 22);
         // The absolute budgets are judged strictly where the machine is the
         // run's alone: stage 3's last stage, on the release machine.
         assert_eq!(Stage::Budgets.tiers(), [Tier::Release]);
         assert_eq!(in_tier(Tier::Release).last(), Some(&"budgets"));
-        // The corpora are replayed in stages 2 and 3, and fuzzed in none.
-        assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
-        // A change's tests repeated in stage 2, every test in stage 3.
-        assert_eq!(Stage::Flakes.tiers(), [Tier::Feature, Tier::Release]);
+        // The corpora are replayed in stages 2 and 3 and after a landing,
+        // and fuzzed in none.
+        assert_eq!(
+            Stage::Replay.tiers(),
+            [Tier::Feature, Tier::AfterLanding, Tier::Release]
+        );
+        // A change's tests repeated in stage 2, the landed range's after a
+        // landing, every test in stage 3.
+        assert_eq!(
+            Stage::Flakes.tiers(),
+            [Tier::Feature, Tier::AfterLanding, Tier::Release]
+        );
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
@@ -494,6 +540,16 @@ mod tests {
             Stage::Affected,
         ];
         assert_eq!(kept_under(None, &stage_two), Some(Tier::Feature));
+        // The cheapest tier that runs them all: the docs and the corpora
+        // are the commit tier's and the feature tier's first.
+        assert_eq!(
+            kept_under(None, &[Stage::Docs, Stage::Replay]),
+            Some(Tier::Feature)
+        );
+        assert_eq!(
+            kept_under(Some(Tier::AfterLanding), &[]),
+            Some(Tier::AfterLanding)
+        );
         assert_eq!(kept_under(None, &[Stage::Effect]), Some(Tier::Release));
         assert_eq!(kept_under(None, &[Stage::Affected, Stage::Effect]), None);
         assert_eq!(kept_under(None, &[Stage::Fuzz]), None);

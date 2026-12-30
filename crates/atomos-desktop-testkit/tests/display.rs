@@ -365,9 +365,12 @@ fn headless() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mode = std::os::unix::fs::PermissionsExt::mode(&metadata.permissions());
     assert_eq!(mode & 0o7777, 0o700, "{mode:o}");
+    // The home in a directory of its own in the temporary directory, never
+    // in the runtime directory, which lies in /dev/shm by rule 31 -- a mount
+    // GIO keeps no trash on, unless the home lies on it.
     let home = std::env::var_os("HOME").unwrap_or_else(|| panic!("no home"));
     assert!(
-        Path::new(&home).starts_with(&runtime),
+        !Path::new(&home).starts_with(&runtime),
         "{} under {}",
         Path::new(&home).display(),
         Path::new(&runtime).display()
@@ -1609,8 +1612,10 @@ fn nothing_left() {
     ] {
         // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
         // 31): the display's sockets are bound by path under it, and a
-        // socket's path is cut at 108 bytes.
-        // Its topic short, as the display's own is made in it.
+        // socket's path is cut at 108 bytes. Its topic short, as the
+        // display's own is made in it: named to the run as the driver
+        // names a job's (`atomos_testkit::shallow::VARIABLE`), and as its
+        // temporary directory.
         let temporary = atomos_testkit::shallow::directory("runs")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The environment written whole: this process is a child of the
@@ -1622,6 +1627,7 @@ fn nothing_left() {
             .args(["--exact", "a_run_leaves_no_display_behind"])
             .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
             .env("TMPDIR", temporary.path())
+            .env(atomos_testkit::shallow::VARIABLE, temporary.path())
             .env(OUTCOME, outcome)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
