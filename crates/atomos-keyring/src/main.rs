@@ -165,6 +165,9 @@ enum Failure {
     /// A socket could not be made.
     #[error("the socket at {} cannot be made", .0.display())]
     Socket(PathBuf, #[source] std::io::Error),
+    /// The timer the watch waits on the wall clock by could not be made.
+    #[error("the timer the watch of the certificates waits on cannot be made")]
+    Wall(#[source] atomos_syscall_process::Errno),
     /// The mark of the machine's measured state could not be left.
     #[error("the mark at {} cannot be left", .0.display())]
     Mark(PathBuf, #[source] std::io::Error),
@@ -235,6 +238,7 @@ impl Failure {
             | Self::Tables(_)
             | Self::Credentials(_)
             | Self::Socket(..)
+            | Self::Wall(_)
             | Self::Mark(..)
             | Self::Giving(_) => return None,
         })
@@ -1039,7 +1043,8 @@ fn answer(
     if watching {
         let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, periods, None)
             .kept_in(Arc::clone(&kept));
-        std::thread::spawn(move || watch::keep(watch));
+        let wall = watch::Wall::new().map_err(Failure::Wall)?;
+        std::thread::spawn(move || watch::keep(watch, &wall));
     }
     let keeper = keep::Keeper {
         table,
@@ -2678,6 +2683,7 @@ mod tests {
             (Failure::Tables(io()), None),
             (Failure::Socket(PathBuf::from("/run/give"), io()), None),
             (Failure::Mark(PathBuf::from("/run/measured"), io()), None),
+            (Failure::Wall(atomos_syscall_process::Errno::MFILE), None),
             (Failure::Giving(io()), None),
         ];
         every.extend(every_vault_failure());

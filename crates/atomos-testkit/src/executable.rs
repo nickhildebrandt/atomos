@@ -1140,7 +1140,7 @@ mod tests {
             let waiting = scope.spawn(|| super::held(&path, super::Held::Shared, super::WAITED));
             #[expect(
                 clippy::disallowed_methods,
-                reason = "a window whose end the case expects: the waiter must not finish while the lock is held, which load only lengthens"
+                reason = "test subject: a window whose end the case expects: the waiter must not finish while the lock is held, which load only lengthens"
             )]
             std::thread::sleep(std::time::Duration::from_millis(200));
             assert!(!waiting.is_finished(), "it waits while the lock is held");

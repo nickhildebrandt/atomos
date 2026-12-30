@@ -88,10 +88,13 @@ use syn::ext::IdentExt as _;
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
+pub(crate) use lifted::Reading;
+
 pub mod debt;
 mod dependencies;
 mod harness;
 mod lifted;
+pub(crate) mod lifts;
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-OWNERS-1";

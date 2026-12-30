@@ -186,30 +186,40 @@ impl Giving {
 /// # Errors
 ///
 /// What the listener said where it could not be waited on.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38); and a failed accept's backoff (atomos_serving::accepting): the descriptor or the memory it wanted comes back when something is closed, which no event says"
-)]
 pub fn serve(
     listener: &UnixListener,
     giving: Giving,
     until: Instant,
     journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "exhaustion backoff: a failed accept's backoff (atomos_serving::accepting): the \
+                  descriptor or the memory it wanted comes back when something is closed, which \
+                  no event says"
+    )]
+    let pause: fn(Duration) = std::thread::sleep;
     serve_from(
         |left| {
             // The wait for the next connection ends at the deadline: the
             // kernel's receive timeout bounds accept(2) as it bounds a read.
-            atomos_syscall::net::sockopt::set_socket_timeout(
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a listener, its accept bounded by atomos-syscall's receive timeout: \
+                          the loop takes an interrupted accept as a wait gone by and waits \
+                          again for what is left (CONTRIBUTING.md §5d rule 38)"
+            )]
+            let bounded = atomos_syscall::net::sockopt::set_socket_timeout(
                 listener,
                 atomos_syscall::net::sockopt::Timeout::Recv,
                 Some(left),
-            )?;
+            );
+            bounded?;
             listener.accept().map(|(stream, _)| stream)
         },
         giving,
         until,
-        std::thread::sleep,
+        pause,
         journal,
     )
 }

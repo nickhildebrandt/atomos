@@ -149,7 +149,7 @@ struct Lookup<F, C, P> {
 /// the calling thread paused.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a retry's backoff: the resolver said its failure is temporary, and nothing says \
+    reason = "remote backoff: the resolver said its failure is temporary, and nothing says \
               when a question to it is answered again"
 )]
 fn machine() -> Lookup<Finding, Monotonic, fn(Duration)> {

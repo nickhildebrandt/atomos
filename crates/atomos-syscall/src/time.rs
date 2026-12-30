@@ -950,7 +950,7 @@ mod tests {
         let resting = std::time::Instant::now();
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a thread's processor clock standing still while it sleeps"
+            reason = "test subject: a thread's processor clock standing still while it sleeps"
         )]
         std::thread::sleep(Duration::from_millis(20));
         let rested = resting.elapsed();
@@ -1057,7 +1057,7 @@ mod tests {
         // A pause that is the subject: time the sleeper does not run in.
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a window of 50 ms the sleeper does not run in, its processor clock not to move within it"
+            reason = "test subject: a window of 50 ms the sleeper does not run in, its processor clock not to move within it"
         )]
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(processor_time(waiting_pid), slept);

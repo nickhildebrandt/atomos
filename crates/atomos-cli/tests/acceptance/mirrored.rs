@@ -231,7 +231,7 @@ pub(crate) fn started(
     );
     #[expect(
         clippy::disallowed_methods,
-        reason = "the agent asks before it reads the console, and no line says it reads: the passphrase is typed a second after the question"
+        reason = "debt (ci/pauses.tsv): the agent asks before it reads the console, and no line says it reads: the passphrase is typed a second after the question"
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(own);

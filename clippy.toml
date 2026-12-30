@@ -169,11 +169,12 @@ disallowed-methods = [
     # A test and a program wait for an event, never for a while (§5d rule 44).
     # A pause kept as a debt is granted by its function's row of ci/pauses.tsv
     # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
-    # as long as the row stands; a pause that is a test's subject, or a backoff
-    # no event can end, by its file named in its row of ci/owners.tsv.
-    { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
-    { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
-    { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # as long as the row stands; a pause of another class -- a deadline, a
+    # protocol timer, sampling, a remote or an exhaustion backoff, a person's
+    # time, a test's subject -- by its file named in its row of ci/owners.tsv.
+    { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
+    { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps names its class first in an expect's reason -- deadline, protocol timer, sampling, remote backoff, exhaustion backoff, human time, test subject -- or is a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "gstreamer::init", reason = "GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386)", allow-invalid = true },
     # §13: a SHA-256 is made by the constructor of what it is of -- one value's
     # content, a named standard, a name another program shares, or the framing

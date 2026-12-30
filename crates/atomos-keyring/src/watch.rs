@@ -32,16 +32,25 @@
 //! the device vault, and restarts the member's DHCP server to take it.
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::os::fd::OwnedFd;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_journal::message::keyring::{
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
     KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+    KEYRING_WATCH_STOPPED,
 };
 use atomos_journal::{Priority, Said};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
+use atomos_syscall_process::Errno;
 use atomos_systemd_client::Error;
 use atomos_systemd_client::manager::{self, Mode};
 use atomos_vault::Vault;
@@ -260,18 +269,118 @@ impl Watch {
 
 /// Keeps watch: looks now and as often as its periods say after -- every
 /// [`EVERY`], as shipped -- for as long as the keyring runs, and says what
-/// it sees in the journal.
-pub fn keep(mut watch: Watch) -> ! {
+/// it sees in the journal; and looks at once as the clock is set
+/// ([`Wall`]), so that a step of the clock past a certificate's end is seen
+/// as it is made, not a period later. Where the kernel refuses the timer,
+/// which it does not refuse a timer of the keyring's own armed for a
+/// moment of the clock, the watch says so in the journal
+/// (`keyring-watch-stopped`) and stops.
+pub fn keep(watch: Watch, wall: &Wall) {
+    let Err(refused) = watching(watch, wall);
+    atomos_journal::say(
+        Priority::Critical,
+        &KEYRING_WATCH_STOPPED,
+        format!(
+            "the watch of the certificates stopped: the wall clock's timer was refused: {}",
+            atomos_error::said(&refused)
+        ),
+    );
+}
+
+/// [`keep`]'s looks, until the kernel refuses the timer.
+///
+/// # Errors
+///
+/// What the kernel answered where the timer could not be armed or read.
+fn watching(mut watch: Watch, wall: &Wall) -> Result<Infallible, Errno> {
     loop {
+        // Armed before the look reads the clock: a step of the clock after
+        // that reading cancels the wait, and one before it is in the look.
+        wall.armed(SystemTime::now() + watch.periods.every())?;
         for (priority, message, line) in watch.look(SystemTime::now()) {
             atomos_journal::say(priority, message, line);
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the watch looks again after its period, as its periods say: what it looks \
-                      at, the ends of certificates, comes with the clock, which no event marks"
-        )]
-        std::thread::sleep(watch.periods.every());
+        wall.waited()?;
+    }
+}
+
+/// The wall clock as the watch waits on it: a timer of `CLOCK_REALTIME`
+/// armed for the moment of the next look, which the kernel ends as it runs
+/// out, and cancels as the clock is set (`TFD_TIMER_CANCEL_ON_SET`, as
+/// `atomos-time-record` waits for the clock): what the watch looks at, the
+/// ends of certificates, comes with the clock, and a step of it is the
+/// event that brings one nearer.
+#[derive(Debug)]
+pub struct Wall {
+    /// The timer.
+    timer: OwnedFd,
+}
+
+/// How a wait on the [`Wall`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Woken {
+    /// The moment came.
+    Due,
+    /// The clock was set before it came.
+    Set,
+}
+
+impl Wall {
+    /// The timer made, as the keyring starts.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: no descriptor or memory free.
+    pub fn new() -> Result<Self, Errno> {
+        let timer = timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::empty())?;
+        Ok(Self { timer })
+    }
+
+    /// The timer armed for `due` by the wall clock, and cancelled by the
+    /// kernel as the clock is set from now on; a moment gone by is due at
+    /// once.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered.
+    pub fn armed(&self, due: SystemTime) -> Result<(), Errno> {
+        // A moment before the epoch is gone by: the epoch is as due.
+        let since = due.duration_since(UNIX_EPOCH).unwrap_or_default();
+        timerfd_settime(
+            &self.timer,
+            TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET,
+            &Itimerspec {
+                it_interval: Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                // A timer set to nought is disarmed: the epoch's first
+                // nanosecond stands for it, as long gone by.
+                it_value: Timespec::from(since.max(Duration::from_nanos(1))),
+            },
+        )
+    }
+
+    /// The wait for the timer [`Self::armed`]: how it ended.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered.
+    pub fn waited(&self) -> Result<Woken, Errno> {
+        woken(retry_on_intr(|| {
+            atomos_syscall::io::read(&self.timer, &mut [0; 8])
+        }))
+    }
+}
+
+/// How a wait on the [`Wall`] ended, by what the timer's read answered:
+/// a count of expirations as the moment came, `ECANCELED` as the clock was
+/// set (`timerfd_create(2)`), and anything else the kernel's refusal.
+fn woken(read: Result<usize, Errno>) -> Result<Woken, Errno> {
+    match read {
+        Ok(_) => Ok(Woken::Due),
+        Err(Errno::CANCELED) => Ok(Woken::Set),
+        Err(why) => Err(why),
     }
 }
 
@@ -367,10 +476,82 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use atomos_journal::message::keyring::{KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING};
 
-    use super::{DAY, Validity, due, root};
+    use super::{
+        Arc, DAY, Errno, Issued, OwnedFd, RwLock, Table, TimerfdClockId, TimerfdFlags, Validity,
+        Vault, Wall, Watch, Woken, due, keep, root, timerfd_create, woken,
+    };
     use crate::periods::Periods;
+
+    /// Boundary values of the moment the watch waits for on the wall
+    /// clock: the moment now and one long gone by -- the epoch, which the
+    /// timer is never set to, since a timer set to nought is disarmed --
+    /// each end the wait at once, as due, and the timer waits again after
+    /// (oracle: `timerfd_settime(2)`, a moment of the clock already gone by
+    /// runs out at once).
+    #[test]
+    fn a_moment_gone_by_wakes_the_watch_at_once() {
+        let wall = Wall::new().expect("a timer");
+        for due in [SystemTime::now(), UNIX_EPOCH, SystemTime::now()] {
+            wall.armed(due).expect("armed");
+            assert_eq!(wall.waited(), Ok(Woken::Due), "{due:?}");
+        }
+    }
+
+    /// Error paths of the wall clock's timer: a descriptor that is no
+    /// timer is refused as it is armed (oracle: `timerfd_settime(2)`,
+    /// `EINVAL`), and the watch kept on it stops at once, before its first
+    /// look, rather than look on with no wait between; a timer read that
+    /// waits for nothing and was never armed answers what the kernel
+    /// answered (oracle: `timerfd_create(2)`, `EAGAIN`), not a moment come,
+    /// and the watch kept on such a timer stops after its first look.
+    #[test]
+    fn a_timer_the_kernel_refuses_stops_the_watch() {
+        let not_a_timer = || Wall {
+            timer: OwnedFd::from(std::fs::File::open("/dev/null").expect("opened")),
+        };
+        assert_eq!(not_a_timer().armed(SystemTime::now()), Err(Errno::INVAL));
+        let vault = Arc::new(
+            Vault::create(
+                &atomos_secret::SecretBox::new(Box::from("a long passphrase")),
+                atomos_cryptography::password::Cost::FLOOR,
+            )
+            .expect("a vault"),
+        );
+        let watch = || {
+            Watch::new(
+                Table::default(),
+                Arc::clone(&vault),
+                Arc::new(RwLock::new(Issued::default())),
+                Periods::Shipped,
+                Some(atomos_testkit::bus::CLOSED.to_owned()),
+            )
+        };
+        keep(watch(), &not_a_timer());
+        let waits_for_nothing = || Wall {
+            timer: timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK)
+                .expect("a timer"),
+        };
+        assert_eq!(waits_for_nothing().waited(), Err(Errno::AGAIN));
+        // Armed, looked, and the read refused: the watch stops after its
+        // first look.
+        keep(watch(), &waits_for_nothing());
+    }
+
+    /// Every answer of a timer's read, as the wait on the [`Wall`] takes it
+    /// (oracle: `timerfd_create(2)`: a read gives the count of expirations,
+    /// and fails `ECANCELED` once the clock is set under a timer armed with
+    /// `TFD_TIMER_CANCEL_ON_SET`): the clock set is a wake-up of its own,
+    /// which only a machine whose clock may be set gives.
+    #[test]
+    fn a_clock_set_under_the_timer_wakes_the_watch_as_set() {
+        assert_eq!(woken(Ok(8)), Ok(Woken::Due));
+        assert_eq!(woken(Err(Errno::CANCELED)), Ok(Woken::Set));
+        assert_eq!(woken(Err(Errno::BADF)), Err(Errno::BADF));
+    }
 
     #[test]
     fn the_root_is_said_to_end_from_sixty_days_before_and_every_day_after() {

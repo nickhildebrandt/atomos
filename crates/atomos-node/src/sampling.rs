@@ -525,7 +525,7 @@ pub fn serve<R: Receiver>(
         let until = again.map_or(next, |at| at.min(next));
         #[expect(
             clippy::disallowed_methods,
-            reason = "the sampler's clock, cut into the watchdog's beats: the next reading's \
+            reason = "sampling: the sampler's clock, cut into the watchdog's beats: the next reading's \
                       time, or the next drain's of the buffer -- each a time chosen, which no \
                       event ends"
         )]

@@ -255,7 +255,7 @@ fn roots_of(path: &str, declarations: &Declarations<'_>, depth: usize) -> BTreeS
 }
 
 /// Whether `path` lies in a crate's `tests/`, `benches/` or `examples/`.
-fn is_beside_the_source(path: &str) -> bool {
+pub(crate) fn is_beside_the_source(path: &str) -> bool {
     path.starts_with(CRATES)
         && ["tests/", "benches/", "examples/"]
             .iter()

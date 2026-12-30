@@ -378,11 +378,12 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
         let said = atomos_error::said(refused.expect_err("not asked").as_ref());
         assert!(said.starts_with("gw's hypervisor: "), "{said}");
     }
-    // Its wire's checks keep the test's own clock, and a pause of none
-    // goes on at once.
+    // Its wire's checks keep the test's own clock, and cables kept out for
+    // no time, or a question asked again after none, go on at once.
     let wire: &mut dyn crate::testing::failing_over::Wire = &mut member;
     let before = std::time::Instant::now();
-    wire.pause(std::time::Duration::ZERO);
+    wire.kept_out(std::time::Duration::ZERO);
+    wire.asked_again(std::time::Duration::ZERO);
     assert!(wire.now() >= before);
     drop(member);
 }

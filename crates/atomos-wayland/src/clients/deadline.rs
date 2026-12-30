@@ -1172,7 +1172,7 @@ mod tests {
         let dispatch = deadline.arm(Arc::clone(&ours), false).expect("armed");
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a dispatch held still for four budgets, past its own"
+            reason = "test subject: a dispatch held still for four budgets, past its own"
         )]
         std::thread::sleep(budget * 4);
         assert_eq!(deadline.disarm(&dispatch).shut, None);

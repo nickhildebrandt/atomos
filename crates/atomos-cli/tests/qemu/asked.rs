@@ -163,7 +163,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     assert!(said.contains(asking), "it did not ask:\n{}", tail(&said));
     #[expect(
         clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the passphrase is typed a second after the question"
+        reason = "debt (ci/pauses.tsv): the agent asks before it reads the serial line, and no line says it reads: the passphrase is typed a second after the question"
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
@@ -186,7 +186,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port, &key);
     #[expect(
         clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
+        reason = "debt (ci/pauses.tsv): the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(ANSWER);

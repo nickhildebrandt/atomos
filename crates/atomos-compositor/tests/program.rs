@@ -1294,7 +1294,7 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
         if processor_time(compositor).saturating_sub(busy) >= quota::DISPATCH_TIME / 4 {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the case's pacing: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
+                reason = "test subject: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
             )]
             std::thread::sleep(quota::DISPATCH_WINDOW);
             busy = processor_time(compositor);

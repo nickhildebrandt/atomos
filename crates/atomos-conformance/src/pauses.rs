@@ -1,24 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! C-TEST-44 and C-CODE-44 (CONTRIBUTING.md §5d rule 44): a wait is written
-//! on its event, never for a while -- the waits not yet converted, listed
-//! as debt, a test's apart from a program's.
+//! on its event, never for a while -- every pause the code keeps names its
+//! class, and the waits not yet converted are listed as debt, a test's apart
+//! from a program's.
 //!
 //! The construction is clippy's: `disallowed-methods` refuses
-//! `std::thread::sleep` in every crate (`clippy.toml`), and a pause the code
-//! still makes says why in the reason of the lint's expectation on its
-//! statement. A pause that waits for a while where an event exists, and is
-//! not converted yet, is a debt, listed with the file, the function, how
-//! many such pauses it makes, the row's last day and the roadmap row whose
-//! work converts them, and what they wait for:
+//! `std::thread::sleep`, `sleep_until` and `park_timeout` ([`PAUSING`]) in
+//! every crate (`clippy.toml`), and a pause the code still makes lifts the
+//! refusal by an expectation on its statement whose reason begins with one
+//! closed class ([`PauseClass`]), and says why after it:
 //!
-//! - **C-TEST-44**: a test's pause -- in a crate's `tests/`, under
-//!   `#[cfg(test)]` or `#[test]`, or in a test kit (a crate named
-//!   `*testkit`) -- marked [`PAUSES`]' way, its row in `ci/pauses.tsv`;
+//! - `deadline: ` -- the pause is itself the bound of a wait: it ends at a
+//!   deadline the code holds, or at the event a park is woken by;
+//! - `protocol timer (<standard>, <section>): ` -- a time a standard
+//!   prescribes, named by the standard and its section;
+//! - `sampling: ` -- the period of a reading of a quantity no event
+//!   reports;
+//! - `remote backoff: ` -- a pause before asking again a peer across a
+//!   network or a bus, which says nothing when it is ready;
+//! - `exhaustion backoff: ` -- a pause before asking the kernel again for a
+//!   resource it refused for want of it (descriptors, memory) and announces
+//!   no return of;
+//! - `human time: ` -- a time a person sees or makes: an animation's tick, a
+//!   message left on the screen, a person's pace a test plays;
+//! - `test subject: ` -- the time is what a test asserts or makes: a
+//!   window in which nothing is to happen, a slow peer, a load;
+//! - a debt, `debt (ci/pauses.tsv): ` or `debt (ci/polls.tsv): ` -- a pause
+//!   that waits for a while where an event exists, not converted yet.
+//!
+//! A pause is read from what each lift of `clippy::disallowed_methods`
+//! stands on (`owners::lifts`): a lift whose statement, item or arm names a
+//! function of [`PAUSING`], however it is imported, says its class, and any
+//! other start of its reason is a finding -- C-TEST-44's in a test's code,
+//! C-CODE-44's in any other. A debt is listed with the file, the function,
+//! how many such pauses it makes, the row's last day and the roadmap row
+//! whose work converts them, and what they wait for:
+//!
+//! - **C-TEST-44**: a test's pause -- in a crate's `tests/`, `benches/` or
+//!   `examples/`, a module file `tests.rs`, under `#[cfg(test)]` or
+//!   `#[test]`, or in a test kit (a crate named `*testkit`) -- marked
+//!   [`PAUSES`]' way, its row in `ci/pauses.tsv`;
 //! - **C-CODE-44**: a program's own poll of a state the kernel or a peer
-//!   says when it changes -- any other code -- marked [`POLLS`]' way,
-//!   its row in `ci/polls.tsv`, which also names the row's owner: the work
-//!   that converts it is its owner's, and its last day its owner's row's.
+//!   says when it changes -- any other code -- marked [`POLLS`]' way, its
+//!   row in `ci/polls.tsv`, which also names the row's owner: the work that
+//!   converts it is its owner's, and its last day its owner's row's.
 //!
 //! Each rule holds its list and the code to each other, both ways (class
 //! P, positive: the list is what the code marks):
@@ -27,7 +53,8 @@
 //! - a row names a function that makes exactly that many marked pauses, in
 //!   its file;
 //! - a row has each of its columns, a function has one row, a mark sits
-//!   inside a function, and in the kind of code its list is for.
+//!   on a statement inside a function, never on the function whole nor in a
+//!   macro's tokens, and in the kind of code its list is for.
 //!
 //! A function is named by its place in its file: its inline modules, its
 //! type -- `<Type as Trait>` in a trait's implementation -- and, for a
@@ -37,17 +64,29 @@
 //!
 //! A row's last day and its roadmap row are the lists' own rule's to judge
 //! against the day and the base (decision 0279 §5); these read one tree and
-//! no clock. A mark is read where the compiler reads attributes: on an
-//! item, a statement, an expression, a match's arm -- not inside a macro's
-//! tokens, where no row can name it and the rule finds the row unmatched.
+//! no clock. What a class's words claim -- that a time is a test's subject,
+//! or that no event reports a sampled quantity -- is the review's to judge;
+//! the rules hold that every kept pause makes the claim, in one of the
+//! closed words.
 
 use std::collections::BTreeMap;
 
 use atomos_tsv::list::{self, Misread};
-use syn::visit::Visit;
 
 use crate::day::Day;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
+use crate::owners::lifts::{self, Lifts};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+
+/// The functions that pause a thread for a while: each refused by Clippy
+/// everywhere, its kept calls each with its class.
+const PAUSING: [&str; 3] = [
+    "std::thread::sleep",
+    "std::thread::sleep_until",
+    "std::thread::park_timeout",
+];
+
+/// The lint whose lifts keep a pause.
+const LINT: &str = "disallowed_methods";
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -95,6 +134,85 @@ const POLLS: Debt = Debt {
     called: "a program's poll",
 };
 
+/// The class of a pause the code keeps, as its reason begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PauseClass {
+    /// The bound of a wait for an event.
+    Deadline,
+    /// A time a standard prescribes.
+    ProtocolTimer,
+    /// The period of a reading no event reports.
+    Sampling,
+    /// A pause before asking a peer again.
+    RemoteBackoff,
+    /// A pause before asking the kernel again for a resource it lacked.
+    ExhaustionBackoff,
+    /// A time a person sees or makes.
+    HumanTime,
+    /// The time a test asserts or makes.
+    TestSubject,
+    /// A debt of the list of a test's pauses, where `tests`, or of a
+    /// program's polls.
+    Debt {
+        /// Whether the list is a test's.
+        tests: bool,
+    },
+}
+
+/// The classes whose reason is their words and then why, by their words.
+const CLASSES: [(&str, PauseClass); 6] = [
+    ("deadline: ", PauseClass::Deadline),
+    ("sampling: ", PauseClass::Sampling),
+    ("remote backoff: ", PauseClass::RemoteBackoff),
+    ("exhaustion backoff: ", PauseClass::ExhaustionBackoff),
+    ("human time: ", PauseClass::HumanTime),
+    ("test subject: ", PauseClass::TestSubject),
+];
+
+/// What a protocol timer's reason begins with, before its standard.
+const PROTOCOL_TIMER: &str = "protocol timer (";
+
+/// What ends a protocol timer's source, before why.
+const SOURCE_END: &str = "): ";
+
+impl PauseClass {
+    /// The class `reason` begins with, and says why after: none where it
+    /// begins with no class, or says nothing after it.
+    fn of(reason: &str) -> Option<Self> {
+        let said = |why: &str| !why.trim().is_empty();
+        for (words, class) in CLASSES {
+            if let Some(why) = reason.strip_prefix(words) {
+                return said(why).then_some(class);
+            }
+        }
+        if let Some(rest) = reason.strip_prefix(PROTOCOL_TIMER) {
+            let (source, why) = rest.split_once(SOURCE_END)?;
+            let (standard, section) = source.split_once(", ")?;
+            return (said(standard) && said(section) && said(why)).then_some(Self::ProtocolTimer);
+        }
+        [PAUSES, POLLS].into_iter().find_map(|debt| {
+            reason
+                .strip_prefix(debt.mark)
+                .filter(|why| said(why))
+                .map(|_| Self::Debt { tests: debt.tests })
+        })
+    }
+}
+
+/// The classes, as a finding names them.
+fn classes() -> String {
+    let mut said: Vec<String> = CLASSES
+        .iter()
+        .map(|(words, _)| format!("`{words}`"))
+        .collect();
+    said.insert(
+        1,
+        format!("`{PROTOCOL_TIMER}<standard>, <section>{SOURCE_END}`"),
+    );
+    said.push(format!("a debt, `{}` or `{}`", PAUSES.mark, POLLS.mark));
+    said.join(", ")
+}
+
 /// A row of a list, as it is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Row {
@@ -106,42 +224,36 @@ struct Row {
 
 /// C-TEST-44's check.
 fn check_pauses(tree: &Tree) -> Vec<Finding> {
-    check(tree, &PAUSES, reads_pauses)
+    check(tree, &PAUSES)
 }
 
 /// C-CODE-44's check.
 fn check_polls(tree: &Tree) -> Vec<Finding> {
-    check(tree, &POLLS, reads_polls)
+    check(tree, &POLLS)
 }
 
-/// Whether C-TEST-44 reads the file at `path` of `tree` as Rust: a Rust
-/// file that holds its mark.
-fn reads_pauses(tree: &Tree, path: &str) -> bool {
-    tree.file(path)
-        .is_some_and(|bytes| holds_mark(&PAUSES, path, bytes))
-}
-
-/// Whether C-CODE-44 reads the file at `path` of `tree` as Rust: a Rust
-/// file that holds its mark.
-fn reads_polls(tree: &Tree, path: &str) -> bool {
-    tree.file(path)
-        .is_some_and(|bytes| holds_mark(&POLLS, path, bytes))
-}
-
-/// Whether the file at `path`, of `bytes`, is Rust and holds `debt`'s mark:
-/// the files whose marks the rule counts, and no others it parses.
-fn holds_mark(debt: &Debt, path: &str, bytes: &[u8]) -> bool {
+/// Whether `debt`'s rule reads the file at `path`, of `bytes`: a Rust file
+/// that holds its mark, or that lifts the lint and names a function of
+/// [`PAUSING`] by its last word, the word every path to it ends with.
+fn reads(debt: &Debt, path: &str, bytes: &[u8]) -> bool {
     std::path::Path::new(path)
         .extension()
         .is_some_and(|extension| extension == "rs")
-        && contains(bytes, debt.mark.as_bytes())
+        && (contains(bytes, debt.mark.as_bytes())
+            || (contains(bytes, LINT.as_bytes())
+                && PAUSING.iter().any(|pausing| {
+                    pausing
+                        .rsplit("::")
+                        .next()
+                        .is_some_and(|word| contains(bytes, word.as_bytes()))
+                })))
 }
 
-/// Every place in `tree` where `debt`'s list and its marked pauses part:
-/// the Rust files `reads` takes -- those that hold the mark -- read once
-/// each, and a file that holds the mark and cannot be read a finding of
-/// its own.
-fn check(tree: &Tree, debt: &Debt, reads: fn(&Tree, &str) -> bool) -> Vec<Finding> {
+/// Every place in `tree` where `debt`'s rule is broken: a kept pause of its
+/// kind of code with no class, and every place its list and its marked
+/// pauses part -- the Rust files [`reads`] takes, read once each, and a
+/// file it takes that cannot be read a finding of its own.
+fn check(tree: &Tree, debt: &Debt) -> Vec<Finding> {
     let mut findings = Vec::new();
     let rows = match tree.under(&[debt.list]).next() {
         Some((_, bytes)) => read_list(debt, bytes, &mut findings),
@@ -150,10 +262,10 @@ fn check(tree: &Tree, debt: &Debt, reads: fn(&Tree, &str) -> bool) -> Vec<Findin
     let mut marked = BTreeMap::new();
     for (path, bytes) in tree
         .under(&["crates/"])
-        .filter(|(path, _)| reads(tree, path))
+        .filter(|(path, bytes)| reads(debt, path, bytes))
     {
-        match syntax::read(path, bytes, debt.id) {
-            Ok(file) => read_marks(debt, path, bytes, &file, &mut findings, &mut marked),
+        match lifts::read(path, bytes, debt.id) {
+            Ok(file) => judge(debt, path, bytes, &file, &mut findings, &mut marked),
             Err(unread) => findings.push(unread),
         }
     }
@@ -199,100 +311,113 @@ fn check(tree: &Tree, debt: &Debt, reads: fn(&Tree, &str) -> bool) -> Vec<Findin
     findings
 }
 
-/// Counts the pauses the Rust file at `path`, of `bytes` and read as
-/// `file`, marks as a debt of `debt` into `marked`, by function, with the
-/// line of each function's first; each mark the rule cannot count is a
-/// finding.
-fn read_marks(
+/// The lifts of the Rust file at `path`, of `bytes` and read as `file`,
+/// judged by `debt`'s rule: each kept pause of its kind of code held to a
+/// class, and each pause marked as its debt counted into `marked`, by
+/// function, with the line of each function's first; each mark the rule
+/// cannot count is a finding.
+fn judge(
     debt: &Debt,
     path: &str,
     bytes: &[u8],
-    file: &syn::File,
+    file: &Lifts,
     findings: &mut Vec<Finding>,
     marked: &mut BTreeMap<(String, String), (usize, usize)>,
 ) {
-    let mut reader = Marks {
-        debt,
-        tests: usize::from(is_tests(path)),
-        modules: Vec::new(),
-        owners: Vec::new(),
-        within: Vec::new(),
-        found: Vec::new(),
-        outside: Vec::new(),
-        on_functions: Vec::new(),
-        misplaced: Vec::new(),
-        reasoned: 0,
-    };
-    reader.visit_file(file);
-    let written = count(bytes, debt.written.as_bytes());
-    let read = reader.reasoned;
-    let finding = |line: usize, column: usize, message: String| Finding {
+    let finding = |(line, column): (usize, usize), message: String| Finding {
         path: path.to_owned(),
         line,
         column,
         rule: debt.id,
         message,
     };
+    let written = count(bytes, debt.written.as_bytes());
+    let read = file
+        .reasons
+        .iter()
+        .filter(|reason| reason.starts_with(debt.mark))
+        .count();
     if written != read {
         findings.push(finding(
-            0,
-            0,
+            (0, 0),
             format!(
-                "{written} pause(s) are marked as a debt of {} in the text and {read} where \
-                 the compiler reads attributes: a mark inside a macro's tokens has no \
-                 function a row can name; mark the statement outside the macro",
+                "{written} pause(s) are marked as a debt of {} in the text and {read} in \
+                 attributes the rule reads: a mark it does not read has no function a row can \
+                 name; mark the statement that pauses",
                 debt.list
             ),
         ));
     }
-    for (line, column) in reader.on_functions {
-        findings.push(finding(
-            line,
-            column,
-            format!(
-                "a whole function marked as a debt of {}: mark each pausing statement, so \
-                 that each pause is counted",
-                debt.list
-            ),
-        ));
-    }
-    for (line, column) in reader.outside {
-        findings.push(finding(
-            line,
-            column,
-            format!(
-                "a pause marked as a debt of {} outside a function: mark it on the statement \
-                 inside the function that pauses",
-                debt.list
-            ),
-        ));
-    }
+    let pausing: Vec<Vec<String>> = PAUSING
+        .iter()
+        .map(|pausing| pausing.split("::").map(str::to_owned).collect())
+        .collect();
     let other = if debt.tests { &POLLS } else { &PAUSES };
-    for (line, column) in reader.misplaced {
-        findings.push(finding(
-            line,
-            column,
-            format!(
-                "{} marked as a debt of {}, which lists {}: mark it `{}` and list it in {}",
-                other.called, debt.list, debt.called, other.mark, other.list
-            ),
-        ));
+    for lift in &file.each {
+        let reason = lift.reason.as_deref().unwrap_or_default();
+        match PauseClass::of(reason) {
+            // One finding for one lift: a mark of this list is this rule's
+            // wherever it stands, a class or the other list's mark none of
+            // its business.
+            Some(PauseClass::Debt { tests }) if tests == debt.tests => {}
+            Some(_) => continue,
+            None => {
+                if lift.tests == debt.tests && pausing.iter().any(|row| file.names(lift, row)) {
+                    findings.push(finding(
+                        lift.place,
+                        format!(
+                            "keeps a pause whose reason begins with no class: begin it with one \
+                             of {}, and say why after it -- or wait for the event (\u{a7}5d \
+                             rule 44)",
+                            classes()
+                        ),
+                    ));
+                }
+                continue;
+            }
+        }
+        if lift.tests != debt.tests {
+            findings.push(finding(
+                lift.place,
+                format!(
+                    "{} marked as a debt of {}, which lists {}: mark it `{}` and list it in {}",
+                    other.called, debt.list, debt.called, other.mark, other.list
+                ),
+            ));
+        } else if lift.in_tokens {
+            findings.push(finding(
+                lift.place,
+                format!(
+                    "a pause marked as a debt of {} in a macro's tokens, where no row can name \
+                     the function the macro writes out: mark the statement outside the macro",
+                    debt.list
+                ),
+            ));
+        } else if lift.on_function {
+            findings.push(finding(
+                lift.place,
+                format!(
+                    "a whole function marked as a debt of {}: mark each pausing statement, so \
+                     that each pause is counted",
+                    debt.list
+                ),
+            ));
+        } else if lift.function.is_empty() {
+            findings.push(finding(
+                lift.place,
+                format!(
+                    "a pause marked as a debt of {} outside a function: mark it on the statement \
+                     inside the function that pauses",
+                    debt.list
+                ),
+            ));
+        } else {
+            marked
+                .entry((path.to_owned(), lift.function.clone()))
+                .and_modify(|(count, _)| *count += 1)
+                .or_insert((1, lift.place.0));
+        }
     }
-    for (function, line) in reader.found {
-        marked
-            .entry((path.to_owned(), function))
-            .and_modify(|(count, _)| *count += 1)
-            .or_insert((1, line));
-    }
-}
-
-/// Whether the file at `path` is a test's as a whole: a crate's `tests/`,
-/// or a test kit's -- a crate whose folder's name ends in `testkit`
-/// ([`crate::domains::in_crate`]).
-fn is_tests(path: &str) -> bool {
-    crate::domains::in_crate(path).is_some_and(|krate| {
-        krate.folder.ends_with("testkit") || krate.within.starts_with("tests/")
-    })
 }
 
 /// Whether `haystack` holds `needle`.
@@ -400,210 +525,6 @@ fn keyed<'r>(row: &'r list::Row, key: &str) -> Option<&'r str> {
         .find_map(|said| said.strip_prefix(key)?.strip_prefix(": "))
 }
 
-/// The pauses of a file marked as a debt of one list, by the function each
-/// is in.
-struct Marks<'debt> {
-    /// The list whose marks are read.
-    debt: &'debt Debt,
-    /// How deep the place being read is in a test's code: above nought
-    /// inside a test's file, `#[cfg(test)]` item or `#[test]` function.
-    tests: usize,
-    /// The inline modules around the place being read, the innermost last.
-    modules: Vec<String>,
-    /// The types and traits whose items are being read, the innermost last.
-    owners: Vec<String>,
-    /// The functions around the place being read, the innermost last.
-    within: Vec<String>,
-    /// Each mark inside a function: the function, and the mark's line.
-    found: Vec<(String, usize)>,
-    /// Each mark outside every function: its line and column.
-    outside: Vec<(usize, usize)>,
-    /// Each mark on a function itself: its line and column.
-    on_functions: Vec<(usize, usize)>,
-    /// Each mark in the other kind of code than the list's: its line and
-    /// column.
-    misplaced: Vec<(usize, usize)>,
-    /// How many attributes give the list's debt's reason, of any lint.
-    reasoned: usize,
-}
-
-impl Marks<'_> {
-    /// `attribute`, where it marks a pause as a debt of the list, counted.
-    fn mark(&mut self, attribute: &syn::Attribute) {
-        match debt(attribute, self.debt.mark) {
-            None => return,
-            Some(pause) => {
-                self.reasoned += 1;
-                if !pause {
-                    return;
-                }
-            }
-        }
-        let place = crate::syntax::place(attribute.pound_token.span);
-        if (self.tests > 0) != self.debt.tests {
-            self.misplaced.push(place);
-            return;
-        }
-        match self.within.last() {
-            Some(function) => self.found.push((function.clone(), place.0)),
-            None => self.outside.push(place),
-        }
-    }
-
-    /// `visit` within the function named `name`, carrying `attributes`:
-    /// named by its place in its file (the module's docs), a test's code
-    /// where it is a test or under `#[cfg(test)]`.
-    fn within(
-        &mut self,
-        name: &syn::Ident,
-        attributes: &[syn::Attribute],
-        visit: impl FnOnce(&mut Self),
-    ) {
-        for attribute in attributes
-            .iter()
-            .filter(|attribute| is_marked(attribute, self.debt))
-        {
-            self.on_functions
-                .push(crate::syntax::place(attribute.pound_token.span));
-        }
-        let named = if let Some(outer) = self.within.last() {
-            format!("{outer}::{name}")
-        } else {
-            let mut parts = self.modules.clone();
-            parts.extend(self.owners.last().cloned());
-            parts.push(name.to_string());
-            parts.join("::")
-        };
-        let tests = usize::from(is_test_item(attributes));
-        self.tests += tests;
-        self.within.push(named);
-        visit(self);
-        self.within.pop();
-        self.tests -= tests;
-    }
-
-    /// `visit` within the items of the type or trait named `owner`, a test's
-    /// code where `attributes` say so.
-    fn owned(
-        &mut self,
-        owner: String,
-        attributes: &[syn::Attribute],
-        visit: impl FnOnce(&mut Self),
-    ) {
-        let tests = usize::from(is_test_item(attributes));
-        self.tests += tests;
-        self.owners.push(owner);
-        visit(self);
-        self.owners.pop();
-        self.tests -= tests;
-    }
-}
-
-impl<'ast> Visit<'ast> for Marks<'_> {
-    fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
-        self.mark(attribute);
-    }
-
-    fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
-        let tests = usize::from(is_test_item(&module.attrs));
-        self.tests += tests;
-        self.modules.push(module.ident.to_string());
-        syn::visit::visit_item_mod(self, module);
-        self.modules.pop();
-        self.tests -= tests;
-    }
-
-    fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
-        // A function inside a method is no method of the type.
-        let owners = std::mem::take(&mut self.owners);
-        self.within(&function.sig.ident, &function.attrs, |marks| {
-            syn::visit::visit_item_fn(marks, function);
-        });
-        self.owners = owners;
-    }
-
-    fn visit_impl_item_fn(&mut self, function: &'ast syn::ImplItemFn) {
-        self.within(&function.sig.ident, &function.attrs, |marks| {
-            syn::visit::visit_impl_item_fn(marks, function);
-        });
-    }
-
-    fn visit_trait_item_fn(&mut self, function: &'ast syn::TraitItemFn) {
-        self.within(&function.sig.ident, &function.attrs, |marks| {
-            syn::visit::visit_trait_item_fn(marks, function);
-        });
-    }
-
-    fn visit_item_impl(&mut self, block: &'ast syn::ItemImpl) {
-        let named = |path: &syn::Path| {
-            path.segments
-                .last()
-                .map_or_else(String::new, |segment| segment.ident.to_string())
-        };
-        let own = match &*block.self_ty {
-            syn::Type::Path(type_path) => named(&type_path.path),
-            _ => String::new(),
-        };
-        let owner = match &block.trait_ {
-            Some((implemented, _)) => format!("<{own} as {}>", named(implemented)),
-            None => own,
-        };
-        self.owned(owner, &block.attrs, |marks| {
-            syn::visit::visit_item_impl(marks, block);
-        });
-    }
-
-    fn visit_item_trait(&mut self, block: &'ast syn::ItemTrait) {
-        self.owned(block.ident.to_string(), &block.attrs, |marks| {
-            syn::visit::visit_item_trait(marks, block);
-        });
-    }
-}
-
-/// Whether `attributes` make their item a test's: `#[test]`, or
-/// `#[cfg(test)]`.
-fn is_test_item(attributes: &[syn::Attribute]) -> bool {
-    attributes.iter().any(|attribute| {
-        attribute.path().is_ident("test")
-            || (attribute.path().is_ident("cfg")
-                && attribute
-                    .parse_args::<syn::Ident>()
-                    .is_ok_and(|predicate| predicate == "test"))
-    })
-}
-
-/// Whether `attribute` expects `clippy::disallowed_methods` with a reason
-/// that begins with `debt`'s mark.
-fn is_marked(attribute: &syn::Attribute, debt: &Debt) -> bool {
-    self::debt(attribute, debt.mark) == Some(true)
-}
-
-/// Where `attribute` gives a reason that begins with `mark`, whether it is
-/// the expectation of `clippy::disallowed_methods`; none where it gives no
-/// such reason.
-fn debt(attribute: &syn::Attribute, mark: &str) -> Option<bool> {
-    let Ok(nested) = attribute.parse_args_with(
-        syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
-    ) else {
-        return None;
-    };
-    let lint = nested.iter().any(|meta| {
-        matches!(meta, syn::Meta::Path(path)
-            if path.segments.len() == 2
-                && path.segments[0].ident == "clippy"
-                && path.segments[1].ident == "disallowed_methods")
-    });
-    let debt = nested.iter().any(|meta| match meta {
-        syn::Meta::NameValue(pair) if pair.path.is_ident("reason") => matches!(
-            &pair.value,
-            syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(reason), .. })
-                if reason.value().starts_with(mark)
-        ),
-        _ => false,
-    });
-    debt.then(|| lint && attribute.path().is_ident("expect"))
-}
-
 /// A test file with one marked pause in `waits`.
 const ONE_MARKED: &str = "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"debt \
      (ci/pauses.tsv): a poll\")]\n    std::thread::sleep(D);\n}\n";
@@ -612,20 +533,134 @@ const ONE_MARKED: &str = "fn waits() {\n    #[expect(clippy::disallowed_methods,
 const ONE_POLL: &str = "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"debt \
      (ci/polls.tsv): a poll\")]\n    std::thread::sleep(D);\n}\n";
 
+/// A file that keeps one pause of each class, each function of
+/// [`PAUSING`] among them, beside a lift of another refused function whose
+/// reason is its own and a lift whose reason is another lint's.
+const EACH_CLASS: &str = "fn waits() {\n    \
+     #[expect(clippy::disallowed_methods, reason = \"deadline: the session's timer\")]\n    \
+     std::thread::park_timeout(D);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"protocol timer (RFC 6762, section 6): the \
+     responder's delay\")]\n    std::thread::sleep(D);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"sampling: the load's period\")]\n    \
+     std::thread::sleep_until(T);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"remote backoff: the server said later\")]\n    \
+     std::thread::sleep(D);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"exhaustion backoff: no descriptor left\")]\n    \
+     std::thread::sleep(D);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"human time: a person's typing\")]\n    \
+     std::thread::sleep(D);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"test subject: the window nothing happens \
+     in\")]\n    std::thread::sleep(D);\n    \
+     #[expect(clippy::disallowed_methods, reason = \"the one way to start a helper\")]\n    \
+     std::process::Command::new(P);\n    \
+     #[expect(dead_code, reason = \"no pause\")]\n    fn unused() {}\n}\n";
+
 /// C-TEST-44.
 pub(crate) const RULE: Rule = Rule {
     id: PAUSES.id,
     paragraph: PAUSES.id,
-    holds: "every pause of a test or a test kit marked as a debt has its row in ci/pauses.tsv, \
-            and every row its marked pauses; no program's poll is marked so",
+    holds: "every pause a test or a test kit keeps names its class; every one marked as a debt \
+            has its row in ci/pauses.tsv, and every row its marked pauses; no program's poll is \
+            marked so",
     // A table matched to the tree (decision 0279's classes): the list
-    // against the pauses the code marks, both ways.
+    // against the pauses the code marks, both ways, and every kept pause's
+    // reason a class.
     class: Class::Positive,
     reach: Reach::Tree,
     places: &["ci/pauses.tsv", "crates/"],
     set: Set::Lint,
     check: check_pauses,
     breakers: &[
+        Case {
+            name: "a test's pause whose reason begins with no class",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"the kernel \
+                 says nothing\")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a pause by a renamed import whose reason begins with no class",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "use std::thread::sleep as rest;\nfn waits() {\n    \
+                 #[expect(clippy::disallowed_methods, reason = \"a settle\")]\n    rest(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a test kit's whole function kept with no class, a park among its statements",
+            files: &[(
+                "crates/a-testkit/src/lib.rs",
+                "#[expect(clippy::disallowed_methods, reason = \"a look again\")]\nfn waits() {\n    \
+                 let _ = 1;\n    std::thread::park_timeout(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a test's pause with no reason",
+            files: &[(
+                "crates/a/src/lib.rs",
+                "#[cfg(test)]\nmod tests {\n    fn waits() {\n        \
+                 #[expect(clippy::disallowed_methods)]\n        std::thread::sleep(D);\n    }\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a class that says nothing after it",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"test subject: \
+                 \")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a debt's mark that says nothing after it",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"debt \
+                 (ci/pauses.tsv): \")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a protocol timer that names no section",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"protocol timer \
+                 (RFC 6762): the delay\")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a class's words not at the reason's start",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"a look, a test \
+                 subject: none\")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a pause in a macro's tokens kept with no class",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits() {\n    run! {\n        #[expect(clippy::disallowed_methods, reason = \
+                 \"a settle\")]\n        std::thread::sleep(D);\n    }\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a call of the file's own macro that pauses, kept with no class",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "macro_rules! settle {\n    () => { std::thread::sleep(D) };\n}\nfn waits() {\n    \
+                 #[expect(clippy::disallowed_methods, reason = \"a settle\")]\n    settle!();\n}\n",
+            )],
+            links: &[],
+        },
         Case {
             name: "a marked pause with no row",
             files: &[("crates/a/tests/t.rs", ONE_MARKED)],
@@ -684,6 +719,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
+            links: &[],
+        },
+        Case {
+            name: "a debt's mark the text writes where no attribute gives it",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "const SAID: &str = r#\"reason = \"debt (ci/pauses.tsv): a poll\"\"#;\n",
+            )],
             links: &[],
         },
         Case {
@@ -865,13 +908,41 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a pause whose reason is no debt, and another lint's expectation",
+            name: "a program's pause, left to its own rule, and another lint's expectation \
+                   that gives a debt's reason",
             files: &[(
                 "crates/a/src/lib.rs",
                 "fn paces() {\n    #[expect(clippy::disallowed_methods, reason = \"input \
                  pacing\")]\n    std::thread::sleep(D);\n    #[expect(dead_code, reason = \
                  \"debt (ci/pauses.tsv): not this lint\")]\n    fn unused() {}\n}\n",
             )],
+            links: &[],
+        },
+        Case {
+            name: "a program's pause whose mark of a test's debt says nothing after it, left to \
+                   C-CODE-44, which finds it without a class",
+            files: &[(
+                "crates/a/src/lib.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"debt \
+                 (ci/pauses.tsv): \")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a marked pause whose row the owner granted, citing the question",
+            files: &[
+                (
+                    "ci/pauses.tsv",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\tgranted: Q-713\ta poll\n",
+                ),
+                ("crates/a/tests/t.rs", ONE_MARKED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a test's pause of each class, beside another function's lift and another \
+                   lint's",
+            files: &[("crates/a/tests/t.rs", EACH_CLASS)],
             links: &[],
         },
         Case {
@@ -917,8 +988,9 @@ pub(crate) const RULE: Rule = Rule {
 pub(crate) const POLLS_RULE: Rule = Rule {
     id: POLLS.id,
     paragraph: POLLS.id,
-    holds: "every poll of a program marked as a debt has its row in ci/polls.tsv, naming the \
-            work's owner, and every row its marked polls; no test's pause is marked so",
+    holds: "every pause a program keeps names its class; every poll marked as a debt has its \
+            row in ci/polls.tsv, naming the work's owner, and every row its marked polls; no \
+            test's pause is marked so",
     // A table matched to the tree, as C-TEST-44's.
     class: Class::Positive,
     reach: Reach::Tree,
@@ -926,6 +998,24 @@ pub(crate) const POLLS_RULE: Rule = Rule {
     set: Set::Lint,
     check: check_polls,
     breakers: &[
+        Case {
+            name: "a program's pause whose reason begins with no class",
+            files: &[(
+                "crates/a/src/lib.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"a backoff no \
+                 event can end\")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a program's park under a cfg_attr whose reason begins with no class",
+            files: &[(
+                "crates/a/src/lib.rs",
+                "fn waits() {\n    #[cfg_attr(unix, expect(clippy::disallowed_methods, reason = \
+                 \"looked at again\"))]\n    std::thread::park_timeout(D);\n}\n",
+            )],
+            links: &[],
+        },
         Case {
             name: "a marked poll with no row",
             files: &[("crates/a/src/lib.rs", ONE_POLL)],
@@ -967,24 +1057,48 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a program's pause whose mark of a test's debt says nothing after it",
+            files: &[(
+                "crates/a/src/lib.rs",
+                "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"debt \
+                 (ci/pauses.tsv): \")]\n    std::thread::sleep(D);\n}\n",
+            )],
+            links: &[],
+        },
     ],
-    passers: &[Case {
-        name: "a program's poll with its row and its owner, beside a test's pause",
-        files: &[
-            (
-                "ci/polls.tsv",
-                "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\t[owner:]\twhy\ncrates/a/src/lib.rs\twaits\tsites: 1\towner: cirust6\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
-            ),
-            ("crates/a/src/lib.rs", ONE_POLL),
-            ("crates/a/tests/t.rs", ONE_MARKED),
-        ],
-        links: &[],
-    }],
+    passers: &[
+        Case {
+            name: "a program's poll with its row and its owner, beside a test's pause",
+            files: &[
+                (
+                    "ci/polls.tsv",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\t[owner:]\twhy\ncrates/a/src/lib.rs\twaits\tsites: 1\towner: cirust6\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
+                ),
+                ("crates/a/src/lib.rs", ONE_POLL),
+                ("crates/a/tests/t.rs", ONE_MARKED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program's pause of each class, beside a test's pause with no class, left to \
+                   its own rule",
+            files: &[
+                ("crates/a/src/lib.rs", EACH_CLASS),
+                (
+                    "crates/a/tests/t.rs",
+                    "fn waits() {\n    #[expect(clippy::disallowed_methods, reason = \"a \
+                     settle\")]\n    std::thread::sleep(D);\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 #[cfg(test)]
 mod tests {
-    use super::is_tests;
+    use super::PauseClass;
     use crate::day::Day;
 
     /// Boundary values of the calendar: the last day of each kind of month
@@ -1014,31 +1128,58 @@ mod tests {
         }
     }
 
-    /// Equivalence partitioning of the files: a crate's `tests/` and a test
-    /// kit's are a test's whole; a crate's `src/`, a crate's directory
-    /// named like a test's and a place outside `crates/` are not.
+    /// Equivalence partitioning of a kept pause's reason, with each
+    /// class's boundaries: each class with something said after it, a
+    /// protocol timer with its standard and its section, and a debt of
+    /// either list, against no class, a class's words without their colon
+    /// or not at the start, a class that says nothing after it, and a
+    /// protocol timer that lacks its standard, its section or why (oracle:
+    /// the closed list of CONTRIBUTING.md §5d rule 44).
     /// Verifies: C-TEST-44, C-CODE-44
     #[test]
-    fn a_file_is_a_test_s_by_its_crate_s_place() {
-        for (path, is) in [
-            ("crates/a/tests/t.rs", true),
-            ("crates/atomos-testkit/src/run.rs", true),
-            ("crates/atomos-desktop-testkit/src/harness.rs", true),
-            ("crates/a/src/lib.rs", false),
-            ("crates/tests/src/lib.rs", false),
-            ("crates", false),
-            ("fuzz/tests/t.rs", false),
-            // After the move, each crate under its place.
-            ("crates/foundation/atomos-a/tests/t.rs", true),
-            ("crates/test/atomos-testkit/src/run.rs", true),
+    fn a_pause_s_reason_begins_with_one_class_of_the_closed_list() {
+        for (reason, class) in [
+            ("deadline: the session's timer", Some(PauseClass::Deadline)),
             (
-                "crates/desktop/libraries/atomos-desktop-testkit/src/harness.rs",
-                true,
+                "protocol timer (RFC 6762, section 6): the responder's delay",
+                Some(PauseClass::ProtocolTimer),
             ),
-            ("crates/desktop/apps/tests/atomos-a/src/lib.rs", false),
-            ("crates/foundation/atomos-a/src/lib.rs", false),
+            ("sampling: the load's period", Some(PauseClass::Sampling)),
+            (
+                "remote backoff: the server",
+                Some(PauseClass::RemoteBackoff),
+            ),
+            (
+                "exhaustion backoff: no descriptor",
+                Some(PauseClass::ExhaustionBackoff),
+            ),
+            ("human time: a person's typing", Some(PauseClass::HumanTime)),
+            ("test subject: the window", Some(PauseClass::TestSubject)),
+            (
+                "debt (ci/pauses.tsv): a settle",
+                Some(PauseClass::Debt { tests: true }),
+            ),
+            (
+                "debt (ci/polls.tsv): a look",
+                Some(PauseClass::Debt { tests: false }),
+            ),
+            ("the kernel says nothing", None),
+            ("", None),
+            ("deadline the session's timer", None),
+            ("Deadline: the session's timer", None),
+            ("a look, test subject: none", None),
+            ("test subject: ", None),
+            ("test subject:   ", None),
+            ("debt (ci/pauses.tsv): ", None),
+            ("debt (ci/other.tsv): a look", None),
+            ("protocol timer (RFC 6762): the delay", None),
+            ("protocol timer (, section 6): the delay", None),
+            ("protocol timer (RFC 6762, ): the delay", None),
+            ("protocol timer (RFC 6762, section 6): ", None),
+            ("protocol timer (RFC 6762, section 6) the delay", None),
+            ("protocol timer: RFC 6762 section 6", None),
         ] {
-            assert_eq!(is_tests(path), is, "{path}");
+            assert_eq!(PauseClass::of(reason), class, "{reason:?}");
         }
     }
 }

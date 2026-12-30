@@ -87,7 +87,7 @@ impl Signer {
     /// What the kernel said where the socket could not be waited on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
+        reason = "exhaustion backoff: a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     pub fn serve(

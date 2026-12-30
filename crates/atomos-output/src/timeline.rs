@@ -430,7 +430,7 @@ mod tests {
         route.begin(fetch);
         #[expect(
             clippy::disallowed_methods,
-            reason = "the phase lasts a span the clock reads, so its event's dur is more than none: the case's subject"
+            reason = "test subject: the phase lasts a span the clock reads, so its event's dur is more than none: the case's subject"
         )]
         std::thread::sleep(std::time::Duration::from_millis(5));
         route.end(fetch, Ended::Done);

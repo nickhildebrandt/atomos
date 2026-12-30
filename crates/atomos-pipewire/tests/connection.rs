@@ -572,7 +572,7 @@ fn a_call_longer_than_the_socket_s_buffer_is_written_whole_as_the_daemon_reads_i
 
 /// Verifies: REQ-PIPEWIRE-8. Technique: boundary. Oracle: specification.
 #[test]
-fn a_socket_whose_queue_stays_full_is_tried_again_until_the_bound() {
+fn a_socket_whose_queue_stays_full_is_waited_for_until_the_bound() {
     use atomos_syscall::fs::OFlags;
     use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 
@@ -610,7 +610,7 @@ fn a_socket_whose_queue_stays_full_is_tried_again_until_the_bound() {
         matches!(full, Err(Error::Connect(Errno::AGAIN))),
         "{full:?}"
     );
-    assert!(started.elapsed() >= within, "tried until the bound");
+    assert!(started.elapsed() >= within, "waited for until the bound");
     drop(waiting);
 }
 

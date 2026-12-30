@@ -616,7 +616,7 @@ pub(super) fn kept(
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the prober's clock set to the world's every RESET: it drifts from the \
+                reason = "sampling: the prober's clock set to the world's every RESET: it drifts from the \
                           world's all the time, and nothing marks a drift"
             )]
             std::thread::sleep(RESET);

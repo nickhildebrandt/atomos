@@ -196,7 +196,7 @@ pub fn measured(proc: &Path, span: Duration) -> Result<Window, Error> {
     let (before, then) = (ticks(proc)?, processes(proc)?);
     #[expect(
         clippy::disallowed_methods,
-        reason = "the window the machine's busy time is measured over: no event says that a \
+        reason = "sampling: the window the machine's busy time is measured over: no event says that a \
                   machine stays idle, the kernel only counts its processors' time, and the span \
                   is the measurement's own"
     )]
