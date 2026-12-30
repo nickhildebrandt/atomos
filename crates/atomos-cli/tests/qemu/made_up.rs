@@ -174,7 +174,7 @@ const UNSTARTED: [(&str, &str); 5] = [
 /// its command line holds them.
 const REFUSED: (&str, &str) = (
     "TESTD failed updates:writer_clock ",
-    " exited with exit status: 1: ",
+    "exited with exit status: 1: ",
 );
 
 /// The words [`REFUSED`] holds after how the claim's command ended.

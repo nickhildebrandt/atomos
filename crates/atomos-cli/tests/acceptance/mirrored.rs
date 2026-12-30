@@ -716,8 +716,8 @@ fn because_of_the_absent_member(start: &Start) {
     let disks = failed(&format!("storage:disks/{POOL}"));
     assert!(
         disks.contains(&format!(
-            "sh -c test \"$(zpool list -H -v -P -o name '{POOL}' | grep -c \
-             '^[[:space:]]*/dev/')\" -ge 2 exited with exit status: 1: \ttook="
+            "exited with exit status: 1; the command: sh -c test \"$(zpool list -H -v -P -o \
+             name '{POOL}' | grep -c '^[[:space:]]*/dev/')\" -ge 2\t"
         )),
         "storage:disks/{POOL} failed otherwise than by its count of disks: {disks}"
     );

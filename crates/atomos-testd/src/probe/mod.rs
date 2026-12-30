@@ -64,6 +64,7 @@ use crate::answer::{Answer, Running, output_within, start, talk_to};
 use crate::asked::Service;
 use crate::claim::Claim;
 use crate::settling;
+use crate::taken::Timed;
 
 pub(crate) use self::world::{CERTIFICATE, KEY};
 
@@ -521,6 +522,8 @@ struct Prober {
     /// the DHCP servers aim their routes at where a disturbance has them
     /// answer as a hostile server would ([`Prober::leasing`]).
     tunnelled: Vec<atomos_ip_address::Prefix>,
+    /// The machine it runs on, read for what its host took of each ask.
+    watch: crate::taken::Watch,
 }
 
 /// How long the machine is given to renew its lease from a DHCP server
@@ -736,16 +739,16 @@ impl Prober {
     /// first ([`Prober::unsettled_on`]), and the claim asked as
     /// [`Prober::answered`] asks it. What other networks answered stands:
     /// each claim asked again of them forgets theirs in turn.
-    fn answered_again(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Duration)> {
+    fn answered_again(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Timed)> {
         self.unsettled_on(claim.fields.first().map_or("", String::as_str));
         self.answered_timed(claim, afresh)
     }
 
-    /// [`Prober::answered`], and how long asking it took.
-    fn answered_timed(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Duration)> {
-        let started = std::time::Instant::now();
-        self.answered(claim, afresh)
-            .map(|answer| (answer, started.elapsed()))
+    /// [`Prober::answered`], how long asking it took and what the prober's
+    /// host took meanwhile ([`crate::taken`]).
+    fn answered_timed(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Timed)> {
+        let (answer, timed) = self.watch.timed(|| self.answered(claim, afresh));
+        Some((answer?, timed))
     }
 
     /// The network `claim` is asked from: its first field, as every claim of
@@ -1168,9 +1171,9 @@ fn answered_beside_each_other(
     prober: &Prober,
     claims: &[&Claim],
     afresh: bool,
-) -> Vec<Option<(Answer, Duration)>> {
+) -> Vec<Option<(Answer, Timed)>> {
     let planned = Lanes::of(claims);
-    let mut answers: Vec<Option<(Answer, Duration)>> = vec![None; claims.len()];
+    let mut answers: Vec<Option<(Answer, Timed)>> = vec![None; claims.len()];
     asked_in_lanes(prober, claims, afresh, &planned.askers, &mut answers);
     std::thread::scope(|scope| {
         for network in &planned.flooded {
@@ -1237,7 +1240,7 @@ fn asked_in_lanes(
     claims: &[&Claim],
     afresh: bool,
     lanes: &[Vec<usize>],
-    answers: &mut [Option<(Answer, Duration)>],
+    answers: &mut [Option<(Answer, Timed)>],
 ) {
     std::thread::scope(|scope| {
         let asking: Vec<_> = lanes
@@ -1307,12 +1310,13 @@ fn asked_round(
     prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
     let timed = answered_beside_each_other(prober, &asked, afresh);
-    // How long each claim's last asking took, which its line says.
-    let took: std::cell::RefCell<BTreeMap<&str, Duration>> = std::cell::RefCell::new(
+    // How long each claim's last asking took, and what the prober's host
+    // took meanwhile, which its line says.
+    let took: std::cell::RefCell<BTreeMap<&str, Timed>> = std::cell::RefCell::new(
         asked
             .iter()
             .zip(&timed)
-            .filter_map(|(claim, timed)| Some((claim.id.as_str(), timed.as_ref()?.1)))
+            .filter_map(|(claim, timed)| Some((claim.id.as_str(), timed.as_ref()?.1.clone())))
             .collect(),
     );
     let mut answers: Vec<(&Claim, Answer)> = asked
@@ -1341,8 +1345,8 @@ fn asked_round(
             Some(answer)
         },
         |claim, answer| {
-            let took = took.borrow().get(claim.id.as_str()).copied();
-            said_probed(prober, claim, answer, took.unwrap_or_default(), transcript);
+            let took = took.borrow().get(claim.id.as_str()).cloned();
+            said_probed(prober, claim, answer, &took.unwrap_or_default(), transcript);
         },
     );
 
@@ -1361,7 +1365,7 @@ fn said_probed(
     prober: &Prober,
     claim: &Claim,
     answer: &Answer,
-    took: Duration,
+    took: &Timed,
     transcript: &crate::transcript::Transcript,
 ) {
     for line in probed_lines(
@@ -1375,12 +1379,13 @@ fn said_probed(
 }
 
 /// What the prober says of `claim`, its answer, how long asking it took and
-/// when it was given: the answer's line, after the prober's own state, read
-/// by `run`, where the claim failed asked from a network.
+/// what its host took meanwhile, and when it was given: the answer's line,
+/// after the prober's own state, read by `run`, where the claim failed
+/// asked from a network.
 fn probed_lines(
     prober: &Prober,
     claim: &Claim,
-    (answer, took, at): (&Answer, Duration, u64),
+    (answer, took, at): (&Answer, &Timed, u64),
     run: impl Fn(&[&str]) -> Result<String, String>,
 ) -> Vec<String> {
     let from = prober.asked_from(claim);
@@ -1392,7 +1397,8 @@ fn probed_lines(
     lines.push(answer.line(
         atomos_test_world::answer::Speaker::Prober,
         claim,
-        (from, took, at),
+        (from, took.took, at),
+        &took.hosted,
     ));
     lines
 }
@@ -1571,10 +1577,7 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
     let answered = crate::claim::by_id(claims, id).and_then(|claim| {
         let answer = match when {
             tls::When::Now => prober.answered_again(claim, true),
-            tls::When::Beyond => {
-                let started = std::time::Instant::now();
-                Some((prober.asked_beyond(claim), started.elapsed()))
-            }
+            tls::When::Beyond => Some(prober.watch.timed(|| prober.asked_beyond(claim))),
         };
         Some((claim, answer?))
     });
@@ -1582,7 +1585,8 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
         Some((claim, (answer, took))) => answer.line(
             atomos_test_world::answer::Speaker::Prober,
             claim,
-            (prober.asked_from(claim), took, crate::answer::now()),
+            (prober.asked_from(claim), took.took, crate::answer::now()),
+            &took.hosted,
         ),
         None => atomos_test_world::answer::Answer {
             reason: "not asked: no claim of the prober's".to_owned(),
@@ -1673,6 +1677,7 @@ mod tests {
             provided: Err("no provider handed".to_owned()),
             logins: BTreeMap::new(),
             tunnelled: Vec::new(),
+            watch: crate::taken::Watch::own_hardware(),
         }
     }
 
@@ -1862,14 +1867,17 @@ mod tests {
             "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troute-open\tprivate\tdmz\n\
              provider:kept/example.org\t4\tprovider:-\tkept\texample.org\n",
         );
-        let took = std::time::Duration::from_millis(2030);
+        let took = crate::taken::Timed {
+            took: std::time::Duration::from_millis(2030),
+            hosted: crate::taken::Hosted::OwnHardware,
+        };
         let failed = Answer::Failed("did not get through".to_owned());
         let addresses = |argv: &[&str]| match argv {
             ["ip", "-n", namespace, "-br", "addr", "show"] => Ok(format!("wire UP {namespace}\n")),
             _ => Ok(String::new()),
         };
         let at = 1_798_400_000_000;
-        let said = super::probed_lines(&prober, &claims[0], (&failed, took, at), addresses);
+        let said = super::probed_lines(&prober, &claims[0], (&failed, &took, at), addresses);
         assert_eq!(
             said,
             [
@@ -1878,7 +1886,8 @@ mod tests {
                 failed.line(
                     atomos_test_world::answer::Speaker::Prober,
                     &claims[0],
-                    (Some("private"), took, at)
+                    (Some("private"), took.took, at),
+                    &took.hosted,
                 ),
             ]
         );
@@ -1896,14 +1905,14 @@ mod tests {
             super::probed_lines(
                 &prober,
                 &claims[0],
-                (&Answer::Ok(crate::answer::value("")), took, at),
+                (&Answer::Ok(crate::answer::value("")), &took, at),
                 unread
             )
             .len(),
             1
         );
         assert_eq!(
-            super::probed_lines(&prober, &claims[1], (&failed, took, at), unread).len(),
+            super::probed_lines(&prober, &claims[1], (&failed, &took, at), unread).len(),
             1
         );
     }
@@ -2231,6 +2240,7 @@ mod tests {
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
             tunnelled: Vec::new(),
+            watch: crate::taken::Watch::own_hardware(),
         }
     }
 

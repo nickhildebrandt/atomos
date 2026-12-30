@@ -25,7 +25,7 @@ the thing that asks.
 | --- | --- |
 | A file's contents, mode, owner, group | It is on the machine, looking at the machine |
 | Where a symbolic link points | The same |
-| What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary. One run under a `timeout` of its own -- an operator's test, which says how long it may take, up to ten minutes -- is given that and ten seconds more -- and, where `timeout` kills it some time after its `TERM` (`--kill-after`), that time too. A command that fails is said whole -- it is the evidence, and a script's end is often the test that failed -- and by what it complained of, which is what tells one failure from another: its lines one after another, `; ` between them, up to 240 characters |
+| What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary. One run under a `timeout` of its own -- an operator's test, which says how long it may take, up to ten minutes -- is given that and ten seconds more -- and, where `timeout` kills it some time after its `TERM` (`--kill-after`), that time too. A command that fails is said by how it ended and by what it said, whole -- the reason it gives, which is what tells one failure from another: its lines one after another, `; ` between them; a flood of output is no reason, so past 8 KiB its first 4 KiB and its last are said, how many bytes were left out between them in brackets, the whole staying where it is read from and off the serial line, whose lock a line holds while it is written (measurement 0484) -- and after them by the command, cut after 240 characters: a script's text is the claims file's, and `asked=` says it whole or by its digest (roadmap M0.649). A claim about what a command prints, or that it is refused, says its own words first in the same way -- nothing in the output matched, it was not refused -- with the first 60 characters of what the command printed, and the command after them, cut so too |
 | What the journal holds, whole, and a line a unit has just said | It runs `journalctl` as any command, and reads it again -- three times at most, a second apart -- where it says it left a file out ("..., ignoring file"): journalctl lists the journal's directory and then opens each file, and a rotation in between makes it skip one, whose lines a claim then missed. A read that left a file out every time shows nothing absent (`command-excludes` fails on it). What was written before the daemon asks -- a unit that has ended, the boot's assessment, `atomos-init`'s lines -- is read once journald has stored it: `journalctl --sync` first, which returns only once every message written before it is stored (journalctl(1)), then one read whole, so that a line journald reads late from a program's stream, or forwards slowly to a serial console first, is in. A claim's script reads the journal by the daemon's verbs, never by `journalctl` -- atomos-config refuses a claim whose script does: `atomos-testd journal-cursor`, where the journal ends now, once synchronised; `journal-says [--within SECONDS] (--contains TEXT ... \| --line TEXT) -- ARGUMENTS`, a line waited for, since journald reads a program's line from its stream after the program has gone on; `read-journal ARGUMENTS`, a read whole -- once synchronised where root reads, of what journald has stored where a person does, since journald synchronises for root alone (its Varlink socket is root's: systemd-journald.service(8)), so a script that reads as a person and needs the newest entry synchronises as root first (`journalctl --sync`) -- or nothing and a failure. A `journal` claim among a test's steps after an act reads the unit's lines since the act alone: the daemon marks where the journal ends before each act (`mark`, [Asked on its line](#asked-on-its-line)), and the claim asked by its id reads after that cursor -- and where the unit's lines never hold it, a line holding the text that came with no unit after the cursor named in the failure, as the way out ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) §1) |
 | What waits for the clock does while the clock is not set | A claim's script has the daemon mark the kernel's clock unsynchronised where it stands, `atomos-testd mark-unsynchronised`: one `clock_adjtime(2)` that writes the status word alone (`ADJ_STATUS`), marked unsynchronised as the time service's steerer marks it, by atomos-syscall's one write of a mark (`Timex::marking`): `STA_UNSYNC` in place of the word's marks, so that no leap second stays announced, every other bit as the kernel last said it -- no step, no slew, no frequency or errors changed, no timer cancelled on a set woken -- so that a waiter that asks the kernel finds the clock not set until the time service marks it again, and the claim leaves the clock where it found it. A step (`date -s`) marks it too, but leaves the clock behind by the time between reading it and setting it: 3.2 to 17.7 ms under a gate's load, which the time service slewed away for minutes after (`updates:clock_wait_unprivileged` until 2026-12-26). It takes no argument, and fails saying the kernel's refusal |
 | Whether a network's Kea answers nowhere the ingress program does not protect, run as `atomos-testd held-back <interface> <holding> <releasing>` | It can hold the program back and watch, as root. No claim asks it: the hold takes the program off the network, and atomos never takes a protection away to see whether it may (D-20261224-1421, the coordinator's ruling of 2026-12-25) -- an image's claim reads the binding that holds the Kea back instead (`ingress:dhcp_held_back/<network>`), and the QEMU test of the gateway runs this command by a test of the machine's own, on a machine nobody uses. Where the interface is not there or its Kea does not run, it fails. Otherwise it runs the holding script, by `sh -c` -- the one atomos-config writes (`atomos_config::expectations::holding_back`), which the test hands as an argument escaped as a claim's field is, since a program's argument in a machine's file holds no line's end: a runtime drop-in, `/run/systemd/system/atomos-ingress@<interface>.service.d/atomos-held-back.conf`, holds the network's unit in its start (`/usr/bin/sleep infinity`, no start timeout) in place of its attach, and the unit is started again without waiting, its refusal of a restart by hand lifted for that restart alone -- its stop takes the network's entries and statement away, and its Kea, bound to it, stops and waits behind it. Within a minute the network's Kea must be out of the start it ran in, and for three seconds after, a look every tenth of a second, it must hold no packet socket on the interface; every other network's Kea must run in the start it ran in before. Then the releasing script takes the drop-in away and starts the unit again, and within a minute its Kea holds a socket on the interface again, the others still undisturbed. It exits 0 where all of that held, and 1 saying what did not |
@@ -836,7 +836,7 @@ what was asked, the raw answer of one that held and when -- and a summary:
 
 ```
 TESTD ok system:hostname/live [hostname:4]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134594123
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0	kind=port-open	asked=private\t22	at=1798134596128
 TESTD unbuilt example:claim [example.field:-]	what it waits for	took=2	kind=unbuilt	asked=what it waits for\tpath-is\t/srv/x\tanything	at=1798134596130
 TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1	kind=file-equals	asked=/proc/sys/net/ipv4/ip_forward\t0	at=1798134596133
@@ -862,6 +862,11 @@ definition the daemon writes it by and `atomos test` reads it by):
   - `from=` -- the network the prober asked the claim from;
   - `took=` -- how long asking it took, in whole milliseconds, the last time
     it was asked;
+  - `steal=` and `unaccounted=`, the one just after the other -- what the
+    machine's host took from it meanwhile, in whole milliseconds: said of
+    an answer that did not pass -- failed or unjudged --, on a virtual
+    machine alone
+    ([below](#what-the-host-took));
   - `expected=` -- the value the claim expects, where its kind has one;
   - `found=` -- the value the machine was found to hold, where its kind has
     one;
@@ -1066,6 +1071,63 @@ measurement undated, never a verdict wrong. The sockets' lines
 (`SOCKET`, [below](#what-its-sockets-are)) and a radio's `air` lines are
 said on the console alone: no judge reads them.
 
+### What the host took
+
+A claim with a time bound that fails on a loaded host cannot be judged by
+its reason alone: a red whose machine stood still for forty seconds reads
+as the base's own (measurement 0520), and one whose reason was cut said
+nothing of its host at all. So every answer on a virtual machine that did
+not pass -- `failed`, and `unjudged`, which counts with what failed --
+the daemon's, the prober's, the one asked on its line, and a breaking
+run's line that came out `held` or `unmended` -- says first what
+the machine's host took from it while it was asked, before the reason
+and outside any cut, in one form (`atomos_test_world::answer::Taken`):
+
+```text
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	the machine's host took 1200 ms of its processors as steal meanwhile, and every processor stood still 25100 ms beside, accounted to nothing; nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=27104	steal=1200	unaccounted=25100	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
+```
+
+The two figures are the machine's kernel's own accounting, read just
+before the claim is asked and just after (`atomos_hardware::taken`):
+
+- **steal** -- `/proc/stat`'s steal, every processor's together: the time
+  the host's scheduler kept a runnable processor of the machine waiting,
+  which is how a host's load shows;
+- **unaccounted** -- the time the clock advanced that `/proc/stat`
+  accounted to nothing at all -- to no work, no idleness and no steal --
+  the least of the processors': a
+  QEMU stopped, a host that itself stood still, which keeps no processor
+  waiting and shows no steal (a QEMU stopped for 25 seconds left at most
+  1.2 s of it). A processor idle when its host stopped it is accounted idle,
+  so only a standstill of every processor is counted.
+
+The clock is the monotonic one, which `took=` is counted by and which a
+machine's own suspend does not advance. An ask that a unit's run kept in
+its asking answers -- a failing claim asked again while the machine
+settles, which the run of its unit answers (`pool-service-runs`) -- is
+said with the time and the take of the ask that ran the unit, never of
+the moment's re-ask, which ran nothing: a unit that failed while QEMU
+stood still is said with the standstill. Whether the machine is a virtual
+one is read once, as the daemon starts, by every sign
+`atomos_hardware::hypervisor` knows -- the processor's hypervisor bit, the
+kernel's hypervisor directory, Hyper-V's bus, the firmware's maker; a
+machine of its own hardware has no host and says nothing of it, and an
+answer that passed says nothing either. That judgement is the one: the
+daemon tells it each command it runs, as `ATOMOS_HOSTED` in its
+environment -- `1` on a virtual machine, `0` on its own hardware -- so
+that a claim whose own bound gives back a host's standstill (the attack
+round's twenty seconds, REQ-BOOT-244) never judges it again, and notes the
+standstill in the same words, `Taken::said_of` with its own figures.
+Where the accounting cannot be read, the answer says so first instead,
+and why. Nothing here changes a verdict, raises a bound or makes a red
+green because the host was busy:
+what was taken is said, never taken off -- a claim judges by its own words
+(decision 0152). `atomos test` reads the two values as one typed value,
+never from the reason's text, and keeps it in the claim's entry of the
+run's record (`host_took`), beside the run's host's own load from the
+run's start (`host`: its processors, and their ticks in all, in work and
+as its own steal, `/proc/stat`'s).
+
 ### What coming up took
 
 The daemon of the machine under test, run as its unit
@@ -1151,8 +1213,15 @@ TESTD broken held tests:web-runs [tests.name:14]	it held while it was broken; si
 `unmended` is a
 breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
-status non-zero. A script that breaks and fails partway may have changed
-part of what it changes: its mending script is run all the same, and the
+status non-zero. A line of either says first in its why what the
+machine's host took while the claim was broken, asked, mended and asked
+again, as a failed answer does, and the two values after `took=`, as an
+answer says them ([What the host took](#what-the-host-took)). A breaker
+or mender that failed is said as a claim's command is: `failed` and what
+it said -- whole, but for a flood past 8 KiB -- or `could not be run` and
+why, then `; the command: ` and the command, cut after 240 characters. A
+script that breaks and fails partway may have changed part of what it
+changes: its mending script is run all the same, and the
 `unmended` line says what that came to beside why the breaking failed --
 nothing is left half broken for the claims asked after it. `none` is a
 claim with no breaker, and why.

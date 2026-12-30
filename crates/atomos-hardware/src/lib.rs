@@ -57,7 +57,10 @@
 //!   every dataset by its members' medium (Q-509);
 //! - [`free`]: the memory a machine has free now, its control group's room
 //!   among it, which `atomos test` sizes how many machines it boots at once
-//!   by.
+//!   by;
+//! - [`taken`]: what a virtual machine's host took from it over a span --
+//!   its processors' steal, and the time none of them was accounted --
+//!   which the test daemon says first in every failed answer.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -97,6 +100,7 @@ pub mod serial;
 pub mod signatures;
 pub mod smbios;
 pub mod sysfs;
+pub mod taken;
 pub mod throttling;
 pub mod transport;
 pub mod uevent;

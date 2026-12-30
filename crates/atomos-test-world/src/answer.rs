@@ -14,8 +14,10 @@
 //! ([`Speaker`]). Then the claim's id, its origin in brackets, and
 //! -- after a tab, where there is anything to say -- the reason, then each
 //! value the answer has, `key=value`, in the order of [`Key`]: the network
-//! the claim was asked from, how long asking it took in milliseconds, the
-//! value the claim expects and the one the machine was found to hold; and
+//! the claim was asked from, how long asking it took in milliseconds, what
+//! the machine's host took from it meanwhile where it failed on a virtual
+//! machine ([`Taken`]), the value the claim expects and the one the machine
+//! was found to hold; and
 //! the evidence of the answer, which a daemon says of every claim it
 //! answers, held or not (roadmap M0.268): the claim's kind, what was asked
 //! -- its fields --, the raw answer the verdict was drawn from, and when the
@@ -259,6 +261,13 @@ pub enum Key {
     From,
     /// `took=`: how long asking it took, in whole milliseconds.
     Took,
+    /// `steal=`: the steal time the machine's host took of its processors
+    /// meanwhile, in whole milliseconds ([`Taken::steal`]).
+    Steal,
+    /// `unaccounted=`: the time every processor of the machine stood still
+    /// meanwhile, accounted to nothing, in whole milliseconds
+    /// ([`Taken::unaccounted`]); said with `steal=` alone, just after it.
+    Unaccounted,
     /// `expected=`: the value the claim expects.
     Expected,
     /// `found=`: the value the machine was found to hold.
@@ -281,9 +290,11 @@ pub enum Key {
 
 impl Key {
     /// Every key, in the order they are written.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::From,
         Self::Took,
+        Self::Steal,
+        Self::Unaccounted,
         Self::Expected,
         Self::Found,
         Self::Kind,
@@ -300,6 +311,8 @@ impl Key {
         match self {
             Self::From => "from",
             Self::Took => "took",
+            Self::Steal => "steal",
+            Self::Unaccounted => "unaccounted",
             Self::Expected => "expected",
             Self::Found => "found",
             Self::Kind => "kind",
@@ -453,6 +466,91 @@ impl Said {
     }
 }
 
+/// What a virtual machine's host took from it while a claim was asked, in
+/// whole milliseconds, as its kernel accounts it (measurement 0520;
+/// `atomos_hardware::taken`): the time the host's scheduler kept a runnable
+/// processor of it waiting, and the time every processor of it stood still
+/// with nothing accounted -- a QEMU stopped, a host that itself stood still
+/// -- which no steal time shows. Said first in every failed answer of a
+/// virtual machine's, and nowhere else: never by a machine of its own
+/// hardware, never of a claim that held (`docs/boot/testd.md`, "What it
+/// says").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    /// The steal time of every processor together.
+    pub steal: u64,
+    /// The time every processor stood still, steal not among it.
+    pub unaccounted: u64,
+}
+
+/// The variable of its environment by which the test daemon tells each
+/// command it runs whether its machine is a virtual one, which a host may
+/// take from -- `1` -- or one of its own hardware -- `0`: the one judgement
+/// of it, by every sign the machine gives (`atomos_hardware::hypervisor`),
+/// which a claim's script reads rather than judge it again (decision 0152
+/// as amended 2026-12-29 by hosttaken).
+pub const HOSTED: &str = "ATOMOS_HOSTED";
+
+impl Taken {
+    /// How a person reads it, the one form it is said in.
+    #[must_use]
+    pub fn said(self) -> String {
+        Self::said_of(&self.steal.to_string(), &self.unaccounted.to_string())
+    }
+
+    /// [`Self::said`], its two figures `steal` and `unaccounted` as written:
+    /// the same words where a claim's script says them of its own reading,
+    /// its figures shell variables.
+    #[must_use]
+    pub fn said_of(steal: &str, unaccounted: &str) -> String {
+        format!(
+            "the machine's host took {steal} ms of its processors as steal meanwhile, and every \
+             processor stood still {unaccounted} ms beside, accounted to nothing"
+        )
+    }
+
+    /// Its two values as a line carries them, a tab between:
+    /// `steal=<ms>\tunaccounted=<ms>` -- an answer's among its values, and a
+    /// breaking run's line's before its `took=`.
+    #[must_use]
+    pub fn written(self) -> String {
+        format!(
+            "{}={}\t{}={}",
+            Key::Steal.word(),
+            self.steal,
+            Key::Unaccounted.word(),
+            self.unaccounted
+        )
+    }
+
+    /// `text` that ends in a tab and the two values ([`Self::written`]):
+    /// what comes before them, and what they say. None where it does not
+    /// end so.
+    #[must_use]
+    pub fn ending(text: &str) -> Option<(&str, Self)> {
+        let (before, unaccounted) = text.rsplit_once(&format!("\t{}=", Key::Unaccounted.word()))?;
+        let (before, steal) = before.rsplit_once(&format!("\t{}=", Key::Steal.word()))?;
+        Some((
+            before,
+            Self {
+                steal: decimal(steal)?,
+                unaccounted: decimal(unaccounted)?,
+            },
+        ))
+    }
+
+    /// `reason`, after what was taken ([`Self::said`]): first in a failed
+    /// answer, whatever its reason says or how long it is.
+    #[must_use]
+    pub fn before(self, reason: &str) -> String {
+        if reason.is_empty() {
+            self.said()
+        } else {
+            format!("{}; {reason}", self.said())
+        }
+    }
+}
+
 /// One answer to one claim.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
@@ -472,6 +570,9 @@ pub struct Answer {
     pub from: Option<String>,
     /// How long asking it took, in milliseconds.
     pub took: Option<u64>,
+    /// What the machine's host took from it meanwhile, where it failed on a
+    /// virtual machine.
+    pub taken: Option<Taken>,
     /// The value the claim expects, where its kind has one.
     pub expected: Option<String>,
     /// The value the machine was found to hold, where its kind has one.
@@ -502,6 +603,7 @@ impl Answer {
             reason: String::new(),
             from: None,
             took: None,
+            taken: None,
             expected: None,
             found: None,
             kind: None,
@@ -558,6 +660,8 @@ impl Answer {
                 let value = match key {
                     Key::From => self.from.clone(),
                     Key::Took => self.took.map(|took| took.to_string()),
+                    Key::Steal => self.taken.map(|taken| taken.steal.to_string()),
+                    Key::Unaccounted => self.taken.map(|taken| taken.unaccounted.to_string()),
                     Key::Expected => self.expected.clone(),
                     Key::Found => self.found.clone(),
                     Key::Kind => self.kind.clone(),
@@ -574,14 +678,17 @@ impl Answer {
 
     /// The answer `line` says, where it is one: from the first `TESTD ` on
     /// it, a verdict, an id and an origin in brackets, and after a tab the
-    /// reason and each value -- once each, in the order of [`Key`]. None for
-    /// any other line: a summary, a round, a breaking run's line, or one cut
-    /// short or garbled, which is no answer.
+    /// reason and each value -- once each, in the order of [`Key`], and
+    /// `unaccounted=` just after `steal=`, the two of [`Taken`] said
+    /// together or not at all. None for any other line: a summary, a round,
+    /// a breaking run's line, or one cut short or garbled, which is no
+    /// answer.
     ///
     /// A serial console puts what another writer says -- the kernel's
     /// messages, systemd's -- into a line where it comes, and that begins
     /// with [`INTERRUPTED`]: where it follows the origin, or stands in a
-    /// field that is no field, the answer is what came before it.
+    /// field that is no field, the answer is what came before it -- without
+    /// a [`Taken`] that was cut in two.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
         let line = line.trim_end_matches('\r');
@@ -614,25 +721,47 @@ impl Answer {
         let mut fields = after.split('\t');
         answer.reason = crate::unescape(fields.next().unwrap_or_default());
         let mut keys = Key::ALL.into_iter();
+        // The steal said, waiting for its unaccounted time just after it.
+        let mut stolen = None;
         for field in fields {
-            match answer.valued(&mut keys, field) {
+            match answer.valued(&mut keys, field, &mut stolen) {
                 Some(()) => {}
-                None if field.contains(INTERRUPTED) => break,
+                // What another writer's line cut in two is not the
+                // answer's: a steal without its unaccounted time among it.
+                None if field.contains(INTERRUPTED) => return Some(answer),
                 None => return None,
             }
         }
-        Some(answer)
+        // A steal whose unaccounted time did not follow it.
+        stolen.is_none().then_some(answer)
     }
 
     /// `field`, `key=value`, taken in where its key is among `keys` -- the
-    /// keys after the last one taken -- and its value is one.
-    fn valued(&mut self, keys: &mut impl Iterator<Item = Key>, field: &str) -> Option<()> {
+    /// keys after the last one taken -- and its value is one: `stolen` holds
+    /// a steal until its unaccounted time comes just after it.
+    fn valued(
+        &mut self,
+        keys: &mut impl Iterator<Item = Key>,
+        field: &str,
+        stolen: &mut Option<u64>,
+    ) -> Option<()> {
         let (word, value) = field.split_once('=')?;
         let key = keys.find(|key| key.word() == word)?;
         let value = crate::unescape(value);
+        // Nothing but its unaccounted time comes between a steal and it.
+        if stolen.is_some() && key != Key::Unaccounted {
+            return None;
+        }
         match key {
             Key::From => self.from = Some(value),
             Key::Took => self.took = Some(decimal(&value)?),
+            Key::Steal => *stolen = Some(decimal(&value)?),
+            Key::Unaccounted => {
+                self.taken = Some(Taken {
+                    steal: stolen.take()?,
+                    unaccounted: decimal(&value)?,
+                });
+            }
             Key::Expected => self.expected = Some(value),
             Key::Found => self.found = Some(value),
             Key::Kind => self.kind = Some(value),
@@ -652,7 +781,7 @@ impl Answer {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Takes, Verdict};
+    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Taken, Takes, Verdict};
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
@@ -1005,6 +1134,90 @@ mod tests {
         }
     }
 
+    /// Requirement: REQ-TEST-894 -- what the machine's host took is said
+    /// first, in one form, and carried as two values read back as one.
+    /// Technique: specification-based, a failed answer with its reason and
+    /// one without, and partition of the two values' malformations: one
+    /// without the other, another between them, out of their order, no
+    /// number. Oracle: the specification's grammar (docs/boot/testd.md,
+    /// "What it says").
+    #[test]
+    fn what_the_host_took_is_said_first_and_read_back_as_one_value() {
+        let taken = Taken {
+            steal: 1200,
+            unaccounted: 25_100,
+        };
+        let said = "the machine's host took 1200 ms of its processors as steal meanwhile, and \
+                    every processor stood still 25100 ms beside, accounted to nothing";
+        assert_eq!(taken.said(), said);
+        assert_eq!(taken.before(""), said);
+        assert_eq!(
+            taken.before("exited with exit status: 1: the base stalled"),
+            format!("{said}; exited with exit status: 1: the base stalled")
+        );
+        let answer = Answer {
+            reason: taken.before("why"),
+            took: Some(61_234),
+            taken: Some(taken),
+            kind: Some("command-succeeds".to_owned()),
+            ..Answer::new(
+                Speaker::Machine,
+                Verdict::Failed,
+                "exhaustion:memory_bomb",
+                "-",
+            )
+        };
+        let line = answer.written();
+        assert!(
+            line.ends_with(
+                "; why\ttook=61234\tsteal=1200\tunaccounted=25100\tkind=command-succeeds"
+            ),
+            "{line}"
+        );
+        assert_eq!(Answer::read(&line), Some(answer));
+        assert_eq!(
+            valued_keys(
+                &Answer::read("TESTD failed a:b [x]\twhy\tsteal=0\tunaccounted=0")
+                    .expect("an answer")
+            ),
+            [Key::Steal, Key::Unaccounted]
+        );
+        for refused in [
+            "TESTD failed a:b [x]\twhy\tsteal=1",
+            "TESTD failed a:b [x]\twhy\tunaccounted=1",
+            "TESTD failed a:b [x]\twhy\tsteal=1\tkind=k\tunaccounted=1",
+            "TESTD failed a:b [x]\twhy\tsteal=1\tkind=k",
+            "TESTD failed a:b [x]\twhy\tunaccounted=1\tsteal=1",
+            "TESTD failed a:b [x]\twhy\tsteal=1\tunaccounted=1\ttook=1",
+            "TESTD failed a:b [x]\twhy\tsteal=x\tunaccounted=1",
+            "TESTD failed a:b [x]\twhy\tsteal=1\tunaccounted=-1",
+        ] {
+            assert_eq!(Answer::read(refused), None, "{refused:?}");
+        }
+        // Another writer's line between the two: the answer up to it, and
+        // no half of what was taken.
+        let cut = Answer::read(
+            "TESTD failed a:b [x]\twhy\ttook=3\tsteal=1[  116.5] loop0: detected\tunaccounted=2",
+        )
+        .expect("an answer");
+        assert_eq!((cut.took, cut.taken), (Some(3), None));
+        // The two values as a breaking run's line carries them, read back.
+        assert_eq!(taken.written(), "steal=1200\tunaccounted=25100");
+        assert_eq!(
+            Taken::ending(&format!("why\t{}", taken.written())),
+            Some(("why", taken))
+        );
+        for none in [
+            "why",
+            "why\tunaccounted=1",
+            "why\tsteal=1",
+            "why\tsteal=x\tunaccounted=1",
+            "why\tsteal=1\tunaccounted=",
+        ] {
+            assert_eq!(Taken::ending(none), None, "{none:?}");
+        }
+    }
+
     fn an_answer() -> impl Strategy<Value = Answer> {
         // A reason and a value hold any text: a tab, a line break and every
         // other control character among it, which the line escapes.
@@ -1023,6 +1236,10 @@ mod tests {
                 text,
                 field.clone(),
                 proptest::option::of(any::<u64>()),
+                proptest::option::of(
+                    (any::<u64>(), any::<u64>())
+                        .prop_map(|(steal, unaccounted)| Taken { steal, unaccounted }),
+                ),
                 field.clone(),
                 field.clone(),
             ),
@@ -1036,7 +1253,7 @@ mod tests {
             .prop_map(
                 |(
                     (speaker, verdict, id, origin),
-                    (reason, from, took, expected, found),
+                    (reason, from, took, taken, expected, found),
                     (kind, asked, raw, at),
                 )| Answer {
                     speaker,
@@ -1046,6 +1263,7 @@ mod tests {
                     reason,
                     from,
                     took,
+                    taken,
                     expected,
                     found,
                     kind,

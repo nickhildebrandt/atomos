@@ -6,6 +6,85 @@
 
 #![cfg(test)]
 
+/// A machine of its own hardware, which says nothing of a host: what every
+/// answer of these tests was asked on but where a host's take is the point.
+const OWN: crate::taken::Hosted = crate::taken::Hosted::OwnHardware;
+
+/// Requirement: REQ-TEST-894 -- what the host took is said first in every
+/// failed or unjudged answer of a virtual machine's, outside any cut, and
+/// of no answer that passed. Technique: partition by verdict -- failed, a
+/// comparison that does not hold, not judged, held, measured, elsewhere --
+/// with the longest reason a command may say. Oracle: the specification (docs/boot/testd.md, "What it
+/// says"): the one form first, the reason after it whole, the two values on
+/// the line.
+#[test]
+fn what_the_host_took_stands_first_in_a_failed_answer_and_nowhere_else() {
+    use atomos_test_world::answer::{Answer as Line, Speaker, Taken};
+
+    use super::{Answer, value};
+    use crate::taken::Hosted;
+    let taken = Taken {
+        steal: 1200,
+        unaccounted: 25_100,
+    };
+    let hosted = Hosted::Took(taken);
+    let claim = crate::claim::read("a:b\t4\tx:1\tcommand-succeeds\tfalse\n")
+        .0
+        .remove(0);
+    let took = std::time::Duration::ZERO;
+    let long = "the base stalled; ".repeat(2000);
+    let read = |answer: &Answer| {
+        Line::read(&answer.line(Speaker::Machine, &claim, (None, took, 1), &hosted))
+            .expect("an answer line")
+    };
+    let failed = read(&Answer::Failed(long.clone()));
+    assert_eq!(failed.reason, format!("{}; {long}", taken.said()));
+    assert_eq!(failed.taken, Some(taken));
+    let unheld = read(&Answer::compared(
+        false,
+        "it holds 1".to_owned(),
+        "0".to_owned(),
+        "1".to_owned(),
+    ));
+    assert_eq!(unheld.reason, taken.before("it holds 1"));
+    assert_eq!(unheld.taken, Some(taken));
+    // Not judged is not passed either: its host is said as a failure's is.
+    let unjudged = read(&Answer::Unjudged("an attack outlived its kill".to_owned()));
+    assert_eq!(
+        (unjudged.reason, unjudged.taken),
+        (taken.before("an attack outlived its kill"), Some(taken))
+    );
+    for held in [
+        Answer::Ok(value("gw")),
+        Answer::Measured("1 ms".to_owned()),
+        Answer::Elsewhere("the prober's"),
+        Answer::Unbuilt("later".to_owned()),
+    ] {
+        let line = read(&held);
+        assert_eq!(
+            (line.reason.as_str(), line.taken),
+            (held.detail(), None),
+            "{held:?}"
+        );
+    }
+    // A machine whose host's take could not be read says so first.
+    let unread = Hosted::Unread("no /proc/stat".to_owned());
+    let line = Line::read(&Answer::Failed("why".to_owned()).line(
+        Speaker::Machine,
+        &claim,
+        (None, took, 1),
+        &unread,
+    ))
+    .expect("an answer line");
+    assert_eq!(
+        (line.reason.as_str(), line.taken),
+        (
+            "what the machine's host took could not be read: no /proc/stat; why",
+            None
+        )
+    );
+}
+
 #[test]
 fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended() {
     use std::io::{BufRead, Read, Write};
@@ -646,9 +725,13 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         "gw01".to_owned(),
         "gw02".to_owned(),
     );
-    let read =
-        Line::read(&compared.line(Speaker::Machine, &claim, (None, took, 1_798_134_594_000)))
-            .expect("an answer line");
+    let read = Line::read(&compared.line(
+        Speaker::Machine,
+        &claim,
+        (None, took, 1_798_134_594_000),
+        &OWN,
+    ))
+    .expect("an answer line");
     assert_eq!(
         read,
         Line {
@@ -666,6 +749,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         Speaker::Prober,
         &claim,
         (Some("lan"), took, 1_798_134_594_000),
+        &OWN,
     ))
     .expect("an answer line");
     assert_eq!(
@@ -692,9 +776,13 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
             Verdict::Ok,
         ),
     ] {
-        let line =
-            Line::read(&answer.line(Speaker::Machine, &claim, (None, took, 1_798_134_594_000)))
-                .expect("an answer line");
+        let line = Line::read(&answer.line(
+            Speaker::Machine,
+            &claim,
+            (None, took, 1_798_134_594_000),
+            &OWN,
+        ))
+        .expect("an answer line");
         assert_eq!(line.verdict, verdict, "{answer:?}");
         assert_eq!(line.reason, answer.detail());
     }
@@ -755,6 +843,76 @@ fn a_command_that_failed_says_nothing_about_what_it_did_not_print() {
     );
 }
 
+/// Requirement: REQ-TEST-894 -- a command's output is said to 8 KiB, its
+/// first half and its last, the bytes left out between them counted.
+/// Technique: boundary -- at the bound, one past it, a character of
+/// several bytes across either cut -- and a command's flood. Oracle: the
+/// specification (docs/boot/testd.md, "What it says").
+#[test]
+fn a_flood_of_output_is_said_by_its_ends_and_the_bytes_left_out() {
+    use super::{SAID_AT_MOST, complaint};
+    let at = "a".repeat(SAID_AT_MOST);
+    assert_eq!(complaint(&at), at, "at the bound, whole");
+    let half = SAID_AT_MOST / 2;
+    assert_eq!(
+        complaint(&format!("{}b{}", "a".repeat(half), "c".repeat(half))),
+        format!(
+            "{} [1 bytes left out] {}",
+            "a".repeat(half),
+            "c".repeat(half)
+        ),
+        "one past it"
+    );
+    // A character of three bytes across each cut is left out whole.
+    let across = format!(
+        "{}\u{2026}{}\u{2026}{}",
+        "a".repeat(half - 1),
+        "b".repeat(9),
+        "c".repeat(half - 1)
+    );
+    assert_eq!(
+        complaint(&across),
+        format!(
+            "{} [15 bytes left out] {}",
+            "a".repeat(half - 1),
+            "c".repeat(half - 1)
+        ),
+    );
+    let Answer::Failed(why) = about(&claim(
+        "command-succeeds",
+        &["sh", "-c", "head -c 100000 /dev/zero | tr '\\0' x; exit 1"],
+    )) else {
+        panic!("it did not succeed");
+    };
+    let said = why
+        .strip_prefix("exited with exit status: 1: ")
+        .and_then(|rest| rest.split_once("; the command: "))
+        .map(|(said, _)| said)
+        .expect("what it said");
+    assert_eq!(
+        said,
+        format!(
+            "{} [{} bytes left out] {}",
+            "x".repeat(half),
+            100_000 - SAID_AT_MOST,
+            "x".repeat(half)
+        )
+    );
+}
+
+/// Requirement: REQ-BOOT-244 -- a claim's command is told by the daemon
+/// whether its machine is a virtual one, the daemon's one judgement of it.
+/// Technique: scenario. Oracle: the daemon's own judgement.
+#[test]
+fn every_command_is_told_whether_its_machine_is_a_virtual_one() {
+    let told = crate::taken::Watch::machine().told();
+    let script = format!("[ \"${}\" = {told} ]", crate::taken::HOSTED);
+    assert_eq!(
+        about(&claim("command-succeeds", &["sh", "-c", &script])),
+        Answer::Ok(content(""))
+    );
+}
+
 #[test]
 fn a_yes_or_no_is_asked_by_how_the_command_ends() {
     assert_eq!(
@@ -771,23 +929,38 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         panic!("it did not succeed");
     };
     assert!(why.contains("exited with") && why.contains("no"), "{why}");
-    // A long script said whole, to the test at its end that failed, and
-    // its own words at length: what tells one failure from another.
+    // Requirement: REQ-TEST-894. A long script and its own words at
+    // length: the words first and whole -- the reason it gives, what tells
+    // one failure from another -- and the script after them, cut.
     let script = format!(
         "{}; echo {} >&2; [ \"$(echo 1)\" -ge 2 ]",
-        ": ".repeat(40),
-        "why ".repeat(70)
+        ": ".repeat(200),
+        "why ".repeat(2000)
     );
     let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", &script])) else {
         panic!("it did not succeed");
     };
-    let (command, said) = why
-        .split_once(" exited with exit status: 1: ")
+    let (said, command) = why
+        .strip_prefix("exited with exit status: 1: ")
+        .and_then(|rest| rest.split_once("; the command: "))
         .expect("both");
-    assert_eq!(command, format!("sh -c {script}"), "the command whole");
-    assert!(command.ends_with("-ge 2 ]"), "{why}");
-    assert!(said.starts_with(&"why ".repeat(60)), "{why}");
-    assert_eq!(said.chars().count(), 241, "{why}");
+    assert_eq!(said, "why ".repeat(2000).trim_end(), "the reason whole");
+    assert_eq!(
+        command,
+        format!(
+            "{}…",
+            format!("sh -c {script}")
+                .chars()
+                .take(240)
+                .collect::<String>()
+        ),
+        "the script cut"
+    );
+    // A command that said nothing: how it ended, and the command.
+    assert_eq!(
+        about(&claim("command-succeeds", &["false"])),
+        Answer::Failed("exited with exit status: 1; the command: false".to_owned())
+    );
     // What it said over several lines, said on the one line of the
     // daemon's answer.
     let Answer::Failed(why) = about(&claim(
@@ -801,7 +974,10 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         panic!("it did not succeed");
     };
     assert!(
-        why.ends_with("exited with exit status: 1: Job failed.; the fetch was refused"),
+        why.starts_with(
+            "exited with exit status: 1: Job failed.; the fetch was refused; the \
+                         command: sh -c printf"
+        ),
         "{why}"
     );
     assert!(matches!(
@@ -837,16 +1013,22 @@ fn what_a_command_complained_of_is_no_answer() {
     };
     assert!(why.contains("matched"), "{why}");
     assert_eq!(
-            about(&claim(
-                "command-contains",
-                &["system", "sh", "-c", "echo 'id: system-x: no such user' >&2"]
-            )),
-            Answer::Failed(
-                "nothing in the output of sh -c echo 'id: system-x: no such user' >&2 matched \"system\": id: system-x: no such user"
-                    .to_owned()
-            ),
-            "even where the command itself ends well"
-        );
+        about(&claim(
+            "command-contains",
+            &[
+                "system",
+                "sh",
+                "-c",
+                "echo 'id: system-x: no such user' >&2"
+            ]
+        )),
+        Answer::Failed(
+            "nothing in the output matched \"system\": id: system-x: no such user; the \
+                 command: sh -c echo 'id: system-x: no such user' >&2"
+                .to_owned()
+        ),
+        "even where the command itself ends well"
+    );
 }
 
 #[test]
@@ -871,7 +1053,9 @@ fn a_refusal_is_answered_by_what_the_command_complained_of() {
             "command-refused",
             &["Access denied", "echo", "Access denied"]
         )),
-        Answer::Failed("echo Access denied was not refused: Access denied".to_owned())
+        Answer::Failed(
+            "it was not refused: Access denied; the command: echo Access denied".to_owned()
+        )
     );
     // And one that failed for another reason is no answer about the
     // refusal -- nor are the refusal's words on its output.
@@ -886,9 +1070,9 @@ fn a_refusal_is_answered_by_what_the_command_complained_of() {
             ],
         )),
         Answer::Failed(
-            "sh -c echo Access denied; echo 'Unknown object' >&2; exit 1 exited with exit \
-                 status: 1, and its complaint does not say \"Access denied\": Access denied\n\
-                 Unknown object"
+            "it exited with exit status: 1, and its complaint does not say \"Access denied\": \
+             Access denied\nUnknown object; the command: sh -c echo Access denied; echo \
+             'Unknown object' >&2; exit 1"
                 .to_owned()
         )
     );
@@ -906,13 +1090,15 @@ fn a_failure_quotes_the_answer_it_did_get() {
     assert_eq!(
         about(&claim("command-contains", &["na", "echo", "s \"yes\""])),
         Answer::Failed(
-            "nothing in the output of echo s \"yes\" matched \"na\": s \"yes\"".to_owned()
+            "nothing in the output matched \"na\": s \"yes\"; the command: echo s \"yes\""
+                .to_owned()
         ),
     );
     assert_eq!(
         about(&claim("command-contains", &["na", "true"])),
         Answer::Failed(
-            "nothing in the output of true matched \"na\": it printed nothing".to_owned()
+            "nothing in the output matched \"na\": it printed nothing; the command: true"
+                .to_owned()
         ),
     );
 }
@@ -1789,7 +1975,7 @@ fn a_page_claim_s_request_content_is_asked_by_its_digest_alone_whatever_its_leng
             kind: kind.to_owned(),
             fields,
         };
-        Answer::Ok(value("200")).line(Speaker::Prober, &claim, (None, Duration::ZERO, 1))
+        Answer::Ok(value("200")).line(Speaker::Prober, &claim, (None, Duration::ZERO, 1), &OWN)
     };
     for kind in ["http", "http-not", "http-node", "http-node-not"] {
         let said = line(kind, fields(&base64));
@@ -1836,7 +2022,7 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
     };
     let (took, at) = (Duration::from_millis(2), 1_798_134_594_000);
     let line = |answer: &Answer| {
-        Line::read(&answer.line(Speaker::Machine, &claim, (None, took, at)))
+        Line::read(&answer.line(Speaker::Machine, &claim, (None, took, at), &OWN))
             .expect("an answer line")
     };
     for (answer, raw) in [
@@ -1878,6 +2064,7 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
         Speaker::Machine,
         &long,
         (None, Duration::ZERO, at),
+        &OWN,
     ))
     .expect("an answer line");
     assert!(

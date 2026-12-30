@@ -24,6 +24,7 @@ use atomos_layer_memory::{
     FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST, SWAP_PARTS,
     TASKS_OF_THE_THROTTLE, THROTTLE_PARTS,
 };
+use atomos_test_world::answer::{HOSTED, Taken};
 
 use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
@@ -138,29 +139,28 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   (the lobby's kiosk of 2026-12-26, which said only the base's sum, and
 ///   whose Chromium the kernel killed in the next run while the base's
 ///   stall stayed within its budget: memorystall);
-/// - `stolen` says the steal time the hypervisor took from the machine's
-///   processors, in microseconds, and `reclaims` how often the machine's
-///   allocations reclaimed memory and compacted it themselves (`/proc/vmstat`'s
-///   `allocstall_*` and `compact_stall`): said beside the stall, which
-///   counts the time the hypervisor did not run the machine as well, so that
-///   a stall the host's load lengthened reads as such -- and judged as
-///   measured, since the base stalled all the same;
-/// - `hypervised` says whether the machine is a virtual one -- the
-///   `hypervisor` flag the processor's CPUID gives a guest, as the kernel
-///   lists it among `/proc/cpuinfo`'s `flags` -- and `machine_kind`, run
-///   once, keeps that in `virtual_machine` (decision 0152 as amended
-///   2026-12-29, the coordinator's ruling (B) on forkbombbase's review): a
-///   machine's own hardware has no host to stop it, so there the clock
-///   counts, and only a virtual machine is given back the time its host
-///   did not run it;
+/// - `reclaims` says how often the machine's allocations reclaimed memory
+///   and compacted it themselves (`/proc/vmstat`'s `allocstall_*` and
+///   `compact_stall`): said beside the stall, and judged as measured. What
+///   the machine's host took meanwhile -- its steal, which the stall counts
+///   too, and the time every processor stood still -- the test daemon says
+///   first in the claim's failed answer, of the whole of its asking
+///   (roadmap M0.649), so that a stall the host's load lengthened reads as
+///   such; the base stalled all the same;
 /// - `run_time` reads the machine's clock and each processor's accounted
-///   time into `run_at` (its uptime, then a figure for each processor, in
-///   milliseconds), and `ran_since`, given such a reading, the clock's time
-///   since (`waited_ms`), the time the machine stood still in it
-///   (`stood_ms`), the part of that taken off -- all of it on a virtual
-///   machine, none on hardware (`taken_ms`) -- and the time it ran
-///   (`ran_ms`, the clock's time less the time taken off), by bash's own
-///   words: a processor stood still for the clock's time the kernel's
+///   time into `run_at` (its uptime, then two figures for each processor,
+///   its work and its steal, in milliseconds), and `ran_since`, given such
+///   a reading, the clock's time since (`waited_ms`), the time the machine
+///   stood still in it (`stood_ms`), the part of that taken off -- all of
+///   it on a virtual machine, none on hardware (`taken_ms`) -- and the time
+///   it ran (`ran_ms`, the clock's time less the time taken off), by bash's
+///   own words. Whether the machine is a virtual one is the test daemon's
+///   one judgement, by every sign the machine gives, which it hands each
+///   command it runs as `ATOMOS_HOSTED` (decision 0152 as amended
+///   2026-12-29 by hosttaken): a machine's own hardware has no host to stop
+///   it, so there the clock counts, and only a virtual machine is given back the time
+///   its host did not run it; a claim the daemon did not tell fails saying
+///   so. A processor stood still for the clock's time the kernel's
 ///   accounting of it (`/proc/stat`: user, nice, system, idle, iowait, irq
 ///   and softirq, in `getconf CLK_TCK`'s ticks) did not grow by, and the
 ///   machine for the least of its processors' -- the hypervisor's steal time
@@ -176,7 +176,12 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   from work. A processor of a guest's own kept from its timer that long
 ///   -- its interrupts off, which the kernel says as a soft lockup -- would
 ///   be counted as well: the claim says the time it took off where it
-///   reached a second, so that a red or a hold beside one can be read;
+///   reached a second, so that a red or a hold beside one can be read. It
+///   says it in the daemon's own words for what the host took
+///   (`host_took`, `Taken::said`): the steal of every processor together
+///   (`stolen_ms`), and the least of the processors' time accounted to
+///   nothing, steal among the accounted (`unaccounted_ms`) -- then how much
+///   of that its time does not count;
 /// - `spawns` starts a process in the base, and waits for it
 ///   [`STARTED_WITHIN`] seconds of the time the machine ran, which the
 ///   time its host did not run it does not use up; a standstill taken off
@@ -300,8 +305,6 @@ const PRELUDE_JUDGES: &str = "running() { find \"$base\" -name '*.service' -type
     grown() { was=\"$1\" awk 'BEGIN { n = split(ENVIRON[\"was\"], line, \"\\n\"); for (i = 1; i <= \
     n; i++) { split(line[i], word, \" \"); before[word[1]] = word[2] } } $2 > before[$1] { print \
     $1, $2 - before[$1] }' | sort | paste -sd ',' | sed 's/,/, /g'; }; \
-    stolen() { awk -v hz=\"$(getconf CLK_TCK)\" '$1 == \"cpu\" { printf \"%.0f\\n\", $9 * 1000000 / \
-    hz }' /proc/stat; }; \
     reclaims() { awk '$1 ~ /^allocstall_/ { direct += $2 } $1 == \"compact_stall\" { compacted += \
     $2 } END { print direct + 0, compacted + 0 }' /proc/vmstat; }; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
@@ -341,23 +344,25 @@ pub(super) const STARTED_WITHIN: u32 = 20;
 fn starting_words() -> String {
     format!(
         "per_second=$(getconf CLK_TCK); proc_root=/proc; started_within={STARTED_WITHIN}; \
-         hypervised() {{ local line; while IFS= read -r line; do case $line in flags*) case \" \
-         $line \" in *' hypervisor '*) return 0 ;; esac; return 1 ;; esac; done < \
-         \"$proc_root/cpuinfo\"; return 1; }}; machine_kind() {{ virtual_machine=0; ! hypervised \
-         || virtual_machine=1; }}; machine_kind; run_time() {{ local uptime stat line; read -r \
-         uptime _ < \"$proc_root/uptime\"; IFS= read -r -d '' stat < \"$proc_root/stat\"; \
-         run_at=$(( 10#${{uptime/./}} * 10 )); while read -r -a line; do case ${{line[0]:-}} in \
-         cpu[0-9]*) run_at+=\" $(( (line[1] + line[2] + line[3] + line[4] + line[5] + line[6] + \
-         line[7]) * 1000 / per_second ))\" ;; esac; done <<< \"$stat\"; }}; ran_since() {{ local \
-         now was i lost least=; run_time; read -r -a now <<< \"$run_at\"; read -r -a was <<< \
-         \"$1\"; for (( i = 1; i < ${{#now[@]}}; i++ )); do [ -n \"${{was[i]:-}}\" ] || continue; \
-         lost=$(( now[0] - was[0] - now[i] + was[i] )); [ -n \"$least\" ] && [ \"$least\" -le \
-         \"$lost\" ] || least=$lost; done; stood_ms=${{least:-0}}; [ \"$stood_ms\" -gt 0 ] || \
-         stood_ms=0; taken_ms=0; [ \"$virtual_machine\" = 0 ] || taken_ms=$stood_ms; \
-         waited_ms=$(( now[0] - was[0] )); ran_ms=$(( waited_ms - taken_ms )); }}; \
-         standstill_noted() {{ [ \"$taken_ms\" -lt 1000 ] || noted \"the machine stood still \
-         $taken_ms ms of the base's start, its processors not run by its host, which its \
-         $started_within seconds do not count\"; }}; start_unended() {{ [ -z \"${{spawning:-}}\" ] \
+         run_time() {{ local uptime stat line; read -r uptime _ < \"$proc_root/uptime\"; IFS= \
+         read -r -d '' stat < \"$proc_root/stat\"; run_at=$(( 10#${{uptime/./}} * 10 )); while \
+         read -r -a line; do case ${{line[0]:-}} in cpu[0-9]*) run_at+=\" $(( (line[1] + line[2] \
+         + line[3] + line[4] + line[5] + line[6] + line[7]) * 1000 / per_second )) $(( line[8] * \
+         1000 / per_second ))\" ;; esac; done <<< \"$stat\"; }}; ran_since() {{ local now was i \
+         lost least= unaccounted=; run_time; read -r -a now <<< \"$run_at\"; read -r -a was <<< \
+         \"$1\"; stolen_ms=0; for (( i = 1; i + 1 < ${{#now[@]}}; i += 2 )); do [ -n \
+         \"${{was[i + 1]:-}}\" ] || continue; lost=$(( now[0] - was[0] - now[i] + was[i] )); \
+         stolen_ms=$(( stolen_ms + now[i + 1] - was[i + 1] )); [ -n \"$least\" ] && [ \"$least\" \
+         -le \"$lost\" ] || least=$lost; lost=$(( lost - now[i + 1] + was[i + 1] )); [ -n \
+         \"$unaccounted\" ] && [ \"$unaccounted\" -le \"$lost\" ] || unaccounted=$lost; done; \
+         stood_ms=${{least:-0}}; [ \"$stood_ms\" -gt 0 ] || stood_ms=0; \
+         unaccounted_ms=${{unaccounted:-0}}; [ \"$unaccounted_ms\" -gt 0 ] || unaccounted_ms=0; \
+         case ${{{hosted}:-}} in 1) taken_ms=$stood_ms ;; 0) taken_ms=0 ;; *) fail \"the test \
+         daemon did not say whether the machine is a virtual one: {hosted} is \
+         '${{{hosted}:-}}', not 1 or 0\" ;; esac; waited_ms=$(( now[0] - was[0] )); ran_ms=$(( \
+         waited_ms - taken_ms )); host_took=\"{host_took}\"; }}; \
+         standstill_noted() {{ [ \"$taken_ms\" -lt 1000 ] || noted \"$host_took; of that, the \
+         base's start's $started_within seconds do not count $taken_ms ms\"; }}; start_unended() {{ [ -z \"${{spawning:-}}\" ] \
          || {{ spawning=; stuck; }}; }}; spawns() {{ local pid said left=$started_within asked_at; \
          run_time; asked_at=$run_at; exec {{spawned}}< <(exec systemd-run --quiet --wait \
          --collect --slice=base-agent.slice --unit=atomos-layers-spawn /bin/true); pid=$!; \
@@ -367,7 +372,9 @@ fn starting_words() -> String {
          2>/dev/null; exec {{spawned}}<&-; return 1; }}; printf -v left '%d.%03d' $(( \
          (started_within * 1000 - ran_ms) / 1000 )) $(( (started_within * 1000 - ran_ms) % 1000 \
          )); done; spawning=; exec {{spawned}}<&-; ran_since \"$asked_at\"; standstill_noted; wait \
-         \"$pid\" || {{ stuck; return 1; }}; }}; "
+         \"$pid\" || {{ stuck; return 1; }}; }}; ",
+        hosted = HOSTED,
+        host_took = Taken::said_of("$stolen_ms", "$unaccounted_ms"),
     )
 }
 
@@ -529,8 +536,8 @@ const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); shift; until
 /// budgets, and the sentinel still there -- measured from `$kills_were`,
 /// `$held`, `$stall` and `$refaults`, all of it taken and noted before
 /// anything is judged, the stall said with each group of the base that
-/// stalled (`$stalls_were`), and the steal time and the machine's own
-/// reclaim beside it (`$stolen_was`, `$direct_was`, `$compacted_was`). A
+/// stalled (`$stalls_were`), and the machine's own reclaim beside it
+/// (`$direct_was`, `$compacted_was`). A
 /// kill outside the workload fails first, whatever the base's stall: the
 /// workload's bound held its attacker no more than the machine's memory,
 /// and the kernel's killer, which picks by size and not by layer, took what
@@ -541,11 +548,10 @@ pub(super) fn judged(while_what: &str) -> String {
     format!(
         "stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
          where=$(stalls | grown \"$stalls_were\"); killed=$(kills | grown \"$kills_were\"); \
-         stolen=$(( $(stolen) - stolen_was )); read -r direct compacted <<< \"$(reclaims)\"; \
+         read -r direct compacted <<< \"$(reclaims)\"; \
          direct=$((direct - direct_was)); compacted=$((compacted - compacted_was)); \
-         beside=\"the hypervisor took $stolen microseconds of steal time meanwhile, and the \
-         machine's allocations reclaimed memory directly $direct times and compacted it \
-         $compacted times\"; \
+         beside=\"the machine's allocations reclaimed memory directly $direct times and \
+         compacted it $compacted times\"; \
          noted \"while {while_what}, the base stalled for memory $stall microseconds \
          (${{where:-in none of its groups}}) and read $refaults pages back; the kernel's \
          kills out of memory outside the workload, by group: ${{killed:-none}}; $beside\"; \
@@ -586,14 +592,13 @@ pub(super) fn none_killed(while_what: &str, when: &str, then: &str) -> String {
 /// above its base has none to read until then -- the base's running services, its stall -- which a
 /// kernel without pressure stall information cannot say, and the claim
 /// fails rather than reading none -- its pages read back, each of its
-/// groups' stall, the kills outside the workload, the steal time and the
-/// machine's own reclaim.
+/// groups' stall, the kills outside the workload, and the machine's own
+/// reclaim.
 pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentinel did not start\"; \
                                    stand_in || fail \"the workload's stand-in did not start\"; \
                                    cursor=$(/usr/lib/atomos/atomos-testd journal-cursor); \
                                    held=$(held); stall=$(stalled); refaults=$(refaulted); \
                                    stalls_were=$(stalls); kills_were=$(kills); \
-                                   stolen_was=$(stolen); \
                                    read -r direct_was compacted_was <<< \"$(reclaims)\"; \
                                    [ -n \"$stall\" ] || fail \"the base's stall for memory \
                                    could not be read: no pressure stall information\"; ";
