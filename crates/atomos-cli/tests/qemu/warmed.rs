@@ -52,7 +52,7 @@ use atomos_example_operation::operator::{self, Answer, Atomos, Said};
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::shared_with_every_test;
+use crate::acceptance::atomos_test::{its_steps_are_its_own, shared_with_every_test};
 use crate::acceptance::building::its_vault_opens;
 use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
 use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
@@ -523,6 +523,13 @@ fn built_once(at: &Path, example: Example) -> FirstBuild {
     let [validated, _] = checked(example);
     validated.taken(&checkout);
     let said = checkout_built(&checkout, (example, None), &cache);
+    // Its own alone, whatever the run shares (D-20261229-1656): the steps
+    // the first build holds to have run ran here.
+    assert!(
+        its_steps_are_its_own(&cache),
+        "{}: the first build's cache is its own alone",
+        example.name
+    );
     every_machine_recorded(example, &checkout, &said);
     let steps_ran = build_records(&checkout)
         .iter()

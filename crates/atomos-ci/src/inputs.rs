@@ -126,6 +126,13 @@ pub const INPUTS: &[Input] = &[
         reason: "a machine whose test programs contend with other runs",
         effect: "how many test programs run at once (default: a quarter of the cores)",
     },
+    Input {
+        name: crate::steps::COMPARED,
+        reason: "the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)",
+        effect: "the effect stage's tests keep each image step's result as their own and hold \
+                 it to the first one the run kept under the same key, in the directory named, \
+                 rather than share their steps in one the stage makes",
+    },
 ];
 
 /// The variables of the project's own the driver reads itself, and no job
@@ -208,11 +215,12 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// ([`DRIVER_INPUTS`]), those it hands its jobs itself -- the QEMU tests'
 /// records among them ([`crate::run::RECORDS_VARIABLE`]) --, the reaper's
 /// ([`crate::process::REAPER`]), the tests a run leaves out
-/// ([`crate::obsolete::VARIABLE`], [`crate::obsolete::ROWS_VARIABLE`]) and
-/// the revision's ([`REVISION`]). A
+/// ([`crate::obsolete::VARIABLE`], [`crate::obsolete::ROWS_VARIABLE`]),
+/// the revision's ([`REVISION`]) and the effect stage's share of its
+/// tests' image steps ([`crate::steps::SHARED`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 21] = [
+pub const OF_THE_DRIVER: [&str; 22] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     QUIET_WITHIN,
@@ -234,6 +242,7 @@ pub const OF_THE_DRIVER: [&str; 21] = [
     crate::obsolete::ROWS_VARIABLE,
     REVISION[0],
     REVISION[1],
+    crate::steps::SHARED,
 ];
 
 /// Whether `name` is a variable of the driver's own ([`OF_THE_DRIVER`]).

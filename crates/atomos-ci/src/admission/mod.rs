@@ -172,17 +172,20 @@ pub const MEASUREMENT: &str = "ATOMOS_MEASUREMENT";
 /// (`crate::run::RECORDS_VARIABLE`), which a test keeps its claims and
 /// journals in, the run's own directory (`crate::inputs::RUN`), which the
 /// images' concordance and a failed comparison's pictures are kept in, the
-/// tier ([`TIER`]) and the measurement ([`MEASUREMENT`]). They are of the
+/// tier ([`TIER`]) and the measurement ([`MEASUREMENT`]), and the run's
+/// image steps, shared or compared ([`crate::steps`]). They are of the
 /// project's own and no input of a run's, so a program the driver starts
 /// is not handed them of the caller's (`crate::inputs::withheld`): the
 /// runner hands each on itself, read once, in this one place ([`placed`]),
 /// beside the variables of cargo's configuration.
-pub const PLACED: [&str; 5] = [
+pub const PLACED: [&str; 7] = [
     ORACLES,
     crate::run::RECORDS_VARIABLE,
     crate::inputs::RUN,
     TIER,
     MEASUREMENT,
+    crate::steps::SHARED,
+    crate::steps::COMPARED,
 ];
 
 /// The variable the dynamic loader takes the directories it searches
