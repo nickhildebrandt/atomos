@@ -27,6 +27,23 @@ fn each_machine_built_at_once_is_paired_with_its_name_and_a_failed_build_with_no
     assert_eq!(failed.to_string(), "gw failed");
 }
 
+/// Verifies: REQ-TEST-892. Technique: partition over the clocks.
+/// Oracle: specification
+/// (docs/boot/testd.md, `slower`): what the image does is waited for as
+/// many times as long as its clock asks, whoever waits for it.
+#[test]
+fn the_prober_s_round_is_waited_for_as_long_as_the_image_s_clock_asks() {
+    assert_eq!(
+        super::on_the_image(super::PROBING, super::qemu::Clock::Real),
+        super::PROBING
+    );
+    assert_eq!(
+        super::on_the_image(super::PROBING, super::qemu::Clock::Virtual),
+        super::PROBING * super::qemu::Clock::Virtual.slower()
+    );
+    assert_eq!(super::qemu::Clock::Virtual.slower(), 20);
+}
+
 /// An image that carries `networks` and `claims` and is wired by
 /// `wires`, and nothing else: a UKI of no bytes.
 pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>) -> super::Carried {
