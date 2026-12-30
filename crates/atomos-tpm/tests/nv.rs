@@ -102,9 +102,9 @@ impl Now for Paused {
 }
 
 impl Clock for Paused {
-    fn pause(&self, pause: Duration) {
+    fn pause(&self, pause: Duration, pausing: atomos_monotonic::Pausing) {
         self.pauses.borrow_mut().push(pause);
-        self.moved.pause(pause);
+        self.moved.pause(pause, pausing);
     }
 }
 

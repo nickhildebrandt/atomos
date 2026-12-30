@@ -609,7 +609,7 @@ mod tests {
         assert_eq!(times(&before), planted);
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
+            reason = "test subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
         )]
         std::thread::sleep(Duration::from_millis(20));
         assert!(armed(&signal));

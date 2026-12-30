@@ -176,7 +176,7 @@ pub fn kept_without_this(
         }
         // etcd's members say no event when a member is reached again
         // (decision 0148, amended 2026-12-26): whether it is is asked anew.
-        clock.pause(LOOKED_AGAIN);
+        clock.pause(LOOKED_AGAIN, atomos_monotonic::Pausing::RemoteBackoff);
     }
 }
 

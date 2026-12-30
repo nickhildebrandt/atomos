@@ -60,7 +60,7 @@ pub(super) fn waited<'a>(
                 );
                 break;
             }
-            clock.pause(LOOKED_FOR);
+            clock.pause(LOOKED_FOR, atomos_monotonic::Pausing::RemoteBackoff);
         }
     }
     absent

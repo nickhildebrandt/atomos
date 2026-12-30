@@ -99,8 +99,9 @@ pub(crate) fn read_whole(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "a read that left a rotated file out asked again once journald has had the \
-                      time to open the file it rotated to, which it says nowhere"
+            reason = "sampling: a read that left a rotated file out asked again, three times at \
+                      most, once journald has had the time to write the file it rotated to \
+                      whole, which it says by no event of that file alone"
         )]
         std::thread::sleep(pause);
         ran = ran_once(argv, patience)?;

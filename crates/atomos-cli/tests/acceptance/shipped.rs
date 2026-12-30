@@ -338,13 +338,13 @@ pub(crate) fn away_and_back(
     received.away();
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is the time: the clocks' margin -- a line the machine writes is told written while the receiver was away only past MARGIN after it went by the guest's clock, which is off the host's within MARGIN -- so the cable is pulled twice that after"
+        reason = "test subject: the clocks' margin -- a line the machine writes is told written while the receiver was away only past MARGIN after it went by the guest's clock, which is off the host's within MARGIN -- so the cable is pulled twice that after"
     )]
     std::thread::sleep(PULLED_AFTER);
     machine.cable(0, false).expect("the cable pulled");
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is the time: the cable stays pulled PULLED, long enough for the guest to see its card's carrier go -- which NetworkManager says at its debug level alone, neither kept by the journal nor carried to the console; its coming back is waited for below"
+        reason = "test subject: the cable stays pulled PULLED, long enough for the guest to see its card's carrier go -- which NetworkManager says at its debug level alone, neither kept by the journal nor carried to the console; its coming back is waited for below"
     )]
     std::thread::sleep(PULLED);
     let plugged = machine.said().len();

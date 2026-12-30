@@ -445,9 +445,9 @@ fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the port opened again after a refused open: virtio_console refuses a port \
-                      another opener holds or one not yet set up, and says nothing when it may \
-                      be opened"
+            reason = "remote backoff: the port opened again after a refused open: virtio_console \
+                      refuses a port the host's side holds or has not set up yet, and says \
+                      nothing across the bus when it may be opened"
         )]
         std::thread::sleep(AGAIN);
     };

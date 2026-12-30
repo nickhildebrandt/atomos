@@ -648,7 +648,7 @@ fn a_client_past_its_objects_is_ended(
         assert_eq!(client.answered(callback), None);
         #[expect(
             clippy::disallowed_methods,
-            reason = "the hostile client's own pacing, the case's subject: a quarter of the dispatch window between its batches, so that its holder's window never comes near the budget"
+            reason = "test subject: the hostile client's own pacing, the case's subject: a quarter of the dispatch window between its batches, so that its holder's window never comes near the budget"
         )]
         std::thread::sleep(quota::DISPATCH_WINDOW / 4);
     }
