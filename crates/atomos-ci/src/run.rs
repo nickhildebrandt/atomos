@@ -217,6 +217,10 @@ pub struct Done {
     /// program ([`crate::verdict::program::Failed::program_named`]), as
     /// its judging said them: none of their tests passed or failed.
     pub not_started: Vec<String>,
+    /// What it said it did not reach, where it passed
+    /// ([`crate::inputs::NOTE`]): one line, which its line of the summary
+    /// and its end in the run's events carry.
+    pub note: Option<String>,
 }
 
 /// What a run did.
@@ -322,6 +326,9 @@ struct Slot {
     /// ([`crate::partition::DIVISION`]).
     division: PathBuf,
     work: PathBuf,
+    /// Where a job that passed says what it did not reach
+    /// ([`crate::inputs::NOTE`]).
+    note: PathBuf,
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
@@ -470,6 +477,7 @@ fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
                     work: None,
                     foreign: Vec::new(),
                     not_started: Vec::new(),
+                    note: None,
                 })
             })
             .collect(),
@@ -535,6 +543,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 skips: named(setting.directory, &id, "skips"),
                 division: named(setting.directory, &id, "division"),
                 work: named(setting.directory, &id, "work"),
+                note: named(setting.directory, &id, "note"),
                 running: None,
                 done: None,
                 relayed: 0,
@@ -657,6 +666,7 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .args(arguments)
             .env(crate::inputs::SKIPS, &slot.skips)
             .env(crate::partition::DIVISION, &slot.division)
+            .env(crate::inputs::NOTE, &slot.note)
             // The cores the allotment granted it, which a stage whose
             // checks run side by side runs them on (decision 0144).
             .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
@@ -669,13 +679,15 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .arg(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
-            .env(crate::inputs::SKIPS, &slot.skips),
+            .env(crate::inputs::SKIPS, &slot.skips)
+            .env(crate::inputs::NOTE, &slot.note),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
             .args(own.handed())
             .env(crate::inputs::SKIPS, &slot.skips)
             .env(crate::inputs::WORK, &slot.work)
+            .env(crate::inputs::NOTE, &slot.note)
             // The cores the allotment granted it, which the mutation job
             // runs its mutants on (decision 0144).
             .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
@@ -917,13 +929,22 @@ fn ended(
     };
     drop(tokens);
     Ok(Some(Done {
-        outcome,
         ran: Some((at, ran)),
         processor,
         work: work.is_own().then(|| worked(&slot.work)).flatten(),
+        note: outcome.succeeded().then(|| noted(&slot.note)).flatten(),
+        outcome,
         foreign,
         not_started,
     }))
+}
+
+/// What a job that passed said it did not reach, in its slot's `file`
+/// ([`crate::inputs::NOTE`]): its first line, where it says anything.
+fn noted(file: &Path) -> Option<String> {
+    let said = std::fs::read_to_string(file).ok()?;
+    let line = said.lines().next()?.trim();
+    (!line.is_empty()).then(|| line.to_owned())
 }
 
 /// How many units of work a job of the driver's own said it did, in its
@@ -1189,6 +1210,9 @@ struct Event<'a> {
     /// said with its class ([`Outcome::Quarantined`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     classified: Option<&'a [String]>,
+    /// What a job that passed said it did not reach ([`Done::note`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<&'a str>,
 }
 
 /// A line of the run's events written: a job started, with its deadline,
@@ -1230,6 +1254,7 @@ fn event(
                 Some(Outcome::Quarantined { tests, .. }) => Some(tests.as_slice()),
                 _ => None,
             },
+            note: done.and_then(|done| done.note.as_deref()),
         },
     )
 }
@@ -1347,7 +1372,7 @@ mod tests {
 
     use super::{
         Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
-        event, let_go, outcome_of, placed, places, program, pruned, relay, start,
+        event, let_go, noted, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
@@ -1826,6 +1851,7 @@ mod tests {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
             work: log.with_extension("work"),
+            note: log.with_extension("note"),
             log,
             running: Some(Supervised {
                 started,
@@ -1896,6 +1922,7 @@ mod tests {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
             work: log.with_extension("work"),
+            note: log.with_extension("note"),
             log: log.clone(),
             running: Some(Supervised {
                 started,
@@ -1952,6 +1979,7 @@ mod tests {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
             work: log.with_extension("work"),
+            note: log.with_extension("note"),
             log,
             running: Some(Supervised {
                 started,
@@ -2149,6 +2177,7 @@ mod tests {
             work: None,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            note: None,
         };
         let passed = Done {
             outcome: Outcome::Passed,
@@ -2157,6 +2186,7 @@ mod tests {
             work: None,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            note: None,
         };
         event(&mut events, &job, "ended", Some(&skipped), None).expect("written");
         event(&mut events, &job, "ended", Some(&passed), None).expect("written");
@@ -2169,6 +2199,37 @@ mod tests {
         assert_eq!(lines[0]["skips"], atomos_json::json!(["no vale", "no dot"]));
         assert_eq!(lines[1]["outcome"], "passed");
         assert!(lines[1].get("skips").is_none(), "{written}");
+    }
+
+    /// Technique: partition (a note said, none, an empty one). Oracle:
+    /// specification -- a job that passed and said what it did not reach
+    /// carries its first line into its end in the run's events, beside
+    /// "passed"; a job that said nothing, or an empty line, carries none.
+    #[test]
+    fn a_passed_job_s_end_says_its_note() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let note = directory.path().join("effect.note");
+        assert_eq!(noted(&note), None);
+        std::fs::write(&note, "\n").expect("written");
+        assert_eq!(noted(&note), None);
+        std::fs::write(&note, "8 of 11 rows had no round\nanother\n").expect("written");
+        assert_eq!(noted(&note).as_deref(), Some("8 of 11 rows had no round"));
+        let path = directory.path().join("events.jsonl");
+        let mut events = std::fs::File::create(&path).expect("created");
+        let passed = Done {
+            outcome: Outcome::Passed,
+            ran: None,
+            processor: None,
+            work: None,
+            foreign: Vec::new(),
+            not_started: Vec::new(),
+            note: noted(&note),
+        };
+        event(&mut events, &effect_job(), "ended", Some(&passed), None).expect("written");
+        let written = std::fs::read_to_string(&path).expect("read");
+        let line: atomos_json::Value = atomos_json::from_str(written.trim_end()).expect("JSON");
+        assert_eq!(line["outcome"], "passed");
+        assert_eq!(line["note"], "8 of 11 rows had no round");
     }
 
     #[test]
@@ -2473,6 +2534,7 @@ mod tests {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
             work: log.with_extension("work"),
+            note: log.with_extension("note"),
             running: None,
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),
@@ -2481,6 +2543,7 @@ mod tests {
                 work: None,
                 foreign: Vec::new(),
                 not_started: Vec::new(),
+                note: None,
             }),
             relayed: 0,
             judging: None,
