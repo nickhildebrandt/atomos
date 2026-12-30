@@ -10,12 +10,11 @@
 //!
 //! **The trial** (`rollback-trial`) writes one Boot Loader Specification
 //! entry, [`TEMPLATE`], onto the ESP the boot loader started from, with
-//! one try ([`ARMED`]): the running UKI with the image's own command line
-//! and one parameter more, `atomos.rollback-trial`. Its sort key is the one
-//! the running UKI's system says -- `atomos`, every image's -- read out of
-//! the UKI by the one model of systemd-boot's menu, and its version above
-//! every version, so systemd-boot starts it
-//! first and counts its try off before. With Secure Boot off the stub hands
+//! one try ([`ARMED`]): the UKI the running version's entry starts, with
+//! the image's own command line and one parameter more,
+//! `atomos.rollback-trial`. The boot loader is told to start it the next
+//! time alone (`LoaderEntryOneShot`, [`TRIAL_ID`]), whatever its `default`
+//! names, and counts its try off before. With Secure Boot off the stub hands
 //! the kernel that line. atomos-init holds the kernel's line to the
 //! image's own and stops at the departure (decision 0102). The boot is
 //! counted, so it is on trial: the machine starts again a minute later,
@@ -40,19 +39,30 @@
 //! - What the machine falls back to is the version that runs now: the
 //!   boot loader is told to start nothing in particular (no
 //!   `LoaderEntryDefault`, no `LoaderEntryOneShot`, no `default` in its
-//!   `loader.conf`), the first of the entries it listed this boot
-//!   (`LoaderEntries`, in the order of its menu) is the running UKI, and
-//!   no entry or UKI came onto the ESP since.
+//!   `loader.conf` but one that takes every version's system entry and no
+//!   Setup entry, as atomos's own does ([`atomos_image::entries::unpinned`]),
+//!   so the first of them), the first of the
+//!   entries it listed this boot
+//!   (`LoaderEntries`, in the order of its menu) is the running entry --
+//!   the version's system entry in `loader/entries/`, which names its UKI
+//!   on its `efi` line (roadmap M8.32) -- and no entry, nor a UKI that is
+//!   one of its own, came onto the ESP since.
 //! - No trial is left from an earlier run.
 //! - What it reads to know this, it reads: a directory or file that is
 //!   there and cannot be read refuses the trial.
+//!
+//! The entry is written first, then the one-shot: where the firmware does
+//! not take the variable, the entry is taken away again and nothing is
+//! armed. systemd-boot spends the variable as it starts the trial; one
+//! left by a restart that did not come to it names an entry the judgement
+//! took away, and the boot loader starts its default.
 //!
 //! An XBOOTLDR partition's entries are not looked at: atomos keeps its
 //! UKIs on the ESP, and its images have none.
 //!
 //! **The judgement** (`rollback`), after the restart: the machine runs an
-//! uncounted boot of the UKI the trial named, and the trial's entry was
-//! counted off once ([`SPENT`]). The entry is taken away, whatever was
+//! uncounted boot of an entry that starts the UKI the trial named, and the
+//! trial's entry was counted off once ([`SPENT`]). The entry is taken away, whatever was
 //! found.
 
 use std::io::Write as _;
@@ -71,8 +81,8 @@ pub const CLAIM: &str = "rollback";
 /// What both trace to.
 pub const REQUIREMENTS: [&str; 5] = ["Q-320", "M9.19", "0102", "M22.33", "0263"];
 
-/// The trial's entry, its sort key, UKI and the image's command line to
-/// be filled in. The QEMU test that proves the mechanism reads the same
+/// The trial's entry, its sort key -- the running entry's -- UKI and the
+/// image's command line to be filled in. The QEMU test that proves the mechanism reads the same
 /// file (`atomos-cli`'s `qemu/rollback.rs`).
 pub const TEMPLATE: &str = include_str!("../../data/rollback-trial.conf");
 
@@ -87,6 +97,19 @@ pub const ARMED: &str = "atomos-rollback-trial+1.conf";
 
 /// The trial's entry once systemd-boot started it: no try left, one done.
 pub const SPENT: &str = "atomos-rollback-trial+0-1.conf";
+
+/// The trial's entry as systemd-boot names it, its counter taken off: the
+/// entry [`LoaderEntryOneShot`](ONE_SHOT) names.
+pub const TRIAL_ID: &str = "atomos-rollback-trial.conf";
+
+/// The boot loader's variable that names the entry it starts the next time
+/// alone, which it spends as it starts it.
+pub const ONE_SHOT: &str = "LoaderEntryOneShot";
+
+/// The attributes the boot loader's variables carry: kept across a
+/// restart, read by the boot loader and the running system
+/// (`EFI_VARIABLE_NON_VOLATILE`, `_BOOTSERVICE_ACCESS`, `_RUNTIME_ACCESS`).
+const ATTRIBUTES: [u8; 4] = [7, 0, 0, 0];
 
 /// Where the kernel shows the firmware's variables.
 pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
@@ -103,8 +126,11 @@ const SECURE_BOOT: &str = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 /// Where udev records what it knows of each block device, `b<major>:<minor>`.
 pub const UDEV_DATA: &str = "/run/udev/data";
 
-/// Where the ESP keeps the UKIs, as systemd-boot finds them.
-pub const UKIS: &str = "EFI/Linux";
+/// Where systemd-boot finds UKIs that are entries of their own (Type #2):
+/// atomos keeps none there -- its UKIs lie under `EFI/atomos/`, started by
+/// its entries -- and one that came there is an entry the loader did not
+/// list.
+pub const TYPE_2_ENTRIES: &str = "EFI/Linux";
 
 /// The kernel's command line, the image's own once the machine started
 /// (atomos-init holds it to the image's).
@@ -167,7 +193,7 @@ enum Unarmed {
     First {
         /// The first entry.
         first: String,
-        /// The running UKI.
+        /// The running entry.
         running: String,
     },
     /// The firmware starts another entry next.
@@ -195,16 +221,18 @@ enum Unarmed {
         "{0} came onto the ESP after this boot: where the machine would fall back to is not known"
     )]
     Unlisted(String),
-    /// The running entry is no UKI of the ESP.
-    #[error("the boot loader started {0:?}, no UKI of the ESP's EFI/Linux")]
+    /// The running entry is none of the ESP's entries that starts a UKI.
+    #[error(
+        "the boot loader started {0:?}, no entry of the ESP's {ENTRIES} that starts a UKI on its efi line"
+    )]
     Uki(String),
     /// A trial is left.
     #[error(
         "a trial from an earlier run is on the ESP: {0}; `rollback` judges it and takes it away"
     )]
     Left(String),
-    /// The running UKI's system says no sort key.
-    #[error("the running UKI {0} says no sort key in its .osrel to sort the trial by")]
+    /// The running entry names no sort key.
+    #[error("{0} names no sort-key to sort the trial by")]
     SortKey(String),
     /// A value would end the entry's line.
     #[error("the entry's {0} holds a line end")]
@@ -215,6 +243,11 @@ enum Unarmed {
     /// The entry could not be written.
     #[error("the trial's entry could not be written to {0}")]
     Unwritten(String, #[source] std::io::Error),
+    /// The boot loader could not be told to start the trial next.
+    #[error(
+        "the boot loader could not be told to start the trial next ({0}); its entry is taken away again"
+    )]
+    Unnamed(String, #[source] std::io::Error),
 }
 
 impl Unarmed {
@@ -222,9 +255,11 @@ impl Unarmed {
     /// writing failed is invalid, to be made again.
     const fn verdict(&self) -> Verdict {
         match self {
-            Self::CommandLine(_) | Self::Mounts(_) | Self::Unreadable(..) | Self::Unwritten(..) => {
-                Verdict::Invalid
-            }
+            Self::CommandLine(_)
+            | Self::Mounts(_)
+            | Self::Unreadable(..)
+            | Self::Unwritten(..)
+            | Self::Unnamed(..) => Verdict::Invalid,
             _ => Verdict::Unmet,
         }
     }
@@ -458,9 +493,9 @@ fn listing(machine: &Machine, absolute: &str) -> Result<Vec<String>, Unarmed> {
 }
 
 /// Whether what the machine falls back to, once the trial is spent, is the
-/// running UKI `running` (`/EFI/Linux/<name>`): the loader told to start
-/// nothing in particular, the running UKI first of the entries it listed
-/// this boot, and nothing come onto the ESP since.
+/// running entry, `running` as the loader names it: the loader told to
+/// start nothing in particular, the running entry first of the entries it
+/// listed this boot, and nothing come onto the ESP since.
 fn falls_back_to_running(machine: &Machine, esp: &Esp, running: &str) -> Result<(), Unarmed> {
     for told in ["LoaderEntryDefault", "LoaderEntryOneShot"] {
         if variable(machine, &format!("{told}-{LOADER}")).is_some() {
@@ -468,26 +503,24 @@ fn falls_back_to_running(machine: &Machine, esp: &Esp, running: &str) -> Result<
         }
     }
     let conf = esp.at(LOADER_CONF);
-    let configured = match std::fs::read_to_string(machine.path(&conf)) {
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let configured = match std::fs::read(machine.path(&conf)) {
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         other => other.map_err(|why| Unarmed::Unreadable(conf.clone(), why))?,
     };
-    if configured
-        .lines()
-        .any(|line| line.split_whitespace().next() == Some("default"))
-    {
-        return Err(Unarmed::Chosen(format!("default in {conf}")));
+    // Its last `default`, as systemd-boot reads it -- the one reader of the
+    // Boot Loader Specification's lines -- judged by the one judge of a
+    // pin: every version's system entry and no Setup entry.
+    let default = atomos_image::boot_entries::value(&configured, "default");
+    if let Some(default) = default.filter(|default| !atomos_image::entries::unpinned(default)) {
+        return Err(Unarmed::Chosen(format!("default {default:?} in {conf}")));
     }
     let listed = loader_texts(machine, "LoaderEntries").unwrap_or_default();
-    let name = Path::new(running)
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     match listed.first() {
-        Some(first) if first.eq_ignore_ascii_case(&name) => {}
+        Some(first) if first.eq_ignore_ascii_case(running) => {}
         first => {
             return Err(Unarmed::First {
                 first: first.cloned().unwrap_or_default(),
-                running: name,
+                running: running.to_owned(),
             });
         }
     }
@@ -502,7 +535,7 @@ fn falls_back_to_running(machine: &Machine, esp: &Esp, running: &str) -> Result<
             .map(|found| format!("{directory}/{found}"))
             .collect())
     };
-    let mut found = present(esp.at(UKIS), "efi")?;
+    let mut found = present(esp.at(TYPE_2_ENTRIES), "efi")?;
     found.extend(present(esp.at(ENTRIES), "conf")?);
     match found.into_iter().find(|path| {
         let identifier = uncounted(
@@ -540,46 +573,60 @@ fn uncounted(name: &str) -> String {
     }
 }
 
-/// The running UKI, as the trial's entry names it (`/EFI/Linux/<name>`).
-fn running_uki(machine: &Machine, esp: &Esp) -> Result<String, Unarmed> {
-    let selected = loader_text(machine, "LoaderEntrySelected").unwrap_or_default();
-    machine
-        .names(&esp.at(UKIS))
-        .into_iter()
-        .find(|name| {
-            name.eq_ignore_ascii_case(&selected)
-                && Path::new(name)
-                    .extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("efi"))
-        })
-        .map(|name| format!("/{UKIS}/{name}"))
-        .ok_or(Unarmed::Uki(selected))
+/// The entry this boot started, as the trial copies it.
+#[derive(Debug)]
+struct Running {
+    /// Its identifier, as the loader names it (`LoaderEntrySelected`).
+    entry: String,
+    /// The UKI its `efi` line starts (`/EFI/atomos/atomos_<version>.efi`).
+    uki: String,
+    /// Its sort key.
+    sort_key: String,
 }
 
-/// The sort key systemd-boot gives the system of the running UKI, `uki`
-/// (`/EFI/Linux/<name>` on `esp`, [`running_uki`]): read out of the UKI
-/// itself by the one model of systemd-boot's menu
-/// ([`atomos_image::boot_entries::of_uki`]) -- of the file only what the
-/// menu reads ([`atomos_image::uki::menu_part`]) -- so that the trial ranks
-/// beside the system's entries, and above them by its version. An empty
-/// one is none, which a `.conf` cannot write: its `sort-key` with no value
-/// assigns none, and ranks after every key.
-fn sort_key(machine: &Machine, esp: &Esp, uki: &str) -> Result<String, Unarmed> {
-    use std::os::unix::fs::FileExt as _;
-    let path = esp.at(uki.trim_start_matches('/'));
-    let part = std::fs::File::open(machine.path(&path))
-        .and_then(|file| file.metadata().map(|meta| (file, meta.len())))
-        .and_then(|(file, length)| {
-            atomos_image::uki::menu_part(length, |at, into| file.read_exact_at(into, at))
-        })
+/// The file of the ESP's entries at `entries` (absolute) whose identifier
+/// is `identifier` -- its name without its counter, in any case, as the
+/// loader names it -- with its text: none where no `.conf` there is it.
+fn entry_named(
+    machine: &Machine,
+    entries: &str,
+    identifier: &str,
+) -> Result<Option<(String, String)>, Unarmed> {
+    let Some(name) = listing(machine, entries)?.into_iter().find(|name| {
+        Path::new(name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("conf"))
+            && uncounted(name).eq_ignore_ascii_case(identifier)
+    }) else {
+        return Ok(None);
+    };
+    let path = format!("{entries}/{name}");
+    let text = std::fs::read_to_string(machine.path(&path))
         .map_err(|why| Unarmed::Unreadable(path.clone(), why))?;
-    let name = uki.rsplit('/').next().unwrap_or(uki);
-    atomos_image::boot_entries::of_uki(name, &part)
-        .into_iter()
-        .find(|entry| entry.profile == 0)
-        .and_then(|entry| entry.sort_key)
-        .filter(|key| !key.is_empty())
-        .ok_or(Unarmed::SortKey(path))
+    Ok(Some((path, text)))
+}
+
+/// The entry this boot started: the one of the ESP's entries the loader
+/// says it selected, the UKI its `efi` line starts, and its sort key.
+fn running(machine: &Machine, esp: &Esp) -> Result<Running, Unarmed> {
+    let selected = loader_text(machine, "LoaderEntrySelected").unwrap_or_default();
+    let Some((path, text)) = entry_named(machine, &esp.at(ENTRIES), &selected)? else {
+        return Err(Unarmed::Uki(selected));
+    };
+    let uki = value_of(&text, "efi").ok_or_else(|| Unarmed::Uki(selected.clone()))?;
+    let sort_key = value_of(&text, "sort-key").ok_or(Unarmed::SortKey(path))?;
+    Ok(Running {
+        entry: selected,
+        uki,
+        sort_key,
+    })
+}
+
+/// The value of `key` in an entry's text, as systemd-boot reads it -- its
+/// last line that assigns it ([`atomos_image::boot_entries::value`], the
+/// one reader of those lines); none where it is empty.
+fn value_of(text: &str, key: &str) -> Option<String> {
+    atomos_image::boot_entries::value(text.as_bytes(), key).filter(|value| !value.is_empty())
 }
 
 /// The trial's names on the ESP's entries `names`.
@@ -664,27 +711,28 @@ fn armed(machine: &Machine) -> Result<(String, String), Unarmed> {
     starts_again(machine)?;
     let esp = esp(machine)?;
     let entries = esp.at(ENTRIES);
-    if let Some(left) = trials(&listing(machine, &entries)?).first() {
-        return Err(Unarmed::Left(format!("{entries}/{left}")));
-    }
-    let uki = running_uki(machine, &esp)?;
-    falls_back_to_running(machine, &esp, &uki)?;
-    let sort_key = sort_key(machine, &esp, &uki)?;
-    let options = machine
-        .text(COMMAND_LINE)
-        .map_err(Unarmed::CommandLine)?
-        .trim()
-        .to_owned();
-    let written = entry(&sort_key, &uki, &options)?;
+    // Nothing read from, or written to, what is mounted over the ESP: the
+    // running entry is read from where the trial goes.
     let loader = esp.at("loader");
     let places = [loader.as_str(), entries.as_str()];
     if let Some(covered) = places.iter().find(|place| !esp.holds(machine, place)) {
         return Err(Unarmed::Covered((*covered).to_owned()));
     }
+    if let Some(left) = trials(&listing(machine, &entries)?).first() {
+        return Err(Unarmed::Left(format!("{entries}/{left}")));
+    }
+    let running = running(machine, &esp)?;
+    falls_back_to_running(machine, &esp, &running.entry)?;
+    let options = machine
+        .text(COMMAND_LINE)
+        .map_err(Unarmed::CommandLine)?
+        .trim()
+        .to_owned();
+    let written = entry(&running.sort_key, &running.uki, &options)?;
     let path = format!("{entries}/{ARMED}");
     let unwritten = |source| Unarmed::Unwritten(path.clone(), source);
+    // There: the running entry was read from it.
     let directory = machine.path(&entries);
-    std::fs::create_dir_all(&directory).map_err(unwritten)?;
     durable(
         &directory,
         ARMED,
@@ -696,7 +744,33 @@ fn armed(machine: &Machine) -> Result<(String, String), Unarmed> {
         ],
     )
     .map_err(unwritten)?;
-    Ok((path, uki))
+    named_next(machine).inspect_err(|_| {
+        let _taken_away = taken_away(&directory, ARMED);
+    })?;
+    Ok((path, running.uki))
+}
+
+/// The trial named the boot loader's next start alone: [`ONE_SHOT`] made
+/// new under the machine's firmware variables, its attributes and
+/// [`TRIAL_ID`] in UTF-16 ended by a nought, in one write -- efivarfs hands
+/// the firmware what one write gives it. Its path is said where it fails.
+fn named_next(machine: &Machine) -> Result<(), Unarmed> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let variable = format!("{EFIVARS}/{ONE_SHOT}-{LOADER}");
+    let path = machine.path(&variable);
+    let mut value = ATTRIBUTES.to_vec();
+    value.extend(
+        format!("{TRIAL_ID}\0")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(&path)
+        .and_then(|mut file| file.write_all(&value))
+        .map_err(|why| Unarmed::Unnamed(variable, why))
 }
 
 /// A record of `claim` with `verdict`, `measures` and `evidence`.
@@ -722,7 +796,9 @@ pub fn trial(machine: &Machine, _settings: &Settings) -> Record {
                 format!(
                     "armed: {path}, one try of {uki} with the image's line and atomos.rollback-trial, which atomos-init refuses (decision 0102)"
                 ),
-                "the machine is to restart: systemd-boot starts the trial once, counted, and the version that runs now after it".to_owned(),
+                format!(
+                    "the machine is to restart: systemd-boot starts the trial once, as {ONE_SHOT} names it, counted, and the version that runs now after it"
+                ),
             ],
         ),
         Err(why) => record(
@@ -746,20 +822,14 @@ fn counter(name: &str) -> Option<(u64, u64)> {
     }
 }
 
-/// The UKI an entry's text names on its `efi` line.
-fn named_uki(text: &str) -> Option<&str> {
-    text.lines()
-        .find_map(|line| line.strip_prefix("efi "))
-        .map(str::trim)
-}
-
 /// What one trial entry, `name` with its text `text`, says of the restart
-/// that came back on `selected`: whether it is the fallback, and why.
-fn spent(name: &str, text: &str, selected: &str) -> (bool, Vec<String>) {
-    let uki = named_uki(text).unwrap_or_default();
-    let came_back = Path::new(uki)
-        .file_name()
-        .is_some_and(|file| file.to_string_lossy().eq_ignore_ascii_case(selected));
+/// that came back on the entry `selected`, which starts the UKI `started`
+/// where it is one of the ESP's entries: whether it is the fallback, and
+/// why.
+fn spent(name: &str, text: &str, (selected, started): (&str, Option<&str>)) -> (bool, Vec<String>) {
+    let uki = value_of(text, "efi").unwrap_or_default();
+    let came_back =
+        !uki.is_empty() && started.is_some_and(|started| started.eq_ignore_ascii_case(&uki));
     let (once, counted) = match counter(name) {
         Some((0, 1)) => (
             true,
@@ -775,9 +845,11 @@ fn spent(name: &str, text: &str, selected: &str) -> (bool, Vec<String>) {
         ),
     };
     let back = if came_back {
-        format!("the machine came back on {selected}, the UKI the trial named")
+        format!("the machine came back on {selected}, which starts {uki}, the UKI the trial named")
     } else {
-        format!("the machine came back on {selected:?}, not on {uki:?}, the UKI the trial named")
+        format!(
+            "the machine came back on {selected:?}, not on an entry that starts {uki:?}, the UKI the trial named"
+        )
     };
     (once && came_back, vec![counted, back])
 }
@@ -811,12 +883,16 @@ pub fn judged(machine: &Machine, _settings: &Settings) -> Record {
     let entries = esp.at(ENTRIES);
     let found = trials(&machine.names(&entries));
     let selected = loader_text(machine, "LoaderEntrySelected").unwrap_or_default();
+    let started = entry_named(machine, &entries, &selected)
+        .ok()
+        .flatten()
+        .and_then(|(_, text)| value_of(&text, "efi"));
     let fell_back = match &found[..] {
         [name] => {
             let text = machine
                 .text(&format!("{entries}/{name}"))
                 .unwrap_or_default();
-            let (fell_back, said) = spent(name, &text, &selected);
+            let (fell_back, said) = spent(name, &text, (&selected, started.as_deref()));
             evidence.extend(said);
             fell_back
         }
@@ -874,11 +950,13 @@ pub fn judged(machine: &Machine, _settings: &Settings) -> Record {
 mod tests {
     use std::path::Path;
 
+    use atomos_image::disk;
+    use atomos_image::entries::{DEFAULT, Kind, Version};
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        ARMED, EFIVARS, GLOBAL, LOADER, SECURE_BOOT, SPENT, TEMPLATE, UDEV_DATA, counter, judged,
-        numbers, trial, uncounted, whole_or_none,
+        ARMED, EFIVARS, ENTRIES, GLOBAL, LOADER, ONE_SHOT, SECURE_BOOT, SPENT, TEMPLATE, TRIAL_ID,
+        UDEV_DATA, counter, judged, numbers, trial, uncounted, whole_or_none,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
@@ -887,8 +965,11 @@ mod tests {
     /// The partition the loader started from, as the firmware names it.
     const PARTITION: &str = "3B599EEF-711F-4E85-848C-AEAF99AFC259";
 
-    /// The running UKI's name on the ESP.
-    const UKI: &str = "atomos_20261222t0304z.efi";
+    /// The running version's system entry, its name on the ESP.
+    const ENTRY: &str = "atomos_20261222t0304z.conf";
+
+    /// The UKI it starts.
+    const UKI: &str = "/EFI/ATOMOS/atomos_20261222t0304z.efi";
 
     /// Where the kernel says the ESP's device numbers.
     const SDA1_DEV: &str = "/sys/devices/pci0000:00/usb4/host0/block/sda/sda1/dev";
@@ -897,16 +978,6 @@ mod tests {
         let path = root.join(absolute.trim_start_matches('/'));
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
         std::fs::write(path, contents).expect("written");
-    }
-
-    /// The running UKI, [`UKI`], laid on the ESP saying `release` in its
-    /// `.osrel`, as the build lays every UKI out.
-    fn running(root: &Path, release: &str) {
-        put(
-            root,
-            &format!("/efi/EFI/Linux/{UKI}"),
-            &atomos_testkit::uki::with_release(release, "the running system"),
-        );
     }
 
     fn link(root: &Path, absolute: &str, target: &str) {
@@ -937,10 +1008,13 @@ mod tests {
         variable(root, &format!("{name}-{LOADER}"), &bytes);
     }
 
-    /// The entries systemd-boot listed on the laptop, in its menu's order.
-    const LISTED: [&str; 3] = [
-        "atomos_20261222t0304z.efi",
-        "atomos_20261220t0053z.efi",
+    /// The entries systemd-boot listed on the laptop, in its menu's order:
+    /// the versions' system entries, newest first, then their Setup's.
+    const LISTED: [&str; 5] = [
+        "atomos_20261222t0304z.conf",
+        "atomos_20261220t0053z.conf",
+        "atomos_20261222t0304z-setup.conf",
+        "atomos_20261220t0053z-setup.conf",
         "auto-reboot-to-firmware-setup",
     ];
 
@@ -1001,13 +1075,15 @@ mod tests {
     /// The test laptop as the trial finds it: Secure Boot off, systemd-boot
     /// started from the USB disk's ESP (`sda1`, mounted at `/efi`), the root
     /// read from `sda5` and `sda6` by the verity device `root`, the internal
-    /// disk's ESP beside it, two UKIs, the desktop's selected.
+    /// disk's ESP beside it, two versions, each its UKI and its two entries,
+    /// the newer's system entry selected, and the `default` atomos writes
+    /// into loader.conf.
     fn a_laptop() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         variable(root, SECURE_BOOT, &[0]);
         loader(root, "LoaderDevicePartUUID", PARTITION);
-        loader(root, "LoaderEntrySelected", &UKI.to_ascii_lowercase());
+        loader(root, "LoaderEntrySelected", &ENTRY.to_ascii_lowercase());
         link(
             root,
             &format!("/dev/disk/by-partuuid/{}", PARTITION.to_ascii_lowercase()),
@@ -1035,8 +1111,31 @@ mod tests {
         variable(root, &format!("BootCurrent-{GLOBAL}"), &[3, 0]);
         variable(root, &format!("BootOrder-{GLOBAL}"), &[3, 0, 6, 0, 4, 0]);
         listed(root, "LoaderEntries", &LISTED);
-        running(root, &atomos_testkit::uki::release_of("20261222t0304z"));
-        put(root, "/efi/EFI/Linux/atomos_20261220t0053z.efi", b"MZ");
+        for version in ["20261222t0304z", "20261220t0053z"] {
+            let version = Version::new(version).expect("a version");
+            put(
+                root,
+                &format!("/efi/{}", disk::boot_image(version.as_str())),
+                b"MZ",
+            );
+            for kind in [Kind::System, Kind::Setup] {
+                put(
+                    root,
+                    &format!("/efi/{}", atomos_image::entries::path(version, kind)),
+                    atomos_image::entries::installed(version, kind).as_bytes(),
+                );
+            }
+        }
+        put(
+            root,
+            &format!("/efi/{}", atomos_image::entries::LOADER_CONF),
+            atomos_image::entries::loader_conf().as_bytes(),
+        );
+        put(
+            root,
+            "/usr/lib/os-release",
+            b"NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
+        );
         put(root, "/proc/cmdline", b"lockdown=integrity roothash=aaaa\n");
         directory
     }
@@ -1049,13 +1148,20 @@ mod tests {
         judged(&Machine::under(root), &Settings::default())
     }
 
+    /// The trial's entries on the ESP, beside the versions'.
     fn entries(root: &Path) -> Vec<String> {
-        Machine::under(root).names("/efi/loader/entries")
+        Machine::under(root)
+            .names("/efi/loader/entries")
+            .into_iter()
+            .filter(|name| !name.starts_with("atomos_"))
+            .collect()
     }
 
-    /// Positive: the trial is the running UKI with the image's line and one
-    /// parameter more, sorted by the running UKI's key above every version,
-    /// one try counted -- on the loader's own ESP, made where it was not.
+    /// Positive: the trial is the UKI the running entry starts, with the
+    /// image's line and one parameter more, sorted by the running entry's
+    /// key, one try counted, and named the loader's next start alone
+    /// (`LoaderEntryOneShot`) -- on the loader's own ESP, whose loader.conf
+    /// names atomos's default.
     #[test]
     fn a_trial_is_armed_on_the_loader_s_own_esp_as_the_template_writes_it() {
         let laptop = a_laptop();
@@ -1070,12 +1176,28 @@ mod tests {
             "title A version that cannot start: the hardware harness's rollback trial\n\
              sort-key atomos\n\
              version 99999999999999999999999999999999\n\
-             efi /EFI/Linux/atomos_20261222t0304z.efi\n\
+             efi /EFI/ATOMOS/atomos_20261222t0304z.efi\n\
              options lockdown=integrity roothash=aaaa atomos.rollback-trial\n"
         );
         assert!(TEMPLATE.ends_with("atomos.rollback-trial\n"));
+        // Named the loader's next start alone, whatever its default: the
+        // attributes, then the entry's ID in UTF-16 ended by a nought.
+        let mut named = vec![7, 0, 0, 0];
+        for unit in "atomos-rollback-trial.conf\0".encode_utf16() {
+            named.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(
+            std::fs::read(
+                laptop
+                    .path()
+                    .join(&format!("{EFIVARS}/{ONE_SHOT}-{LOADER}")[1..])
+            )
+            .expect("named"),
+            named
+        );
+        assert_eq!(uncounted(ARMED), TRIAL_ID);
         assert!(record.evidence[0].starts_with(
-            "armed: /efi/loader/entries/atomos-rollback-trial+1.conf, one try of /EFI/Linux/atomos_20261222t0304z.efi"
+            "armed: /efi/loader/entries/atomos-rollback-trial+1.conf, one try of /EFI/ATOMOS/atomos_20261222t0304z.efi"
         ));
         // Armed twice: the first is left, and nothing is written over it.
         let again = armed(laptop.path());
@@ -1089,52 +1211,61 @@ mod tests {
     /// Verifies: REQ-BOOT-216. Technique: scenario. Oracle: relation.
     #[test]
     fn the_trial_armed_is_the_entry_systemd_boot_starts_first() {
-        // Ranked by the one model of systemd-boot 257's order: the
-        // trial's entry, as armed, above the running UKI's, the version
-        // before and a newer version still on trial, whatever their
-        // versions; and whatever key the running UKI's `.osrel` says -- the
-        // one every image's says, another's, one assigned twice -- the
-        // trial is given the sort key systemd-boot gives the UKI, the last.
-        use atomos_image::boot_entries::{of_conf, of_uki, ranked};
-        for release in [
-            "NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
-            "NAME=\"atomos\"\nID=debian\nID=atomos\n",
-            "NAME=\"atomos\"\nIMAGE_ID=one\nID=atomos\nIMAGE_ID=laptop\n",
-        ] {
-            let laptop = a_laptop();
-            running(laptop.path(), release);
-            assert_eq!(armed(laptop.path()).verdict, Verdict::Held, "{release}");
-            let written = std::fs::read(laptop.path().join("efi/loader/entries").join(ARMED))
-                .expect("written");
-            let uki = |version: &str| {
-                atomos_testkit::uki::with_release(
-                    &format!("{release}IMAGE_VERSION={version}\n"),
-                    version,
-                )
-            };
-            let mut menu = Vec::new();
-            for (file, version) in [
-                (UKI, "20261222t0304z"),
-                ("atomos_20261220t0053z.efi", "20261220t0053z"),
-                ("atomos_99991231t2359z+3-0.efi", "99991231t2359z"),
-            ] {
-                menu.extend(of_uki(file, &uki(version)));
-            }
-            menu.extend(of_conf(ARMED, &written, |program| {
-                program == format!("/EFI/Linux/{UKI}")
-            }));
-            let files: Vec<String> = ranked(menu).into_iter().map(|entry| entry.file).collect();
-            assert_eq!(
-                files,
-                [
-                    ARMED,
-                    "atomos_99991231t2359z+3-0.efi",
-                    UKI,
-                    "atomos_20261220t0053z.efi"
-                ],
-                "{release}"
-            );
-        }
+        // By the one model of systemd-boot 257's order and choice: the
+        // trial's entry, as armed, is the one LoaderEntryOneShot names, and
+        // ranks above every version's entries by its version; spent, the
+        // loader's default -- atomos's, every version's system entry --
+        // starts the running version's system entry again, never a Setup
+        // entry and never the trial.
+        use atomos_image::boot_entries::{of_conf, ranked, started};
+        let laptop = a_laptop();
+        assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
+        let esp = laptop.path().join("efi");
+        let menu = |esp: &Path| {
+            let mut found: Vec<_> = std::fs::read_dir(esp.join(ENTRIES))
+                .expect("the entries")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .into_string()
+                        .expect("a name")
+                })
+                .collect();
+            found.sort();
+            ranked(
+                found
+                    .iter()
+                    .filter_map(|file| {
+                        let text = std::fs::read(esp.join(ENTRIES).join(file)).expect("read");
+                        of_conf(file, &text, |program| {
+                            esp.join(program.trim_start_matches('/')).is_file()
+                        })
+                    })
+                    .collect(),
+            )
+        };
+        let armed_menu = menu(&esp);
+        assert_eq!(armed_menu[0].file, ARMED);
+        let named = started(&armed_menu, Some(TRIAL_ID), |_, _| false)
+            .expect("no tie")
+            .expect("an entry");
+        assert_eq!(named.file, ARMED);
+        moved(
+            Name::path(&esp.join(ENTRIES).join(ARMED)),
+            Name::path(&esp.join(ENTRIES).join(SPENT)),
+            Existing::Refused,
+        )
+        .expect("counted off");
+        let spent_menu = menu(&esp);
+        let fallen_back = started(&spent_menu, Some(DEFAULT), |_, _| false)
+            .expect("no tie")
+            .expect("an entry");
+        assert_eq!(fallen_back.file, ENTRY);
+        assert_eq!(
+            spent_menu.last().map(|entry| entry.file.as_str()),
+            Some(SPENT)
+        );
     }
 
     /// A change to the laid-out laptop.
@@ -1289,9 +1420,45 @@ mod tests {
             ),
             (
                 |root| {
+                    std::fs::remove_dir_all(root.join("efi/loader")).expect("taken away");
                     std::os::unix::fs::symlink("/proc", root.join("efi/loader")).expect("linked");
                 },
                 "/efi/loader is not on the boot loader's ESP: something is mounted there",
+            ),
+        ]);
+    }
+
+    /// Negative: a `default` in loader.conf that pins -- alone, or after
+    /// atomos's, as the last is read; `*`, which takes Setup's entries too
+    /// (review of setupentrylay, finding 1) -- leaves the trial unmet: the
+    /// machine would fall back to what it names.
+    #[test]
+    fn a_trial_is_not_armed_where_loader_conf_names_another_default() {
+        unmet(&[
+            (
+                |root| put(root, "/efi/loader/loader.conf", b"default *\n"),
+                "the boot loader is told what to start (default \"*\" in /efi/loader/loader.conf)",
+            ),
+            (
+                |root| {
+                    put(
+                        root,
+                        "/efi/loader/loader.conf",
+                        b"timeout 3\ndefault @saved\n",
+                    );
+                },
+                "the boot loader is told what to start (default \"@saved\" in /efi/loader/loader.conf)",
+            ),
+            (
+                // atomos's own, and another after it: the last is read.
+                |root| {
+                    put(
+                        root,
+                        "/efi/loader/loader.conf",
+                        format!("default {DEFAULT}\ndefault atomos_*\n").as_bytes(),
+                    );
+                },
+                "the boot loader is told what to start (default \"atomos_*\" in /efi/loader/loader.conf)",
             ),
         ]);
     }
@@ -1311,18 +1478,8 @@ mod tests {
                 "the boot loader is told what to start (LoaderEntryOneShot)",
             ),
             (
-                |root| {
-                    put(
-                        root,
-                        "/efi/loader/loader.conf",
-                        b"timeout 3\ndefault @saved\n",
-                    );
-                },
-                "the boot loader is told what to start (default in /efi/loader/loader.conf)",
-            ),
-            (
                 |root| listed(root, "LoaderEntries", &[LISTED[1], LISTED[0]]),
-                "the boot loader's first entry is \"atomos_20261220t0053z.efi\", not the running \"atomos_20261222t0304z.efi\"",
+                "the boot loader's first entry is \"atomos_20261220t0053z.conf\", not the running \"atomos_20261222t0304z.conf\"",
             ),
             (
                 |root| {
@@ -1342,16 +1499,44 @@ mod tests {
                 "/efi/loader/entries/other.conf came onto the ESP after this boot",
             ),
             (
+                // A newer version put in place since: the next start's.
+                |root| {
+                    put(
+                        root,
+                        "/efi/loader/entries/atomos_20261223t0000z+3-0.conf",
+                        b"",
+                    );
+                },
+                "/efi/loader/entries/atomos_20261223t0000z+3-0.conf came onto the ESP after this boot",
+            ),
+            (
                 |root| loader(root, "LoaderEntrySelected", "auto-reboot-to-firmware-setup"),
-                "the boot loader started \"auto-reboot-to-firmware-setup\", no UKI",
+                "the boot loader started \"auto-reboot-to-firmware-setup\", no entry",
             ),
             (
-                |root| running(root, "NAME=x\nID=\n"),
-                "the running UKI /efi/EFI/Linux/atomos_20261222t0304z.efi says no sort key",
+                // The UKI it started, not one of the ESP's entries.
+                |root| loader(root, "LoaderEntrySelected", "atomos_20261222t0304z.efi"),
+                "the boot loader started \"atomos_20261222t0304z.efi\", no entry",
             ),
             (
-                |root| running(root, "NAME=x\n"),
-                "says no sort key in its .osrel",
+                |root| {
+                    put(
+                        root,
+                        &format!("/efi/loader/entries/{ENTRY}"),
+                        b"title atomos\nsort-key atomos\n",
+                    );
+                },
+                "the boot loader started \"atomos_20261222t0304z.conf\", no entry",
+            ),
+            (
+                |root| {
+                    put(
+                        root,
+                        &format!("/efi/loader/entries/{ENTRY}"),
+                        format!("title atomos\nsort-key \nefi {UKI}\n").as_bytes(),
+                    );
+                },
+                "/efi/loader/entries/atomos_20261222t0304z.conf names no sort-key",
             ),
             (
                 |root| {
@@ -1370,37 +1555,81 @@ mod tests {
         ]);
     }
 
-    /// The root's disk and the running UKI's sort key, as the trial reads
-    /// them.
+    /// The root's disk and the running entry's sort key and UKI, as the
+    /// trial reads them.
     #[test]
-    fn a_trial_reads_the_root_s_disk_and_the_running_uki_s_key_as_they_are_written() {
+    fn a_trial_reads_the_root_s_disk_and_the_running_entry_as_they_are_written() {
         // No root found at all is said so, never taken for the ESP's disk.
         let laptop = a_laptop();
         std::fs::remove_dir_all(laptop.path().join("sys/block/dm-0")).expect("removed");
         assert!(armed(laptop.path()).evidence[0].contains("the running root on no disk found"));
-        // The UKI's ID, where it names no image ID, quoted as os-release
-        // may quote it.
+        // Indented, by tabs, as systemd-boot reads a line; under its count,
+        // in other case than the loader names it.
         let laptop = a_laptop();
-        running(laptop.path(), "ID=\"atomos\"\n");
-        assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
-        let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))
-            .expect("written");
-        assert!(written.contains("\nsort-key atomos\n"), "{written}");
-        // Indented and single-quoted, as os-release(5) allows: the key
-        // the UKI says, whatever it is, so that the trial ranks beside it.
-        let laptop = a_laptop();
-        running(laptop.path(), "ID=atomos\n  IMAGE_ID='laptop'  \n");
+        std::fs::remove_file(laptop.path().join("efi/loader/entries").join(ENTRY))
+            .expect("taken away");
+        put(
+            laptop.path(),
+            "/efi/loader/entries/ATOMOS_20261222T0304Z+2-0.CONF",
+            format!("title atomos\n  sort-key\tlaptop  \nefi\t{UKI}\n").as_bytes(),
+        );
         assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
         let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))
             .expect("written");
         assert!(written.contains("\nsort-key laptop\n"), "{written}");
+        assert!(written.contains(&format!("\nefi {UKI}\n")), "{written}");
+        // Two `efi` lines and two sort keys: the last of each is the one
+        // systemd-boot starts by and ranks by, and so the trial's.
+        let laptop = a_laptop();
+        std::fs::remove_file(laptop.path().join("efi/loader/entries").join(ENTRY))
+            .expect("taken away");
+        put(
+            laptop.path(),
+            "/efi/loader/entries/atomos_20261222t0304z+2-0.conf",
+            format!(
+                "title atomos\nsort-key first\nefi /EFI/ATOMOS/other.efi\nsort-key atomos\nefi {UKI}\n"
+            )
+            .as_bytes(),
+        );
+        assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
+        let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))
+            .expect("written");
+        assert!(written.contains("\nsort-key atomos\n"), "{written}");
+        assert!(written.contains(&format!("\nefi {UKI}\n")), "{written}");
+        assert!(!written.contains("other.efi"), "{written}");
     }
 
-    /// Positive: a configuration that names no default, and an entry the
-    /// loader listed under its name without its counter, leave the trial
-    /// armed.
+    /// Positive: a `default` that takes every version's system entry and no
+    /// Setup entry, as systemd-boot reads the line -- a tab before it,
+    /// quoted, in capitals, which systemd-boot folds -- leaves the trial
+    /// armed, as the writer and the claim `updates:unpinned` judge it
+    /// (review of setupentrylay, findings 1 and 4). Oracle:
+    /// `atomos_image::entries::unpinned` and `boot_entries::value`.
+    #[test]
+    fn a_trial_is_armed_where_loader_conf_s_default_leaves_the_choice_to_the_versions() {
+        for conf in [
+            "default\tATOMOS_*[0-9]Z.CONF\n",
+            "default \"atomos_*z.conf\"\n",
+            "default @saved\ndefault atomos_????????t????z.conf\n",
+        ] {
+            let laptop = a_laptop();
+            put(laptop.path(), "/efi/loader/loader.conf", conf.as_bytes());
+            let record = armed(laptop.path());
+            assert_eq!(record.verdict, Verdict::Held, "{conf}: {record:?}");
+        }
+    }
+
+    /// Positive: a configuration that names no default, atomos's own
+    /// default (the laptop's), and an entry the loader listed under its name
+    /// without its counter, leave the trial armed. Oracle for the default:
+    /// `atomos_image::entries`, which writes it.
     #[test]
     fn a_trial_is_armed_beside_what_the_loader_listed_and_a_configuration_naming_no_default() {
+        // The default atomos writes is atomos's one: every version's system
+        // entry, never a Setup entry.
+        assert!(atomos_image::entries::guarded(
+            &atomos_image::entries::loader_conf()
+        ));
         let laptop = a_laptop();
         put(
             laptop.path(),
@@ -1409,12 +1638,14 @@ mod tests {
         );
         put(
             laptop.path(),
-            "/efi/EFI/Linux/atomos_20261221t0000z+2-1.efi",
-            b"MZ",
+            "/efi/loader/entries/atomos_20261221t0000z+2-1.conf",
+            b"",
         );
+        put(laptop.path(), "/efi/EFI/Linux/other+1-1.efi", b"MZ");
         put(laptop.path(), "/efi/EFI/Linux/README", b"");
         let mut also = LISTED.to_vec();
-        also.push("atomos_20261221t0000z.efi");
+        also.push("atomos_20261221t0000z.conf");
+        also.push("other.efi");
         listed(laptop.path(), "LoaderEntries", &also);
         let record = armed(laptop.path());
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
@@ -1472,6 +1703,7 @@ mod tests {
     fn a_trial_that_cannot_be_written_is_invalid() {
         // What a guard reads, there and unreadable, refuses the trial.
         let laptop = a_laptop();
+        std::fs::remove_dir_all(laptop.path().join("efi/loader/entries")).expect("taken away");
         put(
             laptop.path(),
             "/efi/loader/entries",
@@ -1483,43 +1715,70 @@ mod tests {
             record.evidence[0].contains("/efi/loader/entries could not be read"),
             "{record:?}"
         );
+        // The running entry itself not read: a directory under its name.
         let laptop = a_laptop();
-        std::fs::create_dir_all(laptop.path().join("efi/loader/loader.conf")).expect("made");
+        let running = laptop
+            .path()
+            .join("efi/loader/entries/atomos_20261222t0304z.conf");
+        std::fs::remove_file(&running).expect("taken away");
+        std::fs::create_dir(&running).expect("made");
+        let record = armed(laptop.path());
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record.evidence[0]
+                .contains("/efi/loader/entries/atomos_20261222t0304z.conf could not be read"),
+            "{record:?}"
+        );
+        let laptop = a_laptop();
+        let conf = laptop.path().join("efi/loader/loader.conf");
+        std::fs::remove_file(&conf).expect("taken away");
+        std::fs::create_dir_all(&conf).expect("made");
         let record = armed(laptop.path());
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert!(
             record.evidence[0].contains("/efi/loader/loader.conf could not be read"),
             "{record:?}"
         );
-        // A directory for the entries that cannot be made.
+        // A directory of entries the trial cannot be written into.
         let laptop = a_laptop();
-        std::fs::create_dir_all(laptop.path().join("efi/loader")).expect("made");
-        std::os::unix::fs::symlink("nowhere", laptop.path().join("efi/loader/entries"))
-            .expect("linked");
+        let entries = laptop.path().join("efi/loader/entries");
+        let mode = |mode| {
+            std::fs::set_permissions(&entries, std::os::unix::fs::PermissionsExt::from_mode(mode))
+                .expect("its mode");
+        };
+        mode(0o555);
         let record = armed(laptop.path());
+        mode(0o755);
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert!(record.evidence[0].contains(
             "the trial's entry could not be written to /efi/loader/entries/atomos-rollback-trial+1.conf"
         ), "{record:?}");
-        // A running UKI that cannot be read.
+        // The loader not told to start it next: the entry taken away again,
+        // nothing armed.
         let laptop = a_laptop();
-        let uki = laptop.path().join("efi/EFI/Linux").join(UKI);
-        std::fs::remove_file(&uki).expect("removed");
-        std::fs::create_dir(&uki).expect("made");
+        let efivars = laptop.path().join(&EFIVARS[1..]);
+        let mode = |mode| {
+            std::fs::set_permissions(&efivars, std::os::unix::fs::PermissionsExt::from_mode(mode))
+                .expect("its mode");
+        };
+        mode(0o555);
         let record = armed(laptop.path());
+        mode(0o755);
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert!(
-            record.evidence[0].contains(&format!("/efi/EFI/Linux/{UKI} could not be read")),
+            record.evidence[0].contains(&format!(
+                "the boot loader could not be told to start the trial next \
+                 ({EFIVARS}/{ONE_SHOT}-{LOADER}); its entry is taken away again"
+            )),
             "{record:?}"
         );
-        // And one that cannot be opened.
-        std::fs::remove_dir(&uki).expect("removed");
-        std::os::unix::fs::symlink("nowhere", &uki).expect("linked");
-        let record = armed(laptop.path());
-        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert!(
-            record.evidence[0].contains(&format!("/efi/EFI/Linux/{UKI} could not be read")),
-            "{record:?}"
+            !laptop
+                .path()
+                .join("efi/loader/entries")
+                .join(ARMED)
+                .exists(),
+            "the entry is left"
         );
         let laptop = a_laptop();
         std::fs::remove_file(laptop.path().join("proc/cmdline")).expect("removed");
@@ -1556,7 +1815,7 @@ mod tests {
             record.evidence,
             [
                 "atomos-rollback-trial+0-1.conf: systemd-boot started the trial once and counted it off",
-                "the machine came back on atomos_20261222t0304z.efi, the UKI the trial named",
+                "the machine came back on atomos_20261222t0304z.conf, which starts /EFI/ATOMOS/atomos_20261222t0304z.efi, the UKI the trial named",
                 "/efi/loader/entries/atomos-rollback-trial+0-1.conf taken away",
             ]
         );
@@ -1582,7 +1841,7 @@ mod tests {
         put(
             laptop.path(),
             &format!("/efi/loader/entries/{SPENT}"),
-            b"efi /EFI/Linux/atomos_20261222t0304z.efi\n",
+            b"efi /EFI/ATOMOS/atomos_20261222t0304z.efi\n",
         );
         loader(
             laptop.path(),
@@ -1601,7 +1860,7 @@ mod tests {
             "{record:?}"
         );
         assert!(
-            record.evidence[2].contains("came back on \"atomos-rollback-trial\", not on"),
+            record.evidence[2].contains("came back on \"atomos-rollback-trial\", not on an entry"),
             "{record:?}"
         );
         // Counted twice, two trials, none.

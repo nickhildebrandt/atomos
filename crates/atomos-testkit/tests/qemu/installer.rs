@@ -222,10 +222,28 @@ fn started_from_the_medium(
         &[],
         Timeout::Boot.duration(),
     ));
-    let title = format!("atomos Setup: {}", chosen.trim_end_matches(".conf"));
+    // Each machine by the one form of title (REQ-BOOT-237), spelled out
+    // here rather than made by the function under test; and its breaker:
+    // neither the old form, `atomos Setup: <machine>`, nor any other
+    // version than the medium's.
+    for machine in ["laptop", "desk"] {
+        let title =
+            format!("atomos Setup installing {machine} over its disks, the version is {VERSION}");
+        assert!(
+            menu.contains(&title),
+            "the menu shows no {title:?}:\n{menu}"
+        );
+        let old = format!("atomos Setup: {machine}");
+        assert!(!menu.contains(&old), "the menu shows {old:?}:\n{menu}");
+    }
+    let versions: Vec<&str> = menu
+        .split("the version is ")
+        .skip(1)
+        .map(|after| after.get(..VERSION.len()).unwrap_or(after))
+        .collect();
     assert!(
-        menu.contains(&title),
-        "the menu shows no {title:?}:\n{menu}"
+        versions.len() >= 2 && versions.iter().all(|version| *version == VERSION),
+        "the menu names versions {versions:?}, not {VERSION} alone:\n{menu}"
     );
     machine.press(&["ret"]).expect("Enter pressed");
     let said = plain(&machine.finished(Timeout::Boot.duration()));
@@ -409,7 +427,10 @@ fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
 /// what the build's record says the image needs, as a disk fixed in it is
 /// this machine's (decision 0099). `fsck.fat -n` finds the ESP clean -- its
 /// information sector among it -- and a mount of it finds the file written
-/// there, the one deleted still gone, and the UKI.
+/// there, the one deleted still gone, the UKI, and of the entries the
+/// system's alone: no Setup entry and no `loader.conf` on an ESP shared
+/// with another system, whose loader settings are not atomos's (roadmap
+/// M8.32), and no staged name left.
 /// Then atomos's boot entry is read back through efivarfs -- found by the
 /// bytes it ends with, the ESP's partition and atomos's loader, as the disk's
 /// path before them is the guest's to name -- every entry handed over by
@@ -473,7 +494,11 @@ $B grep -q 'Free cluster summary' /fsck.txt || echo "PROBE fsinfo clean"
 $B mount -t vfat -o ro /dev/vdb1 /esp
 echo "PROBE new $($B cat /esp/EFI/OTHER/NEW.TXT)"
 [ -e /esp/EFI/OTHER/OLD.TXT ] || echo "PROBE old gone"
-[ -e /esp/EFI/Linux/atomos_{VERSION}.efi ] && echo "PROBE uki there"
+[ -e /esp/EFI/atomos/atomos_{VERSION}.efi ] && echo "PROBE uki there"
+[ -e /esp/loader/entries/atomos_{VERSION}.conf ] \
+    && [ ! -e /esp/loader/entries/atomos_{VERSION}-setup.conf ] \
+    && [ ! -e /esp/loader/entries/SYSTEM.NEW ] \
+    && [ ! -e /esp/loader/loader.conf ] && echo "PROBE entries there"
 $B umount /esp
 for variable in $V/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-{vendor}; do
     atomos_s $variable && echo "PROBE entry $($B basename $variable -{vendor})"
@@ -670,7 +695,10 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // disk -- whose page cache, read through it, held the FAT from before
     // the mount. As root, in a guest: a mounted ESP refused before a byte is
     // written, and an unmounted one installed onto with what the mount wrote
-    // kept, fsck.fat finding nothing to say. And the boot entry written
+    // kept, fsck.fat finding nothing to say, the version's system entry
+    // there and no Setup entry nor loader.conf on the shared ESP (roadmap
+    // M8.32: its loader settings are the other system's, so nothing keeps
+    // Setup from being started by itself). And the boot entry written
     // through the kernel's own efivarfs on OVMF under Secure Boot -- what
     // the kernel's `validate_load_option` lets through, as real firmware
     // keeps it -- read back there, first in the boot order, naming the disk
@@ -749,6 +777,11 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         ),
         ("old", "the file deleted through the mount is back"),
         ("uki", "the version's UKI is not on the ESP"),
+        (
+            "entries",
+            "the version's system entry is not on the ESP, or a Setup entry, a staged \
+             entry or a loader.conf is",
+        ),
     ] {
         assert!(probe.contains_key(key), "{what}:\n{said}");
     }
@@ -765,6 +798,16 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     let read = |path: &str| esp.file(path, WHOLE).expect("read");
     assert_eq!(read("EFI/OTHER/NEW.TXT"), Some(b"written\n".to_vec()));
     assert_eq!(read("EFI/OTHER/OLD.TXT"), None);
+    // Of the entries the system's alone, and no loader settings of atomos's
+    // on an ESP another system shares.
+    assert!(read(&format!("loader/entries/atomos_{VERSION}.conf")).is_some());
+    for absent in [
+        format!("loader/entries/atomos_{VERSION}-setup.conf"),
+        "loader/entries/SYSTEM.NEW".to_owned(),
+        "loader/loader.conf".to_owned(),
+    ] {
+        assert_eq!(read(&absent), None, "{absent} on the shared ESP");
+    }
     assert_eq!(
         read("EFI/BOOT/BOOTX64.EFI"),
         Some(b"MZ, the other system's boot loader".to_vec()),

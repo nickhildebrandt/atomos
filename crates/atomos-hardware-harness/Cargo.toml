@@ -87,8 +87,8 @@ atomos-hexadecimal = { workspace = true }
 # policies, which a build signs by and the claim `unlock-policy` holds the
 # TPM to (roadmap M9.81); an edge from the test domain to the build
 # domain, named in atomos-conformance's domain table;
-# and the sort key systemd-boot ranks the running UKI by, read by the one
-# model of its order (roadmap M9.84): the rollback's trial ranks beside it.
+# and the `default` atomos writes into loader.conf on an ESP it owns, the
+# one the rollback's trial accepts (roadmap M8.32).
 atomos-image = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's

@@ -19,8 +19,9 @@
 //! creates the pool on at its first start (Q-370): a pool is never written by
 //! a build. Firmware reads the table, finds the ESP, and starts
 //! `/EFI/BOOT/BOOTX64.EFI`: systemd-boot, which starts the newest version's
-//! UKI under `/EFI/Linux/` ([`boot_image`]) and counts the boots of one an
-//! update wrote (decision 0061).
+//! system entry ([`crate::entries`]) -- the version's UKI under
+//! `/EFI/atomos/` ([`boot_image`]) -- and counts the boots of one an update
+//! wrote in its entry's name (decision 0061, roadmap M8.32).
 //!
 //! **A version is its build's moment** (Q-325), UTC to the minute, written
 //! `20261209t0130z`: the name of its UKI carries it, never the bytes of the
@@ -61,10 +62,12 @@
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 //! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
+use std::borrow::Cow;
 use std::io::Write;
 
 use atomos_fat::write::{self as fat, File};
 
+use crate::entries::{self, Version};
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::qcow2::{self, Packed};
 use crate::sector;
@@ -126,18 +129,20 @@ pub fn version_name(version: &str) -> String {
     format!("{NAMED}{version}")
 }
 
-/// Where on the ESP the UKI of `version` lies, as the Boot Loader
-/// Specification's second type of entry, which systemd-boot finds by itself:
-/// `EFI/Linux/atomos_20261209t0130z.efi`. One an update writes carries its
-/// boots to count as well (`+3-0`), until `systemd-bless-boot` takes them
-/// off.
+/// Where on the ESP the UKI of `version` lies:
+/// `EFI/ATOMOS/atomos_20261209t0130z.efi`, which the version's two entries
+/// start ([`crate::entries`]) -- never under `EFI/Linux/`, where
+/// systemd-boot would list an entry of its own for it. Its name never
+/// changes: a version's tries are counted in its system entry's name.
 #[must_use]
 pub fn boot_image(version: &str) -> String {
     format!("{BOOT_IMAGES}/{NAMED}{version}.efi")
 }
 
-/// Where the UKIs of the versions lie on the ESP.
-pub const BOOT_IMAGES: &str = "EFI/Linux";
+/// Where the UKIs of the versions lie on the ESP: atomos's own directory,
+/// spelled as every other file of atomos's there is ([`MEMBERS_FILE`],
+/// [`BESIDE_LOADER`]) -- FAT holds one directory of a name in any case.
+pub const BOOT_IMAGES: &str = "EFI/ATOMOS";
 
 /// The version `name` names: what follows [`version_name`]'s beginning,
 /// a version as a build writes one ([`atomos_init::esp::is_version`]).
@@ -414,8 +419,9 @@ pub struct Layout<'a> {
     pub guid: Guid,
     /// The ESP's identifier.
     pub esp: Guid,
-    /// The UKI: at [`boot_image`] beside the boot loader where the disk
-    /// carries a system in its slot, at [`BOOT_FILE`] itself where it does
+    /// The UKI: at [`boot_image`] beside the boot loader, and started by
+    /// the version's two entries ([`crate::entries`]), where the disk
+    /// carries a system in its slot; at [`BOOT_FILE`] itself where it does
     /// not.
     pub uki: &'a [u8],
     /// What else is on the ESP: on an installed machine's disk, the copy of
@@ -476,6 +482,9 @@ pub enum Error {
     /// it cannot hold.
     #[error("the EFI System Partition")]
     Esp(#[from] fat::Error),
+    /// A version that names no entry.
+    #[error(transparent)]
+    Unversioned(#[from] crate::entries::Unversioned),
     /// The partition table refused the layout.
     #[error("the partition table")]
     Table(#[from] gpt::Error),
@@ -600,20 +609,43 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     // fitting at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
     let esp_first = u32::try_from(placed.esp.0).unwrap_or(u32::MAX);
-    let named = layout.system.map(|system| boot_image(system.version));
-    let booting: Vec<(&str, &'a [u8])> = match (layout.system, &named) {
-        (Some(system), Some(image)) => {
-            vec![(BOOT_FILE, system.loader), (image.as_str(), layout.uki)]
+    let booting: Vec<(String, Cow<'a, [u8]>)> = match layout.system {
+        Some(system) => {
+            let version = Version::new(system.version)?;
+            let mut booting = vec![
+                (BOOT_FILE.to_owned(), Cow::Borrowed(system.loader)),
+                (boot_image(system.version), Cow::Borrowed(layout.uki)),
+            ];
+            for kind in [entries::Kind::System, entries::Kind::Setup] {
+                booting.push((
+                    entries::path(version, kind),
+                    Cow::Owned(entries::installed(version, kind).into_bytes()),
+                ));
+            }
+            // The ESP is atomos's own: systemd-boot's default names system
+            // entries alone, so that no Setup entry is ever started where
+            // nobody chose it (roadmap M8.32).
+            booting.push((
+                entries::LOADER_CONF.to_owned(),
+                Cow::Owned(entries::loader_conf().into_bytes()),
+            ));
+            booting
         }
-        _ => vec![(BOOT_FILE, layout.uki)],
+        None => vec![(BOOT_FILE.to_owned(), Cow::Borrowed(layout.uki))],
     };
     let installed = layout
         .system
         .map(|_| (HOST_KEY_TO_MAKE, HOST_KEY_TO_MAKE_SAYS));
     let files = booting
-        .into_iter()
-        .chain(layout.beside.iter().map(|file| (file.path, file.contents)))
-        .chain(installed);
+        .iter()
+        .map(|(path, contents)| (path.as_str(), contents.clone()))
+        .chain(
+            layout
+                .beside
+                .iter()
+                .map(|file| (file.path, Cow::Borrowed(file.contents))),
+        )
+        .chain(installed.map(|(path, says)| (path, Cow::Borrowed(says))));
     let esp = fat::written(
         files,
         fat::Layout {

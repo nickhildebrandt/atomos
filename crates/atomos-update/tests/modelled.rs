@@ -40,6 +40,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_image::entries;
 use atomos_init::esp::boot_count;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::machine::SlotName;
@@ -140,44 +141,52 @@ fn put_back(machine: &Machine, held: &BTreeMap<PathBuf, Vec<u8>>) {
     }
 }
 
-/// The name of the UKI systemd-boot starts next on `machine`'s ESP, below
-/// `EFI/Linux`.
+/// The name of the system entry systemd-boot starts next on `machine`'s
+/// ESP, below `loader/entries` (roadmap M8.32): the one model of its menu
+/// over the ESP's UKIs, its entries and its `loader.conf`.
 fn uki_started_next(machine: &Machine) -> String {
-    let linux = machine.esp().join("EFI/Linux");
-    let files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&linux)
-        .expect("listed")
-        .map(|entry| {
-            let name = entry.expect("an entry").file_name();
-            let name = name.into_string().expect("text");
-            let bytes = std::fs::read(linux.join(&name)).expect("read");
-            (format!("EFI/Linux/{name}"), bytes)
-        })
-        .collect();
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    for directory in [atomos_image::disk::BOOT_IMAGES, entries::ENTRIES] {
+        let Ok(listed) = std::fs::read_dir(machine.esp().join(directory)) else {
+            continue;
+        };
+        for entry in listed {
+            let path = entry.expect("an entry").path();
+            if path.is_file() {
+                let name = path.file_name().expect("a name").to_string_lossy();
+                files.push((
+                    format!("{directory}/{name}"),
+                    std::fs::read(&path).expect("read"),
+                ));
+            }
+        }
+    }
+    if let Ok(conf) = std::fs::read(machine.esp().join(entries::LOADER_CONF)) {
+        files.push((entries::LOADER_CONF.to_owned(), conf));
+    }
     let files: Vec<(&str, &[u8])> = files
         .iter()
         .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
         .collect();
-    let started = atomos_image::read::started_in(&files).expect("one UKI started");
-    started
-        .strip_prefix("EFI/Linux/")
-        .unwrap_or(&started)
-        .to_owned()
+    let menu = atomos_image::read::menu_of(&files);
+    atomos_image::boot_entries::started(&menu, Some(entries::DEFAULT), <str as PartialEq>::eq)
+        .expect("no tie")
+        .expect("one entry started")
+        .file
+        .clone()
 }
 
-/// The version a UKI's file `name` is of, by its stem, `atomos_<version>`.
+/// The version a system entry's file `name` is of, by its stem,
+/// `atomos_<version>`.
 fn version_of(name: &str) -> String {
-    let named = boot_count::read(name).expect("a UKI's name");
-    named
-        .stem()
-        .trim_start_matches("atomos_")
-        .trim_end_matches(".efi")
-        .to_owned()
+    let named = boot_count::read(name).expect("an entry's name");
+    named.stem().trim_start_matches("atomos_").to_owned()
 }
 
-/// The names of the newer version's UKIs on `machine`'s ESP, below
-/// `EFI/Linux`, in order.
+/// The names of the newer version's system entries on `machine`'s ESP,
+/// below `loader/entries`, in order.
 fn newer_ukis(machine: &Machine) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(machine.esp().join("EFI/Linux"))
+    let mut names: Vec<String> = std::fs::read_dir(machine.esp().join(entries::ENTRIES))
         .expect("listed")
         .map(|entry| {
             entry
@@ -194,12 +203,13 @@ fn newer_ukis(machine: &Machine) -> Vec<String> {
     names
 }
 
-/// The UKI at `name` on `machine`'s ESP renamed to `to`.
+/// The system entry at `name` on `machine`'s ESP renamed to `to`, as
+/// systemd-boot and `systemd-bless-boot` rename it.
 fn renamed(machine: &Machine, name: &str, to: &boot_count::Named) {
-    let linux = machine.esp().join("EFI/Linux");
+    let directory = machine.esp().join(entries::ENTRIES);
     moved(
-        Name::path(&linux.join(name)),
-        Name::path(&linux.join(to.to_string())),
+        Name::path(&directory.join(name)),
+        Name::path(&directory.join(to.to_string())),
         Existing::Refused,
     )
     .expect("renamed");
@@ -320,9 +330,7 @@ fn holds(machine: &Machine, update: &Update, modelled: Modelled) -> Result<(), S
             "the newer version's UKIs count the tries left as {counts:?}, the model {modelled_counts:?}"
         ));
     }
-    let running = machine
-        .esp()
-        .join(format!("EFI/Linux/atomos_{RUNNING}.efi"));
+    let running = machine.esp().join(atomos_image::disk::boot_image(RUNNING));
     if !running.is_file() {
         return Err(format!(
             "the running version's UKI is gone: {}",
@@ -395,9 +403,14 @@ fn the_update_and_its_fallback_hold_to_their_model_through_cuts_aborts_and_start
 /// taken: the writer's own order is not changed, only what a cut of a
 /// writer in the wrong order would leave.
 fn in_place_first(machine: &Machine, update: &Update) {
+    let newer = entries::Version::new(NEWER).expect("a moment");
     machine.write(
-        &format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"),
+        &format!("efi/{}", atomos_image::disk::boot_image(NEWER)),
         &update.uki,
+    );
+    machine.write(
+        &format!("efi/{}/atomos_{NEWER}+3-0.conf", entries::ENTRIES),
+        entries::installed(newer, entries::Kind::System),
     );
 }
 

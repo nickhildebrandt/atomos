@@ -47,18 +47,23 @@ impl Medium for InMemory {
 }
 
 /// The smallest FAT32 volume atomos's writer makes, holding a version's
-/// UKI, its staged copy and another system's loader: what lies where.
+/// UKI, its staged copy, its system entry and another system's loader:
+/// what lies where.
 fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
     let uki = vec![0xA5; 9_000];
     let volume = fat::write(
         &[
             fat::File {
-                path: "EFI/Linux/atomos_20261213t1200z+3-0.efi",
+                path: "EFI/atomos/atomos_20261213t1200z.efi",
                 contents: &uki,
             },
             fat::File {
-                path: "EFI/Linux/20261213t1200z.new",
+                path: "EFI/atomos/20261213t1200z.new",
                 contents: &uki,
+            },
+            fat::File {
+                path: "loader/entries/atomos_20261213t1200z+3-0.conf",
+                contents: b"title atomos\nefi /EFI/atomos/atomos_20261213t1200z.efi\n",
             },
             fat::File {
                 path: "EFI/BOOT/BOOTX64.EFI",
@@ -111,15 +116,30 @@ proptest::proptest! {
         let Ok(mut volume) = Editor::open(&disk, 0, bytes) else {
             return Ok(());
         };
-        let _ = volume.file("EFI/Linux/atomos_20261213t1200z+3-0.efi", WHOLE);
-        let Ok(sharing) = volume.sharing(atomos_init::esp::BOOT_IMAGES) else {
-            return Ok(());
-        };
-        for set in &sharing {
-            for name in atomos_init::esp::forgotten(set, &atomos_init::esp::Started::default()) {
-                let _ = volume.forgotten(&format!("{}/{name}", atomos_init::esp::BOOT_IMAGES));
+        let _ = volume.file("EFI/atomos/atomos_20261213t1200z.efi", WHOLE);
+        for directory in [atomos_init::esp::ENTRIES, atomos_init::esp::BOOT_IMAGES] {
+            let Ok(sharing) = volume.sharing(directory) else {
+                continue;
+            };
+            for set in &sharing {
+                for name in atomos_init::esp::forgotten(set, &atomos_init::esp::Started::default()) {
+                    let _ = volume.forgotten(&format!("{directory}/{name}"));
+                }
             }
         }
-        let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");
+        let _ = volume.put("EFI/atomos/STAGED.NEW", b"a staged UKI");
     }
+}
+
+/// Verifies: the names `atomos install --beside` stages its entries under
+/// (`atomos_image::entries::STAGED`) are the ones the start's repair takes
+/// away where a cut left them (`atomos_init::esp::STAGED_ENTRIES`), so that
+/// none stays for the update to refuse on for ever (setupentry review,
+/// finding 5). Technique: equivalence of the two lists. Oracle:
+/// specification.
+#[test]
+fn every_entry_an_install_stages_is_one_the_repair_takes_away() {
+    let repaired = atomos_init::esp::STAGED_ENTRIES
+        .map(|name| format!("{}/{name}", atomos_init::esp::ENTRIES));
+    assert_eq!(atomos_image::entries::STAGED.map(str::to_owned), repaired);
 }

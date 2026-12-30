@@ -14,8 +14,17 @@ an installed machine's disks by `atomos install`, the project's medium by
 
 Every disk of a machine is one layout (`atomos_engine::disks`,
 `atomos_image::disk`): the [partition table](gpt.md), the [ESP](fat.md) of
-1 GiB with systemd-boot at the fallback path and the UKI under its version,
-`EFI/Linux/atomos_<version>.efi` -- the system's two slots, each
+1 GiB with systemd-boot at the fallback path, the UKI once under its
+version, `EFI/atomos/atomos_<version>.efi`, and the two entries that start
+it in `loader/entries/`: the system's, `atomos_<version>.conf`, whose name
+carries the version's count of tries once an update puts it on trial, and
+atomos Setup's, `atomos_<version>-setup.conf` with the options `@1`, which
+counts nothing, each titled with the version (`atomos, the version is
+<version>`, `atomos Setup, the version is <version>`; roadmap M8.32) --
+and `loader/loader.conf` with `default atomos_*[0-9]z.conf`, the system
+entries alone, so that systemd-boot never starts Setup by itself, not even
+where no system entry has a try left (decision 0260 as amended
+2026-12-28) -- the system's two slots, each
 partition named for where it lies and never renamed: system A, `atomos-a`,
 holding the system image, verity A, `atomos-a-verity`, its hash tree and
 parity, and system B and verity B, `atomos-b` and `atomos-b-verity`, empty
@@ -173,15 +182,19 @@ reads it -- the raw disk byte for byte, or a [qcow2](qcow2.md) of the test
 harness's through its tables -- then the partition table, in
 the logical sectors the disk is laid out in, found where its header is, byte
 512 or byte 4096 (decision 0133), for the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
-version's under `EFI/Linux/` that systemd-boot at the fallback path starts, or,
+version's that systemd-boot at the fallback path starts by its system entry
+in `loader/entries/`, or,
 on an installer medium, the UKI of the entry its `loader/loader.conf` names
 as the default -- its first machine's, where the menu begins -- or, on a disk with neither,
 `EFI/BOOT/BOOTX64.EFI` itself, which is what the firmware starts. Beside another system, systemd-boot is
-`EFI/atomos/atomos.efi` and `EFI/Linux` is the eight-and-three `LINUX` the
-installer writes; names are matched as FAT matches them, in any case. Of the
-versions' UKIs the reader takes the one systemd-boot starts: one with no tries
-left (`+0-N`) last, then the newest, then the most tries left; `.efi` in any
-case. With it the reader gives its name, counter and all, its version and the
+`EFI/atomos/atomos.efi`; names are matched as FAT matches them, in any
+case. Of the entries the reader takes the one systemd-boot starts, as
+`atomos_image::boot_entries`, the one model of its order, has it: the menu
+ranked as systemd-boot 257 ranks it -- one with no tries left (`+0-N`)
+last, then by each entry's sort key and version, the newest first -- and
+of it the first entry whose ID the `default` of `loader/loader.conf`
+matches, else the first of the menu; the UKI is the one that entry's `efi`
+names. With it the reader gives its name, counter and all, its version and the
 boot loader that starts it -- read only where atomos's own is not under
 `EFI/atomos/` -- which the disk `atomos test` starts a disk image's test UKI
 from holds the same way. A disk of gigabytes is opened, not loaded: the reader

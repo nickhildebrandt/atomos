@@ -264,7 +264,11 @@ machine's name typed out at its console
 
 ## Trying the new version
 
-The boot entry's filename carries a counter of tries, as the UAPI Group's
+Each version has two boot entries on the EFI System Partition, both
+starting the version's one unified kernel image: the system's, titled
+"atomos, the version is" and the version, and atomos Setup's, titled "atomos
+Setup, the version is" and the version. The system entry's filename carries
+a counter of tries, as the UAPI Group's
 Boot Loader Specification describes for automatic boot assessment: an entry
 named `+3-0` has three tries left. On each start, systemd-boot picks the newest
 entry with tries left and counts one off before it starts it.
@@ -285,23 +289,27 @@ When the tries are used up, systemd-boot starts the previous version, which
 never stopped being there. The machine does not write the failed version
 again.
 
-atomos Setup, the installer every image carries, is a second entry of the
-same file: systemd-boot counts a start of Setup as a try of the version, as
-it counts any start of the file. Setup never reaches `boot-complete.target`,
-so it would spend the version's tries without the version ever having run.
-`atomos-init` therefore gives the try back as Setup starts, before anything
-else runs: it renames the file to the count it had before that start. A
-person who opens Setup from the boot menu while a version is on trial takes
-none of its tries.
+atomos Setup, the installer every image carries, starts by an entry of its
+own whose name carries no counter: systemd-boot counts nothing for its
+start and renames nothing, so a person who opens Setup from the boot menu
+while a version is on trial takes none of its tries. Setup's entry is
+sorted after every system entry, so the machine never starts Setup by
+itself while a version has a try left.
 
-{{#diagram setup-gives-back-its-try}}
+{{#diagram setup-counts-no-try}}
 
-The try is worked out from the name alone, as nothing else records the
-name before the start. One name is shared by two states: `+0-3` is both a
-new version's last try and the previous version, out of its own single try,
-started twice more. atomos reads it as the last try. The previous version
-then gets one try back; no version ever gets more tries than it had, or
-one.
+When no version has a try left, systemd-boot sorts every system entry
+last. Sorting alone would then make the newest version's Setup the entry it
+starts by default, and Setup would write over the machine's disks after a
+power cut with nobody choosing it. So the boot loader's settings on the EFI
+System Partition, `loader/loader.conf`, name a default that matches system
+entries alone, `atomos_*[0-9]z.conf`: the newest version's system starts
+again, stops where it stops, and the machine waits there until a person
+chooses in the boot menu, Setup among the choices.
+
+On a disk shared with another system, installed with `atomos install
+--beside`, those settings belong to the other system. No Setup entry is
+written there, by the installation or by an update.
 
 ## What this protects, and what it does not
 
@@ -309,11 +317,6 @@ one.
   not. The limit is generous on purpose, and it is the limit.
 - **A start that hangs before the system is up** waits for a watchdog, a
   person or a power cut: nothing of the system runs yet to count the time.
-- **A Setup start that stops early keeps its try.** The try is given back
-  once the EFI System Partition is mounted, after the system's root. A
-  Setup start that fails before that stops, says why, and says that the try
-  stays counted, naming the file: the version on trial then has one try
-  fewer.
 - **Good means no unit failed**, not that the machine does its job. A health
   check derived from the services the configuration names is planned.
 - **Two builds of the same inputs are the same version**: a version is the

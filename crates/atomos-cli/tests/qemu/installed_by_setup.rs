@@ -180,6 +180,15 @@ fn started_into_setup(
     (overlay, atomos_image::installer::entry_id("box"), fitted)
 }
 
+/// The title of the medium's entry that installs `machine` of `version`,
+/// as the menu shows it (`atomos_image::entries::title`).
+fn installing(machine: &str, version: &str) -> String {
+    atomos_image::entries::title(
+        atomos_image::entries::Act::Install { machine },
+        atomos_image::entries::Version::new(version).expect("a version"),
+    )
+}
+
 /// `text` as UTF-16, its nought after it: as systemd-boot reads an entry's
 /// name from a variable.
 pub(super) fn utf_16(text: &str) -> Vec<u8> {
@@ -189,8 +198,8 @@ pub(super) fn utf_16(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The machine started from `disks` in `at` into Setup's entry `entry` --
-/// highlighted by `LoaderEntryOneShot`, which under `menu-force` starts
+/// The machine started from `disks` in `at` into Setup's entry `entry` of
+/// the medium's `version` -- the menu showing its title -- highlighted by `LoaderEntryOneShot`, which under `menu-force` starts
 /// nothing by itself, and chosen by Enter once the menu shows it -- under
 /// its project's db certificate in `keys` -- its firmware's db trusting `beside`'s
 /// certificates too, in DER -- its firmware's variables kept in the
@@ -201,13 +210,13 @@ pub(super) fn utf_16(text: &str) -> Vec<u8> {
 fn booted_into_setup(
     at: &Path,
     (keys, beside): (&Path, &[&[u8]]),
-    entry: &str,
+    (entry, version): (&str, &str),
     disks: Vec<Disk>,
 ) -> Machine {
     booted_into_setup_showing(
         at,
         (keys, beside),
-        entry,
+        (entry, version),
         (disks, machine::Display::OF_A_MACHINE),
     )
 }
@@ -216,7 +225,7 @@ fn booted_into_setup(
 fn booted_into_setup_showing(
     at: &Path,
     (keys, beside): (&Path, &[&[u8]]),
-    entry: &str,
+    (entry, version): (&str, &str),
     (disks, display): (Vec<Disk>, machine::Display),
 ) -> Machine {
     let firmware = Firmware::enrolled_beside(&db_certificate(keys), beside, at).changed(
@@ -249,7 +258,7 @@ fn booted_into_setup_showing(
     // variable highlights, as a person chooses the machine.
     menu_shown(
         &machine,
-        &format!("atomos Setup: {}", entry.trim_end_matches(".conf")),
+        &installing(entry.trim_end_matches(".conf"), version),
     );
     machine.press(&["ret"]).expect("Enter pressed");
     machine
@@ -364,7 +373,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let mut machine = booted_into_setup(
         &run,
         (&db, &[]),
-        &entry,
+        (&entry, &version),
         vec![
             booted_from(&overlay),
             named_by_its_serial(&target, machine::Format::Raw),
@@ -383,7 +392,8 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let installed = atomos_image::read::image(&target).expect("the disk Setup wrote");
     assert!(installed.uki == fitted, "the disk starts another UKI");
     // The version built, which the machine is told it runs (`IMAGE_VERSION`,
-    // Q-325) by the name of the UKI it starts, its count aside.
+    // Q-325) by the name of the system entry that starts it, its count
+    // aside (roadmap M8.32).
     let started = installed
         .started
         .as_ref()
@@ -471,7 +481,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // medium given the serial the settings name. Oracle: what Setup says,
     // and the medium's partition table read back as it was.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
     let db = project_keys(&project.join(atomos_config::project::FILE));
     let (overlay, entry, _) =
@@ -492,7 +502,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     let machine = booted_into_setup(
         &run,
         (&db, &[]),
-        &entry,
+        (&entry, &version),
         vec![named_by_its_serial(&overlay, machine::Format::Qcow2)],
     );
     let said = plain(&machine.until(&["nothing has been written"], setup_patience()));
@@ -733,7 +743,7 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
     // Oracle: what Setup says on the console, the kernel's own words for
     // the disk among it, and the whole disk's digest before and after.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
     let db = project_keys(&project.join(atomos_config::project::FILE));
     let (overlay, entry, _) =
@@ -768,7 +778,7 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
         let machine = booted_into_setup(
             &run,
             (&db, &[]),
-            &entry,
+            (&entry, &version),
             vec![
                 booted_from(&overlay),
                 named_by_its_serial(&target, machine::Format::Raw),
@@ -830,7 +840,7 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
     // person types it. Oracle: what Setup says, and the disk's ESP read
     // back -- a machine's ID drawn anew, the operator's settings.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
     let db = project_keys(&project.join(atomos_config::project::FILE));
     let (overlay, entry, fitted) =
@@ -843,7 +853,7 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
     let mut machine = booted_into_setup(
         &run,
         (&db, &[]),
-        &entry,
+        (&entry, &version),
         vec![
             booted_from(&overlay),
             named_by_its_serial(&target, machine::Format::Raw),
@@ -979,7 +989,7 @@ fn box_keeping_a_file(at: &Path) -> KeptAFile {
     let mut machine = booted_into_setup(
         &installs,
         (&db, &[]),
-        &entry,
+        (&entry, &version),
         vec![
             booted_from(&overlay),
             named_by_its_serial(&target, machine::Format::Raw),
@@ -1014,7 +1024,7 @@ fn started_into_setup_again(run: &Path, scenario: &KeptAFile) -> (Machine, Strin
     let machine = booted_into_setup(
         run,
         (&scenario.keys, &[]),
-        &scenario.entry,
+        (&scenario.entry, &scenario.version),
         vec![
             booted_from(&scenario.overlay),
             named_by_its_serial(&scenario.target, machine::Format::Raw),
@@ -1147,7 +1157,7 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     // before (clarity round 27, strand S, its run 4), and the consoles'
     // whole scrollback once mapped -- and the blank disk read back blank.
     let at = workspace();
-    let (project, medium, _) = medium_with(&at, Some(DESKTOP));
+    let (project, medium, version) = medium_with(&at, Some(DESKTOP));
     let db = project_keys(&project.join(atomos_config::project::FILE));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
@@ -1158,7 +1168,7 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     let machine = booted_into_setup_showing(
         &run,
         (&db, &[]),
-        &atomos_image::installer::entry_id("box"),
+        (&atomos_image::installer::entry_id("box"), &version),
         (
             vec![
                 Disk {
@@ -1257,7 +1267,7 @@ fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_an
         let machine = booted_into_setup(
             &run,
             (&db, beside),
-            &entry,
+            (&entry, &version),
             vec![
                 booted_from(&overlay),
                 named_by_its_serial(&target, machine::Format::Raw),
@@ -1363,7 +1373,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // s." before 2026-12-27) -- and the disk the settings name read back
     // blank.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let db = project_keys(&project.join(atomos_config::project::FILE));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
@@ -1387,7 +1397,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
             ..described_with_a_harness_line(&run)
         },
     );
-    let said = menu_shown(&machine, "atomos Setup: box");
+    let said = menu_shown(&machine, &installing("box", &version));
     drop(machine);
     eprintln!("{said}");
     assert!(

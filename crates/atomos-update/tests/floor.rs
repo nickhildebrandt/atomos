@@ -291,7 +291,10 @@ fn a_boot_not_marked_good_records_and_raises_nothing_past_its_condition() {
     provisioned(&emulator, installed);
     let policy = proven_policy(&emulator);
     let machine = Machine::new(None);
-    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    // The version's system entry, which counts its tries; its UKI under
+    // `EFI/ATOMOS/` is never renamed (roadmap M8.32).
+    let listed =
+        |name: &str| machine.path(&format!("efi/{}/{name}", atomos_image::entries::ENTRIES));
     let interposed = Interposed::before(&emulator);
     let context = Context {
         tpm: Device::Emulator {
@@ -302,21 +305,21 @@ fn a_boot_not_marked_good_records_and_raises_nothing_past_its_condition() {
     // On trial, its tries left; then marked bad.
     for (from, to) in [
         (
-            format!("atomos_{RUNNING}.efi"),
-            format!("atomos_{RUNNING}+2-1.efi"),
+            format!("atomos_{RUNNING}.conf"),
+            format!("atomos_{RUNNING}+2-1.conf"),
         ),
         (
-            format!("atomos_{RUNNING}+2-1.efi"),
-            format!("atomos_{RUNNING}+0-1.efi"),
+            format!("atomos_{RUNNING}+2-1.conf"),
+            format!("atomos_{RUNNING}+0-1.conf"),
         ),
     ] {
         moved(
-            Name::path(&linux(&from)),
-            Name::path(&linux(&to)),
+            Name::path(&listed(&from)),
+            Name::path(&listed(&to)),
             Existing::Replaced,
         )
         .expect("counted");
-        machine.counted_in(Some(&format!("atomos_{RUNNING}+2-1.efi")));
+        machine.counted_in(Some(&format!("atomos_{RUNNING}+2-1.conf")));
         assert_eq!(
             ran(&context, &["marked-good"]),
             1,
@@ -336,10 +339,11 @@ fn a_boot_not_marked_good_records_and_raises_nothing_past_its_condition() {
         holding(&emulator, NvIndex::Proven, &policy),
         Held::Written(at)
     );
-    // Marked good since -- its UKI under its name alone: both written.
+    // Marked good since -- its system entry under its name alone: both
+    // written.
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+0-1.conf"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}.conf"))),
         Existing::Replaced,
     )
     .expect("marked good");

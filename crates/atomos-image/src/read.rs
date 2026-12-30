@@ -10,9 +10,10 @@
 //! way a hypervisor does -- the disk a guest sees, wherever the format keeps
 //! each part of it -- then the partition table for the ESP, then its FAT, by
 //! atomos's one reader of it (`atomos_fat::read`), for the UKI: on a disk
-//! whose system is in a slot, the version's under `EFI/Linux/` that
-//! systemd-boot at `EFI/BOOT/BOOTX64.EFI` starts (decision 0061); on any
-//! other, the file at that fallback path itself.
+//! whose system is in a slot, the one the entry systemd-boot at
+//! `EFI/BOOT/BOOTX64.EFI` starts names -- a version's system entry under
+//! `loader/entries/` (decision 0061, roadmap M8.32); on any other, the file
+//! at that fallback path itself.
 //!
 //! Nothing is read that is not needed: a disk of many gigabytes is opened, not
 //! loaded. Each format is read as it is specified, not only as this project
@@ -206,32 +207,34 @@ pub enum Unreadable {
     /// No file where the firmware looks.
     #[error("no {BOOT_FILE} on the EFI System Partition")]
     NoBootFile,
-    /// UKIs under `EFI/Linux` of which systemd-boot makes no entry -- no PE
-    /// image of this machine's, or no `.osrel` that names the system
-    /// ([`crate::boot_entries::of_uki`]) -- and no other: the boot loader
+    /// Files under `EFI/Linux` or `loader/entries` of which systemd-boot
+    /// makes no entry -- a UKI that is no PE image of this machine's or
+    /// names the system in no `.osrel` ([`crate::boot_entries::of_uki`]),
+    /// an entry whose program is not there
+    /// ([`crate::boot_entries::of_conf`]) -- and no other: the boot loader
     /// starts none of them.
     #[error(
-        "systemd-boot makes no entry of {}, under {}: no UKI it reads names the system in an .osrel",
+        "systemd-boot makes no entry of {}: no UKI under {} names the system in an .osrel, and \
+         no entry under {} names a program that is there",
         files.join(", "),
-        crate::boot_entries::UNIFIED
+        crate::boot_entries::UNIFIED,
+        crate::boot_entries::DESCRIBED
     )]
     NoEntry {
-        /// Their names.
+        /// Their paths from the ESP's root.
         files: Vec<String>,
     },
     /// Two entries systemd-boot ranks the same, first in its menu, of two
     /// files of different bytes.
     #[error(transparent)]
     Tie(#[from] crate::boot_entries::Error),
-    /// systemd-boot starts a Type #1 entry, which names its own program:
-    /// what starts is no UKI under `EFI/Linux` a test's image is laid over.
+    /// systemd-boot starts an entry that names a kernel (`linux`), not a
+    /// UKI (`efi`): what starts is no UKI a test's image is laid over.
     #[error(
-        "systemd-boot starts {}/{file}, an entry that names its own program, before every UKI \
-         under {}",
-        crate::boot_entries::DESCRIBED,
-        crate::boot_entries::UNIFIED
+        "systemd-boot starts {}/{file}, an entry that names a kernel to start, not a UKI",
+        crate::boot_entries::DESCRIBED
     )]
-    Described {
+    Kernel {
         /// Its file.
         file: String,
     },
@@ -265,10 +268,10 @@ pub struct Image {
     /// starts, or on an installer medium the UKI of the entry its menu
     /// begins on, its `default`.
     pub uki: Vec<u8>,
-    /// What starts that UKI where it is a version's under `EFI/Linux/`
-    /// (decision 0061), or a machine's on an installer medium: nothing for
-    /// a UKI, a disk that holds it where the firmware looks, or one with no
-    /// boot loader to start it by.
+    /// What starts that UKI where an entry of systemd-boot's starts it -- a
+    /// version's system entry (decision 0061), or a machine's on an
+    /// installer medium: nothing for a UKI, a disk that holds it where the
+    /// firmware looks, or one with no boot loader to start it by.
     pub started: Option<Started>,
     /// The list of the partitions the machine may create its pools on, as
     /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
@@ -289,17 +292,18 @@ pub struct Image {
     pub entry: Option<LoadOption>,
 }
 
-/// How a disk's ESP starts the version whose UKI it holds under
-/// `EFI/Linux/`: what a disk that starts the same version elsewhere -- the
+/// How a disk's ESP starts the version whose UKI and entries it holds:
+/// what a disk that starts the same version elsewhere -- the
 /// one `atomos test` starts a disk image's test image from -- holds as this
 /// one does, so that the machine boots as it would from this one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
-    /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
-    /// has one -- `atomos_20261209t0130z+2-1.efi` -- as systemd-boot reads
-    /// and renames it: the entry it starts first
-    /// ([`crate::boot_entries::started`]); on an installer medium its name
-    /// in its machine's directory, which counts nothing.
+    /// The name of the entry systemd-boot starts
+    /// ([`crate::boot_entries::started`]): a version's system entry under
+    /// `loader/entries/`, its boot counter with it where it has one --
+    /// `atomos_20261209t0130z+2-1.conf` -- as systemd-boot reads and renames
+    /// it; on an installer medium the machine's entry, which counts
+    /// nothing.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
     /// `EFI/ATOMOS/` on an ESP shared with another system
@@ -395,8 +399,15 @@ fn menu(
 /// A file of an ESP's directory: its name and its contents.
 type Named<'a> = (&'a str, &'a [u8]);
 
-/// A path a `.conf` writes, `\EFI\Linux\a.efi` or `/EFI/Linux/a.efi`, as a
-/// path from the ESP's root is written here: `EFI/Linux/a.efi`.
+/// A UKI as the menu reads it off a FAT: its name, where its chain starts
+/// and its length, and the part of it the menu reads.
+type Part = (String, (u32, u64), Vec<u8>);
+
+/// A `.conf` as the menu reads it off a FAT: its name and its text.
+type Text = (String, Vec<u8>);
+
+/// A path a `.conf` writes, `\EFI\ATOMOS\a.efi` or `/EFI/ATOMOS/a.efi`, as
+/// a path from the ESP's root is written here: `EFI/ATOMOS/a.efi`.
 fn from_the_root(path: &str) -> String {
     path.trim_start_matches(['/', '\\']).replace('\\', "/")
 }
@@ -409,68 +420,122 @@ fn listed_in(files: &[(&str, &[u8])], path: &str) -> bool {
         .any(|(file, _)| file.eq_ignore_ascii_case(path))
 }
 
-/// The name of the UKI under `EFI/Linux/` that `menu` ([`menu`]) starts,
-/// `same` saying whether two of its files hold the same bytes, where
-/// `unified`, the names of the UKIs under `EFI/Linux/`, holds one.
-///
-/// # Errors
-///
-/// As [`started_in`].
-fn started_of(
-    unified: &[&str],
-    menu: &[crate::boot_entries::Entry],
-    same: impl FnMut(&str, &str) -> bool,
-) -> Result<String, Unreadable> {
-    match crate::boot_entries::started(menu, same)? {
-        Some(entry) if entry.kind == crate::boot_entries::Kind::Described => {
-            Err(Unreadable::Described {
-                file: entry.file.clone(),
-            })
-        }
-        Some(entry) => Ok(entry.file.clone()),
-        None => Err(Unreadable::NoEntry {
-            files: unified.iter().map(|file| (*file).to_owned()).collect(),
-        }),
-    }
+/// The pattern systemd-boot's settings name as the `default`, `settings`
+/// being `loader/loader.conf` where it is there: its last `default` line
+/// ([`crate::boot_entries::value`]).
+fn default_of(settings: Option<&[u8]>) -> Option<String> {
+    settings.and_then(|settings| crate::boot_entries::value(settings, "default"))
 }
 
-/// The path of the UKI an ESP of `files` starts, as [`Image::uki`] is found:
-/// the one systemd-boot starts first of its menu ([`menu_of`],
-/// [`crate::boot_entries::started`]), or, where `EFI/Linux/` holds no UKI,
-/// the one of the entry an installer medium's menu begins on (`medium`),
-/// and where there is none either, the file at the fallback path.
+/// The program the `.conf` entry `file` names, `found` as it was read at
+/// the path its `efi` line names: none where it is not there, and so no
+/// entry -- systemd-boot takes a `.conf` into its menu only where its
+/// program is there (`boot_entry_add_type1`), and the menu read here is
+/// made by the same finding of a file, so none is only a program gone
+/// between the two reads.
+fn program_of(found: Option<Vec<u8>>, file: &str) -> Result<Vec<u8>, Unreadable> {
+    found.ok_or_else(|| Unreadable::NoEntry {
+        files: vec![format!("{}/{file}", crate::boot_entries::DESCRIBED)],
+    })
+}
+
+/// What systemd-boot starts of `menu` ([`menu`]), `default` being its
+/// settings' pattern and `same` saying whether two of its files hold the
+/// same bytes: the entry, and the path of the UKI it starts from the ESP's
+/// root -- a UKI's own under `EFI/Linux/`, or the one a `.conf` names as
+/// its `efi`, read by `efi` from that entry's text. Nothing for an empty
+/// menu.
 ///
 /// # Errors
 ///
 /// [`Unreadable::Tie`] where two files of different bytes rank the same
-/// first, [`Unreadable::Described`] where a `.conf` starts first, and
-/// [`Unreadable::NoEntry`] where `EFI/Linux/` holds UKIs systemd-boot makes
-/// no entry of.
-pub fn started_in(files: &[(&str, &[u8])]) -> Result<String, Unreadable> {
-    use crate::boot_entries::{self, DESCRIBED, UNIFIED};
-    let unified: Vec<_> = in_directory(files, UNIFIED)
-        .filter(|(name, _)| boot_entries::unified(name))
-        .collect();
-    if unified.is_empty() {
-        let at = |path: &str| {
-            Ok(files
-                .iter()
-                .find(|(file, _)| file.eq_ignore_ascii_case(path))
-                .map(|(_, contents)| *contents))
-        };
-        return Ok(medium(at)?.map_or_else(|| crate::disk::BOOT_FILE.to_owned(), |(path, _)| path));
-    }
-    let described: Vec<_> = in_directory(files, DESCRIBED).collect();
-    let menu = menu(&unified, &described, |path| listed_in(files, path));
-    let bytes = |file: &str| {
-        unified
-            .iter()
-            .find(|(name, _)| *name == file)
-            .map(|(_, contents)| contents)
+/// first, and [`Unreadable::Kernel`] where the entry it starts names a
+/// kernel and no UKI.
+fn started_of(
+    menu: &[crate::boot_entries::Entry],
+    default: Option<&str>,
+    same: impl FnMut(&str, &str) -> bool,
+    mut efi: impl FnMut(&str) -> Option<String>,
+) -> Result<Option<(crate::boot_entries::Entry, String)>, Unreadable> {
+    use crate::boot_entries::{DESCRIBED, Kind, UNIFIED};
+    let Some(entry) = crate::boot_entries::started(menu, default, same)? else {
+        return Ok(None);
     };
-    let names: Vec<&str> = unified.iter().map(|(name, _)| *name).collect();
-    let name = started_of(&names, &menu, |one, other| bytes(one) == bytes(other))?;
-    Ok(format!("{}/{name}", crate::disk::BOOT_IMAGES))
+    let path = match entry.kind {
+        Kind::Unified => format!("{UNIFIED}/{}", entry.file),
+        Kind::Described => efi(&format!("{DESCRIBED}/{}", entry.file))
+            .map(|program| from_the_root(&program))
+            .ok_or_else(|| Unreadable::Kernel {
+                file: entry.file.clone(),
+            })?,
+    };
+    Ok(Some((entry.clone(), path)))
+}
+
+/// The path of the UKI an ESP of `files` starts, as [`Image::uki`] is found:
+/// the one the entry systemd-boot starts names ([`menu_of`],
+/// [`crate::boot_entries::started`], with the `default` of its settings);
+/// where it makes no entry and no file is there to make one of, the file
+/// at the fallback path.
+///
+/// # Errors
+///
+/// [`Unreadable::Tie`] where two files of different bytes rank the same
+/// first, [`Unreadable::Kernel`] where the entry it starts names a kernel,
+/// and [`Unreadable::NoEntry`] where `EFI/Linux/` or `loader/entries/`
+/// holds files systemd-boot makes no entry of, and no other.
+pub fn started_in(files: &[(&str, &[u8])]) -> Result<String, Unreadable> {
+    use crate::boot_entries::{DESCRIBED, UNIFIED};
+    let menu = menu_of(files);
+    let file = |path: &str| {
+        files
+            .iter()
+            .find(|(file, _)| file.eq_ignore_ascii_case(path))
+            .map(|(_, contents)| *contents)
+    };
+    let default = default_of(file(crate::entries::LOADER_CONF));
+    let started = started_of(
+        &menu,
+        default.as_deref(),
+        |one, other| {
+            let at = |name: &str| {
+                in_directory(files, UNIFIED)
+                    .chain(in_directory(files, DESCRIBED))
+                    .find(|(file, _)| *file == name)
+                    .map(|(_, contents)| contents)
+            };
+            at(one) == at(other)
+        },
+        |path| file(path).and_then(|text| crate::boot_entries::value(text, "efi")),
+    )?;
+    match started {
+        Some((_, path)) => Ok(path),
+        None => unstarted(
+            in_directory(files, UNIFIED)
+                .filter(|(name, _)| crate::boot_entries::unified(name))
+                .map(|(name, _)| format!("{UNIFIED}/{name}"))
+                .chain(
+                    in_directory(files, DESCRIBED)
+                        .filter(|(name, _)| crate::boot_entries::described(name))
+                        .map(|(name, _)| format!("{DESCRIBED}/{name}")),
+                )
+                .collect(),
+        )
+        .map(|()| crate::disk::BOOT_FILE.to_owned()),
+    }
+}
+
+/// Where systemd-boot makes no entry: refused where `candidates`, the
+/// files under `EFI/Linux/` and `loader/entries/` it reads as entries by
+/// their names, are any -- it starts none of them -- and nothing where
+/// there are none, as on a disk the firmware starts from its fallback
+/// path.
+fn unstarted(candidates: Vec<String>) -> Result<(), Unreadable> {
+    if candidates.is_empty() {
+        Ok(())
+    } else {
+        Err(Unreadable::NoEntry { files: candidates })
+    }
 }
 
 /// The files of `files` directly in `directory`, matched in any case: each
@@ -810,41 +875,6 @@ const LARGEST_TABLE: u64 = 32 << 20;
 
 /// Where the firmware looks, as the error says it is missing.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
-
-/// The path of the UKI of the entry an installer medium's menu begins on
-/// ([`crate::installer`]), and the UKI, each file read by `file` -- none
-/// where it is not there: the one the entry systemd-boot's settings name as
-/// their `default` starts as its `efi`, where both are there and the UKI is
-/// named as a version's is. Nothing for an ESP that is no medium's.
-fn medium<T: AsRef<[u8]>>(
-    mut file: impl FnMut(&str) -> Result<Option<T>, Unreadable>,
-) -> Result<Option<(String, T)>, Unreadable> {
-    let Some(settings) = file(crate::installer::LOADER_CONF)? else {
-        return Ok(None);
-    };
-    let default = crate::boot_entries::value(settings.as_ref(), "default");
-    let Some(entry) = default.map(|id| format!("{}/{id}", crate::installer::ENTRIES)) else {
-        return Ok(None);
-    };
-    let Some(text) = file(&entry)? else {
-        return Ok(None);
-    };
-    let Some(path) = crate::boot_entries::value(text.as_ref(), "efi")
-        .map(|path| path.trim_start_matches('/').to_owned())
-    else {
-        return Ok(None);
-    };
-    let named = path
-        .rsplit('/')
-        .next()
-        .and_then(|name| name.strip_suffix(".efi"))
-        .and_then(crate::disk::version_of)
-        .is_some();
-    if !named {
-        return Ok(None);
-    }
-    Ok(file(&path)?.map(|uki| (path, uki)))
-}
 
 /// The `N` bytes at `at`, or zeroes for what is past the end.
 fn field<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
@@ -1330,18 +1360,116 @@ impl Fat<'_> {
             .any(|listed| listed.named(name)))
     }
 
-    /// The UKI the disk starts: of the UKIs under `EFI/Linux/`, the one
-    /// systemd-boot starts on a disk whose system is in a slot (decision
-    /// 0061), as the one model of its menu says it
-    /// ([`crate::boot_entries`]) -- of every UKI only what the menu reads
-    /// of it ([`crate::uki::menu_part`]), and every `.conf` under
-    /// `loader/entries/` beside them; read whole, the one it starts, and
-    /// two that rank alike where their bytes are to be held the same --
-    /// with its name and that boot loader; where `EFI/Linux/` holds no UKI,
-    /// the UKI of the entry an installer medium's menu begins on
-    /// ([`medium`]); and where there is none either, the file at the
-    /// fallback path itself.
+    /// The UKI the disk starts, on a disk whose system is in a slot
+    /// (decision 0061) or an installer medium, as the one model of
+    /// systemd-boot's menu says it ([`crate::boot_entries`], [`started_of`]):
+    /// of every UKI under `EFI/Linux/` only what the menu reads of it
+    /// ([`crate::uki::menu_part`]), every `.conf` under `loader/entries/`
+    /// and the `default` of `loader/loader.conf`; read whole, the UKI it
+    /// starts, and two files that rank alike where their bytes are to be
+    /// held the same -- with the entry's name and that boot loader; where
+    /// it makes no entry and no file is there to make one of, the file at
+    /// the fallback path itself.
     fn boot_file(&self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
+        use crate::boot_entries::{self, DESCRIBED, UNIFIED};
+        let (parts, texts) = self.menu_files()?;
+        let unified: Vec<Named<'_>> = parts
+            .iter()
+            .map(|(name, _, part)| (name.as_str(), part.as_slice()))
+            .collect();
+        let described: Vec<Named<'_>> = texts
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_slice()))
+            .collect();
+        let mut unread = None;
+        let menu = menu(&unified, &described, |path| {
+            self.exists(path).unwrap_or_else(|why| {
+                unread.get_or_insert(why);
+                false
+            })
+        });
+        if let Some(why) = unread {
+            return Err(why);
+        }
+        let default = default_of(self.file(crate::entries::LOADER_CONF)?.as_deref());
+        let whole = |file: &str| {
+            parts
+                .iter()
+                .find(|(name, ..)| name == file)
+                .map(|(_, at, _)| *at)
+        };
+        let text = |file: &str| {
+            texts
+                .iter()
+                .find(|(name, _)| name == file)
+                .map(|(_, text)| text.as_slice())
+        };
+        // Read whole only here: two files ranked alike, held to the same
+        // bytes -- a UKI's whole, a `.conf`'s as read.
+        let mut unread_whole = Vec::new();
+        let started = started_of(
+            &menu,
+            default.as_deref(),
+            |one, other| match (whole(one), whole(other)) {
+                (Some(one), Some(other)) => {
+                    let same = self.same_files(one, other);
+                    let held = same.as_ref().is_ok_and(|same| *same);
+                    unread_whole.extend(same.err());
+                    held
+                }
+                // A UKI and a `.conf` never rank alike (their IDs end in
+                // `.efi` and `.conf`); were they to, they are not the same.
+                (one_whole, other_whole) => {
+                    one_whole.or(other_whole).is_none()
+                        && text(one).is_some()
+                        && text(one) == text(other)
+                }
+            },
+            |path| {
+                let name = path.rsplit('/').next().unwrap_or_default();
+                text(name).and_then(|text| boot_entries::value(text, "efi"))
+            },
+        );
+        if let Some(why) = unread_whole.into_iter().next() {
+            return Err(why);
+        }
+        let Some((entry, path)) = started? else {
+            unstarted(
+                parts
+                    .iter()
+                    .map(|(name, ..)| format!("{UNIFIED}/{name}"))
+                    .chain(texts.iter().map(|(name, _)| format!("{DESCRIBED}/{name}")))
+                    .collect(),
+            )?;
+            return self
+                .file(crate::disk::BOOT_FILE)?
+                .map(|uki| (uki, None))
+                .ok_or(Unreadable::NoBootFile);
+        };
+        let uki = match whole(&entry.file).filter(|_| entry.kind == boot_entries::Kind::Unified) {
+            Some((first, length)) => self.read_file(first, length)?,
+            None => program_of(self.file(&path)?, &entry.file)?,
+        };
+        // The fallback path is read only where atomos's own loader is not
+        // there: beside another system it is that system's.
+        let loader = match self.file(crate::disk::BESIDE_LOADER)? {
+            Some(beside) => Some(beside),
+            None => self.file(crate::disk::BOOT_FILE)?,
+        };
+        Ok((
+            uki,
+            loader.map(|loader| Started {
+                name: entry.file,
+                loader,
+            }),
+        ))
+    }
+
+    /// What the menu is made of ([`Self::boot_file`]): of each UKI under
+    /// `EFI/Linux/` its name, where its chain starts and its length, and the
+    /// part the menu reads of it; of each `.conf` under `loader/entries/`
+    /// its name and text.
+    fn menu_files(&self) -> Result<(Vec<Part>, Vec<Text>), Unreadable> {
         use crate::boot_entries::{self, DESCRIBED, UNIFIED};
         let mut parts = Vec::new();
         for listed in self.files_in(UNIFIED)? {
@@ -1361,65 +1489,7 @@ impl Fat<'_> {
                 texts.push((name, self.0.read(&listed)?));
             }
         }
-        let unified: Vec<Named<'_>> = parts
-            .iter()
-            .map(|(name, _, part)| (name.as_str(), part.as_slice()))
-            .collect();
-        let described: Vec<Named<'_>> = texts
-            .iter()
-            .map(|(name, text)| (name.as_str(), text.as_slice()))
-            .collect();
-        let mut unread = None;
-        let menu = menu(&unified, &described, |path| {
-            self.exists(path).unwrap_or_else(|why| {
-                unread.get_or_insert(why);
-                false
-            })
-        });
-        if let Some(why) = unread {
-            return Err(why);
-        }
-        if parts.is_empty() {
-            if let Some((path, uki)) = medium(|path| self.file(path))? {
-                let loader = self.file(crate::disk::BOOT_FILE)?;
-                let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-                return Ok((uki, loader.map(|loader| Started { name, loader })));
-            }
-            return self
-                .file(crate::disk::BOOT_FILE)?
-                .map(|uki| (uki, None))
-                .ok_or(Unreadable::NoBootFile);
-        }
-        let whole = |file: &str| {
-            parts
-                .iter()
-                .find(|(name, ..)| name == file)
-                .map(|(_, at, _)| *at)
-        };
-        let names: Vec<&str> = parts.iter().map(|(name, ..)| name.as_str()).collect();
-        // Read whole only here: two files ranked alike, held to the same
-        // bytes.
-        let mut unread_whole = Vec::new();
-        let started = started_of(&names, &menu, |one, other| {
-            let [one, other] = [one, other].map(|file| whole(file).unwrap_or_default());
-            let same = self.same_files(one, other);
-            let held = same.as_ref().is_ok_and(|same| *same);
-            unread_whole.extend(same.err());
-            held
-        });
-        if let Some(why) = unread_whole.into_iter().next() {
-            return Err(why);
-        }
-        let name = started?;
-        let (first, length) = whole(&name).unwrap_or_default();
-        let uki = self.read_file(first, length)?;
-        // The fallback path is read only where atomos's own loader is not
-        // there: beside another system it is that system's.
-        let loader = match self.file(crate::disk::BESIDE_LOADER)? {
-            Some(beside) => Some(beside),
-            None => self.file(crate::disk::BOOT_FILE)?,
-        };
-        Ok((uki, loader.map(|loader| Started { name, loader })))
+        Ok((parts, texts))
     }
 
     /// Whether the files `one` and `other`, each where its chain starts and
@@ -1471,7 +1541,24 @@ impl Fat<'_> {
 mod tests {
     use std::io::Cursor;
 
-    use super::{Beneath, Disk, QCOW2_MAGIC, Qcow2, Raw, Unreadable};
+    use super::{Beneath, Disk, QCOW2_MAGIC, Qcow2, Raw, Unreadable, program_of};
+
+    /// Verifies: a `.conf` entry whose program is gone when it is read is
+    /// no entry, named (roadmap M8.32; the review of setupentrylay's
+    /// coverage). Technique: partition -- the program read, and none.
+    /// Oracle: specification -- `boot_entry_add_type1` takes an entry only
+    /// where its program is there.
+    #[test]
+    fn an_entry_whose_program_is_gone_is_none_and_named() {
+        assert_eq!(
+            program_of(Some(b"MZ".to_vec()), "atomos_1.conf").expect("read"),
+            b"MZ"
+        );
+        assert!(matches!(
+            program_of(None, "atomos_1.conf"),
+            Err(Unreadable::NoEntry { files }) if files == ["loader/entries/atomos_1.conf"]
+        ));
+    }
 
     /// A cluster of the qcow2 below: 512 bytes, the smallest a qcow2 has, so
     /// that a second-level table is 64 entries and covers 32 KiB of disk.

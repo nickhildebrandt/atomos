@@ -48,7 +48,6 @@
 mod entered;
 mod held;
 mod machine_id;
-mod setup_try;
 mod sys;
 
 use std::fmt::Display;
@@ -97,13 +96,10 @@ fn main() {
         // the machine, who has no journal to read and, by design, no shell.
         // A version on trial falls back by itself, no person there.
         // atomos Setup's start is no try of the version, here as where it
-        // runs (roadmap M8.32): a person chose it, and sees why it stopped --
-        // and that the try its start was counted as, not given back, stays
-        // counted.
+        // runs (roadmap M8.32): a person chose it, and sees why it stopped.
         let setup = wants_setup();
         let trial = !setup && on_trial();
         let next = boot::NextStep::after(setup, trial.then(boot::Again::of_pid_1), problem.cause);
-        setup_try::kept(setup, setup_try::counted, last_words);
         // The sentence last, under nothing else said.
         report(&problem, &next);
         if trial {
@@ -550,16 +546,16 @@ fn restarts_after_a_panic() {
 /// the version before -- no person needed. Not known -- the firmware's
 /// variables unreadable, or naming no file -- is not on trial: the machine
 /// stops, as for a version that is not. Nor is a boot whose start again
-/// would start no version with a try left: every version's UKI out of
-/// tries, systemd-boot starts the newest of them, this one or no better,
-/// and the machine stops where it is, said, rather than start again for
-/// ever; nor one whose file is renamed already. The boot's state is read by
+/// would start no version with a try left: every version's system entry
+/// out of tries, systemd-boot starts none with a try, and the machine stops
+/// where it is, said, rather than start again for ever; nor one whose
+/// entry is renamed already. The boot's state is read by
 /// the one reader the trial's generator and `atomos-update` ask too
 /// ([`atomos_init::esp::trial::Trial::of`]), over the names atomos's own
 /// FAT reader lists. An ESP that does not read is taken to have a try left;
-/// a file counted in that the reader refuses -- no version's UKI under a
+/// a file counted in that the reader refuses -- no version's entry under a
 /// count -- is counted all the same, said, and on trial where a version's
-/// UKI keeps a try ([`atomos_init::esp::trial::Trial::counted`]).
+/// system entry keeps a try ([`atomos_init::esp::trial::Trial::counted`]).
 fn on_trial() -> bool {
     use atomos_init::esp::trial::Trial;
     let Ok(modules) = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)) else {
@@ -572,7 +568,7 @@ fn on_trial() -> bool {
     else {
         return false;
     };
-    let state = machine_id::boot_images(&modules).map_or(Trial::Restarted, |names| {
+    let state = machine_id::entries(&modules).map_or(Trial::Restarted, |names| {
         Trial::of(Some(&counted), &names).unwrap_or_else(|error| {
             // On the console at once, before the sentence that follows it
             // (`last_words`).
@@ -798,9 +794,6 @@ fn run() -> Result<(), Failure> {
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
-    // On the ESP just mounted, before systemd: atomos Setup's start gives
-    // back the boot-counting try systemd-boot took for it (roadmap M8.32).
-    setup_try::give_back(Path::new(MERGED), options.setup);
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).

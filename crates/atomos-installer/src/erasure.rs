@@ -590,7 +590,7 @@ mod tests {
                 // installation keeps it.
                 let uki = signed_uki();
                 beside.push(atomos_fat::write::File {
-                    path: "EFI/Linux/atomos_20261229t1000z.efi",
+                    path: "EFI/ATOMOS/atomos_20261229t1000z.efi",
                     contents: &uki,
                 });
                 let layouts = crate::install::laid_out(

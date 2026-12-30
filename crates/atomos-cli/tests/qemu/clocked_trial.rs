@@ -53,7 +53,7 @@ pub(super) const A_DESKTOP: &str =
 /// that admits an administrator, built in `at`, installed by atomos Setup
 /// with the version before it, two days earlier, so that its minimum is
 /// that version's day ([`installed_with`]), and its version laid on trial
-/// as the writer leaves an update it wrote: its UKI counted with three
+/// as the writer leaves an update it wrote: its system entry counted with three
 /// tries, and, where `before`, a copy of it named as the version before
 /// the writer ranked below it, with one try -- the entry systemd-boot
 /// starts once the version on trial has spent its tries. Answers the
@@ -87,7 +87,7 @@ pub(super) fn built_on_trial(
 /// The machine built in `at` ([`built_on_trial`]), started there from its
 /// disk and its TPM as they were left, its firmware's variables made anew
 /// from the enrolled ones (systemd-boot counts a version's tries in the
-/// names of its UKIs on the disk, never in a variable): its card
+/// names of its entries on the disk, never in a variable): its card
 /// on the network its time servers are behind with its cable pulled before
 /// its first instruction -- a laptop on a train, its network not joined --
 /// on the listening end of a wire, `at`'s `wire<wire>`, which no machine
@@ -347,9 +347,10 @@ pub(super) fn kept_and_raised(
     let (machine, port) = started_offline(at, wire_at, (false, false));
     root_logs_in(&machine, port, &root);
     let started = the_entry_started(port, &root);
-    assert!(
-        started.starts_with(&format!("atomos_{}", version.to_ascii_lowercase())),
-        "after {what} systemd-boot started {started:?}, not {version}"
+    assert_eq!(
+        started,
+        format!("atomos_{version}.conf"),
+        "after {what} systemd-boot started {started:?}, not {version}'s system entry"
     );
     let raised = plain(
         &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration(), |said| {
@@ -357,19 +358,29 @@ pub(super) fn kept_and_raised(
         }),
     );
     let built = atomos_update::floor::day_of(version).expect("a version of a day");
+    let mut said: Vec<String> = as_root(
+        port,
+        &root,
+        &format!(
+            "/usr/lib/systemd/systemd-bless-boot status; {COUNTED}; ls /efi/{}",
+            atomos_image::entries::ENTRIES
+        ),
+    )
+    .split_whitespace()
+    .map(str::to_owned)
+    .collect();
+    // The entries in byte order, whatever order `ls` lists them in.
+    if let Some(listed) = said.get_mut(2..) {
+        listed.sort();
+    }
     assert_eq!(
-        as_root(
-            port,
-            &root,
-            &format!("/usr/lib/systemd/systemd-bless-boot status; {COUNTED}; ls /efi/EFI/Linux")
-        )
-        .split_whitespace()
-        .collect::<Vec<_>>(),
+        said,
         [
             "clean".to_owned(),
             atomos_image::floor::count(built.number()).to_string(),
-            format!("atomos_{before}+1.efi"),
-            format!("atomos_{version}.efi")
+            format!("atomos_{before}+1.conf"),
+            format!("atomos_{version}-setup.conf"),
+            format!("atomos_{version}.conf")
         ],
         "after {what}: uncounted, the minimum raised to {built}, the version before \
          untouched:\n{}",

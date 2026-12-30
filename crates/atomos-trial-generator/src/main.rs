@@ -21,17 +21,21 @@
 //!
 //! The boot is on trial where the one reader of its state, which PID 1 and
 //! `atomos-update` ask too (`atomos_init::esp::trial`), says a start again
-//! starts a version with a try left ([`Trial::Restarted`]). Not for all
-//! that: atomos Setup's start, which a person chose and which gives its try
-//! back (roadmap M8.32); a boot marked since it was counted -- its file
-//! renamed by `systemd-bless-boot`, which a reload after it runs this again
-//! to see; and a boot whose start again would start no version with a try
-//! left -- every version's UKI on the ESP out of tries, systemd-boot would
-//! start the newest of them, this one or none better, for ever -- which
-//! stays where a unit stops it, for a person. A counted boot whose state is
-//! not known -- the ESP unread, or the file counted in no version's UKI
-//! under a count -- is taken to have a try left, as `atomos-init` takes it
-//! for its own start again.
+//! starts a version with a try left ([`Trial::Restarted`]). atomos Setup's
+//! start is never counted -- its entry is a file of its own, whose name
+//! carries no count (roadmap M8.32) -- and so never on trial. Not for all
+//! that: a counted start whose kernel line is atomos Setup's all the same
+//! -- the system's entry started with Setup's profile, edited at the menu
+//! -- which a person chose and which is no try of the version, as
+//! `atomos-init` holds it for its own start again; a boot marked since it
+//! was counted -- its entry renamed by
+//! `systemd-bless-boot`, which a reload after it runs this again to see;
+//! and a boot whose start again would start no version with a try left --
+//! every version's system entry on the ESP out of tries -- which stays
+//! where a unit stops it, for a person. A counted boot whose state is not
+//! known -- the ESP unread, or the file counted in no version's entry under
+//! a count -- is taken to have a try left, as `atomos-init` takes it for
+//! its own start again.
 //!
 //! It says what it did into the kernel's log, as systemd's own generators
 //! do, and fails -- exit 1, which systemd says and goes on past -- only
@@ -357,9 +361,10 @@ mod tests {
 
     /// A machine under `root` as an image that takes updates is: atomos's
     /// units, two of which stop the machine where they fail, the drop-ins
-    /// it carries, and the ESP's UKIs `ukis`; `counted` where systemd-boot
-    /// counts the start, `setup` where it is atomos Setup's.
-    fn machine(root: &Path, ukis: &[&str], counted: bool, setup: bool) -> Machine {
+    /// it carries, and the ESP's entries `entries`; `counted` where
+    /// systemd-boot counts the start, `setup` where the kernel's line is
+    /// atomos Setup's.
+    fn machine(root: &Path, entries: &[&str], counted: bool, setup: bool) -> Machine {
         for (name, text) in [
             (
                 "atomos-keyring.service",
@@ -410,10 +415,10 @@ mod tests {
             slot::RESCUED_ON_TRIAL,
             b"[Service]\nRuntimeMaxSec=15min\n",
         );
-        let images = format!("{}/{}", esp::RUNNING_AT, esp::BOOT_IMAGES);
-        std::fs::create_dir_all(root.join(images.trim_start_matches('/'))).expect("made");
-        for uki in ukis {
-            put(root, &format!("{images}/{uki}"), b"");
+        let directory = format!("{}/{}", esp::RUNNING_AT, esp::ENTRIES);
+        std::fs::create_dir_all(root.join(directory.trim_start_matches('/'))).expect("made");
+        for entry in entries {
+            put(root, &format!("{directory}/{entry}"), b"");
         }
         // Counted in the first of them, as systemd-boot counts the newest.
         if counted {
@@ -421,10 +426,11 @@ mod tests {
                 root,
                 &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
                 &variable(&format!(
-                    "\\EFI\\Linux\\{}",
-                    ukis.first()
+                    "\\loader\\entries\\{}",
+                    entries
+                        .first()
                         .copied()
-                        .unwrap_or("atomos_20261223t0800z+2-1.efi")
+                        .unwrap_or("atomos_20261223t0800z+2-1.conf")
                 )),
             );
         }
@@ -449,7 +455,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let machine = machine(
             &at.path().join("root"),
-            &["atomos_20261223t0800z+2-1.efi"],
+            &["atomos_20261223t0800z+2-1.conf"],
             true,
             false,
         );
@@ -519,20 +525,24 @@ mod tests {
 
     #[test]
     fn a_boot_not_on_trial_lays_nothing_and_says_why() {
-        // The state transitions: uncounted, counted as Setup, counted with
-        // no try left -- each lays nothing.
-        for (counted, setup, ukis, why, priority) in [
+        // The state transitions: uncounted -- atomos Setup's start on a
+        // version on trial among them -- counted with Setup's kernel line,
+        // and counted with no try left: each lays nothing.
+        for (counted, setup, entries, why, priority) in [
             (
                 false,
-                false,
-                &["atomos_20261223t0800z+2-1.efi"][..],
+                true,
+                &[
+                    "atomos_20261223t0800z+2-1.conf",
+                    "atomos_20261223t0800z-setup.conf",
+                ][..],
                 Boot::Read(Trial::Uncounted),
                 Priority::Info,
             ),
             (
                 true,
                 true,
-                &["atomos_20261223t0800z+2-1.efi"][..],
+                &["atomos_20261223t0800z+2-1.conf"][..],
                 Boot::Setup,
                 Priority::Info,
             ),
@@ -540,15 +550,15 @@ mod tests {
                 true,
                 false,
                 &[
-                    "atomos_20261223t0800z+0-3.efi",
-                    "atomos_20261222t0800z+0-3.efi",
+                    "atomos_20261223t0800z+0-3.conf",
+                    "atomos_20261222t0800z+0-3.conf",
                 ][..],
                 Boot::Read(Trial::Exhausted),
                 Priority::Critical,
             ),
         ] {
             let at = tempfile::tempdir().expect("a directory");
-            let machine = machine(&at.path().join("root"), ukis, counted, setup);
+            let machine = machine(&at.path().join("root"), entries, counted, setup);
             let output = at.path().join("generator");
             let laid = laid(&machine, &output).expect("laid");
             assert_eq!(laid.boot, why);
@@ -569,29 +579,29 @@ mod tests {
         // Technique: state transition, counted then marked good, marked bad
         // or renamed. Oracle: the names systemd-bless-boot leaves, and one
         // it does not.
-        for (uki, state, how) in [
+        for (entry, state, how) in [
             (
-                "atomos_20261223t0800z.efi",
+                "atomos_20261223t0800z.conf",
                 Trial::Good,
                 "has been marked good",
             ),
             (
-                "atomos_20261223t0800z+0-1.efi",
+                "atomos_20261223t0800z+0-1.conf",
                 Trial::Bad,
                 "has been marked bad",
             ),
             (
-                "atomos_20261223t0800z+1.efi",
+                "atomos_20261223t0800z+1.conf",
                 Trial::Renamed,
                 "its file has been renamed",
             ),
         ] {
             let at = tempfile::tempdir().expect("a directory");
-            let machine = machine(&at.path().join("root"), &[uki], true, false);
+            let machine = machine(&at.path().join("root"), &[entry], true, false);
             put(
                 &machine.root,
                 &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
-                &variable("\\EFI\\Linux\\atomos_20261223t0800z+2-1.efi"),
+                &variable("\\loader\\entries\\atomos_20261223t0800z+2-1.conf"),
             );
             let output = at.path().join("generator");
             let laid = laid(&machine, &output).expect("laid");
@@ -613,25 +623,26 @@ mod tests {
     }
 
     #[test]
-    fn a_counted_file_that_is_no_version_s_uki_is_counted_and_on_trial_only_where_a_try_is_left() {
+    fn a_counted_file_that_is_no_version_s_entry_is_counted_and_on_trial_only_where_a_try_is_left()
+    {
         // Requirement: decision 0067 -- a boot counted in a file the one
         // reader refuses is counted all the same, as systemd-boot counts
-        // it: on trial where a version's UKI keeps a try, so that it falls
+        // it: on trial where a version's entry keeps a try, so that it falls
         // back with no person there, and not where none does, so that it
         // never starts again for ever. Technique: decision table -- a try
         // left on the ESP or none. Oracle: the reader's refusal, said beside
         // what was done.
-        for (ukis, try_left, priority, units) in [
+        for (entries, try_left, priority, units) in [
             (
-                &["atomos_20261223t0800z+2-1.efi"][..],
+                &["atomos_20261223t0800z+2-1.conf"][..],
                 true,
                 Priority::Info,
                 6,
             ),
             (
                 &[
-                    "atomos_20261223t0800z+0-3.efi",
-                    "atomos_20261222t0800z+0-1.efi",
+                    "atomos_20261223t0800z+0-3.conf",
+                    "atomos_20261222t0800z+0-1.conf",
                 ][..],
                 false,
                 Priority::Critical,
@@ -639,18 +650,18 @@ mod tests {
             ),
         ] {
             let at = tempfile::tempdir().expect("a directory");
-            let machine = machine(&at.path().join("root"), ukis, true, false);
+            let machine = machine(&at.path().join("root"), entries, true, false);
             put(
                 &machine.root,
                 &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
-                &variable("\\loader\\entries\\other+2-1.conf"),
+                &variable("\\EFI\\Linux\\other+2-1.efi"),
             );
             let output = at.path().join("generator");
             let laid = laid(&machine, &output).expect("laid");
-            let why = "the boot loader counts this boot's try in \
-                       /loader/entries/other+2-1.conf, which is not in /EFI/Linux where the \
-                       versions' UKIs are: the boot's state as a version on trial is not known, \
-                       and it is counted all the same";
+            let why = "the boot loader counts this boot's try in /EFI/Linux/other+2-1.efi, \
+                       which is not in /loader/entries where the versions' entries are: the \
+                       boot's state as a version on trial is not known, and it is counted all \
+                       the same";
             assert_eq!(
                 laid.boot,
                 Boot::Unknown {
@@ -672,7 +683,10 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let machine = machine(
             &at.path().join("root"),
-            &["atomos_20261223t0800z+0-3.efi", "atomos_20261222t0800z.efi"],
+            &[
+                "atomos_20261223t0800z+0-3.conf",
+                "atomos_20261222t0800z.conf",
+            ],
             true,
             false,
         );
@@ -708,7 +722,7 @@ mod tests {
         put(
             &machine.root,
             &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
-            &variable("\\EFI\\Linux\\"),
+            &variable("\\loader\\entries\\"),
         );
         assert_eq!(boot_of(&machine), Boot::Read(Trial::Uncounted));
     }
@@ -717,7 +731,7 @@ mod tests {
     fn an_image_without_what_it_lays_over_lays_nothing_and_fails_naming_the_file() {
         let at = tempfile::tempdir().expect("a directory");
         let root = at.path().join("root");
-        let machine = machine(&root, &["atomos_20261223t0800z+2-1.efi"], true, false);
+        let machine = machine(&root, &["atomos_20261223t0800z+2-1.conf"], true, false);
         std::fs::remove_file(root.join(slot::RESCUED_ON_TRIAL)).expect("removed");
         let output = at.path().join("generator");
         let missing = laid(&machine, &output).expect_err("no drop-in for rescue mode");
@@ -744,7 +758,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let machine = machine(
             &at.path().join("root"),
-            &["atomos_20261223t0800z+2-1.efi"],
+            &["atomos_20261223t0800z+2-1.conf"],
             true,
             false,
         );

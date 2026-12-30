@@ -774,15 +774,12 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         atomos_image::uki::carried_in(&shipped, Section::PcrSignature, setup),
         Err(atomos_image::uki::Error::Missing(".pcrsig"))
     ));
-    // Setup's release the image's without its sort key, so that
-    // systemd-boot lists every version's system before every Setup and
-    // starts a system by default, a version on trial too.
-    assert!(sort_keyed(
+    // Setup's release the image's own, taken from the base: Setup's entry
+    // says its title and sort key (roadmap M8.32), nothing of its profile.
+    assert_eq!(
+        atomos_image::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's"),
         carried(&shipped, Section::OsRelease).expect("the image's")
-    ));
-    assert!(!sort_keyed(
-        atomos_image::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's")
-    ));
+    );
     assert_ne!(
         atomos_image::pcr::policy_of(&shipped).expect("measured"),
         atomos_image::pcr::policy(&atomos_image::pcr::measured(&shipped, setup).expect("measured"))
@@ -824,9 +821,10 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         setup_line(&profiled).as_bytes()
     );
     assert!(atomos_image::uki::carried_in(&profiled, Section::PcrSignature, 0).is_ok());
-    assert!(!sort_keyed(
-        atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's")
-    ));
+    assert_eq!(
+        atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's"),
+        carried(&profiled, Section::OsRelease).expect("the image's")
+    );
 }
 
 #[test]
@@ -858,14 +856,6 @@ fn a_policy_is_given_only_to_an_image_this_atomos_built() {
         deliver::with_policy(&partial, common::policy_key()),
         Err(deliver::Error::Unbuilt(_))
     ));
-}
-
-/// Whether `release` names what systemd-boot sorts its entries by:
-/// `IMAGE_ID=` or `ID=`.
-fn sort_keyed(release: &[u8]) -> bool {
-    release
-        .split(|byte| *byte == b'\n')
-        .any(|line| line.starts_with(b"ID=") || line.starts_with(b"IMAGE_ID="))
 }
 
 /// `image` laid out again without its profiles: what no build of this
@@ -1794,31 +1784,48 @@ fn machine_s(name: &str, version: &str) -> Vec<u8> {
     uki(&image, b"the root", false).expect("an image")
 }
 
-/// The menu systemd-boot makes of an ESP an update left -- `running`, the
-/// version that runs, counting no boots, and `newer` put in place beside it
-/// on trial, three tries to count, as the writer names it -- each entry by
-/// the version its `.osrel` says and its profile, in the menu's order
+/// The menu systemd-boot makes of an ESP atomos owns that an update left --
+/// `running`, the version that runs, its system entry counting no boots,
+/// and `newer` put in place beside it, its system entry on trial with three
+/// tries to count, as the writer names it -- each UKI under `EFI/ATOMOS/`
+/// and its two entries (`atomos_image::entries::installed`), each entry by
+/// its version and sort key, in the menu's order
 /// (`atomos_image::read::menu_of`, the one model of the menu).
-fn menu_of_an_update(running: (&[u8], &str), newer: (&[u8], &str)) -> Vec<(String, u32)> {
-    let images = atomos_image::disk::BOOT_IMAGES;
-    let named = [
-        atomos_image::disk::boot_image(running.1),
-        format!(
-            "{images}/{}+3-0.efi",
-            atomos_image::disk::version_name(newer.1)
-        ),
-    ];
-    let files = [(named[0].as_str(), running.0), (named[1].as_str(), newer.0)];
-    let menu = atomos_image::read::menu_of(&files);
+fn menu_of_an_update(running: (&[u8], &str), newer: (&[u8], &str)) -> Vec<(String, String)> {
+    use atomos_image::entries::{self, Kind, Version};
+    let mut files: Vec<(String, Vec<u8>)> = vec![(
+        entries::LOADER_CONF.to_owned(),
+        entries::loader_conf().into_bytes(),
+    )];
+    for ((uki, version), count) in [(running, ""), (newer, "+3-0")] {
+        let named = Version::new(version).expect("a moment");
+        files.push((atomos_image::disk::boot_image(version), uki.to_vec()));
+        files.push((
+            format!("{}/atomos_{version}{count}.conf", entries::ENTRIES),
+            entries::installed(named, Kind::System).into_bytes(),
+        ));
+        files.push((
+            entries::path(named, Kind::Setup),
+            entries::installed(named, Kind::Setup).into_bytes(),
+        ));
+    }
+    let listed: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        .collect();
+    let menu = atomos_image::read::menu_of(&listed);
+    let started = atomos_image::boot_entries::started(&menu, Some(entries::DEFAULT), |_, _| false);
     assert!(
-        matches!(
-            atomos_image::boot_entries::started(&menu, |_, _| false),
-            Ok(Some(_))
-        ),
-        "a first entry the directory's order does not decide"
+        matches!(&started, Ok(Some(entry)) if menu.first().is_some_and(|first| first == *entry)),
+        "the first entry started, the directory's order deciding nothing"
     );
     menu.into_iter()
-        .map(|entry| (entry.version.unwrap_or_default(), entry.profile))
+        .map(|entry| {
+            (
+                entry.version.unwrap_or_default(),
+                entry.sort_key.unwrap_or_default(),
+            )
+        })
         .collect()
 }
 
@@ -1852,6 +1859,10 @@ proptest::proptest! {
             )
         };
         let (running, newer) = (moment(before), moment(before + later * 60));
+        let (system, setup) = (
+            atomos_image::entries::SYSTEM_SORT_KEY.to_owned(),
+            atomos_image::entries::SETUP_SORT_KEY.to_owned(),
+        );
         for (was, is) in [(&one, &other), (&other, &one), (&one, &one)] {
             let menu = menu_of_an_update(
                 (&machine_s(was, &running), &running),
@@ -1859,11 +1870,11 @@ proptest::proptest! {
             );
             proptest::prop_assert_eq!(
                 &menu[..2],
-                &[(newer.clone(), 0), (running.clone(), 0)][..],
+                &[(newer.clone(), system.clone()), (running.clone(), system.clone())][..],
                 "{} renamed {}: {:?}", was, is, menu
             );
             proptest::prop_assert!(
-                menu[2..].iter().all(|(_, profile)| *profile == atomos_image::pcr::SETUP_PROFILE),
+                menu[2..].iter().all(|(_, key)| *key == setup),
                 "{:?}", menu
             );
             proptest::prop_assert_eq!(menu.len(), 4);
@@ -1874,55 +1885,49 @@ proptest::proptest! {
 /// Verifies: REQ-BOOT-257. Technique: partition. Oracle: specification. Escape: ESC-21.
 #[test]
 fn a_sort_key_of_the_machine_s_name_would_start_a_machine_renamed_later_on_its_old_version() {
-    // The breaker of the property above: the UKIs' `.osrel`
-    // the image's own `os-release` as it is, the machine's name its
+    // The breaker of the property above: the UKIs laid where systemd-boot
+    // makes entries of them itself, under `EFI/Linux/`, each ranked by its
+    // `.osrel` -- the image's own `os-release`, the machine's name its
     // `IMAGE_ID` and so the sort key, as every image's was -- the test
     // laptop's, renamed from `laptop` to `qa-hp650g10`: its old version
     // first, before the newer, which would never start by itself.
-    let release =
-        |name: &str, version: &str| format!("{}IMAGE_VERSION={version}\n", identity_of(name));
     let (running, newer) = ("20261228t2118z", "20261229t2352z");
-    let keyed =
-        |name: &str, version: &str| atomos_testkit::uki::with_release(&release(name, version), "");
-    let menu = menu_of_an_update(
-        (&keyed("laptop", running), running),
-        (&keyed("qa-hp650g10", newer), newer),
+    let (old, new) = (
+        machine_s("laptop", running),
+        machine_s("qa-hp650g10", newer),
     );
-    assert_eq!(menu[0], (running.to_owned(), 0), "{menu:?}");
-    // The same images as the build lays them out: the newer first.
-    let menu = menu_of_an_update(
-        (&machine_s("laptop", running), running),
-        (&machine_s("qa-hp650g10", newer), newer),
+    let named = [
+        format!("EFI/Linux/atomos_{running}.efi"),
+        format!("EFI/Linux/atomos_{newer}+3-0.efi"),
+    ];
+    let unified = [(named[0].as_str(), &old[..]), (named[1].as_str(), &new[..])];
+    let menu = atomos_image::read::menu_of(&unified);
+    assert_eq!(
+        menu.first().and_then(|entry| entry.version.as_deref()),
+        Some(running),
+        "{menu:?}"
     );
-    assert_eq!(menu[0], (newer.to_owned(), 0), "{menu:?}");
-    // And the image's own os-release keeps the machine's name, for
-    // whoever on the running system asks which machine it is; the UKI's
-    // says the one sort key instead.
-    let shipped = machine_s("qa-hp650g10", newer);
+    // The same images laid as atomos lays them, each started by entries of
+    // its own sorted by `atomos`: the newer first.
+    let menu = menu_of_an_update((&old, running), (&new, newer));
+    assert_eq!(
+        menu[0],
+        (
+            newer.to_owned(),
+            atomos_image::entries::SYSTEM_SORT_KEY.to_owned()
+        ),
+        "{menu:?}"
+    );
+    // And the image's `os-release`, in the UKI as in the image, keeps the
+    // machine's name, for whoever on the running system asks which
+    // machine it is: no entry is ranked by it.
     let said = String::from_utf8(
-        carried(&shipped, Section::OsRelease)
+        carried(&new, Section::OsRelease)
             .expect("the system's")
             .to_vec(),
     )
     .expect("text");
-    assert!(!said.contains("IMAGE_ID"), "{said}");
-    let system = atomos_image::boot_entries::of_uki("atomos_1.efi", &shipped)
-        .into_iter()
-        .next()
-        .expect("the system's entry");
-    assert_eq!(
-        system.sort_key.as_deref(),
-        Some(deliver::SORT_KEY),
-        "{said}"
-    );
-    // Titled as the image is, `atomos <release>`.
-    assert_eq!(
-        system.title,
-        Some(atomos_config::os_release::pretty_name(
-            atomos_config::os_release::VERSION
-        )),
-        "{said}"
-    );
+    assert!(said.contains("IMAGE_ID=qa-hp650g10\n"), "{said}");
     assert!(said.contains(&format!("IMAGE_VERSION={newer}\n")), "{said}");
 }
 
@@ -1954,7 +1959,7 @@ fn an_installer_medium_s_menu_ranks_its_machines_in_the_project_s_order_whatever
             verity: 0,
         })
         .collect();
-    let menu = atomos_image::installer::Menu::of(&carried);
+    let menu = atomos_image::installer::Menu::of(&carried).expect("a menu of moments");
     let paths: Vec<(String, String)> = machines
         .iter()
         .map(|machine| {

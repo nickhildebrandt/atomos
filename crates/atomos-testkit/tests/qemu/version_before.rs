@@ -3,7 +3,7 @@
 //! The version before, chosen in the boot menu where this version cannot
 //! start (D-20261224-1352; the coordinator's ruling on rescuegone's review,
 //! 2026-12-24, its second point): two versions of one day on one disk, both
-//! marked good -- their UKIs count no tries -- laid out by the build's own
+//! marked good -- their entries count no tries -- laid out by the build's own
 //! `deliver::signed_for` and signed for Secure Boot, started on OVMF by
 //! Debian 13's systemd-boot, the newer by default. The newer one's line
 //! names a root no disk holds, as a version whose system does not start --
@@ -11,18 +11,19 @@
 //! same root. The version before's atomos Setup, the step the sentence of a
 //! failed boot names first, starts from the menu.
 //!
-//! The root both start is [`super::setup_try::root_probing_the_count`]'s
+//! The root both start is [`super::setup_entry::root_probing_the_entries`]'s
 //! probe, which reads systemd-boot's variables and the ESP back.
 
 use std::path::Path;
 
+use atomos_image::entries::{self, Kind, Version};
 use atomos_image::initramfs::Initramfs;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{initramfs_modules, measured_line};
 use super::setup::every_image_s_uki;
-use super::setup_try::{ACT, ACT_VARIABLES, root_probing_the_count};
+use super::setup_entry::{ACT, ACT_VARIABLES, root_probing_the_entries};
 use super::{
     LOADER_VARIABLES, Parts, VERSION, add_the_init, add_the_line, add_these_modules, firmware,
     machine, reported, slot_disk, the_image_s_line, the_shipped_init_starting, utf_16,
@@ -71,9 +72,10 @@ fn started_by_entries(
     )
 }
 
-/// The entry systemd-boot knows `version`'s UKI by, in small letters.
-fn entry(version: &str) -> String {
-    format!("{}.efi", atomos_image::disk::version_name(version)).to_ascii_lowercase()
+/// The ID systemd-boot knows `version`'s entry of `kind` by: a version
+/// is written in small letters, so its uncounted ID is as written.
+fn entry(version: &str, kind: Kind) -> String {
+    entries::id(Version::new(version).expect("a version"), kind)
 }
 
 /// What the serial line of `machine` said once `until` ends, in the run's
@@ -95,7 +97,7 @@ fn evidence(said: String) -> String {
 fn two_versions(parts: &Parts, at: &Path) -> (std::path::PathBuf, String) {
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
     let (archive, line, system, written) =
-        the_shipped_init_starting(parts, &root_probing_the_count(parts));
+        the_shipped_init_starting(parts, &root_probing_the_entries(parts, &[]));
     let before = every_image_s_uki(parts, &archive, &line, &policy);
     let root_hash = written.verity.root_hash();
     let broken_line = measured_line(&the_image_s_line(&written))
@@ -106,30 +108,44 @@ fn two_versions(parts: &Parts, at: &Path) -> (std::path::PathBuf, String) {
     add_these_modules(initramfs_modules(parts), &mut newer_archive);
     add_the_line(&mut newer_archive, &broken_line);
     let newer = every_image_s_uki(parts, &newer_archive, &broken_line, &policy);
-    let newer_path = format!("EFI/Linux/{}", entry(NEWER));
+    let newer_version = Version::new(NEWER).expect("a version");
+    let newer_path = atomos_image::disk::boot_image(NEWER);
+    let [system_path, setup_path] =
+        [Kind::System, Kind::Setup].map(|kind| entries::path(newer_version, kind));
+    let [system_text, setup_text] =
+        [Kind::System, Kind::Setup].map(|kind| entries::installed(newer_version, kind));
     let disk = slot_disk(
         parts,
         at,
         &before,
         (&system, &written),
-        &[atomos_fat::write::File {
-            path: &newer_path,
-            contents: &newer,
-        }],
+        &[
+            atomos_fat::write::File {
+                path: &newer_path,
+                contents: &newer,
+            },
+            atomos_fat::write::File {
+                path: &system_path,
+                contents: system_text.as_bytes(),
+            },
+            atomos_fat::write::File {
+                path: &setup_path,
+                contents: setup_text.as_bytes(),
+            },
+        ],
     );
     (disk, line)
 }
 
-/// That `said` is the version before's atomos Setup started, by the entry
-/// systemd-boot gives its second profile -- its profile, its system's
-/// `line` with Setup's target after it.
+/// That `said` is the version before's atomos Setup started, by its own
+/// entry -- its profile, its system's `line` with Setup's target after it.
 fn its_setup_started(said: &str, line: &str) {
     let probe = reported(said);
     assert_eq!(probe.get("handover").copied(), Some("1"), "{said}");
     assert!(
         probe["LoaderEntrySelected"]
             .trim()
-            .eq_ignore_ascii_case(&format!("{}@setup", entry(VERSION))),
+            .eq_ignore_ascii_case(&entry(VERSION, Kind::Setup)),
         "the version before's Setup was not the entry started:\n{said}"
     );
     assert_eq!(
@@ -159,12 +175,12 @@ fn the_version_before_s_setup_starts_from_the_menu_where_this_version_s_root_is_
     // The newer version is the default, and neither its system nor its
     // Setup finds its root; a person chooses the version before's atomos
     // Setup in the menu.
-    let setup_entry = format!("{}@setup", entry(VERSION));
+    let setup_entry = entry(VERSION, Kind::Setup);
     let mut machine = started_by_entries(
         &at.join("setup-before"),
         &disk,
         "none",
-        &entry(NEWER),
+        &entry(NEWER, Kind::System),
         Some(&setup_entry),
     );
     its_setup_started(

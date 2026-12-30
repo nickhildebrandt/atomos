@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The UKI on the ESP the machine started from, mounted at `/efi`: written
-//! under a name nothing starts, put in place under its version's name with
-//! its boots to count, and the UKIs of versions no slot holds any more taken
-//! away (decision 0067).
+//! under a name nothing starts, put in place under its version's name in
+//! `EFI/atomos/` beside the version's two boot entries -- atomos Setup's,
+//! which counts nothing, and the system's last, with its boots to count
+//! (`atomos_image::entries`, roadmap M8.32) -- and the UKIs and entries of
+//! versions no slot holds any more taken away (decision 0067). A version's
+//! tries are counted in its system entry's name, which systemd-boot and
+//! `systemd-bless-boot` rename; a UKI's name never changes once in place.
 //!
 //! Through the mount, and not beneath it as `atomos install --beside` writes
 //! a shared ESP (`atomos_fat::edit`): here the kernel's FAT driver has
@@ -11,8 +15,9 @@
 //! cache, which would write what it holds over anything written to the
 //! partition behind it -- what `--beside` refuses a mounted ESP for. So the
 //! order is the same and the writer is the kernel's: the file written whole
-//! and synced first, under a name systemd-boot does not take for a UKI, read
-//! back past the kernel's cache, then renamed and the directory synced.
+//! and synced first, under a name no entry starts, read back past the
+//! kernel's cache, then renamed and the directory synced; then the entries,
+//! each written whole and synced, the system's last.
 //!
 //! A rename on FAT is not one step: the driver writes the new name's
 //! entries -- a long name takes several -- and then marks the old ones
@@ -20,7 +25,7 @@
 //! at the same clusters. The file is whole under either, as it was synced
 //! before; but taking one name away would free clusters the other still
 //! names. So neither name of such a pair is ever taken away, and its
-//! version never staged again -- its UKI is in place ([`Esp::in_place`]).
+//! version never staged again -- its UKI is there.
 //! A staged file is taken away only where no UKI of its version is beside
 //! it; a version with both is left and said ([`Error::Doubled`]), and where
 //! its slot is to be written over, its UKI is renamed aside -- a rename
@@ -31,6 +36,7 @@ use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_image::disk;
+use atomos_image::entries::{self, Kind, Version};
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved_durably};
@@ -60,7 +66,7 @@ pub const PREFIX: &str = "EFI/ATOMOS/update-prefix";
 /// name systemd-boot takes for no entry ([`Esp::tidied`]).
 pub const DOUBLED: &str = ".doubled";
 
-/// The count of the UKI at `path`, as its name carries it and
+/// The count of the system entry at `path`, as its name carries it and
 /// systemd-boot reads it ([`boot_count::read`]): nothing for a name that
 /// counts none.
 fn count_of(path: &Path) -> Option<Count> {
@@ -114,9 +120,26 @@ pub enum Error {
         /// The staged file.
         staged: PathBuf,
     },
-    /// A staged UKI's alias on the ESP ([`Esp::aliased`]).
+    /// A version's system entry under two names -- one counting boots and
+    /// one not, or two counts -- a rename cut short.
     #[error(
-        "{} is a staged UKI or a version's under the alias a power cut leaves, and whose \
+        "the system entry of {version} is on the ESP as {} and as {} -- a rename cut short -- \
+         and the two may share their clusters: neither is renamed or taken away, and the \
+         machine's next start makes the two one before the ESP is mounted",
+        one.display(),
+        other.display()
+    )]
+    Twice {
+        /// The version.
+        version: String,
+        /// One of its names.
+        one: PathBuf,
+        /// The other.
+        other: PathBuf,
+    },
+    /// A staged file or a version's alias on the ESP ([`Esp::aliased`]).
+    #[error(
+        "{} is a staged file or a version's under the alias a power cut leaves, and whose \
          clusters it shares, or which version it is, is not known through the kernel's driver: \
          nothing is taken away or written until a start repairs the ESP before it is mounted -- \
          the last one could not, as its journal says",
@@ -127,9 +150,12 @@ pub enum Error {
         path: PathBuf,
     },
     /// The file the boot loader counts this boot's try in is no version's
-    /// UKI under a count ([`Esp::trial`]).
+    /// entry under a count ([`Esp::trial`]).
     #[error(transparent)]
     Trial(#[from] trial::Error),
+    /// A version that is no moment, which names no entry.
+    #[error(transparent)]
+    Unversioned(#[from] entries::Unversioned),
 }
 
 /// What tells systemd-boot to start an entry by its name rather than the
@@ -140,34 +166,6 @@ pub struct Pin {
     pub by: String,
     /// The entry, or the pattern of entries, it names.
     pub entry: String,
-}
-
-/// Where systemd-boot reads its own settings on the ESP.
-const LOADER_CONF: &str = "loader/loader.conf";
-
-/// Whether `pattern`, as systemd-boot matches an entry's name to it -- `*`
-/// any run of characters, `?` any one -- names every version's UKI, the
-/// newest among them: one that leaves the choice to the versions' order.
-fn every_version_s(pattern: &str) -> bool {
-    fn matched(pattern: &[u8], name: &[u8]) -> bool {
-        match (pattern.split_first(), name.split_first()) {
-            (None, None) => true,
-            (Some((b'*', rest)), _) => {
-                matched(rest, name)
-                    || name
-                        .split_first()
-                        .is_some_and(|(_, name)| matched(pattern, name))
-            }
-            (Some((b'?', rest)), Some((_, name))) => matched(rest, name),
-            (Some((wanted, rest)), Some((found, name))) => {
-                wanted.eq_ignore_ascii_case(found) && matched(rest, name)
-            }
-            _ => false,
-        }
-    }
-    ["atomos_20000101t0000z.efi", "atomos_99991231t2359z.efi"]
-        .iter()
-        .all(|name| matched(pattern.as_bytes(), name.as_bytes()))
 }
 
 /// Bytes that are not those a manifest holds them to.
@@ -315,6 +313,27 @@ fn io(what: &'static str, path: &Path) -> impl Fn(std::io::Error) -> Error + use
     }
 }
 
+/// `text` written as a new entry at `path` by the one replacement
+/// (CONTRIBUTING.md §5d rule 52): beside it under
+/// [`atomos_init::esp::STAGING_PREFIX`], as a FAT volume writes every
+/// replacement, synced, then named without replacing, FAT's name synced
+/// with it -- whole under its name or not there, never over a file that is
+/// ([`Existing::Refused`]). A name of its own a cut left PID 1 forgets
+/// before the next mount.
+fn entry_written(path: &Path, text: &str) -> Result<(), Error> {
+    Replacement::beside_with_prefix(
+        path,
+        Attributes::masked(0o644),
+        Existing::Refused,
+        atomos_init::esp::STAGING_PREFIX,
+    )
+    .and_then(|replacement| {
+        replacement.file().write_all(text.as_bytes())?;
+        replacement.commit()
+    })
+    .map_err(io("writing the entry", path))
+}
+
 /// The ESP mounted at `at`.
 #[derive(Debug, Clone)]
 pub struct Esp {
@@ -335,11 +354,21 @@ impl Esp {
         self.at.join(disk::BOOT_IMAGES)
     }
 
+    /// The directory the entries lie in.
+    fn entries(&self) -> PathBuf {
+        self.at.join(entries::ENTRIES)
+    }
+
     /// Where the UKI of `version` is written before it is put in place:
-    /// `EFI/Linux/<version>.new`, which systemd-boot does not take for one.
+    /// `EFI/atomos/<version>.new`, which no entry starts.
     #[must_use]
     pub fn staged(&self, version: &str) -> PathBuf {
         self.images().join(format!("{version}.new"))
+    }
+
+    /// Where the UKI of `version` lies once in place.
+    fn uki(&self, version: &str) -> PathBuf {
+        self.at.join(disk::boot_image(version))
     }
 
     /// Whether there is the room for a UKI of `bytes` beside what is there
@@ -371,17 +400,33 @@ impl Esp {
         Ok(())
     }
 
-    /// The UKIs [`Self::tidied`] takes away, keeping `kept`'s.
+    /// The UKIs and entries [`Self::tidied`] takes away, keeping `kept`'s:
+    /// every entry of a version not kept first, so that nothing starts a
+    /// UKI taken away, then its UKI. A system entry under two names
+    /// ([`Self::twice_named`]) keeps both, as a UKI and its staged copy do:
+    /// its UKI taken away, it starts nothing.
     fn taken_away_by_tidying(&self, kept: [&str; 2]) -> Vec<PathBuf> {
         let staged = self.staged_files();
         let unpaired = |version: &str| !staged.iter().any(|(of, _)| of == version);
+        let twice: Vec<PathBuf> = self
+            .twice_named()
+            .into_iter()
+            .flat_map(|(_, names)| names)
+            .collect();
         let mut gone: Vec<PathBuf> = self
-            .images_of_versions()
+            .entries_of_versions()
             .unwrap_or_default()
             .into_iter()
-            .filter(|(version, _)| !kept.contains(&version.as_str()) && unpaired(version))
-            .map(|(_, path)| path)
+            .filter(|(version, path, _)| !kept.contains(&version.as_str()) && !twice.contains(path))
+            .map(|(_, path, _)| path)
             .collect();
+        gone.extend(
+            self.images_of_versions()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(version, _)| !kept.contains(&version.as_str()) && unpaired(version))
+                .map(|(_, path)| path),
+        );
         // A UKI renamed aside whose staged copy is gone -- made one with it
         // at a start, or taken away -- has a name of its own, and goes.
         gone.extend(
@@ -391,6 +436,21 @@ impl Esp {
                 .map(|(_, path)| path),
         );
         gone
+    }
+
+    /// Each version whose system entry is on it under more than one name --
+    /// a rename cut short, whose names may share their clusters -- with
+    /// those names.
+    fn twice_named(&self) -> Vec<(String, Vec<PathBuf>)> {
+        let mut found: Vec<(String, Vec<PathBuf>)> = Vec::new();
+        for (version, path) in self.system_entries().unwrap_or_default() {
+            match found.iter_mut().find(|(of, _)| *of == version) {
+                Some((_, names)) => names.push(path),
+                None => found.push((version, vec![path])),
+            }
+        }
+        found.retain(|(_, names)| names.len() > 1);
+        found
     }
 
     /// The UKIs renamed aside on it, by version.
@@ -409,89 +469,126 @@ impl Esp {
         aside
     }
 
-    /// `EFI/Linux/` synced: what was taken away from it, or put in it, is on
-    /// the disk -- before the slot a UKI taken away started is written
-    /// over, and before a UKI put in place is said to be.
+    /// `EFI/atomos/` and `loader/entries/` synced: what was taken away from
+    /// them, or put in them, is on the disk -- before the slot a UKI taken
+    /// away started is written over, and before a version put in place is
+    /// said to be. A directory that is not there holds nothing to sync.
     ///
     /// # Errors
     ///
     /// [`Error::Io`].
     pub fn settled(&self) -> Result<(), Error> {
-        let directory = self.images();
-        std::fs::File::open(&directory)
-            .and_then(|opened| opened.sync_all())
-            .map_err(io("syncing", &directory))
+        for directory in [self.images(), self.entries()] {
+            match std::fs::File::open(&directory) {
+                Ok(opened) => opened.sync_all().map_err(io("syncing", &directory))?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(source) => return Err(io("syncing", &directory)(source)),
+            }
+        }
+        Ok(())
     }
 
-    /// Whether the UKI of `version` has boots counted on it: a version on
-    /// trial, which systemd-boot started counted -- renaming it
-    /// `+<left>-<done>` as it does -- and `systemd-bless-boot` has not
+    /// Whether the system entry of `version` has boots counted on it: a
+    /// version on trial, which systemd-boot started counted -- renaming the
+    /// entry `+<left>-<done>` as it does -- and `systemd-bless-boot` has not
     /// marked good. While the version that runs is, nothing is written --
     /// the slot it would write is the one the machine falls back to. A count
     /// with no boot on it ([`Count::on_trial`]) -- `+3-0`, which a new
-    /// version is put in place with and atomos Setup gives back where its
-    /// start was the version's first -- no boot started so.
+    /// version is put in place with -- no boot started so. atomos Setup's
+    /// start counts none (roadmap M8.32).
     ///
     /// # Errors
     ///
-    /// As [`Self::images_of_versions`].
+    /// As [`Self::entries_of_versions`].
     pub fn on_trial(&self, version: &str) -> Result<bool, Error> {
         Ok(self
-            .images_of_versions()?
+            .system_entries()?
             .iter()
             .any(|(of, path)| of == version && count_of(path).is_some_and(Count::on_trial)))
     }
 
-    /// The name [`Self::put_in_place`] gives the UKI of `version`,
-    /// `atomos_<version>+3-0.efi`, on trial with three tries to count: what
-    /// systemd-boot's entries of it are read by.
-    #[must_use]
-    pub fn placed(version: &str) -> String {
-        format!(
-            "{}{}.efi",
-            disk::version_name(version),
-            Count::new_version()
-        )
-    }
-
-    /// The entries systemd-boot makes of the UKIs of `version` here, each
-    /// read by the one model of its menu
-    /// ([`atomos_image::boot_entries::of_uki`]) only as far as the menu
-    /// reads it ([`atomos_image::uki::menu_part`]): its headers, `.osrel`
-    /// and `.profile` sections, never the tens of megabytes beside them.
+    /// The entries systemd-boot makes of `version`'s entries here, each
+    /// `.conf` of [`Self::entries_of_versions`] read by the one model of
+    /// its menu ([`atomos_image::boot_entries::of_conf`]).
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] where the UKIs' directory does not list or a UKI does
-    /// not read.
+    /// As [`Self::entries_of_versions`], and [`Error::Io`] where an entry
+    /// does not read.
     pub fn entries_of(
         &self,
         version: &str,
     ) -> Result<Vec<atomos_image::boot_entries::Entry>, Error> {
-        use std::os::unix::fs::FileExt as _;
-        let mut entries = Vec::new();
-        for (_, path) in self
-            .images_of_versions()?
+        let mut found = Vec::new();
+        for (_, path, _) in self
+            .entries_of_versions()?
             .into_iter()
-            .filter(|(of, _)| of == version)
+            .filter(|(of, _, _)| of == version)
         {
-            let part = std::fs::File::open(&path)
-                .and_then(|file| file.metadata().map(|meta| (file, meta.len())))
-                .and_then(|(file, length)| {
-                    atomos_image::uki::menu_part(length, |at, into| file.read_exact_at(into, at))
-                })
-                .map_err(io("reading", &path))?;
+            let text = std::fs::read(&path).map_err(io("reading", &path))?;
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            entries.extend(atomos_image::boot_entries::of_uki(&name, &part));
+            found.extend(atomos_image::boot_entries::of_conf(&name, &text, |_| true));
         }
-        Ok(entries)
+        Ok(found)
+    }
+
+    /// The entries systemd-boot makes of those [`Self::put_in_place`]
+    /// writes of `version`, as it names them: the system's first, on trial
+    /// with three tries to count, then atomos Setup's where the ESP is
+    /// atomos's own ([`Self::owned`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unversioned`] for a version that is no moment.
+    pub fn to_be_placed(
+        &self,
+        version: &str,
+    ) -> Result<Vec<atomos_image::boot_entries::Entry>, Error> {
+        let named = Version::new(version)?;
+        let mut written = vec![(
+            self.counted_as(version, Some(Count::new_version()))?,
+            Kind::System,
+        )];
+        if self.owned() {
+            written.push((
+                self.entries().join(entries::id(named, Kind::Setup)),
+                Kind::Setup,
+            ));
+        }
+        Ok(written
+            .into_iter()
+            .filter_map(|(path, kind)| {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                atomos_image::boot_entries::of_conf(
+                    &name,
+                    entries::installed(named, kind).as_bytes(),
+                    |_| true,
+                )
+            })
+            .collect())
+    }
+
+    /// Where the system entry of `version` is with `count` -- `+3-0`, or
+    /// none -- in its name.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unversioned`] for a version that is no moment.
+    fn counted_as(&self, version: &str, count: Option<Count>) -> Result<PathBuf, Error> {
+        let id = entries::id(Version::new(version)?, Kind::System);
+        let count = count.map_or_else(String::new, |count| count.to_string());
+        Ok(self.entries().join(format!(
+            "{}{count}{}",
+            id.trim_end_matches(entries::ENDING),
+            entries::ENDING
+        )))
     }
 
     /// The state of the boot that runs as a version on trial, counted in the
-    /// file `counted` names -- systemd-boot's `LoaderBootCountPath`, as
+    /// entry `counted` names -- systemd-boot's `LoaderBootCountPath`, as
     /// [`atomos_init::slot::counted_file`] reads it, none where the boot is
     /// not counted -- read by the one reader PID 1 and the trial's generator
-    /// ask too ([`Trial::of`]) over the names of the versions' UKIs here:
+    /// ask too ([`Trial::of`]) over the names of the versions' entries here:
     /// whether `atomos-update trial` starts the machine again (decision
     /// 0067), and whether `atomos-update marked-good` finds the version
     /// marked good, which the minimum is raised to (decision 0078). An
@@ -499,13 +596,13 @@ impl Esp {
     ///
     /// # Errors
     ///
-    /// [`Error::Trial`] where the file is no version's UKI under a count,
-    /// and [`Error::Io`] where the UKIs' directory does not list.
+    /// [`Error::Trial`] where the file is no version's entry under a count,
+    /// and [`Error::Io`] where the entries' directory does not list.
     pub fn trial(&self, counted: Option<&atomos_init::slot::CountedFile>) -> Result<Trial, Error> {
         let names: Vec<String> = match counted {
             None => Vec::new(),
-            Some(_) => std::fs::read_dir(self.images())
-                .map_err(io("listing", &self.images()))?
+            Some(_) => std::fs::read_dir(self.entries())
+                .map_err(io("listing", &self.entries()))?
                 .filter_map(Result::ok)
                 .filter_map(|entry| entry.file_name().into_string().ok())
                 .collect(),
@@ -513,50 +610,101 @@ impl Esp {
         Ok(Trial::of(counted, &names)?)
     }
 
-    /// The UKIs on it of every version, by version: each file of
-    /// `EFI/Linux/` named `atomos_<version>`, with or without its boots to
-    /// count, `.efi`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Io`] where the directory could not be read.
-    pub fn images_of_versions(&self) -> Result<Vec<(String, PathBuf)>, Error> {
-        let directory = self.images();
-        let listed = match std::fs::read_dir(&directory) {
+    /// The names in `directory`, each read by `version_of` into its
+    /// version and what it is, by version: nothing where the directory is
+    /// not there.
+    fn versions_in<T: Ord>(
+        directory: &Path,
+        version_of: impl Fn(&str) -> Option<(String, T)>,
+    ) -> Result<Vec<(String, PathBuf, T)>, Error> {
+        let listed = match std::fs::read_dir(directory) {
             Ok(listed) => listed,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(source) => {
                 return Err(Error::Io {
                     what: "listing",
-                    path: directory,
+                    path: directory.to_path_buf(),
                     source,
                 });
             }
         };
         // In any case, as FAT matches names: a version is written in small
         // letters (`atomos_init::esp::is_version`).
-        let mut found: Vec<(String, PathBuf)> = listed
+        let mut found: Vec<(String, PathBuf, T)> = listed
             .filter_map(Result::ok)
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?.to_ascii_lowercase();
-                let named = boot_count::read(&name).ok()?;
-                let version = disk::version_of(named.stem())?;
-                Some((version.to_owned(), entry.path()))
+                let (version, what) = version_of(&name)?;
+                Some((version, entry.path(), what))
             })
             .collect();
         found.sort();
         Ok(found)
     }
 
-    /// The versions whose UKI is here with no tries left, each once, in
-    /// order: each failed to start three times.
+    /// The UKIs on it of every version, by version: each file of
+    /// `EFI/atomos/` named `atomos_<version>.efi`.
     ///
     /// # Errors
     ///
-    /// As [`Self::images_of_versions`].
+    /// [`Error::Io`] where the directory could not be read.
+    pub fn images_of_versions(&self) -> Result<Vec<(String, PathBuf)>, Error> {
+        Ok(Self::versions_in(&self.images(), |name| {
+            Some((disk::version_of(name.strip_suffix(".efi")?)?.to_owned(), ()))
+        })?
+        .into_iter()
+        .map(|(version, path, ())| (version, path))
+        .collect())
+    }
+
+    /// The entries on it of every version, by version, each with its kind:
+    /// each file of `loader/entries/` named as a version's system entry is,
+    /// with or without its boots to count -- `atomos_<version>.conf`,
+    /// `atomos_<version>+3-0.conf` -- or as its Setup entry is,
+    /// `atomos_<version>-setup.conf`, which no count is ever written in.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the directory could not be read.
+    pub fn entries_of_versions(&self) -> Result<Vec<(String, PathBuf, Kind)>, Error> {
+        Self::versions_in(&self.entries(), |name| {
+            let named = boot_count::read(name).ok()?;
+            let setup = named
+                .stem()
+                .strip_suffix(entries::SETUP)
+                .filter(|_| named.count().is_none());
+            let (stem, kind) = match setup {
+                Some(stem) => (stem, Kind::Setup),
+                None => (named.stem(), Kind::System),
+            };
+            Some((disk::version_of(stem)?.to_owned(), kind))
+        })
+    }
+
+    /// The system entries on it of every version, by version
+    /// ([`Self::entries_of_versions`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::entries_of_versions`].
+    fn system_entries(&self) -> Result<Vec<(String, PathBuf)>, Error> {
+        Ok(self
+            .entries_of_versions()?
+            .into_iter()
+            .filter(|(_, _, kind)| *kind == Kind::System)
+            .map(|(version, path, _)| (version, path))
+            .collect())
+    }
+
+    /// The versions whose system entry is here with no tries left, each
+    /// once, in order: each failed to start three times.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::entries_of_versions`].
     pub fn out_of_tries(&self) -> Result<Vec<String>, Error> {
         let mut spent: Vec<String> = self
-            .images_of_versions()?
+            .system_entries()?
             .into_iter()
             .filter(|(_, path)| count_of(path).is_some_and(|count| !count.has_a_try()))
             .map(|(version, _)| version)
@@ -565,16 +713,16 @@ impl Esp {
         Ok(spent)
     }
 
-    /// Whether `version` is not tried again: its UKI is here with no tries
-    /// left -- it did not start, three times -- or it is one [`Self::refuse`]
-    /// noted, whose bytes were not the manifest's.
+    /// Whether `version` is not tried again: its system entry is here with
+    /// no tries left -- it did not start, three times -- or it is one
+    /// [`Self::refuse`] noted, whose bytes were not the manifest's.
     ///
     /// # Errors
     ///
-    /// As [`Self::images_of_versions`], and [`Error::Io`] for a list of
+    /// As [`Self::entries_of_versions`], and [`Error::Io`] for a list of
     /// refused versions that is there and does not read.
     pub fn failed(&self, version: &str) -> Result<bool, Error> {
-        let used_up = self.images_of_versions()?.iter().any(|(of, path)| {
+        let used_up = self.system_entries()?.iter().any(|(of, path)| {
             of == version && count_of(path).is_some_and(|count| !count.has_a_try())
         });
         Ok(used_up || self.refused()?.iter().any(|refused| refused == version))
@@ -758,119 +906,188 @@ impl Esp {
     }
 
     /// The staged UKI of `version` put in place as
-    /// `EFI/Linux/atomos_<version>+3-0.efi`, and the directory synced: from
-    /// now on systemd-boot starts it, the newest version its `.osrel` says
-    /// ([`atomos_image::boot_entries`]), three times, and then the version
-    /// that runs, which counts no boots.
+    /// `EFI/atomos/atomos_<version>.efi`, then its entries written
+    /// ([`atomos_image::entries::installed`]) -- atomos Setup's, which counts
+    /// nothing, where the ESP is atomos's own ([`Self::owned`]), then the
+    /// system's, `atomos_<version>+3-0.conf`, last -- each written whole
+    /// beside its name and named, never over a file that is there, and both
+    /// directories synced: from now on systemd-boot starts it, the newest
+    /// version a system entry says ([`atomos_image::boot_entries`]), three
+    /// times, and then the version that runs, whose system entry counts no
+    /// boots. A cut leaves an entry whole under its name or not there, and
+    /// a version without its system entry is not in place
+    /// ([`Self::in_place`]). The UKI's path.
     ///
     /// # Errors
     ///
-    /// [`Error::Io`]; the file is taken away again under both its names,
-    /// and the directory synced -- a rename that went through and a sync
-    /// that did not leaves no UKI that starts the slot the writer then
-    /// clears. A name that is taken is never renamed over -- a UKI of the
-    /// version in place is not written again ([`Self::in_place`]) -- and is
-    /// left as it is, the staged file taken away.
+    /// [`Error::Unversioned`] for a version that is no moment, and
+    /// [`Error::Io`]; what was put is taken away again -- the entries it
+    /// wrote, and the UKI under both its names -- and the directories synced: a rename
+    /// that went through and a sync that did not leaves nothing that starts
+    /// the slot the writer then clears. A name that is taken is never
+    /// renamed over -- a UKI of the version there is not written again --
+    /// and is left as it is, the staged file taken away.
     pub fn put_in_place(&self, version: &str) -> Result<PathBuf, Error> {
+        let named = Version::new(version)?;
         let staged = self.staged(version);
-        let path = self.images().join(Self::placed(version));
-        let renamed = moved_durably(Name::path(&staged), Name::path(&path), Existing::Refused);
+        let uki = self.uki(version);
+        let setup = self.entries().join(entries::id(named, Kind::Setup));
+        let system = self.counted_as(version, Some(Count::new_version()))?;
+        let renamed = moved_durably(Name::path(&staged), Name::path(&uki), Existing::Refused);
         let taken = renamed
             .as_ref()
             .is_err_and(|error| error.kind() == std::io::ErrorKind::AlreadyExists);
+        // The entries this call wrote, or may have: never one whose name
+        // was taken.
+        let mut written: Vec<PathBuf> = Vec::new();
+        let mut write = |path: &Path, kind| {
+            let wrote = entry_written(path, &entries::installed(named, kind));
+            if !wrote.as_ref().is_err_and(|error| {
+                matches!(error, Error::Io { source, .. }
+                    if source.kind() == std::io::ErrorKind::AlreadyExists)
+            }) {
+                written.push(path.to_path_buf());
+            }
+            wrote
+        };
         let placed = renamed
-            .map_err(io("putting the UKI in place as", &path))
+            .map_err(io("putting the UKI in place as", &uki))
+            .and_then(|()| {
+                std::fs::create_dir_all(self.entries()).map_err(io("making", &self.entries()))
+            })
+            .and_then(|()| {
+                if self.owned() {
+                    write(&setup, Kind::Setup)
+                } else {
+                    Ok(())
+                }
+            })
+            .and_then(|()| write(&system, Kind::System))
             .and_then(|()| self.settled());
         if placed.is_err() {
+            for path in written {
+                let _ = std::fs::remove_file(path);
+            }
             let _ = std::fs::remove_file(&staged);
             if !taken {
-                let _ = std::fs::remove_file(&path);
+                let _ = std::fs::remove_file(&uki);
             }
             let _ = self.settled();
         }
-        placed.map(|()| path)
+        placed.map(|()| uki)
     }
 
-    /// Whether the UKI of `version` is in place -- a file under its name,
-    /// with tries left or marked good: written whole, the UKI put in place
-    /// last. systemd-boot starts the newest version with tries left by
-    /// itself ([`atomos_image::boot_entries`]); that it did not, the version
+    /// Whether the ESP is atomos's own, the one kind a Setup entry is laid
+    /// on: its `loader.conf` names atomos's default ([`entries::guarded`]),
+    /// which systemd-boot starts no Setup entry by. An ESP shared with
+    /// another system (`atomos install --beside`) has no such `loader.conf`
+    /// -- it is the other system's -- and no Setup entry is laid there until
+    /// 06-setuprescue answers how Setup is reached on it: one that counts
+    /// no try is systemd-boot's default once no system entry has a try left,
+    /// and would write over the machine's disks with nobody choosing it.
+    #[must_use]
+    pub fn owned(&self) -> bool {
+        std::fs::read_to_string(self.at.join(entries::LOADER_CONF))
+            .is_ok_and(|conf| entries::guarded(&conf))
+    }
+
+    /// Whether `version` is in place: its UKI under its name and its system
+    /// entry, written last, whole as far as the UKI it starts
+    /// ([`entries::starts`]) -- by its `efi` line alone, so that an entry an
+    /// older version's writer put there under another title is one.
+    /// systemd-boot starts the newest version with tries left by itself
+    /// ([`atomos_image::boot_entries`]); that it did not, the version
     /// started, means another was chosen over it at a start -- a person at
     /// its menu -- or the machine was not started again since.
     ///
     /// # Errors
     ///
-    /// As [`Self::images_of_versions`].
+    /// As [`Self::entries_of_versions`], and [`Error::Unversioned`] for a
+    /// version that is no moment.
     pub fn in_place(&self, version: &str) -> Result<bool, Error> {
-        Ok(self
-            .images_of_versions()?
-            .iter()
-            .any(|(of, path)| of == version && path.is_file()))
+        let named = Version::new(version)?;
+        Ok(self.uki(version).is_file()
+            && self.system_entries()?.iter().any(|(of, path)| {
+                of == version
+                    && std::fs::read_to_string(path).is_ok_and(|text| entries::starts(&text, named))
+            }))
     }
 
-    /// Whether the UKI of `version` is here under a name that counts no
-    /// boots: as the version that runs is, never renamed by the writer, and
-    /// as one marked good is.
+    /// Whether the system entry of `version` is here under a name that
+    /// counts no boots: as the version that runs is, never renamed by the
+    /// writer, and as one marked good is.
     ///
     /// # Errors
     ///
-    /// As [`Self::images_of_versions`].
+    /// As [`Self::entries_of_versions`].
     pub fn counts_none(&self, version: &str) -> Result<bool, Error> {
         Ok(self
-            .images_of_versions()?
+            .system_entries()?
             .iter()
             .any(|(of, path)| of == version && count_of(path).is_none()))
     }
 
-    /// Whether the UKI of `version` that is in place was started: its boots
+    /// Whether `version` in place was started: its system entry's boots
     /// counted down, or marked good -- not the name it was put in place
     /// under, all its tries left (`+3-0`), which no boot has counted.
     ///
     /// # Errors
     ///
-    /// As [`Self::images_of_versions`].
+    /// As [`Self::entries_of_versions`].
     pub fn started(&self, version: &str) -> Result<bool, Error> {
         Ok(self
-            .images_of_versions()?
+            .system_entries()?
             .iter()
             .any(|(of, path)| of == version && count_of(path) != Some(Count::new_version())))
     }
 
     /// Whether the staged UKI of `version` shares the ESP with a name of
-    /// its that a cut power may have left on its chain -- its UKI in place,
-    /// or renamed aside ([`DOUBLED`]): where it is, nothing of the version
-    /// is written until `atomos-init` makes the two one at the next start.
-    /// Writing the staged file would cut the chain the other name still
-    /// holds, and the kernel would hand its clusters out again.
+    /// its that a cut power may have left on its chain -- its UKI under its
+    /// name, or renamed aside ([`DOUBLED`]): where it is, nothing of the
+    /// version is written until `atomos-init` makes the two one at the next
+    /// start. Writing the staged file would cut the chain the other name
+    /// still holds, and the kernel would hand its clusters out again.
     #[must_use]
     pub fn doubled(&self, version: &str) -> bool {
         self.staged(version).exists()
             && (self.images().join(format!("{version}{DOUBLED}")).exists()
-                || self.in_place(version).unwrap_or(true))
+                || self.uki(version).exists())
     }
 
-    /// The files of `EFI/Linux/` named as a staged UKI is, `.new` in any
-    /// case, but under no version's name ([`atomos_init::esp::stray`]), and
-    /// those named as a version's UKI's alias is
-    /// ([`atomos_init::esp::alias_of_a_uki`]) -- an alias a cut power left,
-    /// its long name's pieces lost: whose chain it shares is not known
-    /// through the kernel's driver, nor which version a UKI's is, so while
-    /// one is there nothing is taken away or written. `atomos-init` makes
-    /// it one with a name it shares a chain with, or takes a staged one away
-    /// where it shares none, at every start; one here is a repair that
-    /// could not be made, or a UKI whose name no start can know.
+    /// The files of `EFI/atomos/` named as FAT's alias of a staged UKI is,
+    /// `.new` in any case, but under no version's name
+    /// ([`atomos_init::esp::stray`]), those of `loader/entries/` an install
+    /// stages an entry under ([`atomos_init::esp::staged_entry`]) or an
+    /// entry's write leaves under a name of its own or its alias
+    /// ([`atomos_init::esp::staged_in_entries`]), and those of both named as a version's UKI's or entry's alias is
+    /// ([`atomos_init::esp::alias_of_atomos_s`]) -- an
+    /// alias a cut power left, its long name's pieces lost: whose chain it
+    /// shares is not known through the kernel's driver, nor which version
+    /// it is, so while one is there nothing is taken away or written.
+    /// `atomos-init` makes it one with a name it shares a chain with, or
+    /// takes a staged one away where it shares none, at every start; one
+    /// here is a repair that could not be made, or a file whose name no
+    /// start can know.
     #[must_use]
     pub fn aliased(&self) -> Vec<PathBuf> {
-        let Ok(listed) = std::fs::read_dir(self.images()) else {
-            return Vec::new();
+        // The files of `directory` named as `staged` takes a staged file's
+        // name or as a version's alias is.
+        let listed = |directory: PathBuf, staged: fn(&str) -> bool| {
+            std::fs::read_dir(directory)
+                .ok()
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .filter(move |entry| {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    staged(&name) || atomos_init::esp::alias_of_atomos_s(&name)
+                })
+                .map(|entry| entry.path())
         };
-        let mut aliased: Vec<PathBuf> = listed
-            .filter_map(Result::ok)
-            .filter(|entry| {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                atomos_init::esp::stray(&name) || atomos_init::esp::alias_of_a_uki(&name)
-            })
-            .map(|entry| entry.path())
+        let mut aliased: Vec<PathBuf> = listed(self.images(), atomos_init::esp::stray)
+            .chain(listed(self.entries(), |name| {
+                atomos_init::esp::staged_entry(name) || atomos_init::esp::staged_in_entries(name)
+            }))
             .collect();
         aliased.sort();
         aliased
@@ -881,8 +1098,10 @@ impl Esp {
     /// the entry it starts the next time alone (`LoaderEntryOneShot`), the
     /// one it starts where nothing is chosen at its menu
     /// (`LoaderEntryDefault`), or `default` in its `loader.conf` on the ESP
-    /// -- a name, `@saved`, or a pattern that does not name every version's
-    /// UKI. While one does, a version written is not started, or not kept:
+    /// -- a name, `@saved`, or a pattern that does not take every version's
+    /// system entry and no Setup entry ([`entries::unpinned`]): `*` and
+    /// `atomos_*` take Setup's too, which starts unasked where no system
+    /// entry has a try left. While one does, a version written is not started, or not kept:
     /// systemd-boot starts what it names instead (decision 0067).
     #[must_use]
     pub fn pinned(&self, efivars: &Path) -> Option<Pin> {
@@ -895,34 +1114,33 @@ impl Esp {
                 .ok()
                 .and_then(|variable| text(&variable))
                 .filter(|entry| !entry.is_empty());
-            if let Some(entry) = entry.filter(|entry| !every_version_s(entry)) {
+            if let Some(entry) = entry.filter(|entry| !entries::unpinned(entry)) {
                 return Some(Pin {
                     by: format!("the firmware's variable {by}"),
                     entry,
                 });
             }
         }
-        let settings = std::fs::read_to_string(self.at.join(LOADER_CONF)).ok()?;
-        let entry = settings
-            .lines()
-            .filter_map(|line| {
-                let mut words = line.split_whitespace();
-                (words.next()? == "default").then(|| words.collect::<Vec<_>>().join(" "))
-            })
-            .next_back()?;
-        (!every_version_s(&entry)).then(|| Pin {
-            by: format!("`default` in {LOADER_CONF} on the ESP"),
+        let settings = std::fs::read(self.at.join(entries::LOADER_CONF)).ok()?;
+        // Its last `default`, as systemd-boot reads it: the one reader of
+        // the Boot Loader Specification's lines.
+        let entry = atomos_image::boot_entries::value(&settings, "default")?;
+        (!entries::unpinned(&entry)).then(|| Pin {
+            by: format!("`default` in {} on the ESP", entries::LOADER_CONF),
             entry,
         })
     }
 
-    /// Every UKI of a version that is neither of `kept` taken away -- those
-    /// of the version the free slot held, which would start what is written
-    /// over -- and every staged file of a write cut short: what each says
-    /// it took away, or could not. A version with a UKI and a staged file
+    /// Every entry and UKI of a version that is neither of `kept` taken
+    /// away -- those of the version the free slot held, which would start
+    /// what is written over -- and every staged file of a write cut short:
+    /// what each says it took away, or could not. A version with a UKI and a staged file
     /// both -- or a UKI renamed aside, [`DOUBLED`] -- keeps both names, and
     /// is said ([`Error::Doubled`]); where it is not one of `kept`, its UKI
-    /// is renamed aside, so that it does not start the slot written over.
+    /// is renamed aside, so that it does not start the slot written over. A
+    /// version not kept whose system entry is under two names keeps both,
+    /// and is said ([`Error::Twice`]): its UKI taken away, they start
+    /// nothing.
     #[must_use]
     pub fn tidied(&self, kept: [&str; 2]) -> Vec<Result<PathBuf, Error>> {
         let Ok(found) = self.images_of_versions() else {
@@ -942,6 +1160,17 @@ impl Esp {
             .into_iter()
             .map(taken_away)
             .collect();
+        for (version, mut names) in self.twice_named() {
+            if kept.contains(&version.as_str()) {
+                continue;
+            }
+            let (one, other) = (names.swap_remove(0), names.swap_remove(0));
+            said.push(Err(Error::Twice {
+                version,
+                one,
+                other,
+            }));
+        }
         for (version, path) in self.staged_files() {
             let aside = self.images().join(format!("{version}{DOUBLED}"));
             let placed: Vec<&PathBuf> = found
@@ -992,6 +1221,10 @@ impl Esp {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
+    use atomos_image::disk;
+    use atomos_image::entries::{self, Kind, Version};
     use atomos_init::esp::trial::{self, Trial};
 
     use super::{Error, Esp, Unheld, streamed};
@@ -1203,11 +1436,77 @@ mod tests {
         ));
     }
 
+    /// The directories of the ESP at `at` the UKIs and the entries lie in,
+    /// made.
+    fn laid_out(at: &Path) -> (PathBuf, PathBuf) {
+        let (images, entries) = (at.join(disk::BOOT_IMAGES), at.join(entries::ENTRIES));
+        std::fs::create_dir_all(&images).expect("made");
+        std::fs::create_dir_all(&entries).expect("made");
+        (images, entries)
+    }
+
+    /// `version`'s UKI and its two entries, as put in place, the system's
+    /// counted as `count` says (`+3-0`, `+0-3`, or nothing).
+    fn a_version(at: &Path, version: &str, count: &str) {
+        let (images, listed) = laid_out(at);
+        let named = Version::new(version).expect("a moment");
+        std::fs::write(images.join(format!("atomos_{version}.efi")), b"MZ").expect("written");
+        std::fs::write(
+            listed.join(format!("atomos_{version}{count}.conf")),
+            entries::installed(named, Kind::System),
+        )
+        .expect("written");
+        std::fs::write(
+            listed.join(entries::id(named, Kind::Setup)),
+            entries::installed(named, Kind::Setup),
+        )
+        .expect("written");
+    }
+
+    /// The names in `directory`, sorted.
+    fn names_in(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(directory)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .into_string()
+                    .expect("text")
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// `directory`'s mode set to `mode`.
+    fn mode(directory: &Path, mode: u32) {
+        std::fs::set_permissions(
+            directory,
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .expect("its mode");
+    }
+
+    /// Verifies: REQ-BOOT-233 (roadmap M8.32) -- a version is put in place
+    /// as its UKI under `EFI/atomos/`, once, and two entries naming it: atomos
+    /// Setup's, which counts nothing, and the system's with its tries to
+    /// count. Technique: scenario through the filesystem. Oracle:
+    /// specification -- the entries' text is `atomos_image::entries`'.
     #[test]
-    fn a_uki_is_staged_put_in_place_counted_and_the_rest_tidied() {
+    fn a_uki_is_staged_and_put_in_place_with_its_two_entries() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
+        // An ESP atomos owns, as its installation lays it out.
+        std::fs::create_dir_all(directory.path().join("loader")).expect("made");
+        std::fs::write(
+            directory.path().join(entries::LOADER_CONF),
+            entries::loader_conf(),
+        )
+        .expect("written");
+        assert!(esp.owned());
         assert_eq!(esp.images_of_versions().expect("none yet"), []);
+        assert_eq!(esp.entries_of_versions().expect("none yet"), []);
         let uki = b"MZ, the new version's UKI".to_vec();
         esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())
             .expect("staged");
@@ -1217,30 +1516,78 @@ mod tests {
         );
         assert!(
             esp.staged("20261213t1200z")
-                .ends_with("EFI/Linux/20261213t1200z.new")
+                .ends_with("EFI/ATOMOS/20261213t1200z.new")
         );
         // Staged, it is no version systemd-boot starts.
         assert_eq!(esp.images_of_versions().expect("listed"), []);
+        assert!(!esp.in_place("20261213t1200z").expect("asked"));
         let placed = esp.put_in_place("20261213t1200z").expect("in place");
         assert!(
-            placed.ends_with("EFI/Linux/atomos_20261213t1200z+3-0.efi"),
+            placed.ends_with("EFI/ATOMOS/atomos_20261213t1200z.efi"),
             "{}",
             placed.display()
         );
         assert_eq!(std::fs::read(&placed).expect("there"), uki);
-        // The running version's, the one before's in the free slot, a
-        // failed one's, and a file of nobody's.
-        let linux = directory.path().join("EFI/Linux");
-        // And one the ESP will not let go of: a directory under a UKI's name.
-        std::fs::create_dir(linux.join("atomos_20261001t0800z.efi")).expect("made");
-        for name in [
-            "atomos_20261201t0800z.efi",
-            "atomos_20261101t0800z.efi",
-            "atomos_20261110t0800z+0-3.efi",
-            "other.efi",
+        let (_, listed) = laid_out(directory.path());
+        assert_eq!(
+            names_in(&listed),
+            [
+                "atomos_20261213t1200z+3-0.conf",
+                "atomos_20261213t1200z-setup.conf"
+            ]
+        );
+        let named = Version::new("20261213t1200z").expect("a moment");
+        for (name, kind) in [
+            ("atomos_20261213t1200z+3-0.conf", Kind::System),
+            ("atomos_20261213t1200z-setup.conf", Kind::Setup),
         ] {
-            std::fs::write(linux.join(name), b"MZ").expect("written");
+            assert_eq!(
+                std::fs::read_to_string(listed.join(name)).expect("written"),
+                entries::installed(named, kind)
+            );
         }
+        // In place, all its tries left: neither started, on trial, nor
+        // marked good.
+        assert!(esp.in_place("20261213t1200z").expect("asked"));
+        assert!(!esp.started("20261213t1200z").expect("asked"));
+        assert!(!esp.on_trial("20261213t1200z").expect("asked"));
+        assert!(!esp.counts_none("20261213t1200z").expect("asked"));
+        // An entry cut short before its `efi` line is no version in place;
+        // one an older writer put there, under another title, is.
+        std::fs::write(
+            listed.join("atomos_20261213t1200z+3-0.conf"),
+            "title atomos\n",
+        )
+        .expect("written");
+        assert!(!esp.in_place("20261213t1200z").expect("asked"));
+        std::fs::write(
+            listed.join("atomos_20261213t1200z+3-0.conf"),
+            "title atomos 0.1.0\nefi /EFI/atomos/atomos_20261213t1200z.efi\n",
+        )
+        .expect("written");
+        assert!(esp.in_place("20261213t1200z").expect("asked"));
+        esp.settled().expect("synced");
+    }
+
+    /// Verifies: REQ-BOOT-233 (roadmap M8.32) -- tidying takes away the UKI
+    /// and both entries of every version but the ones kept, and nothing of
+    /// anybody else's. Technique: scenario through the filesystem. Oracle:
+    /// specification.
+    #[test]
+    fn tidying_takes_away_the_uki_and_both_entries_of_a_version_not_kept() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let (images, listed) = laid_out(directory.path());
+        // The new version's, the running version's, the one before's in the
+        // free slot, a failed one's, and a UKI and an entry of nobody's.
+        a_version(directory.path(), "20261213t1200z", "+3-0");
+        a_version(directory.path(), "20261201t0800z", "");
+        a_version(directory.path(), "20261101t0800z", "");
+        a_version(directory.path(), "20261110t0800z", "+0-3");
+        std::fs::write(images.join("other.efi"), b"MZ").expect("written");
+        std::fs::write(listed.join("other.conf"), "title other\n").expect("written");
+        // And one the ESP will not let go of: a directory under a UKI's name.
+        std::fs::create_dir(images.join("atomos_20261001t0800z.efi")).expect("made");
         assert!(esp.failed("20261110t0800z").expect("asked"));
         assert!(!esp.failed("20261201t0800z").expect("asked"));
         let versions: Vec<String> = esp
@@ -1259,17 +1606,36 @@ mod tests {
                 "20261213t1200z"
             ]
         );
+        let kinds: Vec<(String, Kind)> = esp
+            .entries_of_versions()
+            .expect("listed")
+            .into_iter()
+            .map(|(version, _, kind)| (version, kind))
+            .collect();
+        assert_eq!(kinds.len(), 8, "{kinds:?}");
+        assert!(kinds.contains(&("20261110t0800z".to_owned(), Kind::Setup)));
         let tidied = esp.tidied(["20261201t0800z", "20261213t1200z"]);
-        assert_eq!(tidied.len(), 3);
-        assert_eq!(tidied.iter().filter(|tidied| tidied.is_ok()).count(), 2);
+        assert_eq!(tidied.len(), 7, "{tidied:?}");
+        assert_eq!(tidied.iter().filter(|tidied| tidied.is_ok()).count(), 6);
         let kept = tidied.iter().find_map(|tidied| tidied.as_ref().err());
         assert!(
             kept.is_some_and(|error| error.to_string().starts_with("taking away")),
             "{kept:?}"
         );
-        assert!(linux.join("other.efi").exists(), "nobody's is left alone");
-        assert!(linux.join("atomos_20261201t0800z.efi").exists());
-        assert!(!linux.join("atomos_20261101t0800z.efi").exists());
+        assert!(images.join("other.efi").exists(), "nobody's is left alone");
+        assert!(listed.join("other.conf").exists(), "nobody's is left alone");
+        assert_eq!(
+            names_in(&listed),
+            [
+                "atomos_20261201t0800z-setup.conf",
+                "atomos_20261201t0800z.conf",
+                "atomos_20261213t1200z+3-0.conf",
+                "atomos_20261213t1200z-setup.conf",
+                "other.conf"
+            ]
+        );
+        assert!(images.join("atomos_20261201t0800z.efi").exists());
+        assert!(!images.join("atomos_20261101t0800z.efi").exists());
         let kept = ["20261201t0800z", "20261213t1200z"];
         assert!(esp.has_room(1, kept).is_ok());
         let full = esp
@@ -1283,16 +1649,162 @@ mod tests {
         esp.settled().expect("synced");
     }
 
+    /// Verifies: REQ-BOOT-240 (roadmap M8.32) -- on an ESP that is not
+    /// atomos's own -- no `loader.conf`, one of another system's, or one
+    /// whose default another line overrides -- a version is put in place
+    /// with its system entry alone, never a Setup entry, which systemd-boot
+    /// would start there by itself once no system entry has a try left.
+    /// Technique: partition -- each kind of ESP, atomos's own as the
+    /// control. Oracle: specification.
+    #[test]
+    fn on_an_esp_not_atomos_s_own_no_setup_entry_is_laid() {
+        for (conf, owned) in [
+            (None, false),
+            (Some("default windows*\ntimeout 5\n".to_owned()), false),
+            (
+                Some(format!("{}default @saved\n", entries::loader_conf())),
+                false,
+            ),
+            (Some(entries::loader_conf()), true),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let esp = Esp::at(directory.path());
+            if let Some(conf) = &conf {
+                std::fs::create_dir_all(directory.path().join("loader")).expect("made");
+                std::fs::write(directory.path().join(entries::LOADER_CONF), conf).expect("written");
+            }
+            assert_eq!(esp.owned(), owned, "{conf:?}");
+            let uki = b"MZ".to_vec();
+            esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())
+                .expect("staged");
+            esp.put_in_place("20261213t1200z").expect("in place");
+            let (_, listed) = laid_out(directory.path());
+            let mut wanted = vec!["atomos_20261213t1200z+3-0.conf"];
+            if owned {
+                wanted.push("atomos_20261213t1200z-setup.conf");
+            }
+            assert_eq!(names_in(&listed), wanted, "{conf:?}");
+            assert!(esp.in_place("20261213t1200z").expect("asked"));
+        }
+    }
+
+    /// Verifies: REQ-BOOT-234 (roadmap M8.32) -- the writer's breaker: no
+    /// name it writes
+    /// carries what systemd-boot reads as a count of tries but the system
+    /// entry's, which it means to. Technique: error guessing -- a version
+    /// spelled with a count in it, the one way a Setup entry's name could
+    /// carry one. Oracle: specification -- refused before anything is
+    /// written, and nothing in `loader/entries/`.
+    #[test]
+    fn a_version_that_would_put_a_count_in_setup_s_entry_is_refused_and_nothing_written() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        for version in ["20261213t1200z+3-0", "20261213t1200z-setup+2-1", ""] {
+            let refused = esp.put_in_place(version).expect_err("no moment");
+            assert!(
+                matches!(refused, Error::Unversioned(_)),
+                "{}",
+                atomos_error::said(&refused)
+            );
+            assert!(
+                matches!(esp.in_place(version), Err(Error::Unversioned(_))),
+                "{version}"
+            );
+        }
+        assert!(!directory.path().join(entries::ENTRIES).exists());
+        // A Setup entry that carries a count anyway -- written by another
+        // -- is no version's entry: neither on trial, nor failed, nor taken
+        // away as atomos's.
+        let (_, listed) = laid_out(directory.path());
+        std::fs::write(listed.join("atomos_20261213t1200z-setup+0-3.conf"), "x").expect("written");
+        assert_eq!(esp.entries_of_versions().expect("listed"), []);
+        assert!(!esp.failed("20261213t1200z").expect("asked"));
+        assert!(esp.tidied(["a", "b"]).is_empty());
+    }
+
+    /// Verifies: what was put in place goes again where putting it fails
+    /// part way. Technique: fault injection -- the entries' directory
+    /// unmade, an entry's name taken. Oracle: specification -- no UKI and
+    /// no entry of the version are left, and a UKI that was there before
+    /// is left as it was.
+    #[test]
+    fn a_version_put_in_place_part_way_is_taken_away_again() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let uki = b"MZ, staged".to_vec();
+        // Its entries' directory a file: the UKI renamed in place and back
+        // out. The ESP atomos's own, so that Setup's entry is written too.
+        std::fs::create_dir_all(directory.path().join("loader")).expect("made");
+        std::fs::write(
+            directory.path().join(entries::LOADER_CONF),
+            entries::loader_conf(),
+        )
+        .expect("written");
+        std::fs::write(directory.path().join(entries::ENTRIES), b"").expect("a file");
+        esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())
+            .expect("staged");
+        let refused = esp
+            .put_in_place("20261213t1200z")
+            .expect_err("no directory");
+        assert!(
+            refused.to_string().starts_with("making"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let images = directory.path().join(disk::BOOT_IMAGES);
+        assert_eq!(names_in(&images), Vec::<String>::new());
+        std::fs::remove_file(directory.path().join(entries::ENTRIES)).expect("taken away");
+        // Setup's entry's name taken: the file there left as it is, and
+        // neither the system's entry nor the UKI left.
+        let (_, listed) = laid_out(directory.path());
+        std::fs::write(listed.join("atomos_20261213t1200z-setup.conf"), "x").expect("written");
+        esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())
+            .expect("staged");
+        let refused = esp.put_in_place("20261213t1200z").expect_err("taken");
+        assert!(
+            refused.to_string().starts_with("writing the entry"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(names_in(&images), Vec::<String>::new());
+        assert_eq!(names_in(&listed), ["atomos_20261213t1200z-setup.conf"]);
+        assert_eq!(
+            std::fs::read(listed.join("atomos_20261213t1200z-setup.conf")).expect("there"),
+            b"x"
+        );
+        // The system's entry's name taken, Setup's written before it: the
+        // Setup entry this call wrote taken away again, the file there
+        // left as it is, and the UKI not left.
+        std::fs::remove_file(listed.join("atomos_20261213t1200z-setup.conf")).expect("taken away");
+        std::fs::write(listed.join("atomos_20261213t1200z+3-0.conf"), "y").expect("written");
+        esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())
+            .expect("staged");
+        let refused = esp.put_in_place("20261213t1200z").expect_err("taken");
+        assert!(
+            matches!(
+                &refused,
+                Error::Io { source, .. } if source.kind() == std::io::ErrorKind::AlreadyExists
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(names_in(&images), Vec::<String>::new());
+        assert_eq!(names_in(&listed), ["atomos_20261213t1200z+3-0.conf"]);
+        assert_eq!(
+            std::fs::read(listed.join("atomos_20261213t1200z+3-0.conf")).expect("there"),
+            b"y"
+        );
+    }
+
     #[test]
     fn the_room_is_asked_before_anything_is_taken_away_counting_what_will_be() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
+        let (images, _) = laid_out(directory.path());
         // The UKI of the version the free slot holds: sixteen gibibytes, and
         // none of them taken -- what its length says is what taking it
         // away frees.
-        let before = std::fs::File::create(linux.join("atomos_20261101t0800z.efi")).expect("made");
+        let before = std::fs::File::create(images.join("atomos_20261101t0800z.efi")).expect("made");
         before.set_len(16 << 30).expect("long");
         let statistics = atomos_syscall::fs::statvfs(directory.path()).expect("asked");
         let free = statistics.f_bavail * statistics.f_frsize;
@@ -1309,17 +1821,23 @@ mod tests {
             atomos_error::said(&refused)
         );
         // Asking took nothing away.
-        assert!(linux.join("atomos_20261101t0800z.efi").exists());
+        assert!(images.join("atomos_20261101t0800z.efi").exists());
         // Nor is a UKI counted that a staged file of its version is beside:
         // the tidy leaves both.
-        std::fs::write(linux.join("20261101t0800z.new"), b"").expect("staged");
+        std::fs::write(images.join("20261101t0800z.new"), b"").expect("staged");
         assert!(
             esp.has_room(bytes, ["20261201t0800z", "20261201t0800z"])
                 .is_err()
         );
-        // An ESP with no directory to sync.
-        let nowhere = Esp::at(&directory.path().join("nowhere"));
-        let unsynced = nowhere.settled().expect_err("nothing there");
+        // An ESP with no directories to sync has nothing to sync; one whose
+        // directory does not open is said.
+        Esp::at(&directory.path().join("nowhere"))
+            .settled()
+            .expect("nothing to sync");
+        mode(&images, 0o000);
+        let unsynced = esp.settled();
+        mode(&images, 0o755);
+        let unsynced = unsynced.expect_err("unopened");
         assert!(
             unsynced.to_string().starts_with("syncing"),
             "{}",
@@ -1331,45 +1849,68 @@ mod tests {
     fn a_version_that_runs_counted_is_on_trial_and_one_blessed_is_not() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
-        std::fs::write(linux.join("atomos_20261213t1200z+2-1.efi"), b"MZ").expect("written");
-        std::fs::write(linux.join("atomos_20261201t0800z.efi"), b"MZ").expect("written");
+        let (_, listed) = laid_out(directory.path());
+        for name in [
+            "atomos_20261213t1200z+2-1.conf",
+            "atomos_20261213t1200z-setup.conf",
+            "atomos_20261201t0800z.conf",
+        ] {
+            std::fs::write(listed.join(name), b"title atomos\n").expect("written");
+        }
         assert!(esp.on_trial("20261213t1200z").expect("asked"));
         assert!(!esp.on_trial("20261201t0800z").expect("asked"));
         assert!(!esp.on_trial("20261101t0800z").expect("asked"));
-        // All its tries and none counted -- as put in place, or as atomos
-        // Setup gave back its own start of it -- is no trial either; one
-        // counted done is, however it is spelled.
-        std::fs::write(linux.join("atomos_20261215t1200z+3-0.efi"), b"MZ").expect("written");
-        std::fs::write(linux.join("atomos_20261216t1200z+3-01.efi"), b"MZ").expect("written");
+        // All its tries and none counted, as put in place, is no trial
+        // either; one counted done is, however it is spelled -- and in any
+        // case, as FAT keeps what systemd-boot writes.
+        for name in [
+            "atomos_20261215t1200z+3-0.conf",
+            "atomos_20261216t1200z+3-01.conf",
+            "ATOMOS_20261217T1200Z+1-2.CONF",
+        ] {
+            std::fs::write(listed.join(name), b"title atomos\n").expect("written");
+        }
         assert!(!esp.on_trial("20261215t1200z").expect("asked"));
         assert!(esp.on_trial("20261216t1200z").expect("asked"));
+        assert!(esp.on_trial("20261217t1200z").expect("asked"));
+        // A directory that does not list is said.
+        mode(&listed, 0o300);
+        let unlisted = esp.on_trial("20261213t1200z");
+        mode(&listed, 0o755);
+        assert!(
+            unlisted.is_err_and(|error| error.to_string().starts_with("listing")),
+            "unlisted"
+        );
     }
 
     #[test]
     fn a_version_with_no_try_left_is_not_tried_again_however_its_count_is_spelled() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
+        let (_, listed) = laid_out(directory.path());
         // As `systemd-bless-boot bad` writes a count with none done, and as
         // systemd-boot reads noughts before a number: ranked last as any
         // count with no try left.
         for name in [
-            "atomos_20261111t0800z+0.efi",
-            "atomos_20261112t0800z+00-3.efi",
+            "atomos_20261111t0800z+0.conf",
+            "atomos_20261112t0800z+00-3.conf",
+            "atomos_20261113t0800z+1-2.conf",
         ] {
-            std::fs::write(linux.join(name), b"MZ").expect("written");
+            std::fs::write(listed.join(name), b"title atomos\n").expect("written");
         }
-        std::fs::write(linux.join("atomos_20261113t0800z+1-2.efi"), b"MZ").expect("written");
         assert!(esp.failed("20261111t0800z").expect("asked"));
         assert!(esp.failed("20261112t0800z").expect("asked"));
         assert!(!esp.failed("20261113t0800z").expect("asked"));
         // The versions out of tries, each once -- a second name of one, as
-        // a cut rename leaves it, counted once -- and which count none.
-        std::fs::write(linux.join("atomos_20261111t0800z+0-3.efi"), b"MZ").expect("written");
-        std::fs::write(linux.join("atomos_20261110t0800z.efi"), b"MZ").expect("written");
+        // a cut rename leaves it, counted once -- and which count none;
+        // Setup's entry, which counts nothing, is no system's.
+        for name in [
+            "atomos_20261111t0800z+0-3.conf",
+            "atomos_20261110t0800z.conf",
+            "atomos_20261113t0800z-setup.conf",
+        ] {
+            std::fs::write(listed.join(name), b"title atomos\n").expect("written");
+        }
         assert_eq!(
             esp.out_of_tries().expect("listed"),
             ["20261111t0800z", "20261112t0800z"]
@@ -1383,8 +1924,7 @@ mod tests {
     fn a_staged_uki_s_alias_and_a_version_s_are_aliases_and_nothing_else_is() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
+        let (images, listed) = laid_out(directory.path());
         for name in [
             "20261~1.NEW",
             "ATOMOS~1.EFI",
@@ -1392,105 +1932,202 @@ mod tests {
             "20261201t0800z.new",
             "FEDORA~1.EFI",
         ] {
-            std::fs::write(linux.join(name), b"MZ").expect("written");
+            std::fs::write(images.join(name), b"MZ").expect("written");
+        }
+        for name in [
+            "ATOMOS~1.CON",
+            "atomos_20261201t0800z.conf",
+            "DEBIAN~1.CON",
+            "ATOMOS~2",
+            "atomos-staging-0011223344556677",
+        ] {
+            std::fs::write(listed.join(name), b"title x\n").expect("written");
         }
         assert_eq!(
             esp.aliased(),
-            [linux.join("20261~1.NEW"), linux.join("ATOMOS~1.EFI")]
+            [
+                images.join("20261~1.NEW"),
+                images.join("ATOMOS~1.EFI"),
+                listed.join("ATOMOS~1.CON"),
+                listed.join("ATOMOS~2"),
+                listed.join("atomos-staging-0011223344556677"),
+            ]
         );
+    }
+
+    /// Verifies: an install's staged entry a cut left -- the version's UKI
+    /// renamed in place, its entry not -- keeps the update from writing,
+    /// and once the start's repair takes away the names it takes away
+    /// (`atomos_init::esp::STAGED_ENTRIES`), no longer does (setupentry
+    /// review, finding 5). Technique: scenario through the filesystem.
+    /// Oracle: specification.
+    #[test]
+    fn an_install_s_staged_entry_keeps_the_update_from_writing_until_a_start_repairs_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let (_, listed) = laid_out(directory.path());
+        a_version(directory.path(), "20261201t0800z", "");
+        for name in atomos_init::esp::STAGED_ENTRIES {
+            std::fs::write(listed.join(name), b"title atomos\n").expect("written");
+        }
+        assert_eq!(
+            esp.aliased(),
+            atomos_init::esp::STAGED_ENTRIES
+                .map(|name| listed.join(name))
+                .to_vec()
+        );
+        for name in atomos_init::esp::STAGED_ENTRIES {
+            std::fs::remove_file(listed.join(name)).expect("taken away, as the start does");
+        }
+        assert_eq!(esp.aliased(), Vec::<PathBuf>::new());
     }
 
     /// Requirement: decisions 0067 and 0078 -- the updater reads the
     /// boot's state as a version on trial by the one reader PID 1 and the
-    /// trial's generator ask, over the UKIs the mounted ESP lists.
+    /// trial's generator ask, over the entries the mounted ESP lists.
     /// Technique: state transition through the filesystem -- never counted,
     /// on trial with a try left, on trial with none, marked good, marked
-    /// bad, renamed by another -- and the two it cannot be read in. Oracle:
-    /// `atomos_init::esp::trial`'s decision table, one row of each state.
+    /// bad, renamed by another -- and the three it cannot be read in.
+    /// Oracle: `atomos_init::esp::trial`'s decision table, one row of each
+    /// state.
     #[test]
-    fn a_boot_s_state_on_trial_is_read_from_the_uki_s_the_esp_lists() {
+    fn a_boot_s_state_on_trial_is_read_from_the_entries_the_esp_lists() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
+        let (_, listed) = laid_out(directory.path());
         let laid = |names: &[&str]| {
-            for entry in std::fs::read_dir(&linux).expect("listed") {
+            for entry in std::fs::read_dir(&listed).expect("listed") {
                 std::fs::remove_file(entry.expect("an entry").path()).expect("taken away");
             }
             for name in names {
-                std::fs::write(linux.join(name), b"MZ").expect("written");
+                std::fs::write(listed.join(name), b"title atomos\n").expect("written");
             }
         };
-        let read = |name: &str| esp.trial(Some(&counted_in(name)));
+        let read = |name: &str| esp.trial(Some(&counted_in("loader\\entries", name)));
         assert_eq!(esp.trial(None).expect("read"), Trial::Uncounted);
         // The new version's last try, the version before beside it counting
-        // none: the machine starts again into the version before.
-        laid(&["atomos_2+0-3.efi", "atomos_1.efi"]);
-        assert_eq!(read("atomos_2+0-3.efi").expect("read"), Trial::Restarted);
-        // Its last try, and no version beside it: none left anywhere.
-        laid(&["atomos_2+0-3.efi"]);
-        assert_eq!(read("atomos_2+0-3.efi").expect("read"), Trial::Exhausted);
-        laid(&["atomos_2.efi", "atomos_1.efi"]);
-        assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Good);
-        laid(&["atomos_2+0-1.efi"]);
-        assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Bad);
+        // none: the machine starts again into the version before. Setup's
+        // entries beside them count nothing.
+        laid(&["atomos_2+0-3.conf", "atomos_2-setup.conf", "atomos_1.conf"]);
+        assert_eq!(read("atomos_2+0-3.conf").expect("read"), Trial::Restarted);
+        // Its last try, and no system entry beside it: none left anywhere --
+        // Setup's entry, which counts no try, none either.
+        laid(&["atomos_2+0-3.conf", "atomos_1-setup.conf"]);
+        assert_eq!(read("atomos_2+0-3.conf").expect("read"), Trial::Exhausted);
+        laid(&["atomos_2.conf", "atomos_1.conf"]);
+        assert_eq!(read("atomos_2+2-1.conf").expect("read"), Trial::Good);
+        laid(&["atomos_2+0-1.conf"]);
+        assert_eq!(read("atomos_2+2-1.conf").expect("read"), Trial::Bad);
         // Its file gone since, as atomos never takes a counted one away.
-        laid(&["atomos_1.efi"]);
-        assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Renamed);
+        laid(&["atomos_1.conf"]);
+        assert_eq!(read("atomos_2+2-1.conf").expect("read"), Trial::Renamed);
         // A name that carries no count: refused, the reader's reason said.
-        let refused = read("atomos_2.efi").expect_err("no count");
+        let refused = read("atomos_2.conf").expect_err("no count");
         assert!(matches!(
             refused,
             Error::Trial(trial::Error::Countless { .. })
         ));
         assert_eq!(
             refused.to_string(),
-            "the boot loader counts this boot's try in /EFI/Linux/atomos_2.efi, whose name \
+            "the boot loader counts this boot's try in /loader/entries/atomos_2.conf, whose name \
              carries no count systemd-boot reads: the boot's state as a version on trial is not \
              known"
         );
+        // A file counted elsewhere -- a UKI of its own, as systemd-boot
+        // counts one in `/EFI/Linux/` -- is no version's entry.
+        let elsewhere = esp
+            .trial(Some(&counted_in("EFI\\Linux", "atomos_2+2-1.efi")))
+            .expect_err("elsewhere");
+        assert!(
+            matches!(elsewhere, Error::Trial(trial::Error::Elsewhere { .. })),
+            "{}",
+            atomos_error::said(&elsewhere)
+        );
         // A directory that does not list.
-        let mode = |mode| {
-            std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("set");
-        };
-        mode(0o300);
-        let unlisted = read("atomos_2+0-1.efi");
-        mode(0o755);
+        mode(&listed, 0o300);
+        let unlisted = read("atomos_2+0-1.conf");
+        mode(&listed, 0o755);
         assert!(
             unlisted.is_err_and(|error| error.to_string().starts_with("listing")),
             "unlisted"
         );
     }
 
-    /// The file `LoaderBootCountPath` names as systemd-boot sets it for a
-    /// UKI: `\EFI\Linux\<name>`.
-    fn counted_in(name: &str) -> atomos_init::slot::CountedFile {
+    /// The file `LoaderBootCountPath` names as systemd-boot sets it for
+    /// `name` in `directory`: `\<directory>\<name>`.
+    fn counted_in(directory: &str, name: &str) -> atomos_init::slot::CountedFile {
         let mut variable = vec![7, 0, 0, 0];
-        for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
+        for unit in format!("\\{directory}\\{name}").encode_utf16().chain([0]) {
             variable.extend_from_slice(&unit.to_le_bytes());
         }
         atomos_init::slot::counted_file(&variable).expect("a file")
+    }
+
+    /// Verifies: tidying never takes away either name of a system entry a
+    /// cut rename left under two (setupentry review, finding 2): the names
+    /// may share their clusters, and taking one away would free what the
+    /// other names. Technique: scenario through the filesystem -- uncounted
+    /// and counted, and two counts. Oracle: specification -- the module's
+    /// rule for a UKI and its staged copy.
+    #[test]
+    fn a_system_entry_under_two_names_keeps_both_and_is_said() {
+        for (one, other) in [("", "+1"), ("+1", "+0-1")] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let esp = Esp::at(directory.path());
+            let (images, listed) = laid_out(directory.path());
+            a_version(directory.path(), "20261201t0800z", "");
+            a_version(directory.path(), "20261110t0800z", one);
+            let twice = listed.join(format!("atomos_20261110t0800z{other}.conf"));
+            std::fs::copy(
+                listed.join(format!("atomos_20261110t0800z{one}.conf")),
+                &twice,
+            )
+            .expect("a second name");
+            let kept = ["20261201t0800z", "20261201t0800z"];
+            let tidied = esp.tidied(kept);
+            let mut left = vec![
+                format!("atomos_20261110t0800z{one}.conf"),
+                format!("atomos_20261110t0800z{other}.conf"),
+                "atomos_20261201t0800z-setup.conf".to_owned(),
+                "atomos_20261201t0800z.conf".to_owned(),
+            ];
+            left.sort();
+            assert_eq!(names_in(&listed), left);
+            // Its UKI taken away, the two names start nothing.
+            assert!(!images.join("atomos_20261110t0800z.efi").exists());
+            let said: Vec<String> = tidied
+                .iter()
+                .filter_map(|tidied| tidied.as_ref().err())
+                .map(ToString::to_string)
+                .collect();
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(
+                said[0].starts_with("the system entry of 20261110t0800z is on the ESP as"),
+                "{said:?}"
+            );
+            // Kept, it is neither touched nor said.
+            let tidied = esp.tidied(["20261110t0800z", "20261201t0800z"]);
+            assert!(tidied.iter().all(Result::is_ok), "{tidied:?}");
+            assert!(twice.exists());
+        }
     }
 
     #[test]
     fn a_staged_file_goes_unless_its_version_s_uki_is_beside_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
+        let (images, listed) = laid_out(directory.path());
         // A write cut short before its rename; one cut short in it, both
         // names there; the running version's UKI.
-        for name in [
-            "20261101t0800z.new",
-            "20261110t0800z.new",
-            "atomos_20261110t0800z+3-0.efi",
-            "atomos_20261201t0800z.efi",
-        ] {
-            std::fs::write(linux.join(name), b"MZ").expect("written");
+        a_version(directory.path(), "20261110t0800z", "+3-0");
+        a_version(directory.path(), "20261201t0800z", "");
+        for name in ["20261101t0800z.new", "20261110t0800z.new"] {
+            std::fs::write(images.join(name), b"MZ").expect("written");
         }
+        assert!(esp.doubled("20261110t0800z"));
+        assert!(!esp.doubled("20261201t0800z"));
         // Kept, the pair is left as it is.
-        let doubled = |tidied: &[Result<std::path::PathBuf, super::Error>]| -> Vec<String> {
+        let doubled = |tidied: &[Result<PathBuf, super::Error>]| -> Vec<String> {
             tidied
                 .iter()
                 .filter_map(|tidied| tidied.as_ref().err())
@@ -1498,35 +2135,40 @@ mod tests {
                 .collect()
         };
         let tidied = esp.tidied(["20261110t0800z", "20261201t0800z"]);
-        assert!(!linux.join("20261101t0800z.new").exists());
-        assert!(linux.join("atomos_20261110t0800z+3-0.efi").exists());
+        assert!(!images.join("20261101t0800z.new").exists());
+        assert!(images.join("atomos_20261110t0800z.efi").exists());
         let said = doubled(&tidied);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
             said[0].starts_with("the UKI of 20261110t0800z is on the ESP under its name"),
             "{said:?}"
         );
-        // Not kept -- its slot about to be written over -- its UKI renamed
-        // aside, neither name taken away; and so again.
-        let aside = linux.join("20261110t0800z.doubled");
+        // Not kept -- its slot about to be written over -- its entries
+        // taken away and its UKI renamed aside, neither of the UKI's names
+        // taken away; and so again.
+        let aside = images.join("20261110t0800z.doubled");
         for _ in 0..2 {
             let tidied = esp.tidied(["20261201t0800z", "20261201t0800z"]);
-            assert!(linux.join("20261110t0800z.new").exists(), "left whole");
-            assert!(!linux.join("atomos_20261110t0800z+3-0.efi").exists());
+            assert!(images.join("20261110t0800z.new").exists(), "left whole");
+            assert!(!images.join("atomos_20261110t0800z.efi").exists());
             assert_eq!(std::fs::read(&aside).expect("aside"), b"MZ");
-            assert!(linux.join("atomos_20261201t0800z.efi").exists());
+            assert!(esp.doubled("20261110t0800z"));
+            assert!(images.join("atomos_20261201t0800z.efi").exists());
+            assert_eq!(
+                names_in(&listed),
+                [
+                    "atomos_20261201t0800z-setup.conf",
+                    "atomos_20261201t0800z.conf"
+                ]
+            );
             assert_eq!(doubled(&tidied).len(), 1);
         }
         // A UKI that cannot be renamed aside is said.
         std::fs::remove_file(&aside).expect("taken away");
-        std::fs::write(linux.join("atomos_20261110t0800z+3-0.efi"), b"MZ").expect("written");
-        let mode = |mode| {
-            std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("set");
-        };
-        mode(0o555);
+        std::fs::write(images.join("atomos_20261110t0800z.efi"), b"MZ").expect("written");
+        mode(&images, 0o555);
         let tidied = esp.tidied(["20261201t0800z", "20261201t0800z"]);
-        mode(0o755);
+        mode(&images, 0o755);
         let said = doubled(&tidied);
         assert!(
             said.iter().any(|said| said.starts_with("renaming aside")),
@@ -1549,15 +2191,15 @@ mod tests {
         for step in Step::ALL {
             let directory = tempfile::tempdir().expect("a directory");
             let esp = Esp::at(directory.path());
-            esp.refuse("20261213T1200Z").expect("noted");
+            esp.refuse("20261213t1200z").expect("noted");
             let staging = injected::unnamed_files_refused();
             let crash = injected::crash_before(step);
-            let noted = esp.refuse("20261214T1200Z");
+            let noted = esp.refuse("20261214t1200z");
             drop((crash, staging));
             let case = format!("a crash before {step:?}");
             // Staged under a name, it is never linked first.
             assert_eq!(noted.is_err(), step != Step::Link, "{case}");
-            assert!(esp.failed("20261213T1200Z").expect("asked"), "{case}");
+            assert!(esp.failed("20261213t1200z").expect("asked"), "{case}");
             let kept = directory.path().join(atomos_init::esp::DIRECTORY);
             for entry in std::fs::read_dir(&kept).expect("listed") {
                 let entry = entry.expect("an entry");
@@ -1569,7 +2211,7 @@ mod tests {
                     );
                     assert_eq!(
                         std::fs::read_to_string(entry.path()).expect("read"),
-                        "20261213T1200Z\n20261214T1200Z\n",
+                        "20261213t1200z\n20261214t1200z\n",
                         "{case}: a whole list"
                     );
                 }
@@ -1580,9 +2222,9 @@ mod tests {
         // the version refused before is tried again.
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        esp.refuse("20261213T1200Z").expect("noted");
+        esp.refuse("20261213t1200z").expect("noted");
         std::fs::write(directory.path().join(super::REFUSED), b"").expect("truncated");
-        assert!(!esp.failed("20261213T1200Z").expect("asked"));
+        assert!(!esp.failed("20261213t1200z").expect("asked"));
     }
 
     #[test]
@@ -1617,22 +2259,18 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(
-            std::path::Path::new(super::REFUSED).parent(),
-            Some(std::path::Path::new(super::REFUSED_IN))
+            Path::new(super::REFUSED).parent(),
+            Some(Path::new(super::REFUSED_IN))
         );
+        // The ESP's own directory, spelled as the UKIs' is: one on FAT,
+        // which matches names in any case.
+        assert!(super::REFUSED_IN.eq_ignore_ascii_case(disk::BOOT_IMAGES));
         // A directory it cannot write in: read as empty, and not written.
         let shut = directory.path().join("shut");
         std::fs::create_dir_all(shut.join(super::REFUSED_IN)).expect("a directory");
-        let mode = |mode| {
-            std::fs::set_permissions(
-                shut.join(super::REFUSED_IN),
-                std::os::unix::fs::PermissionsExt::from_mode(mode),
-            )
-            .expect("a mode");
-        };
-        mode(0o500);
+        mode(&shut.join(super::REFUSED_IN), 0o500);
         let unwritten = Esp::at(&shut).refuse("20261213t1200z");
-        mode(0o700);
+        mode(&shut.join(super::REFUSED_IN), 0o700);
         assert!(
             matches!(
                 unwritten,
@@ -1662,23 +2300,50 @@ mod tests {
         std::fs::create_dir_all(&efivars).expect("made");
         let at = Esp::at(&esp);
         assert_eq!(at.pinned(&efivars), None, "nothing named");
-        // No directory of UKIs: no alias in it.
-        assert_eq!(at.aliased(), Vec::<std::path::PathBuf>::new());
+        // No directory of UKIs or entries: no alias in them.
+        assert_eq!(at.aliased(), Vec::<PathBuf>::new());
         // In loader.conf: the last `default` is the one read.
         let conf = esp.join("loader/loader.conf");
         for (said, pinned) in [
             ("timeout 3\n", None),
-            ("default atomos_*\n", None),
-            ("default *\n", None),
-            ("default ATOMOS_????????T????Z*\n", None),
+            // Every version's, and Setup's too: Setup starts where no
+            // system entry has a try left (review of setupentrylay,
+            // finding 1).
+            ("default atomos_*\n", Some("atomos_*")),
+            ("default *\n", Some("*")),
+            // atomos's own: every system entry, never Setup's.
+            ("default atomos_*[0-9]z.conf\n", None),
+            // Folded to lower case, as systemd-boot folds it: every
+            // version's system entry, written in small letters, and no
+            // Setup's.
+            ("default ATOMOS_????????T????Z.CONF\n", None),
+            (
+                "default ATOMOS_????????T????Z*\n",
+                Some("ATOMOS_????????T????Z*"),
+            ),
+            ("default atomos_*[a-y]?.conf\n", Some("atomos_*[a-y]?.conf")),
+            ("default *.conf\n", Some("*.conf")),
             ("default @saved\n", Some("@saved")),
             (
-                "default atomos_20261201t0800z.efi\n",
-                Some("atomos_20261201t0800z.efi"),
+                "default atomos_20261201t0800z.conf\n",
+                Some("atomos_20261201t0800z.conf"),
             ),
+            ("default *-setup.conf\n", Some("*-setup.conf")),
             ("default debian*\n", Some("debian*")),
-            ("default @saved\ndefault atomos_*\n", None),
-            ("default\n", Some("")),
+            ("default @saved\ndefault atomos_*[0-9]z.conf\n", None),
+            // As systemd-boot reads its settings (`line_get_key_value`):
+            // the last `default` wins, a line with no value assigns
+            // nothing, a `#` line is none, quotes come off, a tab
+            // separates as a blank does.
+            (
+                "default atomos_*[0-9]z.conf\ndefault @saved\n",
+                Some("@saved"),
+            ),
+            ("default\n", None),
+            ("default @saved\ndefault\n", Some("@saved")),
+            ("#default @saved\n", None),
+            ("default \"@saved\"\n", Some("@saved")),
+            ("default\t@saved\n", Some("@saved")),
         ] {
             std::fs::write(&conf, said).expect("written");
             assert_eq!(
@@ -1695,22 +2360,35 @@ mod tests {
                 .contains("loader.conf")
         );
         // The firmware's variables come first: the next start's, then the
-        // default; one that is empty, or names every version, is none.
+        // default; one that is empty, or takes every version's system
+        // entry and no Setup entry, is none; `atomos_*` takes Setup's.
         std::fs::remove_file(&conf).expect("taken away");
         let default = efivars.join(atomos_init::slot::LOADER_ENTRY_DEFAULT);
         let one_shot = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
         std::fs::write(&default, variable("")).expect("written");
         assert_eq!(at.pinned(&efivars), None);
-        std::fs::write(&default, variable("atomos_*")).expect("written");
+        std::fs::write(&default, variable(entries::DEFAULT)).expect("written");
         assert_eq!(at.pinned(&efivars), None);
-        std::fs::write(&default, variable("atomos_20261201t0800z.efi")).expect("written");
+        std::fs::write(&default, variable("atomos_*")).expect("written");
+        assert_eq!(
+            at.pinned(&efivars).map(|pin| pin.entry).as_deref(),
+            Some("atomos_*")
+        );
+        std::fs::write(&default, variable("atomos_20261201t0800z.conf")).expect("written");
         let pin = at.pinned(&efivars).expect("pinned");
         assert_eq!(
             (pin.by.as_str(), pin.entry.as_str()),
             (
                 "the firmware's variable LoaderEntryDefault",
-                "atomos_20261201t0800z.efi"
+                "atomos_20261201t0800z.conf"
             )
+        );
+        // atomos Setup started once, as a person asks of systemd-boot: a pin
+        // of that one start.
+        std::fs::write(&one_shot, variable("atomos_20261201t0800z-setup.conf")).expect("written");
+        assert_eq!(
+            at.pinned(&efivars).expect("pinned").entry,
+            "atomos_20261201t0800z-setup.conf"
         );
         std::fs::write(&one_shot, variable("windows.conf")).expect("written");
         assert_eq!(at.pinned(&efivars).expect("pinned").entry, "windows.conf");
@@ -1718,7 +2396,7 @@ mod tests {
         std::fs::write(&one_shot, [7, 0, 0]).expect("written");
         assert_eq!(
             at.pinned(&efivars).expect("pinned").entry,
-            "atomos_20261201t0800z.efi"
+            "atomos_20261201t0800z.conf"
         );
     }
 
@@ -1774,11 +2452,13 @@ mod tests {
             "{}",
             atomos_error::said(&missing)
         );
-        // An ESP whose directory of UKIs cannot be listed.
-        let blocked = Esp::at(&directory.path().join("EFI/Linux/atomos_x.efi"));
-        std::fs::create_dir_all(directory.path().join("EFI/Linux")).expect("made");
-        std::fs::write(directory.path().join("EFI/Linux/atomos_x.efi"), b"").expect("a file");
+        // An ESP whose directories cannot be listed: a file where they
+        // would be.
+        let file = directory.path().join("a-file");
+        std::fs::write(&file, b"").expect("a file");
+        let blocked = Esp::at(&file);
         assert!(blocked.images_of_versions().is_err());
+        assert!(blocked.entries_of_versions().is_err());
         assert!(blocked.tidied(["a", "b"]).is_empty());
         assert!(
             Esp::at(&directory.path().join("nowhere"))
@@ -1795,7 +2475,7 @@ mod tests {
     /// Verifies: REQ-FILE-3 for a UKI put in place. Technique: equivalence
     /// partitioning -- the name free and taken. Oracle: specification --
     /// a taken name is refused (`AlreadyExists`), the file there left as it
-    /// was and the staged one taken away.
+    /// was, the staged one taken away, and no entry written.
     #[test]
     fn a_uki_is_never_put_in_place_over_one_under_its_name() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1805,7 +2485,8 @@ mod tests {
             .expect("staged");
         let there = directory
             .path()
-            .join("EFI/Linux/atomos_20261213t1200z+3-0.efi");
+            .join(disk::BOOT_IMAGES)
+            .join("atomos_20261213t1200z.efi");
         std::fs::write(&there, b"MZ, in place").expect("written");
         let refused = esp.put_in_place("20261213t1200z").expect_err("taken");
         assert!(
@@ -1816,8 +2497,185 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-        // The one there left as it was, and the staged one taken away.
+        // The one there left as it was, the staged one taken away, and no
+        // entry made.
         assert_eq!(std::fs::read(&there).expect("there"), b"MZ, in place");
         assert!(!esp.staged("20261213t1200z").exists());
+        assert!(!directory.path().join(entries::ENTRIES).exists());
+    }
+
+    /// Every file under `at`, each its path from there with `/` between
+    /// its parts and its bytes: an ESP's files as `atomos_image::read`
+    /// takes them.
+    fn files_of(at: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut files = Vec::new();
+        let mut directories = vec![at.to_path_buf()];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(&directory).expect("listed") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else {
+                    let named = path
+                        .strip_prefix(at)
+                        .expect("beneath")
+                        .to_str()
+                        .expect("text")
+                        .to_owned();
+                    files.push((named, std::fs::read(&path).expect("read")));
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    /// Verifies: REQ-BOOT-233, REQ-BOOT-239, REQ-BOOT-240 (roadmap M8.32)
+    /// -- a power cut at each write of a version put in place leaves an ESP
+    /// that starts the running version's system or, once the last write
+    /// is whole, the new one's, and never a Setup entry where nobody chose
+    /// it; and the version is not in place before its system entry is, so
+    /// the next run writes it again. Technique: fault injection -- every
+    /// prefix of the writes, the staged UKI's before them, on an ESP
+    /// atomos owns and on one shared with another system. Oracle: the one
+    /// model of systemd-boot's menu (`atomos_image::read::started_in`) over
+    /// the ESP's files.
+    #[test]
+    fn a_power_cut_at_each_write_of_a_put_in_place_starts_a_system_never_setup() {
+        const RUNNING: &str = "20261212t0900z";
+        const NEW: &str = "20261213t1200z";
+        for owned in [true, false] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let at = directory.path();
+            a_version(at, RUNNING, "");
+            let running = Version::new(RUNNING).expect("a moment");
+            if owned {
+                std::fs::create_dir_all(at.join("loader")).expect("made");
+                std::fs::write(at.join(entries::LOADER_CONF), entries::loader_conf())
+                    .expect("written");
+            } else {
+                std::fs::remove_file(at.join(entries::path(running, Kind::Setup)))
+                    .expect("taken away");
+            }
+            let esp = Esp::at(at);
+            let uki = b"MZ, the new version's UKI".to_vec();
+            esp.stage(NEW, held(&uki), &mut uki.as_slice())
+                .expect("staged");
+            let staged = files_of(at);
+            esp.put_in_place(NEW).expect("in place");
+            let whole = files_of(at);
+            let new = Version::new(NEW).expect("a moment");
+            // The writes in their order: the UKI under its name, Setup's
+            // entry where the ESP is atomos's own, the system's last.
+            let writes = [
+                disk::boot_image(NEW),
+                entries::path(new, Kind::Setup),
+                format!("{}/atomos_{NEW}+3-0.conf", entries::ENTRIES),
+            ];
+            // The UKI started, its entry never Setup's.
+            let started = |files: &[(String, Vec<u8>)]| {
+                let listed: Vec<(&str, &[u8])> = files
+                    .iter()
+                    .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+                    .collect();
+                let menu = atomos_image::read::menu_of(&listed);
+                let entry = atomos_image::boot_entries::started(
+                    &menu,
+                    owned.then_some(entries::DEFAULT),
+                    <str as PartialEq>::eq,
+                )
+                .expect("no tie")
+                .expect("an entry");
+                assert!(
+                    !entry.file.contains(entries::SETUP),
+                    "{owned}: {}",
+                    entry.file
+                );
+                atomos_image::read::started_in(&listed).expect("one starts")
+            };
+            assert!(
+                started(&staged).eq_ignore_ascii_case(&disk::boot_image(RUNNING)),
+                "{owned}: staged"
+            );
+            for cut in 0..=writes.len() {
+                let state: Vec<(String, Vec<u8>)> = whole
+                    .iter()
+                    .filter(|(path, _)| {
+                        !writes[cut..]
+                            .iter()
+                            .any(|later| later.eq_ignore_ascii_case(path))
+                    })
+                    .cloned()
+                    .collect();
+                let wanted = if cut == writes.len() { NEW } else { RUNNING };
+                assert!(
+                    started(&state).eq_ignore_ascii_case(&disk::boot_image(wanted)),
+                    "{owned}: cut before write {cut}"
+                );
+            }
+            assert_eq!(
+                whole
+                    .iter()
+                    .any(|(path, _)| path.eq_ignore_ascii_case(&writes[1])),
+                owned,
+                "Setup's entry only on atomos's own ESP"
+            );
+            // A version whose system entry is not there is not in place:
+            // the next run writes it again.
+            std::fs::remove_file(at.join(&writes[2])).expect("taken away");
+            assert!(!esp.in_place(NEW).expect("asked"), "{owned}");
+        }
+    }
+
+    /// Verifies: REQ-UPDATE-35, REQ-FILE-1 for a boot entry. Technique:
+    /// fault injection -- a crash before each step of an entry's write,
+    /// staged under a name of its own as on the ESP's FAT, through the
+    /// replacement's `fault-injection`. Oracle: the invariant -- the entry
+    /// is whole under its name or not there, never a part of it that
+    /// systemd-boot reads; a file beside it is the whole entry under the
+    /// prefix PID 1 forgets before the next mount.
+    #[test]
+    fn a_power_cut_in_an_entry_s_write_leaves_it_whole_or_not_there() {
+        use atomos_syscall_process::replacement::{Step, injected};
+        let named = Version::new("20261213t1200z").expect("a moment");
+        for kind in [Kind::System, Kind::Setup] {
+            let text = entries::installed(named, kind);
+            for step in Step::ALL {
+                let directory = tempfile::tempdir().expect("a directory");
+                let (_, listed) = laid_out(directory.path());
+                let path = listed.join(entries::id(named, kind));
+                let staging = injected::unnamed_files_refused();
+                let crash = injected::crash_before(step);
+                let written = super::entry_written(&path, &text);
+                drop((crash, staging));
+                let case = format!("{kind:?}, a crash before {step:?}");
+                // Staged under a name, it is never linked first.
+                assert_eq!(written.is_err(), step != Step::Link, "{case}");
+                for entry in std::fs::read_dir(&listed).expect("listed") {
+                    let entry = entry.expect("an entry");
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    assert!(
+                        name == entries::id(named, kind)
+                            || name.starts_with(atomos_init::esp::STAGING_PREFIX),
+                        "{case}: {name}"
+                    );
+                    assert_eq!(
+                        std::fs::read_to_string(entry.path()).expect("read"),
+                        text,
+                        "{case}: whole"
+                    );
+                }
+                let named_once = matches!(step, Step::Link | Step::SyncDirectory);
+                assert_eq!(path.exists(), named_once, "{case}: named once placed");
+                // Before it: one file under the name of its own, as FAT
+                // has no unnamed file.
+                let staged = std::fs::read_dir(&listed)
+                    .expect("listed")
+                    .filter_map(Result::ok)
+                    .filter(|entry| atomos_init::esp::staged(&entry.file_name().to_string_lossy()))
+                    .count();
+                assert_eq!(staged, usize::from(!named_once), "{case}: staged");
+            }
+        }
     }
 }

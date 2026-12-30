@@ -38,9 +38,9 @@ use crate::schema::update::{
 /// passed while it still runs. The boot on trial is stood in for in a
 /// mount namespace of the claim's own (`unshare -m`): `vars`, the firmware's
 /// variables, and `esp`, the ESP, each a `tmpfs` mounted by `mount`, the
-/// variable `LoaderBootCountPath` naming a boot image of the version that
-/// runs, as `os_release` says it, with tries counted, and that image under
-/// that name -- so that the step refuses before it reaches the TPM, and the
+/// variable `LoaderBootCountPath` naming the system entry of the version
+/// that runs, as `os_release` says it, with tries counted, and that entry
+/// under that name (roadmap M8.32) -- so that the step refuses before it reaches the TPM, and the
 /// machine's own variables and ESP are never touched. Nor are its TPM and
 /// what the minimum's units left: `/dev/null` bound over `tpm`, a `tmpfs`
 /// over `floor`, so that a step that went on reaches neither, and fails on
@@ -56,16 +56,16 @@ fn raise_proves_marked_asked(
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
-         name=\"atomos_${{IMAGE_VERSION}}+1-2.efi\"; \
+         name=\"atomos_${{IMAGE_VERSION}}+1-2.conf\"; \
          {mount} -t tmpfs -o mode=0755 atomos-claim {vars} && \
          {mount} -t tmpfs -o mode=0755 atomos-claim {esp} || \
          {{ echo 'a boot on trial could not be stood in for'; exit 1; }}; \
          {mount} --bind /dev/null {tpm} && \
          {mount} -t tmpfs -o mode=0755 atomos-claim {floor} || \
          {{ echo \"{tpm} and {floor} could not be kept from the steps\"; exit 1; }}; \
-         mkdir -p {esp}/EFI/Linux && : > \"{esp}/EFI/Linux/$name\" || \
-         {{ echo \"the image $name could not be stood in for on {esp}\"; exit 1; }}; \
-         counted=\"\\\\EFI\\\\Linux\\\\$name\"; \
+         mkdir -p {esp}/loader/entries && : > \"{esp}/loader/entries/$name\" || \
+         {{ echo \"the entry $name could not be stood in for on {esp}\"; exit 1; }}; \
+         counted=\"\\\\loader\\\\entries\\\\$name\"; \
          {{ printf '\\x07\\x00\\x00\\x00'; \
          for ((at = 0; at < ${{#counted}}; at++)); do printf '%s\\x00' \"${{counted:at:1}}\"; done; \
          printf '\\x00\\x00'; }} > {vars}/{variable} || \
@@ -447,7 +447,7 @@ mod tests {
             std::fs::create_dir(made).expect("made");
         }
         let mut variable = vec![7, 0, 0, 0];
-        for unit in format!("\\EFI\\Linux\\atomos_{RUNNING}+1-2.efi").encode_utf16() {
+        for unit in format!("\\loader\\entries\\atomos_{RUNNING}+1-2.conf").encode_utf16() {
             variable.extend(unit.to_le_bytes());
         }
         variable.extend([0, 0]);
@@ -465,7 +465,7 @@ mod tests {
                  case \"$2\" in record) unwritten='the record is not written';; \
                  *) unwritten='the minimum is not raised';; esac\n\
                  cmp -s '{vars}/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f' \
-                 '{expected}' && [ -e '{esp}/EFI/Linux/atomos_{RUNNING}+1-2.efi' ] || exit 0\n\
+                 '{expected}' && [ -e '{esp}/loader/entries/atomos_{RUNNING}+1-2.conf' ] || exit 0\n\
                  echo \"{said}\" >&2\nexit {status}\n",
                 vars = vars.display(),
                 esp = esp.display(),

@@ -6,17 +6,20 @@
 //!
 //! - `updates:slot`: the version the machine says it runs, `IMAGE_VERSION`
 //!   in `/usr/lib/os-release` -- which the build stamps into the signed
-//!   image, and its UKI's `.osrel` with it (decision 0078) -- is the name of the UKI systemd-boot says it started
-//!   (`LoaderEntrySelected`), and systemd is told the slot's system
+//!   image, and its UKI's `.osrel` with it (decision 0078) -- is the one
+//!   the entry systemd-boot says it started is named for
+//!   (`LoaderEntrySelected`, `atomos_<version>.conf`, roadmap M8.32), and
+//!   systemd is told the slot's system
 //!   partition the verified root reads is the disk the root was laid over
 //!   (`/run/systemd/volatile-root`).
 //! - `updates:blessed`: the version booted is marked good. A version an
-//!   update wrote starts with its boots counted in its UKI's name;
+//!   update wrote starts with its boots counted in its system entry's name;
 //!   `systemd-bless-boot` takes the count off once the boot completed with
 //!   no unit failed, and the claim waits for that, up to two minutes. One
 //!   installed, which nothing counted, is good as it is. Either way the
-//!   version's UKI lies on the ESP the machine started from, under its own
-//!   name: what systemd-boot starts, and an update keeps. A claim that does
+//!   version's system entry lies on the ESP the machine started from, under
+//!   its own name, and its UKI beside it: what systemd-boot starts, and an
+//!   update keeps. A claim that does
 //!   not hold says which of these it found otherwise.
 //! - `updates:floor`: the minimum version the machine's TPM holds is the day of
 //!   the version that runs, marked good (decision 0078): its NV counter read
@@ -225,11 +228,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Commands {
-                breaks: ". /usr/lib/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi \
-                         /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi"
+                breaks: ". /usr/lib/os-release && mv \
+                         /efi/loader/entries/atomos_$IMAGE_VERSION.conf \
+                         /efi/loader/entries/atomos_$IMAGE_VERSION+0-3.conf"
                     .to_owned(),
-                mends: ". /usr/lib/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi \
-                        /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi"
+                mends: ". /usr/lib/os-release && mv \
+                        /efi/loader/entries/atomos_$IMAGE_VERSION+0-3.conf \
+                        /efi/loader/entries/atomos_$IMAGE_VERSION.conf"
                     .to_owned(),
             },
             id: "updates:blessed".to_owned(),
@@ -877,17 +882,17 @@ fn variable(file: &str) -> String {
 }
 
 /// The shell that holds where the entry systemd-boot says it started, in
-/// the variable `file`, is the version `IMAGE_VERSION` names -- counted or
-/// not -- in any case: a version is written in small letters
-/// (`atomos_init::esp::is_version`), and the entry of a file renamed in
-/// capitals, which FAT holds as the same file, is given in its name's case
-/// where it counts its tries (`atomos-init`'s `slot::version` reads it so).
-/// What does not hold, said.
+/// the variable `file`, is the system entry of the version `IMAGE_VERSION`
+/// names, `atomos_<version>.conf` -- counted or not -- in any case: a
+/// version is written in small letters (`atomos_init::esp::is_version`),
+/// and the entry of a file renamed in capitals, which FAT holds as the same
+/// file, is given in its name's case where it counts its tries
+/// (`atomos-init`'s `slot::version` reads it so). What does not hold, said.
 fn selected(file: &str) -> String {
     format!(
         "[ -n \"$IMAGE_VERSION\" ] || {{ echo 'os-release names no IMAGE_VERSION'; exit 1; }}; \
          entry=$({} | tr '[:upper:]' '[:lower:]'); \
-         case \"$entry\" in \"atomos_$IMAGE_VERSION.efi\"|\"atomos_$IMAGE_VERSION+\"*.efi) ;; \
+         case \"$entry\" in \"atomos_$IMAGE_VERSION.conf\"|\"atomos_$IMAGE_VERSION+\"*.conf) ;; \
          *) echo \"systemd-boot started $entry, and $IMAGE_VERSION runs\"; exit 1;; esac",
         variable(file)
     )
@@ -896,40 +901,70 @@ fn selected(file: &str) -> String {
 /// What `updates:unpinned` asks, the firmware's variables under `efivars`
 /// and the ESP at `esp`: that nothing tells systemd-boot to start an entry
 /// by its name rather than the newest version by itself -- no
-/// `LoaderEntryOneShot` nor `LoaderEntryDefault` but one empty or naming
-/// every version, and no `default` in its `loader.conf` but such a one. A
-/// pin left from long ago would keep every version written from being
-/// started, or kept; the writer refuses to write while there is one, and
-/// this says so on the first version already. What it found, said.
+/// `LoaderEntryOneShot` nor `LoaderEntryDefault` but one empty or leaving
+/// the choice to the versions' order, and no `default` in its `loader.conf`
+/// but such a one. A pattern leaves it where it takes every version's
+/// system entry and no Setup entry, as atomos's own does
+/// ([`atomos_image::entries::DEFAULT`]): judged as the one judge judges it
+/// ([`atomos_image::entries::unpinned`]), over its probes
+/// ([`atomos_image::entries::SYSTEM_PROBES`] and `SETUP_PROBES`), folded
+/// to lower case as systemd-boot folds it. The guest's shell matches by
+/// fnmatch(3), which `efi_fnmatch` follows in `*` and `?` but not in a set,
+/// which may be negated there and not in systemd-boot: a pattern with a set
+/// or an escape other than atomos's own is said as a pin, never let pass.
+/// `*` and `atomos_*` take Setup's entries too, which systemd-boot would
+/// start unasked where no system entry has a try left: pins. A pin left
+/// from long ago would keep every version written from being started, or
+/// kept; the writer refuses to write while there is one, and this says so
+/// on the first version already. What it found, said.
 fn unpinned(efivars: &str, esp: &str) -> String {
+    use atomos_image::entries::{DEFAULT, SETUP_PROBES, SYSTEM_PROBES};
+    let (systems, setups) = (SYSTEM_PROBES.join(" "), SETUP_PROBES.join(" "));
     format!(
-        "for name in LoaderEntryOneShot LoaderEntryDefault; do \
+        "unpinned() {{ p=$(printf %s \"$1\" | tr '[:upper:]' '[:lower:]'); \
+         [ \"$p\" = '{DEFAULT}' ] && return 0; \
+         case \"$p\" in *'['*|*'\\'*) return 1;; esac; \
+         for id in {systems}; do case \"$id\" in $p) ;; *) return 1;; esac; done; \
+         for id in {setups}; do case \"$id\" in $p) return 1;; esac; done; }}; \
+         for name in LoaderEntryOneShot LoaderEntryDefault; do \
          file={efivars}/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f; \
          [ -e \"$file\" ] || continue; \
          entry=$({}); \
-         case \"$entry\" in ''|'*'|'atomos_*') ;; \
-         *) echo \"$name names $entry, which the boot loader starts rather than the newest \
-         version\"; exit 1;; esac; done; \
+         [ -z \"$entry\" ] || unpinned \"$entry\" || \
+         {{ echo \"$name names $entry, which the boot loader starts rather than the newest \
+         version\"; exit 1; }}; done; \
          entry=$(sed -n 's/^[[:space:]]*default[[:space:]]*//p' {esp}/loader/loader.conf \
          2>/dev/null | tail -n 1); \
-         case \"$entry\" in '*'|'atomos_*') ;; \
-         '') ! grep -qs '^[[:space:]]*default' {esp}/loader/loader.conf || \
-         {{ echo 'loader.conf names an empty default'; exit 1; }};; \
-         *) echo \"loader.conf names $entry as the default, which the boot loader starts \
-         rather than the newest version\"; exit 1;; esac",
+         if [ -z \"$entry\" ]; then \
+         ! grep -qs '^[[:space:]]*default' {esp}/loader/loader.conf || \
+         {{ echo 'loader.conf names an empty default'; exit 1; }}; \
+         elif ! unpinned \"$entry\"; then \
+         echo \"loader.conf names $entry as the default, which the boot loader starts \
+         rather than the newest version\"; exit 1; fi",
         variable("$file")
     )
 }
 
 /// The claim `updates:unpinned` ([`unpinned`]), on the machine's own: broken
-/// by a `loader.conf` that pins the entry chosen last.
+/// by a `default` that pins the entry chosen last, put after any the
+/// machine's `loader.conf` holds -- atomos's own on an ESP it owns;
+/// systemd-boot reads the last -- and mended by the file as it was, kept
+/// under `/run` as the other breakers keep what they change, or by none
+/// where there was none. Nothing is kept on the ESP, whose readers would
+/// find a file they do not know.
 fn pinned_to_nothing(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
-            breaks: "[ ! -e /efi/loader/loader.conf ] && mkdir -p /efi/loader && \
-                     echo 'default @saved' > /efi/loader/loader.conf"
+            breaks: "[ ! -e /run/atomos-loader-conf.kept ] && mkdir -p /efi/loader && \
+                     { [ ! -e /efi/loader/loader.conf ] || \
+                     cp /efi/loader/loader.conf /run/atomos-loader-conf.kept; } && \
+                     echo 'default @saved' >> /efi/loader/loader.conf"
                 .to_owned(),
-            mends: "rm /efi/loader/loader.conf".to_owned(),
+            mends: "if [ -e /run/atomos-loader-conf.kept ]; then \
+                    cp /run/atomos-loader-conf.kept /efi/loader/loader.conf && \
+                    rm /run/atomos-loader-conf.kept; \
+                    else rm /efi/loader/loader.conf; fi"
+                .to_owned(),
         },
         id: "updates:unpinned".to_owned(),
         level: Level::Two,
@@ -963,10 +998,11 @@ const ON_THE_MACHINE: Asked<'static> = Asked {
 };
 
 /// The command that holds where the version booted is marked good, or
-/// clean, and its UKI is on the ESP under its own name -- and otherwise says
-/// which it found: no version, a boot still counted with the units that
-/// failed, a boot marked bad, the program's failure, or the ESP's
-/// `EFI/Linux/` without the UKI. Its wait counted on the boot clock
+/// clean, its system entry is on the ESP under its own name and its UKI
+/// beside it -- and otherwise says which it found: no version, a boot still
+/// counted with the units that failed, a boot marked bad, the program's
+/// failure, the ESP's `loader/entries/` without the entry, or its
+/// `EFI/ATOMOS/` without the UKI. Its wait counted on the boot clock
 /// ([`waited_at_most`]), the state asked once more after it; under
 /// `timeout`, ten seconds past it, which the daemon waits out (testd's
 /// `patience_of`).
@@ -980,8 +1016,9 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION, which atomos-init writes from the \
-         name of the UKI systemd-boot started\"; exit 1; }}; \
-         uki={esp}/EFI/Linux/atomos_$IMAGE_VERSION.efi; \
+         name of the entry systemd-boot started\"; exit 1; }}; \
+         entry={esp}/loader/entries/atomos_$IMAGE_VERSION.conf; \
+         uki={esp}/EFI/ATOMOS/atomos_$IMAGE_VERSION.efi; \
          {waits}\
          while :; do \
          state=$({bless_boot} status) || \
@@ -995,9 +1032,11 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
          $(systemctl --failed --plain --no-legend 2>&1 | tr '\\n' ' ')\"; exit 1;; \
          *) echo \"{bless_boot} status says the boot of $IMAGE_VERSION is $state\"; exit 1;; \
          esac; \
-         [ -f \"$uki\" ] || {{ echo \"the boot is $state, but $uki, the version's UKI under \
-         its own name, is not there; {esp}/EFI/Linux holds: \
-         $(ls {esp}/EFI/Linux 2>&1 | tr '\\n' ' ')\"; exit 1; }}",
+         [ -f \"$entry\" ] || {{ echo \"the boot is $state, but $entry, the version's system \
+         entry under its own name, is not there; {esp}/loader/entries holds: \
+         $(ls {esp}/loader/entries 2>&1 | tr '\\n' ' ')\"; exit 1; }}; \
+         [ -f \"$uki\" ] || {{ echo \"the boot is $state, but $uki, the version's UKI, is not \
+         there\"; exit 1; }}",
         waits = waited_at_most(*seconds),
     );
     vec![
@@ -2003,7 +2042,8 @@ esac
         for asked in [
             "/usr/lib/os-release",
             "/usr/lib/systemd/systemd-bless-boot status",
-            "/efi/EFI/Linux/atomos_$IMAGE_VERSION.efi",
+            "/efi/loader/entries/atomos_$IMAGE_VERSION.conf",
+            "/efi/EFI/ATOMOS/atomos_$IMAGE_VERSION.efi",
             "boot_clock; bound=$((now + 12000 + 1)); past=; while :;",
             "sleep 1; boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || past=1; done",
         ] {
@@ -2012,8 +2052,9 @@ esac
     }
 
     /// What the claim says on a machine whose `systemd-bless-boot` answers
-    /// `states` in turn -- `fails` for one that fails -- whose ESP's
-    /// `EFI/Linux/` holds `on_the_esp`, and whose systemd says [`FAILED`]
+    /// `states` in turn -- `fails` for one that fails -- whose ESP holds
+    /// `on_the_esp`, each a file's path under it, and whose systemd says
+    /// [`FAILED`]
     /// failed -- a stand-in, never the systemd of the machine the test runs
     /// on (CONTRIBUTING §7): whether it held, and what it said.
     fn asked(states: &[&str], on_the_esp: &[&str], version: bool) -> (bool, String) {
@@ -2069,9 +2110,11 @@ esac
             0o755,
         );
         let esp = at.join("esp");
-        std::fs::create_dir_all(esp.join("EFI/Linux")).expect("an ESP");
-        for name in on_the_esp {
-            std::fs::write(esp.join("EFI/Linux").join(name), b"MZ").expect("written");
+        for directory in ["loader/entries", "EFI/ATOMOS"] {
+            std::fs::create_dir_all(esp.join(directory)).expect("an ESP");
+        }
+        for path in on_the_esp {
+            std::fs::write(esp.join(path), b"MZ").expect("written");
         }
         let text = |path: &Path| path.display().to_string();
         let argv = blessed(&Asked {
@@ -2093,13 +2136,14 @@ esac
     #[test]
     #[ignore = "an oracle: needs the pinned bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_asks_until_its_wait_passed_on_the_boot_clock_and_once_more_after() {
-        let named = format!("atomos_{VERSION}.efi");
+        let [entry, uki] = installed("");
+        let named: &[&str] = &[&entry, &uki];
         // Still counted at every question: asked again until the wait of
         // two seconds passed on the boot clock -- the claim read it after
         // `began`, its bound a hundredth past -- the last question no
         // earlier, and said.
         let began = boot_clock();
-        let (held, said, questions) = asked_late(&["indeterminate"], &[&named], true, 0);
+        let (held, said, questions) = asked_late(&["indeterminate"], named, true, 0);
         assert!(
             !held && said.contains("is still counted after 2 s"),
             "{said}"
@@ -2113,34 +2157,45 @@ esac
         // marked good by the next: asked once more after the wait, and
         // held -- where a wait judged by the time before its pause, as a
         // whole second of the wall clock judged it, ends at the first.
-        let (held, said, questions) = asked_late(&["indeterminate", "good"], &[&named], true, 3);
+        let (held, said, questions) = asked_late(&["indeterminate", "good"], named, true, 3);
         assert!(held, "{said}");
         assert_eq!((questions.len(), said.as_str()), (2, ""));
     }
 
     #[test]
     #[ignore = "an oracle: needs the pinned bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
-    fn the_blessed_claim_holds_where_the_boot_is_good_or_clean_and_its_uki_is_named_for_it() {
-        let named = format!("atomos_{VERSION}.efi");
+    fn the_blessed_claim_holds_where_the_boot_is_good_or_clean_and_its_entry_is_named_for_it() {
+        let [entry, uki] = installed("");
+        let named: &[&str] = &[&entry, &uki];
         // Installed, which nothing counted: clean.
-        assert_eq!(asked(&["clean"], &[&named], true), (true, String::new()));
+        assert_eq!(asked(&["clean"], named, true), (true, String::new()));
         // Updated, its boots counted, and marked good while the claim waits.
         assert_eq!(
-            asked(&["indeterminate", "good"], &[&named], true),
+            asked(&["indeterminate", "good"], named, true),
             (true, String::new())
         );
+    }
+
+    /// The system entry of [`VERSION`], `count` in its name, and its UKI:
+    /// their paths under the ESP.
+    fn installed(count: &str) -> [String; 2] {
+        [
+            format!("loader/entries/atomos_{VERSION}{count}.conf"),
+            format!("EFI/ATOMOS/atomos_{VERSION}.efi"),
+        ]
     }
 
     #[test]
     #[ignore = "an oracle: needs the pinned bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_says_which_state_or_file_it_found_where_it_does_not_hold() {
-        let named = format!("atomos_{VERSION}.efi");
-        let counted = format!("atomos_{VERSION}+2-1.efi");
+        let [entry, uki] = installed("");
+        let [counted, _] = installed("+2-1");
+        let [spent, _] = installed("+0-3");
         for (states, on_the_esp, version, says) in [
             // A boot still counted when the wait is over, with what failed.
             (
                 &["indeterminate"][..],
-                &[counted.as_str()][..],
+                &[counted.as_str(), uki.as_str()][..],
                 true,
                 format!(
                     "the boot of {VERSION} is still counted after 2 s: boot-complete.target was \
@@ -2157,25 +2212,36 @@ esac
             // The program that says it, failing: its own words, and that.
             (&["fails"], &[], true, "status failed".to_owned()),
             // Clean, as a boot that started the UKI at the fallback path
-            // is: no UKI under its own name on the ESP it started from.
+            // is: no system entry under its own name on the ESP it started
+            // from.
             (
                 &["clean"],
-                &[],
+                &[uki.as_str()],
                 true,
-                format!("atomos_{VERSION}.efi, the version's UKI under its own name, is not there"),
+                format!(
+                    "atomos_{VERSION}.conf, the version's system entry under its own name, is \
+                     not there"
+                ),
             ),
-            // Clean, but the UKI renamed as one with no tries left: the
-            // breaker's.
+            // Clean, but the system entry renamed as one with no tries
+            // left: the breaker's.
             (
                 &["clean"],
-                &[format!("atomos_{VERSION}+0-3.efi").as_str()][..],
+                &[spent.as_str(), uki.as_str()][..],
                 true,
-                format!("holds: atomos_{VERSION}+0-3.efi"),
+                format!("holds: atomos_{VERSION}+0-3.conf"),
+            ),
+            // The entry, and no UKI it starts.
+            (
+                &["good"],
+                &[entry.as_str()][..],
+                true,
+                format!("atomos_{VERSION}.efi, the version's UKI, is not there"),
             ),
             // No version at all.
             (
                 &["good"],
-                &[named.as_str()][..],
+                &[entry.as_str(), uki.as_str()][..],
                 false,
                 "names no IMAGE_VERSION".to_owned(),
             ),
@@ -2214,21 +2280,24 @@ esac
                 .success()
         };
         for entry in [
-            "atomos_20261214t0900z.efi",
-            "ATOMOS_20261214T0900Z+2-1.EFI",
-            "atomos_20261214t0900z+2-1.efi",
+            "atomos_20261214t0900z.conf",
+            "ATOMOS_20261214T0900Z+2-1.CONF",
+            "atomos_20261214t0900z+2-1.conf",
         ] {
             assert!(held(entry, "20261214t0900z"), "{entry}");
         }
         for (entry, version) in [
-            ("atomos_20261213t0900z.efi", "20261214t0900z"),
-            ("other.efi", "20261214t0900z"),
-            ("atomos_20261214t0900z.efi", ""),
+            ("atomos_20261213t0900z.conf", "20261214t0900z"),
+            ("other.conf", "20261214t0900z"),
+            ("atomos_20261214t0900z.conf", ""),
+            // atomos Setup's entry of the version, and its UKI of old.
+            ("atomos_20261214t0900z-setup.conf", "20261214t0900z"),
+            ("atomos_20261214t0900z.efi", "20261214t0900z"),
         ] {
             assert!(!held(entry, version), "{entry} {version}");
         }
         // What does not hold, said: the entry started beside the version.
-        held("atomos_20261213t0900z.efi", "20261214t0900z");
+        held("atomos_20261213t0900z.conf", "20261214t0900z");
         let said = atomos_testkit::run::pinned("bash")
             .args(["-c", &super::selected(&path)])
             .env("IMAGE_VERSION", "20261214t0900z")
@@ -2236,7 +2305,7 @@ esac
             .expect("bash runs");
         assert_eq!(
             String::from_utf8_lossy(&said.stdout),
-            "systemd-boot started atomos_20261213t0900z.efi, and 20261214t0900z runs\n"
+            "systemd-boot started atomos_20261213t0900z.conf, and 20261214t0900z runs\n"
         );
     }
 
@@ -2250,7 +2319,7 @@ esac
         let temporary = tempfile::tempdir().expect("a directory");
         let file = temporary.path().join("LoaderEntrySelected-4a67b082");
         let mut held = vec![6, 0, 0, 0];
-        for unit in "atomos_20261214t0900z+2-1.efi".encode_utf16().chain([0]) {
+        for unit in "atomos_20261214t0900z+2-1.conf".encode_utf16().chain([0]) {
             held.extend_from_slice(&unit.to_le_bytes());
         }
         std::fs::write(&file, held).expect("written");
@@ -2267,7 +2336,7 @@ esac
         assert!(out.status.success());
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),
-            "atomos_20261214t0900z+2-1.efi"
+            "atomos_20261214t0900z+2-1.conf"
         );
     }
 
@@ -2311,10 +2380,19 @@ esac
             (&[][..], None),
             (&[("LoaderEntryDefault", "")][..], Some("timeout 3\n")),
             (
-                &[("LoaderEntryDefault", "atomos_*")][..],
-                Some("default atomos_*\n"),
+                &[("LoaderEntryDefault", atomos_image::entries::DEFAULT)][..],
+                Some("default ATOMOS_????????T????Z.CONF\n"),
             ),
-            (&[("LoaderEntryOneShot", "*")][..], Some("default *\n")),
+            (
+                &[("LoaderEntryOneShot", "atomos_*z.conf")][..],
+                Some("default\tatomos_*z.conf\n"),
+            ),
+            // atomos's own: every version's system entry, never a Setup's.
+            (
+                &[][..],
+                Some(&*format!("default {}\n", atomos_image::entries::DEFAULT)),
+            ),
+            (&[][..], Some(&*atomos_image::entries::loader_conf())),
         ] {
             assert_eq!(
                 pinned(variables, conf),
@@ -2325,9 +2403,9 @@ esac
         // A version's entry, or anything else, named: fails, and says what.
         for (variables, conf, says) in [
             (
-                &[("LoaderEntryDefault", "atomos_20261201t0800z.efi")][..],
+                &[("LoaderEntryDefault", "atomos_20261201t0800z.conf")][..],
                 None,
-                "LoaderEntryDefault names atomos_20261201t0800z.efi",
+                "LoaderEntryDefault names atomos_20261201t0800z.conf",
             ),
             (
                 &[("LoaderEntryOneShot", "windows.conf")][..],
@@ -2340,10 +2418,86 @@ esac
                 "names @saved as the default",
             ),
             (&[][..], Some("default\n"), "names an empty default"),
+            // Every version's and Setup's too: Setup would start unasked
+            // where no system entry has a try left (review of
+            // setupentrylay, finding 1).
+            (
+                &[("LoaderEntryDefault", "atomos_*")][..],
+                None,
+                "LoaderEntryDefault names atomos_*",
+            ),
+            (&[][..], Some("default *\n"), "names * as the default"),
+            // A set other than atomos's own default: said, as the shell's
+            // sets are not systemd-boot's.
+            (
+                &[][..],
+                Some("default atomos_*[!p].conf\n"),
+                "names atomos_*[!p].conf as the default",
+            ),
+            // atomos's own, followed by another: the last is read.
+            (
+                &[][..],
+                Some(&*format!(
+                    "{}default @saved\n",
+                    atomos_image::entries::loader_conf()
+                )),
+                "names @saved as the default",
+            ),
         ] {
             let (held, said) = pinned(variables, conf);
             assert!(!held, "{variables:?} {conf:?} held");
             assert!(said.contains(says), "{said}");
+        }
+    }
+
+    /// Verifies: `updates:unpinned`'s breaker breaks the claim on an ESP
+    /// atomos owns -- whose `loader.conf` names atomos's default -- and on
+    /// one with none, and its mend gives back the file byte for byte, or
+    /// none. Technique: scenario, the commands run with `/efi` and `/run`
+    /// in a directory of the test's own. Oracle: the claim itself.
+    #[test]
+    #[ignore = "an oracle: needs the pinned bash, tail, tr, sed, grep, cp and rm, and the mechanism stage runs it"]
+    fn the_unpinned_breaker_pins_after_atomos_s_default_and_its_mend_gives_the_file_back() {
+        let claim = super::pinned_to_nothing(crate::expectations::Origin::defaulted("update"));
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        for before in [Some(atomos_image::entries::loader_conf()), None] {
+            let temporary = tempfile::tempdir().expect("a directory");
+            let (efivars, esp, run) = (
+                temporary.path().join("vars"),
+                temporary.path().join("esp"),
+                temporary.path().join("run"),
+            );
+            for directory in [&efivars, &esp, &run] {
+                std::fs::create_dir_all(directory).expect("made");
+            }
+            let conf = esp.join("loader/loader.conf");
+            if let Some(before) = &before {
+                std::fs::create_dir_all(esp.join("loader")).expect("made");
+                std::fs::write(&conf, before).expect("written");
+            }
+            let here = |commands: &str| {
+                commands
+                    .replace("/efi/", &format!("{}/", esp.display()))
+                    .replace("/run/", &format!("{}/", run.display()))
+            };
+            let ran = |script: &str| {
+                atomos_testkit::run::pinned("bash")
+                    .args(["-c", script])
+                    .output()
+                    .expect("bash runs")
+                    .status
+                    .success()
+            };
+            let check = super::unpinned(&efivars.display().to_string(), &esp.display().to_string());
+            assert!(ran(&check), "{before:?}: holds before");
+            assert!(ran(&here(breaks)), "{before:?}: broken");
+            assert!(!ran(&check), "{before:?}: the claim bites");
+            assert!(ran(&here(mends)), "{before:?}: mended");
+            assert!(ran(&check), "{before:?}: holds again");
+            assert_eq!(std::fs::read_to_string(&conf).ok(), before);
+            assert_eq!(std::fs::read_dir(&run).expect("listed").count(), 0);
         }
     }
 
