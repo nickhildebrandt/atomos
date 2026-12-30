@@ -567,7 +567,9 @@ fn an_exclusive_pass_is_one_outage_from_its_stop_to_its_start() {
         .of(&Service::Group(Group(0)));
     assert_eq!(impact.class, ImpactClass::Outage);
     assert_eq!(impact.outages, 1);
-    assert_eq!(impact.estimate, Estimate::new(0, 1600, Source::Declared));
+    // From the stop to the start: at least the longest hop's 500 s, the
+    // stop and start measured by nothing; at most the 1600 s laid.
+    assert_eq!(impact.estimate, Estimate::new(500, 1600, Source::Declared));
 }
 
 /// Verifies: REQ-MIGRATIONS-67. Technique: metamorphic. Oracle: specification.
@@ -649,45 +651,54 @@ fn holds(plan: &Plan, timetable: &Timetable) -> Vec<Held> {
     held
 }
 
-/// Oracle §2.6 and Q-607, the budget first: at every moment a hold
-/// begins, each group of `observed` but those of `spared` has no more
-/// members out than the budget §2.6's need gives it -- a member counted
-/// once whichever holds keep it out -- but while its own exclusive pass
-/// stops it whole.
+/// Oracle §2.6 and Q-607, the budget first, over `plan` laid as
+/// `timetable`: [`budgets_kept_by`] its holds.
 fn budgets_kept(
     observed: &Observed,
     plan: &Plan,
     timetable: &Timetable,
     spared: &BTreeSet<Group>,
 ) -> Result<(), TestCaseError> {
-    let held = holds(plan, timetable);
-    for group in observed
-        .groups
-        .iter()
-        .filter(|group| !spared.contains(&group.group))
-    {
+    budgets_kept_by(&observed.groups, &holds(plan, timetable), spared)
+}
+
+/// Oracle §2.6 and Q-607, the budget first: at every moment a hold of
+/// `held` begins, each group of `groups` but those of `spared` has no more
+/// members out than the budget §2.6's need gives it -- a member counted
+/// once whichever holds keep it out. Its own exclusive pass is the plan's
+/// outage, beyond the budget: while it runs, the moment is spared only
+/// where every member out is one the group's running passes stop
+/// themselves.
+fn budgets_kept_by(
+    groups: &[Consistency],
+    held: &[Held],
+    spared: &BTreeSet<Group>,
+) -> Result<(), TestCaseError> {
+    for group in groups.iter().filter(|group| !spared.contains(&group.group)) {
         let members: BTreeSet<Unit> = group.members.iter().copied().collect();
         let count = u32::try_from(members.len()).expect("a count");
         let budget = derive(group.need.kind(), count, group.need.of(count));
         let own = Some(Subject::Group(group.group));
-        for &(_, at, ..) in &held {
-            let passing = held
-                .iter()
-                .any(|(_, start, end, stops)| *stops == own && *start <= at && at < *end);
-            if passing {
-                continue;
-            }
+        for &(_, at, ..) in held {
+            let running = |&&(_, start, end, _): &&Held| start <= at && at < end;
             let out: BTreeSet<Unit> = held
                 .iter()
-                .filter(|&&(_, start, end, _)| start <= at && at < end)
+                .filter(running)
                 .flat_map(|(units, ..)| units.iter().copied())
                 .filter(|unit| members.contains(unit))
                 .collect();
+            let passing: BTreeSet<Unit> = held
+                .iter()
+                .filter(running)
+                .filter(|(.., stops)| *stops == own)
+                .flat_map(|(units, ..)| units.iter().copied())
+                .collect();
             prop_assert!(
-                u32::try_from(out.len()).expect("a count") <= budget,
-                "{:?} out of {:?} at {at}, budget {budget}",
+                u32::try_from(out.len()).expect("a count") <= budget || out.is_subset(&passing),
+                "{:?} out of {:?} at {at}, budget {budget}, its pass stopping {:?}",
                 out,
-                group.group
+                group.group,
+                passing
             );
         }
     }
@@ -1567,9 +1578,13 @@ fn a_unit_two_passes_stop_is_out_until_the_last_of_them_starts_it_again() {
 #[test]
 fn a_member_two_passes_stop_counts_once_in_a_window_s_margin() {
     // u3's hop 50..100 inside both passes' 0..120 and 0..310: of C's
-    // members u0 and u3 are out -- two, though two holds keep u0 out.
+    // members u0 and u3 are out -- two, though two holds keep u0 out. u0
+    // has a window in each pass, from its stop to its start, with a margin
+    // for each of its groups: of A and B it alone is out, of C u3 joins it
+    // at 50.
     let edges = [];
-    let laid = twice_held(&edges, [10, 10, 10, 10, 100, 50]);
+    let durations = [10, 10, 10, 10, 100, 50];
+    let laid = twice_held(&edges, durations);
     let at = |start: u64, end: u64| Span {
         start: Moment::from_seconds(start),
         end: Moment::from_seconds(end),
@@ -1583,16 +1598,35 @@ fn a_member_two_passes_stop_counts_once_in_a_window_s_margin() {
         at(50, 100),
     ];
     let costs = costs([3], 50, 0);
+    let estimates = durations.map(Estimate::declared);
+    // u0's window in a pass: nothing measured of it, its stop or its start
+    // -- from nothing up to the pass's span, by the limits.
+    let margin = |unit: u32, group: u32, out: u32, window: Estimate, span: Span| Margin {
+        unit: Unit(unit),
+        group: Group(group),
+        out,
+        tolerates_another: false,
+        window,
+        span,
+    };
+    let (by_a, by_b) = (Estimate::declared(120), Estimate::declared(310));
     assert_eq!(
-        laid.margins(&spans, &twice_held_groups(), &costs),
-        [Margin {
-            unit: Unit(3),
-            group: Group(2),
-            out: 2,
-            tolerates_another: false,
-            window: Estimate::new(25, 50, Source::Rehearsal).expect("a range"),
-            span: at(50, 100),
-        }]
+        laid.margins(&spans, &twice_held_groups(), &costs, &estimates),
+        [
+            margin(0, 0, 1, by_a, at(0, 120)),
+            margin(0, 0, 1, by_b, at(0, 310)),
+            margin(0, 1, 1, by_a, at(0, 120)),
+            margin(0, 1, 1, by_b, at(0, 310)),
+            margin(0, 2, 2, by_a, at(0, 120)),
+            margin(0, 2, 2, by_b, at(0, 310)),
+            margin(
+                3,
+                2,
+                2,
+                Estimate::new(25, 50, Source::Rehearsal).expect("a range"),
+                at(50, 100)
+            ),
+        ]
     );
 }
 
@@ -1628,9 +1662,9 @@ fn the_budget_oracle_catches_a_schedule_held_to_a_budget_one_higher() {
     };
     // prop_assert! says where it failed after its message.
     assert!(
-        caught
-            .message()
-            .starts_with("{Unit(0), Unit(1)} out of Group(0) at 0, budget 1 at "),
+        caught.message().starts_with(
+            "{Unit(0), Unit(1)} out of Group(0) at 0, budget 1, its pass stopping {} at "
+        ),
         "{}",
         caught.message()
     );
@@ -1679,5 +1713,392 @@ fn a_hop_two_passes_stop_keeps_the_windows_of_every_unit_either_holds() {
     assert_eq!(
         hops(&plan, &timetable, &[0, 1, 2]),
         [(10_000, 11_500), (300, 1300), (300, 1300)]
+    );
+}
+
+/// The group `G` {u0, u2, u3}, an etcd of three: one out at a time.
+fn three_held() -> Consistency {
+    crate::planner::tests::group(0, GroupKind::Etcd, 1, &[0, 2, 3])
+}
+
+/// Verifies: REQ-MIGRATIONS-64. Technique: boundary. Oracle: specification.
+#[test]
+fn the_budget_oracle_spares_a_group_s_own_pass_only_for_the_members_it_stops() {
+    // G's exclusive pass stops u0 and u2, 0..100: two out, its budget one,
+    // the plan's own outage. A planner that lets u3 hop alone meanwhile
+    // has all three out, one the pass does not stop: the oracle catches it
+    // at u3's start and names the pass's members. Before the pass or after
+    // it, u3 alone is within the budget.
+    let groups = [three_held()];
+    let pass: Held = (
+        vec![Unit(0), Unit(2)],
+        0,
+        100,
+        Some(Subject::Group(Group(0))),
+    );
+    let alone = |start: u64, end: u64| -> Held { (vec![Unit(3)], start, end, None) };
+    let none = BTreeSet::new();
+    assert!(budgets_kept_by(&groups, std::slice::from_ref(&pass), &none).is_ok());
+    assert!(budgets_kept_by(&groups, &[pass.clone(), alone(100, 110)], &none).is_ok());
+    let Err(TestCaseError::Fail(caught)) =
+        budgets_kept_by(&groups, &[pass.clone(), alone(10, 20)], &none)
+    else {
+        panic!("u3 out beside G's pass, passed");
+    };
+    assert!(
+        caught.message().starts_with(
+            "{Unit(0), Unit(2), Unit(3)} out of Group(0) at 10, budget 1, its pass stopping \
+             {Unit(0), Unit(2)} at "
+        ),
+        "{}",
+        caught.message()
+    );
+    // u3 out first, the pass beginning beside it: caught at the pass's
+    // start.
+    let late: Held = (vec![Unit(0), Unit(2)], 10, 100, pass.3.clone());
+    let Err(TestCaseError::Fail(caught)) = budgets_kept_by(&groups, &[alone(0, 50), late], &none)
+    else {
+        panic!("G's pass beside u3, passed");
+    };
+    assert!(
+        caught.message().starts_with(
+            "{Unit(0), Unit(2), Unit(3)} out of Group(0) at 10, budget 1, its pass stopping \
+             {Unit(0), Unit(2)} at "
+        ),
+        "{}",
+        caught.message()
+    );
+    // An outage the administrators accepted is spared whole.
+    assert!(budgets_kept_by(&groups, &[pass, alone(10, 20)], &BTreeSet::from([Group(0)])).is_ok());
+}
+
+/// The edges of one exclusive pass laid as [`one_pass`] lays it, of
+/// `stopped` members: their hops after its stop, its start after them.
+fn pass_edges(stopped: usize) -> Vec<(usize, usize, Reason)> {
+    (2..2 + stopped)
+        .flat_map(|hop| [(hop, 0, Reason::Stopped), (1, hop, Reason::Moved)])
+        .collect()
+}
+
+/// One exclusive pass of group 0 and the lone hops of its other members,
+/// ordered by `edges`, each instance taking `durations`: its stop at place
+/// 0, its start at 1, the hops of `stopped` after them, then the hops of
+/// `lone`, one a place.
+fn one_pass<'e>(
+    edges: &'e [(usize, usize, Reason)],
+    stopped: &[Unit],
+    lone: &[Unit],
+    durations: Vec<u64>,
+) -> Laid<'e> {
+    let held: BTreeSet<Unit> = stopped.iter().copied().collect();
+    let units = std::iter::repeat_n(held, 2 + stopped.len())
+        .chain(lone.iter().map(|&unit| BTreeSet::from([unit])))
+        .collect();
+    let holds = std::iter::once(Hold {
+        open: 0,
+        close: 1,
+        units: stopped.to_vec(),
+        waives: Some(Group(0)),
+    })
+    .chain(lone.iter().enumerate().map(|(at, &unit)| Hold {
+        open: 2 + stopped.len() + at,
+        close: 2 + stopped.len() + at,
+        units: vec![unit],
+        waives: None,
+    }))
+    .collect();
+    Laid {
+        edges,
+        durations,
+        units,
+        holds,
+        sites: BTreeMap::new(),
+    }
+}
+
+/// The holds of a run of [`one_pass`]'s `laid` as the oracle reads them:
+/// the pass from its stop's start to its start's end, each lone hop for
+/// its span.
+fn one_pass_held(laid: &Laid<'_>, spans: &[Span]) -> Vec<Held> {
+    laid.holds
+        .iter()
+        .map(|hold| {
+            (
+                hold.units.clone(),
+                spans[hold.open].start.seconds(),
+                spans[hold.close].end.seconds(),
+                hold.waives.map(Subject::Group),
+            )
+        })
+        .collect()
+}
+
+/// Each span of `spans` in seconds.
+fn seconds_of(spans: &[Span]) -> Vec<(u64, u64)> {
+    spans
+        .iter()
+        .map(|span| (span.start.seconds(), span.end.seconds()))
+        .collect()
+}
+
+/// Verifies: REQ-MIGRATIONS-64, REQ-MIGRATIONS-67. Technique: boundary. Oracle: specification.
+#[test]
+fn an_exclusive_pass_waits_while_a_member_of_its_group_is_away_on_a_hop_of_its_own() {
+    // G's pass stops u0 and u2 (its stop at place 0, its start at 1, their
+    // hops at 2 and 3); u3, G's third member, hops alone at 4. The pass is
+    // spared G's budget for u0 and u2 alone (REQ-MIGRATIONS-64, the
+    // coordinator's ruling of 2026-12-30): while u3 is away it waits.
+    let redundancy = Redundancy::of(&[three_held()], &BTreeSet::new());
+    let caps = BTreeMap::new();
+    let rules = Rules {
+        redundancy: &redundancy,
+        caps: &caps,
+        relaxed: BTreeSet::new(),
+    };
+    let edges = pass_edges(2);
+    let (stopped, lone) = ([Unit(0), Unit(2)], [Unit(3)]);
+    // From now, u3's hop of 1000 s the longest way, so first: the pass
+    // stops, moves and starts u0 and u2 once it is back, 1000..1120.
+    let laid = one_pass(&edges, &stopped, &lone, vec![10, 10, 100, 100, 1000]);
+    let (spans, _, makespan) = laid.forward(&rules, &Conditions::default()).expect("laid");
+    assert_eq!(
+        seconds_of(&spans),
+        [
+            (1000, 1010),
+            (1110, 1120),
+            (1010, 1110),
+            (1010, 1110),
+            (0, 1000)
+        ]
+    );
+    assert_eq!(makespan, 1120);
+    // The narrowed oracle passes what the planner laid.
+    assert!(
+        budgets_kept_by(
+            &[three_held()],
+            &one_pass_held(&laid, &spans),
+            &BTreeSet::new()
+        )
+        .is_ok()
+    );
+    // Back from 1000, where the start takes the members out: u3's hop of
+    // 5 s, the shortest, first, 995..1000; the start waits for it,
+    // 985..995, the hops 885..985, the stop 875..885 -- G's budget what
+    // held the start back.
+    let laid = one_pass(&edges, &stopped, &lone, vec![10, 10, 100, 100, 5]);
+    let (spans, _, makespan, refused) = laid
+        .backward(&rules, &Conditions::default(), 1000, &[0; 5])
+        .expect("laid");
+    assert_eq!(
+        seconds_of(&spans),
+        [(875, 885), (985, 995), (885, 985), (885, 985), (995, 1000)]
+    );
+    assert_eq!(makespan, 125);
+    assert_eq!(refused, BTreeSet::from([Constraint::Budget(Group(0))]));
+    assert!(
+        budgets_kept_by(
+            &[three_held()],
+            &one_pass_held(&laid, &spans),
+            &BTreeSet::new()
+        )
+        .is_ok()
+    );
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-MIGRATIONS-64, REQ-MIGRATIONS-67. Technique: property. Oracle: specification.
+    #[test]
+    fn a_pass_waiting_for_its_group_s_lone_hops_always_ends_both_ways(
+        members in 2u32..7,
+        stopping in 1usize..7,
+        etcd in any::<bool>(),
+        durations in proptest::collection::vec(1u64..500, 8),
+        orders in proptest::collection::vec(0u8..3, 6),
+    ) {
+        // An exclusive pass of a group of two to six, an etcd or replicas
+        // half of which serve, stopping some of its members, the others
+        // hopping alone -- each before the pass, after it or as it may.
+        // Laid from now and back from the end, every run ends (no plan is
+        // held for ever) and the narrowed oracle passes it.
+        let units: Vec<Unit> = (0..members).map(Unit).collect();
+        let (stopped, lone) = units.split_at(stopping.min(units.len()));
+        let kind = if etcd { GroupKind::Etcd } else { GroupKind::Replicas };
+        let group = crate::planner::tests::group(0, kind, 1, &(0..members).collect::<Vec<_>>());
+        let redundancy = Redundancy::of(std::slice::from_ref(&group), &BTreeSet::new());
+        let caps = BTreeMap::new();
+        let rules = Rules { redundancy: &redundancy, caps: &caps, relaxed: BTreeSet::new() };
+        let mut edges = pass_edges(stopped.len());
+        for (at, order) in orders.iter().take(lone.len()).enumerate() {
+            let place = 2 + stopped.len() + at;
+            match order {
+                1 => edges.push((0, place, Reason::NextPass)),
+                2 => edges.push((place, 1, Reason::NextPass)),
+                _ => {}
+            }
+        }
+        let places = 2 + units.len();
+        let durations = durations[..places].to_vec();
+        let end: u64 = durations.iter().sum();
+        let laid = one_pass(&edges, stopped, lone, durations);
+        let (spans, _, makespan) = laid
+            .forward(&rules, &Conditions::default())
+            .map_err(|refused| TestCaseError::fail(atomos_error::said(&refused)))?;
+        prop_assert!(makespan <= end);
+        budgets_kept_by(std::slice::from_ref(&group), &one_pass_held(&laid, &spans), &BTreeSet::new())?;
+        let (spans, _, makespan, _) = laid
+            .backward(&rules, &Conditions::default(), end, &vec![0; places])
+            .map_err(|refused| TestCaseError::fail(atomos_error::said(&refused)))?;
+        prop_assert!(makespan <= end);
+        budgets_kept_by(std::slice::from_ref(&group), &one_pass_held(&laid, &spans), &BTreeSet::new())?;
+    }
+}
+
+/// Verifies: REQ-MIGRATIONS-65, REQ-MIGRATIONS-66. Technique: partition. Oracle: specification.
+#[test]
+fn a_unit_moved_inside_an_exclusive_pass_has_a_margin_for_every_group_of_its() {
+    // G {u0, u1}, mixed none, moves in one exclusive pass: the stop 0..300,
+    // both hops 300..1300, the start 1300..1600. u0 is also H's, a group of
+    // one whose state no release carries, which no pass stops. Each member
+    // is out from G's stop to its start: at least its window's 500 s, the
+    // stop and start measured by nothing, at most the 1600 s laid -- the
+    // limits' range. Of G both are out, of H u0; neither tolerates one more
+    // failure.
+    let (mut observed, modules) = pair(rules(Skipping::Free, Mixed::None), vec![]);
+    observed.groups.push(Consistency {
+        component: Name::new("cache"),
+        ..crate::planner::tests::group(1, GroupKind::DatabaseCluster, 1, &[0])
+    });
+    let costs = costs(0..2, 1000, 0);
+    let plan = plan(&observed, &modules);
+    let timetable = schedule(&plan, &observed, &costs, &by(None, 0)).expect("a timetable");
+    let window = Estimate::new(500, 1600, Source::Declared).expect("a range");
+    let span = Span {
+        start: Moment::from_seconds(0),
+        end: Moment::from_seconds(1600),
+    };
+    let margin = |unit: u32, group: u32, out: u32| Margin {
+        unit: Unit(unit),
+        group: Group(group),
+        out,
+        tolerates_another: false,
+        window,
+        span,
+    };
+    assert_eq!(
+        timetable.margins(),
+        [margin(0, 0, 2), margin(0, 1, 1), margin(1, 0, 2)]
+    );
+    // H is paused for u0's window; G's members' windows are its own pass's
+    // outage, counted once.
+    let effects = impacts(&plan, &timetable, &observed, Declared::new(&modules));
+    assert_eq!(
+        effects.of(&Service::Group(Group(1))),
+        Impact {
+            class: ImpactClass::Pause,
+            estimate: Some(window),
+            outages: 0,
+        }
+    );
+    assert_eq!(effects.of(&Service::Group(Group(0))).outages, 1);
+    // G's outage accepted: its members' windows inside its own pass are
+    // that pass's outage, counted once.
+    let accepted = accepting(&observed, &modules, BTreeSet::from([Group(0)]));
+    let timetable = schedule(&accepted, &observed, &costs, &by(None, 0)).expect("a timetable");
+    let of_g = impacts(&accepted, &timetable, &observed, Declared::new(&modules))
+        .of(&Service::Group(Group(0)));
+    assert_eq!((of_g.class, of_g.outages), (ImpactClass::Outage, 1));
+}
+
+/// Verifies: REQ-MIGRATIONS-65, REQ-MIGRATIONS-66. Technique: boundary. Oracle: specification.
+#[test]
+fn a_pass_keeps_its_members_out_for_its_longest_hop_at_least() {
+    // The stop and start by their limits alone, two hops of 500..1000 and
+    // 800..1600 s: the start waits for both, so the members are out at
+    // least the longer hop's 800 s, at most the 2200 s laid, by the limits.
+    let at = |start: u64, end: u64| Span {
+        start: Moment::from_seconds(start),
+        end: Moment::from_seconds(end),
+    };
+    let range = |least, most, source| Estimate::new(least, most, source).expect("a range");
+    let hops = [
+        range(500, 1000, Source::Ledger),
+        range(800, 1600, Source::Rehearsal),
+    ];
+    assert_eq!(
+        super::outage(
+            Estimate::declared(300),
+            Estimate::declared(300),
+            hops,
+            at(0, 2200)
+        ),
+        range(800, 2200, Source::Declared)
+    );
+    // Measured stop and start add their least; the weakest source, the
+    // rehearsal's, is what it rests on.
+    assert_eq!(
+        super::outage(
+            range(100, 300, Source::Ledger),
+            range(50, 300, Source::Rehearsal),
+            hops,
+            at(0, 2200)
+        ),
+        range(950, 2200, Source::Rehearsal)
+    );
+    // A span shorter than that least, handed by hand, bounds it.
+    assert_eq!(
+        super::outage(
+            range(100, 300, Source::Ledger),
+            range(50, 300, Source::Ledger),
+            hops,
+            at(0, 900)
+        ),
+        range(900, 900, Source::Rehearsal)
+    );
+}
+
+/// Verifies: REQ-MIGRATIONS-66. Technique: boundary. Oracle: specification.
+#[test]
+fn an_accepted_outage_another_pass_extends_over_its_own_is_one_outage() {
+    // u0 of A {u0, u1} and B {u0, u2}, every pass exclusive, both outages
+    // accepted. Both stops 0..300; u1's hop takes 5000 s, the others 1000:
+    // A's pass runs 0..5600, B's 0..1600. u0's window in A's pass keeps B
+    // below what it needs until 5600, beyond B's own pass: B's outage from
+    // its stop runs on through A's -- one outage, its longest bound A's.
+    let observed = Observed {
+        machines: (0..3).map(|unit| machine(unit, "v1", 1, alone())).collect(),
+        groups: vec![
+            crate::planner::tests::group(0, GroupKind::Replicas, 1, &[0, 1]),
+            crate::planner::tests::group(1, GroupKind::Replicas, 1, &[0, 2]),
+        ],
+    };
+    let modules = declared(vec![store(rules(Skipping::Free, Mixed::None), vec![])]);
+    let plan = accepting(&observed, &modules, BTreeSet::from([Group(0), Group(1)]));
+    let costs = costs(0..3, 1000, 0).with_window(
+        Unit(1),
+        Estimate::new(2500, 5000, Source::Rehearsal).expect("a range"),
+    );
+    let timetable = schedule(&plan, &observed, &costs, &by(None, 0)).expect("a timetable");
+    assert_eq!(
+        hops(&plan, &timetable, &[0, 1, 2]),
+        [(300, 1300), (300, 5300), (300, 1300)]
+    );
+    let effects = impacts(&plan, &timetable, &observed, Declared::new(&modules));
+    let through_a = Estimate::new(2500, 5600, Source::Declared);
+    assert_eq!(
+        effects.of(&Service::Group(Group(1))),
+        Impact {
+            class: ImpactClass::Outage,
+            estimate: through_a,
+            outages: 1,
+        }
+    );
+    assert_eq!(
+        effects.of(&Service::Group(Group(0))),
+        Impact {
+            class: ImpactClass::Outage,
+            estimate: through_a,
+            outages: 1,
+        }
     );
 }
