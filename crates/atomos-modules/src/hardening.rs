@@ -77,8 +77,8 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, enforced_on, graphics_device_rules,
-    kernel_settings, udisks_declared, udisks_mount_options,
+    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, kernel_settings,
+    parser_on, udisks_declared, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -185,15 +185,17 @@ pub fn message_drop_in(unit: &str) -> String {
 }
 
 /// `AppArmor`'s package, whose parser loads each enforced profile into the
-/// kernel at every start (roadmap M4.9): installed on a machine that runs a
-/// system service whose profile is enforced
-/// ([`atomos_config::expectations::enforced_on`]), and on no other -- the
-/// coordinator's ruling of 2026-12-29, which takes Debian's package as every
-/// package of an image comes until the base builds it (M24.29).
+/// kernel at every start (roadmap M4.9) and, on a cluster's member, the
+/// profile k3s's containerd gives its containers (measurement 0400):
+/// installed where [`atomos_config::expectations::parser_on`] says, and on
+/// no other machine -- the coordinator's rulings of 2026-12-29, which take
+/// Debian's package as every package of an image comes until the recipe
+/// builds it (M24.29), and of 2026-12-30, every member of a cluster alike.
 pub const APPARMOR: &str = "apparmor";
 
 /// What of [`APPARMOR`] an image keeps, each named: the parser, which a
-/// profile's loader alone runs; the ABI every profile is written against;
+/// profile's loader and k3s's containerd alone run; the ABI every profile
+/// of atomos's is written against;
 /// and the library of functions its maintainer script reads as it
 /// configures the package, which nothing on a machine runs. Its
 /// documentation, manual pages and translations stay too, as every
@@ -262,12 +264,12 @@ impl Legacy for Hardening {
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
         let mounts = udisks_declared(config).is_some();
-        // And whether a service's profile is enforced, which AppArmor's
-        // parser loads (roadmap M4.9).
-        let packages: &[&str] = if enforced_on(config).is_empty() {
-            &[PROCPS]
-        } else {
+        // And whether AppArmor's parser is there: for an enforced profile's
+        // loader (roadmap M4.9), and for k3s's containerd (measurement 0400).
+        let packages: &[&str] = if parser_on(config) {
             &[PROCPS, APPARMOR]
+        } else {
+            &[PROCPS]
         };
 
         let step = apt::installing(

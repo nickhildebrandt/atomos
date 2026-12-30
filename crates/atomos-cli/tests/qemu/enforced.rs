@@ -11,36 +11,40 @@
 //! enforce mode, nothing refused, and each claim of the way broken and
 //! mended on the daemon's line; a profile that does not compile fails its
 //! loader, and the service is never started; and a version on trial whose
-//! profile refuses its own service falls back to the version before.
+//! profile refuses its own service, or does not load, falls back to the
+//! version before. On a member of a cluster, a pod that asks for
+//! `RuntimeDefault` runs under k3s's containerd's profile, and the kernel
+//! holds no profile but that and the image's enforced one (the review's
+//! decision 1, 2026-12-30; measurement 0400).
 
 #![expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use atomos_program_manifest::facts::{PARSER, POLICY_PROFILES, PROFILES};
 use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
 use crate::acceptance::booted::tail;
+use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};
+use crate::acceptance::pod_image;
 use crate::acceptance::pooled::{
     as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
 };
+use crate::acceptance::projects::{RESOLVING_MEMBER, with_its_vault};
 use crate::acceptance::slots::{
     Braking, Laying, Started, after_the_last, until_said, updated_braked,
 };
 use crate::acceptance::slotted::KEEPING;
+use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
 
 /// The unit whose profile is enforced: the ARC's sizing, on every machine
 /// with a pool.
 const UNIT: &str = atomos_config::schema::storage::ARC_UNIT;
-
-/// Where the profiles lie.
-const PROFILES: &str = "/etc/apparmor.d";
-
-/// `AppArmor`'s parser in the image, where Debian's package puts it.
-const PARSER: &str = "/usr/sbin/apparmor_parser";
 
 /// The profile of [`UNIT`], named as the unit is.
 fn profile() -> &'static str {
@@ -159,7 +163,7 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
         port,
         &root,
         &format!(
-            "grep -F '{} (' /sys/kernel/security/apparmor/profiles; \
+            "grep -F '{} (' {POLICY_PROFILES}; \
              systemctl show --property=ActiveState {UNIT}",
             profile()
         ),
@@ -185,10 +189,7 @@ fn held_under_its_profile(port: u16, root: &std::path::Path) {
     let listed = as_root(
         port,
         root,
-        &format!(
-            "grep -F '{} (' /sys/kernel/security/apparmor/profiles",
-            profile()
-        ),
+        &format!("grep -F '{} (' {POLICY_PROFILES}", profile()),
     );
     assert_eq!(
         listed.trim_end(),
@@ -378,13 +379,60 @@ const STARTED_AGAIN: &str = "[trial-fall-back] the version that runs is on trial
 /// it fell back.
 #[test]
 fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
+    let (said, _) = fallen_back(lacking_its_read(), true);
+    assert!(
+        said.contains(&format!("Failed to start {UNIT}")),
+        "its service did not fail:\n{}",
+        tail(&said)
+    );
+    // Refused by its profile: the share it reads.
+    assert!(
+        said.lines().any(|line| line.contains("apparmor=\"DENIED\"")
+            && line.contains(&format!("profile=\"{}\"", profile()))
+            && line.contains("name=\"/etc/atomos/zfs-arc-share\"")),
+        "its profile did not refuse it the share:\n{}",
+        tail(&said)
+    );
+}
+
+/// Verifies: STD-SEC-77, M4.9, decisions 0061, 0098 and 0323 (ii).
+/// Technique: fault-injection. Oracle: the console and the publication's
+/// word.
+///
+/// A pooled machine pushed a version whose profile of its enforced unit
+/// does not compile: on each of the version's three tries the profile's
+/// loader fails and the unit is never started -- the unit left by its
+/// failed requirement, not failed itself -- and the boot never completes,
+/// as the failed loader is a failed unit; the machine falls back to the
+/// version before, which comes up with its profile enforced, reached again
+/// on its network by the publisher, whose publication says it fell back.
+#[test]
+fn a_version_on_trial_whose_profile_does_not_load_falls_back() {
+    let (_, tried) = fallen_back(uncompiled(), false);
+    let loader = loader();
+    assert!(
+        tried.contains(&format!("Failed to start {loader}")),
+        "its profile's loader did not fail:\n{}",
+        tail(&tried)
+    );
+    assert!(
+        !tried.contains(&format!("Starting {UNIT}")),
+        "{UNIT} was started without its profile:\n{}",
+        tail(&tried)
+    );
+}
+
+/// A version pushed onto a pooled machine with `laid` as its enforced
+/// unit's profile, started and waited for until it fell back: on trial
+/// three times, then the version before up with its profile enforced and
+/// its daemon's summary said, and the publication -- the publisher reaching
+/// the machine again on its network -- saying it fell back; what its
+/// console said, and what it said from the pushed version's first start to
+/// its last try's end. Where the profile `refuses` its service, its
+/// refusals are what the test provokes and wants.
+fn fallen_back(laid: Vec<u8>, refuses: bool) -> (String, String) {
     let at = workspace();
-    let spoiled = [Laid::file(
-        &format!("{PROFILES}/{}", profile()),
-        0o644,
-        lacking_its_read(),
-    )
-    .expect("a place")];
+    let spoiled = [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, laid).expect("a place")];
     let update = updated_braked(
         &at,
         (&KEEPING, Laying::ByTheInstaller),
@@ -394,10 +442,10 @@ fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
         },
     );
     let Started { mut machine, port } = update.started(&at);
-    // The version pushed's profile refuses its service: those refusals are
-    // what the test provokes, and are wanted.
-    machine.provoking(profile());
-    machine.judged_by_its_journal(PROVOKED_BY_THE_JOURNAL);
+    if refuses {
+        machine.provoking(profile());
+        machine.judged_by_its_journal(PROVOKED_BY_THE_JOURNAL);
+    }
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let before = format!("atomos-init: the version is {}", update.before);
@@ -423,19 +471,6 @@ fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
         "the version pushed was not tried three times:\n{}",
         tail(&said)
     );
-    assert!(
-        said.contains(&format!("Failed to start {UNIT}")),
-        "its service did not fail:\n{}",
-        tail(&said)
-    );
-    // Refused by its profile: the share it reads.
-    assert!(
-        said.lines().any(|line| line.contains("apparmor=\"DENIED\"")
-            && line.contains(&format!("profile=\"{}\"", profile()))
-            && line.contains("name=\"/etc/atomos/zfs-arc-share\"")),
-        "its profile did not refuse it the share:\n{}",
-        tail(&said)
-    );
     let came_up = after_the_last(&said, &before);
     assert!(
         came_up.contains(&format!(
@@ -452,6 +487,13 @@ fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
         "{publication}"
     );
     drop(machine);
+    let tried = said
+        .find(&after)
+        .zip(said.rfind(STARTED_AGAIN))
+        .and_then(|(first, last)| said.get(first..last))
+        .unwrap_or_default()
+        .to_owned();
+    (said, tried)
 }
 
 /// How many boots of each way the measurement takes, in turn.
@@ -536,5 +578,102 @@ fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
                 .power_off(Timeout::Boot.duration())
                 .unwrap_or_else(|why| panic!("{why}"));
         }
+    }
+}
+
+/// The image the test builds of [`CONFINED`]'s program, the pod's and its
+/// pause image.
+const CONFINED_IMAGE: &str = "atomos.test/confined:1";
+
+/// The program a member and its pod run, below the crate.
+const CONFINED: &str = "tests/qemu/enforced/confined.rs";
+
+/// The test of the operator's own the member is given: [`CONFINED`]'s
+/// program run as root with the image's archive, k3s's program, the
+/// directory of its settings' drop-ins, the kernel's list of its profiles
+/// and the profiles the image enforces.
+fn confined_test() -> String {
+    format!(
+        "tests:\n  - name: pods-confined\n    command: [/run/confined, confined, {k3s}, \
+         /run/confined.tar, {drop_ins}, {POLICY_PROFILES}, {enforced}]\n    timeout: 10min\n    \
+         files:\n      - from: ./confined\n        to: /run/confined\n        mode: \"0755\"\n      \
+         - from: ./confined.tar\n        to: /run/confined.tar\n        mode: \"0644\"\n",
+        k3s = atomos_config::project::K3S_PROGRAM,
+        drop_ins = atomos_config::project::K3S_SETTINGS_DROP_INS,
+        enforced = profile(),
+    )
+}
+
+/// Verifies: STD-SEC-38, M4.9, REQ-SEC-150. Technique: scenario. Oracle:
+/// observation, measurement 0400.
+///
+/// A member of a site's cluster, every one pooled (a member without a pool
+/// is refused), given an image the test builds and hands it -- one static
+/// program, imported into k3s's containerd and its pause image too, so
+/// that no registry is asked. A pod of it that asks for `RuntimeDefault`
+/// starts, its process runs under containerd's profile in enforce mode, as
+/// the kernel says it in the process's `/proc/<pid>/attr/current`, and the
+/// kernel holds no profile but containerd's and the image's enforced one,
+/// each enforcing: the parser, on the member for containerd as for the
+/// enforced profile's loader, was run by those two alone; and every claim
+/// holds, the parser's among them.
+#[test]
+fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
+    let at = workspace();
+    let project = with_its_vault(
+        RESOLVING_MEMBER,
+        &["atomos.project.yaml", "node1.atomos.yaml"],
+        &at.join("resolving-member"),
+    );
+    let program = pod_image::program(&project, CONFINED, "confined");
+    pod_image::image(&program, CONFINED_IMAGE, &["hold"]);
+    let node = project.join("node1.atomos.yaml");
+    let written = std::fs::read_to_string(&node).expect("the member's file");
+    std::fs::write(&node, format!("{written}\n{}", confined_test())).expect("the member's test");
+    // k3s's binary pinned in the project's lock list as its module pins the
+    // release (decision 0148), from the store every test shares.
+    pinned_in_its_project(
+        (&project, &at.join("cache")),
+        &["node1"],
+        &[PinnedDownload {
+            name: atomos_modules::k3s::BINARY_NAME,
+            pin: atomos_modulekit::download::Pin {
+                url: atomos_modules::k3s::BINARY_URL.to_owned(),
+                sha256: atomos_modules::k3s::SHA256.to_owned(),
+                size: atomos_modules::k3s::SIZE,
+            },
+            bytes: None,
+        }],
+    );
+    // The world disturbed, the claims' breakers and the catalogue of
+    // exhaustion attacks are the other tests' of a member and of the
+    // enforced profile; here, the pod's confinement.
+    let (said, passed) = atomos_test_told(
+        &node,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
+        ],
+        &[PASSPHRASE],
+    );
+    // Everything it said, for whoever reads the run's log.
+    eprintln!("{said}");
+    assert!(passed, "the claims did not all hold:\n{said}");
+    for claim in [
+        "tests:pods-confined".to_owned(),
+        atomos_config::expectations::PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        format!("hardening:apparmor/enforced/{}", profile()),
+        "k3s:ready".to_owned(),
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
     }
 }

@@ -4,7 +4,7 @@
 //! M4.9, Q-576): compiled from the service's manifest by the manifest's own
 //! compiler ([`atomos_program_manifest::Profile`]) -- the one description its
 //! unit's walls come from (decision 0323) -- each path as the manifest
-//! names it, and written under [`DIRECTORY`], where `AppArmor`'s parser
+//! names it, and written under [`PROFILES`], where `AppArmor`'s parser
 //! reads a profile's text. A program named through a link is mapped where
 //! its trace sees the kernel map it: resolving the link here would read the
 //! image beyond what the installing step declares.
@@ -16,7 +16,7 @@
 
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
-use atomos_program_manifest::facts::{PARSER, PROFILES};
+use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY, PROFILES};
 use atomos_program_manifest::{
     ABI, AddressFamily, Capability, Class, Handed, Kind, Observed, ProgramManifest, Restart, Root,
     SocketType, User,
@@ -26,19 +26,6 @@ use super::accepting::Address;
 use super::sockets::Framing;
 use super::{ID, Ordering, Service};
 use crate::systemfile::SystemFile;
-
-/// Where a profile's text lies, a file of the profile's name each: where
-/// `AppArmor`'s parser reads the profiles of a machine (`apparmor.d(5)`).
-const DIRECTORY: &str = PROFILES;
-
-/// Where the kernel takes a profile from its loader (`apparmor_parser(8)`,
-/// `.replace`): `AppArmor`'s directory of the security file system, which
-/// `ProtectKernelTunables=` makes read-only to every other unit.
-const POLICY: &str = "/sys/kernel/security/apparmor";
-
-/// The parser's name, by which a command names it to a shell or to `env`
-/// as well as by its path.
-const PARSER_NAME: &str = "apparmor_parser";
 
 /// How long a profile's loader may take: one profile, compiled for the
 /// running kernel and loaded, took 164 to 516 ms for a desktop's 21 and at
@@ -112,7 +99,7 @@ pub(super) fn loader(service: &Service) -> Option<Service> {
     program.capabilities = vec![Capability::LoadConfinement];
     // The profile and the ABI it is written against: without either the
     // loader fails as its unit is set up, naming the path.
-    program.readable = vec![profile, format!("{DIRECTORY}/{ABI}")];
+    program.readable = vec![profile, format!("{PROFILES}/{ABI}")];
     program.writable = vec![POLICY.to_owned()];
     program.limits.time = Some(LOADER_LIMIT.to_owned());
     // Ordered by the unit it loads for alone (`Requires=`, `After=`): a
@@ -270,7 +257,7 @@ fn handed(service: &Service) -> Handed {
 
 /// Where the profile of the program `name` lies.
 fn path_of(name: &str) -> String {
-    format!("{DIRECTORY}/{name}")
+    format!("{PROFILES}/{name}")
 }
 
 /// The place `service`'s profile is laid at, if it is a system service's:
